@@ -74,7 +74,7 @@ const offeringSchemaJSON = `{"type":"object","properties":{
 
 func offeringBundle(schemaJSON string) *contract.Bundle {
 	return &contract.Bundle{
-		Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "values"}, {Name: "provisioning", Schema: "configuration/schema.json"}}},
+		Contract: &contract.Contract{Service: contract.Service{Name: "postgresqlinstance", Version: "1.0.0"}, Configurations: []contract.Configuration{{Name: "values"}, {Name: "provisioning", Schema: "configuration/schema.json"}}},
 		FS:       fstest.MapFS{"configuration/schema.json": {Data: []byte(schemaJSON)}},
 	}
 }
@@ -615,6 +615,13 @@ func TestRunnerChangesItCannotApply(t *testing.T) {
 			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) { return offeringBundle("{"), nil }
 		},
 		"does not exist": func(_ *adapterEnv, p *delivery.ProvisionIntent) { p.Changes[0].Action = delivery.ProvisionUpdate },
+		"lacks the label pacto.trianalab.io/block-version": func(e *adapterEnv, _ *delivery.ProvisionIntent) {
+			e.runner.Pull = func(context.Context, string) (*contract.Bundle, error) {
+				b := offeringBundle(offeringSchemaJSON)
+				b.Contract.Service.Version = ""
+				return b, nil
+			}
+		},
 	}
 	for want, edit := range cases {
 		e := newAdapterEnv(t)
@@ -960,5 +967,16 @@ func TestReportCarriesCompositionReason(t *testing.T) {
 	e.tick()
 	if p := provisioned(t, e.reports()[0]); p.Reason != "ACME order failed: rate limited" {
 		t.Fatalf("report %+v", p)
+	}
+}
+
+// TestOfferingReadsAnOCISchemeRepository pulls the bare reference when the plan
+// names the offering repository oci://host/path, as the delivery planner does.
+func TestOfferingReadsAnOCISchemeRepository(t *testing.T) {
+	e := newAdapterEnv(t)
+	c := intent(1, delivery.ProvisionCreate, nil).Changes[0]
+	c.OfferingRepository = "oci://" + offeringRepo
+	if _, why, err := e.newRunner().offering(context.Background(), c); err != nil || why != "" {
+		t.Fatalf("offering(%s) = why %q, err %v", c.OfferingRepository, why, err)
 	}
 }

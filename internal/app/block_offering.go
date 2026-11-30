@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -27,9 +29,13 @@ type offeringPlanner struct{ s *Service }
 func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	switch c.Start.Name() {
 	case "inferred":
-		return planDeclared(ctx, pl.s, offeringRequest(ctx, c))
+		p, err := planDeclared(ctx, pl.s, offeringRequest(ctx, c))
+		files := map[string][]byte{block.ProducersFile: observedProducer(cmp.Or(c.Name, p.Name), c.Start.Inferred.String())}
+		maps.Copy(files, p.Files) // a declare plan holds no producers file of its own
+		p.Files = files
+		return p, err
 	case "wrap":
-		return planWrap(ctx, c)
+		return planWrap(c)
 	case "catalog":
 		return catalogPlanner(pl).Plan(ctx, c)
 	}
@@ -48,6 +54,13 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a wrapped draft is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
 }
 
+// observedProducer is the producers file of an offering accepted from an
+// inferred contribution: the installation the detection observed, which
+// Pacto never installs.
+func observedProducer(name, detection string) []byte {
+	return fmt.Appendf(nil, "producers:\n  - name: %q\n    observed: %q\n", name, detection)
+}
+
 // offeringRequest is the caller's declare request accepting the offering c
 // names from the contribution its inferred start pins, at c's version and
 // owner.
@@ -62,9 +75,9 @@ func offeringRequest(ctx context.Context, c block.Change) DeclareRequest {
 // planWrap drafts an offering from the running workload c's wrap start
 // names: wrapgen closes the chosen values into tiered parameters with
 // today's values as defaults and every sensitive value as a Secret
-// reference, and block.CheckParams holds the draft to T1 to T4. The intent
+// reference, and the kernel holds the drafted parameters to T1 to T4. The intent
 // digest names every file of the draft.
-func planWrap(ctx context.Context, c block.Change) (block.Plan, error) {
+func planWrap(c block.Change) (block.Plan, error) {
 	w := c.Start.Wrap
 	choices := make([]wrapgen.Choice, len(w.Choices))
 	for i, x := range w.Choices {
@@ -79,9 +92,7 @@ func planWrap(ctx context.Context, c block.Change) (block.Plan, error) {
 	if d.Files == nil {
 		return p, &p.Refusals[0] // wrapgen drafts nothing only when it refused
 	}
-	draft := block.Block{Kind: block.KindOffering, Name: p.Name, Params: schemaDoc(d.Files[wrapSchemaFile]), Files: d.Files}
-	p.Refusals = append(p.Refusals, block.CheckParams(ctx, draft)...)
-	p.Declarations, p.Files = d.Files[DefaultContractPath], d.Files
+	p.Declarations, p.Files, p.Params = d.Files[DefaultContractPath], d.Files, schemaDoc(d.Files[wrapSchemaFile])
 	h := sha256.New()
 	names := make([]string, 0, len(d.Files))
 	for name := range d.Files {

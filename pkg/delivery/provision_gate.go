@@ -123,7 +123,10 @@ func provisionTargetGate(in PlanInput, plan ProvisionPlan) Verdict {
 		notes = append(notes, note{Fail, refusal.EnvironmentNotDeclared, "declare environment " + in.Stage.Environment + " in the contract of " + in.Stage.Service.Name,
 			short(in.Spec.Params.To) + " declares environments but not " + in.Stage.Environment + ", so no report of what is provisioned there would be accepted"})
 	}
-	if want := in.Spec.Params.PlanDigest; want != "" && want != ProvisionPlanDigest(plan.Changes) {
+	// With the running revision unknown the plan reads no revision, so its
+	// changes say nothing about the ones raised: the operation waits
+	// (predict) rather than refuse a plan it could not make.
+	if want := in.Spec.Params.PlanDigest; want != "" && in.RunningWhy == "" && want != ProvisionPlanDigest(plan.Changes) {
 		notes = append(notes, note{Fail, refusal.PlanStale, "plan the provision again and review the new changes",
 			"the resource changes differ from the ones this operation was raised and approved for (" + short(want) + ")"})
 	}

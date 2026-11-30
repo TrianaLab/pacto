@@ -218,6 +218,7 @@ nav:
       - Start IDP mode with the starter catalog: starter-catalog.md
       - Expose a service over HTTPS: expose-a-service.md
       - Create a service from a golden path: golden-paths.md
+      - Building blocks: building-blocks.md
       - Export services to Backstage: backstage.md
       - Sit on top of any IDP: any-idp.md
       - Export from the registry offline: backstage-registry.md
@@ -257,6 +258,7 @@ nav:
       - Inferred offerings: inferred-offerings.md
       - Offering availability and lifecycle: offering-availability.md
       - Golden paths reference: golden-paths-reference.md
+      - Golden path variables and upgrades: golden-path-templates.md
       - MCP reference:
           - MCP reference: mcp-reference.md
           - MCP publish and delivery tools: mcp-delivery-tools.md

@@ -52,8 +52,15 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/oidc-auth",
 		"starter-catalog trianalab/pacto/catalog/dns-record",
 		"starter-catalog trianalab/pacto/catalog/vcluster",
-		"starter-catalog trianalab/pacto/catalog/go-http-postgres",
+		"starter-catalog trianalab/pacto/catalog/secrets-store",
+		"starter-catalog trianalab/pacto/catalog/agent-sandbox",
+		"starter-catalog trianalab/pacto/catalog/cache",
+		"starter-catalog trianalab/pacto/catalog/observability",
+		"starter-catalog trianalab/pacto/catalog/backup",
+		"starter-catalog trianalab/pacto/catalog/model",
+		"starter-catalog trianalab/pacto/catalog/http-postgres",
 		"starter-catalog trianalab/pacto/catalog/worker-queue",
+		"starter-catalog trianalab/pacto/catalog/agent-service",
 		"starter-catalog trianalab/pacto/catalog/crossplane/postgresql",
 		"starter-catalog trianalab/pacto/catalog/crossplane/bucket",
 		"starter-catalog trianalab/pacto/catalog/crossplane/queue",
@@ -62,6 +69,14 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/crossplane/oidc-auth",
 		"starter-catalog trianalab/pacto/catalog/crossplane/dns-record",
 		"starter-catalog trianalab/pacto/catalog/crossplane/vcluster",
+		"starter-catalog trianalab/pacto/catalog/crossplane/secrets-store",
+		"starter-catalog trianalab/pacto/catalog/crossplane/agent-sandbox",
+		"starter-catalog trianalab/pacto/catalog/crossplane/cache",
+		"starter-catalog trianalab/pacto/catalog/crossplane/observability",
+		"starter-catalog trianalab/pacto/catalog/crossplane/backup",
+		"starter-catalog trianalab/pacto/catalog/crossplane/model",
+		// The upstream charts the release mirrors (release/mirror).
+		"starter-catalog trianalab/pacto/mirror/vcluster-chart",
 	}, "\n")
 	if got := strings.TrimSpace(out); got != want {
 		t.Fatalf("verify-public.sh would query:\n%s\nwant:\n%s", got, want)

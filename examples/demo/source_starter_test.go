@@ -87,3 +87,24 @@ func checkStarterUnpinned(t *testing.T) {
 		t.Errorf("beat 13 shows %d OfferingRefNotPinned warnings, want one and no error", n)
 	}
 }
+
+// TestDemoGoldenPathUpgrade: queue-worker ships two revisions, receipt-mailer
+// came from 1.0.0 and reads behind 1.1.0 with the command that plans its
+// upgrade, and the path counts one service on 1.0.0.
+func TestDemoGoldenPathUpgrade(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	d, err := q.EntityDetail(fleet.KindService, "receipt-mailer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := d.Service.Origin.Behind; b == nil || b.Version != "1.0.0" || b.Newest != "1.1.0" || !strings.Contains(b.Upgrade, "--start upgrade-origin:demo.pacto.local/queue-worker:1.1.0") {
+		t.Fatalf("receipt-mailer origin = %+v", d.Service.Origin)
+	}
+	p, err := q.EntityDetail(fleet.KindService, "queue-worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []fleet.RevisionUsage{{Version: "1.0.0", Services: 1}}; !slices.Equal(p.Service.Template.ByRevision, want) {
+		t.Errorf("queue-worker by revision = %+v", p.Service.Template.ByRevision)
+	}
+}

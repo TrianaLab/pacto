@@ -612,6 +612,9 @@ jobs:
           PACTO_REGISTRY_USERNAME: ${{ github.actor }}
           PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # The upstream charts the compositions pin by digest and that publish no
+          # OCI chart, mirrored byte for byte before the pack that pins them.
+          PACTO_ALLOW_PROD=1 bash release/mirror/push.sh push ghcr.io/trianalab/pacto/mirror
           go run ./cmd/gencatalogpack check --version "$VER"
           go run ./cmd/gencatalogpack build --out "$RUNNER_TEMP/pack" --version "$VER"
           EXPECTED="$(go run ./cmd/gencatalogpack check --digest-only --version "$VER")"

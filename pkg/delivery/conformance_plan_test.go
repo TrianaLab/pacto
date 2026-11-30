@@ -22,10 +22,32 @@ const conformanceDir = "../block/testdata"
 // test that pins it there; the parameters gate and the kernel never see
 // them.
 var planElsewhere = map[string]string{
-	"unknown environment":              "TestProvisionEnvironmentNotDeclaredRefused",
-	"raw claim in the deploy artifact": "TestRawInfraRefusedOnlyUnderIDP",
-	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
-	"offering reference not pinned":    "TestUnpinnedRefSameCodeCheckAndGate",
+	"unknown environment":                                  "TestProvisionEnvironmentNotDeclaredRefused",
+	"raw claim in the deploy artifact":                     "TestRawInfraRefusedOnlyUnderIDP",
+	"golden path signature unverified":                     "internal/app TestCreateUnverifiedPathHeld",
+	"golden path upgrade conflict":                         "internal/app TestUpgradeOriginMergesAndReportsConflicts",
+	"sensitive template file":                              "internal/app TestCreateHoldsSensitiveFilesForAPerson",
+	"offering without producer":                            "pkg/block TestOfferingWithoutProducerAtPublish",
+	"producer not found":                                   "pkg/block TestProducerNotFound",
+	"producer version missing":                             "pkg/block TestProducerVersionMissing",
+	"name taken":                                           "pkg/block TestNameTakenByAnotherBlock",
+	"name invalid":                                         "pkg/block TestNameInvalidReplacesTemplateName",
+	"slot required":                                        "pkg/block TestResolveSlots",
+	"slot type mismatch":                                   "pkg/block TestResolveSlots",
+	"default out of range":                                 "pkg/block TestDefaultOutsideNodeIsDefaultOutOfRange",
+	"bundled offering unavailable in a ladder environment": "pkg/block TestBundledOfferingUnavailableOnLadder",
+	"offering in use":                                      "pkg/block TestDeleteInUseRefusedWithCode",
+	"version in use":                                       "pkg/block TestRetireVersionInUse",
+	"golden path in use":                                   "pkg/block TestGoldenPathDeleteInUseRetireAllowed",
+	"ladder in use":                                        "pending 511-S9",
+	"placement in use":                                     "pending 511-S9",
+	"catalog in use":                                       "pending 515-S14",
+	"block in use":                                         "pending 515-S5b",
+	"unbound parameter":                                    "pkg/block TestUnboundParameterNotDeclared",
+	"parameter wider than its field":                       "pkg/block TestWiderThanBoundIsOutOfRange",
+	"privileged field tunable":                             "pkg/block TestPrivilegedTunableIsTierNotTunable",
+	"privileged field exposed":                             "pkg/block TestPrivilegedEnumNeedsPerson",
+	"offering reference not pinned":                        "TestUnpinnedRefSameCodeCheckAndGate",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged
@@ -49,6 +71,14 @@ func (g conformanceRegistry) Resolve(context.Context, block.Ref) (block.Block, e
 
 func (g conformanceRegistry) List(context.Context, block.ListQuery) (block.ListPage, error) {
 	return block.ListPage{}, nil
+}
+
+func (g conformanceRegistry) Head(context.Context, string) (string, error) {
+	return "", nil
+}
+
+func (g conformanceRegistry) Previous(context.Context, block.Ref) (block.Ref, error) {
+	return block.Ref{}, nil
 }
 
 // readConformance reads a file of the conformance fixtures.

@@ -76,6 +76,7 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
         - helm.toolkit.fluxcd.io/v2
+        - gateway.networking.k8s.io/v1/GatewayClass
     kubernetesProvider:
       scheme:
         "v1/Namespace":
@@ -128,6 +129,7 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
         - helm.toolkit.fluxcd.io/v2
+        - gateway.networking.k8s.io/v1/GatewayClass
     kubernetesProvider:
       scheme:
         "v1/Namespace":

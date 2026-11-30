@@ -14,6 +14,16 @@ import (
 // DidYouMean returns ` (did you mean "x"?)` naming the candidate closest to
 // got, or "" when none is close enough to be a likely typo.
 func DidYouMean(got string, candidates []string) string {
+	best := Closest(got, candidates)
+	if best == "" {
+		return ""
+	}
+	return fmt.Sprintf(" (did you mean %q?)", best)
+}
+
+// Closest is the candidate closest to got, "" when none is close enough to
+// be a likely typo.
+func Closest(got string, candidates []string) string {
 	if got == "" {
 		return ""
 	}
@@ -23,10 +33,7 @@ func DidYouMean(got string, candidates []string) string {
 			best, bestDist = c, d
 		}
 	}
-	if best == "" {
-		return ""
-	}
-	return fmt.Sprintf(" (did you mean %q?)", best)
+	return best
 }
 
 // editDistance is the Levenshtein distance between a and b, by byte.

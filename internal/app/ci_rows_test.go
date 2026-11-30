@@ -695,3 +695,40 @@ func TestUnchangedSaysWhatFailed(t *testing.T) {
 		}
 	}
 }
+
+// TestCIRowBehindItsGoldenPath: a service whose origin names an older
+// version of a golden path on the registry reads behind, with the upgrade
+// command; one on the newest, one on another host and a local origin do
+// not, and none changes the gate.
+func TestCIRowBehindItsGoldenPath(t *testing.T) {
+	t.Parallel()
+	e := newCIRepo(t)
+	origin := func(ref string) string {
+		return "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: 1.0.0\n  origin: {ref: \"" + ref + "\", digest: sha256:" + strings.Repeat("a", 64) + "}\n"
+	}
+	path := "oci://" + e.host + "/acme/paths/http"
+	e.write(t, map[string]string{
+		"path/pacto.yaml":      "pactoVersion: \"2.5\"\nservice:\n  name: http\n  version: 1.0.0\n  template: {}\n",
+		"behind/pacto.yaml":    strings.ReplaceAll(origin(path+":1.0.0"), "%s", "behind"),
+		"newest/pacto.yaml":    strings.ReplaceAll(origin(path+":1.2.0"), "%s", "newest"),
+		"elsewhere/pacto.yaml": strings.ReplaceAll(origin("oci://ghcr.io/acme/paths/http:1.0.0"), "%s", "elsewhere"),
+		"local/pacto.yaml":     strings.ReplaceAll(origin("../path"), "%s", "local"),
+	})
+	for _, tag := range []string{"1.0.0", "1.2.0", "2.0.0-rc.1"} {
+		e.publish(t, "path", "acme/paths/http", tag, nil)
+	}
+	p := e.plan(t)
+	b := row(t, p, "behind").Behind
+	if b == nil || b.GoldenPath != e.host+"/acme/paths/http" || b.Version != "1.0.0" || b.Newest != "1.2.0" ||
+		b.Upgrade != "pacto block plan golden-path/behind --start upgrade-origin:"+e.host+"/acme/paths/http:1.2.0 --dir behind" {
+		t.Fatalf("behind = %+v %+v", b, row(t, p, "behind"))
+	}
+	if !slices.ContainsFunc(row(t, p, "behind").Notes, func(n string) bool { return strings.HasPrefix(n, "behind its golden path") }) {
+		t.Errorf("notes %v", row(t, p, "behind").Notes)
+	}
+	for _, dir := range []string{"newest", "elsewhere", "local", "path"} {
+		if b := row(t, p, dir).Behind; b != nil {
+			t.Errorf("%s behind: %+v", dir, b)
+		}
+	}
+}

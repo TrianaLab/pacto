@@ -8824,7 +8824,7 @@ tests:
           clusterRoleSelectors:
           - matchExpressions:
             - {key: rbac.crossplane.io/aggregate-to-edit, operator: In, values: ['true']}
-            - {key: rbac.crossplane.io/xrd, operator: Exists}
+            - {key: rbac.crossplane.io/aggregate-to-ns-edit, operator: In, values: ['true']}
       documentIndex: 1
     - equal: {path: rules, value: []}
       documentIndex: 1

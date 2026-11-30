@@ -6,15 +6,15 @@ cluster. It takes `default`, `hardened` or `idp`, or a list of `hardened` and
 
 ## default
 
-The operator watches the whole cluster with one ClusterRole and runs the
-managed dashboard with sign-in. Probing and metrics observation are `auto`,
+The operator watches the cluster with one ClusterRole and runs the managed
+dashboard with sign-in. Probing and metrics observation are `auto`,
 so a namespace owner turns them on with a label. Pacto delivery and the node
 agent stay off until you turn them on.
 
 ## hardened
 
-For a reviewer who signs off on namespaced privilege only. Create the release
-namespace, then install into it with a list of namespaces to watch:
+For a reviewer who signs off on namespaced privilege only. Install into a
+release namespace with the namespaces to watch:
 
 ```bash
 kubectl create namespace pacto-operator-system
@@ -27,9 +27,9 @@ helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
 The chart renders no ClusterRole or ClusterRoleBinding, no managed dashboard,
 no `pacto-viewer` ServiceAccount, no node agent, no Namespace object and no
 Pacto delivery. Without `controller.watchNamespaces` the install fails with
-`profile hardened needs controller.watchNamespaces`. A value that adds
-cluster-wide privilege fails the install with its own message, so nothing is
-applied. The table below lists every control.
+`profile hardened needs controller.watchNamespaces`, and a value that adds
+cluster-wide privilege fails it with its own message. The table below lists
+every control.
 
 ## idp
 
@@ -48,8 +48,8 @@ the [manifest inspector](delivery-setup.md#how-a-change-moves)
 sign-in keeps its OIDC settings. No profile installs Flux until you set
 `idp.flux.install=true` ([IDP mode](delivery-setup.md#idp-mode)).
 
-Under idp an explicit `auto` also reads `on`, so namespace labels no longer
-select what Pacto observes. To observe only labelled namespaces,
+Under idp an explicit `auto` also reads `on`, so a label no longer selects
+the observed namespaces. To observe only labelled namespaces,
 leave idp: `--set profile=default --set delivery.enabled=true`.
 
 ### What idp adds
@@ -71,15 +71,14 @@ You choose `idp`, so you choose what it adds:
 - With the [namespace guard](#namespace-guard), `get` by name on its one
   ValidatingAdmissionPolicy and binding, for the `Namespace guard` row.
 - In the release namespace, the operator's `get`, `create`, `patch` and
-  `delete` on OCIRepositories and HelmReleases, which it uses only for an
-  install value of [Gateway, certificates and DNS](#gateway-certificates-and-dns).
-- With one of those install values, the ServiceAccount
-  `<fullname>-idp-installer` the HelmReleases run as, with the privilege the
-  upstream charts need: CRDs, webhook configurations, RBAC, Deployments and
-  Services cluster-wide plus Secrets in the release namespace. With
-  `idp.gateway.install`, the operator also creates and patches EnvoyProxies
-  in the release namespace and only the GatewayClasses `pacto` and
-  `pacto-internal`.
+  `delete` on OCIRepositories and HelmReleases, used only for an install
+  value of [Gateway, certificates and DNS](#gateway-certificates-and-dns).
+- With one of those values, the HelmReleases' ServiceAccount
+  `<fullname>-idp-installer` with what the upstream charts need: CRDs,
+  webhook configurations, RBAC, Deployments and Services cluster-wide,
+  Secrets in the release namespace. `idp.gateway.install` also lets the
+  operator create and patch EnvoyProxies there and only the GatewayClasses
+  `pacto` and `pacto-internal`.
 
 ### The packaged Flux
 
@@ -212,9 +211,8 @@ kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations -o jso
 
 ### Namespace guard
 
-In the namespaces Pacto manages, infrastructure comes only through offerings.
-The chart renders a ValidatingAdmissionPolicy `<fullname>-offering-only` and
-its binding:
+In the namespaces Pacto manages, infrastructure comes only through offerings,
+enforced by a ValidatingAdmissionPolicy `<fullname>-offering-only`:
 
 - Scope: namespaces labelled `delivery.pacto.trianalab.io/managed-by=pacto`,
   and in them every namespaced kind the adapter's ServiceAccount may create

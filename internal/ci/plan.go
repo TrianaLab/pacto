@@ -136,8 +136,8 @@ type Row struct {
 	// Promotions are the environments merging promotes the row into, in
 	// ladder order, each with the gates the promoter runs there.
 	Promotions []Promotion `json:"promotions,omitempty"`
-	// Behind is the golden path the row's service was created from, when a
-	// newer revision of it is published; nil otherwise.
+	// Behind is set when the golden path the service came from has a newer
+	// version: an info line that never changes the gate or exit code.
 	Behind *Behind `json:"behind,omitempty"`
 }
 
@@ -163,15 +163,14 @@ const (
 	GateReadiness = "readiness"
 )
 
-// Behind is a service whose golden path Path has a newer revision To than
-// the revision From it was created from, the command that plans the upgrade
-// and the page that shows it.
+// Behind says a service came from an older version of its golden path:
+// the golden path, the version service.origin names, the newest and the
+// command that plans the upgrade.
 type Behind struct {
-	Path    string `json:"path"`
-	From    string `json:"from"`
-	To      string `json:"to"`
-	Command string `json:"command"`
-	URL     string `json:"url,omitempty"`
+	GoldenPath string `json:"goldenPath"`
+	Version    string `json:"version"`
+	Newest     string `json:"newest"`
+	Upgrade    string `json:"upgrade"`
 }
 
 // GoldenPathChange is one golden path the change revises from From to To:
@@ -519,7 +518,7 @@ func (r *Row) redactDetail() {
 		}
 	}
 	if b := r.Behind; b != nil {
-		b.Path, b.Command, b.URL = Redact(b.Path), Redact(b.Command), Redact(b.URL)
+		b.GoldenPath, b.Upgrade = Redact(b.GoldenPath), Redact(b.Upgrade)
 	}
 }
 

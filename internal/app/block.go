@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"strconv"
 	"strings"
 
@@ -13,14 +15,33 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
-// planners (service, offering, golden path) and its registry.
+// planners (service, offering, golden path), its registry and who uses a
+// block in the caller's fleet view.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}})
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, Availability: s.availability})
+}
+
+// errNoPlatformMap is why availability is unknown: the platform map, which
+// says what each environment of a ladder offers, is not a document this
+// Pacto reads yet.
+var errNoPlatformMap = errors.New("this Pacto reads no platform map of the offerings each environment of a ladder offers")
+
+// availability is the platform map's offerings per environment of each
+// ladder, unknown when the service reads none. ponytail: no host sets
+// Availability yet; the platform map's ladder documents fill it once they
+// are published.
+func (s *Service) availability(ctx context.Context) (block.Availability, error) {
+	if s.Availability == nil {
+		return nil, errNoPlatformMap
+	}
+	return s.Availability(ctx)
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
@@ -81,11 +102,11 @@ func planDeclared(ctx context.Context, s *Service, req DeclareRequest) (block.Pl
 	if err != nil {
 		return block.Plan{}, err
 	}
-	decl := p.unchangedFiles[DefaultContractPath]
+	files := maps.Clone(p.unchangedFiles)
 	if d != nil {
-		decl = d.Contract()
+		files = d.Files()
 	}
-	return block.Plan{Name: p.Service, Declarations: decl, IntentDigest: p.IntentDigest}, nil
+	return block.Plan{Name: p.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: p.IntentDigest}, nil
 }
 
 // declareBlock publishes the plan p reviewed through the declare engine,
@@ -113,10 +134,58 @@ type blockRegistry struct{ s *Service }
 // Resolve reads the bundle r pins as a block.
 func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, error) {
 	b, err := g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
+	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
+		return block.Block{}, fmt.Errorf("%w: %w", block.ErrNotFound, err)
+	}
 	if err != nil {
 		return block.Block{}, err
 	}
 	return blockOf(r, b), nil
+}
+
+// Head is the digest of repo's newest version, "" when the registry holds
+// no such repository or no version in it, read through the registry the
+// caller's declare engine writes to.
+func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
+	reg := g.s.store(blockCaller(ctx).Declare)
+	tags, err := reg.Tags(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	tag := newestTag(tags)
+	if tag == "" {
+		return "", nil
+	}
+	r, err := reg.Head(ctx, repo+":"+tag)
+	switch {
+	case err != nil:
+		return "", err
+	case r == nil:
+		return "", fmt.Errorf("%s lists tag %s, whose manifest it does not serve", repo, tag)
+	}
+	return r.Digest, nil
+}
+
+// Previous is the pinned reference of the newest version of r's repository
+// below r's version, no digest when none is, read through the registry the
+// caller's declare engine writes to.
+func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, error) {
+	reg := g.s.store(blockCaller(ctx).Declare)
+	tags, err := reg.Tags(ctx, r.Repo)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	for _, t := range semver.Filter(tags) {
+		if semver.Compare(t, r.Version) >= 0 {
+			continue
+		}
+		head, err := reg.Head(ctx, r.Repo+":"+t)
+		if err != nil || head == nil {
+			return block.Ref{}, err
+		}
+		return block.Ref{Repo: r.Repo, Version: t, Digest: head.Digest}, nil
+	}
+	return block.Ref{}, nil
 }
 
 // List is one page of the blocks the registry's organization index lists,
@@ -155,43 +224,22 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	return page, nil
 }
 
-// blockOf is the bundle b as the kernel reads it: an offering when it
-// declares service.offering (its parameters are its one configuration's
-// inline schema; a ref or more than one configuration leaves them unread),
-// a golden path when it declares service.template, else a service; what it
-// requires is requiresOf. Its signer is left unknown: nothing
-// here verified a signature.
+// blockOf is the bundle b as the kernel reads it (block.FromBundle), with
+// every file it holds and the external systems requiresOf names.
 func blockOf(r block.Ref, b *contract.Bundle) block.Block {
-	c := b.Contract
-	out := block.Block{Ref: r, Kind: block.KindService, Name: c.Service.Name, Version: c.Service.Version, Suite: c.Checks, Files: map[string][]byte{}}
-	switch {
-	case c.Service.Offering != "":
-		out.Kind, out.Name = block.KindOffering, c.Service.Offering
-		switch {
-		case len(c.Configurations) > 1:
-			out.ParamsUnread = fmt.Sprintf("the offering declares %d configurations and only one is read", len(c.Configurations))
-		case len(c.Configurations) == 1 && c.Configurations[0].Schema == "":
-			out.ParamsUnread = "configuration " + c.Configurations[0].Name + " takes its schema from " + c.Configurations[0].Ref + ", which is not read here"
-		case len(c.Configurations) == 1:
-			// An unreadable schema reads as an empty one: open, never closed.
-			data, _ := fs.ReadFile(b.FS, c.Configurations[0].Schema)
-			if out.Params = schemaDoc(data); out.Params == nil {
-				out.Params = schemax.Doc{}
-			}
-		}
-	case c.Service.Template != nil:
-		out.Kind = block.KindGoldenPath
-	}
-	for _, i := range c.Interfaces {
-		out.Produces = append(out.Produces, block.Output{Kind: "interface", Name: i.Name})
-	}
-	out.Requires = requiresOf(c)
+	files := map[string][]byte{}
 	_ = fs.WalkDir(b.FS, ".", func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
-			out.Files[path], _ = fs.ReadFile(b.FS, path)
+			files[path], _ = fs.ReadFile(b.FS, path)
 		}
 		return nil
 	})
+	out := block.FromBundle(r, b.Contract, files)
+	for _, q := range requiresOf(b.Contract) {
+		if q.Kind == block.RequirementExternal { // FromBundle reads the configuration refs
+			out.Requires = append(out.Requires, q)
+		}
+	}
 	return out
 }
 
@@ -249,31 +297,36 @@ func serviceChange(req DeclareRequest) block.Change {
 }
 
 // KernelPlanDeclare is pacto declare's and pacto claim's plan, drafted
-// through the kernel's service planner: the declare plan it printed before.
+// through the kernel's service planner: the declare plan it printed before,
+// with the declare engine's own intent digest, which binds the baseline
+// version, so the plan pacto declare, pacto_declare and the dashboard hand
+// out carries one digest whichever surface planned it.
 func (s *Service) KernelPlanDeclare(ctx context.Context, req DeclareRequest) (*DeclarePlan, error) {
 	got := &BlockSeen{}
 	_, err := s.BlockKernel().PlanChange(WithBlockCaller(ctx, BlockCaller{Declare: req, Seen: got}), serviceChange(req))
 	return got.DeclarePlan, err
 }
 
-// KernelDeclare plans req through the kernel and publishes it: bound to
-// the intent digest the caller reviewed (--intent), else to the plan just
-// drafted, which the engine plans again before anything is written.
+// KernelDeclare plans req through the kernel and publishes that plan: the
+// declare engine's intent digest must still be the one the caller reviewed
+// (--intent, from any surface), else PlanStale, and the kernel's compare
+// and swap guards the head from this plan to the write.
 func (s *Service) KernelDeclare(ctx context.Context, req DeclareRequest) (*DeclareResult, error) {
 	got := &BlockSeen{}
 	ctx = WithBlockCaller(ctx, BlockCaller{Declare: req, Seen: got})
-	k, c := s.BlockKernel(), serviceChange(req)
-	p := block.Plan{Kind: c.Kind, Change: c, IntentDigest: req.IntentDigest}
-	if p.IntentDigest == "" {
-		var err error
-		if p, err = k.PlanChange(ctx, c); err != nil {
-			return &DeclareResult{Plan: derefPlan(got.DeclarePlan)}, err
-		}
-		if got.DeclarePlan.Unchanged != "" { // nothing to publish: the baseline stands
-			return &DeclareResult{Plan: *got.DeclarePlan, Files: got.DeclarePlan.unchangedFiles}, nil
-		}
+	k := s.BlockKernel()
+	p, err := k.PlanChange(ctx, serviceChange(req))
+	if err != nil {
+		return &DeclareResult{Plan: derefPlan(got.DeclarePlan)}, err
 	}
-	_, err := k.Publish(ctx, p, block.Approval{})
+	dp := got.DeclarePlan
+	if req.IntentDigest != "" && req.IntentDigest != dp.IntentDigest {
+		return &DeclareResult{Plan: *dp}, refusal.StalePlan("--intent", req.IntentDigest, dp.IntentDigest).WithCLI(req.command(dp.IntentDigest))
+	}
+	if dp.Unchanged != "" { // nothing to publish: the baseline stands
+		return &DeclareResult{Plan: *dp, Files: dp.unchangedFiles}, nil
+	}
+	_, err = k.Publish(ctx, p, block.Approval{})
 	return got.Declared, err
 }
 

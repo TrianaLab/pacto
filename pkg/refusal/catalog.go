@@ -46,8 +46,6 @@ const (
 	TemplateNotFound           Code = "TemplateNotFound"
 	TemplateCatalogUnset       Code = "TemplateCatalogUnset"
 	TemplateCatalogUnavailable Code = "TemplateCatalogUnavailable"
-	TemplateNameInvalid        Code = "TemplateNameInvalid"
-	TemplateNameTaken          Code = "TemplateNameTaken"
 	TemplateSourceUnverified   Code = "TemplateSourceUnverified"
 	ServiceExists              Code = "ServiceExists"
 	GoldenPathNotDeclared      Code = "GoldenPathNotDeclared"
@@ -60,6 +58,17 @@ const (
 	OwnerSignerUnverified      Code = "OWNER_SIGNER_UNVERIFIED"
 	BlockRefNotPinned          Code = "BlockRefNotPinned"
 	BlockCycle                 Code = "BlockCycle"
+	VersionInUse               Code = "VersionInUse"
+	OfferingInUse              Code = "OfferingInUse"
+	GoldenPathInUse            Code = "GoldenPathInUse"
+	LadderInUse                Code = "LadderInUse"
+	EnvironmentInUse           Code = "EnvironmentInUse"
+	CatalogInUse               Code = "CatalogInUse"
+	BlockInUse                 Code = "BlockInUse"
+	NameInvalid                Code = "NameInvalid"
+	NameTaken                  Code = "NameTaken"
+	OriginUpgradeConflict      Code = "OriginUpgradeConflict"
+	TemplateFileSensitive      Code = "TemplateFileSensitive"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -84,6 +93,7 @@ const (
 	ManifestRefused        Code = "ManifestRefused"
 	RawInfraInArtifact     Code = "RawInfraInArtifact"
 	OtherEnvironmentValues Code = "OtherEnvironmentValues"
+	ObjectNotLabeled       Code = "ObjectNotLabeled"
 
 	// Provision family: the provision gate.
 	OfferingNotAccepted     Code = "OfferingNotAccepted"
@@ -104,6 +114,13 @@ const (
 	OfferingAcceptanceUnknown Code = "OfferingAcceptanceUnknown"
 	ParameterRequired         Code = "ParameterRequired"
 	BlockSignatureUnverified  Code = "BlockSignatureUnverified"
+	OfferingWithoutProducer   Code = "OfferingWithoutProducer"
+	ProducerNotFound          Code = "ProducerNotFound"
+	ProducerVersionMissing    Code = "ProducerVersionMissing"
+	SlotRequired              Code = "SlotRequired"
+	SlotTypeMismatch          Code = "SlotTypeMismatch"
+	DefaultOutOfRange         Code = "DefaultOutOfRange"
+	ParameterPrivileged       Code = "ParameterPrivileged"
 	// A value outside the installation list its field names
 	// (x-pacto-allowed), or one an offering's coded rule refuses
 	// (x-pacto-refusal).
@@ -111,10 +128,9 @@ const (
 	IssuerNotAllowed           Code = "IssuerNotAllowed"
 	IdentityProviderNotAllowed Code = "IdentityProviderNotAllowed"
 	PublicRouteWithoutTLS      Code = "PublicRouteWithoutTLS"
-	// An offering parameter schema with a default outside its own node, or
-	// past the size bounds (schemax.CheckBounds).
-	DefaultOutOfRange Code = "DefaultOutOfRange"
-	SchemaTooLarge    Code = "SchemaTooLarge"
+	// An offering parameter schema past the size bounds
+	// (schemax.CheckBounds).
+	SchemaTooLarge Code = "SchemaTooLarge"
 	// A consumer's reference to an offering that names no digest.
 	OfferingRefNotPinned Code = "OfferingRefNotPinned"
 
@@ -227,6 +243,7 @@ const (
 	AllowedListUnchecked        Code = "ALLOWED_LIST_UNCHECKED"
 	DependencyOfferingUnchecked Code = "DEPENDENCY_OFFERING_UNCHECKED"
 	SecretValueUnchecked        Code = "SECRET_VALUE_UNCHECKED"
+	AvailabilityUnchecked       Code = "AVAILABILITY_UNCHECKED"
 )
 
 // Shared next steps and MCP tools.
@@ -247,6 +264,7 @@ const (
 	nextCreate    = "pacto init --from <golden path>"
 	nextProvision = "pacto delivery explain <operation>"
 	impactNext    = "pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners"
+	nextInUse     = "pacto block get <ref>, then move or retire what uses it"
 )
 
 // catalog is every entry, grouped by family in Families order.
@@ -293,8 +311,6 @@ var catalog = []Entry{
 	{Code: TemplateNotFound, Family: FamilyWrite, Meaning: "Pacto checked the template catalog for the template named and found none", Next: "pacto fleet search <template>", MCP: "pacto_fleet_search"},
 	{Code: TemplateCatalogUnset, Family: FamilyWrite, Meaning: "Pacto checked for a template catalog to read and none is configured", Next: "configure the installation's template catalog", MCP: "pacto_fleet_search"},
 	{Code: TemplateCatalogUnavailable, Family: FamilyWrite, Meaning: "Pacto checked the template catalog and could not read it", Next: "retry once the template catalog is reachable", MCP: "pacto_fleet_search"},
-	{Code: TemplateNameInvalid, Family: FamilyWrite, Meaning: "Pacto checked the template name and no contract carries it", Next: "pick a lower-case name of at most 63 characters", MCP: declareDryRun},
-	{Code: TemplateNameTaken, Family: FamilyWrite, Meaning: "Pacto checked the template name and a service already holds it", Next: "pick another name", MCP: declareDryRun},
 	{Code: TemplateSourceUnverified, Family: FamilyWrite, Meaning: "Pacto checked where the golden path comes from and it is outside the catalog the installation configured", Next: "accept the golden path from the configured catalog", MCP: declareDryRun},
 	{Code: ServiceExists, Family: FamilyWrite, Meaning: "Pacto checked the registry for the service name and a service already holds it", Next: "pick another service name", MCP: createDryRun},
 	{Code: GoldenPathNotDeclared, Family: FamilyWrite, Meaning: "Pacto checked the golden paths your view declares and the one named is not among them", Next: "pacto fleet search --template", MCP: "pacto_fleet_search"},
@@ -307,6 +323,17 @@ var catalog = []Entry{
 	{Code: OwnerSignerUnverified, Family: FamilyWrite, Meaning: "Pacto checked the signer of the bundle or of the owner before it and could not verify it", Next: nextDeclare + " --verbose", MCP: declareDryRun},
 	{Code: BlockRefNotPinned, Family: FamilyWrite, Meaning: "Pacto checked that every block a block requires is pinned to a digest and one names only a tag or a range", Next: "pin the reference to its digest with pacto lock", MCP: "pacto_block_get"},
 	{Code: BlockCycle, Family: FamilyWrite, Meaning: "Pacto checked what the blocks require of each other and a block requires itself through the others", Next: "remove one requirement of the cycle the path names", MCP: "pacto_block_get"},
+	{Code: VersionInUse, Family: FamilyWrite, Meaning: "Pacto checked what uses the service version and something still does", Next: nextInUse, MCP: "pacto_block_get"},
+	{Code: OfferingInUse, Family: FamilyWrite, Meaning: "Pacto checked what uses the offering and something still does", Next: nextInUse, MCP: "pacto_block_get"},
+	{Code: GoldenPathInUse, Family: FamilyWrite, Meaning: "Pacto checked what uses the golden path and something still does", Next: nextInUse, MCP: "pacto_block_get"},
+	{Code: LadderInUse, Family: FamilyWrite, Meaning: "Pacto checked what uses the ladder and something still does", Next: nextInUse, MCP: "pacto_block_get"},
+	{Code: EnvironmentInUse, Family: FamilyWrite, Meaning: "Pacto checked what uses the environment and something still does", Next: nextInUse, MCP: "pacto_block_get"},
+	{Code: CatalogInUse, Family: FamilyWrite, Meaning: "Pacto checked what uses the shared catalog and something still does", Next: nextInUse, MCP: "pacto_block_get"},
+	{Code: BlockInUse, Family: FamilyWrite, Meaning: "Pacto checked what uses the block and something still does", Next: nextInUse, MCP: "pacto_block_get"},
+	{Code: NameInvalid, Family: FamilyWrite, Meaning: "Pacto checked the name of the block, service or golden path and no contract can carry it", Next: "pick a lower-case name of letters, digits and dashes, at most 63 characters", MCP: declareDryRun},
+	{Code: NameTaken, Family: FamilyWrite, Meaning: "Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name", Next: "pick another name or plan a new version of the block that holds it: pacto block plan <kind>/<name>", MCP: declareDryRun},
+	{Code: OriginUpgradeConflict, Family: FamilyWrite, Meaning: "Pacto checked the golden path revision the service moves to against the files the team changed, and a change of the path touches a file the team edited, a sensitive file or an offering the service still claims", Next: "merge the listed files by hand, then plan the upgrade again: pacto block plan golden-path --upgrade-origin", MCP: "pacto_block_plan"},
+	{Code: TemplateFileSensitive, Family: FamilyWrite, Meaning: "Pacto checked the files a golden path writes and one changes CI, code owners, a Dockerfile or a secret reference, which only a person approves", Next: "review the listed files, then confirm: pacto init --from <ref> --confirm-sensitive", MCP: "pacto_block_get", Person: true},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},
@@ -331,6 +358,7 @@ var catalog = []Entry{
 	{Code: ManifestRefused, Family: FamilyApply, Meaning: "Pacto checked the manifests of the version and the applier refused them", Next: nextExplain, MCP: explain},
 	{Code: RawInfraInArtifact, Family: FamilyApply, Meaning: "Pacto checked the artifact for raw infrastructure objects and found some", Next: "move the infrastructure into an offering and consume it from the contract", MCP: explain},
 	{Code: OtherEnvironmentValues, Family: FamilyApply, Meaning: "Pacto checked the values the applier renders and they belong to another environment", Next: "publish the version with values for this environment", MCP: explain},
+	{Code: ObjectNotLabeled, Family: FamilyApply, Meaning: "Pacto checked the labels of an object it writes and one of the labels that tie it to its block, service and environment is missing", Next: "add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto", MCP: explain},
 
 	// provision
 	{Code: OfferingNotAccepted, Family: FamilyProvision, Meaning: "Pacto checked that the offering is accepted and in the dependency's range, and it is inferred, refused or outside it", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
@@ -351,11 +379,17 @@ var catalog = []Entry{
 	{Code: OfferingAcceptanceUnknown, Family: FamilyParameters, Meaning: "Pacto checked the offerings you may consume and the list it read was partial: the offering may exist", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
 	{Code: ParameterRequired, Family: FamilyParameters, Meaning: "Pacto checked the values against the offering's parameter schema and a required parameter is missing", Next: "set the parameter the path names", MCP: "pacto_check"},
 	{Code: BlockSignatureUnverified, Family: FamilyParameters, Meaning: "Pacto checked the block's signature and could not verify it, so a person decides whether to use it", Next: "add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)", MCP: "pacto_block_get", Person: true},
+	{Code: OfferingWithoutProducer, Family: FamilyParameters, Meaning: "Pacto checked what produces the offering and its bundle neither names a producer in producers.yaml nor hosts one", Next: "name the producer in producers.yaml as {name, ref} pinned to a digest, then plan again", MCP: "pacto_block_get"},
+	{Code: ProducerNotFound, Family: FamilyParameters, Meaning: "Pacto checked the registry for the producer the block names and it holds no such repository", Next: "point the producer ref at a published producer, pinned to its digest", MCP: "pacto_block_get"},
+	{Code: ProducerVersionMissing, Family: FamilyParameters, Meaning: "Pacto checked the producer the block names and its repository holds no such version", Next: "pin the producer ref to a version its repository holds", MCP: "pacto_block_get"},
+	{Code: SlotRequired, Family: FamilyParameters, Meaning: "Pacto checked the slots the block declares and a required one is empty", Next: "fill the slot with a block of the kind it names, pinned to its digest", MCP: "pacto_block_get"},
+	{Code: SlotTypeMismatch, Family: FamilyParameters, Meaning: "Pacto checked the block that fills a slot and it is of another kind than the slot names", Next: "fill the slot with a block of the kind it names", MCP: "pacto_block_get"},
+	{Code: DefaultOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked each default of the block's parameters against its own node and one is outside it", Next: "set the default inside the bounds, enum, type or pattern of its node", MCP: "pacto_block_get"},
+	{Code: ParameterPrivileged, Family: FamilyParameters, Meaning: "Pacto checked the offering's parameters and one exposes a field that grants access, so a person approves its values", Next: "a person publishes: pacto block publish <kind>/<name>", MCP: "pacto_block_get", Person: true},
 	{Code: HostNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the host against the installation's allowed domains, or the hosts other services hold, and it is outside them or held", Next: "use a host under the installation's allowed domains, or ask the platform team to add the domain to idp.allowed.domains", MCP: "pacto_check"},
 	{Code: IssuerNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them", Next: "use one of the installation's allowed issuers, or ask the platform team to add it to idp.allowed.issuers", MCP: "pacto_check"},
 	{Code: IdentityProviderNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the identity provider against the installation's allowed identity providers and it is not among them", Next: "use one of the installation's allowed identity providers, or ask the platform team to add it to idp.allowed.identityProviders", MCP: "pacto_check"},
 	{Code: PublicRouteWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the route against the offering's rule for public routes and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the route internal", MCP: "pacto_check"},
-	{Code: DefaultOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked each default of the offering's parameter schema against its own field and one is outside its enum, bounds, type or pattern", Next: "set the default inside the field's own range, or remove it", MCP: "pacto_check"},
 	{Code: SchemaTooLarge, Family: FamilyParameters, Meaning: "Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties", Next: "split the offering, or flatten its parameter schema within the bounds", MCP: "pacto_check"},
 	{Code: OfferingRefNotPinned, Family: FamilyParameters, Meaning: "Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere", Next: "pacto lock", MCP: "pacto_check"},
 
@@ -464,4 +498,5 @@ var catalog = []Entry{
 	{Code: AllowedListUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets", Next: "plan the change against its environment: the gate reads that installation's list", MCP: "pacto_check"},
 	{Code: DependencyOfferingUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown", Next: "resolve the configuration's ref, then pacto validate --closure", MCP: "pacto_check"},
 	{Code: SecretValueUnchecked, Family: FamilyInfo, Meaning: "Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value", Next: "a person checks the Secret's value against the field's constraints", MCP: "pacto_check"},
+	{Code: AvailabilityUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown", Next: "publish the platform map's ladders and their offerings, then plan again", MCP: "pacto_block_get"},
 }

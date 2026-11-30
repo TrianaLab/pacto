@@ -390,6 +390,30 @@ func TestPhaseFromConditions(t *testing.T) {
 	}
 }
 
+// TestAdapterWritesBlockLabels: what the adapter writes carries the kernel's
+// labelling contract (managed-by, block, block-version, service,
+// environment) and the source annotation, beside the labels of this use; an
+// offering with no version leaves the object unlabelled and unwritten.
+func TestAdapterWritesBlockLabels(t *testing.T) {
+	c := change(delivery.ProvisionCreate)
+	c.OfferingRepository, c.OfferingDigest = "ghcr.io/acme/offerings/postgresqlinstance", "sha256:abc"
+	obj := render(t, c, "staging", 1)
+	if why := labelBlock(obj, c, svc, "staging", "1.2.0"); why != "" {
+		t.Fatal(why)
+	}
+	l := obj.GetLabels()
+	if l["app.kubernetes.io/managed-by"] != "pacto" || l["pacto.trianalab.io/block"] != "postgresqlinstance" || l["pacto.trianalab.io/block-version"] != "1.2.0" ||
+		l[LabelService] != "invoices" || l[LabelEnvironment] != "staging" || l[LabelOffering] != "postgresqlinstance" {
+		t.Errorf("labels = %v", l)
+	}
+	if a := obj.GetAnnotations(); a["pacto.trianalab.io/source"] != "ghcr.io/acme/offerings/postgresqlinstance@sha256:abc" || a[AnnotationIntentSeq] != "1" {
+		t.Errorf("annotations = %v", a)
+	}
+	if why := labelBlock(render(t, c, "staging", 1), c, svc, "staging", ""); !strings.Contains(why, "ObjectNotLabeled") && !strings.Contains(why, "block-version") {
+		t.Errorf("why = %q", why)
+	}
+}
+
 // TestRenderResolvesAnnotatedOffering pins that the adapter and the mapper
 // resolve an offering slug with one rule: the annotation names http-route and
 // oidc-auth, and postgresql keeps its kind.

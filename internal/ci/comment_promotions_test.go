@@ -70,7 +70,9 @@ func TestNeedsApprovalVerdict(t *testing.T) {
 func TestCommentGoldenBehind(t *testing.T) {
 	body := checkGolden(t, "behind")
 	safe := checkGolden(t, "safe")
-	line := "ⓘ Behind its golden path `go-http-postgres` 1.2.0 → 1.3.0 · `pacto block plan --upgrade-origin --service payments --to 1.3.0` · [Plan the upgrade](https://pacto.acme.io/#/fleet/golden-paths)"
+	line := "ⓘ Behind its golden path `ghcr.io/acme/golden-paths/go-http-postgres` 1.2.0 → 1.3.0 · " +
+		"`pacto block plan golden-path/payments --start upgrade-origin:ghcr.io/acme/golden-paths/go-http-postgres:1.3.0 --dir services/payments` · " +
+		"[Plan the upgrade](https://pacto.acme.io/#/fleet/golden-paths)"
 	if strings.Count(body, "Behind its golden path") != 1 || strings.Replace(body, "\n"+line+"\n", "", 1) != safe {
 		t.Fatalf("behind:\n%s", body)
 	}
@@ -79,12 +81,12 @@ func TestCommentGoldenBehind(t *testing.T) {
 // TestBehindLine: the link only for an http URL, versions and command as
 // the row says.
 func TestBehindLine(t *testing.T) {
-	quiet := &Plan{Rows: []Row{{Service: "s", Changed: "no", Impact: Impact{Gate: "clear"}, Behind: &Behind{Path: "p", From: "1", To: "2", Command: "c"}}}}
+	quiet := &Plan{Rows: []Row{{Service: "s", Changed: "no", Impact: Impact{Gate: "clear"}, Behind: &Behind{GoldenPath: "p", Version: "1", Newest: "2", Upgrade: "c"}}}}
 	if body := RenderComment(quiet, CommentOptions{Mode: CommentAuto}).Body; !strings.Contains(body, "ⓘ Behind its golden path `p` 1 → 2 · `c`\n") {
 		t.Fatalf("an unchanged service behind its path is not quiet:\n%s", body)
 	}
-	b := Behind{Path: "p", From: "1.0.0", To: "2.0.0", Command: "pacto block plan", URL: "javascript:alert(1)"}
-	if got := behindLine(b); got != "ⓘ Behind its golden path `p` 1.0.0 → 2.0.0 · `pacto block plan`" {
+	b := Behind{GoldenPath: "p", Version: "1.0.0", Newest: "2.0.0", Upgrade: "pacto block plan"}
+	if got := behindLine(CommentOptions{DashboardURL: "javascript:alert(1)"}, b); got != "ⓘ Behind its golden path `p` 1.0.0 → 2.0.0 · `pacto block plan`" {
 		t.Fatalf("%q", got)
 	}
 }

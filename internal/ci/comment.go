@@ -438,7 +438,7 @@ func readinessColour(d *ReadinessDelta) string {
 func rowBlocks(p *Plan, o CommentOptions, r Row, level string) []block {
 	var bs []block
 	if r.Behind != nil {
-		bs = append(bs, block{text: "\n" + behindLine(*r.Behind) + "\n"})
+		bs = append(bs, block{text: "\n" + behindLine(o, *r.Behind) + "\n"})
 	}
 	if r.Impact.Gate != impact.GateClear && r.Impact.Text != "" {
 		bs = append(bs, block{text: "\n" + gateMark(r) + " " + mdCode(r.Impact.Text) + "\n"})

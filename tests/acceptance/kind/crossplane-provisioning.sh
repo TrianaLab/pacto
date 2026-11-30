@@ -318,6 +318,7 @@ eventually 220 deploy_exists pacto-evidence || fail "the operator never ran pact
 wait_ready pacto-evidence 180s >/dev/null || fail "pacto-evidence is not Ready"
 eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile idp with Crossplane served"
 wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER is not Ready"
+wait_evidence_trusts_adapter
 pass "Crossplane serves $XR with the Compositions small and large; pacto-evidence and $ADAPTER run"
 
 section "people: alice and carol of team-billing"
@@ -361,10 +362,15 @@ YAML
   echo "$f"
 }
 # approve OP — carol records the decision OP's plan asks for with pacto
-# delivery approve, in the cluster.
+# delivery approve, in the cluster. An operation held because the verify
+# window closed before its gates confirmed it (VerifyUnknown, a slow runner)
+# asks to accept the unknown, which its plan's floor never names.
 approve() {
+  local decision
+  decision="$(field "$APP_NS" "$1" plan.floor.decision)"
+  [ -n "$decision" ] || [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
   reg env KUBECONFIG="$(person carol team-billing)" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
-    --decision "$(field "$APP_NS" "$1" plan.floor.decision)" --note "the kind run approves" >/dev/null \
+    --decision "$decision" --note "the kind run approves" >/dev/null \
     || fail "carol could not approve $APP_NS/$1"
 }
 # digest_of REF — the sha256:... digest of a contract or artifact reference.
@@ -382,11 +388,11 @@ wait_prov() { # STAGE CONTRACT_REF — prints the one provision operation that a
 }
 plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status.plan | {provision, verdicts, floor, question}'; }
 # conclude_auto OP — OP concludes with no person: never Held, Succeeded with
-# verification Unknown (handed to the adapter).
+# verification Unverified (handed to the adapter).
 conclude_auto() {
   eventually 80 concluded "$APP_NS" "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(plan_of "$1")"
   [ "$(field "$APP_NS" "$1" plan.floor.human)" != true ] || fail "$1 asked a person: $(plan_of "$1")"
-  [ "$(outcome "$APP_NS" "$1")" = Succeeded/Unknown ] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want Succeeded/Unknown: $(field "$APP_NS" "$1" reason)"
+  [ "$(outcome "$APP_NS" "$1")" = Succeeded/Unverified ] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want Succeeded/Unverified: $(field "$APP_NS" "$1" reason)"
 }
 # settle OP — wait for OP to conclude, carol approving it once when it is
 # held: the step it belongs to proves something else.
@@ -395,15 +401,15 @@ settle() {
   for i in $(seq 1 80); do
     concluded "$APP_NS" "$1" && return 0
     if held "$APP_NS" "$1" && [ -z "$(kubectl -n "$APP_NS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$1" '.items[] | select(.spec.operation == $o) | .metadata.name')" ]; then
-      echo "  $1 is held ($(field "$APP_NS" "$1" plan.question)): carol approves"
+      echo "  $1 is held ($(field "$APP_NS" "$1" question)): carol approves"
       approve "$1"
     fi
     [ "$i" = 80 ] || sleep 3
   done
   return 1
 }
-# conclude_any OP — OP concludes Succeeded/Unknown, approved by carol if held.
-conclude_any() { settle "$1" || true; wait_concluded "$APP_NS" "$1" Succeeded/Unknown; }
+# conclude_any OP — OP concludes Succeeded/Unverified, approved by carol if held.
+conclude_any() { settle "$1" || true; wait_concluded "$APP_NS" "$1" Succeeded/Unverified; }
 # deliver VERSION — invoices VERSION runs in staging: the promote the promoter
 # raises concludes Succeeded, carol approving it when the plan asks a person.
 deliver() {
@@ -478,7 +484,7 @@ kubectl -n "$APP_NS" get operation "$P2" -o json | jq -e '[.status.plan.verdicts
   || fail "$P2 is not held by pacto.destructive with DestructiveNeedsPerson: $(plan_of "$P2")"
 unchanged() { storage_is invoices-database-staging 30 && held "$APP_NS" "$P2"; }
 always 20 unchanged || fail "the XR changed or $P2 left Held: storageGi $(xr invoices-database-staging | jq -r .spec.storageGi), $(field "$APP_NS" "$P2" phase)"
-pass "$P2 is Held with DestructiveNeedsPerson ($(field "$APP_NS" "$P2" plan.question)); the XR kept 30Gi for 60s"
+pass "$P2 is Held with DestructiveNeedsPerson ($(field "$APP_NS" "$P2" question)); the XR kept 30Gi for 60s"
 
 section "STEP 3 (planned_delete): invoices 0.3.0 drops the dependency; the delete waits for a person, then orphans"
 release 0.3.0
@@ -503,7 +509,7 @@ composed() { kubectl -n "$APP_NS" get configmap -l crossplane.io/composite=invoi
 CM="$(composed)"
 [ -n "$CM" ] || fail "the XR composed no ConfigMap in $APP_NS"
 approve "$P3"
-wait_concluded "$APP_NS" "$P3" Succeeded/Unknown
+wait_concluded "$APP_NS" "$P3" Succeeded/Unverified
 xr_gone() { ! kubectl -n "$APP_NS" get "$XR" invoices-database-staging >/dev/null 2>&1; }
 eventually 120 xr_gone || fail "the XR invoices-database-staging was not deleted after carol approved $P3: $(xr invoices-database-staging | jq -c .metadata)"
 cm_stays() { kubectl -n "$APP_NS" get "$CM" >/dev/null 2>&1; }

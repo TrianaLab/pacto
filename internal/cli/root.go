@@ -87,6 +87,8 @@ type deps struct {
 	gitCredentialFill func(ctx context.Context, stdin string) (string, error)
 	// blockKernel is the kernel `pacto block` calls: the service's planners and registry.
 	blockKernel func(svc *app.Service) *block.Kernel
+	// blockSchema explains a published block's fields: `pacto block get --detail schema` and `pacto block plan --explain`.
+	blockSchema func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (app.BlockSchemaPage, error)
 	// planAccept plans `pacto accept`: it reads the registry and writes nothing.
 	planAccept func(svc *app.Service, ctx context.Context, opts app.AcceptOptions) (*app.AcceptPlan, error)
 	// accept carries out `pacto accept`: it signs as the person, or drafts, and writes to the service's bundle repository.
@@ -136,6 +138,7 @@ func defaultDeps() deps {
 		planDeclare:         (*app.Service).KernelPlanDeclare,
 		declare:             (*app.Service).KernelDeclare,
 		blockKernel:         (*app.Service).BlockKernel,
+		blockSchema:         (*app.Service).BlockSchema,
 		planAccept:          (*app.Service).KernelPlanAccept,
 		accept:              (*app.Service).KernelAccept,
 		publishRunRecord:    defaultPublishRunRecord,

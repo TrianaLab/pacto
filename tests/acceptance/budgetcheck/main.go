@@ -37,20 +37,21 @@ var errBudget = errors.New("budget exceeded")
 // harnessKeys are the chart values that exist only because kind is neither the
 // internet nor a release. Growing this list is a reviewed edit: TestHarnessAllowlistIsPinned.
 var harnessKeys = map[string]string{
-	"global.imageRegistry":            "images come from the kind node, not a public registry",
-	"image.repository":                "the operator image built by this run",
-	"image.tag":                       "the operator image built by this run",
-	"image.pullPolicy":                "the image is loaded into the node, never pulled",
-	"delivery.image.repository":       "the promoter image built by this run",
-	"delivery.image.tag":              "the promoter image built by this run",
-	"delivery.image.pullPolicy":       "the image is loaded into the node, never pulled",
-	"fullnameOverride":                "fixed object names so diagnostics find the logs",
-	"insecureRegistries":              "the in-cluster registry speaks plain HTTP",
-	"delivery.insecureRegistries":     "the in-cluster registry speaks plain HTTP",
-	"delivery.publishers.trustedRoot": "the private Sigstore that stands in for public-good Sigstore",
-	"delivery.publishers.registry":    "the in-cluster registry stands in for ghcr.io, the only host besides registry.gitlab.com with a derived publisher rule",
-	"delivery.promoter.poll":          "time: a run cannot wait for the release default",
-	"delivery.promoter.resync":        "time: a run cannot wait for the release default",
+	"global.imageRegistry":                      "images come from the kind node, not a public registry",
+	"image.repository":                          "the operator image built by this run",
+	"image.tag":                                 "the operator image built by this run",
+	"image.pullPolicy":                          "the image is loaded into the node, never pulled",
+	"delivery.image.repository":                 "the promoter image built by this run",
+	"delivery.image.tag":                        "the promoter image built by this run",
+	"delivery.image.pullPolicy":                 "the image is loaded into the node, never pulled",
+	"fullnameOverride":                          "fixed object names so diagnostics find the logs",
+	"insecureRegistries":                        "the in-cluster registry speaks plain HTTP",
+	"delivery.insecureRegistries":               "the in-cluster registry speaks plain HTTP",
+	"delivery.publishers.trustedRoot":           "the private Sigstore that stands in for public-good Sigstore",
+	"delivery.publishers.trustedRootNamespaces": "the namespaces that private Sigstore root is copied to, a Role each",
+	"delivery.publishers.registry":              "the in-cluster registry stands in for ghcr.io, the only host besides registry.gitlab.com with a derived publisher rule",
+	"delivery.promoter.poll":                    "time: a run cannot wait for the release default",
+	"delivery.promoter.resync":                  "time: a run cannot wait for the release default",
 }
 
 // harnessValues are the harness keys accepted only with one value.

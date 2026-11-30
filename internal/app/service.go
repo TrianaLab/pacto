@@ -17,6 +17,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contractview"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/doc"
@@ -31,6 +32,9 @@ import (
 type Service struct {
 	BundleStore  oci.BundleStore
 	PluginRunner PluginRunner
+	// Availability reads the platform map: the offerings each environment
+	// of each ladder offers. Nil reads none, so availability is unknown.
+	Availability func(context.Context) (block.Availability, error)
 	// Version is the running CLI version, recorded into pacto.lock provenance.
 	// Empty reads as "dev".
 	Version string

@@ -1703,3 +1703,28 @@ func TestCreateRefThatDoesNotReadIsUnknown(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// TestCreateHoldsSensitiveFilesForAPerson: a golden path that ships a CI
+// workflow plans the create with the file listed apart and held for a
+// person (TemplateFileSensitive); nothing is refused on it.
+func TestCreateHoldsSensitiveFilesForAPerson(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	golden := goldenHTTP(e.host, "2.4", "")
+	golden[".github/workflows/ci.yaml"] = "on: push\n"
+	digest := e.publishBundle(t, e.host+"/acme/paths/go-http", "1.3.0", golden, nil)
+	e.path = "oci://" + e.host + "/acme/paths/go-http@" + digest
+	base := claimBase(e.declareEnv)
+	base.Create = &CreateFrom{Namespace: "team-billing", Caller: "ana@acme.com", Consumable: e.consumable(t), Trust: e.signPath(t)}
+	c := block.Change{Kind: block.KindGoldenPath, Name: "invoices", Registry: e.host + "/acme", Owner: "billing", Start: &block.Start{GoldenPath: ptr(block.ParseRef(e.path))}}
+	seen := &BlockSeen{}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: base, Seen: seen})
+	p, err := e.svc.BlockKernel().PlanChange(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(p.NeedsPerson, refusal.TemplateFileSensitive) || !slices.ContainsFunc(p.Notes, func(n block.Note) bool {
+		return n.Code == refusal.TemplateFileSensitive && n.Path == ".github/workflows/ci.yaml"
+	}) || !slices.Equal(seen.DeclarePlan.Create.Sensitive, []string{".github/workflows/ci.yaml"}) {
+		t.Fatalf("%+v %+v", p.NeedsPerson, p.Notes)
+	}
+}

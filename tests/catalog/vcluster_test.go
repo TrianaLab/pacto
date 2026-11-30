@@ -117,9 +117,9 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 			t.Errorf("member values do not install %s: %v", k, idp)
 		}
 	}
-	git := r.byName("GitRepository", "preview-env-vcluster")["spec"].(map[string]any)
-	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(git["ref"].(map[string]any)["commit"].(string)) {
-		t.Errorf("the vcluster chart is not pinned by commit: %v", git["ref"])
+	chartSrc := r.byName("OCIRepository", "preview-env-vcluster")["spec"].(map[string]any)
+	if !regexp.MustCompile(`^sha256:[0-9a-f]{64}$`).MatchString(chartSrc["ref"].(map[string]any)["digest"].(string)) {
+		t.Errorf("the vcluster chart is not pinned by OCI digest: %v", chartSrc["ref"])
 	}
 	if u := r.byName("Usage", "preview-env-member-uses-vcluster"); u == nil {
 		t.Error("no Usage keeps the vcluster until the member release is gone")

@@ -5,7 +5,7 @@
 
 2 services checked. Every consumer Pacto found stays compatible.
 
-ⓘ Behind its golden path `go-http-postgres` 1.2.0 → 1.3.0 · `pacto block plan --upgrade-origin --service payments --to 1.3.0` · [Plan the upgrade](https://pacto.acme.io/#/fleet/golden-paths)
+ⓘ Behind its golden path `ghcr.io/acme/golden-paths/go-http-postgres` 1.2.0 → 1.3.0 · `pacto block plan golden-path/payments --start upgrade-origin:ghcr.io/acme/golden-paths/go-http-postgres:1.3.0 --dir services/payments` · [Plan the upgrade](https://pacto.acme.io/#/fleet/golden-paths)
 
 ### Who this affects
 

@@ -1,0 +1,148 @@
+# Class valkey of Cache: Valkey servers in the XR's namespace, the first the
+# primary and the others its replicas, a generated password in a Secret, a
+# headless Service on the primary and a NetworkPolicy that admits only pods
+# of the same namespace. The image is pinned by digest; the tag names the
+# release it was read from.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: valkey
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Cache}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $ready := dict }}
+            {{- range $k, $r := $observed }}
+            {{- $ok := "False" }}
+            {{- range (dig "resource" "status" "conditions" list $r) }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $ok = "True" }}{{ end }}
+            {{- end }}
+            {{- $_ := set $ready $k $ok }}
+            {{- end }}
+            {{- $available := 0 }}
+            {{- with index $observed "server" }}{{ $available = default 0 .resource.status.readyReplicas }}{{ end }}
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $name }}-valkey
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: config
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              valkey.conf: |
+                maxmemory {{ $spec.memoryMiB }}mb
+                maxmemory-policy {{ $spec.evictionPolicy }}
+                appendonly {{ if $spec.persistence }}yes{{ else }}no{{ end }}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $name }}-valkey-auth
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: auth
+                gotemplating.fn.crossplane.io/ready: "True"
+                # Generated once: later renders read the observed Secret back.
+            type: Opaque
+            data:
+              {{- with index $observed "auth" }}
+              password: {{ index .resource.data "password" }}
+              {{- else }}
+              password: {{ randAlphaNum 32 | b64enc }}
+              {{- end }}
+            ---
+            apiVersion: apps/v1
+            kind: StatefulSet
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: server
+                gotemplating.fn.crossplane.io/ready: {{ if ge (int $available) (int $spec.replicas) }}"True"{{ else }}"False"{{ end }}
+            spec:
+              serviceName: {{ $name }}
+              replicas: {{ $spec.replicas }}
+              selector:
+                matchLabels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: valkey}
+              template:
+                metadata:
+                  labels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: valkey}
+                spec:
+                  containers:
+                    - name: valkey
+                      # 8.1.4-alpine
+                      image: valkey/valkey:8.1.4-alpine@sha256:e706d1213aaba6896c162bb6a3a9e1894e1a435f28f8f856d14fab2e10aa098b
+                      command: [sh, -c]
+                      args:
+                        - |
+                          exec valkey-server /etc/valkey/valkey.conf --requirepass "$VALKEY_PASSWORD" --masterauth "$VALKEY_PASSWORD" \
+                            $([ "${HOSTNAME##*-}" = 0 ] || echo --replicaof {{ $name }}-0.{{ $name }} 6379)
+                      env:
+                        - name: VALKEY_PASSWORD
+                          valueFrom: {secretKeyRef: {name: {{ $name }}-valkey-auth, key: password}}
+                      ports: [{name: valkey, containerPort: 6379}]
+                      readinessProbe:
+                        exec: {command: [sh, -c, 'valkey-cli -a "$VALKEY_PASSWORD" --no-auth-warning ping']}
+                      resources:
+                        requests: {memory: {{ printf "%dMi" (add (int $spec.memoryMiB) 64) | quote }}}
+                        limits: {memory: {{ printf "%dMi" (add (int $spec.memoryMiB) 64) | quote }}}
+                      volumeMounts:
+                        - {name: config, mountPath: /etc/valkey, readOnly: true}
+                        {{- if $spec.persistence }}
+                        - {name: data, mountPath: /data}
+                        {{- end }}
+                  volumes:
+                    - name: config
+                      configMap: {name: {{ $name }}-valkey}
+              {{- if $spec.persistence }}
+              volumeClaimTemplates:
+                - metadata: {name: data}
+                  spec:
+                    accessModes: [ReadWriteOnce]
+                    resources: {requests: {storage: {{ printf "%dMi" (mul (int $spec.memoryMiB) 2) | quote }}}}
+              {{- end }}
+            ---
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: service
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              clusterIP: None
+              selector: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: valkey, apps.kubernetes.io/pod-index: "0"}
+              ports: [{name: valkey, port: 6379, targetPort: valkey}]
+            ---
+            apiVersion: networking.k8s.io/v1
+            kind: NetworkPolicy
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: network-policy
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              podSelector:
+                matchLabels: {app.kubernetes.io/instance: {{ $name }}, app.kubernetes.io/name: valkey}
+              policyTypes: [Ingress]
+              ingress:
+                - from: [{podSelector: {}}]
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Cache
+            status:
+              host: {{ printf "%s.%s.svc" $name $ns }}
+              port: 6379
+              passwordSecretName: {{ $name }}-valkey-auth

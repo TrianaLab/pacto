@@ -545,6 +545,23 @@ func TestProvisionPlanDigestBindsPlan(t *testing.T) {
 	}
 }
 
+// TestProvisionWaitsForTheRunningRevision: an operation raised for a revision
+// Pacto could tell is running waits, never refused PlanStale, while admission
+// cannot tell it (a Pacto re-evaluating, a pointer the Stage just moved).
+func TestProvisionWaitsForTheRunningRevision(t *testing.T) {
+	in := createIn()
+	in.Spec.Params.PlanDigest = ProvisionPlanDigest(planOf(in).Provision.Changes)
+	in.Running, in.RunningWhy = "", "Pacto team-billing/invoices of invoices has not evaluated a revision yet"
+	in.To = Revision{ContractRef: in.Spec.Params.To, Err: "not read: only the revision running in staging is"}
+	p := planOf(in)
+	if v := verdictOf(t, p, GateProvisionTarget); v.Result != Unknown || v.Citation["code"] == "PlanStale" {
+		t.Fatalf("got %+v", v)
+	}
+	if p.Predicted != PredictWaits || len(p.Conflicts) != 1 || !strings.Contains(p.Conflicts[0], "has not evaluated a revision yet") {
+		t.Fatalf("got %s %q", p.Predicted, p.Conflicts)
+	}
+}
+
 // wrapIn keeps a stateless postgresql in staging whose adapter reports the
 // wrapped workload in state wrap.
 func wrapIn(wrap string) PlanInput {

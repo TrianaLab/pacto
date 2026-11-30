@@ -331,7 +331,8 @@ func deliveryClusterRows() []surfaceRow {
 func authoringRows() []surfaceRow {
 	return slices.Concat(
 		alike("init", "pacto_create", "", whyCreateOnly, "call-window", "cluster", "continue", "delivery", "describe-only", "domain", "from", "insecure-registry", "max-items", "name",
-			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values"),
+			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values", "variables", "language"),
+		[]surfaceRow{{"init --confirm-sensitive", "", "", "a person confirms the sensitive files a golden path writes; an agent never does, so pacto_create refuses them (TemplateFileSensitive)"}},
 		[]surfaceRow{
 			{"init [dir...]", "pacto_create.path", "", whyCreateOnly},
 			{"init --env", "", "", "deprecated, ignored: Pacto creates environments from the installation ladder"},
@@ -487,7 +488,7 @@ func offeringRows() []surfaceRow {
 		{"fleet offerings --limit", "", "", whyPage},
 		{"fleet offerings --offset", "", "", whyPage},
 		{"block plan --version", "pacto_declare.version", "", whyDash},
-		{"block plan --start", "pacto_declare.from", "", whyDash + "; the CLI names the contribution as --start inferred:<ref>"},
+		{"block plan --start", "pacto_declare.from", "", whyDash + "; the CLI names the contribution as --start inferred:<ref>; --start upgrade-origin:<ref> and revision:<digest> are pacto_block_plan.start.upgrade_origin {to} and start.revision {digest} (510-S10)"},
 		{"block plan --owner", "", "", "pacto_declare.owner and the declare routes' body.owner, the claim --owner row, also name an offering's owner"},
 		{"block plan --detected", "", "", "stdio pacto_declare verifies with the server's own --detected; over HTTP the server's --detected is read with the caller's own cluster credentials"},
 		{"block plan --contribution-trust", "", "", "a third-party producer's grant is a file on the person's machine; pacto_declare and the dashboard verify with their detection and name this flag in the CLI a refusal prints"},
@@ -515,8 +516,19 @@ func blockRows() []surfaceRow {
 			{"block test <oci://repo:version@digest>", "", "", why},
 		},
 		alike("block list", "", "", why, "registry", "kind", "cursor", "limit", "output"),
+		alike("block list", "", "", why+"; pacto_block_list.touched and relation list Kernel.Touched", "touched", "relation"),
 		alike("block get", "", "", why, "output", "setup", "registry"),
+		[]surfaceRow{
+			{"block get --detail", "", "", why + "; pacto_block_get.detail (schema)"},
+			{"block get --path", "", "", why + "; pacto_block_get.path with detail schema"},
+			{"block get --cursor", "", "", why + "; pacto_block_get.cursor with detail schema"},
+			{"block get --limit", "", "", why + "; pacto_block_get.limit with detail schema"},
+			{"block plan --explain", "", "", why + "; pacto_block_get.detail=schema with path, on the block the start pins"},
+		},
 		alike("block test", "", "", why, "output"),
+		alike("block test", "", "", why+"; pacto_block_test.intent_digest and sandbox test a reviewed plan's draft and start a sandbox", "start", "values",
+			"values-json", "environment-values", "registry", "namespace", "dir", "version", "owner", "offering", "detected", "contribution-trust",
+			"backstage-url", "from-draft", "plan", "intent", "sandbox", "signer", "issuer", "trust"),
 		alike("block check", "", "", why, "readiness", "closure", "set", "values"),
 		alike("block check", "", "", whyProfile, "profile"),
 		alike("block plan", "", "", why, "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "offering", "from-draft"),
@@ -526,6 +538,12 @@ func blockRows() []surfaceRow {
 			"rekor-url", "trusted-root"),
 		alike("block plan", "", "", why, "signer", "issuer", "trust", "trusted-root"),
 		alike("block publish", "", "", why, "signer", "issuer", "trust"),
+		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
+		alike("block plan", "", "", why+"; pacto_create takes language with from", "language"),
+		alike("block publish", "", "", why+"; pacto_create takes language with from", "language"),
+		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language"),
+		alike("block publish", "", "", why+"; pacto_block_publish writes an upgrade's working tree only from the CLI", "upgrade-origin"),
+		alike("block test", "", "", why+"; an upgrade writes a working tree, never a block to test", "upgrade-origin"),
 	)
 }
 
@@ -565,7 +583,7 @@ func createServiceRows() []surfaceRow {
 	const whyCluster = "MCP reviews the caller in the cluster it signed them in against; the dashboard names the cluster of the namespace"
 	const whyDraft = "MCP callers are agents and never accept a draft; a person signs a created draft in the dashboard"
 	const plan, accept = "POST /api/fleet/services", "POST /api/fleet/services/accept"
-	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "offerings"}
+	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "language", "offerings"}
 	return slices.Concat(
 		body("", "pacto_create_service", plan, why, inputs...),
 		body("", "", accept, whyAccept, inputs...),

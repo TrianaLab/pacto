@@ -143,6 +143,8 @@ fleet observes. `pacto fleet entities --created-from http-service` and
 path.
 
 The [creation checklist](#creation-checklist) lists how each step is derived.
+[Golden path variables and upgrades](golden-path-templates.md) covers template
+variables, sensitive files and moving a service to a newer revision.
 
 ## Creation checklist
 
@@ -181,6 +183,7 @@ The `delivery` step appears only in the step list `pacto init --from
 | `cluster` | The cluster of that namespace; empty for the only one. Over MCP, the cluster the caller signed in against |
 | `repository` | Where `0.1.0` goes; defaults to `<registry>/<name>` |
 | `revision` | The publish revision; defaults to `pacto-create:<signer>:<RFC3339 time>` |
+| `language` | The skeleton the service starts from, one of the golden path's `skeletons`; empty picks its only one. The dashboard form offers them as a choice and shows the path's ladder read-only |
 | `offerings` | `[{offering, values, environments}]`: values set once, and per environment on tunable fields only |
 | `fromDraft` | `{tag, digest}` of an agent's created draft to review and sign; dashboard only |
 

@@ -338,7 +338,7 @@ func (b *Built) Test(ctx context.Context) ([]block.Report, error) {
 		if e.Kind == catalogpack.KindPackage {
 			continue
 		}
-		rep := k.Test(ctx, block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()})
+		rep := k.Test(ctx, block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()}, block.TestOptions{})
 		reports = append(reports, rep)
 		for _, c := range rep.Checks {
 			for _, r := range c.Refusals {

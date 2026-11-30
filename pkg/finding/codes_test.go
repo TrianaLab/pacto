@@ -20,6 +20,7 @@ func TestCategoryOf(t *testing.T) {
 		CodePublishNeedsServiceName:      CategorySchemaViolation,
 		CodePublishNeedsServiceVersion:   CategoryInvalidVersion,
 		CodeDuplicateTemplatePlugin:      CategoryDuplicateName,
+		CodeDuplicateTemplateSkeleton:    CategoryDuplicateName,
 		CodeInvalidOriginRef:             CategoryInvalidReference,
 		CodeConfigRefUnresolved:          CategoryUnresolvedReference,
 		CodeConfigRefUnverified:          CategoryUnresolvedReference,

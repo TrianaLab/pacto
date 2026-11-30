@@ -34,6 +34,7 @@ var ownObjectAppliers = map[string]string{
 	"integrations/kubernetes/internal/dashboard/reconciler.go": "the dashboard Deployment, Service and RBAC the operator manages",
 	"integrations/kubernetes/internal/evidence/reconciler.go":  "the Evidence Server Deployment",
 	"integrations/kubernetes/internal/nodeagent/reconciler.go": "the node agent DaemonSet and its RBAC",
+	"integrations/kubernetes/internal/component/relabel.go":    "the managed-by label alone, on the components' own objects an earlier release labelled",
 	"integrations/kubernetes/internal/detection/detector.go":   "the detected-providers ConfigMap",
 	"integrations/kubernetes/internal/linker/linker.go":        "the linker's ConfigMap",
 	// Built from the chart's digest-pinned flags: a version carries none of it.

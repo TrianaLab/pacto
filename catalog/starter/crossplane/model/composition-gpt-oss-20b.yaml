@@ -1,0 +1,120 @@
+# Class gpt-oss-20b of Model: the model gpt-oss-20b served by KServe with
+# the vLLM runtime from a modelcar image pinned by digest, on 1 GPU of
+# the class the offering fixes, behind the in-cluster AI gateway, which
+# enforces the per-caller quota. The model is only reachable through the
+# gateway.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: gpt-oss-20b
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Model}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $ready := dict }}
+            {{- range $k, $r := $observed }}
+            {{- $ok := "False" }}
+            {{- range (dig "resource" "status" "conditions" list $r) }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $ok = "True" }}{{ end }}
+            {{- end }}
+            {{- $_ := set $ready $k $ok }}
+            {{- end }}
+            {{- $model := "gpt-oss-20b" }}
+            ---
+            apiVersion: serving.kserve.io/v1beta1
+            kind: InferenceService
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: inference
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "inference" | default "False" | quote }}
+            spec:
+              predictor:
+                model:
+                  modelFormat: {name: vLLM}
+                  # quay.io/redhat-ai-services/modelcar-catalog:gpt-oss-20b
+                  storageUri: oci://quay.io/redhat-ai-services/modelcar-catalog:gpt-oss-20b@sha256:623e99c0f3d6e5c82a115585d3d6dae6ce3aa0659369e653fbeb1cc37e5c412e
+                  args: [{{ printf "--max-model-len=%d" (int $spec.maxContextTokens) | quote }}, --served-model-name={{ $model }}]
+                  resources:
+                    requests: {nvidia.com/gpu: "1"}
+                    limits: {nvidia.com/gpu: "1"}
+            ---
+            apiVersion: aigateway.envoyproxy.io/v1alpha1
+            kind: AIServiceBackend
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: backend
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              schema: {name: OpenAI}
+              backendRef: {name: {{ $name }}-predictor, kind: Service, port: 80}
+            ---
+            apiVersion: aigateway.envoyproxy.io/v1alpha1
+            kind: AIGatewayRoute
+            metadata:
+              name: {{ $name }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: route
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "route" | default "False" | quote }}
+            spec:
+              parentRefs: [{name: pacto-internal, kind: Gateway, group: gateway.networking.k8s.io}]
+              rules:
+                - matches: [{headers: [{type: Exact, name: x-ai-eg-model, value: {{ $model }}}]}]
+                  backendRefs: [{name: {{ $name }}}]
+            ---
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: SecurityPolicy
+            metadata:
+              name: {{ $name }}-caller
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: caller-identity
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              targetRefs: [{group: aigateway.envoyproxy.io, kind: AIGatewayRoute, name: {{ $name }}}]
+              # The caller is the workload's service account token, verified against
+              # the cluster's issuer: its subject keys the quota, never a header the
+              # caller sets.
+              jwt:
+                providers:
+                  - name: workload
+                    issuer: https://kubernetes.default.svc.cluster.local
+                    audiences: [{{ $name }}]
+                    remoteJWKS: {uri: https://kubernetes.default.svc.cluster.local/openid/v1/jwks}
+                    claimToHeaders: [{claim: sub, header: x-pacto-caller}]
+            ---
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: BackendTrafficPolicy
+            metadata:
+              name: {{ $name }}-quota
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: quota
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              targetRefs: [{group: aigateway.envoyproxy.io, kind: AIGatewayRoute, name: {{ $name }}}]
+              rateLimit:
+                type: Global
+                global:
+                  rules:
+                    - clientSelectors: [{headers: [{name: x-pacto-caller, type: Distinct}]}]
+                      limit: {requests: {{ $spec.requestsPerMinute }}, unit: Minute}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Model
+            status:
+              endpoint: {{ printf "http://envoy-ai-gateway.%s.svc/v1" $ns }}
+              model: {{ $model }}
+              audience: {{ $name }}

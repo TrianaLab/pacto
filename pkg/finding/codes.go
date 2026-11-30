@@ -32,6 +32,7 @@ const (
 	CodeDuplicatePolicyName            Code = "DUPLICATE_POLICY_NAME"
 	CodeDuplicateDependencyName        Code = "DUPLICATE_DEPENDENCY_NAME"
 	CodeDuplicateTemplatePlugin        Code = "DUPLICATE_TEMPLATE_PLUGIN"
+	CodeDuplicateTemplateSkeleton      Code = "DUPLICATE_TEMPLATE_SKELETON"
 	CodeInvalidOriginRef               Code = "INVALID_ORIGIN_REF"
 	CodeEmptyCompatibility             Code = "EMPTY_COMPATIBILITY"
 	CodeDependencyNameRequired         Code = "DEPENDENCY_NAME_REQUIRED" // a dependency with neither a name nor a ref to derive one from
@@ -169,6 +170,7 @@ var registry = map[Code]codeMeta{
 	CodeDuplicatePolicyName:            {CategoryDuplicateName, SeverityError},
 	CodeDuplicateDependencyName:        {CategoryDuplicateName, SeverityError},
 	CodeDuplicateTemplatePlugin:        {CategoryDuplicateName, SeverityError},
+	CodeDuplicateTemplateSkeleton:      {CategoryDuplicateName, SeverityError},
 	CodeInvalidOriginRef:               {CategoryInvalidReference, SeverityError},
 	CodeEmptyCompatibility:             {CategoryInvalidDependency, SeverityError},
 	CodeDependencyNameRequired:         {CategoryInvalidDependency, SeverityError},

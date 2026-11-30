@@ -1,5 +1,8 @@
-# The worker-queue golden path: a worker that consumes a durable queue.
-# pacto block plan golden-path copies it into a new service. The
+# The worker-queue golden path: a worker that consumes a durable queue, in
+# Go, Python, Java, Node or .NET (pacto init --from --language picks the
+# skeleton). Its new services follow the ladder named default: rename it
+# to your platform map's ladder in your copy. pacto block plan golden-path
+# copies it into a new service. The
 # configuration reference names the queue offering of the same catalog; the
 # catalog builder pins it to the digest it packs, and a catalog start
 # repoints it to the organization's copy.
@@ -10,7 +13,14 @@ service:
   summary: A worker that consumes a durable message queue
   owner:
     team: platform
-  template: {}
+  template:
+    ladder: default
+    skeletons:
+      - {id: go, name: Go, ref: skeletons/go}
+      - {id: python, name: Python, ref: skeletons/python}
+      - {id: java, name: Java (Spring), ref: skeletons/java}
+      - {id: node, name: Node (TypeScript), ref: skeletons/node}
+      - {id: dotnet, name: .NET, ref: skeletons/dotnet}
 dependencies:
   - name: queue
     required: true

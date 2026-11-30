@@ -25,10 +25,12 @@ import (
 
 // offeringSchema is what the adapter reads from the offering an intent pins:
 // its class enum, the only classes that select a Composition, and the
-// sensitive paths (writeOnly or format password) a mismatch never lists.
+// sensitive paths (writeOnly or format password) a mismatch never lists,
+// and its version, which labels what the adapter writes.
 type offeringSchema struct {
 	classes   []string
 	sensitive map[string]bool
+	version   string
 	// doc is the schema, read for the fields that name another of the
 	// consumer's configurations (x-pacto-dependency).
 	doc map[string]any
@@ -38,7 +40,7 @@ type offeringSchema struct {
 // declares. ponytail: every schema of the offering counts (an offering
 // declares one); key them by the consumer's configuration if one declares more.
 func readOffering(b *contract.Bundle) (offeringSchema, error) {
-	out := offeringSchema{sensitive: map[string]bool{}}
+	out := offeringSchema{sensitive: map[string]bool{}, version: b.Contract.Service.Version}
 	read := 0
 	for _, c := range b.Contract.Configurations {
 		if c.Schema == "" {

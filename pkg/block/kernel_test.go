@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"testing"
@@ -13,9 +14,11 @@ import (
 
 // fakeRegistry holds blocks by repo@digest and lists them in order.
 type fakeRegistry struct {
-	blocks map[string]Block
-	order  []string
-	err    error
+	blocks  map[string]Block
+	order   []string
+	err     error
+	headErr error
+	prevErr error
 }
 
 func (f *fakeRegistry) add(b Block) *fakeRegistry {
@@ -34,7 +37,7 @@ func (f *fakeRegistry) Resolve(_ context.Context, r Ref) (Block, error) {
 	}
 	b, ok := f.blocks[r.Repo+"@"+r.Digest]
 	if !ok {
-		return Block{}, refusal.New(refusal.NotFound, r.String(), "no such block")
+		return Block{}, fmt.Errorf("%w: %w", ErrNotFound, refusal.New(refusal.NotFound, r.String(), "no such block"))
 	}
 	return b, nil
 }
@@ -52,19 +55,54 @@ func (f *fakeRegistry) List(_ context.Context, q ListQuery) (ListPage, error) {
 	return page, nil
 }
 
+// Head is the digest of the block last added under repo, "" for none.
+func (f *fakeRegistry) Head(_ context.Context, repo string) (string, error) {
+	if f.headErr != nil {
+		return "", f.headErr
+	}
+	for i := len(f.order) - 1; i >= 0; i-- {
+		if b := f.blocks[f.order[i]]; b.Ref.Repo == repo {
+			return b.Ref.Digest, nil
+		}
+	}
+	return "", nil
+}
+
+// Previous is the block of r's repository added just before the one at
+// r's version, none when that is the first.
+func (f *fakeRegistry) Previous(_ context.Context, r Ref) (Ref, error) {
+	var prev Ref
+	for _, key := range f.order {
+		b := f.blocks[key]
+		if b.Ref.Repo != r.Repo {
+			continue
+		}
+		if b.Version == r.Version {
+			return prev, f.prevErr
+		}
+		prev = b.Ref
+	}
+	return Ref{}, f.prevErr
+}
+
 // fakePlanner records what it was asked and answers a plan per change.
 type fakePlanner struct {
 	changes   []Change
 	approvals []Approval
 	err       error
+	files     map[string][]byte
+	params    schemax.Doc
 }
+
+// observed is a producers file naming a producer a detection observed.
+var observed = map[string][]byte{ProducersFile: []byte("producers:\n  - name: pg\n    observed: k8s:db/pg\n")}
 
 func (f *fakePlanner) Plan(_ context.Context, c Change) (Plan, error) {
 	f.changes = append(f.changes, c)
 	if f.err != nil {
 		return Plan{}, f.err
 	}
-	return Plan{Declarations: []byte("service: " + c.Name), IntentDigest: "sha256:intent"}, nil
+	return Plan{Declarations: []byte("service: " + c.Name), Files: f.files, Params: f.params, IntentDigest: "sha256:intent"}, nil
 }
 
 func (f *fakePlanner) Publish(_ context.Context, p Plan, a Approval) (Ref, error) {
@@ -79,7 +117,7 @@ func (f *fakePlanner) Publish(_ context.Context, p Plan, a Approval) (Ref, error
 func pinned(repo string) Ref { return Ref{Repo: repo, Version: "1.0.0", Digest: "sha256:" + repo} }
 
 func TestKernelPlanDispatchesByKind(t *testing.T) {
-	svc, off := &fakePlanner{}, &fakePlanner{}
+	svc, off := &fakePlanner{}, &fakePlanner{files: observed}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: svc, KindOffering: off}})
 	w := "billing/invoices"
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "invoices", Start: &Start{Workload: &w}})
@@ -93,14 +131,14 @@ func TestKernelPlanDispatchesByKind(t *testing.T) {
 }
 
 // TestKernelPlanRefusesDestructiveAndOverlay: deleting or retiring needs a
-// person, and is refused while nothing checks what uses the block; an
-// overlay is refused too. The planner never runs.
+// person, and is refused with the kind's in-use code while nothing reads
+// what uses the block; an overlay is refused too. The planner never runs.
 func TestKernelPlanRefusesDestructiveAndOverlay(t *testing.T) {
 	off := &fakePlanner{}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}})
 	for _, a := range []Action{ActionDelete, ActionRetire} {
 		p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg", Action: a})
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(off.changes) != 0 {
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingInUse || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(off.changes) != 0 {
 			t.Fatalf("%s: %+v %v", a, p, err)
 		}
 	}

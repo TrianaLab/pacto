@@ -46,6 +46,9 @@ import (
 // offering name, and ConsumablePartial says that read was partial.
 type CreateFrom struct {
 	Path, Owner, Namespace, Repository, Revision string
+	// Skeleton is the language the service starts from, among the golden
+	// path's skeletons; empty picks the only one.
+	Skeleton string
 	// Caller is the reviewed person or agent the create runs for: the
 	// default revision names them, and only their own drafts are listed.
 	Caller            string
@@ -107,8 +110,8 @@ type CreateRefusal = refusal.Refusal
 
 // CreatePlan is what a create adds to a plan: the golden path and its
 // signature step, the namespace reviewed, the revision the write sends back,
-// the pacto init that recreates the folder (with the values file it reads)
-// and how complete the consumable read was.
+// the pacto init that recreates the folder (with the values file it reads),
+// how complete the consumable read was and the sensitive files it writes.
 type CreatePlan struct {
 	Path                   string             `json:"path"`
 	Signature              fleet.CreationStep `json:"signature"`
@@ -118,6 +121,9 @@ type CreatePlan struct {
 	ValuesFile             string             `json:"valuesFile,omitempty"`
 	ConsumableAsOf         string             `json:"consumableAsOf,omitempty"`
 	ConsumableCompleteness string             `json:"consumableCompleteness"`
+	// Sensitive are the files the created service gets that only a person
+	// approves (CI, code owners, a Dockerfile or a secret reference).
+	Sensitive []string `json:"sensitive,omitempty"`
 }
 
 // CreatedService is the person's own handover after a published create:
@@ -182,9 +188,17 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 		return err
 	}
 	pl.dir = filepath.Join(pl.scratch, name)
-	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)}, InitFrom{From: c.Path, Trust: c.Trust})
+	// The sensitive files go to the scratch folder: the plan lists them and
+	// the block planner holds them for a person.
+	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)},
+		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, ConfirmSensitive: func([]string) bool { return true }})
 	if err != nil {
 		return err
+	}
+	av, avErr := pl.s.availability(ctx)
+	refused, ladderNotes := block.LadderBundles(r.Ladder, r.Bundles, av, avErr)
+	if len(refused) > 0 {
+		return &refused[0]
 	}
 	if sig := signatureStep(r.Steps); c.SignedOnly && sig.Status != fleet.StepStatusDone {
 		return refusal.New(refusal.BlockSignatureUnverified, c.Path, fmt.Sprintf(heldPathText, c.Path, sig.Detail))
@@ -196,8 +210,12 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	pl.rec = &contract.InferredRecord{Format: contract.InferredRecordFormat,
 		Inputs: contract.InferredInputs{Pacto: pl.s.buildVersion(), Discovery: discover.Version}, Fields: []contract.Inferred{}}
 	pl.plan.Create = &CreatePlan{Path: c.Path, Signature: signatureStep(r.Steps), Namespace: c.Namespace, Revision: c.Revision,
-		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete)}
+		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete),
+		Sensitive: r.Sensitive}
 	pl.plan.Notes = append(pl.plan.Notes, fmt.Sprintf(createdNote, c.Path))
+	for _, n := range ladderNotes {
+		pl.plan.Notes = append(pl.plan.Notes, string(n.Code)+" "+n.Path+": "+n.Message+"; whether every environment of the "+r.Ladder+" ladder offers what the golden path bundles is unknown")
+	}
 	if pl.plan.Create.Signature.Status != fleet.StepStatusDone {
 		pl.plan.Notes = append(pl.plan.Notes, unverifiedPathNote)
 	}
@@ -785,9 +803,9 @@ func createIntent(c CreateFrom) string {
 		rev = ""
 	}
 	data, _ := json.Marshal(struct {
-		Path, Owner, Namespace, Repository, Revision string
-		Offerings                                    []OfferingPick
-	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, picks}) // ponytail: decoded values always marshal
+		Path, Owner, Namespace, Repository, Revision, Skeleton string
+		Offerings                                              []OfferingPick
+	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks}) // ponytail: decoded values always marshal
 	return string(data)
 }
 
@@ -804,6 +822,9 @@ func (req DeclareRequest) createInit(values bool) string {
 	repo := cmp.Or(c.Repository, strings.TrimSuffix(req.Registry, "/")+"/"+req.Service)
 	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(c.Path), "--owner", shellquote.Quote(c.Owner),
 		"--registry", shellquote.Quote(path.Dir(repo))}
+	if c.Skeleton != "" {
+		parts = append(parts, "--language", shellquote.Quote(c.Skeleton))
+	}
 	if values {
 		parts = append(parts, "--values", CreateValuesFile)
 	}

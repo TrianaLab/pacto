@@ -33,7 +33,7 @@
 #   4. offerings_accepted: every starter offering is listed with its
 #      publisher, none is consumable until the organization signs it, then
 #      they are;
-#   5. create: invoices from go-http-postgres with postgresql small, an
+#   5. create: invoices from http-postgres with postgresql small, an
 #      http-route, a certificate and an oidc-auth, holding the golden path's
 #      readiness section;
 #   6. provisioned: staging provisions the five resources, each Ready and
@@ -80,7 +80,7 @@ idp_catalog_plan "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$PLAN" || fail "
 ROWS="$(jq -r .declarations "$PLAN" | awk '/^---$/ { exit } { print }' | grep -c '^  - name: ' || true)"
 jq -e '(.intentDigest | startswith("sha256:")) and (.declarations | contains("action: copy")) and (.declarations | contains("kind: Configuration"))' "$PLAN" >/dev/null \
   || fail "the catalog plan names no copy, no Configuration or no intent digest: $(cat "$PLAN")"
-if [ "$(repo_tags acme/postgresql)" != '[]' ] || [ "$(repo_tags acme/go-http-postgres)" != '[]' ]; then
+if [ "$(repo_tags acme/postgresql)" != '[]' ] || [ "$(repo_tags acme/http-postgres)" != '[]' ]; then
   fail "planning the catalog copy wrote to $REG_HOST/acme"
 fi
 pass "the plan copies $ROWS entries with intent $(jq -r .intentDigest "$PLAN") and wrote nothing"
@@ -93,16 +93,16 @@ jq -e --arg v "$PACK_VERSION" '.exit.refusal.code == "ArgumentInvalid" and (.exi
   || fail "the pack tagged $NEXT_VERSION was not refused for its version: $(cat "$WORK/mismatch.json")"
 pass "the same pack tagged $NEXT_VERSION is refused: $(jq -r .exit.refusal.message "$WORK/mismatch.json")"
 idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
-OFFERINGS=(postgresql bucket queue http-route certificate oidc-auth dns-record vcluster)
-for e in "${OFFERINGS[@]}" go-http-postgres worker-queue; do
+OFFERINGS=(postgresql bucket queue http-route certificate oidc-auth dns-record vcluster secrets-store agent-sandbox cache observability backup model)
+for e in "${OFFERINGS[@]}" http-postgres worker-queue agent-service; do
   [ "$(repo_tags "acme/$e")" = '["1.0.0"]' ] || fail "the copy left acme/$e with tags $(repo_tags "acme/$e")"
 done
-for e in postgresql bucket queue http-route certificate oidc-auth dns-record vcluster; do
+for e in "${OFFERINGS[@]}"; do
   [ "$(repo_tags "acme/crossplane/$e")" = '["1.0.0"]' ] || fail "the copy left acme/crossplane/$e with tags $(repo_tags "acme/crossplane/$e")"
 done
 pass "pacto block publish copied every row of the plan into $REG_HOST/acme"
 idp_configurations "$PLAN" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed: $(idp_configurations "$PLAN")"
-cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e '(.items | length) == 8 and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
+cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e '(.items | length) == 14 and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
 eventually 200 cfg_healthy || fail "the Configurations never all read Healthy: $(kubectl get configurations.pkg.crossplane.io -o wide 2>&1)"
 for k in postgresqls buckets routes tlscertificates oidcauths; do
   kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextensions.crossplane.io/$k.$GROUP" --timeout=120s >/dev/null \
@@ -125,7 +125,7 @@ pass "--consumable lists none of them: $(offerings --consumable | jq -r '[.limit
 
 section "STEP 5 (create): invoices from the golden path, its versions and billing"
 TIMING_PHASE=create
-PATH_REF="$(ref go-http-postgres)"
+PATH_REF="$(ref http-postgres)"
 printf 'keys:\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
 cat > "$WORK/invoices-values.yaml" <<YAML
 configurations:
@@ -149,7 +149,7 @@ create() {
   local name="$1" ver="$2" values="$3" dir="$WORK/$1-$2" out
   shift 3
   mkdir -p "$dir"
-  out="$(cd "$dir" && reg "$PACTO" init "$name" --from "$PATH_REF" --owner "$APP_NS" --registry "$REG_HOST/acme" \
+  out="$(cd "$dir" && reg "$PACTO" init "$name" --from "$PATH_REF" --language go --owner "$APP_NS" --registry "$REG_HOST/acme" \
     --trust "$WORK/paths-trust.yaml" --values "$values" --set "service.version=$ver" "$@" 2>&1)" \
     || { echo "$out" >&2; fail "pacto init $name $ver --from $PATH_REF failed"; }
   echo "$out" > "$dir/init.log"
@@ -159,7 +159,7 @@ INVOICES="$(create invoices 0.1.0 "$WORK/invoices-values.yaml")"
 grep -q 'signed by acme-paths' "$INVOICES/../init.log" || fail "the golden path's signature was not checked with the organization's key: $(cat "$INVOICES/../init.log")"
 claims="$(awk '/^readiness:/ { r = 1 } r && /- category:|- id:/ { n++ } END { print n + 0 }' "$INVOICES/pacto.yaml")"
 grep -q '^readiness:' "$INVOICES/pacto.yaml" && [ "$claims" -ge 4 ] || fail "the created contract holds no readiness section with the golden path's checks: $(cat "$INVOICES/pacto.yaml")"
-pass "pacto init invoices --from go-http-postgres wrote a contract signed by acme-paths with $claims readiness checks"
+pass "pacto init invoices --from http-postgres wrote a contract signed by acme-paths with $claims readiness checks"
 INTERNAL="$(create invoices 0.2.0 "$WORK/invoices-internal-values.yaml")"
 # The gate refusals: each version changes one value the installation's lists
 # or the profile refuse.
@@ -333,8 +333,8 @@ reg "$PACTO" push "oci://$REG_HOST/acme/tier:0.1.0" -p "$WORK/tier" >/dev/null 2
 [ "$(repo_tags acme/tier)" = "$before_tags" ] || fail "the refused push wrote acme/tier"
 always 3 unchanged || fail "the cluster changed after the check-time refusals: $(xr_state)"
 pass "pacto validate refuses ClassNotOffered, PublicRouteWithoutTLS, OfferingRefNotPinned (profile idp), ParameterSensitive, TierNotTunable and OfferingSchemaOpen with their next steps; nothing is published"
-UPSTREAM_PATH="$REG_HOST/upstream/catalog/go-http-postgres:1.0.0@$(digest_at upstream/catalog/go-http-postgres 1.0.0)"
-held_plan="$(reg "$PACTO" block plan golden-path/held --start "golden-path:$UPSTREAM_PATH" --registry "$REG_HOST/acme" --owner "$APP_NS" -o json 2>/dev/null || true)"
+UPSTREAM_PATH="$REG_HOST/upstream/catalog/http-postgres:1.0.0@$(digest_at upstream/catalog/http-postgres 1.0.0)"
+held_plan="$(reg "$PACTO" block plan golden-path/held --start "golden-path:$UPSTREAM_PATH" --language go --registry "$REG_HOST/acme" --owner "$APP_NS" -o json 2>/dev/null || true)"
 jq -e '(.needsPerson // [] | index("BlockSignatureUnverified")) and ((.intentDigest // "") == "")' <<<"$held_plan" >/dev/null \
   || fail "a create from the golden path the organization never signed was not held BlockSignatureUnverified: $held_plan"
 [ "$(repo_tags acme/held)" = '[]' ] || fail "the held create published acme/held"

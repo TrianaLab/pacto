@@ -106,7 +106,7 @@ func TestPlanRedactsP6Fields(t *testing.T) {
 		Rows: []Row{{
 			Impact:     Impact{Gate: "clear"},
 			Promotions: []Promotion{{Environment: secret, Gates: []Gate{{Name: GateReadiness, Detail: secret}}}},
-			Behind:     &Behind{Path: secret, Command: secret, URL: secret},
+			Behind:     &Behind{GoldenPath: secret, Upgrade: secret},
 		}},
 		GoldenPaths: []GoldenPathChange{{Name: secret, Usage: []Usage{{Names: []string{secret}}}, Files: []UpgradeFile{{Path: secret, ConflictNames: []string{secret}}},
 			Variables: &Changes{Breaking: []Change{{Path: secret}}}, Sensitive: []refusal.Refusal{{Message: secret}},
@@ -120,7 +120,7 @@ func TestPlanRedactsP6Fields(t *testing.T) {
 	if strings.Contains(string(out), "tok") {
 		t.Fatalf("not redacted: %s", out)
 	}
-	if n := strings.Count(string(out), "https://h.example/x (redacted)"); n != 16 {
-		t.Fatalf("redacted %d strings, want 16: %s", n, out)
+	if n := strings.Count(string(out), "https://h.example/x (redacted)"); n != 15 {
+		t.Fatalf("redacted %d strings, want 15: %s", n, out)
 	}
 }

@@ -450,7 +450,7 @@ func (r remoteDeclarer) refused(a pactomcp.DeclareArgs) *pactomcp.Refused {
 func baselineRefusal(err error) bool {
 	var de *app.DeclareError
 	return errors.As(err, &de) && slices.Contains([]refusal.Code{refusal.VersionConflict, refusal.BundleRepoMismatch,
-		refusal.BaselineNeedsMigration, refusal.RegistryUnreadable, refusal.TemplateNameTaken}, de.Code)
+		refusal.BaselineNeedsMigration, refusal.RegistryUnreadable, refusal.NameTaken}, de.Code)
 }
 
 // hiddenRefusal is err for a caller who may not see service: a baseline

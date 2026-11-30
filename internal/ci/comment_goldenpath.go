@@ -9,11 +9,12 @@ import (
 // maxUsageNames bounds the service names a usage or conflict cell lists.
 const maxUsageNames = 3
 
-// behindLine is the one line a service behind its golden path gets.
-func behindLine(b Behind) string {
-	s := "ⓘ Behind its golden path " + mdCode(b.Path) + " " + ver(b.From) + " → " + ver(b.To) + " · " + mdCode(b.Command)
-	if u := linkURL(b.URL); u != "" {
-		s += " · [Plan the upgrade](" + u + ")"
+// behindLine is the one line a service behind its golden path gets, with
+// the golden paths page when the dashboard URL is set.
+func behindLine(o CommentOptions, b Behind) string {
+	s := "ⓘ Behind its golden path " + mdCode(b.GoldenPath) + " " + ver(b.Version) + " → " + ver(b.Newest) + " · " + mdCode(b.Upgrade)
+	if d := linkURL(o.DashboardURL); d != "" {
+		s += " · [Plan the upgrade](" + linkURL(strings.TrimSuffix(d, "/")+"/#/fleet/golden-paths") + ")"
 	}
 	return s
 }

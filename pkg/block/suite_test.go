@@ -57,6 +57,9 @@ func suiteBlock(t *testing.T) Block {
 		Produces: []Output{{Kind: "connection", Name: "host"}}, Requires: []Requirement{{Kind: RequirementExternal, Name: "aws", Readiness: "readiness/aws", Provider: "aws"}},
 		Suite: []contract.Check{{Name: "smoke", File: "checks/smoke.yaml"}}, Provenance: Provenance{Signer: "ci@acme"},
 		Files: map[string][]byte{"pacto.yaml": []byte("service:\n  name: postgresql\n  url: https://docs.acme.io\n"), "checks/smoke.yaml": []byte("steps: []\n"),
+			"composition.yaml": []byte("patches:\n  - {fromFieldPath: spec.class, toFieldPath: spec.forProvider.instanceClass}\n" +
+				"  - {fromFieldPath: spec.storageGi, toFieldPath: spec.forProvider.allocatedStorage}\n  - {fromFieldPath: spec.region}\n" +
+				"  - {fromFieldPath: spec.password, toFieldPath: spec.forProvider.masterPassword}\n"),
 			"docs/setup/aws.md": []byte("aws steps\n"), "docs/setup/agent-prompt.md": []byte("set it up\n")}}
 }
 
@@ -74,9 +77,9 @@ func verdicts(rep Report) []string {
 // incomplete, never passed.
 func TestKernelTestChecks(t *testing.T) {
 	trusted := func(context.Context) Facts { return Facts{Trust: &Trust{Signers: []string{"ci@acme"}}} }
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "passed"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}
 	run := func(b Block, facts func(context.Context) Facts) Report {
-		return NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Facts: facts}).Test(t.Context(), b.Ref)
+		return NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Facts: facts}).Test(t.Context(), b.Ref, TestOptions{})
 	}
 	rep := run(suiteBlock(t), trusted)
 	if rep.Verdict != VerdictIncomplete || !slices.Equal(verdicts(rep), base) || rep.Ref.Digest == "" {
@@ -121,10 +124,11 @@ func TestKernelTestChecks(t *testing.T) {
 		}
 	}
 	// A block that cannot be read fails identity and runs nothing else.
-	rep = NewKernel(Options{Registry: &fakeRegistry{}}).Test(t.Context(), pinned("reg.io/gone"))
+	rep = NewKernel(Options{Registry: &fakeRegistry{}}).Test(t.Context(), pinned("reg.io/gone"), TestOptions{})
 	if rep.Verdict != VerdictFailed || rep.Checks[0].Refusals[0].Code != refusal.NotFound || slices.ContainsFunc(rep.Checks[1:], func(c CheckResult) bool { return c.Verdict != VerdictNotRun }) {
 		t.Fatalf("%+v", rep)
 	}
+	testPortChecks(t, trusted)
 	// A block with no parameters has nothing open.
 	b := suiteBlock(t)
 	b.Params = nil
@@ -137,9 +141,9 @@ func TestKernelTestChecks(t *testing.T) {
 // not run, never failed or passed.
 func TestKernelTestUnknown(t *testing.T) {
 	trusted := func(context.Context) Facts { return Facts{Trust: &Trust{Signers: []string{"ci@acme"}}} }
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "passed"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}
 	run := func(b Block, facts func(context.Context) Facts) Report {
-		return NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Facts: facts}).Test(t.Context(), b.Ref)
+		return NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Facts: facts}).Test(t.Context(), b.Ref, TestOptions{})
 	}
 	// A signature nobody verified, or a signer no trust policy was read
 	// for, is unknown: check 1 is not run with BlockSignatureUnverified, the
@@ -174,7 +178,7 @@ func TestKernelTestUnknown(t *testing.T) {
 	b = suiteBlock(t)
 	b.Params, b.ParamsUnread = nil, "configuration db takes its schema from oci://x, which is not read here"
 	rep := run(b, trusted)
-	if want := []string{"passed", "not run", "not run", "not run", "not run", "passed", "not run", "passed", "not run", "passed"}; !slices.Equal(verdicts(rep), want) ||
+	if want := []string{"passed", "not run", "not run", "not run", "not run", "passed", "not run", "passed", "not run", "passed", "not run", "not run", "not run", "not run"}; !slices.Equal(verdicts(rep), want) ||
 		rep.Checks[1].Refusals[0].Code != refusal.OfferingSchemaOpen || len(rep.Checks[2].Refusals) != 0 {
 		t.Errorf("unread params: %v %+v", verdicts(rep), rep.Checks[1])
 	}
@@ -184,13 +188,13 @@ func TestKernelTestUnknown(t *testing.T) {
 // (closed, tiers, defaults, sensitive) before it is published.
 func TestCheckParams(t *testing.T) {
 	b := suiteBlock(t)
-	if got := CheckParams(t.Context(), b); len(got) != 0 {
+	if got := CheckParams(t.Context(), NewKernel(Options{}), b); len(got) != 0 {
 		t.Fatalf("%+v", got)
 	}
 	delete(b.Params, "additionalProperties")
 	b.Params["properties"].(map[string]any)["password"].(map[string]any)["default"] = "x"
 	var codes []refusal.Code
-	for _, r := range CheckParams(t.Context(), b) {
+	for _, r := range CheckParams(t.Context(), NewKernel(Options{}), b) {
 		codes = append(codes, r.Code)
 	}
 	if !slices.Equal(codes, []refusal.Code{refusal.OfferingSchemaOpen, refusal.ParameterSensitive}) {

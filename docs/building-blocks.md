@@ -1,0 +1,127 @@
+# Building blocks
+
+A building block is one versioned, signed thing Pacto plans and publishes: a
+service, an [offering](platform-offerings.md), a
+[golden path](golden-paths.md) and the other kinds below. Every block goes
+through one kernel, so every kind gets the same checks. `pacto block list`,
+`get`, `check`, `plan`, `publish` and `test` are the commands over it; the
+[CLI reference](cli-reference.md#pacto-block) lists their flags.
+
+## What every kind declares
+
+Each block kind is one row of data in the kernel. A row names:
+
+- where the kind's schema of truth lives, read at the exact version a block
+  names
+- the field each parameter of a block sets
+- who uses a block of the kind, and the one code a delete or retire of a used
+  block is refused with
+- the object kinds its adapter writes and the access it grants
+- the changes that always need a person, such as a delete or a retire
+- the record its publish writes
+
+A field that does not apply records why. A test fails the build when a kind
+lacks one. The kernel knows fourteen kinds: `service`, `offering`,
+`golden-path`, `environment-offering`, `ladder`, `policy`, `agent-access`,
+`settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog` and
+`placement`. A kind whose row is still being filled has no planner, so
+`pacto block plan` refuses it with `ArgumentInvalid`.
+
+`pacto block get <ref> --detail schema --path <field>` explains a field from
+the kind's schema: its type, enum, bounds, default, description, deprecation,
+the field a parameter binds to and the reference page its schema source
+declares. `pacto block plan --explain <field>` answers the same for the block
+a start pins, and plans nothing.
+
+## Parameters bind to real fields
+
+A block's parameters are the values a consumer may set. Each one must set a
+real field:
+
+- An offering's class selects the Composition the claim uses.
+- Any other parameter binds through the Composition patch that reads it, else
+  to the composite field of the producer the offering's `producers.yaml`
+  names, pinned to a digest.
+
+A producer in `producers.yaml` may name the environments it makes the
+offering in, so one claim shape has a producer per environment:
+
+```yaml
+producers:
+  - {name: cloudnative-pg, ref: <ref>@sha256:<digest>, environments: [dev, staging]}
+  - {name: rds, ref: <ref>@sha256:<digest>, environments: [production]}
+```
+
+An environment two producers name does not read. When every producer names
+its environments, an environment the platform map makes the offering
+available in and no producer names is `OfferingWithoutProducer` at
+`producers.<env>`; with no platform map read the plan notes
+`AVAILABILITY_UNCHECKED` and needs a person. A producer that names no
+environment makes the offering everywhere.
+
+Pacto checks each parameter against its bound field:
+
+| Finding | Code |
+|---|---|
+| The parameter sets no field | `ParameterNotDeclared` |
+| Its type, enum or bounds are wider than the field's | `ParameterOutOfRange` |
+| A default lies outside its own parameter's schema | `DefaultOutOfRange` |
+| It exposes a field that grants access, such as a service account, a role, a security context or a load balancer, other than as a fixed value or a tunable enum | `TierNotTunable` |
+| It exposes such a field at all | `ParameterPrivileged`: a person publishes |
+
+When the schema a parameter binds to cannot be read, every parameter is
+unknown and the block is refused with `RegistryUnreadable` or
+`ClusterUnreachable`. An offering whose bundle names no producer is refused
+with `OfferingWithoutProducer`.
+
+## Deleting a block in use
+
+A change that deletes or retires a block always needs a person
+(`DestructiveNeedsPerson`). Before that, Pacto reads who uses the block and
+refuses the change with the kind's in-use code, such as `VersionInUse` for a
+service version or `OfferingInUse` for an offering. The refusal names up to
+ten places and counts the places you may not see, without naming them. When
+the uses cannot be read, or a kind cannot tell yet, the change is refused
+too: an unknown answer never counts as "not in use".
+
+`pacto block publish` checks the uses again, so a consumer that appears after
+the plan still blocks the delete. Publish also compares the block's head in
+the registry with the head the plan read. When another publish moved it in
+between, the publish is refused with `PlanStale`; plan again and review the
+new plan.
+
+## What Pacto labels
+
+Every object Pacto writes for a block carries the same labels, so any object
+leads back to its block, service and environment:
+
+| Key | Value |
+|---|---|
+| `app.kubernetes.io/managed-by` | `pacto` |
+| `pacto.trianalab.io/block` | the block's name |
+| `pacto.trianalab.io/block-version` | the block's version |
+| `pacto.trianalab.io/service` | the consuming service |
+| `pacto.trianalab.io/environment` | the environment |
+| `pacto.trianalab.io/source` (annotation) | the block as `<repository>@<digest>` |
+
+`pacto block test` renders the block and refuses an object that lacks one of
+these labels with `ObjectNotLabeled`. A sandbox instance that
+`pacto block test --sandbox` starts also carries `pacto.trianalab.io/expires`,
+and the Crossplane adapter deletes it once that time has passed.
+
+Objects Pacto adopts or wraps are labelled only when their ownership moves to
+Pacto. Objects Pacto only observes are never labelled.
+`pacto block list --touched --relation <relation>` lists what Pacto touches
+by relation: `managed`, `adopted`, `wrapped` or `observed`. With no inventory
+source configured, the list is partial.
+
+### The managed-by migration
+
+Releases before this one wrote `app.kubernetes.io/managed-by: pacto-operator`.
+The operator now writes `pacto`, reads both values and relabels the objects
+it owns on its next reconcile, with one `PactoRelabeled` Event and one log
+line per batch. `pacto block list --touched --relation managed` marks an object
+that still carries the old value as `legacy`. Both values are read until
+core 6. Once the operator has relabelled its objects, downgrading to an earlier
+operator is unsupported: an earlier operator does not recognize the objects
+labelled `pacto`.

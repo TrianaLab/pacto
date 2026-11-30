@@ -996,6 +996,8 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		Config:    evidenceCfg,
 		Gate:      gate,
 		Adapter:   adapter,
+		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
+		Recorder: mgr.GetEventRecorderFor("pacto-evidence"),
 	}); err != nil {
 		return fmt.Errorf("failed to add evidence reconciler: %w", err)
 	}
@@ -1215,6 +1217,8 @@ func addNodeAgent(mgr ctrl.Manager, o *options, namespace string) error {
 		APIReader: mgr.GetAPIReader(),
 		Scheme:    mgr.GetScheme(),
 		Config:    nodeAgentCfg,
+		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder()
+		Recorder: mgr.GetEventRecorderFor("pacto-node-agent"),
 	}); err != nil {
 		return fmt.Errorf("failed to add node agent reconciler: %w", err)
 	}
