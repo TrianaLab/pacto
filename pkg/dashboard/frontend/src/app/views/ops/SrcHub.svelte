@@ -3,12 +3,11 @@
   // role. A node is a kind of source; one click zooms to its instances. Every state is the snapshot's: a kind no read
   // answers is not connected, an unreachable one is Unknown as of its last read, and OpenCost arrives with 515-S14.
   // Approve hands you the command to sign as yourself: the dashboard never signs.
-  import PageHeader from '../../PageHeader.svelte';
   import Tabs from '../../kit/Tabs.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Sw from './Sw.svelte';
   import Copyable from './Copyable.svelte';
-  import { withQ, detailHref, plural } from '../../kit/kit.ts';
+  import { withQ, detailHref, plural, asOfText } from '../../kit/kit.ts';
   import { approveCommand } from '../../../lib/clusters.ts';
   import { zoomUnder, zoomOutKey, SRC_GROUPS, srcModel, srcAgg, srcConnected, srcTitle, srcSt, ago, type SrcKind } from './ops.ts';
   import type { readSources } from '../../data/api/ops.ts';
@@ -56,7 +55,7 @@
   });
 </script>
 
-{#snippet actions()}<a class="btn primary" href="#/sources/connect?step=1">Connect a data source</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a><a class="btn" href="#/welcome">What Pacto found at install</a>{/snippet}
+{#snippet actions()}<a class="btn primary" href="#/sources/connect?step=1">Connect a data source</a><a class="btn" href="#/sources/add-cluster">Add a cluster</a>{/snippet}
 {#snippet node(k: SrcKind)}{@const A = srcAgg(k)}{@const st = k.arrives ? ['unknown', 'arrives with OpenCost'] : A.n ? [A.worst, A.text] : srcSt('none')}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-c src-{A.n ? (A.worst === 'warn' ? 'partial' : A.worst) : 'none'}{f === k.id ? ' on' : ''}" data-srcz={k.id} onclick={() => !zoomed && go(k.id)}><b>{srcTitle(k)}</b><span class="src-st"><Sw status={st[0]} word={st[1]} /></span><span class="more">{A.read ? `last read ${ago(A.read)}` : k.g}</span></button>{/snippet}
 {#snippet grp(gid: string)}{@const G = SRC_GROUPS.find((x) => x[0] === gid)!}<section class="sg sg-{gid}" aria-labelledby="sg-{gid}"><h2 class="h4" id="sg-{gid}">{G[1]}</h2><div class="sg-n">{#each G[2] as id (id)}{#if byId[id]}{@render node(byId[id])}{/if}{/each}{#if gid === 'clu'}{#if CL}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + CL.hub.name ? ' on' : ''}" data-srcz="cl:{CL.hub.name}" onclick={() => !zoomed && go('cl:' + CL.hub.name)}><b>hub</b><span class="more">control plane</span></button>{#each members as c (c.uid)}<button type="button" tabindex={zoomed ? -1 : undefined} class="src-n src-cl{f === 'cl:' + clName(c) ? ' on' : ''}" data-srcz="cl:{clName(c)}" onclick={() => !zoomed && go('cl:' + clName(c))}><b>{clName(c)}</b><span class="more">{clSub(c)}</span></button>{/each}{/if}{/if}</div></section>{/snippet}
 {#snippet map(under: boolean)}<div class="srcmap" id={under ? undefined : 'src-cards'} role="group" aria-label="What Pacto reads and applies, by role" aria-hidden={under ? 'true' : undefined} data-vqa-overlay={under ? '1' : undefined}><div class="sm-col">{#each ['clu', 'dlv', 'prv'] as g (g)}{@render grp(g)}{/each}</div><div class="sm-col sm-mid">{@render grp('reg')}<button type="button" tabindex={zoomed ? -1 : undefined} class="sm-core{f === 'core' ? ' on' : ''}" data-srcz="core" onclick={() => !zoomed && go('core')}><b>Pacto</b><span class="more">hub {CL?.hub.name || ''} · reads {conn} of {K.length} kinds</span></button>{@render grp('ci')}</div><div class="sm-col">{#each ['por', 'inv', 'obs', 'ins'] as g (g)}{@render grp(g)}{/each}</div><svg class="sm-lines" aria-hidden="true"></svg></div>{/snippet}
@@ -82,7 +81,8 @@
 {/snippet}
 
 <svelte:window onresize={lines} onkeydown={(e) => zoomOutKey(e, zoomed)} />
-<PageHeader title="Data sources" n="{conn} of {K.length} kinds connected" asOf={src.providers.meta.asOf} {actions} purpose="Where this knowledge comes from." />
+<!-- the page header as PageHeader draws it, with the mockup's second action group: What Pacto found at install sits on its own line -->
+<div class="ph"><h1>Data sources</h1><span class="n">{conn} of {K.length} kinds connected</span><span class="asof">{#if asOfText(src.providers.meta.asOf)}{' '}<span class="asoflbl">as of <span class="asof-t">{asOfText(src.providers.meta.asOf)}</span></span>{/if}</span><span class="ph-actions">{@render actions()}</span><span class="ph-actions"><a class="btn" href="#/welcome">What Pacto found at install</a></span></div><p class="purpose">Where this knowledge comes from.</p>
 <Tabs items={[['Sources', wq('#/sources', { lens: '', focus: '' }), conn, 'sources'], ['Touched by Pacto', wq('#/sources', { lens: 'touched', focus: '' }), null, 'touched']]} cur={lens} />
 {#if lens === 'sources'}{#each cands as c (c.source + c.name)}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.</span> <a class="btn sm" href={wq('#/sources/add-cluster', { cl: c.displayName || c.name, from: c.source === 'flux' ? 'flux' : '' })}>Connect it</a></p>{/each}{/if}
 {#if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
