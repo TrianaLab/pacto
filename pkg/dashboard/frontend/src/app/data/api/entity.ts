@@ -271,10 +271,11 @@ export type OwnerModel = {
 };
 export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: Problem[]): OwnerModel {
   const sv = (d.owner.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status), domain: s.businessDomain ?? '' }));
-  const tally = (d.entityStatus as { services?: { err?: number; warn?: number } } | undefined)?.services;
   return {
     kind: 'owner', name: d.entity.label, key: d.entity.key, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: d.owner.services?.total ?? sv.length,
-    domains: [...new Set(sv.map((s) => s.domain).filter(Boolean))], err: tally?.err ?? sv.filter((s) => s.state === 'err').length, warn: tally?.warn ?? sv.filter((s) => s.state === 'warn').length,
+    domains: [...new Set(sv.map((s) => s.domain).filter(Boolean))],
+    // one truth: the header counts the states the cards draw
+    err: sv.filter((s) => s.state === 'err').length, warn: sv.filter((s) => s.state === 'warn').length,
     team, problems, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`),
   };
 }
