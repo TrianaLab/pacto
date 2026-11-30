@@ -323,7 +323,12 @@ installation's owner policy, read from the signed target snapshots in
 typed: a file or a JSON object, never key=value.
 
 catalog:&lt;ref&gt; copies a signed catalog of offerings and golden paths into
---registry (never over a repository that holds a tag).
+--registry (never over a repository that holds a tag). import:&lt;ref&gt; copies
+a block another installation published into --registry by digest, after
+its signer is judged against blocks.publishers and the conformance suite
+runs here; --overlay narrows its parameters. Each catalog entry is judged
+the same way. --trust-publisher and --trust-issuer, or --trust-key, trust a
+publisher for this run only.
 
 --explain &lt;path&gt; plans nothing: it explains the field at the path of the
 published block a golden-path:, catalog: or import: start pins, as pacto
@@ -358,7 +363,10 @@ pacto block plan <kind>[/<name>] [flags]
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
 
   # Plan copying a signed catalog into your registry
-  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust platform.pub -o json > plan.json
+  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust-key platform.pub -o json > plan.json
+
+  # Plan importing another installation's postgresql offering, narrowed
+  pacto block plan offering/postgresql --start import:ghcr.io/platform-a/offerings/postgresql:1.0.0 --registry ghcr.io/acme/offerings --overlay narrow.json
 
   # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
   pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi
@@ -386,13 +394,13 @@ pacto block plan <kind>[/<name>] [flags]
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for plan
-      --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
       --offering string                  with external:, the platform offering the external system joins
       --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
   -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
+      --overlay string                   with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
@@ -401,11 +409,13 @@ pacto block plan <kind>[/<name>] [flags]
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --timestamp-url string             timestamp authority to date the signature with
-      --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
+      --trust string                     with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
+      --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher
+      --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -477,7 +487,6 @@ pacto block publish [<kind>[/<name>]] [flags]
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for publish
       --intent string                    the intent digest of the plan you reviewed: a different plan is refused
-      --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
       --offering string                  with external:, the platform offering the external system joins
@@ -485,6 +494,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
       --on-behalf-of string              with --draft, the person the draft is written for
   -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
+      --overlay string                   with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --plan string                      the plan pacto block plan -o json printed
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
@@ -494,11 +504,13 @@ pacto block publish [<kind>[/<name>]] [flags]
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --timestamp-url string             timestamp authority to date the signature with
-      --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
+      --trust string                     with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
+      --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher
+      --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -560,13 +572,13 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for test
       --intent string                    the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
-      --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
       --offering string                  with external:, the platform offering the external system joins
       --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
   -o, --output string                    output: text or json (default "text")
+      --overlay string                   with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --plan string                      the plan pacto block plan -o json printed, to test its draft
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
@@ -577,11 +589,13 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --sandbox[=true|false]             also start a test instance of the block that expires on its own
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --timestamp-url string             timestamp authority to date the signature with
-      --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
+      --trust string                     with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trust-issuer string              the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)
+      --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher
+      --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object

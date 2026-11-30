@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -77,14 +78,21 @@ func TestCatalogStartSameAnswerOnEverySurface(t *testing.T) {
 	pem, _ := delivery.PublicKeyPEM(pub)
 	trust := writeFile(t, "platform.pub", pem)
 
-	out, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "offering", "--start", "catalog:oci://"+host+"/vendor/platform:1.0.0",
-		"--registry", host+"/acme", "--trust", trust, "-o", "json")
+	// The entries are judged as imports, so both read them from the registry.
+	svc := app.NewService(oci.NewClient(authn.NewMultiKeychain(), oci.WithInsecureRegistries(host)), nil)
+	root := newRootCommand(svc, VersionInfo{Version: "dev"}, defaultDeps())
+	var stdout bytes.Buffer
+	root.SetOut(&stdout)
+	root.SetErr(io.Discard)
+	err := Execute(ctx, root, []string{"block", "plan", "offering", "--start", "catalog:oci://" + host + "/vendor/platform:1.0.0",
+		"--registry", host + "/acme", "--trust-key", trust, "-o", "json"})
+	out := stdout.String()
 	var view blockPlanView
 	if err != nil || json.Unmarshal([]byte(out), &view) != nil {
 		t.Fatal(err, out)
 	}
 	ref := block.Ref{Repo: host + "/vendor/platform", Version: "1.0.0"}
-	p, err := app.NewService(nil, nil).BlockKernel().PlanChange(app.WithBlockCaller(ctx, app.BlockCaller{Catalog: app.CatalogSource{Trust: trust}}),
+	p, err := svc.BlockKernel().PlanChange(app.WithBlockCaller(ctx, app.BlockCaller{RunTrust: app.RunTrust{Key: trust}}),
 		block.Change{Kind: block.KindOffering, Registry: host + "/acme", Start: &block.Start{Catalog: &ref}})
 	if err != nil || view.IntentDigest == "" || view.IntentDigest != p.IntentDigest || !strings.Contains(view.Declarations, "action: copy") {
 		t.Fatalf("%v\ncli %s\nkernel %s\n%s", err, view.IntentDigest, p.IntentDigest, out)

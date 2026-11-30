@@ -56,7 +56,7 @@ func Checked(_ context.Context, in Input) ([]refusal.Refusal, []Note) {
 	if in.Block.Overlay == nil {
 		return findings(in, in.Block.Params)
 	}
-	if widens := overlayWidens(in.Block); widens != nil {
+	if widens := CheckOverlay(in.Block); widens != nil {
 		return widens, nil
 	}
 	out, notes := findings(in, in.Block.Params)
@@ -89,9 +89,9 @@ func findings(in Input, params schemax.Doc) ([]refusal.Refusal, []Note) {
 	return out, notes
 }
 
-// overlayWidens refuses b's overlay when it is past the size bounds or
+// CheckOverlay refuses b's overlay when it is past the size bounds or
 // would widen b's parameters, nil when it only narrows them.
-func overlayWidens(b Block) []refusal.Refusal {
+func CheckOverlay(b Block) []refusal.Refusal {
 	if breach := schemax.CheckBounds(map[string]any(b.Overlay)); breach != nil {
 		return []refusal.Refusal{*refusal.New(refusal.SchemaTooLarge, "overlay", "the overlay is too large: "+breach[0])}
 	}
@@ -107,7 +107,7 @@ func overlayWidens(b Block) []refusal.Refusal {
 // each keyword the overlay sets replaces the publisher's at the same node,
 // properties and items are narrowed in turn, and required lists join.
 // Judged after pub itself, every keyword of both is applied: allOf. A
-// property only the overlay names is left out (overlayWidens refused it).
+// property only the overlay names is left out (CheckOverlay refused it).
 func overlaid(pub, ov map[string]any) map[string]any {
 	out := maps.Clone(pub)
 	if out == nil {

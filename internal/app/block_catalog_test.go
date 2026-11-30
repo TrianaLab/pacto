@@ -58,7 +58,7 @@ func newCatEnv(t *testing.T, tagMode bool) *catEnv {
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := publish.NewClient(anonymous, host)
 	e := &catEnv{host: host, registry: host + "/acme", reg: reg, vendor: newKeypair(t),
-		svc: &Service{sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo}}}
+		svc: &Service{BundleStore: oci.NewClient(anonymous, oci.WithInsecureRegistries(host)), sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo}}}
 	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
 	e.trust = writeTemp(t, "vendor.pub", pem)
 	dir := t.TempDir()
@@ -146,7 +146,7 @@ func (e *catEnv) change() block.Change {
 // ctx carries a caller trusting the vendor key and signing with the
 // organization's.
 func (e *catEnv) ctx(t *testing.T) context.Context {
-	return WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}})
+	return WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}})
 }
 
 func (e *catEnv) plan(t *testing.T) block.Plan {
@@ -266,7 +266,7 @@ func TestCatalogKeepsExistingName(t *testing.T) {
 			t.Fatalf("%+v", r)
 		}
 	}
-	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}})
+	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}})
 	k := e.svc.BlockKernel()
 	p, _ = k.PlanChange(ctx, e.change())
 	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); err != nil {
@@ -308,7 +308,7 @@ func TestCatalogSignsRewrittenGoldenPaths(t *testing.T) {
 func TestCatalogPublishWithoutSignerRefuses(t *testing.T) {
 	noAmbient(t)
 	e := newCatEnv(t, false)
-	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}})
+	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}})
 	k := e.svc.BlockKernel()
 	p, err := k.PlanChange(ctx, e.change())
 	if err != nil {
@@ -322,7 +322,7 @@ func TestCatalogPublishWithoutSignerRefuses(t *testing.T) {
 		t.Fatal(tags)
 	}
 	// A key that cannot be read stops the publish too.
-	ctx = WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.trust + ".missing"}}})
+	ctx = WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.trust + ".missing"}}})
 	if _, err := k.Publish(ctx, p, block.Approval{}); err == nil || len(e.tags(t, e.registry+"/postgresql")) != 0 {
 		t.Fatal(err)
 	}
@@ -335,9 +335,16 @@ func TestCatalogPublishRefusesMovedPlan(t *testing.T) {
 	if _, err := e.svc.BlockKernel().Publish(e.ctx(t), p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
 		t.Fatal(err)
 	}
+	// The tag now names another pack of the same version.
+	p = e.plan(t)
+	e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.2.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: e.host + "/vendor/catalog/postgresql@" + e.pg, Version: "1.0.0"}}}, e.vendor)
+	if _, err := e.svc.BlockKernel().Publish(e.ctx(t), p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
+		t.Fatal(err)
+	}
 	// A pack that no longer verifies refuses the publish before any copy.
 	p = e.plan(t)
-	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: writeOtherKey(t)}})
+	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: writeOtherKey(t)}})
 	if _, err := e.svc.BlockKernel().Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.BlockSignatureUnverified) {
 		t.Fatal(err)
 	}
@@ -361,7 +368,7 @@ func TestCatalogRefusesUnverifiedPack(t *testing.T) {
 	}{"other key": {e.ref, writeOtherKey(t)}, "unsigned": {unsigned, e.trust}} {
 		ch := e.change()
 		ch.Start.Catalog = &c.ref
-		ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: c.trust}})
+		ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: c.trust}})
 		if _, err := k.PlanChange(ctx, ch); !isRefusal(err, refusal.BlockSignatureUnverified) {
 			t.Fatal(name, err)
 		}
@@ -396,12 +403,16 @@ func TestCatalogVerifiesKeylessPack(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := e.svc.BlockKernel()
-	caller := BlockCaller{Catalog: CatalogSource{Signer: id, Issuer: iss}, Declare: DeclareRequest{Signing: declareSigning{TrustedRoot: rootPath}}}
+	// The pack is signed keyless; its entries by the vendor key, which the
+	// installation's own list trusts: a pack's signer vouches for no entry.
+	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
+	caller := BlockCaller{RunTrust: RunTrust{Publisher: id, Issuer: iss}, Declare: DeclareRequest{Signing: declareSigning{TrustedRoot: rootPath}},
+		Facts: block.Facts{Read: true, Trust: &block.Trust{Publishers: []block.Publisher{{Key: pem}}}}}
 	p, err := k.PlanChange(WithBlockCaller(t.Context(), caller), e.change())
 	if err != nil || rows(t, p).SignedBy != id+" from "+iss {
 		t.Fatal(err, string(p.Declarations))
 	}
-	caller.Catalog.Signer = "https://github.com/mallory/catalog/.github/workflows/release.yml@refs/heads/main"
+	caller.RunTrust.Publisher = "https://github.com/mallory/catalog/.github/workflows/release.yml@refs/heads/main"
 	if _, err := k.PlanChange(WithBlockCaller(t.Context(), caller), e.change()); !isRefusal(err, refusal.BlockSignatureUnverified) {
 		t.Fatal(err)
 	}
@@ -426,11 +437,11 @@ func TestCatalogVerifiesKeySignedPack(t *testing.T) {
 		t.Fatal(doc.SignedBy)
 	}
 	k := e.svc.BlockKernel()
-	for name, src := range map[string]CatalogSource{
-		"both":       {Trust: e.trust, Signer: "x"},
-		"unreadable": {Trust: e.trust + ".missing"},
+	for name, src := range map[string]RunTrust{
+		"both":       {Key: e.trust, Publisher: "x"},
+		"unreadable": {Key: e.trust + ".missing"},
 	} {
-		if _, err := k.PlanChange(WithBlockCaller(t.Context(), BlockCaller{Catalog: src}), e.change()); !isRefusal(err, refusal.ArgumentInvalid) {
+		if _, err := k.PlanChange(WithBlockCaller(t.Context(), BlockCaller{RunTrust: src}), e.change()); !isRefusal(err, refusal.ArgumentInvalid) {
 			t.Fatal(name, err)
 		}
 	}
@@ -621,7 +632,7 @@ func TestCatalogRewritesAgainstKeptCopy(t *testing.T) {
 func TestCatalogPublishSaysWhatLanded(t *testing.T) {
 	e := newCatEnv(t, false)
 	got := &BlockSeen{}
-	ctx := WithBlockCaller(t.Context(), BlockCaller{Catalog: CatalogSource{Trust: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}, Seen: got})
+	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}, Seen: got})
 	r, err := e.svc.BlockKernel().Publish(ctx, e.plan(t), block.Approval{})
 	if err != nil || r.Repo != "" || len(got.Catalog) != 3 {
 		t.Fatalf("%+v %+v %v", r, got.Catalog, err)
@@ -661,13 +672,14 @@ func TestCatalogHalfCopyIsCopiedAgain(t *testing.T) {
 	}
 }
 
-// TestCatalogRewriteLongestRefFirst: a golden path naming one entry both
-// by tag and by digest has each reference swapped whole.
+// TestCatalogRewriteLongestRefFirst: a golden path naming one entry twice
+// has each reference swapped whole. (One named by tag alone never gets
+// here: the suite run on the entry refuses it, BlockRefNotPinned.)
 func TestCatalogRewriteLongestRefFirst(t *testing.T) {
 	e := newCatEnv(t, false)
 	src := e.host + "/vendor/catalog/"
 	gp := e.pushBundle(t, src+"twice", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: twice\n  version: 1.0.0\n  template: {}\n"+
-		"configurations:\n  - name: db\n    ref: oci://"+src+"postgresql:1.0.0\n"+
+		"configurations:\n  - name: db\n    ref: oci://"+src+"postgresql:1.0.0@"+e.pg+"\n"+
 		"dependencies:\n  - name: pg\n    ref: oci://"+src+"postgresql:1.0.0@"+e.pg+"\n    required: true\n    compatibility: ^1.0.0\n", e.vendor)
 	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.3.0", Entries: []catalogpack.Entry{
 		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},

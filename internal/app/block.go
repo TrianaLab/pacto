@@ -53,8 +53,11 @@ func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 type BlockCaller struct {
 	Declare DeclareRequest
 	Accept  AcceptOptions
-	// Catalog is whose signature a catalog start's pack must carry.
-	Catalog CatalogSource
+	// RunTrust is whom the person trusts for this run, on an import or a
+	// catalog start (the CLI's --trust-publisher, --trust-issuer and
+	// --trust-key); a catalog pack it does not name is checked against the
+	// Pacto release signer.
+	RunTrust RunTrust
 	// Facts are the installation facts the kernel judges with (a trust
 	// file, or the advertisement of the installation --detected names):
 	// none when the surface read none.
@@ -135,7 +138,10 @@ func declareBlock(ctx context.Context, s *Service, req DeclareRequest, p block.P
 // and lists them from the organization index.
 type blockRegistry struct{ s *Service }
 
-// Resolve reads the bundle r pins as a block.
+// Resolve reads the bundle r pins as a block, narrowed by the overlay of
+// its newest accepted import. Imports that cannot be read leave the
+// parameters unread, never judged without the overlay; an acceptance whose
+// overlay is missing is OfferingAcceptanceUnknown.
 func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, error) {
 	b, err := g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
 	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
@@ -144,7 +150,16 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 	if err != nil {
 		return block.Block{}, err
 	}
-	return blockOf(r, b), nil
+	out := blockOf(r, b)
+	ov, err := g.s.importOverlay(ctx, r)
+	switch {
+	case errors.Is(err, errOverlayMissing):
+		return block.Block{}, refusal.New(refusal.OfferingAcceptanceUnknown, r.String(), r.String()+" is not accepted here: "+err.Error())
+	case err != nil:
+		out.ParamsUnread = cmp.Or(out.ParamsUnread, "whether an import narrows "+r.String()+" is unknown: "+err.Error())
+	}
+	out.Overlay = ov
+	return out, nil
 }
 
 // Head is the digest of repo's newest version, "" when the registry holds

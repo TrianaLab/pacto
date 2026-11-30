@@ -278,7 +278,8 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 // block NameTaken; an offering names what produces it.
 // Deleting or retiring is refused with the kind's in-use code while
 // anything uses the block, or while nothing can tell (in use unknown is
-// never "not in use"); an overlay is refused, since nothing reads it yet.
+// never "not in use"); an overlay is refused unless the change imports a
+// block, the only block an overlay narrows.
 // The plan binds the head of the block's repository into its intent
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
@@ -292,8 +293,8 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		if r := k.inUse(ctx, spec, c); r != nil {
 			p.Refusals = []refusal.Refusal{*r}
 		}
-	case c.Edit != nil && len(c.Edit.Overlay) > 0:
-		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay is not accepted yet: narrow the values instead")}
+	case strayOverlay(c):
+		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
 	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
 	default:
@@ -332,6 +333,11 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	return planned, k.seal(ctx, &planned)
 }
 
+// strayOverlay says c carries an overlay without importing a block.
+func strayOverlay(c Change) bool {
+	return c.Edit != nil && len(c.Edit.Overlay) > 0 && (c.Start == nil || c.Start.Import == nil)
+}
+
 // nameTaken refuses a new block whose repository already holds a block of
 // another kind or name; a change with no start, registry or name starts no
 // new block here.
@@ -359,10 +365,10 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 }
 
 // draftsOffering reports whether c drafts one offering, whose producer
-// producersOf checks: a catalog start copies signed blocks whose producers
-// were checked where they were published.
+// producersOf checks: a catalog or import start copies signed blocks whose
+// producers were checked where they were published.
 func draftsOffering(c Change) bool {
-	return c.Kind == KindOffering && (c.Start == nil || c.Start.Catalog == nil)
+	return c.Kind == KindOffering && (c.Start == nil || c.Start.Catalog == nil && c.Start.Import == nil)
 }
 
 // producersOf checks what produces the offering plan p drafts: the

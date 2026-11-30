@@ -51,6 +51,7 @@ var planElsewhere = map[string]string{
 	"overlay adds a property":                                  "pkg/block TestKernelPlanOverlay",
 	"overlay loosens a tier":                                   "pkg/block TestKernelPlanOverlay",
 	"value inside the publisher range and outside the overlay": "pkg/block TestKernelPlanOverlay",
+	"untrusted publisher":                                      "internal/app TestImportHeldUntrustedPublisher",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

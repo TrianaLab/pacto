@@ -74,12 +74,12 @@ func TestBlockCallerGoldenPathReadsTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	gp := block.Change{Kind: block.KindGoldenPath, Start: &block.Start{GoldenPath: &block.Ref{Repo: "r/paths/http", Version: "1.0.0"}}}
-	a := &blockArgs{catalog: app.CatalogSource{Trust: file}}
+	a := &blockArgs{templateTrust: file}
 	bc, err := a.caller(cmd, app.NewService(nil, nil), defaultDeps(), gp)
 	if err != nil || bc.Declare.Create.Trust == nil || bc.Declare.Create.Trust.Keys[0].Role != delivery.RoleTemplate {
 		t.Fatalf("%+v %v", bc.Declare.Create, err)
 	}
-	a.catalog.Trust = filepath.Join(t.TempDir(), "missing.pub")
+	a.templateTrust = filepath.Join(t.TempDir(), "missing.pub")
 	if _, err := a.caller(cmd, app.NewService(nil, nil), defaultDeps(), gp); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}

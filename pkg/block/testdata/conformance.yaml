@@ -535,3 +535,14 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S14 P8"
+  - name: untrusted publisher
+    kinds: [offering]
+    fixture: ""
+    input: "an import of a block whose keyless signature verifies, by a publisher blocks.publishers does not list"
+    form: n/a
+    mcp: BlockPublisherNotTrusted
+    check: n/a
+    plan: BlockPublisherNotTrusted
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 P8"

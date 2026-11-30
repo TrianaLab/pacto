@@ -313,3 +313,57 @@ func (parityRegistry) Head(context.Context, string) (string, error) { return "",
 func (parityRegistry) Previous(context.Context, block.Ref) (block.Ref, error) {
 	return block.Ref{}, nil
 }
+
+// TestImportParity: an import with an overlay hands the kernel the same
+// change from pacto block plan, pacto_block_plan and POST /api/block/plan,
+// to the intent digest, and an overlay with no import start the same
+// refusal.
+func TestImportParity(t *testing.T) {
+	s := newBlockSurfaces(t)
+	overlay := writeFile(t, "overlay.json", `{"properties":{"storageGi":{"maximum":100}}}`)
+	narrow := map[string]any{"properties": map[string]any{"storageGi": map[string]any{"maximum": 100}}}
+	for _, tc := range []struct {
+		name  string
+		start []string
+		args  map[string]any
+		ok    bool
+	}{
+		{"import", []string{"--start", "import:reg.io/other/pg:1.0.0@sha256:i"}, map[string]any{"start": map[string]any{"import": "reg.io/other/pg:1.0.0@sha256:i"}}, true},
+		{"overlay without import", []string{"--start", "catalog:reg.io/other/catalog:1.0.0"}, map[string]any{"start": map[string]any{"catalog": "reg.io/other/catalog:1.0.0"}}, false},
+	} {
+		cli := s.cli(t, append([]string{"offering/pg", "--registry", "reg.io/acme", "--overlay", overlay}, tc.start...)...)
+		args := map[string]any{"kind": "offering", "name": "pg", "registry": "reg.io/acme", "overlay": narrow}
+		for k, v := range tc.args {
+			args[k] = v
+		}
+		same(t, tc.name, cli, s.mcp(t, args), s.route(t, args))
+		if refused := len(cli.Refusals) > 0; refused == tc.ok || (tc.ok && cli.IntentDigest == "") {
+			t.Errorf("%s: %+v", tc.name, cli)
+		}
+	}
+}
+
+// TestImportTrustFlagsNotOnMCP: no block tool takes whom to trust; a
+// publisher is trusted through the installation's settings, or for one
+// run on the CLI.
+func TestImportTrustFlagsNotOnMCP(t *testing.T) {
+	s := newBlockSurfaces(t)
+	tools, err := s.session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, tool := range tools.Tools {
+		if !strings.HasPrefix(tool.Name, "pacto_block_") {
+			continue
+		}
+		n++
+		schema, _ := json.Marshal(tool.InputSchema)
+		if strings.Contains(strings.ToLower(string(schema)), `"trust`) {
+			t.Errorf("%s takes a trust argument: %s", tool.Name, schema)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no block tool listed")
+	}
+}

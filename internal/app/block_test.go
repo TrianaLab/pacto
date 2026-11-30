@@ -211,7 +211,7 @@ func TestKernelRefusesUnregisteredStarts(t *testing.T) {
 	k := NewService(nil, nil).BlockKernel()
 	for _, c := range []block.Change{
 		{Kind: block.KindService, Registry: "reg.io/acme", Start: &block.Start{Catalog: &block.Ref{}}},
-		{Kind: block.KindOffering, Start: &block.Start{Import: &block.Ref{}}},
+		{Kind: block.KindService, Registry: "reg.io/acme", Start: &block.Start{Import: &block.Ref{}}},
 		{Kind: block.KindGoldenPath},
 		{Kind: block.KindGoldenPath, Start: &block.Start{GoldenPath: &block.Ref{Repo: "r", Digest: "sha256:a"}}, Edit: &block.Edit{Values: map[string]any{"pg": 5}}},
 		{Kind: block.KindGoldenPath, Start: &block.Start{GoldenPath: &block.Ref{Repo: "r", Digest: "sha256:a"}}, Edit: &block.Edit{Environments: map[string]map[string]any{"prod": {"pg": "x"}}}},

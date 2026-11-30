@@ -39,7 +39,12 @@ type blockArgs struct {
 	proposed bool
 	req      app.DeclareRequest
 	acc      app.AcceptOptions
-	catalog  app.CatalogSource
+	// runTrust is whom the person trusts for this run on an import or a
+	// catalog start; templateTrust the golden-path start's template keys.
+	runTrust      app.RunTrust
+	templateTrust string
+	// overlay is the file of the overlay an import start narrows with.
+	overlay string
 }
 
 // register adds the shared flags to f.
@@ -74,9 +79,11 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.GitHost, "git-host", "", "with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)")
 	signerFlags(f, &a.req)
 	trustFileFlag(f, &a.trustFile)
-	f.StringVar(&a.catalog.Signer, "signer", "", "with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)")
-	f.StringVar(&a.catalog.Issuer, "issuer", "", "with catalog:, the OIDC issuer of --signer (default: GitHub Actions)")
-	f.StringVar(&a.catalog.Trust, "trust", "", "with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $"+app.TrustEnv+")")
+	f.StringVar(&a.runTrust.Publisher, "trust-publisher", "", "with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)")
+	f.StringVar(&a.runTrust.Issuer, "trust-issuer", "", "the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)")
+	f.StringVar(&a.runTrust.Key, "trust-key", "", "with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher")
+	f.StringVar(&a.templateTrust, "trust", "", "with golden-path:, the template key or trust config the golden path is verified with (default $"+app.TrustEnv+")")
+	f.StringVar(&a.overlay, "overlay", "", "with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more")
 }
 
 // parseBlockStart reads --start: <start>[:<ref>]. A wrap start reads the
@@ -146,7 +153,7 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	}
 	c.Start = start
 	edit, err := a.edit()
-	if edit != nil && edit.Block == nil && start.Name() != "golden-path" {
+	if unfilled(edit, start) {
 		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path; the other starts read theirs from the cluster or the ref")
 	}
 	c.Edit = edit
@@ -165,6 +172,12 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		}
 	}
 	return c, err
+}
+
+// unfilled says e sets values that fill no block: no --block, and a start
+// other than a golden path, whose values fill its offerings.
+func unfilled(e *block.Edit, start *block.Start) bool {
+	return e != nil && (e.Values != nil || e.Environments != nil) && e.Block == nil && start.Name() != "golden-path"
 }
 
 // accepting says c is an accept edit.
@@ -199,19 +212,27 @@ func (a *blockArgs) edit() (*block.Edit, error) {
 		}
 		e.Environments[env] = vals
 	}
-	return a.filling(e), nil
+	return a.filling(e)
 }
 
-// filling is e filling the block --block names, nil when e sets nothing.
-func (a *blockArgs) filling(e block.Edit) *block.Edit {
+// filling is e filling the block --block names, with the overlay --overlay
+// names, nil when e sets nothing.
+func (a *blockArgs) filling(e block.Edit) (*block.Edit, error) {
 	if a.block != "" {
 		r := block.ParseRef(a.block)
 		e.Block = &r
 	}
-	if e.Values == nil && e.Environments == nil && e.Block == nil {
-		return nil
+	if a.overlay != "" {
+		var doc map[string]any
+		if err := readValues(a.overlay, &doc); err != nil {
+			return nil, refusal.New(refusal.ArgumentInvalid, "--overlay", "reading "+a.overlay+": "+err.Error())
+		}
+		e.Overlay, _ = json.Marshal(doc) // decoded from JSON, so it marshals
 	}
-	return &e
+	if e.Values == nil && e.Environments == nil && e.Block == nil && e.Overlay == nil {
+		return nil, nil
+	}
+	return &e, nil
 }
 
 // caller is the BlockCaller the change runs with: the flags' declare
@@ -227,9 +248,11 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	if err != nil {
 		return bc, err
 	}
-	bc.Catalog = a.catalog
-	if bc.Facts, err = a.facts(cmd.Context(), svc); err != nil {
-		return app.BlockCaller{}, err
+	bc.RunTrust = a.runTrust
+	if a.trustFile != "" { // else blockCallerFor read the installation --detected names
+		if bc.Facts, err = trustFacts(a.trustFile); err != nil {
+			return app.BlockCaller{}, err
+		}
 	}
 	if c.Start.Name() == "golden-path" {
 		if bc.Declare.Create, err = a.goldenPathCreate(cmd, svc); err != nil {
@@ -283,8 +306,9 @@ func (a *blockArgs) facts(ctx context.Context, svc *app.Service) (block.Facts, e
 
 // blockCallerFor is the BlockCaller change c runs with: req with the
 // cluster client and, for a template accepted as a golden path, the
-// template read from its catalog. pacto block and pacto_block_plan share
-// it.
+// template read from its catalog, and the facts of the installation
+// --detected names. pacto block, pacto_block_plan and the local dashboard
+// share it.
 func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareRequest, c block.Change) (app.BlockCaller, error) {
 	need := ""
 	switch {
@@ -304,14 +328,20 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 			return app.BlockCaller{}, err
 		}
 	}
-	return app.BlockCaller{Declare: req, Seen: &app.BlockSeen{}}, nil
+	bc := app.BlockCaller{Declare: req, Seen: &app.BlockSeen{}}
+	if req.Detected != "" {
+		// The trust list the import and catalog starts judge publishers by,
+		// read the same on every surface.
+		bc.Facts = app.InstallationFacts(svc.InstallationConfig(req.Detected)(ctx))
+	}
+	return bc, nil
 }
 
 // goldenPathCreate is what a golden-path start creates with: the template
 // keys --trust (or $PACTO_DELIVERY_TRUST) names, as pacto init --from reads
 // them, and the allowed lists of the detection --detected names.
 func (a *blockArgs) goldenPathCreate(cmd *cobra.Command, svc *app.Service) (*app.CreateFrom, error) {
-	trust, err := templateTrust(a.catalog.Trust)
+	trust, err := templateTrust(a.templateTrust)
 	if err != nil {
 		return nil, refusal.New(refusal.ArgumentInvalid, "--trust", err.Error())
 	}
@@ -417,7 +447,12 @@ installation's owner policy, read from the signed target snapshots in
 typed: a file or a JSON object, never key=value.
 
 catalog:<ref> copies a signed catalog of offerings and golden paths into
---registry (never over a repository that holds a tag).
+--registry (never over a repository that holds a tag). import:<ref> copies
+a block another installation published into --registry by digest, after
+its signer is judged against blocks.publishers and the conformance suite
+runs here; --overlay narrows its parameters. Each catalog entry is judged
+the same way. --trust-publisher and --trust-issuer, or --trust-key, trust a
+publisher for this run only.
 
 --explain <path> plans nothing: it explains the field at the path of the
 published block a golden-path:, catalog: or import: start pins, as pacto
@@ -444,7 +479,10 @@ block get --detail schema --path does.`,
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
 
   # Plan copying a signed catalog into your registry
-  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust platform.pub -o json > plan.json
+  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust-key platform.pub -o json > plan.json
+
+  # Plan importing another installation's postgresql offering, narrowed
+  pacto block plan offering/postgresql --start import:ghcr.io/platform-a/offerings/postgresql:1.0.0 --registry ghcr.io/acme/offerings --overlay narrow.json
 
   # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
   pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi`,

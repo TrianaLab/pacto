@@ -45,11 +45,6 @@ const (
 // for the golden paths it rewrites.
 const signCatalogCLI = "pacto block publish --plan <file> --sign-key <key> (or sign in as a person)"
 
-// CatalogSource is whose signature a catalog pack must carry: a keyless
-// identity and issuer (default the Pacto release signer) or Trust, a PEM
-// public key or a trust config file.
-type CatalogSource struct{ Signer, Issuer, Trust string }
-
 // catalogPlanner is the catalog start of the offering kind: it copies a
 // signed catalog pack's entries into the organization's registry, by digest,
 // never over a repository that holds a tag.
@@ -116,6 +111,9 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	if err != nil {
 		return block.Plan{}, catalogDraft{}, err
 	}
+	if refused := pl.importEntries(ctx, pack); len(refused) > 0 {
+		return block.Plan{Name: pack.Name, Refusals: refused, NeedsPerson: personCodes(refused)}, catalogDraft{}, &refused[0]
+	}
 	d := catalogDraft{pack: pack, registry: registry}
 	doc := catalogPlanDoc{Catalog: ref.Repo + ":" + ref.Version, Version: pack.Version, Digest: digest, SignedBy: signedBy}
 	var configs []configurationDoc
@@ -143,6 +141,26 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	}
 	sum := sha256.Sum256(buf.Bytes())
 	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: "sha256:" + hex.EncodeToString(sum[:])}, d, nil
+}
+
+// importEntries judges every entry of pack as an import does: its signer
+// against the publishers the installation trusts and the run's own trust
+// (the Pacto release signer when the run names none), and, for a bundle,
+// the suite run here. A catalog is a list, never an authority: the pack's
+// signer vouches for no entry.
+func (pl catalogPlanner) importEntries(ctx context.Context, pack catalogpack.Pack) []refusal.Refusal {
+	caller := BlockCallerOf(ctx)
+	if caller.RunTrust.empty() {
+		caller.RunTrust = RunTrust{Publisher: externalcatalog.DefaultSigner, Issuer: externalcatalog.DefaultIssuer}
+	}
+	ctx = WithBlockCaller(ctx, caller)
+	for _, e := range pack.Entries {
+		ref := block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()}
+		if _, refused := pl.s.judgeImport(ctx, ref, e.Kind != catalogpack.KindPackage); len(refused) > 0 {
+			return refused
+		}
+	}
+	return nil
 }
 
 // packRef is the pack ref names, Pacto's own catalog at this binary's
@@ -177,7 +195,7 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 	}
 	if err := publish.VerifyDigest(ctx, reg, verify, ref.Repo, head.Digest); err != nil {
 		return catalogpack.Pack{}, "", "", refusal.New(refusal.BlockSignatureUnverified, at, "the catalog "+at+" is not copied: no signature by "+signedBy+" verifies: "+err.Error()).
-			WithCLI("name who signs the catalog: --trust <key or trust config>, or --signer <identity> --issuer <issuer>")
+			WithCLI("name who signs the catalog: --trust-key <key or trust config>, or --trust-publisher <identity> --trust-issuer <issuer>")
 	}
 	raw, _, err := reg.Layer(ctx, ref.Repo, head.Digest)
 	var pack catalogpack.Pack
@@ -201,14 +219,14 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 // (default the Pacto release signer) under the caller's trusted root.
 func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, string, error) {
 	caller := BlockCallerOf(ctx)
-	src := caller.Catalog
-	if src.Trust != "" && (src.Signer != "" || src.Issuer != "") {
-		return nil, "", refusal.New(refusal.ArgumentInvalid, "--trust", "--trust and --signer or --issuer each name who signs the catalog: pass one of them")
+	src := caller.RunTrust
+	if src.Key != "" && (src.Publisher != "" || src.Issuer != "") {
+		return nil, "", refusal.New(refusal.ArgumentInvalid, "--trust-key", "--trust-key and --trust-publisher or --trust-issuer each name who signs the catalog: pass one of them")
 	}
-	if src.Trust != "" {
-		t, err := DeliveryTrust(src.Trust)
+	if src.Key != "" {
+		t, err := DeliveryTrust(src.Key)
 		if err != nil {
-			return nil, "", refusal.New(refusal.ArgumentInvalid, "--trust", err.Error())
+			return nil, "", refusal.New(refusal.ArgumentInvalid, "--trust-key", err.Error())
 		}
 		var names []string
 		for _, k := range t.Keys {
@@ -221,7 +239,7 @@ func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, 
 	if err != nil {
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "--trusted-root", err.Error())
 	}
-	id, iss := cmp.Or(src.Signer, externalcatalog.DefaultSigner), cmp.Or(src.Issuer, externalcatalog.DefaultIssuer)
+	id, iss := cmp.Or(src.Publisher, externalcatalog.DefaultSigner), cmp.Or(src.Issuer, externalcatalog.DefaultIssuer)
 	return publish.PolicyVerifier(signing.Policy{Identity: id, Issuer: iss, Root: tm, Tlog: root == ""}), id + " from " + iss, nil
 }
 
@@ -404,7 +422,9 @@ func (pl catalogPlanner) copyEntry(ctx context.Context, e catalogpack.Entry, tar
 		mode, err = reg.Mode(ctx, target, e.Digest())
 	}
 	for i := 0; err == nil && i < len(refs); i++ {
-		err = copyReferrer(ctx, src, dst, mode, e.Digest(), refs[i])
+		if !isImportType(refs[i].ArtifactType) { // a consumer's import records stay with it
+			err = copyReferrer(ctx, src, dst, mode, e.Digest(), refs[i])
+		}
 	}
 	if err == nil {
 		err = dst.Tag(ctx, desc, e.Version)

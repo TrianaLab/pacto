@@ -596,7 +596,8 @@ func blockRows() []surfaceRow {
 		alike("block check", "", "", whyCheckDoc, "readiness", "closure", "set"),
 		body("", "pacto_block_plan", plan, why+"; the CLI --version and --owner rows sit with the offering acceptance", "version", "owner"),
 		body("block plan", "pacto_block_plan", plan, "", "action", "block"),
-		body("", "pacto_block_plan", plan, why, "start", "accept", "overlay"),
+		body("", "pacto_block_plan", plan, why, "start", "accept"),
+		body("block plan", "pacto_block_plan", plan, "", "overlay"),
 		alike("", "pacto_block_plan", "", "an MCP caller is an agent and names the person it acts for; the dashboard runs as that person", "on-behalf-of"),
 		body("", "", pub, whyPub, "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "overlay"),
 		alike("block plan", "", "", why, "output", "namespace", "dir", "offering", "from-draft", "delivery-trust"),
@@ -606,21 +607,28 @@ func blockRows() []surfaceRow {
 			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "draft", "delivery-trust"),
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
-		alike("block plan", "", "", why, "signer", "issuer", "trust"),
+		alike("block plan", "", "", why, "trust"),
+		alike("block plan", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
 		alike("block get", "", "", whySchema, "detail", "path", "cursor", "limit"),
 		alike("block get", "", "", "pacto_block_get.provider and GET /api/block/get?provider answer the same setup steps", "setup"),
 		alike("block get", "", "", "a kind/name is looked up in the registry's organization index from the CLI; MCP and the dashboard take a pinned ref", "registry"),
 		alike("block list", "", "", "the objects Pacto touches (Kernel.Touched) are listed from the CLI", "touched", "relation"),
 		alike("block plan", "", "", whySchema+"; on the block the start pins", "explain"),
 		alike("block check", "", "", whyProfile, "profile"),
-		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "issuer", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "signer", "start", "timestamp-url", "trust", "trusted-root", "values", "values-json", "version"),
-		alike("block publish", "", "", why, "signer", "issuer", "trust"),
+		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "start", "timestamp-url", "trust", "trusted-root", "values", "values-json", "version", "overlay", "trust-publisher", "trust-issuer", "trust-key"),
+		alike("block publish", "", "", why, "trust", "overlay"),
+		alike("block publish", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
 		alike("block list", "", "", whyTrustFile, "trust-file"),
 		alike("block plan", "", "", whyTrustFile, "trust-file"),
 		alike("block publish", "", "", whyTrustFile, "trust-file"),
 		alike("block test", "", "", whyTrustFile, "trust-file"),
 	)
 }
+
+// whyRunTrust: trusting a publisher for one run is a person's CLI choice;
+// MCP and the dashboard judge publishers by the installation's own list
+// (TestImportTrustFlagsNotOnMCP).
+const whyRunTrust = "a person trusts a publisher for one run from the CLI only: MCP and the dashboard judge with the publishers their installation lists, and an agent never names whom to trust"
 
 // whyTrustFile: a trust list read from the person's machine is a CLI-only,
 // offline input; MCP and the dashboard judge with the installation's own.

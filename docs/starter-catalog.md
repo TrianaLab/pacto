@@ -64,11 +64,14 @@ Run the plan without `-o json` to read its rows.
 names one version, and any other signed catalog works the same way.
 
 Before it reads a byte of the catalog, Pacto checks its signature: by default
-against the Pacto release workflow, or against `--signer` and `--issuer`, or
-against a key or trust config with `--trust`. It refuses a catalog whose own
-version differs from the tag you named. The publish checks the catalog
-again, so give it the same `--signer`, `--issuer` or `--trust`. The plan
-lists one row per entry:
+against the Pacto release workflow, or against `--trust-publisher` and
+`--trust-issuer`, or against a key or trust config with `--trust-key`. It
+refuses a catalog whose own version differs from the tag you named. Each
+entry is then judged as an import: its signer must be the catalog's or one
+of the publishers your installation trusts (`blocks.publishers`), and the
+conformance suite runs on it here. The publish checks the catalog again, so
+give it the same `--trust-publisher`, `--trust-issuer` or `--trust-key`. The
+plan lists one row per entry:
 
 - `copy`: the entry lands at `<registry>/<name>`, and a Crossplane package at
   `<registry>/crossplane/<name>`, byte for byte with its signatures. Your
