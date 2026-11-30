@@ -51,6 +51,9 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : [['list']],
   use: {
     baseURL: `http://127.0.0.1:${APP_PORT}/`,
+    // A returning reader: the first-visit Start here strip (#600 P37a) is dismissed, so it
+    // never shifts the pages every other spec measures. frame.spec.ts opens it on purpose.
+    storageState: { cookies: [], origins: [{ origin: `http://127.0.0.1:${APP_PORT}`, localStorage: [{ name: 'pacto-hint-scope', value: '1' }] }] },
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },

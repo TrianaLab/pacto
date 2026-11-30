@@ -359,7 +359,8 @@ test.describe('the inventory says what Pacto detected', () => {
   // "Show all") is audited here, contrast included, in both palettes.
   for (const colorScheme of ['dark', 'light'] as const) {
     test(`the expanded providers block, offer line included, passes axe in ${colorScheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme });
+      // Dark is the default (the approved mockup); light is the reader's saved choice.
+      if (colorScheme === 'light') await page.addInitScript(() => { try { localStorage.setItem('pacto-theme', 'light'); } catch { /* private mode */ } });
       await boot(page, '#/fleet/sources');
       const block = page.getByTestId('detected-providers');
       await block.getByRole('button', { name: /^Show all \d+ providers$/ }).click();

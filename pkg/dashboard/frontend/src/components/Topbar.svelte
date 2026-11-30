@@ -23,9 +23,16 @@
   // A14: the theme button names what it does.
   const themeLabel = $derived(currentTheme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
   const mcp = $derived(capabilities?.installation?.mcp);
-  // Connect an agent loads when its panel first opens, outside the first download.
+  // Agents on this page (#600 P37a) loads when it first opens, outside the first download.
+  // An Agent prompt's "Connect an agent" opens it too (pacto:agents).
+  let agentsOpen = $state(false);
   let agentsOpened = $state(false);
-  const loadConnectAgent = () => import('./ConnectAgent.svelte');
+  const loadAgents = () => import('./AgentsDialog.svelte');
+  function openAgents() { agentsOpened = true; agentsOpen = true; }
+  $effect(() => {
+    window.addEventListener('pacto:agents', openAgents);
+    return () => window.removeEventListener('pacto:agents', openAgents);
+  });
 
   // SPEC 20 (B2): a Fleet host -- or one whose capabilities are not known yet, the
   // common case -- carries its destinations in the grouped sidebar (Sidebar.svelte),
@@ -115,6 +122,7 @@
 
 <svelte:document onclick={handleClickOutside} />
 <svelte:window onhashchange={closeSourcesPop} />
+{#if agentsOpened}<LazyView load={loadAgents} open={agentsOpen} onClose={() => (agentsOpen = false)} {view} {mcp} />{/if}
 
 <!-- The application chrome is a BANNER, not a navigation landmark. It used to be a
      bare <nav>, which meant every page exposed two navigation landmarks -- one named
@@ -175,11 +183,8 @@
     </button>
     <button type="button" class="live" aria-pressed={autoReload} onclick={onToggleAutoReload} data-testid="live-toggle"
       title={autoReload ? 'New data lands as it arrives. Press to pause.' : 'Press to resume live updates.'}>{autoReload ? 'Live' : 'Live updates paused'}</button>
-    {#if mcp}
-      <button type="button" class="live" popovertarget="navbar-agents" aria-haspopup="dialog" data-testid="agents-button" onclick={() => { agentsOpened = true; }}>Agents</button>
-      <div id="navbar-agents" class="sources-pop agents-pop" popover aria-label="Connect an agent">
-        {#if agentsOpened}<LazyView load={loadConnectAgent} {mcp} />{/if}
-      </div>
+    {#if capabilities?.fleet === true}
+      <button type="button" class="live" aria-haspopup="dialog" data-testid="agents-button" title="What an agent can do on this page, and how to connect one" onclick={openAgents}>Agents</button>
     {/if}
     <button type="button" class="btn-ghost" onclick={onToggleTheme} aria-label={themeLabel} data-tip={themeLabel} data-tip-align="right">
       <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
@@ -323,7 +328,6 @@
   }
   .live:hover { background: var(--c-surface-hover); color: var(--c-text); }
   .live[aria-pressed='true'] { color: var(--c-ok); border-color: var(--c-ok-border); }
-  .sources-pop.agents-pop { width: min(32rem, calc(100vw - 2 * var(--sp-3))); }
   @media (pointer: coarse) { .live { min-height: 44px; } }
   .navbar-right {
     display: flex; align-items: center; gap: var(--sp-2); margin-left: auto; flex-shrink: 0;

@@ -17,6 +17,7 @@
   import { ownerContact, df, previewFields } from '../lib/serviceCore.ts';
   import ProblemGlyph from './ProblemGlyph.svelte';
   import NextActionLink from './NextActionLink.svelte';
+  import AgentPrompt from './AgentPrompt.svelte';
   import FindingList from './FindingList.svelte';
   import Copyable from './Copyable.svelte';
 
@@ -50,6 +51,7 @@
   data-field={`${previewFields(P, 'findings')} ${df(P, 'nextAction.cli', 'nextAction.tool', 'nextAction.verb')}`}>
   <div class="sa-head">
     <h2 id="sa-h" class="t-section-title">Needs attention{answer ? ` (${formatCount(total + (findings?.total ?? 0))})` : ''}</h2>
+    {#if items.length + fs.length > 1}<AgentPrompt all goal={`Fix what needs attention on ${service}, most impactful first, and stop where a person must approve`} codes={[...new Set(items.map((it) => it.code).filter(Boolean))]} />{/if}
     {#if contact && (items.length || fs.length)}
       {#if contact.href}<a class="sa-contact" href={contact.href} data-testid="message-owner" title={contact.value}>{contact.label}</a>
       {:else}<span class="sa-contact t-meta">{contact.label} <Copyable value={contact.value} /></span>{/if}

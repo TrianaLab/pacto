@@ -8,6 +8,7 @@
   // under Details. onScreen is a command the host already shows, so the notice
   // does not repeat it.
   import Copyable from './Copyable.svelte';
+  import AgentPrompt from './AgentPrompt.svelte';
   import { isCommand } from '../lib/delivery.ts';
 
   let { error, onScreen = '' } = $props();
@@ -50,7 +51,7 @@
 <div class="rn" role="alert" data-testid="refusal" data-code={code}>
   <p class="rn-head"><strong>{headline}</strong>{#if code}{' '}<code class="rn-code" data-testid="refusal-code" title="The refusal's code in the catalog">{code}</code>{/if}</p>
   {#if next && next !== onScreen}
-    <p class="rn-next t-body-2" data-testid="refusal-next">Next: {#if isCommand(next)}<Copyable value={next} label="next command" />{:else}<bdi class="rn-wrap">{next}</bdi>{/if}</p>
+    <p class="rn-next t-body-2" data-testid="refusal-next">Next: {#if isCommand(next)}<Copyable value={next} label="next command" />{:else}<bdi class="rn-wrap">{next}</bdi>{/if} <AgentPrompt goal={`${headline} Resolve ${code || 'this refusal'}`} cli={isCommand(next) ? next : ''} tool={mcp} codes={code ? [code] : []} /></p>
   {/if}
   {#if !known}{@render where()}{/if}
   {#if known || closest || mcp}

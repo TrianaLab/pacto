@@ -12,7 +12,10 @@
   //   < 768      it is gone; "[" opens the top bar's Menu drawer instead.
   import NavList from './NavList.svelte';
 
-  let { groups = [], view = 'list', entityKind = '', attentionTotal = null, sourceCounts = null, blocked = false } = $props();
+  // portal: the organization's portal, as /api/capabilities reports it. The footer (the
+  // approved mockup's side-foot) says how much Pacto writes and which portal entity pages
+  // link to; the level is unknown until the host reports one (511-S9 settings).
+  let { groups = [], view = 'list', entityKind = '', attentionTotal = null, sourceCounts = null, blocked = false, portal = null } = $props();
 
   const KEY = 'pacto-nav';
   function readStored() {
@@ -98,6 +101,11 @@
         <span class="side-tip">Sidebar<kbd aria-hidden="true">[</kbd></span>
       </button>
       <NavList {groups} {view} {entityKind} {attentionTotal} {sourceCounts} prefix="s" onNavigate={() => closeOver(false)} />
+      <div class="side-foot" data-testid="side-foot">
+        <!-- ponytail: no host reports the level yet, so it reads unknown; 511-S9's settings read fills it. -->
+        <a class="prof" href="#/settings" title="How much Pacto writes: observe, govern or platform. This installation does not report it yet.">Level <b>unknown</b></a>
+        {#if portal?.name}<span class="prof" title={`${portal.name} is configured; entity pages link to it`}>Portal <b>{portal.name}</b></span>{/if}
+      </div>
     </div>
   </div>
 {/if}
@@ -120,6 +128,12 @@
     padding: var(--sp-2) var(--sp-2) max(var(--sp-6), env(safe-area-inset-bottom)) max(var(--sp-2), env(safe-area-inset-left));
   }
   .side[data-rail='rail'], .side[data-rail='over'] { inline-size: 60px; }
+  .side-foot { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3) var(--sp-2) 0; border-top: 1px solid var(--c-border); }
+  .prof { font-size: var(--text-xs); color: var(--c-text-3); text-decoration: none; overflow-wrap: anywhere; }
+  .prof b { color: var(--c-text-2); font-weight: var(--weight-semibold); }
+  a.prof:hover { color: var(--c-text); }
+  .side[data-rail='rail'] .side-foot { display: none; }
+  @media (pointer: coarse) { a.prof { display: inline-flex; align-items: center; min-block-size: 44px; } }
   /* The sheet: the column stays 60px and the panel lies over the content. */
   .side[data-rail='over'] .side-in { inline-size: 232px; box-shadow: var(--shadow-md); }
 

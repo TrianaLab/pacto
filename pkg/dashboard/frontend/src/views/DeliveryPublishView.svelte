@@ -1,5 +1,6 @@
 <script>
   import Person from '../components/Person.svelte';
+  import AgentPrompt from '../components/AgentPrompt.svelte';
   import { onDestroy } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
@@ -182,7 +183,7 @@
                     </div>
                     <p class="t-body-2">{r.check === 'member' ? memberRefusalLine(r) : sentence(r.reason)}{#if r.baseline}{' '}Compared with {r.baseline}.{/if}</p>
                     {#if r.code}<p class="t-meta pv-code" data-testid="refused-code">Code <code>{r.code}</code></p>{/if}
-                    {#if r.cli || nextCommand(r)}{@const next = r.cli || nextCommand(r)}<p class="t-body-2 pv-next" data-testid="refused-next">Next: {#if isCommand(next)}<Copyable value={next} label="next command" />{:else}<bdi class="pv-wrap">{next}</bdi>{/if}</p>{/if}
+                    {#if r.cli || nextCommand(r)}{@const next = r.cli || nextCommand(r)}<p class="t-body-2 pv-next" data-testid="refused-next">Next: {#if isCommand(next)}<Copyable value={next} label="next command" />{:else}<bdi class="pv-wrap">{next}</bdi>{/if} <AgentPrompt goal={`Resolve the refused publish: ${sentence(r.reason)}`} cli={isCommand(next) ? next : ''} codes={r.code ? [r.code] : []} /></p>{/if}
                     <p class="t-meta">{#if r.actor}By <Person user={r.actor} />,{' '}{/if}<time datetime={r.at}>{timeLabel(r.at)}</time></p>
                   </li>
                   {:else}{@const r = row.r}{@const where = `${r.namespace}/${r.stage}`}

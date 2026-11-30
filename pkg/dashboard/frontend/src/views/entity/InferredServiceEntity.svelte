@@ -1,5 +1,6 @@
 <script>
   import { formatDateTime } from '../../lib/dateFormat.ts';
+  import AgentPrompt from '../../components/AgentPrompt.svelte';
   import { plainIds } from '../../lib/format.ts';
   import EntityRefList from '../../components/EntityRefList.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
@@ -78,6 +79,7 @@
   {:else if d.nextAction?.verb === 'declare'}
     <!-- This host plans no declaration for this caller: the next step is the command a person runs. -->
     <p class="ie-p ie-next t-body-2" data-testid="inferred-next-action">{nextActionWords(d.nextAction)}</p>
+    <AgentPrompt goal="Declare this service" cli={d.nextAction.cli ?? ''} tool={d.nextAction.tool ?? ''} />
   {/if}
 
   <div data-testid="inferred-evidence">

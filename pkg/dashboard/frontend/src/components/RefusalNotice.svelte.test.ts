@@ -62,7 +62,7 @@ describe('RefusalNotice', () => {
   it('shows a Next step in words as text, with nothing to copy', () => {
     const t = render({ error: { code: 'PlanStale', message: 'm', cli: 'plan again, review the fresh plan and pass its intent digest' } });
     const next = t.querySelector('[data-testid="refusal-next"]');
-    expect(text(next)).toBe('Next: plan again, review the fresh plan and pass its intent digest');
+    expect(text(next)).toBe('Next: plan again, review the fresh plan and pass its intent digest Agent prompt');
     expect(next?.querySelector('.copyable')).toBeNull();
   });
 

@@ -10,6 +10,7 @@
   // lead. j and k move through the list; the map follows the focused problem. When nothing
   // needs you the map dims and "All clear" is the only text. Unknown is never all clear: a
   // partial snapshot or an item Pacto cannot judge withholds it.
+  import AgentPrompt from '../components/AgentPrompt.svelte';
   import { keepEqual } from '../lib/keepEqual.ts';
   import { untrack } from 'svelte';
   import Button from '../lib/primitives/Button.svelte';
@@ -207,6 +208,7 @@
         <section class="mq" aria-labelledby="mq-h" data-testid="mywork-queue" bind:this={listEl} onfocusin={onFocusIn}>
           <div class="mq-head">
             <h2 id="mq-h" class="t-subsection-title">{mine ? 'Waiting for you' : names.size > 1 ? 'What needs these teams' : 'What needs this team'} <span class="t-meta" data-nofilter>{formatCount(pending)}</span></h2>
+            <AgentPrompt all goal={`Fix what is waiting for ${mine ? 'you' : 'these teams'}, most impactful first, and stop where a person must approve`} />
             <p class="t-meta mq-pos" data-testid="mywork-pos">{formatCount(Math.min(cur, flat.length - 1) + 1)} of {formatCount(flat.length)} · j and k also move</p>
           </div>
           {#each groups as [k, label, rows, total, more] (k)}
@@ -226,7 +228,7 @@
                     </div>
                     {#if r.cmd || r.drill || r.held || r.item}
                       <div class="mq-acts">
-                        {#if r.cmd}<code class="mq-cmd" title="Next command: {r.cmd}{r.tool ? `; agents: ${r.tool}` : ''}">{r.cmd}</code>{/if}
+                        {#if r.cmd}<code class="mq-cmd" title="Next command: {r.cmd}{r.tool ? `; agents: ${r.tool}` : ''}">{r.cmd}</code><AgentPrompt goal={r.held ? `Prepare the decision on ${r.subject}: ${r.title}` : `Fix ${r.subject}: ${r.title}`} cli={r.cmd} tool={r.item?.nextAction?.tool ?? ''} codes={r.item?.code ? [r.item.code] : []} person={!!r.held} />{/if}
                         {#if r.item}<span class="mq-from"><ProvenanceMark label="Where {r.subject} needs attention comes from" text={whereFrom(r.item)} /></span>{/if}
                         {#if r.item?.caller}<span class="t-meta" data-field-ref="{AI}:caller">called by <a href={hashForHref(r.item.caller.href)}><bdi>{r.item.caller.label || r.item.caller.key}</bdi></a></span>{/if}
                         {#if r.drill}<Button size="sm" href={r.drill}>Explain cause</Button>{/if}

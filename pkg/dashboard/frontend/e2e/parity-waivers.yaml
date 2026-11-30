@@ -7,16 +7,13 @@
 # (delete it from the list). src/lib/parity.test.ts fails an expired waiver and holds
 # the ratchet: the number of waivers and of waived routes only goes down.
 #
+# The shared Agent prompt, Code drawer and Agents on this page landed with P37a; each
+# remaining gap's redraw places them where the map's actions name them on its routes.
+#
 # Keys: id, gap (what differs), owner (the issue), phase, expires (YYYY-MM-DD, the last
 # day it holds), routes (parity-map.yaml route ids).
 
 waivers:
-  - id: agent-prompt-and-code
-    gap: No Agent prompt or Code drawer on any page ("Prompt to fix all of these", "Agent prompt", "{ } Code")
-    owner: '#600'
-    phase: P37a
-    expires: '2026-12-15'
-    routes: [home, home-team, home-cluster, home-security, home-externals, home-drill, me, service, service-inferred, service-declare, service-changes, contract, revision, compare, external, repository, owner, person, cluster, domain, offerings, golden-paths, offering, offering-accept, offering-create, golden-path, golden-path-create, build, build-code, build-new, build-goal-offer, build-registry, build-envs, welcome, delivery, delivery-stages, delivery-autonomy, delivery-history, delivery-published, delivery-decision, stage, sources, sources-connect, source, settings, audit, audit-chain, vulnerability]
   - id: home-anatomy
     gap: Home and the pages under it keep the pre-#600 anatomy (KPI tiles first, no Now live, no What Pacto did for you, no Waiting-for-you queue beside the map)
     owner: '#600'

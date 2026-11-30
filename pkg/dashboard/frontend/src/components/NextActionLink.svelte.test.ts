@@ -32,7 +32,9 @@ describe('NextActionLink', () => {
     cleanup?.();
     const declared = render({ action: DECLARE, subject: { ...INFERRED, declaration: 'declared' } });
     expect(declared.querySelector('a')).toBeNull();
-    expect(declared.textContent).toBe(`Fix: declare the workload with ${DECLARE.cli}`);
+    expect(declared.querySelector('span:not(.ap)')?.textContent).toBe(`Fix: declare the workload with ${DECLARE.cli}`);
+    // #600 P37a: the next command carries its Agent prompt.
+    expect(declared.querySelector('[data-testid="agent-prompt"]')?.getAttribute('aria-label')).toBe(`Agent prompt: Fix: declare the workload with ${DECLARE.cli}`);
     cleanup?.();
     expect(render({ action: null }).textContent).toBe('');
   });

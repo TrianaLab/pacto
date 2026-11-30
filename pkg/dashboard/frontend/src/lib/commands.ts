@@ -2,7 +2,7 @@
 import {
   serviceUrl, ownerUrl, graphUrl, ownersUrl, readinessUrl, compareDiffUrl,
   fleetOverviewUrl, fleetServicesUrl, fleetUrl, fleetTeamsUrl, fleetSourcesUrl, fleetDomainsUrl, fleetOfferingsUrl, fleetExternalsUrl, fleetGoldenPathsUrl,
-  fleetAttentionUrl, fleetChangesUrl, fleetEntityListUrl, buildUrl, glossaryUrl,
+  fleetAttentionUrl, fleetChangesUrl, fleetEntityListUrl, fleetFeedUrl, buildUrl, glossaryUrl,
   deliveryInboxUrl, deliveryEnvironmentsUrl, deliveryAutonomyUrl, deliveryHistoryUrl, deliveryPublishUrl,
 } from './router';
 import { ownerKey, ownerKeyLabel, ownerKeyKind, ownerMatchesFilter } from './owners';
@@ -87,6 +87,15 @@ const LEGACY_VIEWS: Command[] = [
   { kind: 'view', label: 'Compare', href: compareDiffUrl() },
 ];
 
+// The approved mockup's palette actions a Fleet host serves (#600 P37a): Home's two
+// scopes, the change feed and Agents on this page.
+const FLEET_ACTIONS: Command[] = [
+  { kind: 'action', label: 'Show my teams on Home', href: fleetOverviewUrl(), keywords: ['my work', 'scope', 'waiting for you'] },
+  { kind: 'action', label: 'Show everything on Home', href: `${fleetOverviewUrl()}?showing=all`, keywords: ['fleet', 'scope', 'overview'] },
+  { kind: 'action', label: 'Go to the change feed', href: fleetFeedUrl(), keywords: ['feed', 'what changed', 'recent changes'] },
+  { kind: 'action', label: 'Agents: what an agent can do here, and connect one', action: 'agents', keywords: ['agent prompt', 'mcp', 'connect an agent'] },
+];
+
 const ACTIONS: Command[] = [
   { kind: 'action', label: 'Switch theme', action: 'theme', keywords: ['dark', 'light'] },
   { kind: 'action', label: 'Refresh data', action: 'refresh' },
@@ -164,7 +173,7 @@ export function buildCommands(query: string, services: any[], fleet = false, del
   const start = fleet ? START.filter(hit) : [];
   if (start.length) groups.push({ label: 'Start', items: start });
 
-  const actions = ACTIONS.filter(hit);
+  const actions = [...(fleet ? FLEET_ACTIONS : []), ...ACTIONS].filter(hit);
   if (actions.length) groups.push({ label: 'Actions', items: actions });
 
   return groups;

@@ -22,6 +22,7 @@
   import CappedList from './components/CappedList.svelte';
   import Topbar from './components/Topbar.svelte';
   import Sidebar from './components/Sidebar.svelte';
+  import StartHere from './components/StartHere.svelte';
   import { navGroups, attentionBadge } from './lib/nav.ts';
   import LazyView from './components/LazyView.svelte';
   import DeliveryUnavailable from './components/DeliveryUnavailable.svelte';
@@ -302,6 +303,7 @@
     else if (id === 'refresh') loadGlobal(true);
     else if (id === 'autoreload') toggleAutoReload();
     else if (id === 'help') helpOpen = true;
+    else if (id === 'agents') window.dispatchEvent(new CustomEvent('pacto:agents'));
   }
 
   let mainEl = $state(null);
@@ -406,7 +408,7 @@
 <div class="shell">
 {#if auth.loaded && !gated && capabilities?.fleet !== false}
   <Sidebar groups={navGroups(capabilities)} view={route.view} entityKind={route.params.kind || ''}
-    attentionTotal={navAttention} sourceCounts={navSourceCounts} blocked={paletteOpen || searchOpen} />
+    attentionTotal={navAttention} sourceCounts={navSourceCounts} blocked={paletteOpen || searchOpen} portal={capabilities?.portal ?? null} />
 {/if}
 <div class="shell-col">
 {#if auth.loaded && !gated}
@@ -439,6 +441,7 @@
 
 <!-- data-page: the page id the layout gate reads against PENDING_REDRAW (lib/pendingRedraw.ts). -->
 <main class="container" tabindex="-1" bind:this={mainEl} use:linkedHover data-page={route.view === 'fleet-entity' ? `fleet-entity:${route.params.kind}` : route.view}>
+  {#if !gated && fleetHost}<StartHere />{/if}
   {#if !gated}<UpdateBar />{/if}
   {#if linkIgnored && !gated}
     <p class="t-body-2" role="status" data-testid="sign-in-link-ignored">The sign-in link was not used: you are already signed in{session?.user ? ` as ${personLabel(session.user)}` : ''}. Sign out to use it.</p>

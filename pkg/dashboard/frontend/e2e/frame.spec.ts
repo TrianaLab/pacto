@@ -149,4 +149,45 @@ test.describe('the app frame', () => {
     await expect(page.locator('#term-stage')).toHaveClass(/gl-on/);
     await expect(page.getByRole('heading', { name: 'The five parts of a status' })).toBeVisible();
   });
+
+  // #600 P37a: the shared affordances of the approved mockup.
+  test.describe('a first visit', () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+    test('opens dark with the Start here strip, and Got it keeps it away', async ({ page }) => {
+      await page.emulateMedia({ colorScheme: 'light' });
+      await appReady(page, '/#/fleet');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      const hint = page.getByRole('navigation', { name: 'Start here' });
+      await expect(hint.getByRole('listitem')).toHaveCount(3, { timeout: T });
+      await hint.getByRole('button', { name: 'Got it' }).click();
+      await expect(hint).toHaveCount(0);
+      await page.reload();
+      await expect(primary(page).getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
+      await expect(page.getByRole('navigation', { name: 'Start here' })).toHaveCount(0);
+    });
+  });
+
+  test('the sidebar footer says the level, and Agents tells what an agent can do on the page', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await appReady(page, '/#/fleet/sources');
+    await expect(page.getByTestId('side-foot')).toContainText('Level unknown');
+    await page.getByTestId('agents-button').click();
+    const d = page.getByRole('dialog', { name: 'Agents on this page' });
+    await expect(d).toBeVisible({ timeout: T });
+    await expect(d).toContainText('pacto_fleet_status');
+    await d.getByRole('button', { name: /^Agent prompt: / }).click();
+    const ap = page.getByRole('dialog', { name: 'Agent prompt' });
+    await expect(ap).toContainText('pacto fleet status');
+    await page.keyboard.press('Escape');
+    await expect(ap).toHaveCount(0);
+  });
+
+  test('the palette runs Agents on this page', async ({ page }) => {
+    await appReady(page, '/#/fleet');
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    await palette.getByRole('combobox').fill('connect one');
+    await palette.getByRole('option', { name: /^Agents: what an agent can do here/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Agents on this page' })).toBeVisible({ timeout: T });
+  });
 });

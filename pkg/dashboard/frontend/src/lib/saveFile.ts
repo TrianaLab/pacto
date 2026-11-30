@@ -1,6 +1,6 @@
-/** saveFile hands text to the browser as a download named name, through a blob URL
+/** saveFile hands text (or bytes) to the browser as a download named name, through a blob URL
  *  revoked once the save has had time to start. */
-export function saveFile(name: string, text: string, type = 'application/yaml'): void {
+export function saveFile(name: string, text: BlobPart, type = 'application/yaml'): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;

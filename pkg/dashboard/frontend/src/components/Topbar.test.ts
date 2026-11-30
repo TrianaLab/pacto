@@ -135,15 +135,16 @@ describe('Topbar — scope, live, agents and theme', () => {
     m.done();
   });
 
-  it('opens Connect an agent where the host says where MCP lives, loaded on first open', async () => {
+  it('opens Agents on this page on a Fleet host, with Connect an agent, loaded on first open', async () => {
     let m = mountWith({ capabilities: { fleet: true, installation: { mcp: { served: false, source: 'Run pacto mcp' } } } });
     const agents = m.target.querySelector('[data-testid="agents-button"]') as HTMLButtonElement;
-    expect(agents.getAttribute('popovertarget')).toBe('navbar-agents');
-    expect(m.target.querySelector('#navbar-agents [data-testid="connect-agent"]')).toBeNull();
+    expect(agents.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(document.querySelector('[data-testid="agents-dialog"]')).toBeNull();
     agents.click();
-    await vi.waitFor(() => expect(m.target.querySelector('#navbar-agents [data-testid="connect-agent"]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="agents-dialog"] [data-testid="connect-agent"]')).not.toBeNull());
     m.done();
-    m = mountWith();
+    // The offline export (a non-Fleet host) has no page an agent reads.
+    m = mountWith({ capabilities: { fleet: false } });
     expect(m.target.querySelector('[data-testid="agents-button"]')).toBeNull();
     m.done();
   });

@@ -14,6 +14,7 @@
   import Breadcrumbs from '../components/Breadcrumbs.svelte';
   import KnowledgeBanner from '../components/KnowledgeBanner.svelte';
   import PageHeader from '../components/PageHeader.svelte';
+  import CodeDrawer from '../components/CodeDrawer.svelte';
   import PageToc from '../components/PageToc.svelte';
   import Copyable from '../components/Copyable.svelte';
   import ProductEmptyState from '../components/ProductEmptyState.svelte';
@@ -65,6 +66,7 @@
   function load() { loader.refresh(); }
 
   const detail = $derived(loader.dataTag === identity ? loader.data : null);
+  const revisionCode = () => api.fleetRevisionDocument(entityKey, 'pacto.yaml').then((r) => [{ name: 'pacto.yaml', kind: 'contract', text: r.document.content }]);
   // The query of the current address (a correlationID the investigation carries),
   // kept when the page moves to another key of the same question.
   function currentQuery() {
@@ -208,6 +210,11 @@
     subtitleField={detail?.service ? 'service.summary' : ''}
     state={(detail?.service || detail?.revision || detail?.target) && detail?.entityStatus ? worstState(detail.entityStatus) : ''}
   >
+    {#if kind === 'revision' && detail?.revision}
+      {@const rid = detail.revision.identity ?? {}}
+      <!-- The revision's pacto.yaml, read from its bundle (#600 P37a): the one declaration this page has today. -->
+      <div class="ev-code"><CodeDrawer title={detail.entity?.label || entityKey} ref={rid.resolvedRef ?? ''} digest={rid.digest ?? ''} load={revisionCode} cli={rid.resolvedRef ? `pacto pull ${rid.resolvedRef}` : ''} tool="pacto_fleet_revision_document" /></div>
+    {/if}
     {#if contribution}
       <p class="ev-contribution t-meta" data-testid="service-contribution">Contributed by <bdi>{contribution.producer}</bdi>{#if contribution.stale}<span data-testid="service-contribution-stale">, stale</span>{/if} <ProvenanceMark label={`Inferred: contributed by ${contribution.producer}`} text={contributionTip} /></p>
     {/if}
@@ -305,6 +312,7 @@
   .ev-body { gap: var(--sp-4); }
   /* Muted like every inferred item: a producer's record, never a contract. */
   .ev-contribution { margin: 0; color: var(--c-text-3); overflow-wrap: anywhere; }
+  .ev-code { display: flex; }
   .ev-replaced { margin: 0; color: var(--c-text-2); overflow-wrap: anywhere; }
   /* Look and behaviour come from the shared .disclosure class in styles/components.css. */
   .ev-key { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }

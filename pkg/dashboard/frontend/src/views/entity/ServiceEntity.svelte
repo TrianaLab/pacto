@@ -1,5 +1,6 @@
 <script>
   import { fleetGraphFocusUrl, fleetEntityListUrl, fleetAttentionUrl, fleetServicesUrl, fleetEntityUrl, hashForHref } from '../../lib/router.ts';
+  import AgentPrompt from '../../components/AgentPrompt.svelte';
   import { abbreviateDigests, plainIds } from '../../lib/format.ts';
   import { formatDate, formatRelative } from '../../lib/dateFormat.ts';
   import EntityLink from '../../components/EntityLink.svelte';
@@ -420,6 +421,7 @@
               </div>
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
               <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.cli}</code></pre>
+              <AgentPrompt goal="Create a service from this golden path" cli={gp.instantiate.cli} tool={gp.instantiate.mcp} />
               <div class="se-cmd">
                 <span class="se-k">MCP</span>
                 <Copyable value={gp.instantiate.mcp} label="MCP call" iconOnly />

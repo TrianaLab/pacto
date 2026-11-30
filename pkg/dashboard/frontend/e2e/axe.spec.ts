@@ -27,10 +27,8 @@ async function lightTheme(page: Page) {
 }
 
 test.describe('WCAG A/AA axe gate over product states', () => {
-  // Headless Chromium prefers light, and the app honors prefers-color-scheme, so without
-  // this the "default" audits would silently run LIGHT. Emulate a dark preference so these
-  // tests genuinely exercise the DARK palette; the LIGHT tests below force light via
-  // localStorage (which wins over the media preference).
+  // The app opens dark whatever the media preference (the approved mockup); the LIGHT
+  // tests below force light via localStorage, the reader's saved choice.
   test.use({ colorScheme: 'dark' });
 
   test('Operational Overview', async ({ page }, ti) => {

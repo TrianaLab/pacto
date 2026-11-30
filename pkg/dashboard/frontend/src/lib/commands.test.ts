@@ -71,6 +71,13 @@ describe('buildCommands — capability-aware views (Part 1: one destination per 
     expect(buildCommands('', [], false).find((g) => g.label === 'Start')).toBeUndefined();
   });
 
+  it('runs the mockup actions on a Fleet host only: Home scopes, the change feed and Agents on this page', () => {
+    const acts = (fleet: boolean) => (buildCommands('', [], fleet).find((g) => g.label === 'Actions')?.items || []).map((c) => c.label);
+    expect(acts(true).slice(0, 4)).toEqual(['Show my teams on Home', 'Show everything on Home', 'Go to the change feed', 'Agents: what an agent can do here, and connect one']);
+    expect(acts(false)).not.toContain('Go to the change feed');
+    expect(buildCommands('mcp', [], true).find((g) => g.label === 'Actions')?.items.map((c) => c.action)).toEqual(['agents']);
+  });
+
   it('lists yours first, then recents, then what the search found, before the views', () => {
     const e = (label: string) => ({ kind: 'entity' as const, label, href: `#/fleet/services/${label}` });
     const groups = buildCommands('pay', [], true, false, { mine: [e('payments-api')], recents: [e('payments-ui'), e('ledger')], found: [e('payouts')] });

@@ -1,5 +1,6 @@
 <script>
   import { tick } from 'svelte';
+  import AgentPrompt from './AgentPrompt.svelte';
   import { api } from '../lib/api.ts';
   import { draftLine, draftMark } from '../lib/declare.ts';
   import { boundsText, closestText, createFieldError, createReturn, createSignUrl, ENV_FIELD, fieldKey, moreText, offeringPicks, offeringRefused, params, perEnvField, perEnvTyped, placeRefusals, signatureText } from '../lib/createService.ts';
@@ -198,6 +199,7 @@
   <div class="cs-refusal" data-testid="create-refusal" data-code={r.code}>
     <p class="cs-p"><strong>{r.code}</strong>: <bdi>{r.message}</bdi>{#if closestText(r)}<span class="cs-closest" data-testid="create-closest">, {closestText(r)}</span>{/if}</p>
     {#if isCommand(r.cli)}<div class="cs-cmd"><span class="t-meta">CLI</span> <Copyable value={r.cli} label="CLI command" /></div>{:else if r.cli}<p class="cs-p" data-testid="create-next">Next: {r.cli}</p>{/if}
+    {#if r.cli}<AgentPrompt goal={`Resolve ${r.code}: ${r.message}`} cli={isCommand(r.cli) ? r.cli : ''} codes={[r.code]} />{/if}
     {#if r.mcp?.startsWith('{')}<div class="cs-cmd"><span class="t-meta">MCP</span> <Copyable value={`pacto_create_service ${r.mcp}`} label="MCP arguments" /></div>{/if}
   </div>
 {/snippet}

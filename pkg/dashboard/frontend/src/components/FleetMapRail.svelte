@@ -20,9 +20,11 @@
   // Keyed by what each item is, never its place, so a new one shifts no other row.
   const railKey = (it: RailItem) => `${it.entity.kind}|${it.entity.key}|${it.code}`;
   import { api } from '../lib/api';
-  import { attentionCategoryLabel, severityLabel } from '../lib/entityLabels';
+  import { attentionCategoryLabel, nextActionWords, severityLabel } from '../lib/entityLabels';
   import { declareTarget } from '../lib/declare';
   import NextActionLink from './NextActionLink.svelte';
+  // @ts-expect-error — Svelte component has no declaration file
+  import AgentPrompt from './AgentPrompt.svelte';
   // @ts-expect-error — Svelte components have no declaration files
   import ProblemGlyph from './ProblemGlyph.svelte';
   import { drillId } from '../lib/drill';
@@ -180,8 +182,9 @@
                   <span class="ritem-s">{plainIds(it.summary)}{#if it.source}{' '}via {it.source}{/if}</span>
                   {#if it.nextStep}<span class="ritem-n">Next: {plainIds(it.nextStep)}</span>{/if}
                   <!-- Words inside the button; a declare link cannot nest in it, so it follows. -->
-                  {#if it.nextAction && !declareTarget(it.nextAction, it.caller ?? it.entity)}<NextActionLink action={it.nextAction} cls="ritem-n" />{/if}
+                  {#if it.nextAction && !declareTarget(it.nextAction, it.caller ?? it.entity)}<NextActionLink action={it.nextAction} cls="ritem-n" prompt={false} />{/if}
                 </button>
+                {#if it.nextAction?.verb && !declareTarget(it.nextAction, it.caller ?? it.entity)}<p class="ritem-caller"><AgentPrompt goal={nextActionWords(it.nextAction)} cli={it.nextAction.cli ?? ''} tool={it.nextAction.tool ?? ''} codes={it.code ? [it.code] : []} /></p>{/if}
                 {#if it.nextAction && declareTarget(it.nextAction, it.caller ?? it.entity)}<p class="ritem-caller"><NextActionLink action={it.nextAction} subject={it.caller ?? it.entity} /></p>{/if}
                 <!-- The caller with no contract opens its own (inferred) service page. -->
                 {#if it.caller}<p class="ritem-caller" data-testid="attention-caller">from <a href={hashForHref(it.caller.href)}><bdi>{plainIds(it.caller.label || it.caller.key)}</bdi></a></p>{/if}

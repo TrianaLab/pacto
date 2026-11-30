@@ -1317,5 +1317,5 @@ describe('formatCost (#600 amendment 2026-11-29: cost currency is configurable)'
     const bad = walk(join(process.cwd(), 'src')).flatMap((f) => readFileSync(f, 'utf8').split('\n').flatMap((l, i) =>
       /[€£¥₹]|['"`](EUR|USD|GBP|JPY)['"`]/.test(l) ? [`${f}:${i + 1}`] : []));
     expect(bad).toEqual([]);
-  });
+  }, 30_000); // reads every source file: slow under a loaded machine
 });

@@ -1209,3 +1209,29 @@ describe('one component per control', () => {
     }
   });
 });
+
+// #600 P37a (amendment 2026-11-24): every element that asks a person to act shows its
+// next command with an Agent prompt beside it. A file whose markup reads a next command
+// (a nextAction, a .cli or a .cmd) renders AgentPrompt, or NextActionLink, which does.
+describe('every next command has its Agent prompt', () => {
+  // Says where the same answer lives, asks nothing of a person.
+  const NOT_AN_ASK = new Set(['components/ListPage.svelte', 'components/AgentPrompt.svelte', 'components/NextActionLink.svelte']);
+  const markup = (body: string) => body.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<!--[\s\S]*?-->/g, '');
+  const asks = (body: string) => /\{[^}]*(?:nextAction|\.cli|\.cmd)\b[^}]*\}/.test(markup(body));
+  const answers = (body: string) => /<(?:AgentPrompt|NextActionLink)\b/.test(body);
+
+  it('finds the asks, so the rule is not vacuous', () => {
+    expect(files.filter((f) => f.rel.endsWith('.svelte') && asks(f.body)).length).toBeGreaterThan(5);
+  });
+
+  it('renders AgentPrompt wherever a next command shows', () => {
+    const bad = files.filter((f) => f.rel.endsWith('.svelte') && !NOT_AN_ASK.has(f.rel) && !isLegacyFile(f.rel) && asks(f.body) && !answers(f.body)).map((f) => f.rel);
+    expect(bad, 'render <AgentPrompt goal=… cli=… /> beside the next command').toEqual([]);
+  });
+
+  it('catches a bare next command and lets an answered one through', () => {
+    expect(asks('<p>Next: {item.nextAction.cli}</p>') && !answers('<p>Next: {item.nextAction.cli}</p>')).toBe(true);
+    expect(answers('<p>{r.cmd} <AgentPrompt goal="x" cli={r.cmd} /></p>')).toBe(true);
+    expect(asks('<script>const c = a.cli;</script><p>none</p>')).toBe(false);
+  });
+});

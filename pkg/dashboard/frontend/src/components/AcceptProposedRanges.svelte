@@ -1,5 +1,6 @@
 <script>
   import { api } from '../lib/api.ts';
+  import AgentPrompt from './AgentPrompt.svelte';
   import { plainIds } from '../lib/format.ts';
   import { acceptSignUrl } from '../lib/declare.ts';
   import { session } from '../lib/session.svelte.ts';
@@ -144,6 +145,7 @@
         <p class="apr-text" data-testid="accept-refusal">{answer.refusal.message}</p>
         {@const next = answer.refusal.cli || answer.refusal.command}
         {#if isCommand(next)}<Copyable value={next} label="command" />{:else if next}<p class="apr-text" data-testid="accept-refusal-next">Next: {next}</p>{/if}
+        {#if next}<AgentPrompt goal={`Resolve why accepting the proposed ranges was refused: ${answer.refusal.message}`} cli={isCommand(next) ? next : ''} codes={answer.refusal.code ? [answer.refusal.code] : []} />{/if}
       {:else if answer?.plan}
         <p class="apr-text">Signs one record for <bdi title={answer.plan.subject}>{plainIds(answer.plan.subject)}</bdi>. {answer.plan.whoMayAccept}</p>
         <ul class="apr-list">
