@@ -10,7 +10,8 @@
   import { fmt, withQ, pathOf } from '../../kit/kit.ts';
   import type { HEntry } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
-  let { H: all, envs, asOf, route }: { H: HEntry[]; envs: string[]; asOf: string; route: Route } = $props();
+  import type { CodeSpec } from '../../ui.svelte.ts';
+  let { H: all, envs, asOf, code = null, route }: { H: HEntry[]; envs: string[]; asOf: string; code?: CodeSpec | null; route: Route } = $props();
   const env = $derived(route.query.get('env') || '');
   const H = $derived(all.filter((h) => !env || h.env === env));
   const per = 20;
@@ -22,7 +23,7 @@
   const c = (o: string) => all.filter((h) => h.outcome === o).length;
 </script>
 
-<DlvHead cur="history" purpose="What shipped where, and who signed it." {asOf} />
+<DlvHead cur="history" purpose="What shipped where, and who signed it." {asOf} {code} />
 <p class="lm-sum"><span><b>{fmt(all.length)}</b> changes</span><span><span class="g g-ok" aria-hidden="true">✓</span>{fmt(c('verified'))} verified</span><span><span class="g g-warn" aria-hidden="true">▲</span>{fmt(c('unverified'))} not verified</span><span><span class="g g-err" aria-hidden="true">✕</span>{fmt(c('refused'))} refused</span></p>
 <div class="bar"><span class="seg" role="group" aria-label="Environment">{#each [['', 'All'], ...envs.map((e) => [e, e])] as [k, l] (k)}<a class="segb" href={withQ(pathOf(), { env: k, hp: '' })} aria-current={env === k ? 'true' : undefined}>{l}</a>{/each}</span></div>
 <div class="card">{#if H.length}{#each days as [d, list] (d)}<h2 class="hday">{dayName(d)}</h2><ol class="hl3">{#each list as h, i (i)}<DlvEntry {h} />{/each}</ol>{/each}{:else}<p class="calm">Nothing in this environment yet.</p>{/if}<Pager k="hp" n={H.length} {per} p={pg} label="changes" /></div>

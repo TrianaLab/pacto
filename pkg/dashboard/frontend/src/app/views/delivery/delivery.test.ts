@@ -5,7 +5,7 @@ import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
 import type { DeliveryOperation } from '../../../lib/api.ts';
-import { lgCols, gatesOf, shortWhy, flipPlay } from './delivery.ts';
+import { lgCols, gatesOf, shortWhy, flipPlay, ladderCode } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import DlvHistoryView from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
@@ -76,6 +76,12 @@ describe('the Delivery data layer', () => {
     expect(reachOf('s', ['dev', 'staging', 'prod'], [r('dev', 'autonomous'), r('staging', 'auto-nonbreaking'), r('prod', 'advise')])).toEqual({ reach: 1, step: { id: 'raise:n/prod:auto-nonbreaking', label: 'Next step up: on its own to prod' } });
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')])).toEqual({ reach: -1, step: { id: 'raise:n/dev:advise', label: 'Next step up: advise in dev' } });
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'autonomous')])).toEqual({ reach: 0, step: null });
+  });
+
+  it('shows the environments and ladders as read in the Code view, with each step\'s gates', () => {
+    const t = ladderCode(modelOf(ENV, INBOX)).files[0].text;
+    expect(t).toContain('# The environments and ladders as Pacto read them, as of 2026-11-30T10:00:00Z\nenvironments:\n  - name: dev\n');
+    expect(t).toContain('      staging -> prod:\n        - readiness\n        - person');
   });
 
   it('glides a chip the live poll moved from where it was', () => {

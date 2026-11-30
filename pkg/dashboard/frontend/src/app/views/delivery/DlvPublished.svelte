@@ -12,8 +12,9 @@
   import { copyText } from '../../ui.svelte.ts';
   import type { DeliveryPublished } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
+  import type { CodeSpec } from '../../ui.svelte.ts';
   type Refusal = { service: string; version?: string; reason?: string; code?: string; stage?: string };
-  let { P, refused, route }: { P: DeliveryPublished; refused: Refusal[] | null; route: Route } = $props();
+  let { P, refused, code = null, route }: { P: DeliveryPublished; refused: Refusal[] | null; code?: CodeSpec | null; route: Route } = $props();
   type V = { _muted?: boolean; svc: string; ver: string; sig: string; where: string[]; digest: string };
   const rows = $derived((P.services ?? []).filter((s) => s.versions?.length).map((s): V => { const v = s.versions![0]; return { svc: s.service, ver: v.version ?? '', sig: v.signature, where: [...new Set((v.stages ?? []).filter((x) => x.running).map((x) => x.environment))], digest: v.digest }; }));
   const c = $derived(P.counts);
@@ -22,7 +23,7 @@
   const SIG: Record<string, [string, string]> = { signed: ['ok', 'signed'], unsigned: ['err', 'unsigned'], unknown: ['unknown', 'signature unknown'] };
 </script>
 
-<DlvHead cur="published" purpose="Every published version, who signed it and where it runs." asOf={P.asOf} />
+<DlvHead cur="published" purpose="Every published version, who signed it and where it runs." asOf={P.asOf} {code} />
 <Fig question="Can every version be traced to its build?" key={false}><div class="flow"><Station name="published" sub="{plural(c.versions, 'version')} of {plural(c.services, 'service')}" state="ok" /><span class="arrow"></span><Station name="signed bundle" sub="{fmt(c.signed)} verified · {fmt(c.unsigned)} unsigned{c.unknown ? ` · ${fmt(c.unknown)} unknown` : ''}" state={c.unsigned ? 'warn' : c.unknown ? 'unknown' : 'ok'} /><span class="arrow"></span><Station name="running" sub="{plural(rows.filter((r) => r.where.length).length, 'service')} on a Stage" state="ok" /></div></Fig>
 <section class="sec" aria-labelledby="pb-h"><h2 id="pb-h">Newest versions <span class="more">{rows.length}</span></h2><div class="card"><ol class="hl3" aria-label="versions">{#each rows.slice((pg - 1) * per, pg * per) as v (v.svc)}<li><span class="t1"><a href={detailHref('svc', v.svc)}>{v.svc} {v.ver}</a></span><span class="s"><span class="stw"><span class="g g-{SIG[v.sig]?.[0] ?? 'unknown'}">{SIG[v.sig]?.[0] === 'ok' ? '✓' : SIG[v.sig]?.[0] === 'err' ? '✕' : '?'}</span>{SIG[v.sig]?.[1] ?? v.sig}</span> · {v.where.length ? `in ${v.where.join(', ')}` : 'not running on a Stage'}</span>{#if v.digest}<span class="s"><span class="cp"><span class="mono" title={v.digest}>{v.digest.slice(0, 19)}</span><button type="button" class="cpb" data-copy={v.digest} aria-label="Copy {v.digest}" onclick={() => copyText(v.digest, 'Copied')}>⧉</button></span></span>{/if}</li>{/each}</ol><Pager k="pbp" n={rows.length} {per} p={pg} label="versions" /></div></section>
 <section class="sec" aria-labelledby="pr-h"><h2 id="pr-h">Refused</h2>{#if refused === null}<p class="more">Pacto could not read the refusals: unknown, not none.</p>{:else if refused.length}<div class="cards">{#each refused.slice(0, 12) as r, i (i)}<article class="dcard err"><h3>{r.service}{r.version ? ' ' + r.version : ''}</h3><p>{r.reason || r.code}</p></article>{/each}</div>{:else}<p class="more">Nothing refused.</p>{/if}</section>

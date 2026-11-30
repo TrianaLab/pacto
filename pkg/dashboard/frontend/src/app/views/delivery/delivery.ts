@@ -2,6 +2,8 @@
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
 import { withQ } from '../../kit/kit.ts';
+import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
+import type { CodeSpec } from '../../ui.svelte.ts';
 
 export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean };
 
@@ -50,3 +52,13 @@ export const targetGroups = (ts: Target[]) => { const groups = new Map<string, T
 const RM = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const flipFirst = () => { const m = new Map<string, DOMRect>(); document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => m.set(el.dataset.tok!, el.getBoundingClientRect())); return m; };
 export const flipPlay = (m: Map<string, DOMRect> | null) => { if (RM() || !m) return; document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => { const a = m.get(el.dataset.tok!); if (!a || typeof el.animate !== 'function') return; const b = el.getBoundingClientRect(); const dx = a.left - b.left, dy = a.top - b.top; if (Math.abs(dx) + Math.abs(dy) < 2) return; el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 1100, easing: 'cubic-bezier(.3,.7,.25,1)' }); }); };
+
+// The Code view on Delivery: the environment graph and its ladders as the environments read answers them, with each
+// step's gates and where the order was read from. Read, never written here: the ladder itself lives where its source says.
+export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'>): CodeSpec {
+  const doc = {
+    environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replace('>', ' -> '), g.map((x) => x.type)])) })),
+  };
+  return { title: 'Environments and ladders', ref: 'delivery/environments', cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
+}

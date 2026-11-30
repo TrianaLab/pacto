@@ -60,7 +60,7 @@ function targetOf(r: Row): Target {
 export function graphOf(env: Env): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source,
-    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.type === 'vuln' ? 'unknown' : g.state, rule: g.rule, stages: g.stages }))])),
+    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: (g.type as string) === 'vuln' ? 'unknown' : g.state, rule: g.rule, stages: g.stages }))])),
   }));
   const ids: string[] = [];
   const add = (id: string) => { if (id && !ids.includes(id)) ids.push(id); };
