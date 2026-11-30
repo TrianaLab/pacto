@@ -30,4 +30,17 @@ describe('Focus renders the mockup focus diagram', () => {
       expect(got.slice(Math.max(0, i - 80), i + 160)).toBe(want.slice(Math.max(0, i - 80), i + 160));
     });
   }
+
+  // a browser draws only SVG-namespaced shapes: an <a> node or a <rect> created as HTML is invisible
+  it('creates every node, link and shape in the SVG namespace', () => {
+    const c = Object.values(fx)[0];
+    history.replaceState(null, '', c.hash);
+    const host = document.createElement('div');
+    document.body.append(host);
+    app = mount(Focus, { target: host, props: { spec: { center: { label: 'a' }, left: [{ label: 'b', href: '#/x', edge: { label: 'calls', href: '#/y' } }], right: [{ label: 'c' }] }, width: 900 } });
+    flushSync();
+    const html = [...host.querySelectorAll('svg *')].filter((e) => e.namespaceURI !== 'http://www.w3.org/2000/svg').map((e) => e.tagName);
+    expect(host.querySelectorAll('svg a').length).toBeGreaterThan(0);
+    expect(html).toEqual([]);
+  });
 });
