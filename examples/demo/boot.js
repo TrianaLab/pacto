@@ -399,7 +399,13 @@
       // __pactoServe(method, path, body?, headers?) resolves to { status, body,
       // contentType }. A test may wrap it; the fetch shim reads it at call time.
       window.__pactoServe = function (method, path, body, headers) { return call("serve", [method, path, body, headers || {}]); };
-      resolveReady();
+      // The ported dashboard signs in as a person: alice of the payments team, who may approve. An agent in the user
+      // chip is never the demo default (?as=pay-agent or carol picks another persona).
+      if (PORT && m.persona) {
+        call("persona", [new URLSearchParams(window.location.search).get("as") || "alice", false]).then(resolveReady, resolveReady);
+      } else {
+        resolveReady();
+      }
     } else if (m.type === "failed") {
       failed();
     }
