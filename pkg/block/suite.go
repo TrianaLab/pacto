@@ -64,10 +64,9 @@ type SuiteCheck struct {
 	judge   func(context.Context, *Kernel, Block) (verdict, why string, out []refusal.Refusal)
 }
 
-// suite is the block conformance suite, in order. Checks 7 (upgrade
-// grading) and 9 (adapter render) are not run yet. Check 10 checks the
-// block's own suite files are in the bundle; Pacto never runs them. Checks
-// 11 to 14 render, re-apply, roll back and label-check through the
+// suite is the block conformance suite, in order. Check 9 (adapter
+// render) is not run yet. Check 10 checks the block's own suite files are
+// in the bundle; Pacto never runs them. Checks 11 to 14 render, re-apply, roll back and label-check through the
 // kernel's ports, not run without them.
 var suite = []SuiteCheck{
 	{n: 1, name: "identity and signature", run: identityCheck, unknown: signerUnknown},
@@ -76,7 +75,7 @@ var suite = []SuiteCheck{
 	{n: 4, name: "defaults", run: defaultsCheck, unknown: paramsUnread(false)},
 	{n: 5, name: "sensitive", run: sensitiveCheck, unknown: paramsUnread(false)},
 	{n: 6, name: "outputs and requirements", run: outputsCheck},
-	{n: 7, name: "upgrade"},
+	{n: 7, name: "upgrade", judge: upgradeCheck},
 	{n: 8, name: "composition", run: compositionCheck},
 	{n: 9, name: "render"},
 	{n: 10, name: "own suite files", run: ownSuiteCheck},

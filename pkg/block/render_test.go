@@ -65,7 +65,7 @@ func goodRender(b Block, values map[string]any) ([]Object, error) {
 // each; a first version has nothing to roll back to (n/a).
 func testPortChecks(t *testing.T, trusted func(context.Context) Facts) {
 	t.Helper()
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "passed", "passed", "passed", "n/a", "passed"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "passed", "passed", "n/a", "passed"}
 	for _, tc := range []struct {
 		check  int
 		code   refusal.Code
@@ -98,7 +98,8 @@ func testPortChecks(t *testing.T, trusted func(context.Context) Facts) {
 			old := suiteBlock(t)
 			old.Ref, old.Version = Ref{Repo: b.Ref.Repo, Version: "0.9.0", Digest: "sha256:old"}, "0.9.0"
 			reg.add(old)
-			want[12] = "passed"
+			want[6], want[12] = "not run", "passed" // suiteBlock's declarations are no contract to grade
+
 		}
 		rep := NewKernel(Options{Registry: reg.add(b), Facts: trusted, Renderer: tc.render, Applier: tc.apply}).Test(t.Context(), b.Ref, TestOptions{})
 		if tc.check == 0 {
@@ -195,7 +196,7 @@ func TestRollbackReadsTheVersionBefore(t *testing.T) {
 
 // TestNoAdapterChecksAreNotApplicable: a kind no adapter applies has no
 // re-apply or rollback (n/a), which never makes a report incomplete: only
-// the checks not run yet (7 and 9) keep it from passing.
+// the check not run yet (9) keeps it from passing.
 func TestNoAdapterChecksAreNotApplicable(t *testing.T) {
 	b := Block{Ref: pinned("reg.io/acme/paths/http"), Kind: KindGoldenPath, Name: "http", Version: "1.0.0", Provenance: Provenance{Signer: "ci@acme"}}
 	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Renderer: fakeRenderer(goodRender),
@@ -210,7 +211,7 @@ func TestNoAdapterChecksAreNotApplicable(t *testing.T) {
 			notRun = append(notRun, c.Check)
 		}
 	}
-	if rep.Verdict != VerdictIncomplete || !slices.Equal(notRun, []int{7, 9}) {
+	if rep.Verdict != VerdictIncomplete || !slices.Equal(notRun, []int{9}) {
 		t.Fatalf("%s %v", rep.Verdict, notRun)
 	}
 }

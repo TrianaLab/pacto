@@ -67,7 +67,7 @@ func diffSchemaAt(dir schemaDirection, oldPath, newPath string, oldFS, newFS fs.
 	changes := diffJSON(dir, nil, schemaRoot, oldDoc, newDoc)
 	for i, c := range changes {
 		if field, ok := tierField(c.Path); ok {
-			changes[i].Reason = tierReason(field, c.OldValue, c.NewValue, c.Reason)
+			changes[i].Classification, changes[i].Reason = tierGrade(oldDoc, newDoc, c, field)
 		}
 	}
 	return redact(changes, sensitive)
@@ -479,7 +479,7 @@ func classifySchemaChange(dir schemaDirection, path string, elem bool, ct Change
 		return NonBreaking
 	}
 	if _, ok := tierField(path); ok {
-		return tierEffect(old, new)
+		return tierEffect(tierDoc(old), tierDoc(new), nil)
 	}
 	if isExtension(segs) {
 		return PotentialBreaking
@@ -539,34 +539,102 @@ func tierField(path string) (string, bool) {
 	return "the schema root", true
 }
 
-// tier is the tier a node with tier keyword value v has: absent and unknown
-// values are contract (#452 D2).
-func tier(v any) string {
-	return schemax.Tier(map[string]any{schemax.TierKeyword: v})
+// tierDoc is a schema node that declares tier keyword value v.
+func tierDoc(v any) map[string]any { return map[string]any{schemax.TierKeyword: v} }
+
+// tierGrade grades the tier keyword change c on field of the schemas old
+// and new, and says why: by the tier each field under it inherits on both
+// sides (tierEffect) when c sits on a chain of properties, else by the
+// keyword's own values, the grade the walk gave it.
+func tierGrade(old, new any, c Change, field string) (Classification, string) {
+	node, ok := tierNode(c.Path)
+	if !ok {
+		old, new, node = tierDoc(c.OldValue), tierDoc(c.NewValue), nil
+	}
+	grade := tierEffect(old, new, node)
+	from, _ := schemax.TierAt(old, node)
+	to, _ := schemax.TierAt(new, node)
+	return grade, tierReason(field, from, to, grade, c.Reason)
 }
 
-// tierEffect grades a tier keyword edit: a field moving to contract breaks a
-// consumer that set it per environment, a move to tunable only loosens.
-//
-// ponytail: grades the keyword where it changed; a field inheriting a tier
-// from an ancestor (schemax.TierAt) can read as moved when it did not, which
-// overstates (the safe direction). Grade by TierAt on both docs if it bites.
-func tierEffect(old, new any) Classification {
-	if tier(old) == schemax.TierTunable && tier(new) == schemax.TierContract {
-		return Breaking
+// tierNode is the field path, as schemax.TierAt reads it, of the node whose
+// tier keyword the diff path names; false when the path passes through
+// anything other than properties (items, $defs, a composition).
+func tierNode(path string) ([]string, bool) {
+	rest := strings.TrimSuffix(strings.TrimPrefix(path, schemaRoot), "."+schemax.TierKeyword)
+	segs := strings.Split(rest, ".")[1:]
+	if len(segs)%2 != 0 {
+		return nil, false
+	}
+	var node []string
+	for i := 0; i < len(segs); i += 2 {
+		if segs[i] != "properties" {
+			return nil, false
+		}
+		node = append(node, segs[i+1])
+	}
+	return node, true
+}
+
+// tierEffect grades a tier edit at node of the schemas old and new by the
+// tier every field at or under it inherits on each side (schemax.TierAt): a
+// field moving from tunable to contract breaks a consumer that set it per
+// environment; a keyword that moves while every field keeps its tier, or a
+// move to tunable, only loosens. The publisher and a consumer grade an
+// upgrade the same way.
+func tierEffect(old, new any, node []string) Classification {
+	for _, f := range fieldsUnder(old, new, node) {
+		from, _ := schemax.TierAt(old, f)
+		to, _ := schemax.TierAt(new, f)
+		if from == schemax.TierTunable && to == schemax.TierContract {
+			return Breaking
+		}
 	}
 	return NonBreaking
 }
 
-// tierReason is the reason for a tier keyword edit on field, or fallback
-// when the tier does not move.
-func tierReason(field string, old, new any, fallback string) string {
-	from, to := tier(old), tier(new)
+// fieldsUnder is the path of every field at or under node in either
+// schema: the properties under it, recursively, or node itself when it has
+// none.
+func fieldsUnder(old, new any, node []string) [][]string {
+	names := map[string]bool{}
+	for _, doc := range []any{old, new} {
+		props, _ := schemaNode(doc, node)["properties"].(map[string]any)
+		for k := range props {
+			names[k] = true
+		}
+	}
+	if len(names) == 0 {
+		return [][]string{node}
+	}
+	var out [][]string
+	for k := range names {
+		out = append(out, fieldsUnder(old, new, append(slices.Clone(node), k))...)
+	}
+	return out
+}
+
+// schemaNode is the node at the properties path in doc, nil when there is
+// none.
+func schemaNode(doc any, path []string) map[string]any {
+	m, _ := doc.(map[string]any)
+	for _, p := range path {
+		props, _ := m["properties"].(map[string]any)
+		m, _ = props[p].(map[string]any)
+	}
+	return m
+}
+
+// tierReason is why a tier keyword edit on field grades as it does, from
+// field's own tier on each side, or fallback when it keeps its tier.
+func tierReason(field, from, to string, grade Classification, fallback string) string {
 	switch {
+	case grade == Breaking:
+		return field + " moved from tunable to contract: a consumer that set it per environment breaks"
 	case from == to:
 		return fallback
 	case to == schemax.TierContract:
-		return field + " moved from tunable to contract: a consumer that set it per environment breaks"
+		return field + " moved from tunable to contract and every field under it keeps the tier it had"
 	default:
 		return field + " moved from contract to tunable"
 	}

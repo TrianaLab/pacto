@@ -621,7 +621,7 @@ func TestBlockTest(t *testing.T) {
 	w := &blockWorld{}
 	ref := fakeRef
 	out, _, err := w.run(t, "test", ref)
-	if err != nil || !strings.HasPrefix(out, "r/acme/offerings/pg:1.0.0@sha256:pg: incomplete\n") || !strings.Contains(out, "   7 upgrade      not run\n") {
+	if err != nil || !strings.HasPrefix(out, "r/acme/offerings/pg:1.0.0@sha256:pg: incomplete\n") || !strings.Contains(out, "   7 upgrade      passed\n") {
 		t.Fatalf("%v %q", err, out)
 	}
 	out, _, err = w.run(t, "test", "oci://r/acme/other:1.0.0@sha256:o")
