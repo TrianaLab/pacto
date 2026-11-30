@@ -15,7 +15,8 @@ import (
 // reads it, at r: an offering when it declares service.offering (its
 // parameters are its one configuration's inline schema; a ref, more than
 // one configuration or a schema file the bundle does not hold leaves them
-// unread), a golden path when it declares service.template, else a
+// unread), a golden path when it declares service.template (its
+// parameters are its template variables, VariablesFile), else a
 // service. What it requires is its configuration refs and the producers its
 // producers file names (one that does not read fails suite check 6). Its
 // signer is left unknown: nothing here verified a signature. A published
@@ -27,7 +28,7 @@ func FromBundle(r Ref, c *contract.Contract, files map[string][]byte) Block {
 		out.Kind, out.Name = KindOffering, c.Service.Offering
 		out.Params, out.ParamsUnread = offeringParams(c.Configurations, files)
 	case c.Service.Template != nil:
-		out.Kind = KindGoldenPath
+		out.Kind, out.Params = KindGoldenPath, templateVariables(files)
 	}
 	for _, i := range c.Interfaces {
 		out.Produces = append(out.Produces, Output{Kind: "interface", Name: i.Name})

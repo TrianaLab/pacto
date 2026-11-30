@@ -343,8 +343,7 @@ func unknownBindings(b Block) *refusal.Refusal {
 }
 
 // unbound is the bindings of a kind whose blocks declare no parameters: a
-// service has none, and a golden path's template declares no variables
-// yet, so any parameter binds to nothing.
+// service has none, so any parameter binds to nothing.
 func unbound(Block, string) (string, bool) { return "", false }
 
 // hostsProducer is whether one of files patches composed objects from the

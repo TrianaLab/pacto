@@ -189,11 +189,12 @@ func TestPrintTemplateText_Branches(t *testing.T) {
 		HiddenCreatedServices:  2,
 		HiddenRequirements:     1,
 		InstantiateReason:      "no digest-pinned reference",
+		ByRevision:             []fleet.RevisionUsage{{Version: "1.2.0", Services: 12}, {Version: "1.3.0", Services: 3}},
 	})
 	for _, want := range []string{
 		"Golden path: -\n", "Signature: verified, signed by ci@acme\n  checked against a publisher rule\n",
 		"Unresolved requirements:\n  oci://r/redis: no provider\nHidden requirements: 1 on services you may not see\n",
-		"Created services:\n  gift-cards\n  2 more\n  2 created services you may not see\n",
+		"Created services:\n  gift-cards\n  2 more\n  2 created services you may not see\n  by revision: 12 on 1.2.0, 3 on 1.3.0\n",
 		"Create a service: no digest-pinned reference\n",
 	} {
 		if !strings.Contains(b.String(), want) {
@@ -221,9 +222,10 @@ func TestPrintTemplateText_Branches(t *testing.T) {
 
 func TestPrintOriginText_Unresolved(t *testing.T) {
 	var b bytes.Buffer
-	printOriginText(&b, &fleet.OriginDetail{Ref: "oci://r/p:1", Digest: "sha256:x", Provenance: "declared", GoldenPath: &fleet.EntityRef{Label: "p"}}, nil)
+	printOriginText(&b, &fleet.OriginDetail{Ref: "oci://r/p:1", Digest: "sha256:x", Provenance: "declared", GoldenPath: &fleet.EntityRef{Label: "p"},
+		Behind: &fleet.OriginBehind{Version: "1", Newest: "2", Upgrade: "pacto block plan x"}}, nil)
 	printOriginText(&b, &fleet.OriginDetail{Ref: "oci://r/q:1", Digest: "sha256:y", Provenance: "declared", Reason: "not in this view"}, nil)
-	if !strings.Contains(b.String(), "  golden path: p\n") || !strings.Contains(b.String(), "  golden path: not in this view\n") {
+	if !strings.Contains(b.String(), "  golden path: p\n  behind its golden path: on 1, newest 2 (info); plan the upgrade: pacto block plan x\n") || !strings.Contains(b.String(), "  golden path: not in this view\n") {
 		t.Errorf("origin text:\n%s", b.String())
 	}
 }

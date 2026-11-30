@@ -466,6 +466,9 @@ type TemplateDetail struct {
 	// path; HiddenCreatedServices counts those the caller's permissions hide.
 	CreatedServices       RefPreview `json:"createdServices"`
 	HiddenCreatedServices int        `json:"hiddenCreatedServices,omitempty"`
+	// ByRevision counts the created services the view shows per revision
+	// they came from, oldest version first.
+	ByRevision []RevisionUsage `json:"byRevision,omitempty" doc:"The created services this view shows per golden path revision they came from, oldest version first"`
 	// Signature is the newest revision's signature check, nil when no source
 	// that read it checks signatures (not checked). SignatureNote says what a
 	// check proves: the signer is the one the golden path's own contract
@@ -500,6 +503,24 @@ type OriginDetail struct {
 	GoldenPath *EntityRef `json:"goldenPath,omitempty"`
 	Revision   *EntityRef `json:"revision,omitempty"`
 	Reason     string     `json:"reason,omitempty"`
+	// Behind is set when a newer revision of the golden path is in the view.
+	Behind *OriginBehind `json:"behind,omitempty" doc:"Set when the golden path has a newer revision in this view than the one the service came from: an info finding, never a compliance failure"`
+}
+
+// OriginBehind says a service came from an older revision of its golden
+// path than the newest one in the view: the version it came from, the
+// newest and the command that plans the upgrade.
+type OriginBehind struct {
+	Version string `json:"version"`
+	Newest  string `json:"newest"`
+	Upgrade string `json:"upgrade"`
+}
+
+// RevisionUsage is how many services in the view came from one revision
+// of a golden path.
+type RevisionUsage struct {
+	Version  string `json:"version"`
+	Services int    `json:"services"`
 }
 
 // InferredField is one value a local read implied or the bundle's

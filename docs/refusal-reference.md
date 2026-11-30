@@ -70,6 +70,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `BlockInUse` | Pacto checked what uses the block and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
 | `NameInvalid` | Pacto checked the name of the block, service or golden path and no contract can carry it | pick a lower-case name of letters, digits and dashes, at most 63 characters | `pacto_declare {"dry_run":true}` |
 | `NameTaken` | Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name | pick another name or plan a new version of the block that holds it: pacto block plan &lt;kind&gt;/&lt;name&gt; | `pacto_declare {"dry_run":true}` |
+| `OriginUpgradeConflict` | Pacto checked the golden path revision the service moves to against the files the team changed, and a change of the path touches a file the team edited, a sensitive file or an offering the service still claims | merge the listed files by hand, then plan the upgrade again: pacto block plan golden-path --upgrade-origin | `pacto_block_plan` |
+| `TemplateFileSensitive` | Pacto checked the files a golden path writes and one changes CI, code owners, a Dockerfile or a secret reference, which only a person approves | review the listed files, then confirm: pacto init --from &lt;ref&gt; --confirm-sensitive | `pacto_block_get` |
 
 ## Publish
 

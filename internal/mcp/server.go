@@ -97,6 +97,8 @@ type FromRequest struct {
 	Set    []string
 	// RunPlugins are the plugins the path names that the caller asked to run.
 	RunPlugins []string
+	// Variables are the values of the path's template variables.
+	Variables map[string]any
 }
 
 // Authoring is what the authoring tools need from the command layer.

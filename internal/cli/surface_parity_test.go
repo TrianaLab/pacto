@@ -331,7 +331,8 @@ func deliveryClusterRows() []surfaceRow {
 func authoringRows() []surfaceRow {
 	return slices.Concat(
 		alike("init", "pacto_create", "", whyCreateOnly, "call-window", "cluster", "continue", "delivery", "describe-only", "domain", "from", "insecure-registry", "max-items", "name",
-			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values"),
+			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values", "variables"),
+		[]surfaceRow{{"init --confirm-sensitive", "", "", "a person confirms the sensitive files a golden path writes; an agent never does, so pacto_create refuses them (TemplateFileSensitive)"}},
 		[]surfaceRow{
 			{"init [dir...]", "pacto_create.path", "", whyCreateOnly},
 			{"init --env", "", "", "deprecated, ignored: Pacto creates environments from the installation ladder"},
@@ -537,6 +538,9 @@ func blockRows() []surfaceRow {
 			"rekor-url", "trusted-root"),
 		alike("block plan", "", "", why, "signer", "issuer", "trust", "trusted-root"),
 		alike("block publish", "", "", why, "signer", "issuer", "trust"),
+		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
+		alike("block publish", "", "", why+"; pacto_block_publish writes an upgrade's working tree only from the CLI", "upgrade-origin"),
+		alike("block test", "", "", why+"; an upgrade writes a working tree, never a block to test", "upgrade-origin"),
 	)
 }
 

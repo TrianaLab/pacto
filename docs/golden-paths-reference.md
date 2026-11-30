@@ -143,6 +143,8 @@ fleet observes. `pacto fleet entities --created-from http-service` and
 path.
 
 The [creation checklist](#creation-checklist) lists how each step is derived.
+[Golden path variables and upgrades](golden-path-templates.md) covers template
+variables, sensitive files and moving a service to a newer revision.
 
 ## Creation checklist
 

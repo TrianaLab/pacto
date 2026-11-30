@@ -67,6 +67,8 @@ const (
 	BlockInUse                 Code = "BlockInUse"
 	NameInvalid                Code = "NameInvalid"
 	NameTaken                  Code = "NameTaken"
+	OriginUpgradeConflict      Code = "OriginUpgradeConflict"
+	TemplateFileSensitive      Code = "TemplateFileSensitive"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -324,6 +326,8 @@ var catalog = []Entry{
 	{Code: BlockInUse, Family: FamilyWrite, Meaning: "Pacto checked what uses the block and something still does", Next: nextInUse, MCP: "pacto_block_get"},
 	{Code: NameInvalid, Family: FamilyWrite, Meaning: "Pacto checked the name of the block, service or golden path and no contract can carry it", Next: "pick a lower-case name of letters, digits and dashes, at most 63 characters", MCP: declareDryRun},
 	{Code: NameTaken, Family: FamilyWrite, Meaning: "Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name", Next: "pick another name or plan a new version of the block that holds it: pacto block plan <kind>/<name>", MCP: declareDryRun},
+	{Code: OriginUpgradeConflict, Family: FamilyWrite, Meaning: "Pacto checked the golden path revision the service moves to against the files the team changed, and a change of the path touches a file the team edited, a sensitive file or an offering the service still claims", Next: "merge the listed files by hand, then plan the upgrade again: pacto block plan golden-path --upgrade-origin", MCP: "pacto_block_plan"},
+	{Code: TemplateFileSensitive, Family: FamilyWrite, Meaning: "Pacto checked the files a golden path writes and one changes CI, code owners, a Dockerfile or a secret reference, which only a person approves", Next: "review the listed files, then confirm: pacto init --from <ref> --confirm-sensitive", MCP: "pacto_block_get", Person: true},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},

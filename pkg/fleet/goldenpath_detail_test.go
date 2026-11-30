@@ -1,12 +1,14 @@
 package fleet
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/lock"
 )
 
 // pluginPath is the http-service golden path naming a dockerfile plugin, also
@@ -306,5 +308,37 @@ func TestGoldenPathDependencies(t *testing.T) {
 	}
 	if !labels["postgresql"] || !labels["orders"] || d.Summary.DeclaredDependencies != 2 {
 		t.Errorf("dependencies preview = %+v, declared %d", d.Dependencies.Items, d.Summary.DeclaredDependencies)
+	}
+}
+
+// TestOriginBehindAndRevisionUsage: a service whose origin is an older
+// revision than the newest of its golden path reads behind, with the
+// upgrade command; the golden path counts its services per revision.
+func TestOriginBehindAndRevisionUsage(t *testing.T) {
+	newer := fstest.MapFS{"README.md": {Data: []byte("# http-service 1.1\n")}}
+	hash, err := lock.HashFS(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vouchers := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "vouchers", Version: "0.1.0", Owner: contract.Owner{Team: "checkout"},
+		Origin: &contract.Origin{Ref: "oci://ghcr.io/acme/http-service:1.1.0", Digest: hash}}}
+	q := goldenFleet(t, ociRev(acme, templated("http-service", "1.1.0"), newer), ociRev(acme, vouchers, nil))
+	b := goldenDetail(t, q, "gift-cards").Origin.Behind
+	if b == nil || b.Version != "1.0.0" || b.Newest != "1.1.0" ||
+		b.Upgrade != "pacto block plan golden-path/gift-cards --start upgrade-origin:ghcr.io/acme/http-service:1.1.0 --dir <checkout of gift-cards>" {
+		t.Fatalf("behind = %+v", b)
+	}
+	if b := goldenDetail(t, q, "vouchers").Origin.Behind; b != nil {
+		t.Errorf("a service on the newest revision is behind: %+v", b)
+	}
+	d := goldenDetail(t, q, "http-service").Template
+	if want := []RevisionUsage{{"1.0.0", 1}, {"1.1.0", 1}}; !slices.Equal(d.ByRevision, want) {
+		t.Errorf("by revision = %+v", d.ByRevision)
+	}
+	if goldenDetail(t, goldenFleet(t), "gift-cards").Origin.Behind != nil {
+		t.Error("a service on the only revision is behind")
+	}
+	if q.behind(&ServiceRecord{}, &ContractRevision{ServiceKey: "nope"}) != nil {
+		t.Error("a golden path outside the view has no newest revision")
 	}
 }

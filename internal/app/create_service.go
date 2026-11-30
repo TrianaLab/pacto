@@ -107,8 +107,8 @@ type CreateRefusal = refusal.Refusal
 
 // CreatePlan is what a create adds to a plan: the golden path and its
 // signature step, the namespace reviewed, the revision the write sends back,
-// the pacto init that recreates the folder (with the values file it reads)
-// and how complete the consumable read was.
+// the pacto init that recreates the folder (with the values file it reads),
+// how complete the consumable read was and the sensitive files it writes.
 type CreatePlan struct {
 	Path                   string             `json:"path"`
 	Signature              fleet.CreationStep `json:"signature"`
@@ -118,6 +118,9 @@ type CreatePlan struct {
 	ValuesFile             string             `json:"valuesFile,omitempty"`
 	ConsumableAsOf         string             `json:"consumableAsOf,omitempty"`
 	ConsumableCompleteness string             `json:"consumableCompleteness"`
+	// Sensitive are the files the created service gets that only a person
+	// approves (CI, code owners, a Dockerfile or a secret reference).
+	Sensitive []string `json:"sensitive,omitempty"`
 }
 
 // CreatedService is the person's own handover after a published create:
@@ -182,7 +185,10 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 		return err
 	}
 	pl.dir = filepath.Join(pl.scratch, name)
-	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)}, InitFrom{From: c.Path, Trust: c.Trust})
+	// The sensitive files go to the scratch folder: the plan lists them and
+	// the block planner holds them for a person.
+	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)},
+		InitFrom{From: c.Path, Trust: c.Trust, ConfirmSensitive: func([]string) bool { return true }})
 	if err != nil {
 		return err
 	}
@@ -196,7 +202,8 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	pl.rec = &contract.InferredRecord{Format: contract.InferredRecordFormat,
 		Inputs: contract.InferredInputs{Pacto: pl.s.buildVersion(), Discovery: discover.Version}, Fields: []contract.Inferred{}}
 	pl.plan.Create = &CreatePlan{Path: c.Path, Signature: signatureStep(r.Steps), Namespace: c.Namespace, Revision: c.Revision,
-		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete)}
+		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete),
+		Sensitive: r.Sensitive}
 	pl.plan.Notes = append(pl.plan.Notes, fmt.Sprintf(createdNote, c.Path))
 	if pl.plan.Create.Signature.Status != fleet.StepStatusDone {
 		pl.plan.Notes = append(pl.plan.Notes, unverifiedPathNote)

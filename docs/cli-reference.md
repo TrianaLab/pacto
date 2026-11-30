@@ -375,6 +375,16 @@ a golden path, catalog:&lt;ref&gt; copies a signed catalog of offerings and gold
 paths into --registry (never over a repository that holds a tag). Values are
 typed: a file or a JSON object, never key=value.
 
+upgrade-origin:&lt;ref&gt; (or --upgrade-origin, the newest revision) moves the
+service in --dir to a newer revision of the golden path its service.origin
+names: the path's change since the recorded revision is merged over the
+service's files and contract, and service.origin moves to the new digest. A
+file both changed in the same lines, a sensitive file (CI, code owners, a
+Dockerfile or a secret reference) and an offering the new revision drops
+that the service still claims are listed as OriginUpgradeConflict and left
+as they are. pacto block publish writes the change into the working tree;
+Pacto never pushes it.
+
 --explain &lt;path&gt; plans nothing: it explains the field at the path of the
 published block a golden-path:, catalog: or import: start pins, as pacto
 block get --detail schema --path does.
@@ -395,6 +405,9 @@ pacto block plan <kind>[/<name>] [flags]
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
 
+  # Plan moving the service in this folder to the newest revision of its golden path
+  pacto block plan golden-path --upgrade-origin --dir .
+
   # Plan copying a signed catalog into your registry
   pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust platform.pub -o json > plan.json
 
@@ -408,7 +421,7 @@ pacto block plan <kind>[/<name>] [flags]
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
-      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
+      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
       --explain string                   explain the field at this path of the block the start pins, planning nothing
       --from-draft string                accept this draft-<n> tag, signed by you
@@ -423,6 +436,7 @@ pacto block plan <kind>[/<name>] [flags]
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              with catalog:, the Sigstore trusted root JSON the catalog's keyless signature is verified with (default: public-good Sigstore)
+      --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -458,7 +472,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
-      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
+      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
       --draft[=true|false]               write a draft a person accepts later, without a person's login
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
       --from-draft string                accept this draft-<n> tag, signed by you
@@ -482,6 +496,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -526,7 +541,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
-      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
+      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
       --from-draft string                accept this draft-<n> tag, signed by you
   -h, --help[=true|false]                help for test
@@ -542,6 +557,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
+      --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -2651,7 +2667,12 @@ created contract is validated with its references resolved before anything is
 written, and the Status block says what was checked and what Pacto cannot
 tell yet. Each plugin the path names is listed with the binary it resolves
 to; only the ones you name with --run-plugins run, never with --plan, and
-the files they return are added like the path's own. --delivery plans the
+the files they return are added like the path's own. --variables sets the
+path's template variables, checked against its template/variables.schema.json
+(a value outside a variable is ParameterOutOfRange) and rendered into the
+files each one names. A file that changes CI, code owners, a Dockerfile or a
+secret reference is listed under Sensitive and written only once you confirm
+it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
 under publish.deploy; otherwise the delivery step says why none was planned.
 
@@ -2683,6 +2704,7 @@ pacto init [dir...] [flags]
 ```
       --call-window duration               with --cluster: how far back a call counts as a dependency (at least 1m, default 24h)
       --cluster[=true|false]               draft a contract for every workload in the cluster that no Pacto describes, reading the current kubeconfig context
+      --confirm-sensitive[=true|false]     with --from: write the sensitive files the golden path gives (CI, code owners, a Dockerfile or a secret reference) without asking
       --continue string                    with --cluster: resume the read where a run --max-items stopped while listing workloads left off
       --delivery[=true|false]              also writes delivery/pacto.yaml, the Pacto resource that ships inside every version of a manifests deploy; Pacto creates each environment's Stage once delivery is on
       --describe-only[=true|false]         write a contract that only describes the service: its next steps say how to validate it, never how to publish it
@@ -2705,6 +2727,7 @@ pacto init [dir...] [flags]
       --set stringArray                    set a contract value (e.g. --set service.version=2.0.0)
       --trust string                       the trust config the golden path's signature is verified with: a PEM public key or a trust config file (default $PACTO_DELIVERY_TRUST)
   -f, --values stringArray                 values file to merge into the contract (can be repeated; last wins)
+      --variables string                   with --from: a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
 ```
 
 In an empty folder it scaffolds three files: a valid `pacto.yaml`, a placeholder OpenAPI spec at `interfaces/openapi.yaml` and a configuration JSON Schema at `configuration/schema.json`.

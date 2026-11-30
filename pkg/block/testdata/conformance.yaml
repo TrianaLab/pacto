@@ -456,3 +456,33 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: golden path upgrade conflict
+    fixture: ""
+    input: "a service created from a golden path at 1.0.0 whose team edited a line the path changes at 1.1.0, upgraded with --upgrade-origin"
+    form: "pending: #600"
+    mcp: "pending: 510-S10"
+    check: n/a
+    plan: OriginUpgradeConflict
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: sensitive template file
+    fixture: ""
+    input: "a golden path that ships .github/workflows/ci.yaml, created from with pacto init --from or a golden-path start"
+    form: "pending: #600"
+    mcp: TemplateFileSensitive
+    check: n/a
+    plan: TemplateFileSensitive
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: template variable out of range
+    fixture: ""
+    input: "replicas: 9 against a golden path variable whose maximum is 5 (template/variables.schema.json)"
+    form: "pending: #600"
+    mcp: ParameterOutOfRange
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

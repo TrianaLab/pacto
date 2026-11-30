@@ -430,6 +430,31 @@ func (pl *ciPlanner) plan(ctx context.Context, f *ciFolder) {
 	if n := migrationNote(f); n != "" {
 		f.row.Notes = append(f.row.Notes, n)
 	}
+	pl.behind(ctx, f)
+}
+
+// behind sets the row's Behind when the golden path its service.origin
+// names, on the allowed host, has a newer version than the one recorded. A
+// path on another host, a local origin or tags that cannot be read leave
+// it unset: an info line, never part of the gate.
+func (pl *ciPlanner) behind(ctx context.Context, f *ciFolder) {
+	o := f.b.Contract.Service.Origin
+	if o == nil || !strings.HasPrefix(o.Ref, contract.OCIScheme) {
+		return
+	}
+	repo, tag, _ := contract.SplitOCIRef(contract.TrimOCIScheme(o.Ref))
+	if pl.allowed == "" || hostOf(repo) != pl.allowed || semver.Filter([]string{tag}) == nil {
+		return
+	}
+	tags, err := pl.reg.Tags(ctx, repo)
+	// ponytail: a prerelease never counts as newer; a tag with a dash is one.
+	newest := semver.Latest(slices.DeleteFunc(tags, func(t string) bool { return strings.Contains(t, "-") }))
+	if err != nil || newest == "" || semver.Compare(newest, tag) <= 0 {
+		return
+	}
+	f.row.Behind = &ci.Behind{GoldenPath: repo, Version: tag, Newest: newest,
+		Upgrade: "pacto block plan golden-path/" + f.row.Service + " --start upgrade-origin:" + repo + ":" + newest + " --dir " + f.row.Dir}
+	f.row.Notes = append(f.row.Notes, "behind its golden path "+repo+": on "+tag+", newest "+newest+"; plan the upgrade with "+f.row.Behind.Upgrade)
 }
 
 // migratedNote ends the note of a contract raised in memory; publish mode

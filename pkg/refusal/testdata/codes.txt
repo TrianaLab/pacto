@@ -60,6 +60,8 @@ CatalogInUse
 BlockInUse
 NameInvalid
 NameTaken
+OriginUpgradeConflict
+TemplateFileSensitive
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog

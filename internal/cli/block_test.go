@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -445,17 +446,37 @@ func TestParseStartUpgradeOriginAndRevision(t *testing.T) {
 }
 
 // TestUnregisteredStartIsNoStart: the service's own planners register no
-// upgrade-origin or revision start yet (515-S8, 511-S9), so a plan names it.
+// revision start yet (511-S9), so a plan names it; the golden-path planner
+// reads an upgrade-origin start's working tree.
 func TestUnregisteredStartIsNoStart(t *testing.T) {
 	noKube(t)
-	for start, want := range map[string]string{
-		"upgrade-origin:oci://r/x:2.0.0@sha256:o": "no upgrade-origin start is registered for kind golden-path",
-		"revision:sha256:v":                       "no revision start is registered for kind golden-path",
+	t.Chdir(t.TempDir())
+	for args, want := range map[string]string{
+		"--start=upgrade-origin:oci://r/x:2.0.0@sha256:o": "reading the service's contract",
+		"--upgrade-origin":          "reading the service's contract",
+		"--start=revision:sha256:v": "no revision start is registered for kind golden-path",
 	} {
-		_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", "--start", start)
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != want {
-			t.Errorf("%s: %v", start, err)
+		_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", args)
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !strings.HasPrefix(r.Message, want) {
+			t.Errorf("%s: %v", args, err)
 		}
+	}
+	_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", "--upgrade-origin", "--start", "revision:sha256:v")
+	if r, ok := refusal.As(err); !ok || r.Path != "--upgrade-origin" {
+		t.Errorf("both: %v", err)
+	}
+}
+
+// TestPrintUpgradePlan: an upgrade plan names the files it writes.
+func TestPrintUpgradePlan(t *testing.T) {
+	cmd := &cobra.Command{}
+	var b bytes.Buffer
+	cmd.SetOut(&b)
+	p := block.Plan{Kind: block.KindGoldenPath, Name: "a", Declarations: []byte("x: 1\n"), Files: map[string][]byte{"b.txt": nil, "a.txt": nil},
+		Change: block.Change{Start: &block.Start{UpgradeOrigin: &block.Ref{}}}}
+	_ = printBlockPlan(cmd, viper.New(), "text", p, nil)
+	if !strings.Contains(b.String(), "writes: a.txt\nwrites: b.txt\n") {
+		t.Fatal(b.String())
 	}
 }
 

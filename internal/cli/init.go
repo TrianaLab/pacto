@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -18,6 +20,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/override"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"golang.org/x/term"
 )
 
 // initDynamic is the cluster client pacto init --cluster reads with.
@@ -32,8 +36,9 @@ func newInitCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	var opts app.InitOptions
 	var cluster pactify.ClusterOptions
 	var fromCluster bool
-	var from, trust string
+	var from, trust, variables string
 	var runPlugins []string
+	var confirm bool
 	cmd := &cobra.Command{
 		Use:   "init [dir...]",
 		Short: "Pactify a service: write its contract, or a blank one",
@@ -113,7 +118,12 @@ created contract is validated with its references resolved before anything is
 written, and the Status block says what was checked and what Pacto cannot
 tell yet. Each plugin the path names is listed with the binary it resolves
 to; only the ones you name with --run-plugins run, never with --plan, and
-the files they return are added like the path's own. --delivery plans the
+the files they return are added like the path's own. --variables sets the
+path's template variables, checked against its template/variables.schema.json
+(a value outside a variable is ParameterOutOfRange) and rendered into the
+files each one names. A file that changes CI, code owners, a Dockerfile or a
+secret reference is listed under Sensitive and written only once you confirm
+it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
 under publish.deploy; otherwise the delivery step says why none was planned.
 
@@ -139,6 +149,9 @@ changes nothing.`,
 			if err := fromChecks(from, trust, runPlugins, fromCluster, len(args), overrides); err != nil {
 				return err
 			}
+			if from == "" && (variables != "" || confirm) {
+				return errors.New("--variables and --confirm-sensitive go with --from")
+			}
 			if err := clusterChecks(fromCluster, len(args), cluster); err != nil {
 				return err
 			}
@@ -161,7 +174,13 @@ changes nothing.`,
 			if len(args) == 1 {
 				opts.Dir = args[0]
 			}
-			result, err := initOne(cmd, svc, opts, app.InitFrom{From: from, Overrides: overrides, RunPlugins: runPlugins}, trust)
+			in := app.InitFrom{From: from, Overrides: overrides, RunPlugins: runPlugins, ConfirmSensitive: confirmSensitive(cmd, confirm)}
+			if variables != "" {
+				if err := readValues(variables, &in.Variables); err != nil {
+					return refusal.New(refusal.ArgumentInvalid, "--variables", "reading "+variables+": "+err.Error())
+				}
+			}
+			result, err := initOne(cmd, svc, opts, in, trust)
 			if err != nil {
 				return err
 			}
@@ -190,6 +209,8 @@ changes nothing.`,
 	f.StringVar(&cluster.Continue, "continue", "", "with --cluster: resume the read where a run --max-items stopped while listing workloads left off")
 	f.StringVar(&from, "from", "", "a golden path to create the service from: an oci:// reference or a directory")
 	f.StringVar(&trust, "trust", "", "the trust config the golden path's signature is verified with: a PEM public key or a trust config file (default $PACTO_DELIVERY_TRUST)")
+	f.StringVar(&variables, "variables", "", "with --from: a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json")
+	f.BoolVar(&confirm, "confirm-sensitive", false, "with --from: write the sensitive files the golden path gives (CI, code owners, a Dockerfile or a secret reference) without asking")
 	f.StringSliceVar(&runPlugins, "run-plugins", nil, "run these plugins the golden path names, by name (see the plan's plugin steps); each step prints the binary it runs")
 	f.String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_EXTERNAL_CATALOG)")
 	_ = v.BindPFlag(externalCatalogKey, f.Lookup("external-catalog"))
@@ -359,4 +380,29 @@ func shellWord(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// confirmSensitive is how pacto init --from confirms the sensitive files a
+// golden path writes: --confirm-sensitive confirms them, a person at a
+// terminal answers the prompt, and anything else confirms nothing.
+func confirmSensitive(cmd *cobra.Command, confirmed bool) func([]string) bool {
+	return func(files []string) bool {
+		in := cmd.InOrStdin()
+		if confirmed || !readerIsTerminal(in) {
+			return confirmed
+		}
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "The golden path writes files only a person approves:\n  %s\nWrite them? [y/N] ", strings.Join(files, "\n  "))
+		line, _ := bufio.NewReader(in).ReadString('\n')
+		return strings.EqualFold(strings.TrimSpace(line), "y")
+	}
+}
+
+// readerIsTerminal reports whether r is a terminal: a reader that knows (a
+// test's input) says so with an IsTerminal method, a file asks the kernel.
+func readerIsTerminal(r io.Reader) bool {
+	if t, ok := r.(interface{ IsTerminal() bool }); ok {
+		return t.IsTerminal()
+	}
+	f, ok := r.(interface{ Fd() uintptr })
+	return ok && term.IsTerminal(int(f.Fd()))
 }

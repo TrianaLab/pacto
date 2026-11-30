@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/internal/pactify"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -24,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/plugin"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -39,6 +42,12 @@ type InitFrom struct {
 	Overrides override.Overrides
 	// RunPlugins are the plugins the path names that the caller asked to run.
 	RunPlugins []string
+	// Variables are the values of the path's template variables
+	// (block.VariablesFile), checked against it before anything is read.
+	Variables map[string]any
+	// ConfirmSensitive asks a person to confirm the sensitive files the
+	// creation writes; nil writes none (TemplateFileSensitive).
+	ConfirmSensitive func(files []string) bool
 }
 
 // localOrigin is the Unknown line of a service whose origin is a local path.
@@ -69,7 +78,11 @@ func (s *Service) InitFrom(ctx context.Context, opts InitOptions, from InitFrom)
 	if err != nil {
 		return nil, err
 	}
-	t.Overrides = from.Overrides
+	notes, err := renderVariables(t, from.Variables)
+	if err != nil {
+		return nil, err
+	}
+	t.Overrides, t.ConfirmSensitive = from.Overrides, from.ConfirmSensitive
 	t.Validate = s.templateValidator(absDir)
 	t.RunPlugins = from.RunPlugins
 	t.TrustConfigured = from.Trust != nil && from.Trust.HasTemplateKeys()
@@ -80,6 +93,9 @@ func (s *Service) InitFrom(ctx context.Context, opts InitOptions, from InitFrom)
 	}
 	opts.Template = t
 	r, err := s.Init(ctx, opts)
+	if r != nil {
+		r.Unknown = append(r.Unknown, notes...)
+	}
 	switch {
 	case r == nil || strings.HasPrefix(from.From, contract.OCIScheme):
 	case strings.HasPrefix(t.Ref, contract.OCIScheme):
@@ -336,4 +352,45 @@ func (s *Service) templateValidator(dir string) func(context.Context, *contract.
 	return func(ctx context.Context, c *contract.Contract, raw []byte, fsys fs.FS) []validation.Stage {
 		return validation.ValidateStagesWithResolverAt(ctx, c, raw, fsys, resolver, s.env().now())
 	}
+}
+
+// renderVariables checks values against the golden path's template
+// variables and renders them into t's files; the origin digest stays the
+// one of the path as published. A value outside a variable is refused
+// with its code; a rule that could not be judged is returned as an
+// Unknown line. A path that declares no variables takes none.
+func renderVariables(t *pactify.Template, values map[string]any) ([]string, error) {
+	raw, err := fs.ReadFile(t.FS, block.VariablesFile)
+	if err != nil {
+		if len(values) > 0 {
+			return nil, refusal.New(refusal.ParameterNotDeclared, "variables", "the golden path "+t.Ref+" declares no template variables ("+block.VariablesFile+"), so it takes none")
+		}
+		return nil, nil
+	}
+	doc := schemax.Doc{}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, refusal.New(refusal.ContractInvalid, block.VariablesFile, "the golden path's "+block.VariablesFile+" is no JSON object: "+err.Error())
+	}
+	refused, notes := block.CheckVariables(doc, values)
+	files := map[string][]byte{}
+	_ = fs.WalkDir(t.FS, ".", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files[name], _ = fs.ReadFile(t.FS, name) // ponytail: the path was read into memory whole
+		}
+		return nil
+	})
+	rendered, bad := block.RenderVariables(files, doc, values)
+	if refused = append(refused, bad...); len(refused) > 0 {
+		return nil, &refused[0]
+	}
+	out := fstest.MapFS{}
+	for name, data := range rendered {
+		out[name] = &fstest.MapFile{Data: data}
+	}
+	t.FS = out
+	lines := make([]string, len(notes))
+	for i, n := range notes {
+		lines[i] = n.Path + ": " + n.Message
+	}
+	return lines, nil
 }

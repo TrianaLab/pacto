@@ -41,6 +41,7 @@ func TestCreateFromPassesInputs(t *testing.T) {
 		"domain": "commerce", "path": "svc/gift-cards", "registry": "ghcr.io/acme", "describe_only": true,
 		"no_transparency_log": true, "dry_run": true,
 		"values": `{"service":{"summary":"Gift card balances"}}`, "set": `["service.summary=x"]`, "run_plugins": `["dockerfile"]`,
+		"variables": `{"replicas":3}`,
 	})
 	if isErr {
 		t.Fatal("expected success")
@@ -52,7 +53,7 @@ func TestCreateFromPassesInputs(t *testing.T) {
 	}
 	wantReq := FromRequest{Ref: "oci://ghcr.io/acme/paths/http-service:1.0.0",
 		Values: map[string]any{"service": map[string]any{"summary": "Gift card balances"}},
-		Set:    []string{"service.summary=x"}, RunPlugins: []string{"dockerfile"}}
+		Set:    []string{"service.summary=x"}, RunPlugins: []string{"dockerfile"}, Variables: map[string]any{"replicas": float64(3)}}
 	if !reflect.DeepEqual(f.req, wantReq) {
 		t.Errorf("req = %+v, want %+v", f.req, wantReq)
 	}
@@ -95,8 +96,8 @@ func TestCreateFromRefusesIntentArgs(t *testing.T) {
 			t.Errorf("%s: isErr=%v text=%q called=%v", name, isErr, text, f.req.Ref != "")
 		}
 	}
-	// values, set and run_plugins need from.
-	for _, k := range []string{"values", "set", "run_plugins"} {
+	// values, set, run_plugins and variables need from.
+	for _, k := range []string{"values", "set", "run_plugins", "variables"} {
 		text, isErr := callFrom(t, f.init, map[string]any{"name": "a", k: "[]"})
 		if !isErr || !strings.Contains(text, "go with from") || !strings.Contains(text, "ArgumentInvalid") {
 			t.Errorf("%s without from: %q", k, text)

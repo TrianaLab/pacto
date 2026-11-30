@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
@@ -29,9 +31,15 @@ import (
 var dropped = []string{"service.summary", "service.lifecycle", "service.offering", "service.domain", "metadata.repo", "metadata.summary"}
 
 // notCopied are the path files a created service does not get: its contract is
-// created, its lock pins the path's references and a bundle never holds its
-// .pactoignore.
-var notCopied = []string{"pacto.yaml", "pacto.lock", ignore.IgnoreFileName}
+// created, its lock pins the path's references, a bundle never holds its
+// .pactoignore and its variables are rendered into the files they bind.
+var notCopied = []string{"pacto.yaml", "pacto.lock", ignore.IgnoreFileName, block.VariablesFile}
+
+// Copied reports whether a service created from a golden path gets the
+// path's file name.
+func Copied(name string) bool {
+	return !slices.ContainsFunc(notCopied, func(n string) bool { return strings.EqualFold(n, name) })
+}
 
 // TemplateOptions refuses what creating from a golden path cannot do, and
 // delivery options that do not go together.
@@ -195,7 +203,7 @@ func (p *planner) dropEnvironmentExpiryAndOwner(m map[string]any) {
 func (p *planner) copyTemplate() error {
 	t := p.opts.Template
 	return fs.WalkDir(t.FS, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || slices.ContainsFunc(notCopied, func(n string) bool { return strings.EqualFold(n, name) }) {
+		if err != nil || d.IsDir() || !Copied(name) {
 			return err
 		}
 		data, err := fs.ReadFile(t.FS, name)
@@ -211,10 +219,15 @@ func (p *planner) copyTemplate() error {
 }
 
 // addFile plans a file a golden path or a plugin gives, add-only. A name
-// under .git is refused, since git runs the commands a .git/config names. With
+// that is not relative or climbs out is refused, and so is one under .git,
+// since git runs the commands a .git/config names. A sensitive file is
+// listed apart, for a person to confirm. With
 // --delivery a file under delivery/ is left out, so the Pacto resource and
 // Stages planned are the ones Pacto writes.
 func (p *planner) addFile(from, name string, data []byte) (string, error) {
+	if err := block.CheckTemplatePath(path.Clean(name)); err != nil {
+		return "", fmt.Errorf("%s gives a file the creation cannot write: %w", from, err)
+	}
 	if slices.ContainsFunc(strings.Split(name, "/"), func(c string) bool { return strings.EqualFold(c, ".git") }) {
 		return "", fmt.Errorf("%s gives %s, a file under .git: git runs the commands a .git folder names, so the creation is refused", from, name)
 	}
@@ -222,7 +235,11 @@ func (p *planner) addFile(from, name string, data []byte) (string, error) {
 		p.unknown("%s: %s gives this file, which was left out because --delivery writes the delivery files", name, from)
 		return Keep, nil
 	}
-	return p.file(name, string(data)), nil
+	action := p.file(name, string(data))
+	if action != Keep && block.SensitiveTemplateFile(name, data) {
+		p.r.Sensitive = append(p.r.Sensitive, name)
+	}
+	return action, nil
 }
 
 // validateTemplate validates the created contract over exactly what the

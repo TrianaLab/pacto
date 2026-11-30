@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -27,6 +29,7 @@ import (
 type blockArgs struct {
 	start, values, valuesJSON, output string
 	envValues                         []string
+	upgrade                           bool
 	req                               app.DeclareRequest
 	catalog                           app.CatalogSource
 }
@@ -40,7 +43,8 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVarP(&a.output, "output", "o", "text", "output: text, yaml (the declarations alone) or json")
 	f.StringVar(&a.req.Registry, "registry", "", "the registry the block is published to, as host/path")
 	f.StringVar(&a.req.Namespace, "namespace", "", "with workload:, the namespace of the workload")
-	f.StringVar(&a.req.Dir, "dir", "", "with workload: or inferred: on an offering, a folder to declare instead of a new draft")
+	f.StringVar(&a.req.Dir, "dir", "", "with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)")
+	f.BoolVar(&a.upgrade, "upgrade-origin", false, "move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref")
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
 	f.StringVar(&a.req.Owner, "owner", "", "the team that owns the block; required on an offering's first acceptance and on a claim")
 	f.StringVar(&a.req.Offering, "offering", "", "with external:, the platform offering the external system joins")
@@ -110,6 +114,12 @@ func readValues(path string, out any) error {
 func (a *blockArgs) change(subject string) (block.Change, error) {
 	kind, name, _ := strings.Cut(subject, "/")
 	c := block.Change{Kind: block.Kind(kind), Name: name, Registry: a.req.Registry, Version: a.req.Version, Owner: a.req.Owner}
+	switch {
+	case a.upgrade && a.start != "":
+		return c, refusal.New(refusal.ArgumentInvalid, "--upgrade-origin", "--upgrade-origin is --start upgrade-origin: with no ref: pass one of them")
+	case a.upgrade:
+		a.start = "upgrade-origin:"
+	}
 	start, err := parseBlockStart(a.start, a.req.Offering, path.Join(c.Registry, name))
 	if err != nil {
 		return c, err
@@ -177,7 +187,7 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		return app.BlockCaller{}, err
 	}
 	req.Dynamic = dyn
-	if c.Start.Name() == "golden-path" {
+	if n := c.Start.Name(); n == "golden-path" || n == "upgrade-origin" {
 		if req.Create, err = a.goldenPathCreate(cmd, svc); err != nil {
 			return app.BlockCaller{}, err
 		}
@@ -272,6 +282,16 @@ a golden path, catalog:<ref> copies a signed catalog of offerings and golden
 paths into --registry (never over a repository that holds a tag). Values are
 typed: a file or a JSON object, never key=value.
 
+upgrade-origin:<ref> (or --upgrade-origin, the newest revision) moves the
+service in --dir to a newer revision of the golden path its service.origin
+names: the path's change since the recorded revision is merged over the
+service's files and contract, and service.origin moves to the new digest. A
+file both changed in the same lines, a sensitive file (CI, code owners, a
+Dockerfile or a secret reference) and an offering the new revision drops
+that the service still claims are listed as OriginUpgradeConflict and left
+as they are. pacto block publish writes the change into the working tree;
+Pacto never pushes it.
+
 --explain <path> plans nothing: it explains the field at the path of the
 published block a golden-path:, catalog: or import: start pins, as pacto
 block get --detail schema --path does.`,
@@ -283,6 +303,9 @@ block get --detail schema --path does.`,
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Plan moving the service in this folder to the newest revision of its golden path
+  pacto block plan golden-path --upgrade-origin --dir .
 
   # Plan copying a signed catalog into your registry
   pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust platform.pub -o json > plan.json
@@ -348,6 +371,11 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	}
 	if len(p.Declarations) > 0 {
 		_, _ = fmt.Fprintf(w, "plan: %s %s\n%s", p.Kind, p.Name, p.Declarations)
+	}
+	if p.Change.Start.Name() == "upgrade-origin" {
+		for _, name := range slices.Sorted(maps.Keys(p.Files)) {
+			_, _ = fmt.Fprintf(w, "writes: %s\n", name)
+		}
 	}
 	for _, code := range p.NeedsPerson {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)

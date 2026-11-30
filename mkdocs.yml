@@ -258,6 +258,7 @@ nav:
       - Inferred offerings: inferred-offerings.md
       - Offering availability and lifecycle: offering-availability.md
       - Golden paths reference: golden-paths-reference.md
+      - Golden path variables and upgrades: golden-path-templates.md
       - MCP reference:
           - MCP reference: mcp-reference.md
           - MCP publish and delivery tools: mcp-delivery-tools.md

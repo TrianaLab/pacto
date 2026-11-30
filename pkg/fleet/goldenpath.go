@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"iter"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/lock"
+	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // declaresTemplate reports whether r's contract was read and declares
@@ -219,9 +221,13 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 	edges, hidden := q.revisionTemplateEdges(rev)
 	reqs := q.templateRequirements(s, edges)
 	createdRefs := []EntityRef{}
+	usage := map[string]int{}
 	for _, c := range q.snap.Services {
 		if !c.Template && !c.Inferred() && q.createdFrom(c.Key, string(s.Key)) {
 			createdRefs = append(createdRefs, serviceEntityRef(c))
+			if r := q.snap.Revisions[c.Origin.Revision]; r != nil {
+				usage[r.Version]++
+			}
 		}
 	}
 	sortEntityRefs(createdRefs)
@@ -235,6 +241,9 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 		SignatureNote:          checkedSignature,
 		Provenance:             ProvenanceDeclared,
 		NoReadiness:            rev.Contract.Readiness == nil,
+	}
+	for _, v := range slices.SortedFunc(maps.Keys(usage), semver.Compare) {
+		d.ByRevision = append(d.ByRevision, RevisionUsage{Version: v, Services: usage[v]})
 	}
 	if rev.Provenance != nil {
 		sig := rev.Provenance.Signature
@@ -316,8 +325,25 @@ func (q *Query) originDetail(s *ServiceRecord) *OriginDetail {
 	}
 	if r := q.snap.Revisions[o.Revision]; r != nil {
 		d.Revision = new(revisionEntityRef(r))
+		d.Behind = q.behind(s, r)
 	}
 	return d
+}
+
+// behind is how far the revision r the service s came from is behind the
+// newest readable revision of its golden path, nil when it is the newest.
+func (q *Query) behind(s *ServiceRecord, r *ContractRevision) *OriginBehind {
+	path := q.snap.Services[r.ServiceKey]
+	if path == nil {
+		return nil
+	}
+	newest := newestReadable(serviceRevisions(q.snap, path))
+	if newest == nil || semver.Compare(newest.Version, r.Version) <= 0 {
+		return nil
+	}
+	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(s.Origin.Ref))
+	return &OriginBehind{Version: r.Version, Newest: newest.Version,
+		Upgrade: "pacto block plan golden-path/" + s.Name + " --start upgrade-origin:" + repo + ":" + newest.Version + " --dir <checkout of " + s.Name + ">"}
 }
 
 // creationChecklist derives the creation steps of a service with an origin
