@@ -496,13 +496,31 @@ artifact() {
   [ -n "$digest" ] || fail "pushing the deploy artifact of $1 $2 resolved no digest"
   echo "$digest"
 }
+# golden_path_trust — $WORK/paths-trust.yaml, the trust create checks the
+# golden path's signature with: the organization's key as acme-paths.
+golden_path_trust() {
+  printf 'keys:\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
+}
+# create NAME VERSION VALUES [--set ...] — pacto init NAME from the golden
+# path PATH_REF names into $WORK/NAME-VERSION with VALUES, its signature
+# checked with $WORK/paths-trust.yaml; prints the folder.
+create() {
+  local name="$1" ver="$2" values="$3" dir="$WORK/$1-$2" out
+  shift 3
+  mkdir -p "$dir"
+  out="$(cd "$dir" && reg "$PACTO" init "$name" --from "$PATH_REF" --owner "$APP_NS" --registry "$REG_HOST/acme" \
+    --trust "$WORK/paths-trust.yaml" --values "$values" --set "service.version=$ver" "$@" 2>&1)" \
+    || { echo "$out" >&2; fail "pacto init $name $ver --from $PATH_REF failed"; }
+  echo "$out" > "$dir/init.log"
+  echo "$dir/$name"
+}
 # C_<service>_<version> and D_<service>_<version> (dots as underscores) hold
 # each contract reference and deploy artifact digest; c and d read them.
 c() { local n="C_$1_${2//./_}"; echo "${!n}"; }
 d() { local n="D_$1_${2//./_}"; echo "${!n}"; }
-# flux NAME — the deployer account, the OCIRepository the Stage NAME-staging
+# flux NAME [LEVEL] — the deployer account, the OCIRepository the Stage NAME-staging
 # moves and the Kustomization that applies it, in $APP_NS, and the Stage
-# (stage_create, agent-lib.sh).
+# (stage_create, agent-lib.sh), starting at LEVEL (default auto-nonbreaking).
 flux() {
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
@@ -550,7 +568,7 @@ spec:
   wait: true
   timeout: 2m
 YAML
-  stage_create "$APP_NS" "$1" staging auto-nonbreaking
+  stage_create "$APP_NS" "$1" staging "${2:-auto-nonbreaking}"
 }
 # release NAME VERSION — tag the deploy artifact of NAME VERSION with its version.
 release() { oras tag --plain-http "$LREG/acme/apps/$1@$(d "$1" "$2")" "$2" >/dev/null || fail "tagging $1 $2 failed"; }

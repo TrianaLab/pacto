@@ -543,7 +543,7 @@ jobs:
     needs: [changes, delivery-images]
     if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.e2e == 'true' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 85
+    timeout-minutes: 90
     # Shard the self-provisioning kind scenarios across parallel runners (each
     # spins up its own cluster) instead of running them serially in one job. The
     # `required` aggregate waits for all matrix legs, so coverage is unchanged.
@@ -557,7 +557,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [delivery-environments, crossplane-provisioning, idp-starter, idp-starter-extend, idp-starter-vcluster, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
+        scenario: [delivery-environments, crossplane-provisioning, idp-starter, idp-starter-extend, idp-starter-vcluster, agent-infra, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -581,12 +581,13 @@ jobs:
       # linked-workloads publishes the Argo CD source and reads the target snapshot.
       # day-one resolves what pacto ci --publish pushed; crossplane-provisioning publishes
       # and tags the deploy artifacts it ships; idp-starter tags the catalog pack and
-      # publishes the deploy artifacts it ships.
-      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter')
+      # publishes the deploy artifacts it ships. Both agent-infra legs (agent-infra and
+      # agent-infra-refusals) tag the catalog pack and push the revisions CI publishes.
+      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'agent-infra')
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
-      # The idp-starter scenarios build the starter catalog's packages with the
-      # crossplane CLI (gencatalogpack push).
-      - if: contains(matrix.scenario, 'idp-starter')
+      # The idp-starter and agent-infra scenarios build the starter catalog's
+      # packages with the crossplane CLI (gencatalogpack push).
+      - if: contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'agent-infra')
         name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
       - name: Install kind (checksum-verified via GOSUMDB)
@@ -624,6 +625,17 @@ jobs:
         if: failure()
         timeout-minutes: 10
         run: bash scripts/ci/kind-diagnostics.sh "$RUNNER_TEMP/diagnostics"
+      # Every MCP call of the agent and the size of its answer against its
+      # budget, the file the agent evaluation (#625) reads.
+      - name: Upload the agent's call metrics
+        if: always() && startsWith(matrix.scenario, 'agent-infra')
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: kind-${{ matrix.scenario }}-metrics
+          path: ${{ runner.temp }}/agent-infra-metrics.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload logs, diagnostics and browser traces
         if: failure()
         timeout-minutes: 5
