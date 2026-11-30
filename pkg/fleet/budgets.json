@@ -180,6 +180,14 @@
     },
     {
       "surface": "cli",
+      "read": "fleet repositories",
+      "bytes": 409600,
+      "ms3000": 150,
+      "ms10000": 550,
+      "note": "--output-format json prints the whole answer; --page-size pages a list; a repository row carries its CI facts, so a page of 500 prints about 390 KB"
+    },
+    {
+      "surface": "cli",
       "read": "fleet attention",
       "bytes": 221184,
       "ms3000": 100,

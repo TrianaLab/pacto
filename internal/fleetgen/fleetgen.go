@@ -5,6 +5,8 @@ package fleetgen
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -375,12 +377,13 @@ func (g *gen) revisions(i int, deps []int) {
 		version, major := g.version(i, k, h)
 		yml, files := g.contractYAML(i, version, major, deps)
 		files["pacto.yaml"] = &fstest.MapFile{Data: yml}
+		prov := g.provenance(i, files)
 		// ponytail: the YAML is ours and TestFleetgenValidContracts parses and
 		// validates every contract, so a parse error cannot reach here.
 		c, doc, _ := contract.ParseDocument(yml)
 		raw := fleet.RawRevision{
 			Bundle: &contract.Bundle{Contract: c, RawYAML: yml, FS: files}, Document: doc,
-			RequestedRef: registry + g.name(i) + ":" + version, Digest: g.digest(i),
+			RequestedRef: registry + g.name(i) + ":" + version, Digest: g.digest(i), Provenance: prov,
 			FetchedAt: new(g.now.Add(-time.Hour - time.Duration(max(h-2-k, 0))*6*time.Hour)),
 		}
 		if k != max(h-2, 0) {
@@ -392,6 +395,61 @@ func (g *gen) revisions(i int, deps []int) {
 		raw.ResolvedRef = registry + g.name(i) + "@" + raw.Digest
 		g.col.Revisions = append(g.col.Revisions, raw)
 	}
+}
+
+// ghIssuer is the issuer of GitHub Actions certificates.
+const ghIssuer = "https://token.actions.githubusercontent.com"
+
+// repository is the source repository URL of declared service i and its
+// index: one per three services, so most publish several.
+func (g *gen) repository(i int) (string, int) {
+	r := i / 3
+	host := "github.com"
+	if r%10 == 8 {
+		host = "gitlab.com"
+	}
+	return fmt.Sprintf("https://%s/acme/services-%04d", host, r), r
+}
+
+// provenance is the signature of every revision of declared service i, by
+// its repository: of every ten, six signed by the pacto-actions workflow,
+// two by a workflow of the repository itself, one from GitLab (a CI identity
+// Pacto does not classify) and one unsigned, whose pacto.inferred.yaml
+// (added to files) names the repository from the image label: an adoption
+// gap.
+func (g *gen) provenance(i int, files fstest.MapFS) *fleet.BundleProvenance {
+	repo, r := g.repository(i)
+	signer, issuer := "https://github.com/"+fleet.PactoActionsWorkflow+"@refs/tags/v2.0.0", ghIssuer
+	switch r % 10 {
+	case 6, 7:
+		signer = repo + "/.github/workflows/release.yml@refs/heads/main"
+	case 8:
+		signer, issuer = repo+"//.gitlab-ci.yml@refs/heads/main", "https://gitlab.com"
+	case 9:
+		files[contract.InferredRecordFile] = &fstest.MapFile{Data: namingRecord(files, repo)}
+		return &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnsigned}, Source: "oci", CheckedAt: g.now}
+	}
+	return &fleet.BundleProvenance{
+		Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: signer, Issuer: issuer,
+			SignerRepository: repo, SignerRef: "refs/heads/main", Bundles: 1},
+		Signers: []fleet.VerifiedSigner{{Subject: signer, Issuer: issuer, Class: contract.SignerClassCI}},
+		Source:  "oci", CheckedAt: g.now,
+	}
+}
+
+// namingRecord is a pacto.inferred.yaml whose declaration names repo from
+// the image label, citing the bundle's interface document so the fleet
+// reads it.
+func namingRecord(files fstest.MapFS, repo string) []byte {
+	sum := sha256.Sum256(files["interfaces/openapi.yaml"].Data)
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat,
+		Inputs: contract.InferredInputs{Pacto: "4.6.0", Discovery: "1", Sources: []contract.InferredSourceFile{
+			{Path: "interfaces/openapi.yaml", Digest: "sha256:" + hex.EncodeToString(sum[:])}}},
+		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
+			Asker:      contract.InferredSigner{Subject: "ana@acme.example", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman},
+			Repository: &contract.InferredSourceRepository{URL: repo, Rung: contract.RepositoryRungImageLabel, Folder: ".", FolderRung: contract.FolderRungDefault}},
+	}
+	return rec.Marshal()
 }
 
 // api is the interface document of declared service i at major: its path

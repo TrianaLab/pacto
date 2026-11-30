@@ -108,6 +108,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | cli | `fleet explain` | 24576 | 200 | 200 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet entities` | 204800 | 150 | 550 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet entity` | 376832 | 200 | 750 | --output-format json prints the whole answer; --page-size pages a list |
+| cli | `fleet repositories` | 409600 | 150 | 550 | --output-format json prints the whole answer; --page-size pages a list; a repository row carries its CI facts, so a page of 500 prints about 390 KB |
 | cli | `fleet attention` | 221184 | 100 | 150 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet neighborhood` | 28672 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet map` | 409600 | 100 | 600 | --output-format json prints the whole answer; --page-size pages a list |

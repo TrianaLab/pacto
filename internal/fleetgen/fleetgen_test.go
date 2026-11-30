@@ -445,3 +445,56 @@ func TestCollectionKeepsSignature(t *testing.T) {
 		t.Error("Collection(3000) differs from CollectionWith(ProfileFor(3000))")
 	}
 }
+
+// repoCounts lists the repositories of snap and counts them per caller,
+// inferred and gap.
+func repoCounts(t *testing.T, snap *fleet.FleetSnapshot) map[string]int {
+	t.Helper()
+	q := fleet.NewQuery(snap)
+	l, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindRepository}, Limit: fleet.MaxEntityLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{"total": l.Total}
+	for _, r := range l.Entities {
+		f := r.RepositoryFacts
+		counts[f.Caller]++
+		counts[f.Provenance]++
+		counts["gap"] += b2i(f.Gap)
+		counts["publishing"] += b2i(f.ServicesTotal > 1)
+	}
+	gaps, err := q.Attention(fleet.AttentionFilter{Category: "adoption", Limit: fleet.MaxAttentionLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts["gapItems"] = gaps.Total
+	for _, lim := range snap.Limitations {
+		counts[lim.Code]++
+	}
+	return counts
+}
+
+// TestFleetgenRepositories: about one repository per three declared
+// services, most called by the pacto-actions workflow, some by their own
+// workflow, a few from GitLab (unknown) and every tenth inferred only, with
+// no CI: an adoption gap the fleet reads from a pacto.inferred.yaml whose
+// citations match the bundle. The counts are stable for a seed.
+func TestFleetgenRepositories(t *testing.T) {
+	c := repoCounts(t, build(t, 400, 1))
+	if again := repoCounts(t, build(t, 400, 1)); !maps.Equal(c, again) {
+		t.Errorf("same seed, counts %v and %v", c, again)
+	}
+	declared := 400 - 400*12/100
+	if want := (declared + 2) / 3; c["total"] != want {
+		t.Errorf("%d repositories, want %d: %v", c["total"], want, c)
+	}
+	if c["publishing"] == 0 || c["v2"] <= c["v1"] || c["v1"] <= c["unknown"] || c["unknown"] == 0 {
+		t.Errorf("callers %v, want most v2, some v1, a few unknown", c)
+	}
+	if c["inferred"] == 0 || c["gap"] != c["inferred"] || c["none"] != c["gap"] || c["gapItems"] < c["gap"] {
+		t.Errorf("inferred %d, gaps %d, none %d, gap items %d", c["inferred"], c["gap"], c["none"], c["gapItems"])
+	}
+	if c[fleet.LimitationInferredRecordUnreadable] != 0 {
+		t.Errorf("%d inferred records unread", c[fleet.LimitationInferredRecordUnreadable])
+	}
+}

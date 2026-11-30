@@ -71,7 +71,7 @@ func budgetCalls(t *testing.T, q *fleet.Query) []budgetCall {
 		}
 		return l.Entities[0].Key
 	}
-	svc, owner, domain := first(fleet.KindService), first(fleet.KindOwner), first(fleet.KindDomain)
+	svc, owner, domain, repo := first(fleet.KindService), first(fleet.KindOwner), first(fleet.KindDomain), first(fleet.KindRepository)
 	m, err := q.Map(fleet.MapQuery{})
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +91,9 @@ func budgetCalls(t *testing.T, q *fleet.Query) []budgetCall {
 		{"pacto_fleet_entity", map[string]any{"kind": "service", "key": svc}},
 		{"pacto_fleet_entity", map[string]any{"kind": "owner", "key": owner}},
 		{"pacto_fleet_entity", map[string]any{"kind": "domain", "key": domain}},
+		{"pacto_fleet_entities", map[string]any{"kind": "repository"}},
+		{"pacto_fleet_entities", map[string]any{"kind": "repository", "page_size": 500, "detail": "full"}},
+		{"pacto_fleet_entity", map[string]any{"kind": "repository", "key": repo}},
 		{"pacto_fleet_attention", map[string]any{}},
 		{"pacto_fleet_neighborhood", map[string]any{"service": svc}},
 		{"pacto_fleet_map", map[string]any{}},
