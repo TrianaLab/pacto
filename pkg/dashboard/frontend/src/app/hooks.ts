@@ -5,6 +5,7 @@ import { openSearch, openDialog, pathOf } from './ui.svelte.ts';
 import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 import { toastAct } from './kit/acting.ts';
 import { forceTick } from './data/live.svelte.ts';
+import { titleTruncated, markScrollers } from './kit/post.ts';
 
 // the mockup's openers draw at once: the suite queries the opened panel on the next line, so each hook flushes Svelte
 const now = <A extends unknown[]>(f: (...a: A) => unknown) => (...a: A) => flushSync(() => void f(...a));
@@ -20,5 +21,8 @@ export function installHooks() {
     toastAct: now((msg: string, id: string) => toastAct(msg, id)),
     // __liveTick(true) lands a changed snapshot, __liveTick(false) re-applies the same answer
     __liveTick: (changed: boolean) => forceTick(!!changed),
+    // the page post-processors the long-values pass re-runs after it swaps every name for a long one
+    titleTruncated: () => titleTruncated(),
+    markScrollers: () => markScrollers(),
   });
 }
