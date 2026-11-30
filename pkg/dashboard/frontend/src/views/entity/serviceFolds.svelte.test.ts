@@ -66,7 +66,6 @@ describe('service page folds', () => {
   it('keeps every fold closed and titled with a count of what it holds', async () => {
     const { target, done } = await render(detail());
     const folds: [string, string, string][] = [
-      ['fold-resources', 'Resources from offerings', '0 requests'],
       ['fold-contract', 'Configuration and policies', '0 configurations · 0 policies'],
       ['fold-evidence', 'Evidence', '3 sources · 2 capabilities'],
       ['fold-summary', 'Operational summary', '0 targets · 1 of 2 revisions in use'],
@@ -127,14 +126,16 @@ describe('service page folds', () => {
     done();
   });
 
-  it('opens Changes over time when the URL asks for the changes section', async () => {
+  it('is the changes question alone when the URL asks for the changes section', async () => {
     detailFn.mockResolvedValue(detail());
     const target = document.body.appendChild(document.createElement('div'));
     // @ts-expect-error — Svelte component has no declaration file
     const { default: ServiceEntity } = await import('./ServiceEntity.svelte');
     const c = mount(ServiceEntity, { target, props: { detail: detail(), changesQuery: { section: 'changes' } } });
     flushSync();
-    expect(q(target, 'fold-changes')!.open).toBe(true);
+    expect(q(target, 'service-changes')).toBeTruthy();
+    expect(q(target, 'fold-changes')).toBeNull();
+    expect(q(target, 'service-folds')).toBeNull();
     unmount(c);
     target.remove();
   });

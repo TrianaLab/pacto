@@ -114,104 +114,6 @@ test.describe('typography hierarchy on mobile', () => {
 });
 
 /**
- * The "On this page" navigator on a phone.
- *
- * page-toc.spec.ts measures the desktop rail and the same control at 900px; neither is a
- * phone. Three claims only exist here: the summary is a touch target on a 393px screen, a
- * chosen section lands BELOW the sticky header rather than underneath it, and the marker
- * saying where the reader is answers a TOUCH scroll. The second is the mobile-only
- * failure -- `scrollIntoView({block: 'start'})` puts the section at viewport top, which on
- * a page with a sticky navbar is behind it, and the reader is told they arrived at a
- * heading they cannot see. The third is mobile-only because a finger, not a wheel, is what
- * hands the answer back from a chosen entry to the page's own geometry.
- */
-test('the contents navigator is the same control on a phone, and lands clear of the header', async ({ page }) => {
-  test.setTimeout(240_000);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  const k = await canonicalKeys(page);
-  await boot(page, `#/fleet/revisions/${encodeURIComponent(k.revision)}`);
-  const toc = page.locator('[data-testid="page-toc"]');
-  await expect(toc).toBeVisible({ timeout: 30_000 });
-
-  const closed = await page.evaluate(() => {
-    const nav = document.querySelector('[data-testid="page-toc"]')!;
-    const s = nav.querySelector('summary')!.getBoundingClientRect();
-    return {
-      open: (nav.querySelector('details') as HTMLDetailsElement).open,
-      height: Math.round(s.height),
-      right: Math.round(s.right),
-      width: window.innerWidth,
-      sticky: getComputedStyle(nav).position,
-      // Measured against the product's OWN declared minimum, not a number invented here.
-      // A tap target that meets a standard this product does not use, while the button
-      // beside it meets a different one, is not an accessible product -- it is two.
-      touchMin: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--touch-min')),
-    };
-  });
-  expect(closed.open, 'the contents list opened by default where it costs a screenful').toBe(false);
-  // WCAG 2.5.8 (AA) asks for 24x24 CSS px; the product declares more than that and this
-  // control has to honour what the product declared.
-  expect(closed.touchMin).toBeGreaterThanOrEqual(24);
-  expect(
-    closed.height,
-    `the contents summary is ${closed.height}px, under the product's own ${closed.touchMin}px minimum`,
-  ).toBeGreaterThanOrEqual(closed.touchMin);
-  expect(closed.right).toBeLessThanOrEqual(closed.width);
-  expect(closed.sticky, 'a sticky rail on a phone would eat the column it sits in').not.toBe('sticky');
-
-  await toc.locator('summary').click();
-  const labels = (await toc.locator('.toc-link').allTextContents()).map((s) => s.trim());
-  expect(labels.length).toBeGreaterThanOrEqual(3);
-  // The LAST entry, so the jump has somewhere to go on a page this long.
-  const label = labels[labels.length - 1];
-  await page.getByRole('button', { name: label, exact: true }).click();
-
-  const after = await page.evaluate((wanted: string) => {
-    const el = [...document.querySelectorAll('[data-toc][id]')].find((e) => e.getAttribute('data-toc') === wanted)!;
-    const header = document.querySelector('header.navbar')!.getBoundingClientRect();
-    const b = el.getBoundingClientRect();
-    return {
-      collapsed: el.tagName === 'DETAILS' && !(el as HTMLDetailsElement).open,
-      top: Math.round(b.top),
-      headerBottom: Math.round(header.bottom),
-      viewport: window.innerHeight,
-    };
-  }, label);
-
-  expect(after.collapsed, `"${label}" was still closed after being chosen from the contents`).toBe(false);
-  expect(
-    after.top,
-    `"${label}" landed under the sticky header (${after.top} < ${after.headerBottom})`,
-  ).toBeGreaterThanOrEqual(after.headerBottom);
-  expect(after.top).toBeLessThan(after.viewport);
-
-  // The same one control also says where the reader is, on the same one implementation:
-  // the section they chose, marked exactly once.
-  const current = () => toc.locator('.toc-link[aria-current="true"]').allTextContents();
-  expect((await current()).map((s) => s.trim())).toEqual([label]);
-
-  // And a finger releases it. `touchstart` is the phone's "I am driving now" signal --
-  // without it the marker would stay on the chosen entry for the rest of the session,
-  // which on a phone is the only way most readers ever scroll.
-  const spot = await page.evaluate(() => {
-    // An inert pixel, found rather than guessed: a tap that happens to land on a link
-    // would navigate, and this test would then be measuring a different page.
-    for (let y = 120; y < window.innerHeight - 20; y += 20) {
-      const el = document.elementFromPoint(8, y);
-      if (el && !el.closest('a,button,summary,input,select,[role="button"]')) return { x: 8, y };
-    }
-    return null;
-  });
-  expect(spot, 'no inert pixel on this screen to tap').not.toBeNull();
-  await page.touchscreen.tap(spot!.x, spot!.y);
-  for (let i = 0; i < 20 && (await page.evaluate(() => window.scrollY)) > 0; i++) {
-    await page.mouse.wheel(0, -4000);
-  }
-  expect(await page.evaluate(() => Math.round(window.scrollY))).toBe(0);
-  await expect.poll(async () => (await current()).map((s) => s.trim()), { timeout: 15_000 }).toEqual([labels[0]]);
-});
-
-/**
  * A ranked bar row is a label, its number, and a bar under both. At a narrow viewport
  * the bar drops to a line of its own, and grid auto-flow used to push the NUMBER down
  * with it onto a third line -- so every row was half again as tall and the value sat
@@ -258,17 +160,12 @@ test('a ranked bar keeps its number beside its label at 393px', async ({ page })
  *
  * Its facts are a definition list that was, in an earlier shape, four items on one row:
  * fine at 1440px and, on a phone, a Records label pushed off the right edge. And the
- * contents rail is the other half of the same claim: at this width it is not a rail at
- * all, it stacks above the body, and the body takes the whole viewport rather than the
- * 200px column the desktop layout reserves for it.
+ * body takes the whole viewport.
  */
 test('a data source fits the phone: facts stack, and nothing sits in a gutter', async ({ page }) => {
   test.setTimeout(240_000);
-  await boot(page, '#/fleet/sources/edge-cluster'); // three sections: the rail's own minimum
-  // PageToc builds itself from the DOM through a MutationObserver, so it lands a beat
-  // after the sections do. Measuring before it exists reads a body that has the row to
-  // itself for a reason this test is not about.
-  await expect(page.locator('.toc')).toBeVisible();
+  await boot(page, '#/fleet/sources/edge-cluster');
+  await expect(page.locator('.ev-body')).toBeVisible();
 
   const m = await page.evaluate(() => {
     const rect = (el: Element) => {
@@ -284,12 +181,11 @@ test('a data source fits the phone: facts stack, and nothing sits in a gutter', 
       ...rect(f),
       label: f.querySelector('.se-k')!.textContent!.trim(),
     }));
-    const main = document.querySelector('.page-toc-main')!;
+    const main = document.querySelector('.ev-body')!;
     return {
       facts,
       viewport: window.innerWidth,
       main: rect(main),
-      rail: document.querySelector('.toc') ? rect(document.querySelector('.toc')!) : null,
       overflow: document.documentElement.scrollWidth,
     };
   });
@@ -304,9 +200,6 @@ test('a data source fits the phone: facts stack, and nothing sits in a gutter', 
   for (const f of m.facts) expect(f.right, `"${f.label}" right edge`).toBeLessThanOrEqual(m.viewport);
   expect(m.overflow, 'the page scrolls sideways').toBeLessThanOrEqual(m.viewport);
 
-  // The rail stacks ABOVE the body at this width rather than beside it, and the body
-  // gets the full column -- not the 200px track a desktop grid reserves.
-  expect(m.rail!.top).toBeLessThan(m.main.top);
+  // The body gets the full column.
   expect(m.main.width).toBeGreaterThan(m.viewport * 0.85);
-  expect(m.main.width).toBeGreaterThan(m.rail!.width * 0.9);
 });

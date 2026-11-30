@@ -5,7 +5,7 @@
  * drawn that the record does not assert.
  */
 import type { FigTone, GlyphName, WireDef, WireStyle } from './figure.ts';
-import { MAX_STACK_LAYERS, sharePct } from './figure.ts';
+import { sharePct } from './figure.ts';
 import type { Step } from './narrate.ts';
 import { stageName } from './behavior.ts';
 import { countOf, formatCount } from './format.ts';
@@ -61,63 +61,6 @@ export function validationModel(stages: Stage[]) {
     autoplay: failed >= 0,
     key: { rail: stages.map((s) => `${s.name}:${s.status}`) },
     alt: stations.map((s) => `${s.label} ${s.sub}`).join(', '),
-  };
-}
-
-// ── Revisions as a Stack ───────────────────────────────────────────────────────────
-
-interface StackRow { a: string; ref: Ref | null; label: string; note: string; dash?: boolean; current?: boolean }
-
-/** Wires from each layer's right corner to its row, and from the plinth to its row. */
-const rowWires = (rows: { a: string; dash?: boolean }[]): WireDef[] => rows.map((r) => ({
-  id: `w${r.a}`, from: r.a, fs: 'c', to: `l${r.a}`, ts: 'l', style: r.dash ? 'proj' : 'obs', tone: 'neutral',
-}));
-
-/**
- * serviceStackModel draws a service's revisions newest first (Revisions is the backend's
- * chronological preview): up to five layers, the current one in accent, and every older
- * revision folded into one plinth whose row links to the full history.
- */
-export function serviceStackModel(revisions: { total?: number; items?: Ref[] } | undefined, currentKey: string, label: (r: Ref) => string, currentRef?: Ref | null) {
-  const items = revisions?.items ?? [];
-  const total = revisions?.total ?? items.length;
-  const shown = items.slice(0, MAX_STACK_LAYERS);
-  const earlier = Math.max(0, total - shown.length);
-  const rows: StackRow[] = shown.map((r, k) => ({
-    a: `r${k}`, ref: r, label: label(r), current: r.key === currentKey,
-    note: r.key === currentKey ? 'current' : k === 0 ? 'newest' : '',
-  }));
-  const wires = rowWires(rows);
-  if (earlier) wires.push({ id: 'wplinth', from: 'plinth', fs: 'c', to: 'lplinth', ts: 'l', style: 'obs', tone: 'neutral' });
-  const newest = rows[0]?.label ?? '';
-  const oldest = total === items.length && items.length ? label(items[items.length - 1]) : '';
-  // The revision in use is named even when it is older than the layers drawn: then it
-  // sits on the plinth, and the plinth's row says so.
-  const current = currentRef ? label(currentRef) : '';
-  const currentFolded = !!current && !rows.some((r) => r.current);
-  return {
-    rows, earlier, total, wires, newest, oldest, current, currentFolded,
-    layers: rows.map((r) => ({ tone: r.current ? 'accent' : 'neutral', a: r.a, m: r.a })),
-    alt: `${countOf(total, 'revision')}${newest ? `; the newest is ${newest}` : ''}${earlier ? `; ${formatCount(earlier)} earlier ones on the plinth` : ''}${currentFolded ? `, the current ${current} among them` : ''}.`,
-  };
-}
-
-/**
- * revisionStackModel draws one revision between its neighbours: the next published
- * revision above (dashed), this one in accent, the previous one below (dashed). The
- * neighbours are the engine's adjacency; a revision without one draws none.
- */
-export function revisionStackModel(self: Ref & { version?: string }, prev: Ref | null | undefined, next: Ref | null | undefined, label: (r: Ref) => string) {
-  const rows: StackRow[] = [
-    ...(next ? [{ a: 'n', ref: next, label: label(next), note: 'next', dash: true }] : []),
-    { a: 'c', ref: null, label: self.version || label(self), note: 'this revision', current: true },
-    ...(prev ? [{ a: 'pv', ref: prev, label: label(prev), note: 'previous', dash: true }] : []),
-  ];
-  return {
-    rows, wires: rowWires(rows),
-    layers: rows.map((r) => ({ tone: r.current ? 'accent' : 'neutral', dash: !!r.dash, a: r.a, m: r.a })),
-    summary: `${prev ? `Previous ${label(prev)}.` : 'No previous revision.'} ${next ? `Next ${label(next)}.` : 'No newer revision.'}`,
-    alt: rows.map((r) => `${r.note} ${r.label}`).join(', '),
   };
 }
 

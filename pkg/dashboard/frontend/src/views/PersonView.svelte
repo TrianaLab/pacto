@@ -12,6 +12,7 @@
   import FocusFigure from '../components/figure/FocusFigure.svelte';
   import CardList from '../components/CardList.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import CodeDrawer from '../components/CodeDrawer.svelte';
 
   // The person page (#600 P23, #/fleet/people/<id>): which teams a person belongs to,
   // from the same real sources as the Team card (contracts, owner policy, signed
@@ -55,9 +56,12 @@
     </p>
   {/snippet}
 
+  <!-- No declaration behind a person: the drawer says so (#600 P37c, one header action row). -->
+  {#snippet tools()}<CodeDrawer title={id} />{/snippet}
+
   {#snippet figure()}
     {#if data}
-      <div data-testid="person-figure" data-field={df(P, 'teams[].label', 'teams[].ownerKey', 'teams[].provenance', 'teams[].role', 'teams[].sources')}>
+      <div data-landmark="teams-belong-they" data-testid="person-figure" data-field={df(P, 'teams[].label', 'teams[].ownerKey', 'teams[].provenance', 'teams[].role', 'teams[].sources')}>
         <FocusFigure id="person" question={`Which teams does ${id} belong to, and what did they decide lately?`} {summary} key={FIG_KEY}
           center={{ label: id, sub: isEmail ? 'email' : 'identity', tone: 'accent' }}
           left={{ title: 'Member of', total: teams.length, nodes: teams.slice(0, 4).map((t) => ({ label: t.label || t.ownerKey, sub: role(t), tone: t.provenance === 'observed' ? 'unknown' : 'neutral', href: fleetEntityUrl('owner', t.ownerKey), edge: { label: t.role === 'dri' ? 'DRI' : 'member' } })) }}

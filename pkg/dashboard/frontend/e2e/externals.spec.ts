@@ -70,7 +70,7 @@ test.describe('WASM demo — external systems', () => {
     await page.addStyleTag({ content: WIDE_FONT });
     // The consumers lead as a figure; a node opens the service, the table is one toggle away.
     const fig = page.locator('#sec-consumers figure');
-    await expect(fig).toContainText('Which services rely on', { timeout: T });
+    await expect(fig).toContainText('Who depends on', { timeout: T });
     await expect(fig.locator('a', { hasText: 'support-assistant' })).toBeVisible();
     await page.getByTestId('external-consumers-table').getByRole('button').click();
     const consumers = page.getByTestId('external-consumers');

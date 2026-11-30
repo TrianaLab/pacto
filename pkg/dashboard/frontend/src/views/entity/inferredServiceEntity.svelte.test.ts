@@ -214,7 +214,7 @@ describe('InferredServiceEntity', () => {
     const ANSWER = { plan: { version: '0.1.0', deploy: 'none', ranges: [], signer: { class: 'agent', source: 'none' }, intentDigest: 'sha256:i', contract: { text: '' }, record: { text: '' } },
       signing: { mode: 'none', reason: 'r' }, write: { available: false, reason: 'w' }, command: 'pacto declare cart' };
 
-    it('draws the fold only with the capability and a declare action, after the identity', () => {
+    it('draws the fold only with the capability and a declare action, under the evidence figure', () => {
       planFn.mockReset();
       expect(render(inferredDetail(declare)).querySelector('[data-testid="declare-panel"]')).toBeNull();
       cleanup?.();
@@ -225,7 +225,7 @@ describe('InferredServiceEntity', () => {
       const t = render(inferredDetail(declare), { canDeclare: true });
       const fold = t.querySelector('[data-testid="declare-panel"]') as HTMLDetailsElement;
       expect(fold.querySelector('summary')?.textContent).toContain('Declare this service');
-      expect(t.querySelector('[data-testid="inferred-identity"]')?.nextElementSibling).toBe(fold);
+      expect(t.querySelector('[data-testid="inferred-evidence"]')?.nextElementSibling).toBe(fold);
       expect(t.querySelectorAll('[data-testid="declare-panel"]')).toHaveLength(1);
       expect(t.querySelector('[data-testid="inferred-next-action"]')).toBeNull();
     });

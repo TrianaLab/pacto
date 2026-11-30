@@ -211,7 +211,6 @@ describe('ChangeAnalysisView — one workspace for what changed and what it affe
     expect(folds.map((d) => d.querySelector('summary h2')?.textContent)).toEqual(['What changed', 'More details']);
     expect(folds.every((d) => !d.open)).toBe(true);
     expect(target.querySelector('[data-testid="changes-consumers"]')?.textContent).toContain('2 · 1 incompatible');
-    expect(document.querySelector('[data-testid="page-toc"]')).toBeNull();
     unmount(component); document.body.removeChild(target);
   });
 

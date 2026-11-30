@@ -13,7 +13,7 @@
 
   let {
     view, title = '', asOf = '', revalidating = false, backdrop = false, actions = [], trail = [], state = '', eyebrow = '',
-    chips, headline, context, figure, attention, folds, table, children,
+    chips, headline, context, figure, attention, folds, table, children, tools,
   }: {
     view: Route['view'];
     title?: string;
@@ -23,6 +23,8 @@
     trail?: { label: string; href?: string }[]; state?: string; eyebrow?: string;
     chips?: Snippet; headline?: Snippet; context?: Snippet; figure?: Snippet;
     attention?: Snippet; folds?: Snippet; table?: Snippet; children?: Snippet;
+    /** The rest of the header action row: { } Code and the like (#600 P37c). */
+    tools?: Snippet;
   } = $props();
 
   const info = $derived(ROUTE_REGISTRY[view]);
@@ -30,7 +32,7 @@
 
 <div class="product-page list-page" data-view={view}>
   <Breadcrumbs {trail} />
-  <PageHeader title={title || info.title} subtitle={info.purpose} {asOf} {revalidating} {backdrop} {actions} {state} {eyebrow}>{@render chips?.()}</PageHeader>
+  <PageHeader title={title || info.title} subtitle={info.purpose} {asOf} {revalidating} {backdrop} {actions} {state} {eyebrow} {tools}>{@render chips?.()}</PageHeader>
   {@render headline?.()}
   {@render context?.()}
   {@render figure?.()}

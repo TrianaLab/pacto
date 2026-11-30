@@ -22,7 +22,6 @@
   import Fold from '../../components/Fold.svelte';
   import TableToggle from '../../components/TableToggle.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
-  import Button from '../../lib/primitives/Button.svelte';
 
   // The business-domain page (#600 P25): its status strip, "Which domains does <d>
   // serve and rely on?" with the problems on the links, what needs attention, the
@@ -87,12 +86,11 @@
 <div class="domain-entity">
   <div data-field={df(S, 'parts[].count')}><StatusStrip status={es} /></div>
 
-  <div class="de-lead" data-testid="domain-relations" data-field={df(P, 'relations.callers', 'relations.callees')}>
+  <div class="de-lead" data-landmark="domains-serve-rely" data-testid="domain-relations" data-field={df(P, 'relations.callers', 'relations.callees')}>
     <FocusFigure id="domain-rel" question={`Which domains does ${key} serve and rely on?`} summary={figSummary} key={FIG_KEY}
       center={{ label: key, sub: countOf(services, 'service'), tone: es ? worstState(es) : 'unknown', kind: 'domain' }}
       left={{ title: 'Called by', nodes: callers.slice(0, SIDE).map(sideNode), total: callers.length }}
       right={{ title: 'Calls', nodes: callees.slice(0, SIDE).map(sideNode), total: callees.length }} />
-    <div class="de-actions"><Button href={fleetServicesUrl({ businessDomain: key })} data-testid="domain-services-link">See each service</Button></div>
   </div>
 
   <div data-field={df(P, 'attention.actionable', 'attention.count', 'attention.items', 'attention.total', 'attention.truncated')}>
@@ -202,7 +200,6 @@
 <style>
   .domain-entity { display: flex; flex-direction: column; gap: var(--sp-4); }
   .de-lead { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
-  .de-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
   .de-sec { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
   .de-sec h2 { margin: 0; }
   .de-svc { overflow-wrap: anywhere; }

@@ -71,6 +71,9 @@
     state = '',
     // The field-homes id of the subtitle, for the field coverage test.
     subtitleField = '',
+    // The rest of the one header action row (#600 P37c): Agent prompt, the overflow and
+    // { } Code, after the page's own actions.
+    tools = undefined,
     children,
   } = $props();
 
@@ -118,10 +121,11 @@
     </p>
   {/if}
 
-  {#if actions.length}
-    <div class="page-hd-actions">
+  {#if actions.length || tools}
+    <div class="page-hd-actions" data-testid="page-actions">
       <!-- A page action is a link; one marked button opens its page from a button, as the mockup draws it. -->
-      {#each actions as act}{#if act.button}<button type="button" class="page-hd-action" onclick={() => { location.hash = act.href; }}>{act.label}</button>{:else}<a class="page-hd-action" href={act.href} target={act.external ? '_blank' : undefined} rel={act.external ? 'noopener noreferrer' : undefined} data-testid={act.external ? 'portal-link' : undefined}>{act.label}</a>{/if}{/each}
+      {#each actions as act}{#if act.button}<button type="button" class="page-hd-action" class:page-hd-primary={act.primary} data-testid={act.testid} onclick={() => { location.hash = act.href; }}>{act.label}</button>{:else}<a class="page-hd-action" class:page-hd-primary={act.primary} href={act.href} target={act.external ? '_blank' : undefined} rel={act.external ? 'noopener noreferrer' : undefined} data-testid={act.testid ?? (act.external ? 'portal-link' : undefined)}>{act.label}</a>{/if}{/each}
+      {@render tools?.()}
     </div>
   {/if}
 
@@ -148,7 +152,7 @@
   /* Tint only: the word swaps between "Checking for changes" and an age on every poll,
      and a line that also slid or faded would be the busiest thing on a quiet page. */
   .page-hd-age { margin: 0; color: var(--c-text-3); transition: var(--motion-flip); transition-property: color; }
-  .page-hd-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-1); }
+  .page-hd-actions { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-top: var(--sp-1); }
   .page-hd-action {
     text-decoration: none; font-size: var(--text-sm); color: var(--c-accent);
     border: 1px solid var(--c-accent-border); background: var(--c-accent-bg);
@@ -157,4 +161,6 @@
   }
   button.page-hd-action { font: inherit; font-size: var(--text-sm); cursor: pointer; }
   .page-hd-action:hover { border-color: var(--c-accent); }
+  /* The one primary action of the row: filled, the rest stay outlined. */
+  .page-hd-primary { color: var(--c-on-accent); background: var(--c-accent); border-color: var(--c-accent); }
 </style>

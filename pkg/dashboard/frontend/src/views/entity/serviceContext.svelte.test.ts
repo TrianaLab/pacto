@@ -505,7 +505,8 @@ describe('service page: platform offerings', () => {
     expect(f?.querySelector('.tone-ok')?.textContent).toBe('satisfied');
     expect(f?.querySelector('[data-testid="provisioning-badge"]')).toBeNull();
     expect(meta(t)).toBe('2 requests');
-    expect(section(t).open).toBe(false);
+    // Infrastructure claims lead the page and open whenever there is one (#600 P37c).
+    expect(section(t).open).toBe(true);
     done();
   });
 
@@ -570,7 +571,7 @@ describe('service page: platform offerings', () => {
     const el = t.querySelector('#sec-resources') as HTMLElement;
     const spy = vi.fn();
     el.scrollIntoView = spy;
-    expect(section(t).open).toBe(false);
+    section(t).open = false;
     (fact(t, 'service-configuration')!.querySelector('.cl-jump') as HTMLButtonElement).click();
     expect(spy).toHaveBeenCalled();
     expect(section(t).open).toBe(true);

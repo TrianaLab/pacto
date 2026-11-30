@@ -584,7 +584,7 @@
     />
   {:else if route.view === 'fleet-entity'}
     {#key route.params.kind + '@@' + route.params.key}
-      <LazyView load={loadFleetEntityView} kind={route.params.kind} entityKey={route.params.key} correlation={route.params.correlationID || ''}
+      <LazyView load={loadFleetEntityView} stats={capabilities?.stats === true} kind={route.params.kind} entityKey={route.params.key} correlation={route.params.correlationID || ''}
         changesQuery={{ kind: route.params.changesKind || '', offset: route.params.changesOffset || '', limit: route.params.changesLimit || '', section: route.params.section || '' }} {refreshTick} {deliveryState} miraURL={entityMiraURL(capabilities)}
         canDeclare={capabilities?.declare === true} portal={capabilities?.portal ?? null} declareQuery={{ open: route.params.declare === '1', signed: route.params.create === '1' ? '' : route.params.signed || '' }}
         createService={capabilities?.createService === true} portalCreateURL={capabilities?.portalCreateURL || ''} createQuery={createQueryOf(route.params)} />

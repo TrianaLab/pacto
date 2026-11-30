@@ -56,7 +56,7 @@
 </script>
 
 <div class="source-entity">
-  <div data-field={df(P, 'health')}><SourceFigure source={d} name={detail.entity?.label ?? detail.entity?.key ?? ''} asOf={detail.meta?.asOf ? formatDate(detail.meta.asOf) : ''} /></div>
+  <div data-landmark="tell-pacto" data-field={df(P, 'health')}><SourceFigure source={d} name={detail.entity?.label ?? detail.entity?.key ?? ''} asOf={detail.meta?.asOf ? formatDate(detail.meta.asOf) : ''} /></div>
   <section class="se-what" id="sec-this-data-source" data-toc="This data source" aria-labelledby="se-what-h">
     <div class="se-head">
       <h2 id="se-what-h" class="t-section-title">This data source</h2>

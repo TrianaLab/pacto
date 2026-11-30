@@ -92,7 +92,6 @@
   });
   const findingsSummary = (p) => (p.truncated ? 'discovery stopped after 5000 files; results are partial' : `${formatCount(p.total)} ${p.total === 1 ? 'discovery finding' : 'discovery findings'}`);
   const breaksHidden = (n) => (n ? `${n === 1 ? '1 consumer' : `${formatCount(n)} consumers`} hidden by your Kubernetes permissions.` : 'No consumer you may see.');
-  const historyHref = $derived(d.service?.key ? fleetEntityListUrl('revision', { service: d.service.key }) : '');
 
   // What the revision declares is inspection detail on a page about one item, so a
   // declared section opens on request and the empty ones share a single line instead of
@@ -299,7 +298,7 @@
   <!-- What this contract offers and needs (#600 P18): interfaces on the left with their
        schema type, visibility and port; dependencies on the right with the range they
        accept and the version their provider runs. A provider opens its panel here. -->
-  <div class="re-lead" data-testid="contract-figure" data-field="{df(P, 'hiddenDependencies', 'contractCompleteness.asOf', 'contractCompleteness.completeness', 'contractCompleteness.percentComplete', 'contractCompleteness.sections')} {previewFields(P, 'unresolvedDependencies')}">
+  <div class="re-lead" data-landmark="offer-need" data-testid="contract-figure" data-field="{df(P, 'hiddenDependencies', 'contractCompleteness.asOf', 'contractCompleteness.completeness', 'contractCompleteness.percentComplete', 'contractCompleteness.sections')} {previewFields(P, 'unresolvedDependencies')}">
     <FocusFigure id="contract" question={`What does ${[d.service?.label || 'this service', d.version].filter(Boolean).join(' ')} offer, and what does it need?`}
       summary={figSummary} key={FIG_KEY} center={{ label: `${d.service?.label || key} ${d.version || ''}`.trim(), sub: sig.label, tone: contractPart, kind: 'revision' }}
       left={offersCut} right={needsCut} />
@@ -316,8 +315,6 @@
   </div>
 
   {#if depEdge}<DependencyPanel edge={depEdge} revisionKey={key} />{/if}
-
-  <RevisionFigures parts={['around']} {stages} revision={d} self={detail.entity?.key ?? ''} service={d.service?.label ?? ''} {historyHref} />
 
   <ContractHistory revision={d} />
 
@@ -479,7 +476,7 @@
   <Fold title="Provenance, signature and software inventory" id="sec-provenance" toc meta={provMeta} open={section === 'provenance'} testid="fold-provenance">
     <ContractProvenance revision={d} />
     <div data-field="{df(P, 'evidenceSourceCounts.available', 'evidenceSourceCounts.availableByKind', 'evidenceSourceCounts.partial', 'evidenceSourceCounts.stale', 'evidenceSourceCounts.total', 'evidenceSourceCounts.unavailable')} {previewFields(P, 'evidenceSources')}">
-      <RevisionFigures parts={['evidence']} {stages} revision={d} self={key} service={d.service?.label ?? ''} {historyHref} />
+      <RevisionFigures parts={['evidence']} {stages} revision={d} self={key} />
     </div>
   </Fold>
 
@@ -504,7 +501,7 @@
 
   <Fold title="Validation and checks" id="sec-validation" toc meta={validationMeta} open={validationOpen} testid="fold-validation">
     <div data-field="checks[].name checks[].file {df(P, 'valid', 'stages[].name', 'stages[].reason', 'stages[].status', 'stages[].unverified', 'checks[].name', 'checks[].file')}">
-      <RevisionFigures parts={['validation']} {stages} revision={d} self={key} service={d.service?.label ?? ''} {historyHref} />
+      <RevisionFigures parts={['validation']} {stages} revision={d} self={key} />
       {#if stages.length}
         <ul class="re-stages" aria-label="Validation stages" data-testid="revision-stages">
           {#each stages as st (st.name)}{@const b = stageBadge(st)}<li><IdentityBadge label={b.label} tone={b.tone} title={b.title} /></li>{/each}

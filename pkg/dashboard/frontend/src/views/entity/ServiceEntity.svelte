@@ -30,7 +30,6 @@
   import LifecycleBadge from '../../components/LifecycleBadge.svelte';
   import ResourceList from '../../components/ResourceList.svelte';
   import Copyable from '../../components/Copyable.svelte';
-  import ServiceRevisionsFigure from '../../components/figure/ServiceRevisionsFigure.svelte';
   import GoldenPathFigure from '../../components/figure/GoldenPathFigure.svelte';
   import CreationFigure from '../../components/figure/CreationFigure.svelte';
   import CreateServicePanel from '../../components/CreateServicePanel.svelte';
@@ -50,6 +49,7 @@
   import { contributionChain, dependentGroup } from '../../lib/serviceFolds.ts';
   import FocusFigure from '../../components/figure/FocusFigure.svelte';
   import CardList from '../../components/CardList.svelte';
+  import PactoDid from '../../components/PactoDid.svelte';
 
   // The principal operational service page. It renders ONLY the
   // product entity-detail payload (never the snapshot): owner + ownership conflicts,
@@ -67,7 +67,7 @@
   // opens its Accept panel, signed is the intent a signing login came back with.
   // createService and portalCreateURL are the host's capabilities for the golden path's
   // Create service panel; createQuery.signed is the intent its signing login came back with.
-  let { detail, deliveryState = 'unknown', refreshTick = 0, miraURL = '', changesQuery = {}, acceptSigned = '', canDeclare = false, declareQuery = {}, createService = false, portalCreateURL = '', createQuery = {} } = $props();
+  let { detail, stats = false, deliveryState = 'unknown', refreshTick = 0, miraURL = '', changesQuery = {}, acceptSigned = '', canDeclare = false, declareQuery = {}, createService = false, portalCreateURL = '', createQuery = {} } = $props();
   const d = $derived(detail.service ?? {});
   // A producer's contribution names no owner and is never delivered: its owner and
   // Delivery blocks would only offer to set what no contract declares.
@@ -81,6 +81,9 @@
   let deliveryCompleteness = $state('');
   let deliveryListing = $state('');
   const key = $derived(detail.entity?.key ?? '');
+  // The team whose run records "What Pacto did for you" counts.
+  const ownerKey = $derived(d.ownership?.ref?.key ?? '');
+  const ownerLabel = $derived(d.ownership?.ref?.label || d.ownership?.owner || ownerKey);
   const bd = $derived(detail.entity?.businessDomain ?? '');
   // The graph focus is a meaningful continuation for the neighborhood previews
   // (dependencies/dependents/differences), whose exact contents live in the graph.
@@ -257,6 +260,13 @@
 </script>
 
 <div class="svc-entity">
+{#if changesQuery.section === 'changes'}
+  <!-- A service's changes, asked for by address (#600 P37c): the page is that one question. -->
+  <div class="se-wrap" data-field={df(P, 'changes.completeness', 'changes.completenessReason', 'changes.count', 'changes.gaps', 'changes.items', 'changes.times', 'changes.timesReason', 'changes.timesUnreadable', 'changes.total', 'changes.truncated')}>
+    <ServiceChanges changes={d.changes ?? null} service={key} label={self} {deliveryState} {refreshTick}
+      kind={changesQuery.kind ?? ''} offset={changesQuery.offset ?? ''} limit={changesQuery.limit ?? ''} section="changes" />
+  </div>
+{:else}
   <!-- The header facts (#600 P16): the contract it runs, its signature and validity,
        its owner, repository, the golden path it was created from and the offering it
        provides. Provenance stays in each chip's tooltip. -->
@@ -332,13 +342,39 @@
     </p>
   {/if}
 
+  <!-- Infrastructure claims lead the page (#600 P37c): what this service requested
+       through offerings, each pinned by digest; open whenever it holds one. -->
+  <div class="se-mark" data-landmark="infrastructure-claims">
+    <Fold title="Infrastructure claims" id="sec-resources" testid="fold-resources" meta={resourcesMeta} open={(used.items ?? []).length > 0 || (used.phases?.failed ?? 0) > 0}>
+      <div class="se-fold" data-field="{previewFields(P, 'consumedOfferings')} {df(P, 'consumedOfferings.failed', 'consumedOfferings.phaseConsumers', 'consumedOfferings.phases', 'consumedOfferings.range', 'hiddenProviders')}">
+        {#if (used.items ?? []).length}
+          <ResourceList uses={resourcesAll ? used.items : used.items.slice(0, RESOURCE_CAP)} service={self} miraHref={miraFor === self ? miraHref : ''} />
+          {#if used.items.length > RESOURCE_CAP}
+            <button type="button" class="btn btn-sm se-more" aria-expanded={resourcesAll} onclick={() => (resourcesAll = !resourcesAll)} data-testid="resources-more">{resourcesAll ? 'Show fewer' : `${formatCount(used.items.length - RESOURCE_CAP)} more`}</button>
+          {/if}
+          {#if used.truncated}<p class="se-hidden t-body-2" data-testid="resources-truncated">Showing {formatCount(used.count ?? 0)} of {formatCount(used.total ?? 0)}. The pacto CLI entity command lists every resource.</p>{/if}
+        {:else}
+          <p class="se-none t-body-2">No resource you can see. References that are not digest-pinned or locked are not counted.</p>
+        {/if}
+        {#if hiddenProviders > 0}<p class="se-hidden t-body-2" data-testid="hidden-providers">At least {countOf(hiddenProviders, 'resource')} from providers you may not see.</p>{/if}
+        <p class="se-hidden t-body-2" data-testid="resources-footer">Where a provider's adapter runs, a resize or delete follows the new revision through a provision Operation and a stateful delete or shrink waits for a person; elsewhere it runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it. <a href={DOCS} target="_blank" rel="noopener noreferrer">Provision infrastructure through contracts</a></p>
+      </div>
+    </Fold>
+  </div>
+
   {#if es}
     <div data-field={STATUS_FIELDS}>
       <StatusStrip status={es} />
     </div>
   {/if}
 
-  <ServiceAttention service={key} findings={d.findings ? { ...d.findings, items: findings } : undefined} nextAction={d.nextAction ?? null} contacts={contributed ? null : d.ownership?.contacts?.items ?? null} {refreshTick} />
+  {#if !contributed && !gp}
+    <!-- What Pacto did for this service's team, last 24 hours: the run records carry no
+         per-service filter, so the block says whose records it counts. -->
+    <PactoDid {stats} {refreshTick} query={ownerKey ? { scope: 'teams', teams: ownerKey } : null} across={ownerKey ? ownerLabel : ''} />
+  {/if}
+
+  <ServiceAttention service={key} findings={d.findings ? { ...d.findings, items: findings } : undefined} nextAction={d.nextAction ?? null} contacts={contributed ? null : d.ownership?.contacts?.items ?? null} teamKey={contributed ? '' : ownerKey} {refreshTick} />
 
   {#if contributed}
     {@const chain = contributionChain(d.contribution)}
@@ -349,7 +385,7 @@
     </div>
   {/if}
 
-  <ServiceNeighbourhood service={d} self={key} name={self} version={d.currentRevision?.version ?? ''} tone={worst} moreHref={graphHref} />
+  <div class="se-mark" data-landmark="around-every-version"><ServiceNeighbourhood service={d} self={key} name={self} version={d.currentRevision?.version ?? ''} tone={worst} moreHref={graphHref} /></div>
 
   <WhereItRuns service={key} deployments={d.deployments} stageRows={deliveryRows} stagesState={deliveryListing}>
     <!-- Each target by name, for the one a reader wants to open; the rows above are the summary. -->
@@ -545,21 +581,6 @@
   <!-- Everything else the page shows, one fold each (#600 P17): essentials above, the
        rest one click away. A fold that holds a problem starts open. -->
   <div class="se-folds" data-testid="service-folds">
-    <Fold title="Resources from offerings" id="sec-resources" toc testid="fold-resources" meta={resourcesMeta} open={(used.phases?.failed ?? 0) > 0}>
-      <div class="se-fold" data-field="{previewFields(P, 'consumedOfferings')} {df(P, 'consumedOfferings.failed', 'consumedOfferings.phaseConsumers', 'consumedOfferings.phases', 'consumedOfferings.range', 'hiddenProviders')}">
-        {#if (used.items ?? []).length}
-          <ResourceList uses={resourcesAll ? used.items : used.items.slice(0, RESOURCE_CAP)} service={self} miraHref={miraFor === self ? miraHref : ''} />
-          {#if used.items.length > RESOURCE_CAP}
-            <button type="button" class="btn btn-sm se-more" aria-expanded={resourcesAll} onclick={() => (resourcesAll = !resourcesAll)} data-testid="resources-more">{resourcesAll ? 'Show fewer' : `${formatCount(used.items.length - RESOURCE_CAP)} more`}</button>
-          {/if}
-          {#if used.truncated}<p class="se-hidden t-body-2" data-testid="resources-truncated">Showing {formatCount(used.count ?? 0)} of {formatCount(used.total ?? 0)}. The pacto CLI entity command lists every resource.</p>{/if}
-        {:else}
-          <p class="se-none t-body-2">No resource you can see. References that are not digest-pinned or locked are not counted.</p>
-        {/if}
-        {#if hiddenProviders > 0}<p class="se-hidden t-body-2" data-testid="hidden-providers">At least {countOf(hiddenProviders, 'resource')} from providers you may not see.</p>{/if}
-        <p class="se-hidden t-body-2" data-testid="resources-footer">Where a provider's adapter runs, a resize or delete follows the new revision through a provision Operation and a stateful delete or shrink waits for a person; elsewhere it runs in the provider's tools. pacto_edit refuses a request the provider's schema rejects, and pacto validate and push fail on it. <a href={DOCS} target="_blank" rel="noopener noreferrer">Provision infrastructure through contracts</a></p>
-      </div>
-    </Fold>
 
     {#if d.fields || d.contractCompleteness || d.replacesHidden || d.replaces?.some((r) => r.link !== 'pacto-target')}
       <!-- One mark per row; a Pacto-target takeover alone stays the one Replaces line below. -->
@@ -714,9 +735,6 @@
 
     <Fold title="Changes over time" id="sec-changes-over-time" toc testid="fold-changes" meta={countOf(d.revisions?.total ?? 0, 'revision')} open={!!(changesQuery.section || changesQuery.kind || changesQuery.offset)}>
       <div class="se-fold" data-field={previewFields(P, 'revisions')}>
-        {#if (d.revisions?.total ?? 0) > 0}
-          <ServiceRevisionsFigure revisions={d.revisions} current={d.currentRevision ?? null} {self} allHref={allRevisionsHref} />
-        {/if}
         <div class="se-wrap" data-field={df(P, 'changes.completeness', 'changes.completenessReason', 'changes.count', 'changes.gaps', 'changes.items', 'changes.times', 'changes.timesReason', 'changes.timesUnreadable', 'changes.total', 'changes.truncated')}>
           <ServiceChanges changes={d.changes ?? null} service={key} label={self} {deliveryState} {refreshTick}
             kind={changesQuery.kind ?? ''} offset={changesQuery.offset ?? ''} limit={changesQuery.limit ?? ''} section={changesQuery.section ?? ''} />
@@ -778,6 +796,7 @@
       <LimitationsSection page={d.limitations} />
     </div>
   </div>
+{/if}
 </div>
 
 <style>
@@ -800,6 +819,8 @@
   .se-none { color: var(--c-text-3); }
   .se-replaces { color: var(--c-text-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
   .se-wrap { display: contents; }
+  /* A parity landmark (#600 P37c) needs a box of its own; the column gap stays the page's. */
+  .se-mark { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
   .se-unresolved { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
   .se-unresolved li { padding: var(--sp-1) var(--sp-2); overflow-wrap: anywhere; }
   .se-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }

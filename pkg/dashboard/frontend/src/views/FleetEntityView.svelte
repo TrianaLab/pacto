@@ -6,7 +6,7 @@
   import { decideViewState, snapshotKnowledge } from '../lib/knowledgeState.ts';
   import { kindLabel, serviceKeyName } from '../lib/entityLabels.ts';
   import { formatWhen } from '../lib/dateFormat.ts';
-  import { fleetOverviewUrl, fleetGraphFocusUrl, fleetChangesUrl, fleetEntityUrl, hashForHref, replaceHash, serviceDeclareUrl } from '../lib/router.ts';
+  import { fleetOverviewUrl, fleetOfferingsUrl, fleetSourcesUrl, fleetServicesUrl, fleetGraphFocusUrl, fleetChangesUrl, fleetEntityUrl, hashForHref, replaceHash, serviceDeclareUrl } from '../lib/router.ts';
   import { fleetEntityBreadcrumbs } from '../lib/breadcrumbs.ts';
   import { postureAnswer, revisionAnswer } from '../lib/answers.ts';
   import { currentEntity } from '../lib/currentEntity.svelte.ts';
@@ -15,7 +15,7 @@
   import KnowledgeBanner from '../components/KnowledgeBanner.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import CodeDrawer from '../components/CodeDrawer.svelte';
-  import PageToc from '../components/PageToc.svelte';
+  import AgentPrompt from '../components/AgentPrompt.svelte';
   import Copyable from '../components/Copyable.svelte';
   import ProductEmptyState from '../components/ProductEmptyState.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -44,7 +44,7 @@
   // canDeclare and declareQuery reach the inferred service page's Declare panel; its
   // signed intent also reaches a declared service page's accept plan. createService,
   // portalCreateURL and createQuery reach a golden path's Create service panel.
-  let { kind = '', entityKey = '', refreshTick = 0, deliveryState = 'unknown', miraURL = '', correlation = '', changesQuery = {}, canDeclare = false, declareQuery = {}, portal = null, createService = false, portalCreateURL = '', createQuery = {} } = $props();
+  let { kind = '', entityKey = '', refreshTick = 0, stats = false, deliveryState = 'unknown', miraURL = '', correlation = '', changesQuery = {}, canDeclare = false, declareQuery = {}, portal = null, createService = false, portalCreateURL = '', createQuery = {} } = $props();
 
   // Four lifecycle events, three behaviours -- the distinction this page used to lack.
   //
@@ -66,7 +66,15 @@
   function load() { loader.refresh(); }
 
   const detail = $derived(loader.dataTag === identity ? loader.data : null);
-  const revisionCode = () => api.fleetRevisionDocument(entityKey, 'pacto.yaml').then((r) => [{ name: 'pacto.yaml', kind: 'contract', text: r.document.content }]);
+  // A service's changes, asked for by address: the page is that one question.
+  const changesOnly = $derived(changesQuery.section === 'changes' && !!detail?.service);
+  // The contract behind the page (#600 P37c): a revision's own pacto.yaml, a service's
+  // current revision's. Other kinds have no declaration Pacto serves yet, and the drawer says so.
+  const codeRevision = $derived(kind === 'revision' ? detail?.revision?.identity ?? null : null);
+  const codeKey = $derived(kind === 'revision' ? entityKey : detail?.service?.currentRevision?.key ?? '');
+  const entityCli = $derived(`pacto fleet entity ${kind} ${detail?.entity?.key ?? entityKey}`);
+  const codeCli = $derived(codeKey ? `pacto fleet entity revision ${codeKey}` : '');
+  const codeLoad = $derived(codeKey ? () => api.fleetRevisionDocument(codeKey, 'pacto.yaml').then((r) => [{ name: 'pacto.yaml', kind: 'contract', text: r.document.content }]) : null);
   // The query of the current address (a correlationID the investigation carries),
   // kept when the page moves to another key of the same question.
   function currentQuery() {
@@ -160,6 +168,12 @@
     const e = detail.entity;
     const out = [];
     let changeAdded = false;
+    // The one header action row (#600 P37c): a declared service leads with its contract,
+    // the primary action, after the request a team makes from the catalog.
+    const cur = detail.service && e.declaration !== 'inferred' ? detail.service.currentRevision : null;
+    if (cur && !detail.service.contribution) out.push({ label: 'Use an offering', href: fleetOfferingsUrl(), button: true });
+    if (cur?.key) out.push({ label: `Open contract${cur.version ? ` ${cur.version}` : ''}`, href: fleetEntityUrl('revision', cur.key), primary: true });
+    if (detail.domain) out.push({ label: 'See each service', href: fleetServicesUrl({ businessDomain: e.key }), button: true, testid: 'domain-services-link' });
     for (const a of detail.actions || []) {
       if (a === 'open-graph') out.push({ label: 'Open in graph', href: fleetGraphFocusUrl(e.kind, e.key) });
       else if ((a === 'compare' || a === 'impact') && svcKey && !changeAdded) {
@@ -210,11 +224,25 @@
     subtitleField={detail?.service ? 'service.summary' : ''}
     state={(detail?.service || detail?.revision || detail?.target) && detail?.entityStatus ? worstState(detail.entityStatus) : ''}
   >
-    {#if kind === 'revision' && detail?.revision}
-      {@const rid = detail.revision.identity ?? {}}
-      <!-- The revision's pacto.yaml, read from its bundle (#600 P37a): the one declaration this page has today. -->
-      <div class="ev-code"><CodeDrawer title={detail.entity?.label || entityKey} ref={rid.resolvedRef ?? ''} digest={rid.digest ?? ''} load={revisionCode} cli={rid.resolvedRef ? `pacto pull ${rid.resolvedRef}` : ''} tool="pacto_fleet_revision_document" /></div>
-    {/if}
+    {#snippet tools()}
+      {#if detail?.entity}
+        <!-- The rest of the one action row (#600 P37c): the agent's way in, the overflow
+             holding the canonical key, and the declarations behind the page. -->
+        <AgentPrompt goal={`Read ${kindLabel(kind).toLowerCase()} ${detail.entity.label || entityKey} and fix what needs attention, most impactful first`} cli={entityCli} tool="pacto_fleet_get" />
+        <details class="disclosure ev-more" data-testid="entity-identifier">
+          <summary class="ev-more-btn"><span class="disclosure-caret" data-motion aria-hidden="true"></span>More</summary>
+          <div class="ev-more-pop">
+            <div class="ev-key">
+              <span class="ev-key-label">Canonical key</span>
+              <Copyable value={detail.entity.key} />
+            </div>
+            <p class="ev-key-hint">The identity Pacto uses for this {kindLabel(kind).toLowerCase()} everywhere: in the API, the CLI and shared links.</p>
+          </div>
+        </details>
+        <CodeDrawer title={detail.entity.label || entityKey} ref={codeRevision?.resolvedRef ?? ''} digest={codeRevision?.digest ?? ''} load={codeLoad}
+          cli={codeCli} tool={codeKey ? 'pacto_fleet_revision_document' : ''} />
+      {/if}
+    {/snippet}
     {#if contribution}
       <p class="ev-contribution t-meta" data-testid="service-contribution">Contributed by <bdi>{contribution.producer}</bdi>{#if contribution.stale}<span data-testid="service-contribution-stale">, stale</span>{/if} <ProvenanceMark label={`Inferred: contributed by ${contribution.producer}`} text={contributionTip} /></p>
     {/if}
@@ -225,14 +253,8 @@
   {:else if state.kind !== 'ready'}
     <ProductEmptyState {state} noun={kindLabel(kind).toLowerCase()} onRetry={load} />
   {:else}
-    <!-- An entity page is a dozen titled sections deep. The shared navigator lists the
-         ones actually rendered for THIS kind (a target has no revision list, an owner no
-         findings), so the contents can never offer a section that is not there. -->
-    <div class="page-toc-layout">
-      <PageToc />
-      <div class="page-toc-main ev-body">
-      <!-- The answer heads the content column, so the contents rail starts right under
-           the page title and stays above the fold. -->
+    <div class="ev-body">
+      <!-- The answer heads the content column, right under the page title. -->
       {#if entityAnswer}
         <p class="page-answer t-body ev-answer tone-{entityAnswer.tone}" data-testid="entity-answer"><strong>{entityAnswer.lead}</strong> {entityAnswer.rest}</p>
       {/if}
@@ -248,23 +270,6 @@
         <StaleRefreshNotice noun="page" onRetry={load} />
       {/if}
 
-      <!-- The canonical key is Pacto's precise identity for this entity and stays available
-           in full -- but it is ontology a first-time user has no use for, so it is one
-           disclosure away instead of the second thing on the page. Nothing
-           is lost: the value is unchanged and still copyable. -->
-      <!-- A <details> maps to role=group, which takes its accessible name from the
-           author only — never from its summary — so the canonical test id is the one
-           stable handle a test has on this disclosure, exactly as for the software
-           inventory and the graph's text alternative. -->
-      <details class="ev-ident disclosure" data-testid="entity-identifier">
-        <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Identifier</summary>
-        <div class="ev-key">
-          <span class="ev-key-label">Canonical key</span>
-          <Copyable value={detail.entity.key} />
-        </div>
-        <p class="ev-key-hint">The identity Pacto uses for this {kindLabel(kind).toLowerCase()} everywhere: in the API, the CLI and shared links.</p>
-      </details>
-
       <!-- One malformed record (a duplicate key, a field of the wrong shape) must cost
            this body, not the page: without a boundary it left the skeleton up for ever. -->
       <svelte:boundary>
@@ -272,14 +277,14 @@
           <InferredServiceEntity {detail} {canDeclare} {declareQuery} />
         {:else if detail.service}
           <!-- A contributed inferred offering is accepted from its own page (515-S4). -->
-          <ServiceEntity {detail} {deliveryState} {refreshTick} {miraURL} {changesQuery} acceptSigned={declareQuery.signed ?? ''}
+          <ServiceEntity {detail} {stats} {deliveryState} {refreshTick} {miraURL} {changesQuery} acceptSigned={declareQuery.signed ?? ''}
             canDeclare={canDeclare && !!contribution && !!detail.entity?.offering} declareQuery={contribution && detail.entity?.offering ? declareQuery : {}} {createService} {portalCreateURL} {createQuery} />
         {:else if detail.revision}
           <RevisionEntity {detail} {deliveryState} {miraURL} {correlation} />
         {:else if detail.target}
           <TargetEntity {detail} {deliveryState} {correlation} />
         {:else if detail.owner}
-          <OwnerEntity {detail} {refreshTick} />
+          <OwnerEntity {detail} {stats} {refreshTick} />
         {:else if detail.source}
           <SourceEntity {detail} />
         {:else if detail.domain}
@@ -294,8 +299,18 @@
         {/snippet}
       </svelte:boundary>
       <!-- Every entity view's Audit log section (#600 amendment 2026-11-29). -->
-      <AuditSection scope={auditScope(detail)} {refreshTick} />
-      </div>
+      <!-- A target, an external system and a service's changes view carry none in the mockup's map. -->
+      {#if !changesOnly}
+        <AuditSection scope={auditScope(detail)} {refreshTick} mark={!detail.target && !detail.external} />
+      {/if}
+      {#if detail.service && detail.entity?.declaration !== 'inferred' && !detail.service.template && !changesOnly}
+        <!-- Cost comes from an OpenCost data source (amendment 2026-11-27l); until one is
+             connected the figure is unknown, never zero. -->
+        <section class="ev-cost" aria-labelledby="ev-cost-h" data-landmark="cost" data-testid="service-cost">
+          <h2 id="ev-cost-h" class="t-section-title">Cost <span class="t-meta">last 30 days</span></h2>
+          <p class="t-body-2"><span class="ev-hatch hatch" aria-hidden="true"></span>Unknown: no cost data source is connected. Connect OpenCost in <a href={fleetSourcesUrl()}>Data sources</a> to see what {detail.entity?.label || 'this service'} spends.</p>
+        </section>
+      {/if}
     </div>
   {/if}
 </div>
@@ -307,12 +322,18 @@
   .ev-answer.tone-ok strong { color: var(--c-ok); }
   /* The resolved page. Its own element (rather than a bare fragment) is what lets a
      test say "the entity BODY is on screen" without that also being true while the
-     page header is still waiting for the request. The column layout comes from the
-     shared `.page-toc-main`; only the tighter section rhythm is this page's own. */
-  .ev-body { gap: var(--sp-4); }
+     page header is still waiting for the request. One column, the whole row (#600 P37c). */
+  .ev-body { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
   /* Muted like every inferred item: a producer's record, never a contract. */
   .ev-contribution { margin: 0; color: var(--c-text-3); overflow-wrap: anywhere; }
-  .ev-code { display: flex; }
+  .ev-cost { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
+  .ev-cost h2, .ev-cost p { margin: 0; }
+  .ev-hatch { display: inline-block; inline-size: 0.75em; block-size: 0.75em; margin-inline-end: var(--sp-1); vertical-align: middle; border-radius: var(--radius-xs); }
+  /* The overflow of the action row: one ⋯ button, its content under it. */
+  .ev-more { position: relative; }
+  .ev-more > .ev-more-btn { min-block-size: var(--touch-min); padding-inline: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text-2); }
+  .ev-more-pop { position: absolute; z-index: var(--z-dropdown); inset-inline-end: 0; inset-block-start: calc(100% + var(--sp-1)); inline-size: max-content; max-inline-size: 28rem;
+    display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-md); background: var(--c-surface-raised); box-shadow: var(--shadow-md); }
   .ev-replaced { margin: 0; color: var(--c-text-2); overflow-wrap: anywhere; }
   /* Look and behaviour come from the shared .disclosure class in styles/components.css. */
   .ev-key { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }

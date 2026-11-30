@@ -12,8 +12,9 @@
   import AuditRow from './AuditRow.svelte';
   import Copyable from './Copyable.svelte';
 
-  /** @type {{ scope: import('../lib/audit.ts').AuditScope | null, refreshTick?: number }} */
-  let { scope, refreshTick = 0 } = $props();
+  /** mark: the page's parity map names this section as a landmark (#600 P37c).
+   * @type {{ scope: import('../lib/audit.ts').AuditScope | null, refreshTick?: number, mark?: boolean }} */
+  let { scope, refreshTick = 0, mark = false } = $props();
   const SHOWN = 5;
 
   let page = $state.raw(null);
@@ -32,7 +33,7 @@
   const unknown = $derived((page?.registries ?? []).filter((r) => r.state === 'unknown').length);
 </script>
 
-{#if scope && status !== 'off'}
+{#snippet body()}
   <section class="as" aria-labelledby="as-h" data-testid="audit-section">
     <h2 id="as-h" class="t-section-title">Audit log
       <span class="t-meta">{status === 'ready' && page.total ? `${countOf(page.total, 'event')} about` : 'about'} <bdi>{scope.label}</bdi>{scope.total > scope.objects.length ? `, its first ${scope.objects.length} of ${scope.total} services` : ''}</span></h2>
@@ -54,6 +55,10 @@
       <p class="t-meta">Agents read it with <code>pacto_fleet_audit</code> and the same object filter.</p>
     </details>
   </section>
+{/snippet}
+
+{#if scope && status !== 'off'}
+  {#if mark}<div data-landmark="audit-log">{@render body()}</div>{:else}{@render body()}{/if}
 {/if}
 
 <style>

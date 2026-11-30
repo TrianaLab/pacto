@@ -180,9 +180,6 @@
   "src/components/PageHeader.svelte": {
     "scale-unlimited/declaration-strict-value": 4
   },
-  "src/components/PageToc.svelte": {
-    "scale-unlimited/declaration-strict-value": 3
-  },
   "src/components/Person.svelte": {
     "scale-unlimited/declaration-strict-value": 2
   },

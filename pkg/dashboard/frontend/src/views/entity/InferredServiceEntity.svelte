@@ -72,6 +72,12 @@
     </p>
   {/if}
 
+  <!-- The question first (#600 P37c), the Declare fold under it. -->
+  <div data-landmark="pacto-see-would" data-testid="inferred-evidence">
+    <FocusFigure id="svc-evidence" question="What did Pacto see, and what would a contract say?" summary={ev.summary} key={KEY}
+      center={{ label: detail.entity?.label || detail.entity?.key || '', sub: 'no contract', tone: 'unknown', kind: 'service' }} left={ev.left} right={ev.right} />
+  </div>
+
   {#if canDeclare && d.nextAction?.verb === 'declare'}
     <Fold title="Declare this service" testid="declare-panel" open={!!declareQuery.open} ontoggle={(e) => (toggled = e.currentTarget.open)}>
       <DeclarePanel serviceKey={detail.entity?.key ?? ''} open={declareOpen} signed={declareQuery.signed ?? ''} />
@@ -82,10 +88,6 @@
     <AgentPrompt goal="Declare this service" cli={d.nextAction.cli ?? ''} tool={d.nextAction.tool ?? ''} />
   {/if}
 
-  <div data-testid="inferred-evidence">
-    <FocusFigure id="svc-evidence" question="What did Pacto see, and what would a contract say?" summary={ev.summary} key={KEY}
-      center={{ label: detail.entity?.label || detail.entity?.key || '', sub: 'no contract', tone: 'unknown', kind: 'service' }} left={ev.left} right={ev.right} />
-  </div>
 
   <ObservedRuntimeSection workload={w} open />
 

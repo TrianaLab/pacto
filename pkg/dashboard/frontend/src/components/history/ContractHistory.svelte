@@ -94,7 +94,7 @@
   const steps = $derived(flatSteps(w));
 </script>
 
-<section class="ch" id="sec-history" data-toc="History" aria-labelledby="ch-h" data-testid="contract-history">
+<section class="ch" data-landmark="version-history" id="sec-history" data-toc="History" aria-labelledby="ch-h" data-testid="contract-history">
   <h2 id="ch-h" class="t-section-title">How has this contract changed over time?</h2>
   <p class="ch-pos t-meta" data-field="{P}:position {P}:revisions" data-testid="history-position">
     {#if d.position}Revision {formatCount(d.position)} of {formatCount(d.revisions ?? 0)}, newest first.{:else}{countOf(d.revisions ?? 0, 'revision')} of this service.{/if}
@@ -135,8 +135,8 @@
   {/if}
 
   {#if service}
-    <form class="ch-compare" onsubmit={compareNow} data-testid="history-compare-form">
-      <h3 class="t-subsection-title">Compare two revisions</h3>
+    <form class="ch-compare" data-landmark="compare" onsubmit={compareNow} data-testid="history-compare-form">
+      <h2 class="t-subsection-title">Compare two revisions</h2>
       <p class="t-meta">Pick A and B with the A/B buttons, Shift+click or Shift+arrows, or name them: a version, a digest, latest, first, last-breaking or running:&lt;environment&gt;.</p>
       <div class="ch-ab">
         <label class="ch-f">A <input class="input ch-in" type="text" bind:value={picks.a} data-testid="history-compare-a" /></label>
@@ -162,5 +162,5 @@
      version or signer wraps. */
   .ch-n, .ch-w { overflow-wrap: anywhere; }
   .ch-compare { display: flex; flex-direction: column; gap: var(--sp-2); }
-  .ch-compare h3, .ch-compare p { margin: 0; }
+  .ch-compare h2, .ch-compare p { margin: 0; }
 </style>

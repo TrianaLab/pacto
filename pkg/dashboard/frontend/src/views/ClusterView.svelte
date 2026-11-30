@@ -20,6 +20,7 @@
   import ClusterApprove from '../components/ClusterApprove.svelte';
   import ClusterCandidates from '../components/ClusterCandidates.svelte';
   import EmptyState from '../components/EmptyState.svelte';
+  import CodeDrawer from '../components/CodeDrawer.svelte';
 
   // The cluster page (#600 P22): what Pacto sees in one cluster. Its channel to this
   // hub (live or down, since when) and the issuer models people are reviewed under,
@@ -79,9 +80,13 @@
       ...sources.map((s) => ({ label: s.id, sub: s.kind || 'data source', tone: s.status === 'available' ? 'ok' : s.status === 'unavailable' ? 'err' : 'warn', href: fleetEntityUrl('source', s.id), edge: { label: 'reads', style: s.status === 'available' ? 'obs' : 'stale' } })),
     ],
   });
+  const HOSTS = 3;
   const right = $derived({
     title: 'Hosts',
-    nodes: rollup.map((r) => ({ label: r.namespace, sub: `${formatCount(r.total)} ${r.total === 1 ? 'target' : 'targets'}${r.counts.err ? ` · ${STATE_GLYPH.err} ${r.counts.err}` : ''}${r.counts.warn ? ` · ${STATE_GLYPH.warn} ${r.counts.warn}` : ''}${r.counts.unknown ? ` · ${STATE_GLYPH.unknown} ${r.counts.unknown}` : ''}`, tone: r.state, href: fleetEntityListUrl('target', { cluster: uid, scope: r.namespace }), edge: { label: 'runs' } })),
+    // Three hosts keep the figure and the Audit log on the first screen (#600 P37c); the
+    // namespaces fold below lists every one.
+    total: rollup.length,
+    nodes: rollup.slice(0, HOSTS).map((r) => ({ label: r.namespace, sub: `${formatCount(r.total)} ${r.total === 1 ? 'target' : 'targets'}${r.counts.err ? ` · ${STATE_GLYPH.err} ${r.counts.err}` : ''}${r.counts.warn ? ` · ${STATE_GLYPH.warn} ${r.counts.warn}` : ''}${r.counts.unknown ? ` · ${STATE_GLYPH.unknown} ${r.counts.unknown}` : ''}`, tone: r.state, href: fleetEntityListUrl('target', { cluster: uid, scope: r.namespace }), edge: { label: 'runs' } })),
     moreHref: uid ? fleetEntityListUrl('target', { cluster: uid }) : '',
     moreWords: 'more namespaces in the table view',
   });
@@ -109,13 +114,21 @@
     {/if}
   {/snippet}
 
+  <!-- No declaration behind a cluster yet: the drawer says so (#600 P37c, one header action row). -->
+  {#snippet tools()}<CodeDrawer title={label} cli="pacto cluster list" tool="pacto_cluster_list" />{/snippet}
+
   {#snippet figure()}
-    {#if summary || join}
-      <div data-testid="cluster-figure">
-        <FocusFigure id="cluster" question={`What does Pacto see in ${label}?`} summary={summaryText} key={FIG_KEY}
-          center={{ label, sub: isHub ? 'hub' : word, tone: state }} {left} {right} />
-      </div>
-    {/if}
+    <!-- The figure and the Audit log side by side where there is room, so both are on the first screen (#600 P37c). -->
+    <div class="cv-lead">
+      {#if summary || join}
+        <div class="cv-fig" data-landmark="pacto-see" data-testid="cluster-figure">
+          <FocusFigure id="cluster" question={`What does Pacto see in ${label}?`} summary={summaryText} key={FIG_KEY}
+            center={{ label, sub: isHub ? 'hub' : word, tone: state }} {left} {right} />
+        </div>
+      {/if}
+      <!-- The cluster's Audit log section: the services of the targets it runs (#600 amendment 2026-11-29). -->
+      {#if snap}<div class="cv-audit"><AuditSection scope={auditOf} {refreshTick} mark /></div>{/if}
+    </div>
   {/snippet}
 
   {#snippet folds()}
@@ -184,8 +197,6 @@
         </Fold>
       {/if}
     {/if}
-    <!-- The cluster's Audit log section: the services of the targets it runs (#600 amendment 2026-11-29). -->
-    <AuditSection scope={auditOf} {refreshTick} />
   {/snippet}
 
   {#snippet table()}
@@ -202,6 +213,9 @@
 </ListPage>
 
 <style>
+  .cv-lead { display: flex; flex-wrap: wrap; gap: var(--sp-4); align-items: flex-start; min-inline-size: 0; }
+  .cv-fig { flex: 2 1 36rem; min-inline-size: 0; }
+  .cv-audit { flex: 1 1 18rem; min-inline-size: 0; }
   .cv-head { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
   .cv-head[data-state='err'] { color: var(--c-err); }
   .cv-head[data-state='warn'] { color: var(--c-warn); }

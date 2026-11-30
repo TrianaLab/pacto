@@ -30,7 +30,7 @@
   const rows = $derived((answer?.changes ?? []).map((c) => ({ ...c, oldValue: c.from, newValue: c.to })));
 </script>
 
-<section class="cv" aria-labelledby="cv-h" data-testid="compare-view">
+<section class="cv" data-landmark="changed-from" aria-labelledby="cv-h" data-testid="compare-view">
   <div class="cv-head">
     <h2 id="cv-h" class="t-section-title">What changed from <bdi>{answer ? name(answer.a) : a}</bdi> to <bdi>{answer ? name(answer.b) : b}</bdi>?</h2>
     <button type="button" class="btn btn-sm" onclick={onclose} data-testid="compare-close">Close compare</button>

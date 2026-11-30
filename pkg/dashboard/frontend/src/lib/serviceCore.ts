@@ -161,14 +161,16 @@ export function runRowWords(r: RunRow): string {
   return `${env} on ${r.cluster ? `cluster ${r.cluster}` : 'a cluster with no name'}: ${countOf(r.count, 'target')}`;
 }
 
-/** ownerContact turns the first declared owner contact into a link: mailto, https or plain text. */
+/** ownerContact turns the declared owner contacts into one link: the first a person can
+ *  follow (mailto or https) wins, else the first one as plain text. */
 export function ownerContact(items: { type?: string; value?: string; purpose?: string }[] | null | undefined): { href: string; label: string; value: string } | null {
-  const c = (items ?? []).find((x) => x.value);
-  if (!c?.value) return null;
-  const v = c.value;
-  if (c.type === 'email' || /^[^\s@]+@[^\s@]+$/.test(v)) return { href: `mailto:${v}`, label: 'Message owner', value: v };
-  if (/^https:\/\//.test(v)) return { href: v, label: 'Message owner', value: v };
-  return { href: '', label: 'Owner contact', value: v };
+  const links = (items ?? []).filter((x) => x.value).map((c) => {
+    const v = c.value as string;
+    if (c.type === 'email' || /^[^\s@]+@[^\s@]+$/.test(v)) return { href: `mailto:${v}`, label: 'Message owner', value: v };
+    if (/^https:\/\//.test(v)) return { href: v, label: 'Message owner', value: v };
+    return { href: '', label: 'Owner contact', value: v };
+  });
+  return links.find((l) => l.href) ?? links[0] ?? null;
 }
 
 /** df is the data-field value of an element that renders several field-homes ids of one payload. */

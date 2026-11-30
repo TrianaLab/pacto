@@ -124,7 +124,12 @@ describe('service page core', () => {
     expect(text(row)).toContain('OUT_OF_RANGE');
     expect(text(row)).toContain('seen by oci');
     expect(row.querySelector('[data-testid="problem-glyph"]')?.getAttribute('href')).toContain('drill=');
-    expect(q(target, 'message-owner')?.getAttribute('href')).toBe('mailto:team-a@example.com');
+    // One compact row (#600 P37c): Explain cause, Message owner and its Agent prompt.
+    const owner = q(target, 'message-owner')!;
+    expect(owner.tagName).toBe('BUTTON');
+    expect(owner.getAttribute('title')).toBe('team-a@example.com');
+    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent?.trim()))
+      .toEqual(expect.arrayContaining(['Explain cause', 'Message owner', 'Agent prompt: Fix OUT_OF_RANGE: ledger runs 3.0.0, outside ^2.0']));
     done();
   });
 

@@ -94,6 +94,11 @@
   // a trace or a configuration source knows on a projected one, each named in its sub.
   const consumerNode = (c) => ({ label: c.service?.label || c.service?.key || 'service', sub: consumerUse(c), tone: 'neutral',
     href: c.service?.key ? fleetEntityUrl('service', c.service.key) : '', edge: { style: c.provenance === 'observed' || c.provenance === 'inferred' ? 'proj' : 'obs' } });
+  // How Pacto knows the system (#600 P37c): a catalog entry that classifies it, or the
+  // join that names it; the Provenance section below says the rest.
+  const seenNodes = $derived(rec.class === 'other-egress' ? [] : catalog && rec.catalog
+    ? [{ label: `Catalog entry ${rec.catalog.entry}`, sub: signatureWords(catalog), tone: catalog.signature === 'verified' ? 'ok' : 'neutral' }]
+    : [{ label: externalJoinWords(rec.joinedBy).short, sub: 'no catalog entry', tone: 'unknown' }]);
   const CONSUMER_KEY = [
     { label: 'Declared in a consumer’s contract', line: 'obs' },
     { label: 'Only observed or inferred, never declared', line: 'proj' },
@@ -152,37 +157,12 @@
     <p class="xe-note t-body-2" data-testid="external-folded" data-field={df(X, 'external.folded')}>This node folds {plural(rec.folded ?? 0, 'external system', 'external systems')}, the least consumed beyond the cap on how many one answer names. The answer is partial; each folded system keeps its own identity in the snapshot.</p>
   {/if}
 
-  {#if rec.class !== 'other-egress'}
-    <section class="xe-section" id="sec-owner" data-toc="Owner" aria-labelledby="xe-owner-h" data-testid="external-owner" data-field={df(X, 'external.claim', 'external.claimants')}>
-      <h2 id="xe-owner-h" class="t-section-title">Owner</h2>
-      <div class="xe-owner">
-        {#if claimants > 1}
-          <p class="t-body-2" data-testid="external-owner-claimants">Claimed by {claimants} services, so no claim counts until all but one are retracted</p>
-        {:else if claim?.hidden}
-          <p class="t-body-2" data-testid="external-owner-hidden">Claimed by a service you cannot see</p>
-        {:else if claim}
-          <p class="t-body-2 xe-wrap" data-testid="external-owner-claimed">{#if claimOwner}<OwnerLink owner={claimOwner} />{:else}No verified owner{/if}, claimed by <a href={fleetEntityUrl('service', claim.service)} title={claimer}><bdi>{claimer}</bdi></a> <bdi>{claim.version}</bdi> <ProvenanceMark label="About this claim" text={claimTip} /></p>
-        {:else}
-          <p class="t-body-2" data-testid="external-owner-unclaimed">Unclaimed <ProvenanceMark label="Who it is routed to" text={ROUTING} /></p>
-        {/if}
-        {#if claimable}
-          <Button size="sm" class="xe-claim" aria-expanded={claimOpen} aria-controls="xe-claim-panel" onclick={() => { offeringFocus = ''; claimToggled = !claimOpen; }} data-testid="external-claim">Claim</Button>
-        {/if}
-      </div>
-      {#if claimable && claimOpen}
-        <!-- Keyed on the signing login's intent: a host that signs in itself (the WASM demo)
-             comes back to this page without reloading it, and the panel plans again. -->
-        <div id="xe-claim-panel">{#key declareQuery.signed}<DeclarePanel serviceKey={`external:${rec.key}`} open signed={declareQuery.signed ?? ''} claimedName={claim ? claimer : ''} {offeringFocus} />{/key}</div>
-      {/if}
-    </section>
-  {/if}
-
-  <section class="xe-section" id="sec-consumers" data-toc="Consumers" aria-labelledby="xe-consumers-h" data-field={df(X, 'consumers[].provenance', 'consumers[].required', 'consumers[].service', 'consumers[].versions', 'external.consumers', 'external.consumersTotal', 'external.hiddenConsumers')}>
-    <h2 id="xe-consumers-h" class="t-section-title">Consumers</h2>
+  <section class="xe-section" data-landmark="depends-pacto-see" id="sec-consumers" data-toc="Consumers" aria-labelledby="fig-external-consumers-fig-q" data-field={df(X, 'consumers[].provenance', 'consumers[].required', 'consumers[].service', 'consumers[].versions', 'external.consumers', 'external.consumersTotal', 'external.hiddenConsumers')}>
     <p class="t-meta xe-caption">{plural(totalConsumers, 'service declares, calls or uses', 'services declare, call or use')} {rec.class === 'other-egress' ? 'the external systems this node folds' : `this ${externalClassNoun(rec.class)}`}{consumers.length < totalConsumers ? `; the first ${formatCount(consumers.length)} are listed` : ''}.{#if hidden}{' '}<span data-testid="external-hidden-consumers">{plural(hidden, 'more service', 'more services')} you cannot see {hidden === 1 ? 'declares, calls or uses' : 'declare, call or use'} it.</span>{/if}</p>
-    <FocusFigure id="external-consumers-fig" question={`Which services rely on ${rec.label || rec.key || 'it'}?`} summary={consumerSummary} key={CONSUMER_KEY}
+    <FocusFigure id="external-consumers-fig" question={`Who depends on ${rec.label || rec.key || 'it'}, and how does Pacto see it?`} summary={consumerSummary} key={CONSUMER_KEY}
       center={{ label: rec.label || rec.key || 'external system', sub: externalClassNoun(rec.class), tone: 'neutral', kind: 'external' }}
-      left={{ title: 'Declare, call or use it', nodes: consumers.map(consumerNode), total: totalConsumers }} />
+      left={{ title: 'Declare, call or use it', nodes: consumers.map(consumerNode), total: totalConsumers }}
+      right={{ title: 'How Pacto sees it', nodes: seenNodes, total: seenNodes.length }} />
     {#if consumers.length}
       <TableToggle count={consumers.length} testid="external-consumers-table">
         <div class="data-scroll" role="region" aria-label="Consumers">
@@ -203,6 +183,8 @@
       </TableToggle>
     {/if}
   </section>
+
+
 
   {#if resources.length || hiddenResources}
     <section class="xe-section" id="sec-resources" data-toc="Resources" aria-labelledby="xe-resources-h" data-field={df(X, 'external.resources', 'external.resourcesTotal', 'external.hiddenResources')}>
@@ -240,6 +222,31 @@
         </div>
       {/each}
       {#if resources.length < resourcesTotal}<p class="t-meta" data-testid="external-resources-more">and {formatCount(resourcesTotal - resources.length)} more</p>{/if}
+    </section>
+  {/if}
+
+  {#if rec.class !== 'other-egress'}
+    <section class="xe-section" id="sec-owner" data-toc="Owner" aria-labelledby="xe-owner-h" data-testid="external-owner" data-field={df(X, 'external.claim', 'external.claimants')}>
+      <h2 id="xe-owner-h" class="t-section-title">Owner</h2>
+      <div class="xe-owner">
+        {#if claimants > 1}
+          <p class="t-body-2" data-testid="external-owner-claimants">Claimed by {claimants} services, so no claim counts until all but one are retracted</p>
+        {:else if claim?.hidden}
+          <p class="t-body-2" data-testid="external-owner-hidden">Claimed by a service you cannot see</p>
+        {:else if claim}
+          <p class="t-body-2 xe-wrap" data-testid="external-owner-claimed">{#if claimOwner}<OwnerLink owner={claimOwner} />{:else}No verified owner{/if}, claimed by <a href={fleetEntityUrl('service', claim.service)} title={claimer}><bdi>{claimer}</bdi></a> <bdi>{claim.version}</bdi> <ProvenanceMark label="About this claim" text={claimTip} /></p>
+        {:else}
+          <p class="t-body-2" data-testid="external-owner-unclaimed">Unclaimed <ProvenanceMark label="Who it is routed to" text={ROUTING} /></p>
+        {/if}
+        {#if claimable}
+          <Button size="sm" class="xe-claim" aria-expanded={claimOpen} aria-controls="xe-claim-panel" onclick={() => { offeringFocus = ''; claimToggled = !claimOpen; }} data-testid="external-claim">Claim</Button>
+        {/if}
+      </div>
+      {#if claimable && claimOpen}
+        <!-- Keyed on the signing login's intent: a host that signs in itself (the WASM demo)
+             comes back to this page without reloading it, and the panel plans again. -->
+        <div id="xe-claim-panel">{#key declareQuery.signed}<DeclarePanel serviceKey={`external:${rec.key}`} open signed={declareQuery.signed ?? ''} claimedName={claim ? claimer : ''} {offeringFocus} />{/key}</div>
+      {/if}
     </section>
   {/if}
 

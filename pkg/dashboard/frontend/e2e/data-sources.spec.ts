@@ -452,28 +452,16 @@ test.describe('a source page answers about itself', () => {
     await expect(page.getByText('Nothing in the product is attributable to this data source.')).toBeVisible();
   });
 
-  test('the source page uses the width it is given, with or without a contents rail', async ({ page }) => {
-    // The regression this exists for: PageToc renders nothing below three sections, and
-    // under the old two-column GRID the body -- then the first child -- was placed into
-    // the 200px rail track. A page of prose in a gutter, with the rest of the row empty.
+  test('the source page uses the width it is given', async ({ page }) => {
+    // The body of an entity page takes the whole row (#600 P37c: no contents rail), never a gutter.
     await page.setViewportSize({ width: 1440, height: 900 });
-
-    // `edge-cluster` reports a failure and so has three sections -- enough for the
-    // navigator. `partner-registry` has two and gets none (`local` carries
-    // newsletter-service's catalog mismatch, a third). Both must fill the row they are in.
-    for (const [source, expectRail] of [['edge-cluster', true], ['partner-registry', false]] as Array<[string, boolean]>) {
+    for (const source of ['edge-cluster', 'partner-registry']) {
       await boot(page, `#/fleet/sources/${source}`);
-      const layout = page.locator('.page-toc-layout');
-      await expect(layout).toBeVisible();
-      expect(await layout.locator('.toc').count() > 0, `${source} rail`).toBe(expectRail);
-
-      const outer = (await layout.boundingBox())!;
-      const main = (await layout.locator('.page-toc-main').boundingBox())!;
-      // With a rail: the body takes what is left. Without one: the body takes the row.
-      const floor = expectRail ? 0.7 : 0.99;
-      expect(main.width / outer.width, `${source} body share of the row`).toBeGreaterThan(floor);
-      // Never the gutter.
-      expect(main.width, `${source} body width`).toBeGreaterThan(400);
+      const body = page.locator('.ev-body');
+      await expect(body).toBeVisible();
+      const outer = (await page.locator('main').boundingBox())!;
+      const main = (await body.boundingBox())!;
+      expect(main.width / outer.width, `${source} body share of the row`).toBeGreaterThan(0.85);
     }
   });
 });

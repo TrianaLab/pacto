@@ -728,32 +728,6 @@ describe('product in-page navigation', () => {
     expect(PRODUCT_UI.filter((f) => /href=\{/.test(f.body)).length).toBeGreaterThan(3);
     expect(readFileSync(join(SRC, 'lib/router.ts'), 'utf8')).toMatch(/'#\//);
   });
-
-  it('has exactly one "On this page" navigator, and it scrolls rather than links', () => {
-    const toc = readFileSync(join(SRC, 'components/PageToc.svelte'), 'utf8');
-    expect(toc, 'entries must be buttons').toMatch(/<button\b[^>]*class="toc-link"/);
-    expect(toc, 'it must name itself for assistive tech').toMatch(/aria-label=\{label\}/);
-    const others = PRODUCT_UI.filter((f) => f.rel !== 'components/PageToc.svelte' && /On this page/.test(code(f.body)));
-    expect(others.map((f) => f.rel), 'a second contents list has appeared').toEqual([]);
-  });
-
-  it('discovers its entries from the rendered page, never from a hand-written list', () => {
-    const toc = readFileSync(join(SRC, 'components/PageToc.svelte'), 'utf8');
-    expect(toc, 'entries come from the DOM').toMatch(/querySelectorAll\('\[data-toc\]\[id\]'\)/);
-    expect(toc, 'and are kept in step with it').toMatch(/new MutationObserver\(/);
-  });
-
-  it('tags sections through the shared section grammar, so a page cannot forget to', () => {
-    // PreviewSection is every titled block on a product page, so tagging it there is
-    // what makes the navigator complete without each page opting in section by section.
-    const ps = readFileSync(join(SRC, 'components/PreviewSection.svelte'), 'utf8');
-    expect(ps, 'only top-level sections are page-outline entries').toMatch(/level === 2 && title/);
-    expect(ps).toMatch(/'data-toc': title/);
-    // The hand-written sections that are not PreviewSections must be tagged too, or the
-    // contents would silently skip them.
-    const tagged = PRODUCT_UI.filter((f) => /data-toc="/.test(f.body)).map((f) => f.rel);
-    expect(tagged.length, 'no page contributes a section to the navigator').toBeGreaterThan(3);
-  });
 });
 
 /**

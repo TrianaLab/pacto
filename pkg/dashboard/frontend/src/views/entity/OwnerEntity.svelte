@@ -3,13 +3,10 @@
   import { untrack } from 'svelte';
   import { api } from '../../lib/api.ts';
   import { fleetAttentionUrl, fleetEntityUrl, fleetEntityListUrl, deliveryChangeUrl, fleetServicesUrl } from '../../lib/router.ts';
-  import { attentionCategoryLabel } from '../../lib/entityLabels.ts';
   import { hashParam, hashHref } from '../../lib/hashQuery.svelte.ts';
   import { STATE_GLYPH, STATE_WORD, worstState, complianceState } from '../../lib/status.ts';
   import { formatCount, countOf, statusLabel } from '../../lib/format.ts';
   import { df } from '../../lib/serviceCore.ts';
-  import EntityLink from '../../components/EntityLink.svelte';
-  import SeverityBadge from '../../components/SeverityBadge.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
   import EntityRefList from '../../components/EntityRefList.svelte';
   import PostureBars from '../../components/viz/PostureBars.svelte';
@@ -22,6 +19,8 @@
   import Fold from '../../components/Fold.svelte';
   import TableToggle from '../../components/TableToggle.svelte';
   import EmptyState from '../../components/EmptyState.svelte';
+  import PactoDid from '../../components/PactoDid.svelte';
+  import ServiceAttention from '../../components/ServiceAttention.svelte';
 
   // The owner page (#600 P23, problem 17): the team first. Its status strip, the Team
   // card (members from real sources only) beside "Who relies on <team>, and whom does
@@ -29,7 +28,7 @@
   // cards, paged on the server. The estate's posture, its revisions and where it runs
   // sit under More details. The owner key travels as `ownerKey`, the exact filter: the
   // free-text `owner` search would also match `team-a-platform` for `team-a`.
-  let { detail, refreshTick = 0 } = $props();
+  let { detail, stats = false, refreshTick = 0 } = $props();
   const O = 'ProductOwnerDetail';
   const T = 'TeamAnswer';
   const S = 'Fleet.EntityStatus';
@@ -41,7 +40,6 @@
   const es = $derived(detail.entityStatus ?? null);
   const owner = $derived(detail.entity?.key || detail.entity?.label || '');
   const name = $derived(detail.entity?.label || owner);
-  const attnHref = $derived(fleetAttentionUrl({ ownerKey: owner }));
   const attentionUrl = $derived((category, extra = {}) => fleetAttentionUrl({ ownerKey: owner, category, ...extra }));
 
   // The team composition: members, contacts, approval rights, held changes and relations.
@@ -101,6 +99,7 @@
   {/if}
 
   <div class="oe-lead">
+    <div data-landmark="team">
     {#if team}
       <TeamCard {team} />
     {:else if teamError}
@@ -108,7 +107,8 @@
     {:else}
       <EmptyState loading />
     {/if}
-    <div data-testid="owner-relations" data-field={df(T, 'relations.callers', 'relations.callees')}>
+    </div>
+    <div data-landmark="relies-whom-rely" data-testid="owner-relations" data-field={df(T, 'relations.callers', 'relations.callees')}>
       <FocusFigure id="owner-rel" question={`Who relies on ${name}, and whom does it rely on?`} summary={figSummary} key={FIG_KEY}
         center={{ label: name, sub: countOf(sum.services ?? 0, 'service'), tone: worst, kind: 'owner' }}
         left={{ title: 'Teams that call it', nodes: (rel?.callers ?? []).slice(0, SIDE).map(sideNode), total: rel?.callers?.length ?? 0 }}
@@ -116,22 +116,14 @@
     </div>
   </div>
 
+  <PactoDid {stats} {refreshTick} query={{ scope: 'teams', teams: owner }} across={name} />
+
   <div data-field={df(O, 'attention.actionable', 'attention.count', 'attention.items', 'attention.total', 'attention.truncated')}>
-    <PreviewSection title="Needs attention" total={d.attention?.total ?? 0} count={d.attention?.count ?? 0} truncated={d.attention?.truncated} viewAllHref={attnHref} viewAllLabel="View all for this owner" empty="Nothing needs attention.">
-      <ul class="oe-attn">
-        {#each d.attention?.items ?? [] as it, i (i)}
-          <li class="oe-attn-row">
-            <SeverityBadge severity={it.severity} />
-            <span class="oe-cat">{attentionCategoryLabel(it.category)}</span>
-            <EntityLink ref={it.entity} showStatus={false} />
-            <span class="oe-sum">{it.summary || it.reason || it.label}</span>
-          </li>
-        {/each}
-      </ul>
-    </PreviewSection>
+    <!-- The same compact rows as a service page (#600 P37c), over the team's services. -->
+    <ServiceAttention query={{ ownerKey: owner }} preview={d.attention ?? { items: [], total: 0 }} asOfMeta={detail.meta ?? null} subject={name} contacts={team?.contacts ?? null} {refreshTick} />
   </div>
 
-  <section class="oe-sec" aria-labelledby="oe-wait-h" data-testid="owner-waiting" data-field={df(T, 'pending[].namespace', 'pending[].name', 'pending[].stage', 'pending[].decision')}>
+  <section class="oe-sec" data-landmark="waiting-team" aria-labelledby="oe-wait-h" data-testid="owner-waiting" data-field={df(T, 'pending[].namespace', 'pending[].name', 'pending[].stage', 'pending[].decision')}>
     <h2 id="oe-wait-h" class="t-section-title">Waiting on this team {#if team}<span class="t-meta" data-nofilter>{formatCount(pending.length)}</span>{/if}</h2>
     {#if !team}
       <p class="t-meta">{teamError ? 'Pacto could not read what waits on this team, so it is unknown.' : 'Reading what waits on this team…'}</p>
@@ -146,7 +138,7 @@
     {/if}
   </section>
 
-  <section class="oe-sec" id="sec-services" data-toc="Services" aria-labelledby="oe-svc-h" data-testid="owner-services" data-field={df(O, 'services.count', 'services.items', 'services.total', 'services.truncated')}>
+  <section class="oe-sec" data-landmark="every-service-owns" id="sec-services" data-toc="Services" aria-labelledby="oe-svc-h" data-testid="owner-services" data-field={df(O, 'services.count', 'services.items', 'services.total', 'services.truncated')}>
     <h2 id="oe-svc-h" class="t-section-title">Every service it owns <span class="t-meta" data-nofilter>{formatCount(sum.services ?? d.services?.total ?? 0)}</span></h2>
     <div class="oe-bar">
       <SegFilter key="ts" label="Show" testid="owner-show" options={[{ value: '', label: 'All' }, { value: 'problems', label: 'Needs someone' }, { value: 'inferred', label: 'Inferred' }]} />
@@ -243,8 +235,4 @@
   .oe-posture { display: flex; flex-direction: column; gap: var(--sp-3); }
   .oe-posture h3, .oe-lead-line { margin: 0; }
   .oe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--sp-3); }
-  .oe-attn { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-  .oe-attn-row { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-  .oe-cat { color: var(--c-text-3); background: var(--c-surface-inset); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-xs); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
-  .oe-sum { color: var(--c-text-2); font-size: var(--text-sm); }
 </style>

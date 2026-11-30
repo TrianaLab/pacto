@@ -138,7 +138,7 @@
     <p class="te-banner te-banner-err" role="alert" data-testid="target-quarantined" data-field={df(P, 'quarantined')}><span aria-hidden="true">{STATE_GLYPH.err}</span> <strong>Quarantined.</strong> Its identity claims conflict, so Pacto never lets it drive its service's status.</p>
   {/if}
 
-  <div data-testid="target-figure">
+  <div data-landmark="runs-match-contract" data-testid="target-figure">
     <FocusFigure id="target" question="Does what runs match what the contract declares?"
       summary={`${sentence} ${findings.length ? `${formatCount(d.findings?.total ?? findings.length)} ${(d.findings?.total ?? findings.length) === 1 ? 'finding names' : 'findings name'} the contract path each contradicts.` : 'No finding.'}`}
       key={FIG_KEY} center={{ label: svcName || d.kind || 'this target', sub: d.kind || 'target', tone, kind: 'target' }}

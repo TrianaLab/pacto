@@ -69,7 +69,6 @@ export const COHESION_ALLOWLIST: Record<string, Record<string, number>> = {
   },
   rawFormatter: {
     'components/figure/Lane.svelte': 1,
-    'components/figure/StackRows.svelte': 1,
     'views/GraphPageView.svelte': 1,
   },
   adHocSvg: {

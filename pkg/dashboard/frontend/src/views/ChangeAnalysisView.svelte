@@ -701,7 +701,12 @@
     <!-- The answer, drawn and stated: a flow from the change to its verdict lanes, each
          lane naming its consumers with the cluster they run on. The figure reads only
          the backend tallies, so paging the table below never changes it. -->
-    <ImpactFigure impact={result} autoplay={readerAsked} laneHref={(o) => changesUrl(o)} onlane={showOutcome} />
+    {#if externalKey}
+      <!-- The mockup's "Who does a change to <system> reach?" is this figure (#600 P37c). -->
+      <div data-landmark="change-reach"><ImpactFigure impact={result} autoplay={readerAsked} laneHref={(o) => changesUrl(o)} onlane={showOutcome} /></div>
+    {:else}
+      <ImpactFigure impact={result} autoplay={readerAsked} laneHref={(o) => changesUrl(o)} onlane={showOutcome} />
+    {/if}
     {#if extChange || result.pin}
       <!-- An external answer: what changed in its inferred contract in one line, and the
            range pin a consumer that declares none can paste, collapsed. -->

@@ -9,7 +9,9 @@
   import { countOf } from '../lib/format.ts';
   import { metricsUrl } from '../lib/router.ts';
 
-  let { stats = false, refreshTick = 0, max = 4 } = $props();
+  // query narrows the records (an entity page: its team's, scope=teams); across names
+  // whose records they are, so a page about one service never passes a team's off as its own.
+  let { stats = false, refreshTick = 0, max = 4, query = null, across = '' } = $props();
 
   let answer = $state.raw(null);
   let error = $state(null);
@@ -17,7 +19,7 @@
   async function load() {
     try {
       const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-      answer = keepEqual(answer, await api.stats({ window: '7d', since }));
+      answer = keepEqual(answer, await api.stats({ window: '7d', since, ...(query ?? {}) }));
       error = null;
     } catch (e) {
       error = e;
@@ -25,7 +27,8 @@
       loaded = true;
     }
   }
-  $effect(() => { void refreshTick; if (stats) untrack(load); });
+  const asked = $derived(JSON.stringify(query));
+  $effect(() => { void refreshTick; void asked; if (stats) untrack(load); });
 
   const t = $derived(answer?.totals ?? null);
   const operations = $derived((t?.environments ?? []).reduce((n, e) => n + e.operations, 0));
@@ -40,7 +43,7 @@
 </script>
 
 <section class="card did" aria-labelledby="did-h" data-landmark="pacto-did" data-testid="pacto-did">
-  <h2 id="did-h" class="t-subsection-title">What Pacto did for you <span class="t-meta">last 24 hours</span></h2>
+  <h2 id="did-h" class="t-subsection-title">What Pacto did for you <span class="t-meta">last 24 hours{#if across}, across <bdi>{across}</bdi>{/if}</span></h2>
   {#if !stats}
     <p class="t-meta">Pacto keeps no run records here, so what it did is unknown.</p>
   {:else if !loaded}
