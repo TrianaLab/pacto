@@ -57,8 +57,8 @@ export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
   if (s) query.match = s;
   return query;
 }
-export const readAudit = (query: AuditQuery, cursor?: string) => {
-  const q2 = { ...query, limit: AUD_PER, ...(cursor ? { cursor } : {}) };
+export const readAudit = (query: AuditQuery, cursor?: string, limit = AUD_PER) => {
+  const q2 = { ...query, limit, ...(cursor ? { cursor } : {}) };
   return cached(`audit:${JSON.stringify(q2)}`, () => api.audit(q2));
 };
 // The page p of the filtered log: the API pages by cursor, so pages before p are read once each (and cached).
@@ -73,5 +73,9 @@ export async function readAuditPage(query: AuditQuery, page: number): Promise<{ 
   }
   return { page: a, at };
 }
+// The chain view and a zoomed event's referrers read one wide page of the filtered log (the API's largest); when the log
+// holds more, the page says the oldest events are not in the view.
+export const AUD_WIDE = 1000;
+export const readAuditWide = (query: AuditQuery) => readAudit(query, undefined, AUD_WIDE);
 export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.registry, repository: e.repository, digest: e.digest, verdict: e.verdict });
 export const exportAudit = (query: AuditQuery, format: 'ndjson' | 'csv') => api.auditExport(query, format);

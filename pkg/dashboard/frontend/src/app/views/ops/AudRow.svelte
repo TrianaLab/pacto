@@ -1,0 +1,17 @@
+<script lang="ts">
+  // The mockup's audRow(): one event of the Audit log, who did what to which object, its digest and signature. Compact
+  // (c) leaves out the digest and the Referrers link, as an entity view's Audit log section does.
+  import Sw from './Sw.svelte';
+  import { toast } from '../../ui.svelte.ts';
+  import { withQ } from '../../kit/kit.ts';
+  import { audWhen, actorShort, onBehalf, kindWord, audObjHref, audSigOf, type AuditEvent } from './ops.ts';
+  let { e, c = false }: { e: AuditEvent; c?: boolean } = $props();
+  const sig = $derived(audSigOf(e));
+  const ver = $derived(e.tags?.[0] ?? '');
+  const copy = () => { navigator.clipboard?.writeText(e.digest).catch(() => {}); toast('Copied ' + e.digest.slice(0, 57) + '…'); };
+  const open = (ev: MouseEvent) => { if (!(ev.target as Element).closest('a, button')) location.hash = withQ('#/audit', { focus: e.digest }); };
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<li class="aud-e" data-ev={e.digest} onclick={open}><span class="aud-w mono">{audWhen(e.time)}</span><span class="aud-a"><span class="aud-l1"><b>{actorShort(e.actor)}</b>{#if onBehalf(e.actor)}{' '}<span class="more">on behalf of {onBehalf(e.actor)}</span>{/if} <span class="tag">{e.action || 'stored'}</span> <a href={audObjHref(e)}>{e.object || e.repository}{ver ? '@' + ver : ''}</a></span><span class="more">{kindWord(e.kind)} · {e.registry}/{e.repository}</span></span>
+  {#if !c}<span class="aud-g"><span class="mono aud-dig">{e.digest}</span> <button type="button" class="btn sm" data-copy={e.digest} aria-label="Copy digest {e.digest.slice(0, 15)}" onclick={copy}>Copy</button></span>{/if}<span class="aud-s"><Sw status={sig[0]} word={sig[1]} /></span>{#if !c}<a class="btn sm aud-z" href={withQ('#/audit', { focus: e.digest })} aria-label="Referrers of {e.object || e.repository}{ver ? '@' + ver : ''}">Referrers</a>{/if}</li>

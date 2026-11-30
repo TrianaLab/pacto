@@ -4,7 +4,7 @@
   // while the entity worktree ports its own; M12's dead-code sweep keeps one.
   import type { Snippet } from 'svelte';
   import { fmt, q, withQ, pathOf } from '../../kit/kit.ts';
-  type Props = { items: T[]; row: Snippet<[T]>; key: string; per?: number; label?: string; cls?: string; tag?: 'ul' | 'ol'; total?: number };
+  type Props = { items: T[]; row: Snippet<[T]>; key: string; per?: number; label?: string; cls?: string; tag?: 'ul' | 'ol' | 'div'; total?: number };
   let { items, row, key, per = 50, label = 'items', cls = 'plist', tag = 'ul', total }: Props = $props();
   const n = $derived(total ?? items.length);
   const pages = $derived(Math.max(1, Math.ceil(n / per)));

@@ -55,3 +55,26 @@ describe('Metrics', () => {
     expect(document.querySelector('.kpis')).toBeNull();
   });
 });
+
+describe('Audit log', async () => {
+  const { default: ViewAudit } = await import('./ViewAudit.svelte');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const ev = (o: Record<string, unknown>) => ({ time: '2026-11-29T16:00:00Z', registry: 'ghcr.io', repository: 'acme/a', kind: 'application/vnd.pacto.bundle.v1+tar', action: 'published', actor: 'ci', object: 'a', verdict: 'verified', digest: 'sha256:aa', tags: ['1.0.0'], ...o });
+  const page = (events: unknown[]) => ({ events, total: events.length, hidden: 0, completeness: 'partial', buckets: [], facets: { registries: [], kinds: [], actions: [], actors: [], objects: [], verdicts: [] }, registries: [{ registry: 'ghcr.io', state: 'read', events: 1 }, { registry: 'harbor.example', state: 'unknown', events: 0 }] });
+
+  it('says Unknown, not none, when every chosen registry is unreachable', () => {
+    app = mount(ViewAudit, { target: document.body, props: { page: page([]) as never, wide: null, ev: null, route: at('#/audit?reg=harbor.example') } });
+    flushSync();
+    expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('.callout.warn')?.textContent).toContain('Missing here means unknown, not none.');
+  });
+
+  it('draws a dangling referrer as a break in its chain, in words', () => {
+    const w = page([ev({}), ev({ digest: 'sha256:bb', subject: 'sha256:gone', dangling: true, action: 'approved', kind: 'application/vnd.pacto.decision.v1+json' })]);
+    app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?view=chain') } });
+    flushSync();
+    expect(document.querySelector('#ch-h')?.textContent).toBe('1 chain');
+    expect(document.querySelector('.ch-dangling .ch-br')?.textContent).toContain('the subject is not in its repository');
+  });
+});

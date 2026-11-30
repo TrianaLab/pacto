@@ -2,7 +2,7 @@
 // address's page shows before it renders; OpsPage picks the page.
 import OpsPage from './OpsPage.svelte';
 import type { Route } from '../../router.ts';
-import { readStats, readRuns, windowOf, METRICS, type Metric } from '../../data/api/ops.ts';
+import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, type Metric } from '../../data/api/ops.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
 
@@ -27,6 +27,15 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   if (seg0 === 'metrics') {
     if (p.get('lens') === 'cost' || !statsOn()) return { stats: null };
     return { stats: await readStats(windowOf(p.get('window'))) };
+  }
+  if (seg0 === 'audit') {
+    const query = auditQuery(p);
+    const chain = p.get('view') === 'chain';
+    const focus = (p.get('focus') || '').replace(/^ev:/, '');
+    const [{ page }, wide] = await Promise.all([readAuditPage(query, chain ? 1 : +(p.get('ap') || 1) || 1), chain || focus ? readAuditWide(query) : null]);
+    // a zoomed event outside the filtered view is looked up by its digest
+    const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
+    return { page, wide, ev };
   }
   return {};
 }
