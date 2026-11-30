@@ -29,7 +29,8 @@ describe('mockup inventory', () => {
   });
 
   it('marks a builder ported exactly when its component exists', () => {
-    for (const r of rows.filter((x) => x.target?.endsWith('.svelte'))) expect(r.status, `${r.name} -> ${r.target}`).toBe(existsSync(join(ROOT, r.target!)) ? 'ported' : 'pending');
+    // arrives: the component waits for a source another story brings, and the row says which in by
+    for (const r of rows.filter((x) => x.target?.endsWith('.svelte'))) expect(r.status, `${r.name} -> ${r.target}`).toBe(existsSync(join(ROOT, r.target!)) ? 'ported' : r.status === 'arrives' && r.by ? 'arrives' : 'pending');
   });
 
   it('marks a logic function ported only where its module names it', () => {

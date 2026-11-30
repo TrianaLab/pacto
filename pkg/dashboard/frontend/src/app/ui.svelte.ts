@@ -23,13 +23,15 @@ export type Dialog =
 export const ui = $state<{ dialog: Dialog | null; palette: boolean; toast: string; act: { msg: string; id: string } | null }>({ dialog: null, palette: false, toast: '', act: null });
 
 // The palette's index and its commands: filled by the data layer; the frame only draws and runs them. versions answers
-// "name@major" with that service's contract revisions; examples are real names for the no-match hint.
+// "name@major" with that service's contract revisions; examples are real names for the no-match hint. query hears every
+// keystroke, so the data layer can search the server and add what it finds to items.
 export const palette = $state<{
   items: PaletteItem[];
+  query: (q: string) => void;
   run: (h: string) => void;
   versions: (name: string, major: string) => PaletteItem[];
   examples: { service?: string; team?: string; version?: string };
-}>({ items: [], run: () => {}, versions: () => [], examples: {} });
+}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {} });
 
 // Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
 export const prompts = new Map<string, PromptSpec>();
