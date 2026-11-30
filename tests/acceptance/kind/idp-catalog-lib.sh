@@ -461,7 +461,13 @@ YAML
 
 # offerings [ARGS...] — pacto fleet offerings over the organization's registry
 # and this cluster's trust, as JSON.
-offerings() { reg "$PACTO" fleet offerings --discover "$REG_HOST/acme" --local "" --output-format json "$@" 2>/dev/null; }
+# Once keylesssign wrote the run's private Sigstore root, signatures are
+# verified with it, as the installation's delivery.publishers.trustedRoot.
+offerings() {
+  local root=()
+  [ ! -f "$KEYS/trusted_root.json" ] || root=(--trusted-root "$KEYS/trusted_root.json")
+  reg "$PACTO" fleet offerings --discover "$REG_HOST/acme" --local "" "${root[@]}" --output-format json "$@" 2>/dev/null
+}
 # ref NAME — the copied offering NAME, pinned by digest.
 ref() { echo "oci://$REG_HOST/acme/$1:1.0.0@$(digest_at "acme/$1" 1.0.0)"; }
 # bundle DIR REPO:TAG — pacto push DIR to $REG_HOST/acme/REPO:TAG; prints the digest.

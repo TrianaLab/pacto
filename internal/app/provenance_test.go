@@ -10,6 +10,8 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -240,6 +242,23 @@ func TestProvenanceUnsignedAndUnknown(t *testing.T) {
 	other := sigtest.New(t)
 	publicGoodRoot = func(string) (root.TrustedMaterial, error) { return other.Root, nil }
 	wantStatus(t, checkerFor(reg).Check(t.Context(), "oci", ref, nil), fleet.SignatureUnknown, "No signature could be verified")
+}
+
+// TestProvenanceTrustedRootFile: with TrustedRoot set, a signature from a
+// private Sigstore is verified with that root, never public-good's.
+func TestProvenanceTrustedRootFile(t *testing.T) {
+	ss, s := ciSigstore(t)
+	reg := provenanceTestRegistry(t)
+	ref := pushSigned(t, reg, s)
+	other := sigtest.New(t)
+	publicGoodRoot = func(string) (root.TrustedMaterial, error) { return other.Root, nil }
+	file := filepath.Join(t.TempDir(), "trusted_root.json")
+	if err := os.WriteFile(file, ss.RootJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := checkerFor(reg)
+	c.TrustedRoot = file
+	wantStatus(t, c.Check(t.Context(), "oci", ref, nil), fleet.SignatureUnverified, "a person confirms it")
 }
 
 // TestProvenanceNamesAnUntrustedKey: a key the installation does not hold
