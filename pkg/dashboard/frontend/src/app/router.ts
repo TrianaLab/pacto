@@ -37,6 +37,15 @@ export function legacyHref(path: string): string {
   return './#' + (LEGACY_SAME.has(seg) ? path : '/fleet' + (path === '/' ? '' : path));
 }
 
+// A redirect keeps the address's own query beside the target's (the target's wins), as the mockup's list redirects do.
+function keepQuery(to: string, q: URLSearchParams): string {
+  const i = to.indexOf('?');
+  const m = new URLSearchParams(i < 0 ? '' : to.slice(i + 1));
+  q.forEach((v, k) => !m.has(k) && m.set(k, v));
+  const s = m.toString();
+  return (i < 0 ? to : to.slice(0, i)) + (s ? '?' + s : '');
+}
+
 export type Resolved =
   | { kind: 'redirect'; to: string }
   | { kind: 'area'; key: string; route: Route; load: () => Promise<Area> }
@@ -45,7 +54,7 @@ export type Resolved =
 export function route(hash = location.hash): Resolved {
   if (!hash || hash === '#' || /^#\/?(undefined|null)$/.test(hash)) return { kind: 'redirect', to: '#/' };
   const path = pathOf(hash);
-  for (const [re, to] of REDIRECTS) if (re.test(path)) return { kind: 'redirect', to: '#' + path.replace(re, to) };
+  for (const [re, to] of REDIRECTS) if (re.test(path)) return { kind: 'redirect', to: '#' + keepQuery(path.replace(re, to), queryOf(hash)) };
   const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
   const load = AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined;
   return load ? { kind: 'area', key: pageKey(path), route: r, load } : { kind: 'notyet', route: r, legacy: legacyHref(path) };
