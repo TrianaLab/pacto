@@ -1,7 +1,7 @@
 # Producers
 
 A producer is what makes an offering: a Crossplane provider, function or
-configuration package, a chart, or a producer Pacto hosts for you. Each one
+configuration package, a chart or a producer Pacto hosts for you. Each one
 is a block of the kind `producer`, planned and published like any other
 [building block](building-blocks.md). A producer is a signed declaration at
 `<registry>/platform/producers/<name>:<version>`, never a contract bundle,
