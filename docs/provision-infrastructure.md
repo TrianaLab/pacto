@@ -1,11 +1,12 @@
-# Provision infrastructure through contracts
+# Create infrastructure
 
 Write the database your service needs into its contract: Pacto checks the
-request and shows what was provisioned.
+request before anything is provisioned and shows what was provisioned.
 
-This guide follows the [demo's](examples/dashboard-demo.md) PostgreSQL
+This page follows the [demo's](examples/dashboard-demo.md) PostgreSQL
 offering from both sides: the platform team that offers it and the developer
-who asks for one. Every request is checked before anything is provisioned.
+who asks for one. Infrastructure comes only through offerings, and every
+change is planned and checked before it applies.
 
 Select a box for each step, from publishing an offering to retiring a resource:
 
@@ -81,15 +82,12 @@ published version.
 
 ## Consume it
 
-A developer who needs one references that contract from the service's own
-contract and writes the values the provider lets them control.
-
-Developers find the offering on the Offerings page or with
-`pacto fleet versions postgresql --range '^16.0.0'` and `pacto_fleet_versions`.
-Each version shows its lifecycle and whether it satisfies the range. The list
-comes from the fleet, and the registry may publish others.
-
-A consumer uses both forms:
+Find the offering on the Offerings page or with
+`pacto fleet versions postgresql --range '^16.0.0'` (`pacto_fleet_versions`).
+The service's contract references it twice: a dependency carries the version
+range and puts the service in impact answers, and a configuration reference
+carries the request. Inline `values` are the defaults; each environment file
+merges its own values on top.
 
 ```yaml
 pactoVersion: "2.4"
@@ -111,12 +109,6 @@ environments:
     file: environments/production.yaml
 ```
 
-The dependency carries the version range and puts the consumer in impact
-answers. The configuration reference carries the request. `configuration`
-selects one of the provider's configurations and may be omitted when the
-provider declares exactly one. Inline `values` are the defaults, and each
-environment file merges its own values on top:
-
 ```yaml
 # environments/production.yaml
 database:
@@ -125,34 +117,20 @@ database:
     retentionDays: 14
 ```
 
-`pacto validate` fetches the referenced contract and checks the inline values
-and every environment's merged values against the selected schema. When the
-reference cannot be fetched, validation fails with `CONFIG_REF_UNRESOLVED`, so
-values are never accepted unchecked. `pacto lock` pins the reference to a
-digest in `pacto.lock`, which the fleet needs to resolve the reference.
+`pacto validate` checks the inline and merged values against the offering's
+schema, and fails with `CONFIG_REF_UNRESOLVED` when it cannot fetch the
+offering. `pacto lock` pins the reference to a digest in `pacto.lock`.
 
 </section>
 <section data-for="request" data-kicker="Check" markdown>
 
 ## Request provisioning
 
-Publish the consumer contract. That published revision is the request: it
-names the provider version, the selected configuration and the values for each
-environment. An adapter reads it and provisions the resource. Every provider is
-optional: [inferred offerings](inferred-offerings.md) and the
-[first-party adapter](first-party-adapter.md) come with the operator.
-
-The request takes three steps: edit the contract, publish it and promote it.
-`pacto_edit` with `add_configuration_refs` returns them before anything else
-runs:
-
-- `impact`: who the edit affects, read from the session's fleet snapshot, with
-  `completeness` and `asOf`. Without a snapshot it is absent, and the first
-  step says who the edit affects is not known.
-- `chain`: each remaining step with its tool and its CLI command (`pacto impact`,
-  `pacto publish --plan`, `pacto publish`, `pacto delivery plan`). A step this
-  session does not serve leaves `tool` empty.
-- `executor`: who acts on the published revision, here the provider's adapter.
+The published consumer revision is the request: it names the offering
+version, the configuration and the values for each environment. `pacto_edit`
+with `add_configuration_refs` returns who the edit affects (`impact`), the
+remaining steps with their tool and command (`chain`) and who acts on the
+published revision (`executor`) before anything runs.
 
 </section>
 <section data-for="adapter" data-kicker="Provision" markdown>
@@ -160,17 +138,10 @@ runs:
 ## Write an adapter
 
 An adapter is any program that turns a published consumer contract into a
-resource: a CI job, a controller or a script. It:
-
-1. Maps the offering slug, `postgresql`, to your implementation. The mapping
-   lives in the adapter; the contract carries no provider hints.
-2. Reads the consumer's values for each environment from
-   `pacto explain <consumer> --output-format json`. Each entry of
-   `configurations` carries `environmentValues`: the inline `values` with that
-   environment's file merged on top. Objects merge key by key, and a `null`
-   removes its key.
-3. Provisions the resource with your platform's tools.
-4. Reports the result:
+resource: a CI job, a controller or a script. It maps the offering slug to
+your implementation, reads each environment's values from
+`pacto explain <consumer> --output-format json` (`environmentValues` in each
+entry of `configurations`), provisions the resource and reports the result:
 
 ```bash
 pacto evidence provisioned \
@@ -185,17 +156,9 @@ pacto evidence send envelope.json \
 ```
 
 `--phase` is one of `Requested`, `Provisioning`, `Ready`, `Failed` or
-`Deleting`. Use `--dependency` instead of `--configuration` when the resource
-answers a dependency. The subject defaults to the full repository path, the
-environment (or `default`), the kind and the name, such as
-`ghcr.io/acme/orders/production/configuration/database`. Keep one subject per
-resource.
-
-Give the adapter its own key. A key may report `ResourceProvisioned` only when
-its trust entry lists it, so a team's runtime key cannot mark its own
-database Ready. `allowedProviderRepos` scopes the key to the provider
-repositories the adapter serves, so it cannot mark another team's resource
-Ready:
+`Deleting`. Give the adapter its own key: a key may report
+`ResourceProvisioned` only when its trust entry lists it, and
+`allowedProviderRepos` keeps it to the offerings it serves:
 
 ```yaml
 apiVersion: pacto.dev/evidence-trust/v1
@@ -208,71 +171,27 @@ keys:
     allowedProviderRepos: [ghcr.io/acme/platform/postgresql]
 ```
 
-The Evidence Server stores each report on the consumer revision it is about,
-so that revision must be one of its `--subject` values or sit under a
-`--subject-prefix`. With
-`evidence.registry.subjectPrefixes: ["oci://<registry>/<org>/"]` every revision
-published under it can receive reports with no restart. Keep its targets
-endpoint behind the same network and auth boundary as the dashboard. See
-[Evidence](evidence.md) for the trust store and the Evidence Server.
-
-On Kubernetes, put that trust config in the operator's trust Secret next to
-the public keys and set `evidence.trust.configKey` to its key; see
+On Kubernetes, put that trust config in the operator's trust Secret and set
+`evidence.trust.configKey`; see
 [Provisioning reports](integrations/kubernetes/evidence-server.md#provisioning-reports).
-Without it, the operator's Evidence Server accepts runtime evidence only.
-
-[Plugins](plugins.md) are another seam: `pacto generate` hands a contract to
-a program that writes files, such as the manifests your provisioning tool
-applies.
-
-### Use the first-party adapter
-
-Under profile `idp`, Pacto's Crossplane adapter applies each change through a
-gated `provision` Operation and adopts
-[wrapped workloads](first-party-adapter.md#adopt-a-wrapped-workload)
-observe-only; see [Provision with the first-party adapter](first-party-adapter.md).
-
-In a namespace Pacto manages, Pacto refuses a claim written by hand with
-[`NamespaceNotOwned`](refusal-reference.md#provision); request the offering
-as a dependency instead
-([Namespace guard](integrations/kubernetes/profiles.md#namespace-guard)).
 
 </section>
 <section data-for="status" data-kicker="Report" markdown>
 
 ## Follow provisioning status
 
-The dashboard's Offerings page, `pacto fleet entity offering postgresql` and
+The Offerings page, `pacto fleet entity offering postgresql` and
 `pacto_fleet_entity` show each consumer's provisioning status per environment,
-with its producer, source and report time. Every environment the consumer
-declares has a status, and a consumer that points two entries at one provider
-gets a status for each. Unknown means Pacto cannot say;
-it is neither failure nor success. The status is Unknown when:
+with its producer and report time. Unknown means Pacto cannot say, and is
+neither failure nor success. The status is Unknown when:
 
 - no provider has reported for that use;
-- the newest report is older than the freshness window, 24 hours by default;
-- the provider reported an outcome other than Observed;
-- the newest report is for an older revision of the consumer;
-- two producers with current reports disagree, which also adds a
-  `PROVISIONING_CONFLICT` limitation.
+- the newest report is older than 24 hours or about an older revision;
+- two producers with current reports disagree (`PROVISIONING_CONFLICT`).
 
-When no provider has reported, the status may carry one suggestion:
-
-- `Crossplane detected in <cluster>: accept its inferred offerings`, when a
-  cluster in your view runs Crossplane (see
-  [Accept an inferred offering](inferred-offerings.md#accept-an-inferred-offering));
-- `no provisioner found: see Write an adapter`, when every cluster in your
-  view runs no Crossplane and no adapter has reported;
-- nothing when Pacto cannot tell.
-
-The CLI, `pacto_fleet_entity` (as `suggestion`) and the dashboard show it
-beside the status.
-
-Reports from a target-state file show as unsigned. A viewer restricted to some
-namespaces sees a provider with no Kubernetes target, its owner and versions,
-and none of its targets. Consumers the viewer may not read appear only as a
-count, with their provisioning status hidden, and a conflict reflects only the
-reports the viewer can see.
+When nobody has reported, the status may suggest accepting the
+[inferred offerings](inferred-offerings.md#accept-an-inferred-offering) of a
+cluster that runs Crossplane, or writing an adapter.
 
 </section>
 <section data-for="resources" data-kicker="View" markdown>
@@ -280,83 +199,138 @@ reports the viewer can see.
 ## Resources a service consumes
 
 The service page's **Resources** section, `pacto fleet entity service <key>`
-and `pacto_fleet_entity` list every resource a service consumes, one row per
-provider and kind of use. A use of a provider that declares no offering
-appears once a provider reports on it. Each row carries:
+and `pacto_fleet_entity` list every resource a service consumes:
 
-| Field | Shows | Provenance |
-|---|---|---|
-| `provider`, `offering` | The linked provider and its offering, or none | declared |
-| `providerOwner`, `providerAvailability` | Who owns the provider and whether it answers where it runs, apart from this resource's phase | declared, observed |
-| `requested` | The configuration entry, provider revision and values the service asks for, on the configuration-reference row only | declared |
-| `provisioning` | The phase per environment, with the adapter, signed or unsigned and the report time | observed |
-| `consumption` | Usage and cost per environment: `reported` with the provider's `figures`, `unknown` with a reason, or `not-reported` | observed |
+| Field | Shows |
+|---|---|
+| `provider`, `offering` | The linked provider and its offering |
+| `requested` | The configuration, provider revision and values the service asks for |
+| `provisioning` | The phase per environment, with the adapter and whether it is signed |
+| `consumption` | Usage and cost: `reported`, `unknown` or `not-reported` ([usage reports](provider-reports.md#usage-reports)) |
 
-The CLI prints the same facts in its Resources block. A provider adapter
-reports usage and cost with [usage reports](provider-reports.md#usage-reports).
-Only one signed, fresh report about the newest revision that uses the
-resource (`revision`) reads `reported`. Any other reads `unknown`: an
-untrusted report's figures sit under `reported`, disagreeing producers under
-`conflict`. For live utilization, ask
-[Mira](investigate-a-problem.md) once configured.
-
-A resource's phase is its lifecycle, never the service's health: a Failed
-resource leaves the service's compliance unchanged. It raises an item in the
-`provisioning` attention category instead: `PROVISIONING_FAILED` when a
-provider reports Failed and `PROVISIONING_STALE` when the last report about
-the current revision is older than the freshness window. A resource that no
-provider ever reported on stays Unknown and raises nothing.
-
-A restricted viewer never sees a provider it may not read. The service's
-`hiddenProviders` says at least that many resources come from such providers,
-and an environment they may provision in reads Unknown.
+A Failed resource leaves the service's compliance unchanged and raises
+`PROVISIONING_FAILED` in the `provisioning` attention category;
+`PROVISIONING_STALE` means the last report is older than the freshness window.
 
 </section>
 <section data-for="use" data-kicker="Developer" markdown>
 
 ## Use the resource
 
-Each status also shows the provider's external reference for that environment,
-such as `databases/orders-production`, and links the resource to the consuming
-service. The adapter delivers the connection details as a ConfigMap or Secret.
-On Kubernetes, the consumer's Pacto CR binds that object to the configuration
-with `spec.target.configBindings`:
-
-```yaml
-spec:
-  target:
-    configBindings:
-      - configuration: database
-        kind: Secret
-        name: orders-database
-```
-
-The operator then checks that the object exists. It never reads Secret values.
-See [Configuration and policy](contract-reference/configuration-and-policy.md#what-the-kubernetes-collector-validates).
+Each status shows the provider's external reference, such as
+`databases/orders-production`. The adapter delivers connection details as a
+ConfigMap or Secret, and on Kubernetes the consumer's Pacto binds it with
+`spec.target.configBindings`; the operator checks that the object exists and
+never reads Secret values.
 
 </section>
 <section data-for="retire" data-kicker="Lifecycle" markdown>
 
 ## Update or retire
 
-- To change a request, edit its values and publish the consumer contract
-  again; `pacto_edit` sets environment values with `set_environment_values`.
-- To retire it, remove the configuration reference with
-  `remove_configuration_refs` and publish.
+Change a request with `set_environment_values` and publish again; retire it
+with `remove_configuration_refs`. `pacto_edit` refuses values the offering's
+schema rejects. When the platform team ships a new offering version,
+`pacto impact` lists every consumer whose values the new schema rejects, so
+the change blocks where they run.
 
-Both edits return the same `impact`, `chain` and `executor`, also with
-`dry_run`. pacto_edit refuses a request the provider's schema rejects, and
-pacto validate and push fail on it. Where the first-party adapter runs, a
-resize or delete follows the new revision through a `provision` Operation,
-and a stateful delete or shrink waits for a person; elsewhere it runs in the
-provider's tools.
+</section>
+</div>
 
-When the platform team ships a new provider version, `pacto impact` and
-`pacto_impact` list every consumer by dependency and by configuration
-reference. Impact checks a reference consumer's values against the new schema,
-also when it declares a dependency, so a breaking change never clears on its
-behalf and values the new schema rejects block it where the consumer runs. Pacto shows the declared
-lifecycle and the provider's latest report.
+With `profile: idp`, Pacto's own Crossplane adapter takes the adapter box,
+and every change it applies is a planned and gated `provision` operation:
+
+```mermaid
+flowchart LR
+    %% caption: Every create, update and delete is planned, gated and recorded before it applies.
+    accTitle: The first-party adapter
+    accDescr: A running revision asks for a change, Pacto plans a provision operation, its gates check it, a person approves destructive or production changes, and the adapter applies the signed intent and reports back. A workload that ran before Pacto can be adopted observe-only.
+    fpplan("Provision plan"):::core --> fpgates{{"Gates"}}:::gate
+    fpgates --> fpapply("Crossplane adapter"):::external
+    fpapply --> fpcheck("Conformance"):::service
+    fpwrap("Wrapped workload"):::service --> fpapply
+```
+
+- Publishing never deletes anything: a delete is planned only when the running revision stops using the offering.
+- A destructive change or a production environment always waits for a person.
+- The adapter writes only objects it created and never one Argo CD, Flux or Helm owns.
+- A workload that ran before Pacto can be adopted with no change to what runs.
+
+<div class="pd-details" markdown>
+<section data-for="fpplan" data-kicker="Plan" markdown>
+
+## Read the plan
+
+The adapter runs when the chart sets `profile: idp`, leaves
+`crossplane.adapter.enabled` on and the cluster serves Crossplane, with the
+[Evidence Server](integrations/kubernetes/evidence-server.md#under-profile-idp)
+and the delivery recorder running. The `Provisioner` row of
+`pacto fleet providers` says whether it runs and why. The promoter raises one
+`<stage>-provision-<10 hex>` operation whenever the revision running in an
+environment asks for a change. Plan it yourself:
+
+```bash
+pacto delivery plan --type provision --stage invoices-staging -n team-billing
+```
+
+```text
+type:      provision  invoices sha256:7c1e... (0.3.0) in staging
+provision: delete  PostgreSQLInstance team-billing/invoices-database-staging-1f2e3d4c  offering postgresql class small  stateful (deletionPolicy Orphan)
+gates:     pacto.provisionTarget Pass; pacto.offering Pass; pacto.parameters Pass; pacto.impact Pass; pacto.destructive Unknown (DestructiveNeedsPerson)
+predicted: Held
+```
+
+</section>
+<section data-for="fpgates" data-kicker="Gates" markdown>
+
+## Provision gates
+
+| Gate | Passes when | Code when it fails |
+|---|---|---|
+| `pacto.provisionTarget` | The revision to provision is the one running in the environment | `ProvisionNotRunning` |
+| `pacto.offering` | The reference pins a digest and the offering is accepted and in the dependency's range | `OfferingNotAccepted`, `ProviderCannotSatisfy` |
+| `pacto.parameters` | Every value is inside the offering's parameters | `ParameterOutOfRange` |
+| `pacto.impact` | No other consumer's current report names the resource | none: it asks the other consumer's owners |
+| `pacto.destructive` | No change deletes, replaces or shrinks a stateful resource | `DestructiveNeedsPerson` (Unknown) |
+
+A refused provision is kept as a signed record, listed by
+`pacto delivery refusals` with its code and a `Next:` command. In a namespace
+Pacto manages, a claim written by hand is refused with
+[`NamespaceNotOwned`](refusal-reference.md#provision).
+
+</section>
+<section data-for="fpapply" data-kicker="Apply" markdown>
+
+## Approve and apply
+
+An approved operation plans again, then hands the adapter a signed intent.
+The adapter creates only objects that do not exist yet and updates or deletes
+only objects it labelled for this use. A stateful resource keeps its data:
+its delete orphans the composed resources. Set
+`crossplane.adapter.enabled=false` to remove the adapter; every resource stays,
+and another adapter can take over from the same signed intents.
+
+</section>
+<section data-for="fpcheck" data-kicker="Check" markdown>
+
+## Check conformance
+
+After a resource reads Ready, the adapter compares the values it was asked for
+with what it observes and reports the paths that differ, never their values,
+as `PROVISIONING_NONCONFORMANT`.
+
+</section>
+<section data-for="fpwrap" data-kicker="Adopt" markdown>
+
+## Adopt a wrapped workload
+
+A Helm release or a group of plain objects that ran before Pacto can become an
+offering that renders what runs today, with
+`managementPolicies: ["Observe"]`, so adopting it changes nothing. A
+difference raises `WrapWouldChangeWorkload`; once the render matches three
+reads in a row, the report says `ready-to-manage`. Switching to managed is a
+planned `provision` update with `wrap: manage` that passes the same gates, and
+the workload outlives its offering (`deletionPolicy: Orphan`).
 
 </section>
 </div>
@@ -371,4 +345,4 @@ pacto fleet versions postgresql --range '^16.0.0'
 
 ## Next
 
-Provision with the adapter that comes with Pacto: [the first-party adapter](first-party-adapter.md).
+When something looks wrong, [investigate a problem](investigate-a-problem.md).

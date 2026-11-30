@@ -52,7 +52,7 @@ kubectl create secret generic pacto-evidence-trust \
 ```
 
 The private `.key` stays with the producer that signs; the cluster needs only
-the public key. [Evidence security](../../evidence.md#trust-store-and-trust-config) covers rotation and
+the public key. [Evidence security](../../provider-reports.md#trust-store-and-trust-config) covers rotation and
 multi-producer trust.
 
 ## Choose the subjects
@@ -147,7 +147,7 @@ missing:
 | `off` | `no registry value`, `set evidence.registry.subjectPrefixes`, `<host> does not serve OCI Referrers`, `the trust Secret does not exist`, `the trust Secret holds no public key` or `the trust Secret holds no <configKey>` |
 | `unknown` | no target snapshot pushed yet, the last push failed, the Referrers probe failed, a subject is on another registry or the trust Secret could not be read; the Evidence Server stays as it was, and after an operator restart it is wired again while its Deployment runs |
 
-See [Choose an installation profile](profiles.md#what-idp-turns-on-when-the-cluster-supports-it).
+See [Choose an installation profile](installation.md#what-platform-mode-turns-on).
 
 ## Verifying the install
 
@@ -225,7 +225,7 @@ Only a key whose trust entry lists `ResourceProvisioned` in
 default the server trusts every `.pub` key in the trust Secret, which grants
 every runtime kind and withholds `ResourceProvisioned`. To accept provisioning
 reports, add a
-[structured trust config](../../evidence.md#trust-store-and-trust-config) to
+[structured trust config](../../provider-reports.md#trust-store-and-trust-config) to
 the same Secret and name its key in `evidence.trust.configKey`:
 
 ```yaml
@@ -249,7 +249,7 @@ keys:
 The `acme-backup` key is an extension verifier:
 
 - It reports only on the listed
-  [extension capabilities](../../evidence.md#extension-capabilities), and only
+  [extension capabilities](../../provider-reports.md#extension-capability-reports), and only
   with `CapabilityObserved`.
 - The Pacto resource status reports only what the operator observes in its cluster.
 - Extension verdicts from producers appear in the fleet: pacto fleet get, the dashboard and MCP.
@@ -297,6 +297,6 @@ is never a target.
 Nothing durable lives in the cluster: no PersistentVolumeClaim, no data volume,
 because the registry is the store. Delete and recreate the Deployment and the
 accepted evidence is still there.
-[Evidence in OCI](../../evidence.md#registry-conformance) covers what is written
-and where; [the ingestion API](../../evidence.md#ingestion-http-api) lists all
+[Evidence in OCI](../../how-pacto-works.md#registry-conformance) covers what is written
+and where; [the ingestion API](../../evidence-storage.md#ingestion-http-api) lists all
 five endpoints.

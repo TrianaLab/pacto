@@ -11,7 +11,7 @@ in [Contract sections](sections.md) and
 
 Optional. Needs `pactoVersion: "2.3"`: an older contract with it fails
 validation with `NEEDS_PACTO_2_3`. 2.3 needs Pacto core 4.4.0 or later and
-operator 6.4.0 or later; see [Versions](../installation.md#versions).
+operator 6.4.0 or later; see [Versions](../support-policy.md#versions).
 
 ```yaml
 pactoVersion: "2.3"
@@ -140,7 +140,7 @@ environment with no `owner` shows the service owner, labelled inferred.
 |---|---|
 | Add environments to a contract | `pacto_edit` with `add_environments`, such as `[{"name":"pr-482","lifetime":"temporary","expires":"2026-11-20T00:00:00Z"}]` |
 | Retire an environment | `pacto_edit` with `remove_environments`, such as `["pr-482"]`. A file no other environment names is deleted. Once that version is published, a Stage Pacto created for it retires; nothing else in a cluster changes |
-| List a service's environments | `pacto fleet entity service <name>`, `pacto_fleet_entity` or the [service page](../dashboard-service-page.md#environments) |
+| List a service's environments | `pacto fleet entity service <name>`, `pacto_fleet_entity` or the [service page](../investigate-a-problem.md#environments) |
 | Compare two environments | `pacto explain <bundle> --environments production,pr-482` or `pacto_check` with `environments` |
 | See the Stages that deliver it | `pacto delivery status --service <name>` |
 
@@ -344,7 +344,7 @@ breaking changes detected
 
 ### Environments and Stages
 
-When [delivery](../integrations/kubernetes/delivery.md) promotes a version, it
+When [delivery](../how-pacto-works.md#stages-and-records) promotes a version, it
 matches the Stage's `spec.environment` against the environment names the
 version's contract declares. The `pacto.environment` check runs the same
 `environments` stage as `pacto validate`, on the version's own bundle:

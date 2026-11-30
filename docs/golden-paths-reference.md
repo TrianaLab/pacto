@@ -1,7 +1,7 @@
 # Golden paths reference
 
-This page describes how [the operational graph](operational-graph.md) treats
-[golden paths](golden-paths.md) and the services created from them. The
+This page describes how [the operational graph](how-pacto-works.md#three-identities) treats
+[golden paths](developers.md#golden-paths) and the services created from them. The
 [operational graph reference](operational-graph-reference.md) covers sources
 and queries.
 

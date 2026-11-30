@@ -33,7 +33,7 @@ The contract specification version: `"2.0"`, `"2.1"`, `"2.2"`, `"2.3"`, `"2.4"`,
   optional.
 
 Each version accepts every contract of the version before it.
-[Versions](../installation.md#versions) lists the Pacto core and operator
+[Versions](../support-policy.md#versions) lists the Pacto core and operator
 releases each version needs.
 
 ```yaml
@@ -170,7 +170,7 @@ contract that sets `lifecycle` reports `NEEDS_PACTO_2_4`.
 ### Golden path template
 
 `service.template` marks the contract as a
-[golden path](../golden-paths.md), which `pacto init --from` copies into a new
+[golden path](../developers.md#golden-paths), which `pacto init --from` copies into a new
 service:
 
 ```yaml
@@ -401,7 +401,7 @@ The Kubernetes operator checks two fields of a running interface: `type` and
   unverified, because a gateway the operator cannot see may expose it.
 
 A field the operator cannot check leaves the contract status unchanged. See
-[Runtime conformance](../integrations/kubernetes/runtime-conformance.md).
+[Runtime conformance](../runtime-conformance.md#the-kubernetes-node-agent).
 
 ---
 
@@ -447,7 +447,7 @@ capabilities:
     ref: example.com/tracing
 ```
 
-You can declare a `health` or `metrics` capability with no binding, for another collector to verify. The Kubernetes integration, with no endpoint to probe, reports an unbound capability as Unsupported/Unknown. An `extension` capability requires a namespaced `ref` and cannot declare a binding. Pacto lists each extension in `coverage.unverified` as `capabilities[ref=<ref>]` until a producer trusted for that ref [reports on it](../evidence.md#extension-capabilities). A reported extension is a required assertion on a running revision, or the current one when none runs: absent is NonCompliant; stale or about another revision is Unknown.
+You can declare a `health` or `metrics` capability with no binding, for another collector to verify. The Kubernetes integration, with no endpoint to probe, reports an unbound capability as Unsupported/Unknown. An `extension` capability requires a namespaced `ref` and cannot declare a binding. Pacto lists each extension in `coverage.unverified` as `capabilities[ref=<ref>]` until a producer trusted for that ref [reports on it](../provider-reports.md#extension-capability-reports). A reported extension is a required assertion on a running revision, or the current one when none runs: absent is NonCompliant; stale or about another revision is Unknown.
 
 ---
 

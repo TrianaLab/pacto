@@ -74,7 +74,7 @@ func TestDemoKargoRowOffersTheTemplate(t *testing.T) {
 	}
 	got := snap.Providers[i]
 	want := []fleet.ProviderOffer{{ID: "kargo-analysis-template", Text: "Gate every Kargo promotion with one shared AnalysisTemplate",
-		Doc: "https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo"}}
+		Doc: "https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo"}}
 	if got.Source != "k8s-production-workloads" || got.Name != "Kargo" || got.Status != fleet.SourceAvailable ||
 		got.Evidence != "promotion owned by Kargo (API group kargo.akuity.io served)" ||
 		!slices.Equal(got.UsedFor, []string{fleet.UsePromotion}) || !reflect.DeepEqual(got.Offers, want) {

@@ -101,7 +101,7 @@ the workload calls, what it could not tell and what a person still has to do.
 - `--registry-secret registry-creds` makes the Pacto resource log in to a
   private registry; add `imagePullSecrets: [{name: registry-creds}]` under
   `spec.template.spec` in your Deployment too. A read-only token is enough; see
-  [Private registries](integrations/kubernetes/limitations.md#delivery-and-private-registries).
+  [Private registries](integrations/kubernetes/troubleshooting.md#delivery-and-private-registries).
 - `--insecure-registry` is for a local registry that speaks plain HTTP.
 - `--no-transparency-log` applies with `--from` only: it writes
   `transparencyLog: false` under the golden path's `publish.sign`.
@@ -357,7 +357,7 @@ Each draft also holds a `pacto.inferred.yaml`, completed by the engine
 
 ### Dependencies of a draft
 
-With the [node agent](runtime-agent.md), the Services a workload's pods were
+With the [node agent](runtime-conformance.md#watch-a-host-with-pacto-agent), the Services a workload's pods were
 seen calling become dependencies with `compatibility: unknown`. Each gets a
 proposed range from the lowest version the reconciled Pactos describing the
 called Service report, and none when those Pactos disagree on the contract.
@@ -395,7 +395,7 @@ workload without a repository, signed by you
   no login, for someone to accept later with `--from-draft draft-<n>`. Every
   plan lists the drafts waiting.
 - The dashboard does the same from an inferred service's page:
-  [Declare this service](dashboard-service-page.md#declare-an-inferred-service)
+  [Declare this service](investigate-a-problem.md#declare-an-inferred-service)
   signs with a fresh login of yours or saves a draft, and accepts the drafts
   that `--draft`, an agent or the panel wrote.
 - An external system has no workload: name its owner with

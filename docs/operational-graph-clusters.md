@@ -1,10 +1,10 @@
 # Clusters and target keys
 
-This page describes how the [operational graph](operational-graph.md) keys
+This page describes how the [operational graph](how-pacto-works.md#three-identities) keys
 targets when it reads more than one cluster, how old keys keep resolving and
 where each cluster name comes from. The live Kubernetes source, a
 [target-state file](operational-graph-reference.md#what-a-target-state-fixture-looks-like)
-with a `cluster` block and an [Evidence Server](evidence.md#clusters) each
+with a `cluster` block and an [Evidence Server](#clusters-that-accept-evidence) each
 report a cluster. [Multi-cluster](multi-cluster.md) covers reading several
 clusters and what each signed-in person sees in each.
 
@@ -83,3 +83,32 @@ informational. With no known cluster it never appears.
 A stored 3-part key keeps working while one cluster matches it, and an old
 dashboard link redirects to the canonical one. Store the key an answer
 returns. A 4-part key never becomes ambiguous.
+
+## Clusters that accept evidence {#clusters-that-accept-evidence}
+
+The operator sets `--cluster-id`, the UID of the `kube-system` namespace, and a
+name when it has one. Each accepted record carries the id of the cluster that
+accepted it, which may differ from where the subject runs. One subject has
+exactly one accepting server, the single-writer rule behind replay protection.
+Two sources that report one record with two clusters raise `CLUSTER_CONFLICT`.
+
+The targets endpoint answers `pacto.dev/evidence-source/v5` when it carries a
+cluster, and older readers accept only v2 to v4: upgrade them before you set
+`--cluster-id`.
+
+With the operator chart's `registry` set, accepted targets reach CI through
+the operator's signed target snapshot. The server still needs
+`evidence.enabled`, its subjects and its trust config.
+
+## How a target matches a revision {#how-a-target-matches-a-revision}
+
+A target can exist before Pacto knows which revision it runs, so every target records how it was matched:
+
+| Match | What Pacto knows |
+|-------|------------------|
+| `exact` | The target's content digest matches a revision's. This is the revision running there. |
+| `inferred` | A unique match by mutable tag or version suffix. Probably right and unproven. |
+| `ambiguous` | Several revisions match that tag. Pacto links none, and the target carries `REVISION_LINK_AMBIGUOUS`. |
+| `unresolved` | Nothing matched, or the target's identity contradicts itself. No link, and a limitation on the target says so. |
+
+The snapshot and `pacto fleet get --target` JSON carry `revisionMatch`, set only to `exact` or `inferred`: **a missing `revisionMatch` means ambiguous or unresolved**, and the target's `limitations` say which. The entity API the dashboard reads (`GET /api/fleet/entities/target?key=…`) carries `linkState` with all four values.

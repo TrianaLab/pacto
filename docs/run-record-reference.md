@@ -1,7 +1,7 @@
 # Run record reference
 
 A run record is a small JSON document that `pacto diff`, `pacto impact` and
-`pacto publish` can leave behind in CI to count what Pacto catches. [Measure what Pacto does](measure-what-pacto-does.md)
+`pacto publish` can leave behind in CI to count what Pacto catches. [Measure what Pacto does](investigate-a-problem.md#measure-what-pacto-does)
 shows how to turn recording on and read the totals. Records are
 unsigned statistics, never evidence: nothing in Pacto that validates, diffs,
 analyzes impact, publishes or delivers reads them. Only `pacto stats`, the
@@ -343,12 +343,16 @@ jobs:
 
 ## Prune records
 
-Pacto does not delete records. List a service's records with `oras` and delete
-the ones you no longer need:
+Pacto never deletes records. Delete old ones by their `dev.pacto.recorded-at`
+annotation; the filter reads ORAS 1.2 and 1.3 output:
 
 ```shell
-oras discover registry.example.com/acme/pacto-stats:pacto-stats-$(printf payments | shasum -a 256 | cut -d' ' -f1)
-oras manifest delete registry.example.com/acme/pacto-stats@sha256:<record digest>
+set -o pipefail
+repo=registry.example.com/acme/pacto-stats
+anchor=pacto-stats-$(printf payments | shasum -a 256 | cut -d' ' -f1)
+oras discover --format json "$repo:$anchor" |
+  jq -r '((.manifests // []) + (.referrers // []))[] | select(.annotations["dev.pacto.recorded-at"] < "2026-01-01") | .digest' |
+  while read -r digest; do oras manifest delete --force "$repo@$digest"; done
 ```
 
 GHCR refuses a manifest delete through the registry API. Delete a record there

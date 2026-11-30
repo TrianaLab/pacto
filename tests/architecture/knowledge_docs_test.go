@@ -53,7 +53,7 @@ func knowledgeSection(t *testing.T, doc string) string {
 	const heading = "\n## Knowledge\n"
 	i := strings.Index(doc, heading)
 	if i < 0 {
-		t.Fatal("docs/operational-graph.md has no `## Knowledge` details section — the knowledge vocabulary is public API for anyone branching on meta.completeness")
+		t.Fatal("docs/how-pacto-works.md has no `## Knowledge` details section — the knowledge vocabulary is public API for anyone branching on meta.completeness")
 	}
 	rest := doc[i+len(heading):]
 	if j := strings.Index(rest, "</section>"); j >= 0 {
@@ -94,14 +94,14 @@ func TestKnowledgeVocabularyIsDocumentedInFull(t *testing.T) {
 		}
 	}
 
-	section := knowledgeSection(t, readRepoFile(t, "docs", "operational-graph.md"))
+	section := knowledgeSection(t, readRepoFile(t, "docs", "how-pacto-works.md"))
 	documented := map[string]bool{}
 	for _, m := range docWordRe.FindAllStringSubmatch(section, -1) {
 		documented[m[1]] = true
 	}
 
 	if got, want := sortedKeys(documented), sortedKeys(derived); strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("docs/operational-graph.md documents the knowledge vocabulary as %v, the code's is %v\n"+
+		t.Errorf("docs/how-pacto-works.md documents the knowledge vocabulary as %v, the code's is %v\n"+
 			"An undocumented level is one a reader meets with no branch for it; a documented level the code cannot produce is a dead branch.\n"+
 			"Fix the table in the `## Knowledge` details section, or the CompletenessLevel union if the level should not exist.", got, want)
 	}

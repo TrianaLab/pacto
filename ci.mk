@@ -263,7 +263,7 @@ test-acceptance-kind-evidence:
 	bash tests/acceptance/kind/evidence.sh
 
 # The contract verdict as a DEPLOYMENT GATE: real Flux, real OCIRepository, the
-# two Kustomizations exactly as integrations/kubernetes/docs/gitops.md publishes
+# two Kustomizations exactly as integrations/kubernetes/docs/delivery-operations.md publishes
 # them. Proves the promotion does not run while the contract is violated and does
 # run once it is satisfied — the claim the docs make, on the surface that makes it.
 test-acceptance-kind-gitops-flux:
@@ -510,7 +510,7 @@ artifact-drift:
 		integrations/kubernetes/charts/pacto-operator/Chart.yaml \
 		integrations/kubernetes/charts/pacto-operator/values.yaml \
 		integrations/kubernetes/charts/pacto-operator/README.md \
-		docs/examples/compose-demo.md docs/dashboard-docker.md \
+		docs/examples/dashboard-demo.md \
 		integrations/kubernetes/docs/installation.md \
 		tests/acceptance/kind/fixtures/gitops/argocd-repo-server-pacto-patch.yaml \
 		tests/acceptance/kind/fixtures/gitops/argocd-presync-pacto-impact.yaml \

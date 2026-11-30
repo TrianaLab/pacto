@@ -42,7 +42,7 @@
   let { text = '', offset = '', limit = '', sort = '', declaration = '', declare = '', signed = '', canAccept = false, declares = null, canCreate = false, portalCreateURL = '', refreshTick = 0 } = $props();
 
   const PAGE_SIZE = 25;
-  const GUIDE = 'https://pacto.run/latest/golden-paths/';
+  const GUIDE = 'https://pacto.run/latest/developers/#golden-paths';
   // The fleet checks who signed a path against a publisher rule, pin or policy;
   // the path's own contract never decides who may sign it.
   const SIGNATURE_NOTE = 'Checked against a publisher rule, pin or policy. A path\'s own contract never decides who may sign it.';

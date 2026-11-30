@@ -114,13 +114,15 @@ func TestTheDemoTourTeachesEveryRecordedCommand(t *testing.T) {
 		}
 	}
 
-	// Must link to compose-demo.md rather than restating the run command
-	if !strings.Contains(doc, "compose-demo.md") {
-		t.Errorf("the tour never links compose-demo.md; it should point there for the real-stack journey")
+	// The real-stack journeys (Docker Compose and Kubernetes) are tabs of the same page.
+	for _, tab := range []string{`=== "Docker Compose"`, `=== "Kubernetes"`} {
+		if !strings.Contains(doc, tab) {
+			t.Errorf("the tour has no %s tab; it should offer the real-stack journey", tab)
+		}
 	}
 }
 
-// TestDocsCheckComparisonReview: the comparison page grades other projects, so
+// TestDocsCheckComparisonReview: the comparison table (docs/why-pacto.md) grades other projects, so
 // it goes stale with the calendar. docs_check.py fails when the review date is
 // missing or unparseable and only warns when it is old, so a build nobody
 // changed never turns red on a date.
@@ -142,7 +144,7 @@ cases = {
 out = {k: m.comparison_review(v, today) for k, v in cases.items()}
 out["page"] = m.comparison_review(open(sys.argv[2]).read(), datetime.date.today())
 print(json.dumps(out))
-`, filepath.Join(root, "release", "scripts", "docs_check.py"), filepath.Join(root, "docs", "comparison.md"))
+`, filepath.Join(root, "release", "scripts", "docs_check.py"), filepath.Join(root, "docs", "why-pacto.md"))
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -164,6 +166,6 @@ print(json.dumps(out))
 		}
 	}
 	if got["page"][0] != "" {
-		t.Errorf("docs/comparison.md: %s", got["page"][0])
+		t.Errorf("docs/why-pacto.md: %s", got["page"][0])
 	}
 }

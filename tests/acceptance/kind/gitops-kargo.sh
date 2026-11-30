@@ -5,7 +5,7 @@
 # promotion, and the Freight verifies only when no consumer that runs breaks.
 #
 # The template and the reader role published in
-# integrations/kubernetes/docs/gitops-kargo.md are the thing under test, so this
+# integrations/kubernetes/docs/delivery-operations.md are the thing under test, so this
 # scenario applies them verbatim from tests/acceptance/kind/fixtures/gitops/ and
 # changes exactly two lines of the template, each with a printed sed: the image
 # (the locally built Pacto image) and PACTO_INSECURE_REGISTRIES (the in-cluster

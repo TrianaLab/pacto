@@ -126,7 +126,7 @@ func shippedFingerprints(t *testing.T) map[string]workloadmanager.Fingerprints {
 	return out
 }
 
-var kargoOffer = ProviderOffer{ID: "kargo-analysis-template", Text: "Gate every Kargo promotion with one shared AnalysisTemplate", Doc: "https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo"}
+var kargoOffer = ProviderOffer{ID: "kargo-analysis-template", Text: "Gate every Kargo promotion with one shared AnalysisTemplate", Doc: "https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo"}
 
 // promotionRow is a promotion row as the workload source makes it from two
 // fingerprints of one product that carry the same offer.

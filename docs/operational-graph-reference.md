@@ -1,6 +1,6 @@
 # Operational graph reference
 
-This page describes the sources of [the operational graph](operational-graph.md),
+This page describes the sources of [the operational graph](how-pacto-works.md#three-identities),
 the target-state file format, what each query returns, how owners are keyed
 and how services are grouped by domain.
 
@@ -9,7 +9,7 @@ and how services are grouped by domain.
 The graph is assembled from **sources**, each contributing the revisions and
 targets it can observe right now. The dashboard lists them as **Data sources**. A
 source is where the graph reads records *from*. A
-[collector](model.md#collectors-and-the-evidence-boundary) produces the
+[collector](how-pacto-works.md#collectors-and-the-evidence-boundary) produces the
 compliance evidence that a source carries.
 
 - **Local bundles** (`--local`): the revision a developer is editing. The scan
@@ -24,7 +24,7 @@ compliance evidence that a source carries.
 - **Contracts in OCI** (`--oci <ref>`): the published revision catalogue,
   resolved cache-first so a pulled ref works offline.
 - **The organization index** (`--index <registry>/pacto-index`): every service
-  [the index lists](backstage-registry.md), pulled by digest with the `--oci`
+  [the index lists](any-platform.md#export-services-to-backstage), pulled by digest with the `--oci`
   checks, as source `registry-index` of kind `index`. It lists each inferred
   contract it could not read as `INFERRED_CONTRACT_UNREAD`, which never makes
   the answer partial.
@@ -76,7 +76,7 @@ compliance evidence that a source carries.
   written no `linked.json` key yet, such as one older than the linker, leaves
   it `unavailable` with `NOT_FOUND` and the answer partial.
 - **Ingested external evidence** (`--evidence-url <url>`): a running [Evidence
-  Server](evidence.md)'s read-only contribution over HTTP, exposing a
+  Server](how-pacto-works.md#collectors-and-the-evidence-boundary)'s read-only contribution over HTTP, exposing a
   remote environment's signed `EvidenceSet` reports as operational targets.
 - **Target snapshots** (`--target-snapshot <oci://ref>`, repeatable): the
   signed snapshot each cluster's operator publishes to
@@ -132,7 +132,7 @@ compliance evidence that a source carries.
   `inferredBusinessDomain` and `inferred` edges of source kind `serviceFact`.
   Source `backstage-catalog` is advisory: an unreachable or capped catalog is
   its own state and never makes an answer partial. See
-  [Read owners from your Backstage catalog](backstage-catalog.md).
+  [Read owners from your Backstage catalog](any-platform.md#read-owners-from-your-backstage-catalog).
 
 `pacto fleet` and `pacto impact` read every source flag above. `pacto mcp
 --fleet` reads all but `--root`, which on `pacto mcp` selects a frozen catalog
@@ -180,7 +180,7 @@ limitation per source.
 
 | Limitation | Raised when |
 |------------|-------------|
-| `CLUSTER_HIDDEN` | The view hides one cluster: you may read no namespace there, its review failed or Pacto cannot review you there ([Multi-cluster](multi-cluster.md)). A [member](member-clusters.md) reads "cluster eu-prod joined through the registry and has no live channel yet, so its services are hidden from signed-in readers". Its `source` is the cluster id; the answer is partial |
+| `CLUSTER_HIDDEN` | The view hides one cluster: you may read no namespace there, its review failed or Pacto cannot review you there ([Multi-cluster](multi-cluster.md)). A [member](multi-cluster.md#member-clusters) reads "cluster eu-prod joined through the registry and has no live channel yet, so its services are hidden from signed-in readers". Its `source` is the cluster id; the answer is partial |
 | `CLUSTERS_UNREAD` | Clusters publish to this hub's targets repository and are not members, once a person approved or removed a member. Informational: it counts clusters and never names one, it is never a listed source and completeness is unchanged. Gates read the count through `unreadClusters`, so a `BREAKING` change stays `unverified` ([Multi-cluster](multi-cluster.md#consumers-and-delivery-across-clusters)) |
 | `CLUSTER_FILTER_UNKNOWN` | A list filtered by a cluster id that no cluster of the answer has, such as a display name or a retired cluster, so its empty list says nothing about it. Completeness is unchanged |
 
@@ -188,7 +188,7 @@ limitation per source.
 |------------|-------------|
 | `id`, `name`, `nameSource` | The `kube-system` UID and a display name with how it was found |
 | `status`, `access`, `targets` | The worst source status, why a restricted view shows nothing of the cluster and how many targets it shows |
-| `link.channel` | A [member](member-clusters.md)'s outbound channel: `live`, or `down` when it dropped in the last 15 minutes; absent when it has none |
+| `link.channel` | A [member](multi-cluster.md#member-clusters)'s outbound channel: `live`, or `down` when it dropped in the last 15 minutes; absent when it has none |
 | `link.since` | When the channel last came up or dropped |
 | `link.issuers[]` | Per token issuer, `model`: `shared-issuer`, `group-mapping` (with `mappedBy`, `mappedAt` and `mapping`) or `issuer-not-accepted`. Such issuers raise `CLUSTER_ISSUER_DIFFERS` on Needs attention ([tallies](operational-graph-tallies.md)) |
 
@@ -346,7 +346,7 @@ exits 1 with `service "ghost" not found in the fleet snapshot` on stderr. Read
 |---|---|
 | Read from | A service's detail: `pacto fleet entity service <key>`, `pacto_fleet_entity` and the dashboard's service page. Targets cover services delivered without Pacto delivery too |
 | Groups | The union of the environments the current revision (`currentRevision`) declares and the `delivery.pacto.trianalab.io/environment` labels the targets report; no label or conflicting labels form one unlabelled group |
-| Order | Alphabetical (natural order), unlabelled last; never a promotion order, which [delivery status](integrations/kubernetes/delivery-status.md) gives |
+| Order | Alphabetical (natural order), unlabelled last; never a promotion order, which [delivery status](integrations/kubernetes/delivery-operations.md#status-and-why) gives |
 | Declaration | `declaration`: the current revision's entry with its values check, `lifetime` (`not-declared` when absent), `expires`, `owner` and `expired`, inferred against `asOf`. Absent for an environment only targets report |
 | Owner | `owner` with `provenance`: `declared` on the environment, `inferred` from the service owner, or `unknown` with a `reason` |
 | Counts | `targets` (observed), then `declared`, `notDeclared` and `unknown`: whether the revision each target runs declares that environment. `targetsComplete` is false, with `targetsReason`, when you may not see every target |
@@ -438,12 +438,12 @@ claim whose contract Pacto cannot read counts as `unknown` instead: the
 dashboard labels it Owner unknown and never No declared owner.
 
 `get` also returns where the owner comes from; see
-[Who may set a service owner](owner-setting.md):
+[Who may set a service owner](integrations/kubernetes/access-and-security.md#the-owner-rule):
 
 | Field or code | Meaning |
 |---|---|
 | `ownerProvenance` | `declared` (a revision's `pacto.yaml`), `attested`, `declared-via-target` (the running contract the operator read) or `inferred`, in that precedence |
-| `inferredOwner`, `inferredBusinessDomain` | An owner or business domain a source outside every contract reports, such as a [Backstage catalog](backstage-catalog.md), as `value`, `source`, `where` and `asOf`. `ownerProvenance` is `inferred` only when no other owner exists; `owner` stays empty and the value never becomes an owner claim |
+| `inferredOwner`, `inferredBusinessDomain` | An owner or business domain a source outside every contract reports, such as a [Backstage catalog](any-platform.md#read-owners-from-your-backstage-catalog), as `value`, `source`, `where` and `asOf`. `ownerProvenance` is `inferred` only when no other owner exists; `owner` stays empty and the value never becomes an owner claim |
 | `SERVICE_FACT_AMBIGUOUS` | A name a source reports matches more than one service, or two of its records give one service different values, so those values are left out |
 | `ownerSource` | For `attested` only: the file and line, the commit and the CI identity that signed it, such as `CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml` |
 | `provenance.signature.signerRepository`, `signerCommit` | On a revision, the repository and commit an accepted CI signer's certificate names |

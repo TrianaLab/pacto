@@ -17,7 +17,7 @@ configuration. Pacto computes a readiness score from claim statuses and weights.
 Readiness is a **declared self-assessment**: it records what the service's
 authors say they have done. Pacto checks the arithmetic and the expiry. The
 underlying work stays the authors' claim. **Compliance** is a separate verdict,
-decided from observed [evidence](../evidence.md) about a running workload. The
+decided from observed [evidence](../how-pacto-works.md#collectors-and-the-evidence-boundary) about a running workload. The
 dashboard shows readiness on a revision and as a *Needs attention* category,
 and keeps it out of compliance verdicts.
 

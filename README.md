@@ -22,7 +22,7 @@ A contract is one YAML file per service: who owns it, what it offers, which
 services it calls and which of their versions it accepts. You publish it to
 the OCI registry you already run.
 
-**[Live demo](https://pacto.run/latest/demo/#/fleet)** · **[Pacto for agents](https://pacto.run/latest/mcp-integration/)** · **[Quickstart](https://pacto.run/latest/quickstart/)** · **[Adopt Pacto in minutes](https://pacto.run/latest/platform-engineers/)** · **[Documentation](https://pacto.run)**
+**[Live demo](https://pacto.run/latest/demo/#/fleet)** · **[Pacto for agents](https://pacto.run/latest/mcp-integration/)** · **[Quickstart](https://pacto.run/latest/quickstart/)** · **[Adopt Pacto in minutes](https://pacto.run/latest/quickstart/#run-it-on-a-cluster)** · **[Documentation](https://pacto.run)**
 
 > **Why Pacto exists:** [MANIFEST.md](MANIFEST.md)
 
@@ -115,15 +115,15 @@ delivery only gates.
 > that serves the OCI Referrers API. GHCR does not serve it.
 
 Each Stage, one service in one environment, climbs
-[the autonomy ladder](https://pacto.run/latest/autonomy/) from observe, where
+[the autonomy ladder](https://pacto.run/latest/how-pacto-works/#the-four-levels) from observe, where
 Pacto moves nothing, to autonomous. A person confirms every step up. A change
 that breaks a consumer waits for that consumer's owners, and when Pacto cannot
 see enough it answers Unknown and waits for a person.
 
 OCIOps means signed artifacts in your registry and evidence decide which
 version runs where, and Git is optional. Read
-[how delivery works](https://pacto.run/latest/integrations/kubernetes/delivery/)
-and [what OCIOps means](https://pacto.run/latest/ociops/).
+[how delivery works](https://pacto.run/latest/how-pacto-works/#stages-and-records)
+and [what OCIOps means](https://pacto.run/latest/why-pacto/#ociops-the-registry-is-the-source-of-truth).
 
 ## Known limitations
 
@@ -132,20 +132,20 @@ and [what OCIOps means](https://pacto.run/latest/ociops/).
   health passively and reports declared metrics `Unsupported`. Set
   `controller.probing` and `controller.metricsObservation` to `on` to check
   them in every namespace; see
-  [opt-in features](https://pacto.run/latest/integrations/kubernetes/limitations/#opt-in-features).
+  [opt-in features](https://pacto.run/latest/integrations/kubernetes/troubleshooting/#opt-in-features).
 - The opt-in node agent needs Linux 5.11 or later with BTF on every node; see
   [requirements](https://pacto.run/latest/runtime-conformance/#requirements).
 - Signed delivery records and evidence need a registry that serves the OCI
   Referrers API; see
-  [registry conformance](https://pacto.run/latest/evidence/#registry-conformance).
+  [registry conformance](https://pacto.run/latest/how-pacto-works/#registry-conformance).
 - Delivery runs only on Kubernetes; see
-  [delivery](https://pacto.run/latest/integrations/kubernetes/delivery/).
+  [delivery](https://pacto.run/latest/how-pacto-works/#stages-and-records).
 - `pacto init` never renders Helm chart templates and reads Compose files only
   into the inferred record; see
   [Folders init cannot read whole](https://pacto.run/latest/pactify/#folders-init-cannot-read-whole).
 
 The operator's limits are listed in
-[Limitations](https://pacto.run/latest/integrations/kubernetes/limitations/).
+[Limitations](https://pacto.run/latest/integrations/kubernetes/troubleshooting/#known-limits).
 
 ## What you keep if you stop using Pacto
 
@@ -167,7 +167,7 @@ yours, and you can check that:
   operated by the project. Pacto can record what it catches as unsigned
   statistics in a registry you name; `pacto stats` and the dashboard Metrics
   page total them, and nothing leaves your registry.
-  [Measure what Pacto does](https://pacto.run/latest/measure-what-pacto-does/)
+  [Measure what Pacto does](https://pacto.run/latest/investigate-a-problem/#measure-what-pacto-does)
   shows how.
 - **A published bundle opens without Pacto.** It is a gzipped tar layer, so
   standard OCI tooling is enough to get the files back out (below).
@@ -180,7 +180,7 @@ yours, and you can check that:
   with it: the managed dashboard and Evidence Server are garbage-collected
   along with the controller, and a few cluster-scoped objects outlive the
   release and need deleting by hand. Both removal paths, and every object that
-  survives them, are written down: [uninstall the CLI](https://pacto.run/latest/installation/#uninstall)
+  survives them, are written down: [uninstall the CLI](https://pacto.run/latest/quickstart/#uninstall)
   and [uninstall the operator](https://pacto.run/latest/integrations/kubernetes/installation/#uninstall).
 
 Unpacking a published bundle with no Pacto binary anywhere in reach needs
@@ -202,7 +202,7 @@ schemas, and complements the deploy tools, such as Helm and Terraform. Its
 core makes no deployment decisions. The opt-in delivery component decides
 which version runs where and leaves applying it to Flux or Argo CD.
 
-[How Pacto relates to other tools](https://pacto.run/latest/comparison/)
+[How Pacto relates to other tools](https://pacto.run/latest/why-pacto/#how-pacto-compares)
 compares Pacto with nearby projects, with the criteria, a source for each row
 and where each tool wins.
 
@@ -212,7 +212,7 @@ and where each tool wins.
 curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh | bash
 ```
 
-[Installation](https://pacto.run/latest/installation) covers `go install`,
+[Installation](https://pacto.run/latest/quickstart/#step-1-of-5-install-pacto) covers `go install`,
 building from source, pinning a version, installing without `sudo` and
 uninstalling.
 
@@ -229,7 +229,7 @@ came to do.
 - **Breaking-change impact:** the [Quickstart](https://pacto.run/latest/quickstart/)
   writes a contract and checks a change.
 - **Delivery and the platform side:**
-  [Adopt Pacto in minutes](https://pacto.run/latest/platform-engineers/) puts
+  [Adopt Pacto in minutes](https://pacto.run/latest/quickstart/#run-it-on-a-cluster) puts
   Pacto on your platform.
 
 Every term is in the [glossary](https://pacto.run/latest/glossary/), and every

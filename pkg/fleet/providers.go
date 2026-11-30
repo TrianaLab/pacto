@@ -238,7 +238,7 @@ type ProviderOffer struct {
 }
 
 // ArgoSyncGateDoc is the setup guide of the Argo CD sync gate.
-const ArgoSyncGateDoc = "https://pacto.run/latest/integrations/kubernetes/gitops/#gate-every-argo-cd-sync"
+const ArgoSyncGateDoc = "https://pacto.run/latest/integrations/kubernetes/delivery-operations/#gate-every-argo-cd-sync"
 
 // providerOffers are the offers finalizeProviders puts on a row by its id.
 var providerOffers = map[string][]ProviderOffer{

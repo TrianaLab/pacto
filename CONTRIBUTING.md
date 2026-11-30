@@ -95,7 +95,7 @@ To build and test the Go engine:
    `make e2e-runtime-conformance-kind-up` leaves the eBPF node agent scenario
    running the same way, with `-status`, `-logs` and `-down` beside it.
    `make e2e-delivery-demo` plays the
-   [Kubernetes delivery demo](docs/examples/kubernetes-demo.md) (about 45
+   [Kubernetes delivery demo](docs/examples/dashboard-demo.md#kubernetes) (about 45
    minutes); `DELIVERY_DEMO_SHARD=browser` runs one of its CI shards.
 
    **Test the whole product locally.** One command installs the operator,

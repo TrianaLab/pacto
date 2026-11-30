@@ -1,11 +1,11 @@
 # Delivery reference: appliers
 
-[Pacto delivery](delivery.md) never applies a version itself. It moves the
+[Pacto delivery](../../how-pacto-works.md#stages-and-records) never applies a version itself. It moves the
 version through the manager that already applies the service's workloads:
 a Flux Kustomization, a Flux HelmRelease or an Argo CD Application. This page
 covers finding that manager and the HelmRelease and Argo CD set-ups. Members,
 and Stages that follow a Stage in another cluster, are covered in
-[Several clusters](delivery-members.md).
+[Several clusters](../../multi-cluster.md#deliver-through-a-member).
 
 ## Which manager applies a Stage
 

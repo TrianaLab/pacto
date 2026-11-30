@@ -20,8 +20,8 @@ detection changes no argument, rule or feature.
 | Managed resources | Crossplane, ACK, Config Connector and ASO objects of the external catalog's kinds; see [Managed resources](#managed-resources) | `14 managed resources` |
 | Terraform state | The states `controller.terraformStates` lists, only when set | `2 listed states read` |
 | Cloud inventory | The cloud `controller.cloudInventory` names, only with a workload identity | `aws` |
-| Namespace guard | Under profile idp, the chart's guard state and, when it renders, the guard's ValidatingAdmissionPolicy and binding by name; see [Namespace guard](profiles.md#namespace-guard). `on` only while the binding denies and the policy fails closed, is current and has no type warnings; `off` with why (a chart value, a binding that only warns or a missing policy); `unknown` when the read fails | `refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned` |
-| Backstage | A running Backstage image and a Service on port 7007 in its namespace; see [A detected catalog](../../backstage-catalog.md#a-detected-catalog). With no Backstage image in a watched namespace the row reads `not detected`, partial, because an external Backstage is invisible to the cluster | `Backstage` |
+| Namespace guard | Under profile idp, the chart's guard state and, when it renders, the guard's ValidatingAdmissionPolicy and binding by name; see [Namespace guard](installation.md#namespace-guard). `on` only while the binding denies and the policy fails closed, is current and has no type warnings; `off` with why (a chart value, a binding that only warns or a missing policy); `unknown` when the read fails | `refuses hand-written claims and namespaced XRs (kinds the Crossplane adapter may create) with NamespaceNotOwned` |
+| Backstage | A running Backstage image and a Service on port 7007 in its namespace; see [A detected catalog](../../any-platform.md#a-detected-catalog). With no Backstage image in a watched namespace the row reads `not detected`, partial, because an external Backstage is invisible to the cluster | `Backstage` |
 
 The rows show under Data sources in the dashboard, in `helm upgrade` notes
 and in the CLI:
@@ -40,7 +40,7 @@ With `controller.watchNamespaces` the registry row is partial and names the
 watched namespaces, and cloud and nodes are unknown. Beyond the ConfigMap it
 writes and the operator Deployment that owns it, the only grant detection adds
 is `nodes list` in the cluster-wide ClusterRole; see
-[Run with least privilege](least-privilege.md#what-detection-reads-and-writes).
+[Run with least privilege](access-and-security.md#what-detection-reads-and-writes).
 
 ## Managed resources
 

@@ -205,7 +205,7 @@ A security owner who wants explicit placement signs a placement policy: an
 in-toto statement of predicate type `delivery.pacto.trianalab.io/placement/v1`
 signed by a `role: policy` key of `delivery.publishers.policySigners`, pushed
 under the tag `placement` of the repository the
-[signed delivery policy](delivery-security.md#the-signed-delivery-policy)
+[signed delivery policy](access-and-security.md#the-signed-delivery-policy)
 lives in. An older promoter keeps reading the delivery policy.
 
 ```yaml

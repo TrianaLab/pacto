@@ -33,14 +33,14 @@ its stated condition:
 2. **Evidence moves a change** on a Stage set to an
    automatic level. A person is asked only when the evidence runs out, and
    only the team concerned;
-   [Why you were asked](https://pacto.run/latest/pactify-decide/#why-you-were-asked)
+   [Why you were asked](https://pacto.run/latest/integrations/kubernetes/delivery-operations/#why-you-were-asked)
    lists every case.
 
 3. **Every decision can be verified without Pacto.** With the
    [recorder](https://pacto.run/latest/glossary/#recorder) on, each finished
    operation leaves a signed [in-toto](https://pacto.run/latest/glossary/#in-toto) record as an OCI
    referrer, checkable with [oras](https://pacto.run/latest/glossary/#oras) and [cosign](https://pacto.run/latest/glossary/#cosign); see
-   [Verify a record](https://pacto.run/latest/verify-a-record/).
+   [Verify a record](https://pacto.run/latest/investigate-a-problem/#verify-a-record).
 
 ## Contracts are the foundation
 
@@ -136,7 +136,7 @@ The admission policies decide who may write an Operation, an Approval and a
 pointer's digest. They do not cover workloads, objects without the pointer
 label or anyone allowed to delete the policies. RBAC alone limits
 `kubectl apply` on a workload. Your platform closes the rest with RBAC and
-its own admission. The [delivery security model](https://pacto.run/latest/integrations/kubernetes/delivery-security/)
+its own admission. The [delivery security model](https://pacto.run/latest/integrations/kubernetes/access-and-security/#admission-policies)
 gives the detail.
 
 ## Credits

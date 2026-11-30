@@ -1,6 +1,6 @@
 # Delivery reference: setup and gates
 
-Reference for [Pacto delivery](delivery.md). To pactify a service end to end,
+Reference for [Pacto delivery](../../how-pacto-works.md#stages-and-records). To pactify a service end to end,
 follow [Write a contract and check a change](../../developers.md) instead. The API group is
 `delivery.pacto.trianalab.io/v1`.
 Plans, approvals and who may do what are in
@@ -60,7 +60,7 @@ start without them:
 This needs Helm 3.14 or later. Delivery runs in `delivery.namespace`
 (`pacto-delivery`), where the operator holds no
 role, so it cannot act as the promoter. It reads its Secrets only when
-[watched or granted](least-privilege.md): prefer KMS or keyless recorder
+[watched or granted](access-and-security.md#the-operators-own-rights): prefer KMS or keyless recorder
 signing. Set `delivery.createNamespace=false` to
 create the namespace, with the recorder key, yourself. Bind
 `pacto-operator-delivery-agent` to agents. People with `edit` or `admin` in a
@@ -75,7 +75,7 @@ API. With `helm template`, pass
 or set `delivery.admissionPolicies.skipCapabilityCheck=true` to skip only that
 check. While a policy the chart rendered is missing or weakened, the promoter
 admits no operation, counts no approval and shows `Unguarded`
-([when a policy is missing](delivery-security.md#when-a-policy-is-missing)).
+([when a policy is missing](access-and-security.md#when-a-policy-is-missing)).
 
 To run an unreleased build, from the repository root:
 
@@ -119,7 +119,7 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
 
 ## Upgrading
 
-- [Upgrade the operator](upgrade.md) as usual: `helm upgrade` updates the
+- [Upgrade the operator](installation.md#upgrade-with-helm) as usual: `helm upgrade` updates the
   delivery CRDs; `helm.sh/resource-policy: keep` keeps them, their history
   and `delivery.namespace` on [uninstall](installation.md#uninstall).
 - The delivery API (`delivery.pacto.trianalab.io/v1` and the `pkg/delivery`
@@ -140,7 +140,7 @@ Set idp.flux.install=true on this Pacto release, at the chart version it runs: h
 ```
 
 The chart then installs upstream Flux 2.10.1 and upgrades it with the release;
-nobody runs a separate install ([what it adds](profiles.md#the-packaged-flux)).
+nobody runs a separate install ([what it adds](installation.md#the-packaged-flux)).
 Pacto then creates each service's Stages and Flux objects from the
 [installation ladder](delivery-environments.md).
 
@@ -188,9 +188,9 @@ flowchart LR
   [`pacto publish`](../../publishing.md) published, `pacto.diff` compares the
   contracts and `pacto.impact` checks every consumer in the environment that
   declares a range on the service, as
-  [Who is asked and why](delivery.md#who-is-asked-and-why) explains. Anything
+  [Who is asked and why](../../how-pacto-works.md#who-is-asked-and-why) explains. Anything
   unseen (an unreadable Pacto, a registry silent for 10 seconds) is
-  [Unknown](delivery.md#what-unknown-means).
+  [Unknown](../../how-pacto-works.md#what-unknown-means).
   `pacto.suites` holds a version that does not ship a suite one of the Stage's
   checks names, for a person to accept the unknown. It also holds a version
   that changes a suite it ships, on every level.
@@ -248,14 +248,14 @@ flowchart LR
   and `Invalid` fail, anything else is Unknown.
   [Health checks](delivery-health.md) can join it.
 - Rollbacks, freezes and the 50 failed versions never tried again work as
-  [What happens to a change](delivery.md#what-happens-to-a-change) says. A
+  [What happens to a change](../../how-pacto-works.md#what-happens-to-a-change) says. A
   rollback that is refused or unclear also freezes the Stage, and a person's
   rollback puts an [auto-hold](../../glossary.md#auto-hold) on a Stage on an
   automatic level.
 
 The built-in operation types are promote, rollback, override, freeze,
 unfreeze, acknowledge, trust, autonomy, which moves the Stage up or down
-[the autonomy ladder](../../autonomy.md), and autonomy-ramp, the
+[the autonomy ladder](../../how-pacto-works.md#the-four-levels), and autonomy-ramp, the
 [service-wide raise](delivery-environments.md#the-service-wide-raise) only
 the promoter may open. Stage approval policy is
 `approval.always`, not an expression.
@@ -307,7 +307,7 @@ reason `ApplyRefUnguarded`.
 `kubectl set image` on the workload itself is not mediated: Flux puts it back
 on its next reconcile, and Argo CD does with `selfHeal`; until then it runs
 beside the pointer.
-The [security model](delivery-security.md) lists what each admission policy
+The [security model](access-and-security.md#admission-policies) lists what each admission policy
 checks and what stays open.
 
 ## Publishers
@@ -318,7 +318,7 @@ checks and what stays open.
 - A Stage names at most one candidate source: `registry`, `ociRepositoryRef`,
   `upstreamStage` or `upstreamRecords`.
 - The promoter accepts a version only from a publisher it knows
-  ([which publishers Pacto accepts](delivery-security.md#which-publishers-pacto-accepts)).
+  ([which publishers Pacto accepts](access-and-security.md#which-publishers-pacto-accepts)).
 
 ```yaml
 spec:

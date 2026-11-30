@@ -1,6 +1,6 @@
 # Offering availability and lifecycle
 
-This page describes the answers the [operational graph](operational-graph.md)
+This page describes the answers the [operational graph](how-pacto-works.md#three-identities)
 gives about a [platform offering](platform-offerings.md) as a whole: whether
 it serves, whether its providers are deprecated and what replaces them, who
 calls it without declaring it and what happens if it goes down.

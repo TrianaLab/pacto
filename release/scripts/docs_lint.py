@@ -11,6 +11,11 @@ Three tools, three concerns, no overlap -- a rule has exactly one home:
   (f) anatomy       PAGE SHAPE           purpose, steps, one `## Next` (opted-in rows)
   (g) visual        FIRST SCREEN         a diagram, terminal or image after the H1 (done rows)
   (h) wording       PLATFORM, NOT IDP    narrative pages and nav labels
+  (i) interactive   DIAGRAM FIRST        boxes and arrows open their details
+  (j) internals     NO IMPLEMENTATION    narrative pages say what, never how
+  (k) guided        PAGE SHAPE           orientation, takeaways, Try it, Next
+  (l) numbers       FEWER PAGES          nav entries, pages, narrative, groups
+  (m) redirects     OLD URLS WORK        mkdocs.yml redirect_maps against the inventory
 
 No model is involved in any of them: the same input always produces the same
 verdict, which is the point. `make docs-check` runs this, so CI and a laptop run
@@ -74,10 +79,9 @@ VALE_MODULE = f"github.com/errata-ai/vale/v3/cmd/vale@v{VALE_VERSION}"
 #
 # Raising either number is a decision about the documentation, not a fix for a
 # failing build. A page that cannot make 1200 is usually two pages: split it, add
-# the nav entry and rewrite the inbound anchors. That is not free -- this
-# repository has no mkdocs-redirects, so every heading that moves is a dead deep
-# link for anyone who bookmarked it. Splitting is the escape hatch; paying that
-# price deliberately is the point.
+# the nav entry and rewrite the inbound anchors. That is not free -- a page
+# that moves needs a redirect (leg m) and every inbound anchor rewritten.
+# Splitting is the escape hatch; paying that price deliberately is the point.
 #
 # There is deliberately no maximum-paragraphs rule. It was measured and rejected:
 # the longest paragraph runs in this corpus are its SHORTEST paragraphs (11
@@ -301,6 +305,8 @@ def selftest() -> None:
     selftest_interactive()
     selftest_internals()
     selftest_guided()
+    selftest_numbers()
+    selftest_redirects()
 
 
 def selftest_visual() -> None:
@@ -459,7 +465,7 @@ def inventory_violations(rows: list[dict], files: list[str], exists=None, words=
             out.append(f"{p}: row names a page that does not exist")
         elif done and r.get("max_words") and words(p) > r["max_words"]:
             out.append(f"{p}: {words(p)} prose words (row max_words {r['max_words']})")
-        if done and r.get("to") and not exists(r["to"]):
+        if done and r.get("to") and not exists(r["to"].split("#")[0]):
             out.append(f"{p}: 'to' page {r['to']} does not exist")
     out += [f"{p}: {n} rows" for p, n in seen.items() if n > 1]
     out += [f"concept {c!r} has {len(ps)} canonical pages: {', '.join(ps)}"
@@ -989,6 +995,163 @@ def check_guided(rows: list[dict]) -> None:
     report("(k) guided pages (orientation, introduced diagrams, takeaways, bridge, Try it, Next)", bad)
 
 
+# --- (l) the numbers of the cut ---------------------------------------------
+
+# The 2026-11-30 amendment: far fewer pages, organised by reader job. The nav
+# has at most NAV_MAX entries (pages a reader can click, counted over every
+# tab), no group holds more than GROUP_MAX, Changelog is no longer a tab, and
+# at most NARRATIVE_MAX start, guide and concept pages exist. The page total
+# (PAGES_MAX hand-written pages in scope) and the nav total bind once the
+# reference is consolidated (P5k flips REFERENCE_CONSOLIDATED); until then the
+# Reference tab is the one place still over them.
+NAV_MAX, GROUP_MAX, NARRATIVE_MAX, PAGES_MAX = 30, 8, 18, 45
+REFERENCE_CONSOLIDATED = False
+
+
+def group_sizes(name: str, node) -> list[tuple[str, int]]:
+    """(label, entries) for every list in a nav subtree: a tab and each group in it."""
+    out: list[tuple[str, int]] = []
+    if isinstance(node, list):
+        out.append((name, len(node)))
+        for n in node:
+            if isinstance(n, dict):
+                for k, v in n.items():
+                    out += group_sizes(k, v)
+    return out
+
+
+def numbers_violations(tabs: list[tuple[str, list]], rows: list[dict], files: list[str],
+                       consolidated: bool, exists=None) -> list[str]:
+    exists = exists or (lambda p: os.path.exists(os.path.join(REPO_ROOT, p)))
+    out: list[str] = []
+    if any(name == "Changelog" for name, _ in tabs):
+        out.append("nav: Changelog is a tab (it belongs under Reference)")
+    for name, children in tabs:
+        if name == "Reference" and not consolidated:
+            continue
+        for label, n in group_sizes(name, children):
+            if n > GROUP_MAX:
+                out.append(f"nav: '{label}' has {n} entries (max {GROUP_MAX})")
+    narrative = [r["path"] for r in rows if r.get("type") in NARRATIVE and exists(r["path"])]
+    if len(narrative) > NARRATIVE_MAX:
+        out.append(f"{len(narrative)} narrative pages (start, guide, concept; max {NARRATIVE_MAX})")
+    if consolidated:
+        entries = sum(leaves(c) for _, c in tabs)
+        if entries > NAV_MAX:
+            out.append(f"nav: {entries} entries (max {NAV_MAX})")
+        if len(files) > PAGES_MAX:
+            out.append(f"{len(files)} hand-written pages in scope (max {PAGES_MAX})")
+    return out
+
+
+def selftest_numbers() -> None:
+    tabs = [("Home", ["index.md"]), ("Use", [{"Jobs": [f"j{i}.md" for i in range(8)]}]),
+            ("Reference", [{"Big": [f"r{i}.md" for i in range(9)]}])]
+    rows = [{"path": f"n{i}.md", "type": "guide"} for i in range(18)]
+    yes = lambda p: True
+    assert numbers_violations(tabs, rows, ["a.md"], False, yes) == [], "numbers leg rejects a good nav"
+    got = numbers_violations(tabs + [("Changelog", ["c.md"])], rows + [{"path": "x.md", "type": "concept"}],
+                             [f"f{i}.md" for i in range(46)], True, yes)
+    for want in ["Changelog is a tab", "'Big' has 9 entries", "19 narrative pages", "hand-written pages"]:
+        assert any(want in g for g in got), f"numbers leg missed {want!r}: {got!r}"
+    many = [("Use", [f"p{i}.md" for i in range(8)]), ("More", [f"q{i}.md" for i in range(8)]),
+            ("Most", [f"s{i}.md" for i in range(8)]), ("Last", [f"t{i}.md" for i in range(7)])]
+    assert any("31 entries" in g for g in numbers_violations(many, [], [], True, yes)), "numbers leg missed the nav total"
+
+
+def check_numbers(rows: list[dict], files: list[str]) -> None:
+    report(f"(l) numbers (nav, groups, narrative{', pages' if REFERENCE_CONSOLIDATED else ''})",
+           numbers_violations(nav_tabs(), rows, files, REFERENCE_CONSOLIDATED))
+
+
+# --- (m) redirects ------------------------------------------------------------
+
+# Every page the cut removed keeps its URL alive through mkdocs-redirects. One
+# map, `redirect_maps` in mkdocs.yml, cross-checked here: every done merge or
+# delete row has a redirect from its page to its `to` (anchor included), every
+# redirect lands on a page that exists, and no redirect lands on another
+# redirect (a chain). Site paths: docs/x.md is x.md and
+# integrations/<id>/docs/x.md is integrations/<id>/x.md.
+
+
+def site_path(rel: str) -> str:
+    m = re.match(r"integrations/([^/]+)/docs/(.*)", rel)
+    if m:
+        return f"integrations/{m.group(1)}/{m.group(2)}"
+    return rel[len("docs/"):] if rel.startswith("docs/") else rel
+
+
+def redirect_map() -> dict[str, str]:
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    Loader.add_multi_constructor("tag:yaml.org,2002:python/", lambda *_: None)
+    with open(os.path.join(REPO_ROOT, "mkdocs.yml"), encoding="utf-8") as fh:
+        plugins = yaml.load(fh, Loader=Loader).get("plugins") or []
+    for p in plugins:
+        if isinstance(p, dict) and "redirects" in p:
+            return dict((p["redirects"] or {}).get("redirect_maps") or {})
+    return {}
+
+
+def redirect_violations(rows: list[dict], redirects: dict[str, str], site_exists) -> list[str]:
+    out: list[str] = []
+    for r in rows:
+        if r.get("decision") in GONE and r.get("done") is True and r.get("to"):
+            src, want = site_path(r["path"]), site_path(r["to"])
+            if redirects.get(src) != want:
+                out.append(f"{r['path']}: merged or deleted, but redirect_maps sends {src} to "
+                           f"{redirects.get(src)!r} (want {want!r})")
+    for src, dst in sorted(redirects.items()):
+        page = dst.split("#")[0]
+        if page in redirects:
+            out.append(f"redirect {src} -> {dst} lands on another redirect ({page} -> {redirects[page]})")
+        elif not site_exists(page):
+            out.append(f"redirect {src} -> {dst}: {page} does not exist")
+        if site_exists(src):
+            out.append(f"redirect {src} -> {dst}: {src} still exists, so the redirect hides a page")
+    return out
+
+
+def selftest_redirects() -> None:
+    assert site_path("integrations/kubernetes/docs/a.md") == "integrations/kubernetes/a.md"
+    assert site_path("docs/x/y.md") == "x/y.md"
+    rows = [{"path": "docs/old.md", "decision": "merge", "to": "docs/new.md#old", "done": True},
+            {"path": "docs/pending.md", "decision": "merge", "to": "docs/new.md"}]
+    site = {"new.md", "other.md"}.__contains__
+    good = {"old.md": "new.md#old", "gone.md": "other.md"}
+    assert redirect_violations(rows, good, site) == [], redirect_violations(rows, good, site)
+    cases = {
+        "want 'new.md#old'": {"gone.md": "other.md"},
+        "lands on another redirect": {**good, "older.md": "old.md"},
+        "missing.md does not exist": {**good, "x.md": "missing.md"},
+        "still exists": {**good, "other.md": "new.md"},
+    }
+    for want, red in cases.items():
+        got = "\n".join(redirect_violations(rows, red, site))
+        assert want in got, f"redirect leg missed {want!r}: {got!r}"
+
+
+def site_page_exists(page: str) -> bool:
+    m = re.match(r"integrations/([^/]+)/(.*)", page)
+    rel = f"integrations/{m.group(1)}/docs/{m.group(2)}" if m else f"docs/{page}"
+    if os.path.exists(os.path.join(REPO_ROOT, rel)):
+        return True
+    # Pages the build assembles (changelog.md) or generates count as pages too.
+    gen = [os.path.normpath(g) for g in generated_paths()]
+    m2 = re.match(r"integrations/([^/]+)/(.*)", page)
+    if m2 and os.path.exists(os.path.join(REPO_ROOT, "integrations", m2.group(1), "docs", "generated", m2.group(2))):
+        return True
+    return page == "changelog.md" or os.path.normpath(rel) in gen
+
+
+def check_redirects(rows: list[dict]) -> None:
+    red = redirect_map()
+    report(f"(m) redirects ({len(red)} old URLs kept)", redirect_violations(rows, red, site_page_exists))
+
+
 # --- external linters -------------------------------------------------------
 
 def vale_cmd() -> list[str]:
@@ -1115,6 +1278,8 @@ def main() -> int:
     check_interactive(rows, files)
     check_internals(rows)
     check_guided(rows)
+    check_numbers(rows, files)
+    check_redirects(rows)
 
     failed = [n for ok, n, _ in ledger if not ok]
     print("\n" + "=" * 60)

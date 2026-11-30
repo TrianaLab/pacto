@@ -116,9 +116,9 @@ dependencies:
 - `pacto publish` and `pacto push` run the same check and refuse an unmet
   guarantee of a required dependency. `pacto pack` works offline and fetches
   no providers. `pacto graph` marks each refused edge.
-- [`pacto impact`](../impact.md) lists the consumers whose requirement a
+- [`pacto impact`](../how-pacto-works.md#check-a-change-before-it-ships) lists the consumers whose requirement a
   change breaks and blocks the release when one of them runs.
-- [Delivery](../integrations/kubernetes/delivery.md) holds a promote that
+- [Delivery](../how-pacto-works.md#stages-and-records) holds a promote that
   leaves a consumer's required guarantee unmet, wherever the consumer runs. A
   status an older operator wrote records no guarantees, so delivery reads it
   as unknown until the new operator reconciles it: a breaking or possibly
@@ -320,7 +320,7 @@ Top-level section declaring how the service manages state. Optional: a minimal c
 
 **How platforms interpret state:**
 
-The combination of `state.type`, `persistence.scope` and `persistence.durability` tells a platform what infrastructure a service needs. These signals are platform-agnostic. See [Platform engineers](../platform-engineers.md) for the full contract-field → platform-decision mapping (Deployment, StatefulSet, PVC and the equivalents on Nomad, ECS or a custom platform).
+The combination of `state.type`, `persistence.scope` and `persistence.durability` tells a platform what infrastructure a service needs. These signals are platform-agnostic. See [Platform engineers](../quickstart.md#run-it-on-a-cluster) for the full contract-field → platform-decision mapping (Deployment, StatefulSet, PVC and the equivalents on Nomad, ECS or a custom platform).
 
 **Data criticality:**
 

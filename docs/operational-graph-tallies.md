@@ -1,9 +1,9 @@
 # Operational graph tallies
 
-This page lists the counts the [operational graph](operational-graph.md)
+This page lists the counts the [operational graph](how-pacto-works.md#three-identities)
 returns beside its rows: the overview summary, the entity list aggregate, the
 owner and domain summaries and the attention categories.
-[Organizational health and knowledge](operational-graph.md#organizational-health-and-knowledge)
+[Organizational health and knowledge](how-pacto-works.md#organizational-health-and-knowledge)
 explains what they mean. Every tally is a partition with its own unknown
 bucket, and Pacto computes no score from them. Under a restricted view each
 tally counts only what your view sees.
@@ -48,7 +48,7 @@ declare no owner; a service whose contract Pacto cannot read counts in
 
 ## Declared and observed match
 
-The overview's `match`, each group of the [fleet map](fleet-map.md) and each
+The overview's `match`, each group of the [fleet map](impact-what-if.md#the-headline-figures) and each
 coverage record count services and dependencies in four states:
 
 | State | A service | A dependency |
@@ -87,7 +87,7 @@ slug such as `aws` or `crossplane` leaves the resource outside contract.
 When a source read any managed resource, the overview's `match` carries
 `resources`: `throughOfferings` over `discovered`, with `percent`, which the
 Overview reads as "Resources through offerings: 3 of 7". The
-[fleet map](fleet-map.md) badges an external system that has resources
+[fleet map](impact-what-if.md#the-headline-figures) badges an external system that has resources
 outside contract, and `pacto fleet entities --outside-contract` (MCP
 `outside_contract`) lists those systems.
 
@@ -226,7 +226,7 @@ named only when the answering server registers it.
 - `declare` (`pacto_declare`, `pacto declare <workload> --namespace <ns>`) on
   an inferred service's `INFERRED_PROVIDER` and an `UNCONTRACTED_CALLER` whose
   workload Pacto can name. The dashboard links it to the inferred service's
-  [Declare panel](dashboard-service-page.md#declare-an-inferred-service).
+  [Declare panel](investigate-a-problem.md#declare-an-inferred-service).
 - `claim` (`pacto_declare`, `pacto claim <identity> --owner <team>`) on
   `UNOWNED_EXTERNAL` and an unclaimed external system's `INFERRED_PROVIDER`
   ([claim an external system](inferred-contracts.md#claim-an-external-system)).

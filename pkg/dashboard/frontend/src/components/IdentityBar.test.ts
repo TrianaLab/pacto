@@ -239,7 +239,7 @@ describe('SignInScreen', () => {
     expect(hint?.textContent).toContain('kubectl create token <service-account> -n <namespace>');
     const link = hint?.querySelector('a') as HTMLAnchorElement;
     expect(link.textContent).toBe('How to get a token');
-    expect(link.getAttribute('href')).toBe('https://pacto.run/latest/integrations/kubernetes/dashboard-authentication/#token-sign-in');
+    expect(link.getAttribute('href')).toBe('https://pacto.run/latest/integrations/kubernetes/access-and-security/#token-sign-in');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   });

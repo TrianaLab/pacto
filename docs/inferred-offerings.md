@@ -20,7 +20,7 @@ minute, and pushes one bundle per XRD, signed with the installation key, to
 its own repository `<registry>/pacto-inferred/crossplane-<clusterID>/services`.
 Two installations that share a registry write to different repositories. A
 Crossplane installed after the operator is picked up on the next run. See
-[Inferred offerings](integrations/kubernetes/profiles.md#inferred-offerings)
+[Inferred offerings](integrations/kubernetes/installation.md#inferred-offerings)
 in the operator profiles for the flag, the chart value and the read-only rule.
 
 | Offering field | Read from the XRD |
@@ -39,7 +39,7 @@ no Composition selects gets no `class` and a `NO_CLASS` finding.
 ## The format
 
 Any tool may push an inferred offering: the operator is one producer. The
-format is a [contribution](write-a-source.md) whose `pacto.yaml` also declares
+format is a [contribution](any-platform.md#write-a-source) whose `pacto.yaml` also declares
 `service.offering`, `service.summary` and `configurations`, each entry with
 only `name`, `schema` and `required`. Every other field is refused, as for any
 contribution.
@@ -72,7 +72,7 @@ class included; a `tunable` field is the accepting person's choice in the
 declared offering.
 
 Pacto reads the source object's kind and name from `source/object.yaml` as
-the producer wrote them. [Contribute an offering](write-a-source.md#contribute-an-offering)
+the producer wrote them. [Contribute an offering](any-platform.md#contribute-an-offering)
 shows a producer script.
 
 ## List inferred offerings
@@ -185,5 +185,5 @@ configuration schema as input a consumer sends: a removed field, a narrowed
 bound or a removed class breaks, and a new optional field or a widened bound
 is compatible. A field that moves from `tunable` to `contract`, or loses its
 `tunable` mark, breaks a consumer that set it per environment; a move to
-`tunable` is compatible. [Impact](impact.md) names the consumers whose current values
+`tunable` is compatible. [Impact](how-pacto-works.md#check-a-change-before-it-ships) names the consumers whose current values
 the new schema rejects.

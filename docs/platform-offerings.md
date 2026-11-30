@@ -1,6 +1,6 @@
 # Platform offerings reference
 
-This page covers how [the operational graph](operational-graph.md) groups
+This page covers how [the operational graph](how-pacto-works.md#three-identities) groups
 services by offering.
 [Offering availability and lifecycle](offering-availability.md) covers
 availability, deprecated providers, observed callers and impact, and the
@@ -102,7 +102,7 @@ A use of a provider that declares no offering joins `consumedOfferings`, with
 `hiddenProviders` is a lower bound on the resources from providers you may not
 see. See [Resources a service consumes](provision-infrastructure.md#resources-a-service-consumes).
 
-A [golden path](golden-paths.md) never consumes: the offerings its contract
+A [golden path](developers.md#golden-paths) never consumes: the offerings its contract
 reaches are the requirements of the services created from it. Its detail lists
 them as requirements with the same entries a consumer's `consumedOfferings`
 carries, and the `consumes` filter and the offering's consumer list leave the

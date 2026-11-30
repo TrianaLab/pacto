@@ -510,8 +510,7 @@ def check_chart() -> None:
         values = yaml.safe_load(fh)
     known = flatten_keys(values)
     bad_sets = []
-    for path in [os.path.join(K8S, "docs", "installation.md"),
-                 os.path.join(K8S, "docs", "upgrade.md")]:
+    for path in [os.path.join(K8S, "docs", "installation.md")]:
         if not os.path.exists(path):
             continue
         text = read(path)
@@ -569,7 +568,6 @@ def check_coordinates() -> None:
             problems.append(f"{uid} version {u['version']} absent from artifact-hub.md")
     # Authored install snippets must use the manifest chart coordinate, not a stale one.
     for path, unit in ((os.path.join(K8S, "docs", "installation.md"), "operator-chart"),
-                       (os.path.join(K8S, "docs", "upgrade.md"), "operator-chart"),
                        (os.path.join(K8S, "docs", "delivery-setup.md"), "operator-chart"),
                        (os.path.join(REPO_ROOT, "docs", "pactify.md"), "operator-chart")):
         name = os.path.basename(path)
@@ -754,7 +752,7 @@ def check_placeholders() -> None:
 # ---------------------------------------------------------------------------
 
 RELEASE_YML = os.path.join(REPO_ROOT, ".github", "workflows", "release.yml")
-SUPPLY_CHAIN_DOC = os.path.join(REPO_ROOT, "docs", "installation.md")
+SUPPLY_CHAIN_DOC = os.path.join(REPO_ROOT, "docs", "support-policy.md")
 OPERATOR_README = os.path.join(REPO_ROOT, "integrations", "kubernetes", "README.md")
 COORD = re.compile(r"ghcr\.io/[a-z0-9._/-]+")
 
@@ -871,7 +869,7 @@ def check_supply_chain() -> None:
     rows = re.findall(r"^\|\s*[`(]?(ghcr\.io/[^`\s|]+)[`)]?\s*\|([^|]*)\|\s*$", text, re.M)
     if not rows:
         record(False, SUPPLY_CHAIN_CHECK,
-               "no ghcr.io rows found in docs/installation.md -- table moved or renamed")
+               "no ghcr.io rows found in docs/support-policy.md -- table moved or renamed")
         return
 
     real, real_attested, cli_real = signed_coordinates(), attested_coordinates(), cli_attested()
@@ -897,7 +895,7 @@ def check_supply_chain() -> None:
 
     cli = re.search(r"^\|\s*CLI binaries on the GitHub release\s*\|([^|]*)\|\s*$", text, re.M)
     if not cli:
-        problems.append("no 'CLI binaries on the GitHub release' row in docs/installation.md")
+        problems.append("no 'CLI binaries on the GitHub release' row in docs/support-policy.md")
     elif claims_provenance(cli.group(1)) != cli_real:
         problems.append("CLI binaries row " + ("omits the provenance release.yml attests" if cli_real
                                                 else "claims provenance release.yml never attests"))
@@ -909,7 +907,7 @@ def check_supply_chain() -> None:
                 if l.lstrip().startswith("gh attestation verify")]
     commands = verify_commands(text)
     if (real_attested or cli_real) and not commands:
-        problems.append("release.yml attests but docs/installation.md shows no gh attestation verify command")
+        problems.append("release.yml attests but docs/support-policy.md shows no gh attestation verify command")
     for c in commands + verify_commands(read(OPERATOR_README)):
         if VERIFY_IDENTITY not in c:
             problems.append(f"'{c[:60]}...' does not pin the release.yml@refs/heads/main identity")
@@ -920,7 +918,7 @@ def check_supply_chain() -> None:
 
     # gh prints predicateType only under --format json; the human output has no such token.
     if "predicateType" in text and "--format json" not in text:
-        problems.append("docs/installation.md names predicateType without --format json, the only output that prints it")
+        problems.append("docs/support-policy.md names predicateType without --format json, the only output that prints it")
 
     ok = not problems
     record(ok, SUPPLY_CHAIN_CHECK,
@@ -1035,7 +1033,7 @@ def check_accidental_lists() -> None:
 # (q) the comparison page states when it was last reviewed
 # ---------------------------------------------------------------------------
 
-COMPARISON = os.path.join("docs", "comparison.md")
+COMPARISON = os.path.join("docs", "why-pacto.md")
 REVIEWED = re.compile(r"^Reviewed on (\S+?)\.", re.MULTILINE)
 REVIEW_MAX_AGE_DAYS = 183
 

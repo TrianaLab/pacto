@@ -74,7 +74,7 @@ service or a target, completeness is `empty` and the CLI also prints
 
 A row can carry `offers`: Pacto integrations that fit the detected provider,
 each with an `id`, a one-sentence `text` and a setup guide in `doc`. The Argo CD row offers "Gate every Argo CD sync with one
-repo-server plugin" ([setup](integrations/kubernetes/gitops.md#gate-every-argo-cd-sync)),
+repo-server plugin" ([setup](integrations/kubernetes/delivery-operations.md#gate-every-argo-cd-sync)),
 which the CLI prints as an `offer:` line under the row and the dashboard as a
 **Set up** link.
 
@@ -91,7 +91,7 @@ one more. A promoter entry can also carry an `offer` (an `id`, a `text` that
 starts with "Gate every " and an `https` `doc`), which its row lists under
 `offers`; the Kargo entries offer
 "Gate every Kargo promotion with one shared AnalysisTemplate"
-([setup](integrations/kubernetes/gitops-kargo.md#kargo)).
+([setup](integrations/kubernetes/delivery-operations.md#kargo)).
 
 ```yaml
 managers:
@@ -103,13 +103,13 @@ promoters:
     offer:
       id: kargo-analysis-template
       text: Gate every Kargo promotion with one shared AnalysisTemplate
-      doc: https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo
+      doc: https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo
   - product: Kargo
     crd: warehouses.kargo.akuity.io
     offer:
       id: kargo-analysis-template
       text: Gate every Kargo promotion with one shared AnalysisTemplate
-      doc: https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo
+      doc: https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo
   - product: Argo CD Image Updater
     annotation: argocd-image-updater.argoproj.io/image-list
   - product: Flux ImageUpdateAutomation
@@ -123,9 +123,9 @@ A workload one of the managers applies reads `external: <product>` in the
 
 ## Producers
 
-An [Evidence Server source](evidence.md) adds one `producer/<id>` row per
+An [Evidence Server source](how-pacto-works.md#collectors-and-the-evidence-boundary) adds one `producer/<id>` row per
 producer that reported a target, may report provisioning or usage, or may
-contribute records (see [Write a source](write-a-source.md)). Its `usedFor`
+contribute records (see [Write a source](any-platform.md#write-a-source)). Its `usedFor`
 lists `reported-targets`, `reporting` and `contributed-records`, and its
 `asOf` is the newest report or record. The evidence names the repository a
 producer contributes from and counts no service, so the row reads the same in
@@ -271,7 +271,7 @@ agent, so a backend running there is not detected.
   the Secret its `DD_API_KEY` comes from. Pacto reads no Secret and holds no
   Datadog client, so the row stays `partial`: Pacto reads Datadog calls
   through an OpenTelemetry Collector, or a script maps its service
-  dependencies export to records; see [Write a source](write-a-source.md).
+  dependencies export to records; see [Write a source](any-platform.md#write-a-source).
 
 `pacto fleet` and `pacto mcp` show these as detected rows used for `observed
 edges, read by the dashboard`. On `pacto dashboard` each backend the dashboard

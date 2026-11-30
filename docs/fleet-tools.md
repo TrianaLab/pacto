@@ -1,31 +1,31 @@
 # Fleet views
 
 Two ways to see all your services at once: the dashboard in a browser and
-`pacto fleet` in a terminal or CI job. Both read the same [operational graph](operational-graph.md),
+`pacto fleet` in a terminal or CI job. Both read the same [operational graph](how-pacto-works.md#three-identities),
 the joined view of your contracts, their versions and where they run. An AI
 agent asks the same questions through the `pacto_fleet_*` tools of
 [`pacto mcp --fleet`](mcp-integration.md).
 The contract-to-infrastructure side is in [For platform
-engineers](platform-engineers.md).
+engineers](quickstart.md#run-it-on-a-cluster).
 
 ## Dashboard
 
 `pacto dashboard` opens a web dashboard over the same contracts the CLI manages
 and the operator checks. It has four views: the Overview, which leads with the
-[fleet map](fleet-map.md) and what needs attention, the service list, the
+[fleet map](impact-what-if.md#the-headline-figures) and what needs attention, the service list, the
 Operational graph and change analysis. It finds its sources at startup and merges them per service. Next to
 the Kubernetes operator it needs no OCI arguments: it reads the registry
 addresses from the `resolvedRef` field in each Pacto resource's status, then
 shows version history, interfaces, configuration schemas and diffs. See the [`pacto dashboard`
 reference](cli-reference.md#pacto-dashboard) for its flags and environment
-variables. [The service page](dashboard-service-page.md) describes what a
+variables. [The service page](investigate-a-problem.md#the-service-page) describes what a
 service's page shows and how it says what Pacto does not know.
 The Overview counts inferred services apart and the Services list filters them.
 
 ![The dashboard's page for payments-service: compliant, owned by payments-team as declared in 2.1.2 and a summary of its two operational targets](assets/screenshots/dashboard-service-light.png#only-light)
 ![The dashboard's page for payments-service: compliant, owned by payments-team as declared in 2.1.2 and a summary of its two operational targets](assets/screenshots/dashboard-service-dark.png#only-dark)
 
-Its HTTP API is described at `/openapi.json`; see [Dashboard container](dashboard-docker.md#operational-endpoints).
+Its HTTP API is described at `/openapi.json`; see [Dashboard container](integrations/kubernetes/installation.md#operational-endpoints).
 
 ## Fleet queries without a browser
 
@@ -34,7 +34,7 @@ one snapshot from your sources and queries it with `search`, `get`,
 `graph`, `status` and `explain`. `entities`, `entity` and `attention` list
 owners, business domains and offerings, inspect one and list what
 needs attention, most severe first. [Ask questions about your
-organization](ask-your-organization.md) maps common questions to these
+organization](impact-what-if.md#who-owns-what-and-what-is-wrong) maps common questions to these
 commands. `pacto fleet neighborhood <service>` lists who a service depends on
 and who depends on it, with their owners. `pacto fleet versions <offering>`
 lists each provider's versions of a platform offering and, with `--range`,
@@ -45,14 +45,14 @@ consumer's [provisioning status](platform-offerings.md#provisioning-status).
 [external systems](external-catalog-reference.md) contracts name, and `get`,
 `graph` and `explain` take `external:<identity>`, such as `external:stripe`.
 `--index` also reads every service
-[the organization index](backstage-registry.md) lists.
+[the organization index](any-platform.md#export-services-to-backstage) lists.
 
 Two source flags add what other tools know:
 
 - `--mira-source <url>` adds the calls a Mira node saw as observed edges;
 - `--backstage-url <url>` adds the owner, system and dependencies a Backstage
   catalog holds as inferred values; see
-  [Read owners from your Backstage catalog](backstage-catalog.md).
+  [Read owners from your Backstage catalog](any-platform.md#read-owners-from-your-backstage-catalog).
 
 For [inferred services](operational-graph-inferred.md):
 
@@ -73,7 +73,7 @@ For [inferred services](operational-graph-inferred.md):
               namespace shop  kind Deployment  image registry.example/cart:2.0.1  group Helm release shop/cart
 ```
 
-[Golden paths](golden-paths.md) have their own filters:
+[Golden paths](developers.md#golden-paths) have their own filters:
 
 - `pacto fleet entities --template` lists golden paths, and
   `--template=exclude` leaves them out;
@@ -119,7 +119,7 @@ registry, so a service missing from a `partial` answer may be one the missing
 source knew about. Likewise `1 of 1` is *this page* of `total` matches. `--output-format json` carries the
 same facts in a `meta` envelope for a CI job to branch on, and
 [query semantics](operational-graph-reference.md#query-semantics) has the five operations
-and the [knowledge vocabulary](operational-graph.md#knowledge) behind
+and the [knowledge vocabulary](how-pacto-works.md#knowledge) behind
 `completeness`.
 
 ### Detected providers
@@ -158,7 +158,7 @@ revisions Pacto holds, in version order, with `provenance` and `source`.
 `pacto fleet entity service <key> --reached` and `reached` on a stdio
 `pacto_fleet_entity` add when each change's revision reached a Stage, from
 delivery records read with your credentials; see
-[a service's changes](service-changes.md).
+[a service's changes](impact-what-if.md#a-services-changes-and-history).
 
 ## The organization in one answer
 
@@ -180,7 +180,7 @@ Next: pacto fleet attention --category health  (Operational targets failing thei
 
 Failing means a target's own health check reports it is not healthy, and
 unknown means Pacto cannot tell. [Organizational health and
-knowledge](operational-graph.md#organizational-health-and-knowledge) explains
+knowledge](how-pacto-works.md#organizational-health-and-knowledge) explains
 each count, and the [tallies reference](operational-graph-tallies.md) lists
 every field. The CLI lists each incomplete source by name in the answer, and
 the dashboard's Incomplete sources entry point opens the same sources.

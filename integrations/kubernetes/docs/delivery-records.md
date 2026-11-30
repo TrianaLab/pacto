@@ -63,7 +63,7 @@ registry lists its record.
 ## Identity pins
 
 - When a person confirms a new publisher
-  ([confirm a new signer](delivery-security.md#confirm-a-new-signer)), the
+  ([confirm a new signer](access-and-security.md#confirm-a-new-signer)), the
   recorder signs a `delivery.pacto.trianalab.io/identity-pin/v1` statement
   before the trust operation's own record: the service, the signer's issuer,
   exact subject and repository, who confirmed it, the approval record of
@@ -242,9 +242,9 @@ id; both narrow the timeline too. Each line shows when it was applied, its
 cause and its correlation id. A line with record `-` is read from the
 Operation's status, so those three are not signed, and the output says so.
 `pacto delivery record get` reads one record by its id; see
-[status, progress and lifecycle](delivery-status.md).
+[status, progress and lifecycle](delivery-operations.md#status-and-why).
 
-[A service's changes and history](../../service-changes.md#from-the-cli-and-mcp)
+[A service's changes and history](../../impact-what-if.md#from-the-cli-and-mcp)
 explains `--at` and the `IMPACT` and `REVISION (DERIVED)` columns.
 
 `blame` names the change that moved the Stage to what it runs: who asked, who
@@ -305,7 +305,7 @@ Eval runners:
   runner must sign, so you decide which verdicts are exams.
 - A runner key verifies only runner answers, and a recorder key only records.
 - To check a runner's signature with cosign, see
-  [Verify a record](../../verify-a-record.md#check-who-ran-an-exam).
+  [Verify a record](../../investigate-a-problem.md#check-who-ran-an-exam).
 
 ```yaml
 keys:
@@ -326,7 +326,7 @@ keys:
            evals: the exam was run and signed by evals-ci
 ```
 
-[Check one record without Pacto](../../verify-a-record.md#check-one-record-without-pacto)
+[Check one record without Pacto](../../investigate-a-problem.md#check-one-record-without-pacto)
 gives the oras and cosign commands for a recorder key file.
 
 For a keyless recorder it uses these flags instead of `--key recorder.pub`,
@@ -436,7 +436,7 @@ About these two events:
   its changes to conclude first.
 - A follower in another cluster notices records removed from a stream's tail
   only against the newest record it already read
-  ([details](delivery-members.md#when-the-records-cannot-be-trusted)).
+  ([details](../../multi-cluster.md#when-the-records-cannot-be-trusted)).
 - No record goes to a transparency log such as Rekor. A keyless record's signed time comes
   from the timestamp authority the recorder must name, and the certificate is
   checked at that time.

@@ -1,6 +1,6 @@
 # Impact consumers and evidence
 
-[Impact analysis](impact.md) walks the declared dependencies of the changed
+[How Pacto works](how-pacto-works.md#check-a-change-before-it-ships) walks the declared dependencies of the changed
 service. This page covers the consumers it finds through other edges and how it
 judges the age of the evidence behind each one.
 
@@ -19,7 +19,7 @@ dependency too, the stricter of the range and values verdicts speaks.
   read, or an older consumer's selection fails, and the note says why.
 
 These consumers carry `declared` confidence and feed the
-[release gate](impact.md#release-gate-and-exit-status): a `BREAKING` change with one of
+[release gate](how-pacto-works.md#release-gate-and-exit-status): a `BREAKING` change with one of
 them never ends `clear`.
 
 A configuration reference that is neither digest-pinned nor locked cannot be
@@ -109,7 +109,7 @@ its own fleet source with its own `asOf` and completeness:
   targets, as [inferred services](operational-graph-inferred.md). An inferred
   service never counts as a consumer and its health never gates impact.
 - `targets-<uid>-evidence`, kind `evidence-http`: the targets the cluster's
-  [Evidence Server](evidence.md) accepted from any producer, `pacto agent`
+  [Evidence Server](how-pacto-works.md#collectors-and-the-evidence-boundary) accepted from any producer, `pacto agent`
   included. They count as observed targets, as `--evidence-url` does.
 
 The installation key signs the snapshot. Build the cluster's trust entry from
@@ -225,9 +225,49 @@ makes the answer `partial`. A call to an external system that the
 identifies, such as `api.stripe.com`, is no consumer of a service and raises
 nothing.
 
+## What an affected consumer carries {#what-an-affected-consumer-carries}
+
+| Field | Meaning |
+|-------|---------|
+| **service / domain / owner** | Who is affected and who owns them. `owner` is the display label. |
+| **ownerKey** | The owner's canonical key, such as `team:shop`. Group and link by it: two owners can share a label. |
+| **via** | The edge types that make the service a consumer: `dependency`, `configuration_reference`, `policy_reference` or `observed`. |
+| **depth / direct / path** | `depth` is the shortest distance from the consumer to the changed service: 1 is a direct dependent and `>1` is transitive. A consumer that depends on the changed service directly is direct even when it also reaches it through another dependent. `path` is a shortest dependency chain from the consumer to the changed service. |
+| **required** | Whether the consumer declared this dependency as required. |
+| **compatibility** | The consumer's declared compatibility range against the changed service. |
+| **compatibilityVerdict** | Whether the new version satisfies that range. `compatible` and `incompatible` both need a declared range *and* a range and version `semver` can parse; without all three the verdict is `unknown`, because an unreadable or absent range is uncertainty. |
+| **provenance** | Where the edge came from: `declared`, `observed`, `declared+observed` or `inferred`. |
+| **confidence** | How strongly the evidence supports the claim (see the [confidence model](how-pacto-works.md#confidence-model)). |
+| **status / targets** | The consumer's aggregate status and the operational targets it runs in. |
+| **clusters** | The ids of the clusters the consumer's targets run in, when the answer reads more than one cluster. Names, status and age are in the answer's `clusters`. A stale or unreachable cluster turns a `compatible` verdict into `unknown`. The answer's `unreadClusters` counts the clusters that publish to this hub and are not members, never naming one. See [Multi-cluster](multi-cluster.md#consumers-and-delivery-across-clusters). |
+| **unmet** | Each [guarantee](contract-reference/dependencies-and-state.md#required-guarantees) the consumer requires that the new version does not meet, with both values. |
+| **evidence** | The facts behind the consumer and their age, newest first: its targets, observed calls, unreachable findings, the file its inferred record read the dependency from and, for a removal, the provider's declared lifecycle. Stale evidence is marked. |
+| **effect** | In an [event answer](impact-what-if.md), what the event does to the consumer: `breaks`, `may-degrade` or `unknown`. |
+| **resources** | In a removal answer, what the consumer asked the removed service for, with one provisioning status per environment, at most 20 (`resourcesTotal` counts them all). |
+| **note** | A plain-words qualifier. On a `BREAKING` change a `compatible` verdict only means the range accepts the new version, so the note says to check that the consumer does not use what the change removes. An open range such as `>=1.0.0` accepts every new major version, and the note says so. |
+
+## Against what runs {#against-what-runs}
+
+`pacto impact --running <new>` judges `<new>` against every running revision of its service and keeps the worst gate:
+
+```bash
+pacto impact --running . \
+  --target-snapshot oci://ghcr.io/acme/pacto-targets:cluster-<uid> \
+  --delivery-trust trust.yaml
+```
+
+- **Domain.** A local `<new>` takes the fleet domain holding its service name; several exit `1` (judge the `oci://` reference instead), none is `unverified` with `SERVICE_NOT_IN_FLEET`.
+- **Ranges.** A running consumer whose range rejects `<new>` blocks, whatever the classification. A partial answer never clears.
+- **First version.** With nothing running, a consumer range that rejects `<new>` blocks; a complete answer clears.
+- **Unread.** A revision Pacto could not link, pull or trust, a tag-only link, an inferred workload or an unreadable workload source makes the answer `unverified` at best. A failed pull names only the ref: a registry error can carry credentials.
+- **Hosts.** Revisions are pulled only from the snapshot hosts, an `oci://` `<new>` and `PACTO_RUNNING_REGISTRIES` (or `running-registries` in the config file).
+- **Itself.** A target already running the digest of an `oci://` `<new>` is never its baseline, so a post-deploy gate, such as a [Kargo verification](integrations/kubernetes/delivery-operations.md#kargo), passes `oci://<repo>@<digest>`.
+- **Bounds.** At most 8 running revisions are judged and 32 unread lines are listed; the last line counts the rest, and the answer never clears over them.
+- **Output.** `running` lists the revisions that run and those Pacto could not read.
+
 ## What's next
 
-- [Impact analysis](impact.md): the analysis these consumers feed, its
+- [How Pacto works](how-pacto-works.md#check-a-change-before-it-ships): the analysis these consumers feed, its
   confidence model and its release gate
 - [Ask what happens if](impact-what-if.md): impact for a service that becomes
   unavailable, is removed or regresses

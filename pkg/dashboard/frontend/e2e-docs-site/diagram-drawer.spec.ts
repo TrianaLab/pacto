@@ -124,7 +124,7 @@ for (const width of [1440, 390]) {
 
 test('closing a drawer takes back the history entry opening it added', async ({ page }) => {
   // The home page has a diagram of its own; Back from this page goes to it.
-  const path = 'operational-graph/';
+  const path = 'how-pacto-works/';
   for (const how of ['Escape', 'close button'] as const) {
     await page.goto('./');
     const home = page.url();
@@ -147,10 +147,10 @@ test('closing a drawer takes back the history entry opening it added', async ({ 
 
 test('only a drawer\'s list of onward links gets the onward-link look', async ({ page }) => {
   // The registry box ends with two links; the known-limits box ends with facts.
-  await page.goto('operational-graph/#registry');
+  await page.goto('how-pacto-works/#registry');
   await expect(page.locator('.pd-drawer')).toHaveClass(/is-open/);
   await expect(page.locator('.pd-drawer .pd-body > ul:last-child')).toHaveClass(/pd-next/);
-  await page.goto('verify-a-record/#limits');
+  await page.goto('investigate-a-problem/#limits');
   await expect(page.locator('.pd-drawer')).toHaveClass(/is-open/);
   await expect(page.locator('.pd-drawer .pd-body > ul:last-child')).not.toHaveClass(/pd-next/);
 });

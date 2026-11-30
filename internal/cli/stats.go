@@ -28,7 +28,7 @@ func newStatsCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 			"Every answer says how many records were read, how many could not be read and which bound cut the read; " +
 			"a rate with nothing to take it over is marked unknown. " +
 			"With --by owner or --by domain, owner and domain are inferred from the fleet snapshot the fleet source flags build. " +
-			"See https://pacto.run/latest/measure-what-pacto-does/.",
+			"See https://pacto.run/latest/investigate-a-problem/#measure-what-pacto-does.",
 		Example: `  pacto stats --registry ghcr.io/acme/pacto-stats
   pacto stats --since 7d --by environment --output-format json
   pacto stats --by owner --kind impact --kind publish`,

@@ -8,7 +8,7 @@ Copy-ready contracts for common services: databases, a message broker, a proxy, 
 To see contracts in action, try a demo:
 
 - [Live dashboard demo](dashboard-demo.md): the dashboard in your browser, nothing to install. Its source is in [`examples/demo`](https://github.com/TrianaLab/pacto/tree/main/examples/demo). Its runtime conformance finding is recorded.
-- [Docker Compose demo](compose-demo.md): a registry, an Evidence Server and the dashboard on your machine, from one OCI artifact. A host agent checks runtime conformance live.
+- [Docker Compose demo](dashboard-demo.md#docker-compose): a registry, an Evidence Server and the dashboard on your machine, from one OCI artifact. A host agent checks runtime conformance live.
 - [Ask the same questions from a terminal](dashboard-demo.md#step-3-of-3-ask-the-same-questions-from-a-terminal): the demo fleet from the command line, offline. Its runtime conformance finding is recorded.
 
 ## Available examples
@@ -656,5 +656,5 @@ state:
 Writing a contract like this is the first step. Next, tools read it:
 [`pacto explain` and MCP](../mcp-integration.md) for people and AI assistants.
 Then, on Kubernetes, the [operator](../integrations/kubernetes/runtime-observations.md)
-checks the running service against it. [The model](../model.md#the-operational-control-loop)
+checks the running service against it. [The model](../how-pacto-works.md#the-engine)
 shows the whole loop.

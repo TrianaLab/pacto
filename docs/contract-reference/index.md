@@ -9,7 +9,7 @@ The fields are split across [contract sections](sections.md), [configuration and
 
 Each `interfaces`, `configurations` and `policies` entry points at a schema you already have: an OpenAPI document, an AsyncAPI event definition, a gRPC service descriptor or a JSON Schema. Every referenced file must parse as JSON or YAML; see [interface types](sections.md#interface-types).
 
-[The model](../model.md#declaration-versus-observation) explains what the
+[The model](../how-pacto-works.md#declaration-versus-observation) explains what the
 contract states and what it leaves to the platform.
 
 ---

@@ -44,7 +44,7 @@ route's own parameters and answer: `pacto_delivery_caller`,
 answers which publishers each service accepts: the installation's rule or
 signed policy, the signers a person pinned, the signers waiting for a person
 and the newest verdicts, each naming its source
-([which publishers Pacto accepts](integrations/kubernetes/delivery-security.md#which-publishers-pacto-accepts)). They run the dashboard's route code in the server
+([which publishers Pacto accepts](integrations/kubernetes/access-and-security.md#which-publishers-pacto-accepts)). They run the dashboard's route code in the server
 with the caller's identity, so the API server decides what each caller reads.
 With `--fleet` they also follow the caller's fleet view, and the fleet
 `--namespace` limits them to one namespace, as on the dashboard. A list answer
@@ -76,7 +76,7 @@ resource changes the revision running on the Stage asks of its offerings, and
 `pacto_delivery_refusals` lists refused provisions under `provision`, each
 with its codes and `next`. A `Succeeded` provision means its signed intent was
 recorded and handed to the provider's adapter; Resources shows what the
-adapter reported. See [Provision with the first-party adapter](first-party-adapter.md).
+adapter reported. See [Provision with the first-party adapter](provision-infrastructure.md#read-the-plan).
 
 ## Plans over a hub's members
 
@@ -90,7 +90,7 @@ Only a person signs a member request: `pacto_delivery_operation_propose`
 refuses member mode with `MemberRequestNeedsPerson` and that command.
 `pacto_delivery_refusals` lists the requests members refused, or whose promote
 their gates rejected, as rows with `check: member` and the member's name. See
-[Deliver through a member](integrations/kubernetes/delivery-members.md#deliver-through-a-member).
+[Deliver through a member](multi-cluster.md#deliver-through-a-member).
 
 ## Candidates, plans and history
 
@@ -129,5 +129,5 @@ cluster id as the inbox names it, to read one Stage or change of another
 cluster, reviewed for the caller there. Every revision key on
 these tools is derived from the contract's digest and name, not checked
 against a fleet.
-[Status, progress and lifecycle](integrations/kubernetes/delivery-status.md)
+[Status, progress and lifecycle](integrations/kubernetes/delivery-operations.md#status-and-why)
 covers the status, lifecycle and record tools.

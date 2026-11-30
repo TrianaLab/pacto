@@ -19,12 +19,13 @@ func TestStatsMentionIsConsistent(t *testing.T) {
 	readme := read("README.md")
 	help := read("internal", "cli", "stats.go")
 	mcp := read("internal", "mcp", "stats.go")
-	guide := read("docs", "measure-what-pacto-does.md")
+	guide := read("docs", "investigate-a-problem.md")
+	reference := read("docs", "run-record-reference.md")
 
 	if n := strings.Count(readme, "pacto stats"); n != 1 {
 		t.Errorf("README.md mentions pacto stats %d times, want 1", n)
 	}
-	for name, text := range map[string]string{"README.md": readme, "internal/cli/stats.go": help, "internal/mcp/stats.go": mcp, "docs/measure-what-pacto-does.md": guide} {
+	for name, text := range map[string]string{"README.md": readme, "internal/cli/stats.go": help, "internal/mcp/stats.go": mcp, "docs/investigate-a-problem.md": guide} {
 		if !strings.Contains(text, "unsigned statistics") {
 			t.Errorf("%s does not say unsigned statistics", name)
 		}
@@ -32,7 +33,7 @@ func TestStatsMentionIsConsistent(t *testing.T) {
 	// The help text is a Go string, where the backquotes of the markdown
 	// sentence are plain.
 	plain := strings.ReplaceAll(statsSentence, "`", "")
-	for name, text := range map[string]string{"README.md": readme, "docs/measure-what-pacto-does.md": guide} {
+	for name, text := range map[string]string{"README.md": readme, "docs/investigate-a-problem.md": guide} {
 		if !strings.Contains(text, statsSentence) {
 			t.Errorf("%s lacks the shared sentence %q", name, statsSentence)
 		}
@@ -40,9 +41,9 @@ func TestStatsMentionIsConsistent(t *testing.T) {
 	if !strings.Contains(help, plain) {
 		t.Errorf("internal/cli/stats.go lacks the shared sentence %q", plain)
 	}
-	for _, want := range []string{"run-record-reference.md", "dashboard-authentication.md", "partial"} {
+	for _, want := range []string{"run-record-reference.md", "access-and-security.md", "partial"} {
 		if !strings.Contains(guide, want) {
-			t.Errorf("docs/measure-what-pacto-does.md does not mention %s", want)
+			t.Errorf("docs/investigate-a-problem.md does not mention %s", want)
 		}
 	}
 	// What the code does: a restricted reader (signed in, HTTP MCP or shared
@@ -51,18 +52,24 @@ func TestStatsMentionIsConsistent(t *testing.T) {
 	// --stats-read-registry, and the prune recipe reads both ORAS 1.2 and
 	// 1.3 output.
 	for _, want := range []string{"no coverage history", "--allow-anonymous", "pacto fleet status --stats-registry",
-		"run-record-reference.md#coverage-records", "--stats-read-registry", "(.referrers // [])", "set -o pipefail"} {
+		"run-record-reference.md#coverage-records", "--stats-read-registry"} {
 		if !strings.Contains(guide, want) {
-			t.Errorf("docs/measure-what-pacto-does.md does not say %q", want)
+			t.Errorf("docs/investigate-a-problem.md does not say %q", want)
+		}
+	}
+	// The prune recipe lives in the run record reference.
+	for _, want := range []string{"(.referrers // [])", "set -o pipefail"} {
+		if !strings.Contains(reference, want) {
+			t.Errorf("docs/run-record-reference.md does not say %q", want)
 		}
 	}
 	for _, stale := range []string{"who see the whole fleet", "'.manifests[]"} {
-		if strings.Contains(guide, stale) {
-			t.Errorf("docs/measure-what-pacto-does.md still says %q", stale)
+		if strings.Contains(guide, stale) || strings.Contains(reference, stale) {
+			t.Errorf("docs/investigate-a-problem.md or docs/run-record-reference.md still says %q", stale)
 		}
 	}
 	// The Compose demo's agent reads the same run records as its Metrics page.
-	if compose := read("docs", "examples", "compose-demo.md"); !strings.Contains(compose, "--stats-read-registry registry:5000/demo/pacto-stats") {
-		t.Error("docs/examples/compose-demo.md starts pacto mcp without the demo's stats repository")
+	if compose := read("docs", "examples", "dashboard-demo.md"); !strings.Contains(compose, "--stats-read-registry registry:5000/demo/pacto-stats") {
+		t.Error("docs/examples/dashboard-demo.md starts the Compose demo's pacto mcp without the demo's stats repository")
 	}
 }

@@ -1,6 +1,6 @@
 # Ladder reference
 
-This page lists the rules behind [the autonomy ladder](autonomy.md): its
+This page lists the rules behind [the autonomy ladder](how-pacto-works.md#the-four-levels): its
 fields, blockers and commands.
 
 ## Levels and what each one changes
@@ -13,7 +13,7 @@ fields, blockers and commands.
 | `autonomous` | any plan that proceeds | Same floors as any promote |
 
 On every level the holds in
-[Why you were asked](pactify-decide.md#why-you-were-asked) stay, and an
+[Why you were asked](integrations/kubernetes/delivery-operations.md#why-you-were-asked) stay, and an
 automatic rollback that cannot run freezes the Stage. The level never rejects
 rollbacks or [break-glass](glossary.md#break-glass) overrides.
 
@@ -107,18 +107,28 @@ pacto delivery approve <operation>
 
 ## Step-down
 
-The [step-down](autonomy.md#step-down-one-failure-costs-one-level) is a
+The [step-down](how-pacto-works.md#step-down-one-failure-costs-one-level) is a
 `delivery.pacto.trianalab.io/autonomy` operation the controller raises when a
 promote with no approval (raised by the promoter or an agent) has a confirmed
 Fail on an automatic level. It lowers the Stage one level, never below
 `advise`, needs no approval and restarts the proposal window.
 
+## Manifests and the levels {#manifests-and-the-levels}
+
+The levels judge only the contract. A version with the same contract and new
+manifests (a new ClusterRoleBinding, say) is non-breaking, so an automatic
+level ships it with no person. Those manifests can do what the account Flux
+applies them as may do. Give the Kustomization a namespaced
+`serviceAccountName`, as the Flux objects Pacto creates in platform mode do,
+and keep the key that signs `pacto publish` as safe as the cluster. The
+Stage's `Mediated` condition is `False` with the reason `ApplierUnscoped`
+while the Kustomization runs as Flux itself.
+
 ## Leaving observe
 
 The raise from `observe` to `advise` also sets `status.pointer` to the
 observed digest, so Pacto owns exactly what was running. It needs two things
-in place first, as [Leaving observe](autonomy.md#leaving-observe)
-does step by step:
+in place first:
 
 | Applier | Version field git must stop setting |
 |---|---|
@@ -128,12 +138,32 @@ does step by step:
 The applyRef carries the label `delivery.pacto.trianalab.io/apply-ref=<stage name>`. From then on,
 admission lets only the promoter and break-glass change the version.
 
+In order:
+
+1. Keep deploying the new tag as before until 10 versions passed their checks
+   (`autonomy.proposeAfter` lowers that). The Stage's `status.proposal` lists
+   what is still missing.
+2. Remove `spec.ref` from the OCIRepository that applies the service in
+   staging and apply it, so Flux stops setting the version, and label it so
+   only Pacto may write its digest. Pacto then proposes advise:
+
+    ```bash
+    kubectl -n staging label ocirepository <name> delivery.pacto.trianalab.io/apply-ref=my-service-staging
+    ```
+
+3. Ask for the raise. A second person who may update the workload approves it.
+   Between steps 2 and 3 nothing moves the version, so do them promptly.
+
+    ```bash
+    pacto delivery propose --type delivery.pacto.trianalab.io/autonomy --stage my-service-staging -n staging --to advise
+    ```
+
 ## Records
 
 A `delivery.pacto.trianalab.io/autonomy` operation is signed like any other when the recorder is
 on. The record carries the Stage policy, the approver, the `pacto.autonomy`
 verdict with the evidence it cited, and `outcome.level` (`{from, to}`).
-[Check one record without Pacto](verify-a-record.md#check-one-record-without-pacto)
+[Check one record without Pacto](investigate-a-problem.md#check-one-record-without-pacto)
 gives the commands; read `.predicate.outcome.level` from the payload.
 
 Shadow entries are status, not records.

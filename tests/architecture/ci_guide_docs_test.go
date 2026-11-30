@@ -107,15 +107,17 @@ func TestCIGuidesStateDefaultGateAndPublishName(t *testing.T) {
 			}
 		}
 	}
-	from := readRepoFile(t, "docs", "ci-from-pipeline.md")
+	// The step map of "Move an existing pipeline" (the box "old") says it too.
+	from := drawer("old")
 	for _, row := range []string{"| `pacto diff ", "| `pacto impact "} {
 		i := strings.Index(from, row)
 		if i < 0 {
-			t.Fatalf("docs/ci-from-pipeline.md has no %q row", row)
+			t.Fatalf("docs/ci.md (old) has no %q row", row)
 		}
-		line, _, _ := strings.Cut(from[i:], "\n")
+		// The drawer text is flattened: a row ends where "| |" opens the next one.
+		line, _, _ := strings.Cut(from[i:], " | | ")
 		if !strings.Contains(line, "`unverified`") {
-			t.Errorf("docs/ci-from-pipeline.md %s row does not say a change with consumers reads unverified", row)
+			t.Errorf("docs/ci.md (old) %s row does not say a change with consumers reads unverified", row)
 		}
 	}
 }

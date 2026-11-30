@@ -260,7 +260,7 @@ describe('DetectedProviders', () => {
   });
 
   describe('offers (516-S6)', () => {
-    const DOC = 'https://pacto.run/latest/integrations/kubernetes/gitops/#gate-every-argo-cd-sync';
+    const DOC = 'https://pacto.run/latest/integrations/kubernetes/delivery-operations/#gate-every-argo-cd-sync';
     const TEXT = 'Gate every Argo CD sync with one repo-server plugin';
     const offer = (doc = DOC) => ({ id: 'argocd-repo-server-plugin', text: TEXT, doc });
     const offerLines = (r: HTMLElement) => [...r.querySelectorAll('[data-testid="provider-offer"]')] as HTMLElement[];
@@ -296,7 +296,7 @@ describe('DetectedProviders', () => {
 
     it('renders the Kargo offer as a link to the docs', async () => {
       const kargo = { id: 'kargo-analysis-template', text: 'Gate every Kargo promotion with one shared AnalysisTemplate',
-        doc: 'https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo' };
+        doc: 'https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo' };
       providersFn.mockResolvedValue(resp([row('promotion/Kargo', { name: 'Kargo', usedFor: ['promotion'],
         evidence: 'promotion owned by Kargo (API group kargo.akuity.io served)', offers: [kargo] })]));
       const t = render();

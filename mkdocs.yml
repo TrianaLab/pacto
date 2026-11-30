@@ -150,6 +150,62 @@ markdown_extensions:
 
 plugins:
   - search
+  # Old URLs keep working after the docs cut (#494). One map; docs_lint.py leg (m)
+  # checks it against release/docs-inventory.yaml and refuses a redirect chain.
+  - redirects:
+      redirect_maps:
+        ask-your-organization.md: impact-what-if.md#who-owns-what-and-what-is-wrong
+        autonomy.md: how-pacto-works.md#the-four-levels
+        bootstrap-contracts.md: developers.md
+        backstage-catalog.md: any-platform.md#read-owners-from-your-backstage-catalog
+        backstage-registry.md: any-platform.md#export-services-to-backstage
+        backstage.md: any-platform.md#export-services-to-backstage
+        ci-from-pipeline.md: ci.md#ci-from-pipeline
+        comparison.md: why-pacto.md#how-pacto-compares
+        dashboard-docker.md: integrations/kubernetes/installation.md#run-the-dashboard-as-a-container
+        dashboard-service-page.md: investigate-a-problem.md#the-service-page
+        evidence.md: how-pacto-works.md#collectors-and-the-evidence-boundary
+        examples/compose-demo.md: examples/dashboard-demo.md#docker-compose
+        examples/demo-tour.md: examples/dashboard-demo.md
+        examples/kubernetes-demo.md: examples/dashboard-demo.md#kubernetes
+        first-party-adapter.md: provision-infrastructure.md#read-the-plan
+        fleet-map.md: impact-what-if.md#the-headline-figures
+        github-actions.md: ci.md#github-actions
+        golden-paths.md: developers.md#golden-paths
+        impact.md: how-pacto-works.md#check-a-change-before-it-ships
+        install-members.md: multi-cluster.md#install-members
+        installation.md: quickstart.md#step-1-of-5-install-pacto
+        integrations/kubernetes/dashboard-access.md: integrations/kubernetes/access-and-security.md#the-dashboard-asks-your-rbac
+        integrations/kubernetes/dashboard-authentication.md: integrations/kubernetes/access-and-security.md#sign-in
+        integrations/kubernetes/delivery-exit.md: integrations/kubernetes/delivery-operations.md#leave-pacto-delivery
+        integrations/kubernetes/delivery-members.md: multi-cluster.md#deliver-through-a-member
+        integrations/kubernetes/delivery-security.md: integrations/kubernetes/access-and-security.md#admission-policies
+        integrations/kubernetes/delivery-status.md: integrations/kubernetes/delivery-operations.md#status-and-why
+        integrations/kubernetes/delivery.md: how-pacto-works.md#stages-and-records
+        integrations/kubernetes/gitops-kargo.md: integrations/kubernetes/delivery-operations.md#kargo
+        integrations/kubernetes/gitops.md: integrations/kubernetes/delivery-operations.md#gate-every-argo-cd-sync
+        integrations/kubernetes/least-privilege.md: integrations/kubernetes/access-and-security.md#the-operators-own-rights
+        integrations/kubernetes/limitations.md: integrations/kubernetes/troubleshooting.md#known-limits
+        integrations/kubernetes/overview.md: how-pacto-works.md#clusters
+        integrations/kubernetes/owner-policy.md: integrations/kubernetes/access-and-security.md#the-owner-rule
+        integrations/kubernetes/profiles.md: integrations/kubernetes/installation.md#pick-a-profile
+        integrations/kubernetes/quickstart.md: quickstart.md#run-it-on-a-cluster
+        integrations/kubernetes/runtime-conformance.md: runtime-conformance.md#the-kubernetes-node-agent
+        integrations/kubernetes/upgrade.md: integrations/kubernetes/installation.md#upgrade-with-helm
+        manifesto.md: why-pacto.md#tenets
+        measure-what-pacto-does.md: investigate-a-problem.md#measure-what-pacto-does
+        member-clusters.md: multi-cluster.md#member-clusters
+        model.md: how-pacto-works.md#the-engine
+        ociops.md: why-pacto.md#ociops-the-registry-is-the-source-of-truth
+        operational-graph.md: how-pacto-works.md#three-identities
+        owner-setting.md: integrations/kubernetes/access-and-security.md#the-owner-rule
+        pactify-decide.md: integrations/kubernetes/delivery-operations.md#why-you-were-asked
+        platform-engineers.md: quickstart.md#run-it-on-a-cluster
+        runtime-agent.md: runtime-conformance.md#watch-a-host-with-pacto-agent
+        runtime-run.md: runtime-conformance.md#run-a-command-under-pacto
+        service-changes.md: impact-what-if.md#a-services-changes-and-history
+        verify-a-record.md: investigate-a-problem.md#verify-a-record
+        write-a-source.md: any-platform.md#write-a-source
 
 # Assemble first-party integration docs into this one root site at build time.
 # Manifest-driven discovery via integrations/*/integration.yaml; see the hook.
@@ -183,84 +239,38 @@ extra_javascript:
 # -- a first-time visitor should be able to try Pacto before absorbing it. Every
 # label is a word a reader would search for, and no two entries share a label.
 nav:
-  # Six tabs at most, so the header fits at 1280px, and at most six entries per
-  # tab (docs_lint.py --stats prints both). The order follows the reader
-  # journeys of #494:
-  # - Home offers the live demo and three rung paths: See leads to the agent
-  #   journey, Gate to the quickstart (the developer journey) and Deliver to
-  #   "Adopt Pacto in minutes" (the platform-engineer journey).
-  # - Get started holds the newcomer path and the three journey entries only.
-  # - Guides are grouped by rung (See, Gate, Deliver), in the order a reader
-  #   meets them, with Extend last.
-  # - Concepts explain each idea once; other pages link to them.
-  # - Reference is complete and never required reading.
-  # A page that a later phase merges keeps its own entry next to the page it
-  # merges into (release/docs-inventory.yaml `to`) until that phase merges it.
-  # README.md uses the same three journeys.
+  # The nav follows reader jobs (#494, amendment of 2026-11-30): at most 30
+  # entries, no group over 8, at most 18 narrative pages (docs_lint.py leg l).
+  # - Get started: the demo, the quickstart and connecting an agent.
+  # - Use Pacto: one page per job a team does with Pacto, diagram first.
+  # - Run Pacto: installing and operating it.
+  # - Understand: why Pacto exists and how it works, once.
+  # - Reference: complete and never required reading.
+  # Every page the cut removed keeps its URL through plugins.redirects above.
+  # README.md and the landing (overrides/home.html) link the same journeys.
   - Home: index.md
   - Get started:
-      - Try the live demo: examples/dashboard-demo.md
+      - Try the demo: examples/dashboard-demo.md
       - Quickstart: quickstart.md
-      - Installation: installation.md
-      - Adopt Pacto in minutes:
-          - platform-engineers.md
-          - Quickstart profile: integrations/kubernetes/quickstart.md
-      - Pacto for agents: mcp-integration.md
-  - Guides:
-      - See:
-          - Ask questions about your organization: ask-your-organization.md
-          - Investigate a problem with Mira: investigate-a-problem.md
-          - The fleet map: fleet-map.md
-          - Measure what Pacto does: measure-what-pacto-does.md
-          - Run the demo with Docker Compose: examples/compose-demo.md
-      - Gate:
-          - Write a contract and check a change: developers.md
-          - Put it in your repository: ci.md
-          - Move an existing pipeline: ci-from-pipeline.md
-          - CI with GitHub Actions: github-actions.md
-      - Deliver:
-          - GitOps promotion gates: integrations/kubernetes/gitops.md
-          - Kargo promotion gate: integrations/kubernetes/gitops-kargo.md
-          - Create a service from a golden path: golden-paths.md
-          - Provision infrastructure through contracts: provision-infrastructure.md
-          - Provision with the first-party adapter: first-party-adapter.md
-          - Plan, propose and approve: integrations/kubernetes/delivery-operations.md
-          - Approve or unblock a change: pactify-decide.md
-          - Status, progress and lifecycle: integrations/kubernetes/delivery-status.md
-          - Leave Pacto delivery: integrations/kubernetes/delivery-exit.md
-          - Install the operator: integrations/kubernetes/installation.md
-          - Choose an installation profile: integrations/kubernetes/profiles.md
-          - Several clusters: multi-cluster.md
-          - Member clusters: member-clusters.md
-          - Deliver to member clusters: integrations/kubernetes/delivery-members.md
-          - Verify a record: verify-a-record.md
-          - Run the delivery demo on Kubernetes: examples/kubernetes-demo.md
-      - Extend:
-          - Sit on top of any platform: any-platform.md
-          - Export services to Backstage: backstage.md
-          - Export from the registry offline: backstage-registry.md
-          - Read owners from your Backstage catalog: backstage-catalog.md
-          - Write a source: write-a-source.md
-  - Concepts:
-      - Why Pacto:
-          - why-pacto.md
-          - Manifesto: manifesto.md
-          - OCIOps: ociops.md
-          - How Pacto relates to other tools: comparison.md
-          - Glossary: glossary.md
-      - Contracts and the graph:
-          - The model: model.md
-          - Operational graph: operational-graph.md
-          - Evidence: evidence.md
-      - Impact analysis: impact.md
-      - Runtime conformance:
-          - runtime-conformance.md
-          - Run a command under Pacto: runtime-run.md
-          - Watch a host with pacto agent: runtime-agent.md
-      - How delivery works:
-          - integrations/kubernetes/delivery.md
-          - The autonomy ladder: autonomy.md
-          - Kubernetes overview: integrations/kubernetes/overview.md
+      - Connect an agent: mcp-integration.md
+  - Use Pacto:
+      - Describe a service: developers.md
+      - Check a change in CI: ci.md
+      - See who a change affects: impact-what-if.md
+      - Deliver a change: integrations/kubernetes/delivery-operations.md
+      - Create infrastructure: provision-infrastructure.md
+      - Investigate a problem: investigate-a-problem.md
+      - Connect your tools: any-platform.md
+  - Run Pacto:
+      - Install and upgrade: integrations/kubernetes/installation.md
+      - Several clusters: multi-cluster.md
+      - Access and security: integrations/kubernetes/access-and-security.md
+      - Runtime conformance: runtime-conformance.md
+      - Troubleshooting and limits: integrations/kubernetes/troubleshooting.md
+  - Understand:
+      - Why Pacto: why-pacto.md
+      - How Pacto works: how-pacto-works.md
+      - Glossary: glossary.md
   - Reference:
       - Contract:
           - contract-reference/index.md
@@ -286,9 +296,6 @@ nav:
           - MCP publish and delivery tools: mcp-delivery-tools.md
           - Fleet views: fleet-tools.md
           - Refusal reference: refusal-reference.md
-          - The service page: dashboard-service-page.md
-          - A service's changes and history: service-changes.md
-          - Dashboard container: dashboard-docker.md
           - Support policy: support-policy.md
       - Operational graph and evidence:
           - Operational graph reference: operational-graph-reference.md
@@ -299,7 +306,6 @@ nav:
           - Calls that leave the cluster: operational-graph-egress.md
           - Calls a service mesh records: operational-graph-mesh.md
           - Impact consumers and evidence: impact-consumers.md
-          - Ask what happens if: impact-what-if.md
           - External catalog reference: external-catalog-reference.md
           - Inferred contracts: inferred-contracts.md
           - Provider reports: provider-reports.md
@@ -312,7 +318,6 @@ nav:
           - Golden paths reference: golden-paths-reference.md
           - Publish reference: publishing.md
           - Publish from CI: publish-from-ci.md
-          - Who may set a service owner: owner-setting.md
           - Run record reference: run-record-reference.md
       - Delivery:
           - Ladder reference: autonomy-reference.md
@@ -328,24 +333,14 @@ nav:
           - Health checks: integrations/kubernetes/delivery-health.md
           - Eval providers: integrations/kubernetes/delivery-evals.md
           - Appliers: integrations/kubernetes/delivery-reach.md
-          - Security model: integrations/kubernetes/delivery-security.md
       # Kubernetes pages are owned by integrations/kubernetes/docs and assembled
       # into this site by release/scripts/mkdocs_integration_hook.py. Reference
       # pages (crd/helm/rbac/operator-config/contract-bindings/runtime-observations/
       # field-coverage/artifact-hub) are GENERATED by release/scripts/gen_integration_docs.py.
       - Kubernetes:
-          - Run with least privilege: integrations/kubernetes/least-privilege.md
-          - Install members: install-members.md
-          - Owner policy: integrations/kubernetes/owner-policy.md
           - What Pacto detects: integrations/kubernetes/detection.md
-          - Limitations and opt-in features: integrations/kubernetes/limitations.md
-          - Troubleshooting: integrations/kubernetes/troubleshooting.md
-          - Runtime conformance: integrations/kubernetes/runtime-conformance.md
           - Evaluate a workload with no Pacto: integrations/kubernetes/linked-workloads.md
           - Evidence Server: integrations/kubernetes/evidence-server.md
-          - Upgrade the operator: integrations/kubernetes/upgrade.md
-          - Dashboard authentication: integrations/kubernetes/dashboard-authentication.md
-          - Who sees what in the dashboard: integrations/kubernetes/dashboard-access.md
           - CRD reference: integrations/kubernetes/crd-reference.md
           - Helm reference: integrations/kubernetes/helm-reference.md
           - RBAC: integrations/kubernetes/rbac.md
@@ -354,8 +349,8 @@ nav:
           - Runtime observations: integrations/kubernetes/runtime-observations.md
           - Field coverage: integrations/kubernetes/field-coverage.md
           - Published artifacts: integrations/kubernetes/artifact-hub.md
-  # changelog.md is assembled at build time from release/units/*/CHANGELOG.md
-  # by release/scripts/mkdocs_integration_hook.py (Changesets-generated history).
-  - Changelog:
-      - changelog.md
-      - Abandoned releases: maintainers/releases-abandoned.md
+      # changelog.md is assembled at build time from release/units/*/CHANGELOG.md
+      # by release/scripts/mkdocs_integration_hook.py (Changesets-generated history).
+      - Changelog:
+          - changelog.md
+          - Abandoned releases: maintainers/releases-abandoned.md

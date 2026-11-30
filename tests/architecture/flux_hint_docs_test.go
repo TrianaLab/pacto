@@ -46,7 +46,7 @@ func TestFluxInstallHintDocsMatch(t *testing.T) {
 	}
 	for _, page := range [][]string{
 		{"integrations", "kubernetes", "docs", "delivery-setup.md"},
-		{"integrations", "kubernetes", "docs", "profiles.md"},
+		{"integrations", "kubernetes", "docs", "installation.md"},
 		{"integrations", "kubernetes", "charts", "pacto-operator", "README.md"},
 	} {
 		named := fluxVersionRe.FindAllStringSubmatch(readRepoFile(t, page...), -1)

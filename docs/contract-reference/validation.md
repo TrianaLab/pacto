@@ -247,7 +247,7 @@ with nothing to check reports `CONFIG_REF_UNVERIFIED` and the stage reports
 every unresolved ref as `CONFIG_REF_UNVERIFIED` and skip the stage, so a
 missing provider never makes a contract invalid there and never passes its
 values. `pacto pack` resolves nothing and warns `CONFIG_REF_NOT_ENFORCED` for
-each ref with values to check. The [operator](../integrations/kubernetes/limitations.md#configurations-that-take-their-schema-by-ref)
+each ref with values to check. The [operator](../integrations/kubernetes/troubleshooting.md#configurations-that-take-their-schema-by-ref)
 pulls referenced contracts itself.
 
 Values the resolved schema rejects and selection errors in a 2.4 contract are

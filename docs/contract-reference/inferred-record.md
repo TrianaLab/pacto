@@ -75,7 +75,7 @@ findings:                      # what Pacto recognized and could not read
   `pacto init` shows it as "attested". The marker alone raises no trust: the
   owner stays inferred unless a CI identity the publisher rule accepts signed
   the bundle at the commit `inputs.commit` names, which makes it
-  [attested](../owner-setting.md#attested-owners). Neither ever clears a gate.
+  [attested](../integrations/kubernetes/access-and-security.md#attested-owners). Neither ever clears a gate.
 - `outranks` lists, sorted, the other sources that gave the same field. The
   ranks are in
   [What Pacto reads from your folder](../pactify.md#what-pacto-reads-from-your-folder).

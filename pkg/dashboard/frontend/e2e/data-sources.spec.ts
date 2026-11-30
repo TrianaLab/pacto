@@ -309,7 +309,7 @@ test.describe('the inventory says what Pacto detected', () => {
     await expect(offer).toHaveCount(1);
     await expect(offer).toContainText('Gate every Argo CD sync with one repo-server plugin');
     const link = offer.getByRole('link', { name: 'Set up: Gate every Argo CD sync with one repo-server plugin' });
-    await expect(link).toHaveAttribute('href', 'https://pacto.run/latest/integrations/kubernetes/gitops/#gate-every-argo-cd-sync');
+    await expect(link).toHaveAttribute('href', 'https://pacto.run/latest/integrations/kubernetes/delivery-operations/#gate-every-argo-cd-sync');
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     // The Argo CD and Kargo rows are the only ones that offer a gate.
@@ -342,7 +342,7 @@ test.describe('the inventory says what Pacto detected', () => {
     await expect(offer).toHaveCount(1);
     await expect(offer).toContainText('Gate every Kargo promotion with one shared AnalysisTemplate');
     const link = offer.getByRole('link', { name: 'Set up: Gate every Kargo promotion with one shared AnalysisTemplate' });
-    await expect(link).toHaveAttribute('href', 'https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo');
+    await expect(link).toHaveAttribute('href', 'https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo');
     await settle(page);
     const r = await new AxeBuilder({ page }).include('[data-testid="detected-providers"]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();

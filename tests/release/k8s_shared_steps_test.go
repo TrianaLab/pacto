@@ -151,14 +151,14 @@ func lastLine(s string) string {
 // Check (n) runs on every PR through ci-gates; the docs-check workflow's path
 // filter does not see a PR that edits only release.yml.
 func TestDocsSupplyChainTableMatchesTheRealWorkflow(t *testing.T) {
-	out := lastLine(runDocsCheck(t, lastSupplyChainVerdict, filepath.Join(repoRoot(t), "docs", "installation.md")))
+	out := lastLine(runDocsCheck(t, lastSupplyChainVerdict, filepath.Join(repoRoot(t), "docs", "support-policy.md")))
 	if !strings.HasPrefix(out, "OK ") {
 		t.Errorf("check (n) on the real docs and release.yml: %s", out)
 	}
 }
 
 func TestDocsSupplyChainCheckBitesOnAMissingClaim(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "installation.md"))
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "support-policy.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

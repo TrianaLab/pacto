@@ -84,7 +84,7 @@ accepts and asks the apiserver who the caller is on every request. Everyone
 gets the read tools, an agent also propose and cancel, nobody an approve tool. Put agent clients in `pacto:agents` (or
 your agent group): signed in through OIDC, they otherwise count as people. Without token exchange the server refuses `--delivery` over
 HTTP. With `--fleet` it needs token exchange too, names each caller the same
-way and answers [as the dashboard does](dashboard-access.md). The exchanged
+way and answers [as the dashboard does](access-and-security.md#the-dashboard-asks-your-rbac). The exchanged
 token is the agent's own, so `on_behalf_of` still comes from the tool's
 arguments. One server serves both:
 

@@ -1,12 +1,11 @@
-# Put it in your repository
+# Check a change in CI
 
 Add Pacto to your pipeline as one step: it names the consumers each pull
 request breaks and publishes each changed service on merge.
 
-`pacto ci init` writes the step for GitHub Actions or GitLab CI, and the same
-command runs in any other CI. Every pull request then shows which teams a
-change breaks before anyone merges it. You need a contract, `pacto.yaml`, from
-[the developer guide](developers.md).
+`pacto ci init` writes the step for GitHub Actions or GitLab CI. It replaces the separate validate, diff, impact
+and publish steps of an older pipeline. You need a contract, `pacto.yaml`,
+from [Describe a service](developers.md).
 
 Select a box for what to commit, what the plan shows and how to ship a break:
 
@@ -14,9 +13,10 @@ Select a box for what to commit, what the plan shows and how to ship a break:
 flowchart LR
     %% caption: One CI step plans every pull request and publishes on merge.
     accTitle: Pacto in your pipeline
-    accDescr: Commit the contract and declare your API, add the step with pacto ci init, plan every pull request, see who breaks, and publish on merge. A breaking change you need ships through a major version. Exit codes tell the pipeline what happened.
+    accDescr: Commit the contract and declare your API, or move an existing pipeline, add the step with pacto ci init, plan every pull request, see who breaks, and publish on merge. A breaking change you need ships through a major version. Exit codes tell the pipeline what happened.
     commit("What to commit"):::service --> pipeline("pacto ci init"):::core
     api("Declare your API"):::service --> pipeline
+    old("Existing pipeline"):::service --> pipeline
     pipeline -- "pull request" --> plan("Plan"):::core
     plan --> who{{"Who breaks"}}:::gate
     who --> publish[("Publish")]:::registry
@@ -38,15 +38,11 @@ flowchart LR
 An empty contract plans, and it publishes once it declares `service.name`,
 which still fits in two lines.
 
-Commit what `pacto init` wrote, any files the contract points to, such as an
+Commit what `pacto init` wrote, the files the contract points to, such as an
 OpenAPI document, and the CI file `pacto ci init` writes. No signing key goes
 in the repository: keyless signing needs none, and a key lives in a CI secret.
-
-If your contract lists dependencies, also run `pacto lock .` and commit the
-`pacto.lock` it writes. It records the exact published build of every
-contract yours depends on, so every build checks against the same ones. It is
-optional: without it, Pacto looks dependencies up fresh each time. See
-[Lockfile](lockfile.md).
+With dependencies, also commit the `pacto.lock` that `pacto lock .` writes, so
+every build checks against the same builds ([Lockfile](lockfile.md)).
 
 </section>
 <section data-for="api" data-kicker="Repository" markdown>
@@ -68,6 +64,34 @@ interfaces:
 Other interface types and fields are in [Contract sections](contract-reference/sections.md#interfaces).
 
 </section>
+<section data-for="old" data-kicker="Move" markdown>
+
+## Move an existing pipeline { #ci-from-pipeline }
+
+Delete the jobs that installed Pacto, validated, diffed, ran impact and
+published, and commit the file `pacto ci init` writes. Each old step maps to
+the one step:
+
+| Old step | With `pacto ci` |
+| --- | --- |
+| `curl -fsSL .../get-pacto.sh \| bash` | The reusable workflow and the GitLab component install a pinned Pacto release and check its sha256 |
+| `pacto validate .` | Every `pacto.yaml` under the root is validated as part of the plan |
+| `pacto diff oci://ghcr.io/acme/contracts/my-service .` | Each service is compared with its last published version; `CLASSIFICATION` shows the result. With the reusable workflow's defaults a `BREAKING` change with consumers reads `unverified` and passes with a warning, where `pacto diff` failed; `fail-on: unverified` keeps the check red |
+| `continue-on-error: true` on the diff before the first publish | A service with no published version plans as a first publish |
+| `pacto impact ... --root ./services/checkout` | The organization index names the consumers; `--root` is needed only for one that is not published yet. Without the delivery trust config a change with consumers reads `unverified`, a warning under the default `fail-on: blocked` |
+| `docker buildx create` plus `pacto publish` | `pacto ci --publish` builds with the tool the folder shows, Docker Buildx included, and publishes every changed service |
+| `COSIGN_KEY` written to `cosign.key` | Keyless signing by default; the `sign-key` secret keeps signing with your key |
+| Raising `service.version` by hand | The version is derived from the change since the last published one |
+
+Keep your key while you move: a first keyless publish over versions signed
+with a key stops with `no verifiable baseline in <repo>`. Keep the `sign-key`
+secret until a keyless version exists, or declare `publish.sign`.
+
+A monorepo needs no per-service job: `pacto ci` walks every folder under the
+root, and the root `.pactoignore` names the folders to skip
+([how](pactoignore.md#at-the-repository-root)).
+
+</section>
 <section data-for="pipeline" data-kicker="One step" markdown>
 
 ## Add Pacto to your pipeline
@@ -84,43 +108,68 @@ commits, pushes or needs write access to your Git host. `--dry-run` prints
 the file and writes nothing; `--platform github` or `--platform gitlab`
 picks one when the repository has both or neither.
 
-### GitHub Actions
+=== "GitHub Actions"
 
-`pacto ci init` writes `.github/workflows/pacto.yml`:
+    `pacto ci init` writes `.github/workflows/pacto.yml`:
 
-```yaml
---8<-- "examples/ci/github/pacto.yml"
-```
+    ```yaml
+    --8<-- "examples/ci/github/pacto.yml"
+    ```
 
-It calls the pacto-actions reusable workflow, pinned by commit, which
-Dependabot can keep current. The `permissions` line is the most any of its jobs
-may use. Inputs, secrets and the jobs are in
-[GitHub Actions](github-actions.md).
+    It calls the [pacto-actions](https://github.com/TrianaLab/pacto-actions)
+    reusable workflow, pinned by commit, which Dependabot can keep current.
+    Add `with: {comment: true}` to post the plan on the pull request.
 
-### GitLab CI/CD
+=== "GitLab CI/CD"
 
-`pacto ci init` adds one entry to the `include` list of `.gitlab-ci.yml` and
-leaves every other line as it was:
+    `pacto ci init` adds one entry to the `include` list of `.gitlab-ci.yml`
+    and leaves every other line as it was:
 
-```yaml
---8<-- "examples/ci/gitlab/.gitlab-ci.yml"
-```
+    ```yaml
+    --8<-- "examples/ci/gitlab/.gitlab-ci.yml"
+    ```
 
-The component adds a `pacto-plan` job to the `test` stage and a
-`pacto-publish` job to the `deploy` stage. Run `pacto ci init` again to move
-the pin to a newer commit.
+    The component adds a `pacto-plan` job to the `test` stage and a
+    `pacto-publish` job to the `deploy` stage, which builds with
+    Docker-in-Docker and needs a runner that allows privileged jobs.
 
-### Other CI systems
+=== "Other CI systems"
 
-Buildkite, CircleCI, Azure Pipelines and Jenkins run the same command with
-Pacto installed ([installer script](installation.md#via-installer-script)):
+    Buildkite, CircleCI, Azure Pipelines and Jenkins run the same command with
+    Pacto installed ([installer script](quickstart.md#via-installer-script)):
 
-```sh
---8<-- "examples/ci/any-ci.sh"
-```
+    ```sh
+    --8<-- "examples/ci/any-ci.sh"
+    ```
 
-[From an imperative pipeline to one step](ci-from-pipeline.md) maps each step
-of an existing pipeline to `pacto ci`.
+### The GitHub workflow { #github-actions }
+
+| Job | Runs when | Runs | Permissions |
+| --- | --- | --- | --- |
+| `plan` | a pull request | `pacto ci`, then the job summary and one annotation per service that does not read as unchanged | `contents: read`, `packages: read` |
+| `publish` | a push to the default branch, with `publish` on | `pacto ci --publish`, one run per repository at a time | `contents: read`, `packages: write`, `id-token: write` |
+| `comment` | a pull request from the same repository, with `comment` on | posts or updates one plan comment | `pull-requests: write` |
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `path` | `.` | root `pacto ci` walks for `pacto.yaml` files |
+| `registry` | empty | registry the services publish to, such as `ghcr.io/acme`; empty resolves it from the platform |
+| `pacto-version` | empty | Pacto release to run; empty runs the release this pacto-actions release pins and checks by sha256 |
+| `publish` | `true` | publish on a push to the default branch |
+| `comment` | `false` | post the plan as one sticky comment on pull requests from the same repository |
+| `fail-on` | `blocked` | `blocked` fails the plan job on exit `1`; `unverified` also fails it on exit `2` |
+
+| Secret | Use |
+| --- | --- |
+| `registry-username`, `registry-password` | registry login for a registry other than GHCR; GHCR uses the workflow's token |
+| `sign-key`, `sign-key-password` | a cosign key `publish` signs with instead of keyless |
+
+The workflow outputs `gate` (`clear`, `blocked` or `unverified`) and
+`exit-code`. GitHub shows at most 10 annotations of each level per step; the
+job summary lists every service. For jobs you write, the composite action
+`TrianaLab/pacto-actions@<sha>` runs one `command`: `setup`, `ci`, `publish`,
+`impact`, `validate`, `diff` or `doc`. A service built with ko, Jib or
+buildpacks runs `setup`, its build and `publish` in a job of its own.
 
 </section>
 <section data-for="pipeline-to-plan" data-kicker="Arrow" markdown>
@@ -136,11 +185,10 @@ turns it red ([Who breaks](#on-every-pull-request-who-breaks)).
 
 ## What the plan shows
 
-`pacto ci` finds each `pacto.yaml` under the root, skips
-[ignored and too-deep folders](pactoignore.md#at-the-repository-root) and
-compares each with its last published version. The plan writes nothing to the
-registry, so it needs only read credentials: the workflow's token on GitHub,
-else `PACTO_REGISTRY_USERNAME` and `PACTO_REGISTRY_PASSWORD`.
+`pacto ci` compares each `pacto.yaml` under the root with its last published
+version. The plan writes nothing, so it needs only read credentials: the
+workflow's token on GitHub, else `PACTO_REGISTRY_USERNAME` and
+`PACTO_REGISTRY_PASSWORD`.
 
 The plan prints each value it detected with its source:
 
@@ -175,13 +223,10 @@ A folder Pacto cannot read makes the run unverified. It reads the
 service with none reads `unverified (no consumer source)` until you name its
 consumers with the flags `pacto impact` takes, such as `--root`.
 
-`pacto ci --explain payments` shows why one row reads as it does: its
-baseline, what changed, each inferred field with its source and the consumers.
-It exits with that row's code. `--output-format json` prints the plan as JSON.
-
-`pacto ci` reads the organization catalog from `--external-catalog` or
-`PACTO_EXTERNAL_CATALOG` only, never from a `pacto` config file in the working
-directory, which a pull request can change.
+`pacto ci --explain payments` shows why one row reads as it does and exits
+with that row's code. `pacto ci` reads the organization catalog only from
+`--external-catalog` or `PACTO_EXTERNAL_CATALOG`, never from a config file a
+pull request can change.
 
 - On GitHub Actions the plan is also added to the job summary, and each
   service that does not read as unchanged gets an annotation on its
@@ -253,7 +298,7 @@ pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:...
   **Inferred by Pacto** to a signed-in or local viewer: it shows the plan and
   the `pacto accept` command, and, for a person who may update the service's
   workload, signs with a fresh login or saves an acceptance draft, as
-  [Declare this service](dashboard-service-page.md#declare-an-inferred-service)
+  [Declare this service](investigate-a-problem.md#declare-an-inferred-service)
   does.
 
 - `--policy` on `pacto ci` and `pacto impact` sets how a `BREAKING` change
@@ -289,9 +334,8 @@ it, run `pacto ci` or, for one contract, `pacto impact` in a job you write:
     PACTO_DELIVERY_TRUST: pacto-trust.yaml   # committed: public keys only
 ```
 
-The checks list each consumer whose range rejects the new version, with its
-owner, and fail the step on an `incompatible` consumer or a partial answer. A
-range Pacto cannot evaluate reads `unknown` and passes. `|| [ $? -eq 2 ]` lets
+The checks list each consumer whose range rejects the new version and fail
+the step on an `incompatible` consumer or a partial answer. `|| [ $? -eq 2 ]` lets
 the step reach the checks; a `1` still fails it.
 
 ### Consumers from the organization index
@@ -305,18 +349,13 @@ Consumers: 41 from ghcr.io/acme/pacto-index (listed by tag, complete)
 
 It says `complete` only when a target snapshot was read; with `--k8s` or
 `--target-state` alone a row reads `unverified` (`CONSUMER_INDEX_UNCHECKED`).
-`--root` replaces the index. With `--publish`, `--index` also names where the
-run writes its entries and `--index none` turns them off. A run that finds a
-version already published writes its missing entry; an entry it cannot write
-is a note on its row.
+`--root` replaces the index, and `--index none` stops a publish writing
+entries.
 
-An entry exposes each published service's name, version, bundle reference and
-dependency references. On GitHub the first publish
-creates the `pacto-index` package: in its **Manage Actions access** settings,
-grant **write** to each repository that publishes and **read** to each that
-runs impact. Internal visibility shows those names and the dependency graph to
-every organization member, even for packages they cannot read. A publish
-without access succeeds with a warning.
+On GitHub the first publish creates the `pacto-index` package: in its
+**Manage Actions access** settings, grant **write** to each repository that
+publishes and **read** to each that runs impact. Internal visibility shows
+service names and the dependency graph to every organization member.
 
 ### Where consumers come from
 
@@ -401,7 +440,7 @@ folder shows and signs it; see [Publish from CI](publish-from-ci.md).
   the workflow that signs is the shared pacto-actions one, so a newer pin
   keeps earlier versions verifying.
 - Publishing never turns delivery on: a cluster rolls out a published version
-  only once you set up [delivery](integrations/kubernetes/delivery.md).
+  only once you set up [delivery](how-pacto-works.md#stages-and-records).
 - Each published bundle carries a signed record of its image digests, so the
   operator [links the running workload](integrations/kubernetes/linked-workloads.md)
   to its contract however you deploy it, and `pacto impact` counts that
@@ -470,4 +509,4 @@ pacto ci init --dry-run
 
 ## Next
 
-Ship what CI publishes through Stages: [Delivery](integrations/kubernetes/delivery.md).
+Ship what CI publishes through Stages: [Delivery](how-pacto-works.md#stages-and-records).

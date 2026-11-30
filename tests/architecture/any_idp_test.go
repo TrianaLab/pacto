@@ -134,8 +134,8 @@ func TestAnyIDPGuideClaimsOnlyWhatShips(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"`rangeReason` reads `INFERRED_PROVIDER`", "`unresolved-dependencies` counts it"} {
-		if !strings.Contains(read("backstage.md"), want) {
-			t.Errorf("docs/backstage.md's dependency-ranges row does not say %q", want)
+		if !strings.Contains(guide, want) {
+			t.Errorf("docs/any-platform.md's dependency-ranges row does not say %q", want)
 		}
 	}
 }

@@ -203,13 +203,13 @@ configure none, under the trusted root Sigstore
 publishes through TUF. `publish.sign` only says how publish signs: who may
 publish a service is the installation's decision, checked against a
 publisher rule, a person's pin or a signed policy
-([which publishers Pacto accepts](integrations/kubernetes/delivery-security.md#which-publishers-pacto-accepts)).
+([which publishers Pacto accepts](integrations/kubernetes/access-and-security.md#which-publishers-pacto-accepts)).
 An operator signature never declares a contract
 ([`run.pacto.contract.provenance: inferred`](inferred-contracts.md#the-signer)).
 The repository a keyless CI certificate attests must match the artifact's
 `org.opencontainers.image.source`. The dashboard and `pacto_fleet_get` show whether a
 published version's signature verifies; see [Bundle signatures and
-referrers](dashboard-service-page.md#bundle-signatures-and-referrers).
+referrers](investigate-a-problem.md#bundle-signatures-and-referrers).
 
 ## The organization index entry
 
@@ -237,7 +237,7 @@ still succeeds; publishing the current version again writes a missing entry.
 - **The repository wins.** A key the repository's `pacto.yaml` writes is never
   carried, an explicit `compatibility: unknown` included.
 - **Owner.** The owner is carried only when the
-  [owner rule](owner-setting.md) accepts the declaration, which needs an owner
+  [owner rule](integrations/kubernetes/access-and-security.md#the-owner-rule) accepts the declaration, which needs an owner
   policy CI can read. Otherwise the plan prints
   `owner: billing, declared in registry (rev sha256:7c1d2e3f4a5b), not carried: no owner policy readable from CI: <why>`.
   Only a CI publish or a judged declaration sets the owner the rule starts
@@ -307,7 +307,7 @@ running workload, without a repository or a build.
   workload's team label stays inferred. An unsigned version pushed without
   `pacto declare` keeps its owner: registry write access is the trust
   boundary for unsigned pushes. See
-  [Who may set a service owner](owner-setting.md).
+  [Who may set a service owner](integrations/kubernetes/access-and-security.md#the-owner-rule).
 - **Drafts.** `pacto declare <workload> --from-draft draft-<n> --yes` accepts a
   draft an agent or CI wrote: the workload is read again under your
   credentials, every declared change the read and the baseline do not back is
@@ -404,7 +404,7 @@ pull request: github https://github.com/acme/invoices, branch pacto/declare-invo
 
 ## Hand-off to delivery
 
-With [Pacto delivery](integrations/kubernetes/delivery.md) installed, a Stage
+With [Pacto delivery](how-pacto-works.md#stages-and-records) installed, a Stage
 that watches the deploy artifact's repository (`candidates.registry`), or whose
 candidate `OCIRepository` follows it, sees each new version without an extra
 step, and `--propose <namespace>/<stage>` proposes it on a Stage that does not
@@ -424,4 +424,4 @@ person may not approve the change, and the name is asserted, never verified
 ([agents](integrations/kubernetes/delivery-agents.md#an-agent-names-the-person-it-acts-for)).
 
 To take a version back out of an environment, see
-[Roll back by hand](pactify-decide.md#roll-back-by-hand).
+[Roll back by hand](integrations/kubernetes/delivery-operations.md#roll-back-by-hand).

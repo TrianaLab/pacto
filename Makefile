@@ -285,7 +285,7 @@ e2e-runtime-conformance-kind-logs:
 e2e-runtime-conformance-kind-down:
 	bash tests/acceptance/kind/runtime-conformance.sh down
 
-# The Kubernetes delivery demo (docs/examples/kubernetes-demo.md): -up leaves it
+# The Kubernetes delivery demo (docs/examples/dashboard-demo.md): -up leaves it
 # running, -story plays the payments story, -browser runs B6 to B10, the agent
 # beat and the dashboard journeys, -reach adds prod-us (a second cluster, applied
 # by Argo CD, following prod through signed records
@@ -382,8 +382,8 @@ check-dashboard-sdk-drift: generate-dashboard-sdk
 		exit 1; \
 	}
 
-# Documentation (MkDocs Material). Install via `brew install mkdocs-material`
-# or `pip install -r docs/requirements.txt`. Both targets first build the
+# Documentation (MkDocs Material). Install with `pip install -r docs/requirements.txt`
+# (it pins Material and mkdocs-redirects, which the build needs). Both targets first build the
 # in-browser WASM demo into docs/demo/ so the local preview exposes it, mirroring
 # the deployed site. mkdocs honors site_url, so it serves at root locally
 # and the demo lives at /demo/ both locally and in production.

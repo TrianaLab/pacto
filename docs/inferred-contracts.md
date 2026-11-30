@@ -142,7 +142,7 @@ pacto fleet get external:stripe --output-format json \
 "INFERRED_PROVIDER"
 ```
 
-Every gate reads it as unverified. [Impact](impact.md) gives each consumer the
+Every gate reads it as unverified. [Impact](how-pacto-works.md#check-a-change-before-it-ships) gives each consumer the
 verdict `unknown` and the gate `unverified`, and delivery's move-first checks
 and the Stage environment gate never pass it. A range against a revision only
 the operator signed, wherever it is published, reads the same way.
@@ -168,7 +168,7 @@ publishes `service.external` and `service.owner.team`, signed by your Sigstore
 login, with a [record](contract-reference/inferred-record.md#declaration) that
 names `inferredFrom: external:stripe`, to `<registry>/<name>` (`--name` or the
 identity's last segment), never under `pacto-inferred`. Naming the first
-owner takes a default approver of the [owner policy](owner-setting.md). An
+owner takes a default approver of the [owner policy](integrations/kubernetes/access-and-security.md#the-owner-rule). An
 agent's `pacto_declare` with `service: external:stripe` writes a `draft-<n>` a
 person accepts with `--from-draft`; over HTTP it only plans. The External
 page offers **Claim** in its Owner line.
@@ -229,7 +229,7 @@ nothing.
 ## Publish without an operator
 
 An installation with no operator, such as the
-[Compose demo](examples/compose-demo.md) or a Docker host, publishes with
+[Compose demo](examples/dashboard-demo.md#docker-compose) or a Docker host, publishes with
 [`pacto fleet publish-inferred`](cli-reference.md#pacto-fleet-publish-inferred):
 
 ```sh
@@ -246,7 +246,7 @@ contracts: agents never sign as the installation.
 ## Records a producer contributes
 
 A producer the Evidence Server's trust config grants writes
-[its own records](write-a-source.md) under
+[its own records](any-platform.md#write-a-source) under
 `<registry>/pacto-inferred/<producer>/services`. A dependency pinned at a record
 names no service and its range reads `unknown`. The organization index
 refuses any bundle under `pacto-inferred`.
@@ -255,5 +255,5 @@ refuses any bundle under `pacto-inferred`.
 
 A provisioning or usage key scoped with `allowedProviderRepos` never matches a
 `pacto-inferred` repository, and the Evidence Server refuses provider evidence
-about one; see [Evidence](evidence.md). Declare a contract for the external
+about one; see [Evidence](how-pacto-works.md#collectors-and-the-evidence-boundary). Declare a contract for the external
 system first.

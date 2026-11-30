@@ -148,7 +148,7 @@ An `eval` provider runs an AI agent's eval suite that the version ships. See
 
 ## Claims against the running service
 
-`pacto.runtime` uses the [node agent](runtime-conformance.md). It fails a
+`pacto.runtime` uses the [node agent](../../runtime-conformance.md#the-kubernetes-node-agent). It fails a
 version the kernel saw calling a Pacto-managed service its contract never
 declares, or not listening on a port it declares. It reads the Pacto
 evaluation of exactly this version and passes only when
@@ -182,7 +182,7 @@ Fail. The promoter emits an Event when it turns `False`, and the
 `pacto delivery status`, `pacto_delivery_status` and the dashboard's service
 page show that result as `lastCheck`, with each verdict and its citation, and
 read `Watched` only while the result is about the running version; see
-[status, progress and lifecycle](delivery-status.md). A `pacto.contract`
+[status, progress and lifecycle](delivery-operations.md#status-and-why). A `pacto.contract`
 verdict cites, for each Pacto it judged, `<pacto>.target` (its fleet target
 key), `<pacto>.contractStatus`, `<pacto>.evaluatedAt` and `<pacto>.findings`
 (the codes of its error and warning findings, at most 10), so it links to the

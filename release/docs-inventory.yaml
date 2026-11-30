@@ -111,8 +111,7 @@
 - path: docs/glossary.md
   type: reference
   audience: all
-  job: Defines every word the docs use with a special meaning; P3 adds OCIOps, OCI artifact, referrer, digest and the GitlessOps
-    pointer.
+  job: Defines every word the docs use with a special meaning; P3 adds OCIOps, OCI artifact, referrer, digest and the GitlessOps pointer.
   duplicates: []
   decision: rewrite
   to: null
@@ -120,7 +119,8 @@
   - glossary
   pinned_by: []
   claims_moved_to: null
-  reason: 'P3 added OCI artifact and OCIOps, linked digest, repointed referrer and made GitlessOps a pointer; OCIOps links docs/ociops.md (P5c), and GitlessOps points there, and #600 dashboard terms join after the rebase.'
+  reason: 'P3 added OCI artifact and OCIOps, linked digest, repointed referrer and made GitlessOps a pointer; OCIOps links docs/ociops.md
+    (P5c), and GitlessOps points there, and #600 dashboard terms join after the rebase.'
   visual: 'none: a lookup table read by search or anchor, so its first screen is the table itself.'
   anatomy: false
   max_words: 1200
@@ -146,12 +146,12 @@
   - 'pkg/fleet/providers_offer_test.go -> '
   - tests/architecture/collector_docs_test.go:73
   claims_moved_to:
-  - 'What is Pacto: the lead sentence, the operational context and the rungs are in overrides/home.html and README.md; delivery,
-    OCIOps and the ladder in integrations/kubernetes/docs/delivery.md, MANIFEST.md and docs/autonomy.md'
+  - 'What is Pacto: the lead sentence, the operational context and the rungs are in overrides/home.html and README.md; delivery, OCIOps
+    and the ladder in integrations/kubernetes/docs/delivery.md, MANIFEST.md and docs/autonomy.md'
   - 'What each command answers: docs/developers.md#what-each-command-answers'
   - 'Check what is actually running: docs/runtime-conformance.md (the three findings, pacto run, pacto agent and the eBPF scope)'
-  - 'What delivery needs: integrations/kubernetes/docs/delivery.md#what-delivery-needs (inbound links from glossary.md, pactify.md
-    and delivery.md moved with it)'
+  - 'What delivery needs: integrations/kubernetes/docs/delivery.md#what-delivery-needs (inbound links from glossary.md, pactify.md and
+    delivery.md moved with it)'
   - 'Agents take the same path: MANIFEST.md#agents-take-the-same-path and integrations/kubernetes/docs/delivery-security.md'
   - 'Where to start: the Get started tab and the three rung cards; README.md lists the same three journeys'
   - 'Credits: MANIFEST.md#credits'
@@ -161,8 +161,8 @@
   phase: P3
   done: true
   pending: '#600'
-  visual: 'the hero of overrides/home.html renders above the body: the impact graph as an SVG and the pacto impact terminal;
-    the body''s first fenced block is the two-line contract.'
+  visual: 'the hero of overrides/home.html renders above the body: the impact graph as an SVG and the pacto impact terminal; the body''s
+    first fenced block is the two-line contract.'
   interactive: true
 - path: docs/examples/compose-demo.md
   type: guide
@@ -171,8 +171,8 @@
   duplicates:
   - docs/examples/kubernetes-demo.md
   - docs/examples/dashboard-demo.md
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/examples/dashboard-demo.md#docker-compose
   canonical_for: []
   pinned_by:
   - release/scripts/apply-release-plan.mjs:166
@@ -180,19 +180,20 @@
   - tests/architecture/stats_mention_test.go:65,66
   - tests/release/compose_native_test.go:157,379,419,589,601,606
   - tests/release/docs_check_paths_test.go:118
-  claims_moved_to: "P5b: the cold-start walkthrough was cut as a repeat (Try the CLI in the demo runs pacto init; Try the live demo holds the terminal tour); the edge legend became the diagram under the H1."
+  claims_moved_to: 'P5j: rewritten into docs/examples/dashboard-demo.md#docker-compose (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P4
+  phase: P5j
   done: true
   pending: null
-  reason: 'P4: kept as its own guide (Guides, Context): the Compose stack and the Kubernetes delivery demo run on different runtimes for different readers, so they share little prose; The other demos became one Next link.'
-  interactive: true
+  reason: 'P4: kept as its own guide (Guides, Context): the Compose stack and the Kubernetes delivery demo run on different runtimes
+    for different readers, so they share little prose; The other demos became one Next link.'
 - path: docs/examples/dashboard-demo.md
   type: start
   audience: newcomer
-  job: Try the live dashboard demo in the browser and see a first result with no install.
+  job: Try Pacto in the browser, with Docker Compose or on a Kubernetes cluster and see what it answers.
   duplicates:
   - docs/examples/demo-tour.md
   decision: rewrite
@@ -205,11 +206,14 @@
   - pkg/dashboard/frontend/e2e/demo.spec.ts:835,1276
   - release/scripts/docs_check.py:95
   - tests/release/docs_check_paths_test.go:78
-  claims_moved_to: 'P4: absorbed docs/examples/demo-tour.md (every transcript snippet and the two prose-only beats, pinned by TestTheDemoTourTeachesEveryRecordedCommand); the delivery story walk-through and the sidebar description are narrated by the demo''s own tours (examples/demo/tours.js); Metrics links docs/measure-what-pacto-does.md; the fleet table and target-state YAML live in examples/demo/fleet-targets.yaml and the demo bundles.'
+  claims_moved_to: 'P4: absorbed docs/examples/demo-tour.md (every transcript snippet and the two prose-only beats, pinned by TestTheDemoTourTeachesEveryRecordedCommand);
+    the delivery story walk-through and the sidebar description are narrated by the demo''s own tours (examples/demo/tours.js); Metrics
+    links docs/measure-what-pacto-does.md; the fleet table and target-state YAML live in examples/demo/fleet-targets.yaml and the demo
+    bundles.'
   anatomy: true
   max_words: 600
   llms_full: false
-  phase: P4
+  phase: P5j
   done: true
   pending: '#600'
   interactive: true
@@ -227,7 +231,9 @@
   - release/scripts/docs_check.py:94
   - tests/acceptance/local/demo-arc.sh:3
   - tests/release/docs_check_paths_test.go:78
-  claims_moved_to: 'P4: merged into docs/examples/dashboard-demo.md Step 3 (all beat snippets, the pacto mcp and pacto dashboard commands, the compose-demo link); per-story commentary trimmed to the claims the transcripts do not already print; the demo recap link (examples/demo/tours.js) and demo.spec.ts follow it.'
+  claims_moved_to: 'P4: merged into docs/examples/dashboard-demo.md Step 3 (all beat snippets, the pacto mcp and pacto dashboard commands,
+    the compose-demo link); per-story commentary trimmed to the claims the transcripts do not already print; the demo recap link (examples/demo/tours.js)
+    and demo.spec.ts follow it.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -240,27 +246,28 @@
   job: Run Pacto delivery on a local kind cluster with Argo CD and a second cluster.
   duplicates:
   - docs/examples/compose-demo.md
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/examples/dashboard-demo.md#kubernetes
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/examples/dashboard-demo.md#kubernetes (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P4
+  phase: P5j
   done: true
   pending: null
-  reason: 'P4: kept as its own guide (Guides, Delivery and platform) instead of merging into compose-demo.md: it is the delivery demo on kind, the merge would exceed the 1200-word budget and the two share little prose.'
-  interactive: true
+  reason: 'P4: kept as its own guide (Guides, Delivery and platform) instead of merging into compose-demo.md: it is the delivery demo
+    on kind, the merge would exceed the 1200-word budget and the two share little prose.'
 - path: docs/installation.md
   type: start
   audience: newcomer
   job: Install and verify the pacto CLI; the Kubernetes install is one link away.
   duplicates:
   - integrations/kubernetes/docs/installation.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/quickstart.md#step-1-of-5-install-pacto
   canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/e2e-docs-site/axe.spec.ts:21
@@ -270,19 +277,18 @@
   - tests/release/k8s_shared_steps_test.go:154,161
   - tests/release/pacto_version_compat_test.go:18
   - tests/release/support_policy_test.go:57,1066,1222
-  claims_moved_to: 'P4: the plugins section folded into each install method (installer installs both, go install and make build none) and docs/plugins.md (manual install and the not-found error); the Versions sentences, supply-chain table and verify commands stay (pinned by support_policy_test and docs_check legs n and o).'
+  claims_moved_to: 'P5j: rewritten into docs/quickstart.md#step-1-of-5-install-pacto (only what a reader needs; drawers hold the depth). Reference detail
+    stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: true
   max_words: 600
   llms_full: false
-  phase: P4
+  phase: P5j
   done: true
   pending: 515-S12 P6a (TODO(494-rebase) marker for core 5.x, the /v5 go install line and the MIGRATION.md Core 5 link)
-  interactive: true
 - path: docs/quickstart.md
   type: start
   audience: newcomer
-  job: Write the smallest contract, validate it, add a consumer with a range and catch a breaking change with pacto diff and
-    pacto impact.
+  job: Install Pacto, write the smallest contract, catch a breaking change and see who it breaks; then run it on a cluster.
   duplicates:
   - docs/pactify.md
   - docs/developers.md
@@ -294,11 +300,12 @@
   - pkg/dashboard/frontend/e2e-docs-site/axe.spec.ts:20
   - pkg/dashboard/frontend/e2e-docs-site/keyboard.spec.ts:13
   - tests/architecture/collector_docs_test.go:75
-  claims_moved_to: 'P4: the publish round trip (push, explain, pull) left for the CI guide (docs/ci.md, P6) and docs/publishing.md; pacto init scaffolding is in docs/pactify.md and the CLI reference; the What''s next table became one Next link to docs/developers.md.'
+  claims_moved_to: 'P4: the publish round trip (push, explain, pull) left for the CI guide (docs/ci.md, P6) and docs/publishing.md;
+    pacto init scaffolding is in docs/pactify.md and the CLI reference; the What''s next table became one Next link to docs/developers.md.'
   anatomy: true
   max_words: 600
   llms_full: true
-  phase: P4
+  phase: P5j
   done: true
   pending: 515-S12 P6a (TODO(494-rebase) marker for the core 5.x line)
   interactive: true
@@ -309,18 +316,18 @@
   duplicates:
   - docs/fleet-tools.md
   - docs/investigate-a-problem.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/impact-what-if.md#who-owns-what-and-what-is-wrong
   canonical_for: []
   pinned_by: []
-  claims_moved_to: "P5: anatomy (purpose sentence, one Next link to investigate-a-problem.md); the dashboard view names wait behind a TODO(494-rebase) marker for #600."
+  claims_moved_to: 'P5j: rewritten into docs/impact-what-if.md#who-owns-what-and-what-is-wrong (only what a reader needs; drawers hold the depth). Reference detail
+    stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P5
+  phase: P5j
   done: true
   pending: null
-  interactive: true
 - path: docs/bootstrap-contracts.md
   type: guide
   audience: developer
@@ -332,7 +339,9 @@
   to: docs/developers.md
   canonical_for: []
   pinned_by: []
-  claims_moved_to: "P5: walkthrough (inventory, write, fill in, validate) to docs/developers.md Steps 1-3; reference parts (what init reads, sensitive keys, Helm and Compose folders, the build-command warning, the plan as JSON, draft from a running cluster, its inferred record and dependencies, from an agent, declare) to docs/pactify.md with the same anchors; README and inbound links repointed."
+  claims_moved_to: 'P5: walkthrough (inventory, write, fill in, validate) to docs/developers.md Steps 1-3; reference parts (what init
+    reads, sensitive keys, Helm and Compose folders, the build-command warning, the plan as JSON, draft from a running cluster, its
+    inferred record and dependencies, from an agent, declare) to docs/pactify.md with the same anchors; README and inbound links repointed.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -345,47 +354,50 @@
   job: What each block of the dashboard service page answers (absorbs a service's changes and history).
   duplicates:
   - docs/service-changes.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/investigate-a-problem.md#the-service-page
   canonical_for: []
   pinned_by: []
-  claims_moved_to: "P5: the merge of service-changes.md waits for the #600 service page (TODO(494-rebase) marker in the page)."
+  claims_moved_to: 'P5j: rewritten into docs/investigate-a-problem.md#the-service-page (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P5
-  done: false
+  phase: P5j
+  done: true
   pending: '#600'
 - path: docs/developers.md
   type: guide
   audience: developer
-  job: "The team-developer guide: write or generate a contract, fill in what init could not tell, validate, check a change, publish and ship through Stages, then connect CI."
+  job: Describe a service with a contract, from its own files or a golden path, and check it.
   duplicates:
   - docs/pactify.md
   - docs/bootstrap-contracts.md
   - docs/quickstart.md
   decision: rewrite
   to: null
-  canonical_for: []
+  canonical_for:
+  - golden-paths
   pinned_by:
   - internal/cli/tui_test.go:139
   - tests/architecture/collector_docs_test.go:75
-  claims_moved_to: "P5: rewritten as six steps; the bootstrap-contracts walkthrough and the pactify.md walkthrough (steps 1-5) land here as Steps 1-6; the workflow diagram was dropped (the steps are the workflow); offerings and golden paths are one-line pointers in Steps 1-2; the What's next list became one Next link to ci.md."
+  claims_moved_to: 'P5: rewritten as six steps; the bootstrap-contracts walkthrough and the pactify.md walkthrough (steps 1-5) land
+    here as Steps 1-6; the workflow diagram was dropped (the steps are the workflow); offerings and golden paths are one-line pointers
+    in Steps 1-2; the What''s next list became one Next link to ci.md.'
   anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P5
+  phase: P5j
   done: true
   pending: null
   interactive: true
 - path: docs/impact-consumers.md
   type: reference
   audience: developer
-  job: The consumers impact finds through configuration references, the organization index and target snapshots, and how it
-    weighs evidence.
+  job: The consumers impact finds through configuration references, the organization index and target snapshots, and how it weighs evidence.
   duplicates:
   - docs/impact.md
-  decision: "keep"
+  decision: keep
   to: null
   canonical_for: []
   pinned_by: []
@@ -396,65 +408,69 @@
   phase: P5
   done: true
   pending: null
-  reason: "P5: kept as the reference for consumer sources and evidence (15 inbound anchors from guides, glossary and the Kubernetes pages); impact.md at its 1200-word budget links it; moved to the Reference tab. P14 may fold it into an impact reference."
+  reason: 'P5: kept as the reference for consumer sources and evidence (15 inbound anchors from guides, glossary and the Kubernetes
+    pages); impact.md at its 1200-word budget links it; moved to the Reference tab. P14 may fold it into an impact reference.'
 - path: docs/impact-what-if.md
-  type: "reference"
-  audience: developer
-  job: "Reference for event questions (unavailable, removed, regressed, changed): offerings, external systems, the event gate and the evidence each event reads."
+  type: guide
+  audience: all
+  job: See who owns what, who calls whom and who a change would affect, before and after it ships.
   duplicates:
   - docs/impact.md
   - docs/offering-availability.md
-  decision: "keep"
+  decision: rewrite
   to: null
-  canonical_for: []
+  canonical_for:
+  - fleet-map
   pinned_by: []
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P5
+  phase: P5j
   done: true
   pending: null
-  reason: "P5: kept as the event reference instead of merged: impact.md (concept, at its 1200-word budget) summarizes it under Ask what happens if, and its flags, limitation codes and evidence rules are reference material; moved to the Reference tab."
+  reason: 'P5: kept as the event reference instead of merged: impact.md (concept, at its 1200-word budget) summarizes it under Ask what
+    happens if, and its flags, limitation codes and evidence rules are reference material; moved to the Reference tab.'
+  interactive: true
 - path: docs/impact.md
   type: concept
   audience: developer
-  job: How pacto impact projects a contract diff onto the graph to find the consumers a change affects, with a guide section
-    'Check a change before it ships'.
+  job: How pacto impact projects a contract diff onto the graph to find the consumers a change affects, with a guide section 'Check
+    a change before it ships'.
   duplicates:
   - docs/impact-consumers.md
   - docs/impact-what-if.md
   - docs/ci.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - impact
+  decision: merge
+  to: docs/how-pacto-works.md#check-a-change-before-it-ships
+  canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/e2e-docs-site/mermaid.spec.ts:30
   - tests/architecture/collector_docs_test.go:74
-  claims_moved_to: "P5: the CLI section became the guide section Check a change before it ships, with an Ask what happens if summary linking impact-what-if.md; the inferred-path blockquote folded into the confidence paragraph; Which refs a shared dashboard reads folded into the MCP and dashboard section (the HTTP and stdio rules are in docs/mcp-reference.md#fleet-query-safety)."
+  claims_moved_to: 'P5j: rewritten into docs/how-pacto-works.md#check-a-change-before-it-ships (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: true
-  phase: P5
+  phase: P5j
   done: true
   pending: null
-  interactive: true
 - path: docs/investigate-a-problem.md
   type: guide
   audience: all
-  job: Investigate a misbehaving service from the service outward, as an engineer or an agent (See rung).
+  job: Investigate a problem from the service page, check signed records and measure what Pacto does.
   duplicates:
   - docs/ask-your-organization.md
   decision: rewrite
   to: null
   canonical_for: []
   pinned_by: []
-  claims_moved_to: "P5: anatomy (purpose sentence, one Next link to fleet-map.md); the pacto_investigate prompt waits behind a TODO(494-rebase) marker for 510-S10."
+  claims_moved_to: 'P5: anatomy (purpose sentence, one Next link to fleet-map.md); the pacto_investigate prompt waits behind a TODO(494-rebase)
+    marker for 510-S10.'
   anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P5
+  phase: P5j
   done: true
   pending: 510-S10
   interactive: true
@@ -466,20 +482,21 @@
   - integrations/kubernetes/docs/delivery-operations.md
   - integrations/kubernetes/docs/delivery-status.md
   decision: merge
-  to: "integrations/kubernetes/docs/delivery-operations.md"
+  to: integrations/kubernetes/docs/delivery-operations.md#why-you-were-asked
   canonical_for: []
   pinned_by: []
-  claims_moved_to: "P5: the answer commands (explain, approve with --decision) and the dashboard Inbox to docs/developers.md Step 6; the rest (why you were asked, what you need to be allowed, freeze, roll back and break-glass) folds into integrations/kubernetes/docs/delivery-operations.md in P10, where the delivery pages are cut together."
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/delivery-operations.md#why-you-were-asked (only what a reader needs;
+    drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: "P10"
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/pactify.md
-  type: "reference"
+  type: reference
   audience: developer
-  job: "What pacto init reads from a folder or a cluster, where it records each value, its flags and what it never reads."
+  job: What pacto init reads from a folder or a cluster, where it records each value, its flags and what it never reads.
   duplicates:
   - docs/developers.md
   - docs/quickstart.md
@@ -491,7 +508,14 @@
   - internal/discover/docs_test.go:9,13,29
   - release/scripts/docs_check.py:568
   - tests/architecture/catalog_digest_pins_test.go:23
-  claims_moved_to: "P5: the walkthrough left: steps 1-2 and Many services at once to docs/developers.md Steps 1-3; step 3 (publish) to developers.md Step 5 and docs/publish-from-ci.md; step 4 (connect the cluster) to developers.md Step 6, init flags to this page (Flags that shape the contract), the private-registry Secret commands to integrations/kubernetes/docs/limitations.md#delivery-and-private-registries, the Flux and operator install snippets already in integrations/kubernetes/docs/installation.md and delivery-setup.md#install, the guarded-applier approval rule already in docs/autonomy-reference.md (spec.startLevel); step 5 (leave observe) to docs/autonomy.md#leaving-observe; Before you begin to developers.md Step 5 and integrations/kubernetes/docs/delivery.md#what-delivery-needs (Referrers, Kubernetes 1.30). Gained the bootstrap-contracts reference parts (what becomes the contract, sensitive keys, folders init cannot read whole, the plan as JSON, cluster drafts, from an agent, declare)."
+  claims_moved_to: 'P5: the walkthrough left: steps 1-2 and Many services at once to docs/developers.md Steps 1-3; step 3 (publish)
+    to developers.md Step 5 and docs/publish-from-ci.md; step 4 (connect the cluster) to developers.md Step 6, init flags to this page
+    (Flags that shape the contract), the private-registry Secret commands to integrations/kubernetes/docs/limitations.md#delivery-and-private-registries,
+    the Flux and operator install snippets already in integrations/kubernetes/docs/installation.md and delivery-setup.md#install, the
+    guarded-applier approval rule already in docs/autonomy-reference.md (spec.startLevel); step 5 (leave observe) to docs/autonomy.md#leaving-observe;
+    Before you begin to developers.md Step 5 and integrations/kubernetes/docs/delivery.md#what-delivery-needs (Referrers, Kubernetes
+    1.30). Gained the bootstrap-contracts reference parts (what becomes the contract, sensitive keys, folders init cannot read whole,
+    the plan as JSON, cluster drafts, from an agent, declare).'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -505,15 +529,16 @@
   duplicates:
   - docs/dashboard-service-page.md
   decision: merge
-  to: docs/dashboard-service-page.md
+  to: docs/impact-what-if.md#a-services-changes-and-history
   canonical_for: []
   pinned_by: []
-  claims_moved_to: "P5: not merged yet: the #600 service page replaces the blocks this page describes, so the merge into dashboard-service-page.md runs after the rebase."
+  claims_moved_to: 'P5j: rewritten into docs/impact-what-if.md#a-services-changes-and-history (only what a reader needs; drawers hold the depth). Reference detail
+    stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P5
-  done: false
+  phase: P5j
+  done: true
   pending: '#600'
 - path: docs/ci-from-pipeline.md
   type: guide
@@ -522,22 +547,23 @@
   duplicates:
   - docs/ci.md
   decision: merge
-  to: docs/ci.md
+  to: docs/ci.md#ci-from-pipeline
   canonical_for: []
   pinned_by:
   - tests/architecture/ci_docs_flags_test.go:40
   - tests/architecture/ci_guide_docs_test.go:96,100,104
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/ci.md#ci-from-pipeline (only what a reader needs; drawers hold the depth). Reference detail
+    stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P6
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/ci.md
   type: guide
   audience: developer
-  job: 'Connect your CI and add a badge: one pipeline step that plans every service on each pull request.'
+  job: 'Check every change in CI: plan, who breaks, publish and ship a breaking change on purpose.'
   duplicates:
   - docs/github-actions.md
   - docs/ci-from-pipeline.md
@@ -549,11 +575,11 @@
   - tests/architecture/ci_docs_flags_test.go:40
   - tests/architecture/ci_guide_docs_test.go:55,58,71,72,75,89,93
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P6
-  done: false
+  phase: P5j
+  done: true
   pending: 508-S9
   interactive: true
 - path: docs/github-actions.md
@@ -563,16 +589,17 @@
   duplicates:
   - docs/ci.md
   decision: merge
-  to: docs/ci.md
+  to: docs/ci.md#github-actions
   canonical_for: []
   pinned_by:
   - tests/architecture/ci_docs_flags_test.go:40
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/ci.md#github-actions (only what a reader needs; drawers hold the depth). Reference detail
+    stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P6
-  done: false
+  phase: P5j
+  done: true
   pending: release-C (trianalab/pacto@v5 at the monorepo root)
 - path: docs/publish-from-ci.md
   type: reference
@@ -614,25 +641,24 @@
 - path: docs/platform-engineers.md
   type: start
   audience: platform
-  job: 'Adopt Pacto in minutes: install read-only, see first value, then turn on the gate and OCIOps one application at a
-    time.'
+  job: 'Adopt Pacto in minutes: install read-only, see first value, then turn on the gate and OCIOps one application at a time.'
   duplicates:
   - integrations/kubernetes/docs/quickstart.md
   - integrations/kubernetes/docs/profiles.md
   - docs/provision-infrastructure.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/quickstart.md#run-it-on-a-cluster
   canonical_for: []
   pinned_by:
   - tests/architecture/collector_docs_test.go:73
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/quickstart.md#run-it-on-a-cluster (only what a reader needs; drawers hold the depth). Reference detail
+    stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 600
   llms_full: false
-  phase: P7
-  done: false
+  phase: P5j
+  done: true
   pending: 511-S9, 510-S8
-  interactive: true
 - path: integrations/kubernetes/docs/detection.md
   type: reference
   audience: platform
@@ -657,7 +683,7 @@
   duplicates:
   - integrations/kubernetes/docs/gitops.md
   decision: merge
-  to: integrations/kubernetes/docs/gitops.md
+  to: integrations/kubernetes/docs/delivery-operations.md#kargo
   canonical_for: []
   pinned_by:
   - examples/demo/fingerprints.yaml -> integrations/kubernetes/gitops-kargo/#kargo
@@ -674,23 +700,24 @@
   - tests/acceptance/kind/fixtures/gitops/kargo-cluster-analysis-template.yaml:1
   - tests/acceptance/kind/fixtures/gitops/kargo-impact-rbac.yaml:1
   - tests/acceptance/kind/gitops-kargo.sh:8
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/delivery-operations.md#kargo (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P7
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/gitops.md
   type: reference
   audience: platform
-  job: 'The one GitOps reference: gate Flux, Argo CD and Kargo promotions on the contract check (guides pacto-with-argo-cd
-    and pacto-with-flux come from 511-S9).'
+  job: 'The one GitOps reference: gate Flux, Argo CD and Kargo promotions on the contract check (guides pacto-with-argo-cd and pacto-with-flux
+    come from 511-S9).'
   duplicates:
   - integrations/kubernetes/docs/gitops-kargo.md
   - integrations/kubernetes/docs/delivery-reach.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-operations.md#gate-every-argo-cd-sync
   canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/e2e/data-sources.spec.ts -> integrations/kubernetes/gitops/#gate-every-argo-cd-sync
@@ -702,12 +729,13 @@
   - tests/acceptance/kind/gitops-argocd-sync.sh:7
   - tests/acceptance/kind/gitops-argocd.sh:5
   - tests/acceptance/kind/gitops-flux.sh:15
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/delivery-operations.md#gate-every-argo-cd-sync (only what a reader
+    needs; drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P7
-  done: false
+  phase: P5j
+  done: true
   pending: 511-S9
 - path: integrations/kubernetes/docs/limitations.md
   type: reference
@@ -717,15 +745,16 @@
   - integrations/kubernetes/docs/overview.md
   - integrations/kubernetes/docs/runtime-conformance.md
   decision: merge
-  to: integrations/kubernetes/docs/overview.md
+  to: integrations/kubernetes/docs/troubleshooting.md#known-limits
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/troubleshooting.md#known-limits (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P7
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/linked-workloads.md
   type: reference
@@ -734,7 +763,7 @@
   duplicates:
   - integrations/kubernetes/docs/overview.md
   decision: merge
-  to: integrations/kubernetes/docs/overview.md
+  to: docs/how-pacto-works.md
   canonical_for: []
   pinned_by: []
   claims_moved_to: null
@@ -751,21 +780,20 @@
   duplicates:
   - integrations/kubernetes/docs/limitations.md
   - docs/model.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - kubernetes-operator
+  decision: merge
+  to: docs/how-pacto-works.md#clusters
+  canonical_for: []
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/Chart.yaml -> integrations/kubernetes/overview/
   - pkg/dashboard/frontend/e2e-docs-site/mermaid.spec.ts:38
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/how-pacto-works.md#clusters (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P7
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: integrations/kubernetes/docs/quickstart.md
   type: guide
   audience: platform
@@ -774,17 +802,18 @@
   - docs/platform-engineers.md
   - integrations/kubernetes/docs/installation.md
   decision: merge
-  to: docs/platform-engineers.md
+  to: docs/quickstart.md#run-it-on-a-cluster
   canonical_for: []
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/values-quickstart.yaml -> integrations/kubernetes/quickstart/
   - tests/architecture/collector_docs_test.go:75
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/quickstart.md#run-it-on-a-cluster (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P7
-  done: false
+  phase: P5j
+  done: true
   pending: 511-S9
 - path: docs/golden-paths-reference.md
   type: reference
@@ -809,21 +838,20 @@
   job: Publish a golden path and create a service from it in the CLI, dashboard or an agent.
   duplicates:
   - docs/golden-paths-reference.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - golden-paths
+  decision: merge
+  to: docs/developers.md#golden-paths
+  canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/src/views/FleetGoldenPathsView.svelte -> golden-paths/
   - tests/architecture/golden_paths_docs_test.go:52,54,62
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/developers.md#golden-paths (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: true
-  phase: P8
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: docs/inferred-offerings.md
   type: reference
   audience: platform
@@ -888,20 +916,21 @@
   duplicates:
   - docs/provision-infrastructure.md
   decision: merge
-  to: docs/provision-infrastructure.md
+  to: docs/provision-infrastructure.md#read-the-plan
   canonical_for: []
   pinned_by: []
-  claims_moved_to: the wrap section to docs/build-your-platform.md (P8, 'wrap running workloads')
+  claims_moved_to: 'P5j: rewritten into docs/provision-infrastructure.md#read-the-plan (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P9
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/provision-infrastructure.md
   type: guide
-  audience: developer
-  job: 'Create infrastructure with offerings: depend on an accepted offering, read the plan, approve and read ResourceProvisioned.'
+  audience: platform
+  job: 'Create infrastructure through offerings: request, plan, gates, apply and follow it.'
   duplicates:
   - docs/first-party-adapter.md
   - docs/platform-offerings.md
@@ -918,11 +947,11 @@
   - pkg/fleet/provisioning.go -> provision-infrastructure/#write-an-adapter
   - pkg/fleet/provisioning_suggestion_test.go -> provision-infrastructure/#write-an-adapter
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: true
-  phase: P9
-  done: false
+  phase: P5j
+  done: true
   pending: 515-S11
   interactive: true
 - path: docs/autonomy-reference.md
@@ -950,15 +979,16 @@
   - integrations/kubernetes/docs/delivery.md
   - docs/autonomy-reference.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery.md
+  to: docs/how-pacto-works.md#the-four-levels
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/how-pacto-works.md#the-four-levels (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-agents.md
   type: reference
@@ -1019,16 +1049,17 @@
   duplicates:
   - integrations/kubernetes/docs/delivery-operations.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-operations.md
+  to: integrations/kubernetes/docs/delivery-operations.md#leave-pacto-delivery
   canonical_for: []
   pinned_by:
   - tests/architecture/experimental_api_test.go:113,119
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/delivery-operations.md#leave-pacto-delivery (only what a reader
+    needs; drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-health.md
   type: reference
@@ -1087,8 +1118,8 @@
   pending: null
 - path: integrations/kubernetes/docs/delivery-operations.md
   type: guide
-  audience: developer
-  job: 'Promote through Stages and gates: plan, impact, readiness gate, approve and read the result.'
+  audience: platform
+  job: 'Deliver a change through Stages: status, candidates, plans, approvals, GitOps and Kargo gates, roll back and leave.'
   duplicates:
   - integrations/kubernetes/docs/delivery-status.md
   - integrations/kubernetes/docs/delivery-exit.md
@@ -1098,11 +1129,11 @@
   canonical_for: []
   pinned_by: []
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5j
+  done: true
   pending: null
   interactive: true
 - path: integrations/kubernetes/docs/delivery-reach.md
@@ -1186,16 +1217,17 @@
   job: 'The delivery security model: who is acting, admission policies and the checks each operation runs.'
   duplicates:
   - integrations/kubernetes/docs/delivery-identity.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/access-and-security.md#admission-policies
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#admission-policies (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-setup.md
   type: reference
@@ -1244,56 +1276,55 @@
   duplicates:
   - integrations/kubernetes/docs/delivery-operations.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-operations.md
+  to: integrations/kubernetes/docs/delivery-operations.md#status-and-why
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/delivery-operations.md#status-and-why (only what a reader needs;
+    drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery.md
   type: concept
   audience: all
-  job: How Pacto delivery decides which version runs in each Stage, who is asked and what Unknown means (absorbs the autonomy
-    ladder).
+  job: How Pacto delivery decides which version runs in each Stage, who is asked and what Unknown means (absorbs the autonomy ladder).
   duplicates:
   - docs/autonomy.md
   - integrations/kubernetes/docs/delivery-setup.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - delivery
-  - autonomy-ladder
+  decision: merge
+  to: docs/how-pacto-works.md#stages-and-records
+  canonical_for: []
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/delivery/
   - pkg/dashboard/frontend/src/lib/delivery.ts -> integrations/kubernetes/delivery/#what-unknown-means
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/how-pacto-works.md#stages-and-records (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: true
-  phase: P10
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: docs/dashboard-docker.md
   type: reference
   audience: platform
   job: 'Run the dashboard as a container: image, environment variables, data sources and endpoints.'
   duplicates: []
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/installation.md#run-the-dashboard-as-a-container
   canonical_for: []
   pinned_by:
   - release/scripts/apply-release-plan.mjs:167
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/installation.md#run-the-dashboard-as-a-container (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/install-members.md
   type: reference
@@ -1301,20 +1332,21 @@
   job: 'Install members through Argo CD or Flux from a hub (path kept: chart and pkg/delivery links point at it).'
   duplicates:
   - docs/member-clusters.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/multi-cluster.md#install-members
   canonical_for: []
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> install-members/
   - pkg/delivery/memberinstall.go -> install-members/
   - pkg/delivery/testdata/memberinstall-argocd.golden.yaml -> install-members/
   - pkg/delivery/testdata/memberinstall-flux.golden.yaml -> install-members/
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/multi-cluster.md#install-members (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/member-clusters.md
   type: reference
@@ -1323,20 +1355,21 @@
   duplicates:
   - docs/multi-cluster.md
   decision: merge
-  to: docs/multi-cluster.md
+  to: docs/multi-cluster.md#member-clusters
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/multi-cluster.md#member-clusters (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/multi-cluster.md
   type: guide
-  audience: platform
-  job: 'Several clusters: read several clusters, join members through the registry and deliver across them.'
+  audience: operator
+  job: Read several clusters, join members and deliver to them.
   duplicates:
   - docs/member-clusters.md
   - integrations/kubernetes/docs/delivery-members.md
@@ -1347,11 +1380,11 @@
   - several-clusters
   pinned_by: []
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
   interactive: true
 - path: integrations/kubernetes/docs/dashboard-access.md
@@ -1360,16 +1393,17 @@
   job: Who sees what in the dashboard once sign-in reuses Kubernetes permissions.
   duplicates:
   - integrations/kubernetes/docs/dashboard-authentication.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/access-and-security.md#the-dashboard-asks-your-rbac
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-dashboard-asks-your-rbac (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/dashboard-authentication.md
   type: reference
@@ -1378,19 +1412,20 @@
   duplicates:
   - integrations/kubernetes/docs/dashboard-access.md
   - integrations/kubernetes/docs/delivery-identity.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/access-and-security.md#sign-in
   canonical_for: []
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/dashboard-authentication/
   - pkg/dashboard/frontend/src/components/IdentityBar.test.ts -> integrations/kubernetes/dashboard-authentication/#token-sign-in
   - pkg/dashboard/frontend/src/lib/session.svelte.ts -> integrations/kubernetes/dashboard-authentication/#token-sign-in
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#sign-in (only what a reader needs;
+    drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-members.md
   type: reference
@@ -1399,15 +1434,16 @@
   duplicates:
   - docs/multi-cluster.md
   decision: merge
-  to: docs/multi-cluster.md
+  to: docs/multi-cluster.md#deliver-through-a-member
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/multi-cluster.md#deliver-through-a-member (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/evidence-server.md
   type: reference
@@ -1429,8 +1465,8 @@
   pending: null
 - path: integrations/kubernetes/docs/installation.md
   type: guide
-  audience: platform
-  job: Install the operator with Helm, choose a profile from one table and bind a first contract.
+  audience: operator
+  job: Install, configure, upgrade and uninstall the operator and the dashboard container.
   duplicates:
   - docs/installation.md
   - integrations/kubernetes/docs/profiles.md
@@ -1450,11 +1486,11 @@
   - tests/release/pacto_version_compat_test.go:18
   - tests/release/support_policy_test.go:57
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: 511-S9
   interactive: true
 - path: integrations/kubernetes/docs/least-privilege.md
@@ -1463,16 +1499,17 @@
   job: 'Run the operator with least privilege: secrets, watched namespaces and registry pushes.'
   duplicates:
   - integrations/kubernetes/docs/delivery-security.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/access-and-security.md#the-operators-own-rights
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-operators-own-rights (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/owner-policy.md
   type: reference
@@ -1481,15 +1518,16 @@
   duplicates:
   - docs/owner-setting.md
   decision: merge
-  to: docs/owner-setting.md
+  to: integrations/kubernetes/docs/access-and-security.md#the-owner-rule
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-owner-rule (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/profiles.md
   type: reference
@@ -1499,7 +1537,7 @@
   - integrations/kubernetes/docs/installation.md
   - integrations/kubernetes/docs/delivery-platform.md
   decision: merge
-  to: integrations/kubernetes/docs/installation.md
+  to: integrations/kubernetes/docs/installation.md#pick-a-profile
   canonical_for: []
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/profiles/
@@ -1509,18 +1547,18 @@
   - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/profiles/
   - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/profiles/#crossplane
   - tests/architecture/flux_hint_docs_test.go:49
-  claims_moved_to: 'profile table to integrations/kubernetes/docs/installation.md; chart deep links with anchors (#namespace-guard,
-    #what-idp-turns-on-when-the-cluster-supports-it) move in the same commit'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/installation.md#pick-a-profile (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: release-C (profiles observe/govern/platform plus scope)
 - path: integrations/kubernetes/docs/troubleshooting.md
-  type: reference
+  type: guide
   audience: operator
-  job: Why a Pacto resource shows an unexpected status and what to do about it.
+  job: Read conditions and events, fix common problems and know the limits.
   duplicates:
   - integrations/kubernetes/docs/overview.md
   decision: rewrite
@@ -1529,31 +1567,33 @@
   pinned_by:
   - release/scripts/docs_check.py:308,460
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
+  interactive: true
 - path: integrations/kubernetes/docs/upgrade.md
   type: reference
   audience: operator
   job: Upgrade the operator with helm upgrade, including major versions and CRD migrations.
   duplicates:
   - integrations/kubernetes/docs/installation.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/installation.md#upgrade-with-helm
   canonical_for: []
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/upgrade/
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/upgrade/#hand-older-crds-to-helm
   - release/scripts/docs_check.py:508,566
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/installation.md#upgrade-with-helm (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/fleet-tools.md
   type: reference
@@ -1593,9 +1633,9 @@
   done: false
   pending: 510-S10
 - path: docs/mcp-integration.md
-  type: guide
+  type: start
   audience: agent
-  job: Connect an agent to Pacto (connection detail only; the rest moves to Pacto for agents, docs/agents.md).
+  job: Connect an AI agent to a local or an installed Pacto over MCP and see what it may do.
   duplicates:
   - docs/mcp-reference.md
   - integrations/kubernetes/docs/quickstart.md
@@ -1610,11 +1650,11 @@
   - pkg/dashboard/frontend/src/components/ConnectAgent.svelte.test.ts -> mcp-integration/#connect-to-an-installed-pacto
   - tests/architecture/collector_docs_test.go:76
   claims_moved_to: what the agent receives, safety and tool families to docs/agents.md (P12, page created by P12)
-  anatomy: false
-  max_words: 1200
+  anatomy: true
+  max_words: 600
   llms_full: true
-  phase: P12
-  done: false
+  phase: P5j
+  done: true
   pending: '510-S10, #600'
   interactive: true
 - path: docs/mcp-reference.md
@@ -1640,7 +1680,7 @@
 - path: docs/any-platform.md
   type: guide
   audience: platform
-  job: Sit on top of any platform through the three seams, with a private-platform walkthrough ('Coming next' removed).
+  job: 'Connect Pacto to your platform and tools: Backstage both ways and your own sources.'
   duplicates:
   - docs/comparison.md
   - docs/write-a-source.md
@@ -1650,11 +1690,11 @@
   pinned_by:
   - tests/architecture/any_idp_test.go:125,128,133
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
   interactive: true
 - path: docs/backstage-catalog.md
@@ -1665,15 +1705,16 @@
   - docs/backstage.md
   - docs/golden-paths.md
   decision: merge
-  to: docs/backstage.md
+  to: docs/any-platform.md#read-owners-from-your-backstage-catalog
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#read-owners-from-your-backstage-catalog (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/backstage-registry.md
   type: guide
@@ -1682,15 +1723,16 @@
   duplicates:
   - docs/backstage.md
   decision: merge
-  to: docs/backstage.md
+  to: docs/any-platform.md#export-services-to-backstage
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#export-services-to-backstage (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/backstage.md
   type: guide
@@ -1699,20 +1741,20 @@
   duplicates:
   - docs/backstage-registry.md
   - docs/backstage-catalog.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/any-platform.md#export-services-to-backstage
   canonical_for: []
   pinned_by:
   - internal/cli/export_internal_test.go:209,237,242,252
   - tests/architecture/any_idp_test.go:137,138
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#export-services-to-backstage (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: docs/comparison.md
   type: concept
   audience: platform
@@ -1720,20 +1762,20 @@
   duplicates:
   - docs/any-platform.md
   - docs/why-pacto.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/why-pacto.md#how-pacto-compares
   canonical_for: []
   pinned_by:
   - release/scripts/docs_check.py:1032
   - tests/release/docs_check_paths_test.go:145,167
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/why-pacto.md#how-pacto-compares (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: docs/evidence.md
   type: concept
   audience: platform
@@ -1741,20 +1783,19 @@
   duplicates:
   - integrations/kubernetes/docs/evidence-server.md
   - docs/provider-reports.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - evidence
+  decision: merge
+  to: docs/how-pacto-works.md#collectors-and-the-evidence-boundary
+  canonical_for: []
   pinned_by:
   - tests/architecture/collector_docs_test.go:74
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/how-pacto-works.md#collectors-and-the-evidence-boundary (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: docs/fleet-map.md
   type: guide
   audience: all
@@ -1762,84 +1803,79 @@
   duplicates:
   - docs/operational-graph.md
   - docs/fleet-tools.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - fleet-map
+  decision: merge
+  to: docs/impact-what-if.md#the-headline-figures
+  canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/impact-what-if.md#the-headline-figures (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: '#600'
-  interactive: true
 - path: docs/manifesto.md
   type: record
   audience: all
   job: Publishes MANIFEST.md on the site through a snippet include.
   duplicates:
   - MANIFEST.md
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/why-pacto.md#tenets
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/why-pacto.md#tenets (only what a reader needs; drawers hold the depth). Reference detail
+    stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
   reason: two-line include of MANIFEST.md, the single source; why-pacto links it
 - path: docs/model.md
   type: concept
   audience: all
-  job: 'How Pacto decides whether a running service matches its contract: declared versus observed, the four compliance states
-    and Unknown.'
+  job: 'How Pacto decides whether a running service matches its contract: declared versus observed, the four compliance states and Unknown.'
   duplicates:
   - docs/operational-graph.md
   - integrations/kubernetes/docs/overview.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - contract-model
-  - unknown
+  decision: merge
+  to: docs/how-pacto-works.md#the-engine
+  canonical_for: []
   pinned_by:
   - pkg/validation/collector_example_test.go:13
   - tests/architecture/collector_docs_test.go:27,32,34,39,42,46,51,55,73
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/how-pacto-works.md#the-engine (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: true
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: docs/ociops.md
   type: concept
   audience: platform
-  job: 'Explains OCIOps: the registry is the source of truth, Git is optional, the platform changes the way a service does
-    and every block or bundle reads back as code.'
+  job: 'Explains OCIOps: the registry is the source of truth, Git is optional, the platform changes the way a service does and every
+    block or bundle reads back as code.'
   duplicates:
   - MANIFEST.md
-  decision: keep
-  to: null
-  canonical_for:
-  - ociops
+  decision: merge
+  to: docs/why-pacto.md#ociops-the-registry-is-the-source-of-truth
+  canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/why-pacto.md#ociops-the-registry-is-the-source-of-truth (only what a reader needs; drawers hold the depth). Reference detail
+    stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: true
-  phase: P5c
+  phase: P5j
   done: true
-  pending: 511-S9 (self-governance from the bootstrap and pacto export helm) and '#600' (the Code button), behind TODO(494-rebase)
-    markers
-  reason: 'P5c wrote it from the 2026-11-28 OCIOps amendment; P7''s From GitOps to OCIOps (511-S9) links it for the model
-    instead of being canonical for ociops.'
-  interactive: true
+  pending: 511-S9 (self-governance from the bootstrap and pacto export helm) and '#600' (the Code button), behind TODO(494-rebase) markers
+  reason: P5c wrote it from the 2026-11-28 OCIOps amendment; P7's From GitOps to OCIOps (511-S9) links it for the model instead of being
+    canonical for ociops.
 - path: docs/operational-graph-clusters.md
   type: reference
   audience: all
@@ -1977,23 +2013,22 @@
   duplicates:
   - docs/operational-graph-reference.md
   - docs/fleet-map.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - operational-graph
+  decision: merge
+  to: docs/how-pacto-works.md#three-identities
+  canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/e2e-docs-site/mermaid.spec.ts:22
   - tests/architecture/collector_docs_test.go:74
   - tests/architecture/knowledge_docs_test.go:55,96,103
   - tests/architecture/otel_offline_test.go:12,45,58,85
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/how-pacto-works.md#three-identities (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: true
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: docs/plugins.md
   type: reference
   audience: platform
@@ -2034,21 +2069,22 @@
   duplicates:
   - docs/runtime-conformance.md
   decision: merge
-  to: docs/runtime-conformance.md
+  to: docs/runtime-conformance.md#watch-a-host-with-pacto-agent
   canonical_for: []
   pinned_by:
   - tests/architecture/collector_docs_test.go:77
-  claims_moved_to: flags to the generated docs/cli-reference.md; setup to docs/runtime-conformance.md
+  claims_moved_to: 'P5j: rewritten into docs/runtime-conformance.md#watch-a-host-with-pacto-agent (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/runtime-conformance.md
-  type: concept
-  audience: all
-  job: What runtime conformance checks, kept, broken or unknown, and the three ways to run it.
+  type: guide
+  audience: operator
+  job: Check what a running service really does against its contract, on Kubernetes or a host.
   duplicates:
   - docs/runtime-run.md
   - docs/runtime-agent.md
@@ -2061,11 +2097,11 @@
   - release/scripts/gen_integration_docs.py:1057
   - tests/architecture/collector_docs_test.go:77
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: true
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
   interactive: true
 - path: docs/runtime-run.md
@@ -2075,21 +2111,22 @@
   duplicates:
   - docs/runtime-conformance.md
   decision: merge
-  to: docs/runtime-conformance.md
+  to: docs/runtime-conformance.md#run-a-command-under-pacto
   canonical_for: []
   pinned_by:
   - tests/architecture/collector_docs_test.go:77
-  claims_moved_to: flags to the generated docs/cli-reference.md; steps to docs/runtime-conformance.md
+  claims_moved_to: 'P5j: rewritten into docs/runtime-conformance.md#run-a-command-under-pacto (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/why-pacto.md
   type: concept
-  audience: newcomer
-  job: 'Why a team adopts Pacto: one change two ways, what changes per role and how to start with a pilot.'
+  audience: all
+  job: Why Pacto exists, its tenets, how it compares with other tools and what OCIOps means.
   duplicates:
   - README.md
   - MANIFEST.md
@@ -2097,14 +2134,15 @@
   decision: rewrite
   to: null
   canonical_for:
+  - ociops
   - why-pacto
   pinned_by: []
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
   interactive: true
 - path: docs/write-a-source.md
@@ -2113,37 +2151,38 @@
   job: Write a source so any tool contributes services and offerings to the graph (an Extend Pacto seam).
   duplicates:
   - docs/any-platform.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/any-platform.md#write-a-source
   canonical_for: []
   pinned_by:
   - tests/integration/write_a_source_test.go:24,28,35
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#write-a-source (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: integrations/kubernetes/docs/runtime-conformance.md
   type: reference
   audience: operator
   job: 'Runtime conformance on Kubernetes: turn it on, what the node agent observes and how evidence flows.'
   duplicates:
   - docs/runtime-conformance.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/runtime-conformance.md#the-kubernetes-node-agent
   canonical_for: []
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/runtime-conformance/
   - tests/architecture/collector_docs_test.go:77
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/runtime-conformance.md#the-kubernetes-node-agent (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/contract-reference/checks.md
   type: reference
@@ -2479,37 +2518,38 @@
   job: Record what Pacto catches as unsigned run records and read the totals on the Metrics page.
   duplicates:
   - docs/run-record-reference.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/investigate-a-problem.md#measure-what-pacto-does
   canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/src/views/FleetMetricsView.svelte -> measure-what-pacto-does/
   - pkg/dashboard/frontend/src/views/FleetMetricsView.svelte.test.ts -> measure-what-pacto-does/
   - tests/architecture/stats_mention_test.go:22,27,35,45,56,61
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into docs/investigate-a-problem.md#measure-what-pacto-does (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5j
+  done: true
   pending: null
-  interactive: true
 - path: docs/owner-setting.md
   type: reference
   audience: platform
   job: Who may set a service owner and where the policy comes from (absorbs the owner policy).
   duplicates:
   - integrations/kubernetes/docs/owner-policy.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/access-and-security.md#the-owner-rule
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-owner-rule (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5j
+  done: true
   pending: null
 - path: docs/pactoignore.md
   type: reference
@@ -2592,15 +2632,57 @@
   job: 'For an auditor: verify one record or the whole history with and without Pacto.'
   duplicates:
   - integrations/kubernetes/docs/delivery-records.md
+  decision: merge
+  to: docs/investigate-a-problem.md#verify-a-record
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'P5j: rewritten into docs/investigate-a-problem.md#verify-a-record (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5j
+  done: true
+  pending: null
+- path: integrations/kubernetes/docs/access-and-security.md
+  type: guide
+  audience: operator
+  job: Control who signs in, what they see, what the operator may do and who may publish, approve and own.
+  duplicates: []
   decision: rewrite
   to: null
   canonical_for: []
   pinned_by: []
   claims_moved_to: null
-  anatomy: false
+  anatomy: true
   max_words: 1200
-  llms_full: false
-  phase: P14
-  done: false
+  llms_full: true
+  phase: P5j
+  done: true
+  pending: null
+  interactive: true
+- path: docs/how-pacto-works.md
+  type: concept
+  audience: all
+  job: 'How Pacto works in one diagram: contracts, evidence, the operational graph, impact and delivery.'
+  duplicates: []
+  decision: rewrite
+  to: null
+  canonical_for:
+  - autonomy-ladder
+  - contract-model
+  - delivery
+  - evidence
+  - impact
+  - kubernetes-operator
+  - operational-graph
+  - unknown
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: true
+  max_words: 1200
+  llms_full: true
+  phase: P5j
+  done: true
   pending: null
   interactive: true

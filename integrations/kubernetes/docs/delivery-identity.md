@@ -58,7 +58,7 @@ To check a cluster, sign in again and run `kubectl auth whoami -o yaml`. If
 there with a recent sign-in required. Delivery
 still promotes every change that needs no decision. People can still freeze,
 unfreeze, roll back and cancel. The dashboard and the CLI still read
-everything. [What you need to be allowed](../../pactify-decide.md#what-you-need-to-be-allowed)
+everything. [What you need to be allowed](delivery-operations.md#what-you-need-to-be-allowed)
 lists the three ways a held change still ends.
 
 ## Who counts as a person, an agent or a team
@@ -153,7 +153,7 @@ delivery:
 
 ## The dashboard's delivery settings
 
-The delivery views need [dashboard sign-in](dashboard-authentication.md). For
+The delivery views need [dashboard sign-in](access-and-security.md#sign-in). For
 approvals, add the extra scope `audience:server:client_id:pacto-cli` (see
 above). The delivery settings sit under `dashboard.delivery`:
 
@@ -177,7 +177,7 @@ machine could decide as you.
 
 ## Follow delivery in the dashboard
 
-The **Delivery** tab ([what it shows](delivery.md#where-you-follow-it))
+The **Delivery** tab ([what it shows](../../how-pacto-works.md#where-you-follow-it))
 appears only where the cluster serves the delivery API and the dashboard holds
 your own credentials. Every action shows the plan first, and the fresh plan if anything
 moved since. When you may not list delivery objects across the cluster, the
@@ -251,7 +251,7 @@ free port, which suits a provider that allows any loopback port (RFC 8252).
   `extra`. An authorizer that narrows by `extra`, such as token scopes,
   answers for the user without them.
 - Sessions live in the dashboard's memory: it runs as one replica and a restart
-  signs everyone out ([sessions](dashboard-authentication.md#sessions)).
+  signs everyone out ([sessions](access-and-security.md#sessions)).
 - A change's timeline shows only the Operation's own times, not Kubernetes
   events. Published versions are those your Stages know, and refused publishes
   are listed as the registry holds them, without checking their signatures.

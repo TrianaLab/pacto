@@ -700,7 +700,7 @@ func TestKargoFingerprintsGiveOneOffer(t *testing.T) {
 			kargo = append(kargo, p)
 		}
 	}
-	want := []fleet.ProviderOffer{{ID: "kargo-analysis-template", Text: "Gate every Kargo promotion with one shared AnalysisTemplate", Doc: "https://pacto.run/latest/integrations/kubernetes/gitops-kargo/#kargo"}}
+	want := []fleet.ProviderOffer{{ID: "kargo-analysis-template", Text: "Gate every Kargo promotion with one shared AnalysisTemplate", Doc: "https://pacto.run/latest/integrations/kubernetes/delivery-operations/#kargo"}}
 	if len(kargo) != 1 || !reflect.DeepEqual(kargo[0].Offers, want) {
 		t.Fatalf("Kargo rows = %+v", kargo)
 	}

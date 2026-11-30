@@ -15,13 +15,14 @@ Each box in the diagram is one step, with its commands and output:
 
 ```mermaid
 flowchart LR
-    %% caption: Five steps from an empty folder to the consumer a change breaks.
+    %% caption: Five steps from an empty folder to the consumer a change breaks, then the same on a cluster.
     accTitle: Quickstart in five steps
-    accDescr: Install Pacto, write a contract for orders, add two consumers, make a breaking change to orders and find which consumer it breaks.
+    accDescr: Install Pacto, write a contract for orders, add two consumers, make a breaking change to orders and find which consumer it breaks, then run the same checks on a cluster.
     install("Install Pacto"):::core --> write("Write a contract"):::service
     write --> consumers("Add two consumers"):::service
     consumers --> breakit("Break orders"):::bad
     breakit --> impact{{"Who breaks"}}:::gate
+    impact -.-> cluster("Run on a cluster"):::cluster
 ```
 
 - A contract starts at two lines: a `pactoVersion` and a service name.
@@ -37,12 +38,46 @@ flowchart LR
 
 <!-- TODO(494-rebase): name the core 5.x line here once the /v5 module path lands. -->
 
+### Via installer script
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh | bash
+pacto version
 ```
 
-[Installation](installation.md) covers the other ways to install and how to
-verify the binary.
+The script checks each download's SHA-256 and puts `pacto` and the two
+[official plugins](plugins.md) in `/usr/local/bin`. To install without `sudo`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh \
+  | PACTO_INSTALL_DIR="$HOME/.local/bin" bash -s -- --no-sudo
+```
+
+If it fails with `Failed to fetch latest version`, set `GH_TOKEN` to any
+GitHub token and run it again.
+
+### Via Go or from source
+
+```bash
+go install github.com/trianalab/pacto/v4/cmd/pacto@latest
+```
+
+This needs Go 1.27.4 or later and installs no plugins. `make build` in a clone
+does the same with the version stamped in.
+
+### Update and uninstall { #uninstall }
+
+```bash
+pacto update              # latest release, checked by SHA-256
+sudo rm -f /usr/local/bin/pacto \
+           /usr/local/bin/pacto-plugin-schema-infer \
+           /usr/local/bin/pacto-plugin-openapi-infer
+rm -rf ~/.config/pacto ~/.cache/pacto
+```
+
+The last line removes registry credentials and the bundle cache. The
+[support policy](support-policy.md#versions) lists which release each
+`pactoVersion` needs and how to verify who built a release.
 
 </section>
 <section data-for="write" data-kicker="Step 2 of 5" markdown>
@@ -174,8 +209,38 @@ call `/orders`.
 The gate reads `unverified` and the command exits 2: these files say nothing
 about where the services run, so Pacto reports what it cannot see instead of
 calling the change safe.
-[Release gate and exit status](impact.md#release-gate-and-exit-status)
+[Release gate and exit status](how-pacto-works.md#release-gate-and-exit-status)
 explains the three outcomes.
+
+</section>
+<section data-for="cluster" data-kicker="On a cluster" markdown>
+
+## Run it on a cluster { #run-it-on-a-cluster }
+
+For an evaluation cluster, the operator chart's quickstart profile installs
+an in-cluster registry, sign-in through Dex and [delivery](glossary.md#delivery):
+
+```bash
+helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --untar
+helm install pacto-operator ./pacto-operator \
+  --namespace pacto-operator-system --create-namespace \
+  -f pacto-operator/values-quickstart.yaml
+```
+
+To sign in, point `pacto-dex` at your machine, forward both Services and read
+the password of `admin@example.com`:
+
+```bash
+echo "127.0.0.1 pacto-dex" | sudo tee -a /etc/hosts
+kubectl -n pacto-operator-system port-forward svc/pacto-dex 5556:5556 &
+kubectl -n pacto-operator-system port-forward svc/pacto-dashboard 3000:3000 &
+kubectl -n pacto-operator-system get secret pacto-dashboard-oidc \
+  -o jsonpath='{.data.admin-password}' | base64 -d
+```
+
+The profile is for evaluation only: its registry accepts anonymous pushes and
+nothing speaks TLS. [Install and upgrade](integrations/kubernetes/installation.md)
+covers a production install.
 
 </section>
 </div>

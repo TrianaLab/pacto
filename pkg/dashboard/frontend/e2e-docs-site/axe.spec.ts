@@ -18,7 +18,9 @@ const PAGES = [
   '/',
   // Long-form prose with admonitions, tabbed blocks and many inline links.
   '/quickstart/',
-  '/installation/',
+  // Content tabs holding fenced commands, and the tables of the support policy.
+  '/examples/dashboard-demo/',
+  '/support-policy/',
   // The densest table in the site, and the most code-block-heavy page.
   '/contract-reference/validation/',
   // Assembled into the site by the integration hook, not authored under docs/.

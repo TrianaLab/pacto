@@ -1,10 +1,10 @@
-# Write a contract and check a change
+# Describe a service
 
 Give each service you own a contract, and Pacto tells you before every merge which consumers your change breaks.
 
 Six steps take a service from no contract to delivery through Stages. The
 first four run on your machine and the last two in your pipeline and cluster.
-The [Quickstart](quickstart.md) runs steps 1 to 4 on a two-line contract first.
+A golden path from your platform team can replace the first step.
 
 Select a step for its commands:
 
@@ -35,11 +35,11 @@ pacto init --plan services/*            # what init would write; changes nothing
 pacto init --owner payments services/*
 ```
 
-`pacto init` reads the Dockerfile, Kubernetes files, Helm chart, Compose file and owner files a folder holds and writes `pacto.yaml` with the files it references, such as a configuration schema. A folder with none of those gets a starter template (mode `blank` in `--output-format json`). Init keeps a `pacto.yaml` that is already there, so you can run it again after you fix a folder. The plan lists the services each one calls, what init could not tell under **Unknown** and what to do **Next**. [What pacto init reads](pactify.md) lists every source, every flag and what init never reads.
+`pacto init` reads the Dockerfile, Kubernetes files, Helm chart, Compose file and owner files a folder holds and writes `pacto.yaml`. Init keeps a `pacto.yaml` that is already there, so you can run it again after you fix a folder. The plan lists the services each one calls, what init could not tell under **Unknown** and what to do **Next** ([What pacto init reads](pactify.md)).
 
 You can start from somewhere else too:
 
-- **A golden path.** List your platform team's with `pacto fleet entities --template`, then run `pacto init <dir> --from <path> --owner <team>` ([Create a service from a golden path](golden-paths.md)).
+- **A golden path.** See [Publish a golden path](#golden-paths) below.
 - **A running cluster.** `pacto init --cluster --namespace <ns> --out <dir>` drafts a contract for each workload no Pacto describes ([Draft from a running cluster](pactify.md#draft-from-a-running-cluster)).
 - **An agent.** The MCP tool `pacto_create` with `pactify: true` plans the same contracts and writes them only when the agent sets `dry_run` to false.
 
@@ -102,7 +102,7 @@ pacto diff oci://ghcr.io/acme/payments:1.4.0 services/payments
 pacto impact oci://ghcr.io/acme/payments:1.4.0 services/payments --local services
 ```
 
-`pacto diff` classifies the change as `NON_BREAKING`, `POTENTIAL_BREAKING` or `BREAKING`. `pacto impact` lists the services that depend on yours, whether each accepts the new version, where they run and who owns them, and ends with a release gate. [Check a change before it ships](impact.md#check-a-change-before-it-ships) explains the gate and its exit codes.
+`pacto diff` classifies the change as `NON_BREAKING`, `POTENTIAL_BREAKING` or `BREAKING`. `pacto impact` lists the services that depend on yours, whether each accepts the new version, where they run and who owns them, and ends with a release gate. [Check a change before it ships](how-pacto-works.md#check-a-change-before-it-ships) explains the gate and its exit codes.
 
 ### What each command answers
 
@@ -111,7 +111,7 @@ pacto impact oci://ghcr.io/acme/payments:1.4.0 services/payments --local service
 | `pacto validate` | Is this contract legal? |
 | `pacto diff` | Is my change breaking for anyone who uses it? |
 | `pacto impact` | Which consumers, and where do they run? |
-| The [operator](integrations/kubernetes/overview.md), a controller you install in the cluster | Does reality still match what was declared? |
+| The [operator](how-pacto-works.md#clusters), a controller you install in the cluster | Does reality still match what was declared? |
 
 `validate` and `diff` pay off at one service; `impact` and the graph of who calls whom pay off at the second consumer.
 
@@ -127,14 +127,14 @@ pacto ci              # what would be published, and the version; writes nothing
 pacto ci --publish    # publish it
 ```
 
-`pacto ci --publish` builds the image, pushes it with your Kubernetes files and the contract and signs them, keyless as the CI identity unless you pass `--sign-key`. With no `service.version` declared, the first version is `1.0.0` and each later one raises the number the change needs. A declared version too small for the change is refused, and a published version is never overwritten ([Publish from CI](publish-from-ci.md)).
+`pacto ci --publish` builds the image, pushes it with your Kubernetes files and the contract and signs them, keyless as the CI identity unless you pass `--sign-key`. With no `service.version` declared, each version raises the number the change needs, and a published version is never overwritten ([Check a change in CI](ci.md)).
 
 </section>
 <section data-for="stages" data-kicker="Step 6 of 6" markdown>
 
 ## Step 6 of 6: Ship through Stages
 
-Delivery is opt-in, installed once per cluster ([Install](integrations/kubernetes/delivery-setup.md#install)). With delivery on, Pacto creates a [Stage](glossary.md#stage) for each environment of the installation ladder (`staging`, then `production`) once a signed version is published. Each Stage starts on observe: it moves nothing, and your GitOps tool keeps applying the tag you deploy until you [leave observe](autonomy.md#leaving-observe).
+Delivery is opt-in, installed once per cluster ([Install](integrations/kubernetes/delivery-setup.md#install)). With delivery on, Pacto creates a [Stage](glossary.md#stage) for each environment (`staging`, then `production`) once a signed version is published. Each Stage starts on observe: it moves nothing until you [leave observe](autonomy-reference.md#leaving-observe).
 
 ```bash
 kubectl get stages.delivery.pacto.trianalab.io -A          # the digest each Stage runs
@@ -148,7 +148,155 @@ pacto delivery explain -n prod <change>
 pacto delivery approve -n prod <change> --decision approve
 ```
 
-In the dashboard, **Delivery** opens the **Inbox** of changes waiting for your decision. [Decide, unfreeze and roll back](pactify-decide.md) says why you were asked and what you need to be allowed to answer.
+In the dashboard, **Delivery** opens the **Inbox** of changes waiting for your decision ([Deliver a change](integrations/kubernetes/delivery-operations.md)).
+
+</section>
+</div>
+
+A golden path gives you a better first step than an empty folder: a signed bundle your platform team publishes, which every new service of its kind starts from. The fleet then links the service back to the path it came from.
+
+```mermaid
+flowchart LR
+    %% caption: The platform team publishes a path; you, the dashboard or an agent create a service from it.
+    accTitle: A service from a golden path
+    accDescr: The platform team publishes a golden path. You find it, Pacto checks who signed it, and pacto init --from creates the service, or the dashboard or an agent does. The plugins you name add files.
+    publish[("Golden path")]:::registry --> find("Find one"):::service
+    find --> trust{{"Trust"}}:::gate
+    trust --> create("pacto init --from"):::core
+    ui(["Dashboard or agent"]):::agent --> create
+    create --> plugins("Plugins"):::external
+```
+
+- A golden path is a signed Pacto bundle whose contract declares `service.template`.
+- `pacto init --from` copies the path and gives the new service its own name, owner, version and signing key.
+- Pacto checks who signed the path; with no template key the signature step reads `unknown`.
+- The new contract is validated with every reference resolved before any file is written.
+- The dashboard and agents create services from the same path.
+
+<div class="pd-details" markdown>
+<section data-for="publish" data-kicker="Platform team" markdown>
+
+## Publish a golden path { #golden-paths }
+
+A golden path holds the contract and files every new service of its kind
+starts with. `service.template` marks it, and each entry of `plugins` names a
+[plugin](plugins.md) the path offers to run:
+
+```yaml
+pactoVersion: "2.4"
+service:
+  name: http-service
+  version: 1.0.0
+  owner:
+    team: platform
+  summary: An HTTP API on the platform runtime with a PostgreSQL database
+  template:
+    plugins:
+      - name: dockerfile
+        description: A Dockerfile for a Go HTTP service
+dependencies:
+  - name: postgresql
+    ref: oci://ghcr.io/trianalab/pacto/postgresql
+    required: true
+    compatibility: ^16.0.0
+```
+
+Its dependencies and configuration references point at the
+[offerings](provision-infrastructure.md) every new service requires; the fleet
+lists them as the path's requirements. Publish each version with
+`pacto publish`, signed with the key under `publish.sign`
+([reference](golden-paths-reference.md)).
+
+</section>
+<section data-for="find" data-kicker="Developer" markdown>
+
+## Find one { #find-one }
+
+List the paths with `pacto fleet entities --template`, the MCP tool
+`pacto_fleet_entities` with `template: only` or **Golden paths** in the
+dashboard's sidebar. Each path shows its summary, requirements, plugins,
+signature and a command to copy.
+
+![The dashboard's Golden paths page: a figure ranks the paths by the services they created, http-service created 1 of the 46 services and 45 declare none, above the list of paths](assets/screenshots/dashboard-golden-paths-light.png#only-light)
+![The dashboard's Golden paths page: a figure ranks the paths by the services they created, http-service created 1 of the 46 services and 45 declare none, above the list of paths](assets/screenshots/dashboard-golden-paths-dark.png#only-dark)
+
+Each surface finds the paths
+[published](publishing.md#the-organization-index-entry) under a registry: the
+chart's `registry` value, `pacto dashboard --registry ghcr.io/acme` or
+`--discover ghcr.io/acme` on the CLI and MCP. GHCR serves no `_catalog`, so
+there a path with no index entry is unknown, never absent.
+
+A golden path runs nowhere and never counts as a running service or as a
+consumer. A deployed service that declares `service.template` raises
+`GOLDEN_PATH_DEPLOYED`. Templates from a
+[Backstage catalog](any-platform.md#software-templates) show as inferred
+golden paths until a person accepts one.
+
+</section>
+<section data-for="trust" data-kicker="Check" markdown>
+
+## Trust { #trust }
+
+Pacto checks the signature against the template keys (`role: template`) of a
+trust config, read from `--trust` or `PACTO_DELIVERY_TRUST`. When the trust
+config names a template key, a path no matching key signed creates nothing.
+When it names none, or the path is a directory, the signature step says
+`unknown`: neither a pass nor a failure
+([an example](investigate-a-problem.md#check-who-signed-a-golden-path)).
+
+The fleet shows a path's signature as Verified when its signer is accepted
+by a publisher rule, a pin or a signed policy
+([which publishers Pacto accepts](integrations/kubernetes/access-and-security.md#which-publishers-pacto-accepts)).
+A service created from the path keeps its signature step `unknown`; only the
+creation step, checked against your template keys, can say `done`.
+
+</section>
+<section data-for="create" data-kicker="Developer" markdown>
+
+## Create a service
+
+```bash
+pacto init gift-cards --from oci://ghcr.io/acme/paths/http-service:1.0.0 \
+  --owner checkout --domain commerce --registry ghcr.io/acme --plan
+```
+
+`--plan` shows the contract, the files and the steps and changes nothing; run
+the command again without it to write them. The new service keeps the path's
+interfaces, dependencies and configurations and gets its own name, version
+`0.1.0`, owner, domain and signing key. `service.origin` records the path it
+came from. `--values` and `--set` change any field first, and `--delivery`
+also plans its Pacto resource.
+
+Pacto validates the result with every reference resolved before it writes
+anything, and it only adds files: a folder that already holds a `pacto.yaml`
+is refused.
+
+</section>
+<section data-for="ui" data-kicker="Dashboard or agent" markdown>
+
+## Create a service from the dashboard or an agent { #create-a-service-from-the-dashboard-or-an-agent }
+
+With a registry, a golden path's page in the dashboard carries
+**Create service**: name the service, pick its owner team and namespace, set
+the values of each offering, **Review** and **Sign as** to publish it. The
+handover gives you a `pacto init --from` command and a zip of the files; Pacto
+holds no Git token.
+
+An agent calls `pacto_create` with `from` over stdio, or
+`pacto_create_service` on the dashboard's `/mcp`, which writes only a
+`draft-<n>` that a person signs. Both need `create` on
+`services.pacto.trianalab.io` in the namespace the caller names; a default
+install lets nobody create until granted.
+
+</section>
+<section data-for="plugins" data-kicker="Optional" markdown>
+
+## Plugins { #plugins }
+
+Only the plugins you name run, and Pacto never fetches one:
+`--run-plugins dockerfile,github-actions`. A plugin reads a temporary copy of
+the planned files and adds the files it returns, such as a CI workflow. When
+the trust config names a template key, plugins run only from a verified path.
 
 </section>
 </div>
@@ -161,10 +309,6 @@ Plan the contracts for every service folder in your repository; the plan changes
 pacto init --plan services/*
 ```
 
-## Verify
-
-Run `pacto dashboard` and open your service. [The service page](dashboard-service-page.md) shows its owner and contract, the dependencies it declares with a count of those outside the range you accept and the version each Stage runs.
-
 ## Next
 
-Check every pull request automatically: [Put it in your repository](ci.md).
+Check every pull request automatically: [Check a change in CI](ci.md).

@@ -10,7 +10,7 @@ without any of them every answer reads as before.
 
 | Source | What it needs | Provenance | Row |
 |---|---|---|---|
-| Node agent | `nodeAgent.enabled: true` ([runtime conformance](integrations/kubernetes/runtime-conformance.md)) | observed | `kernel-egress` |
+| Node agent | `nodeAgent.enabled: true` ([runtime conformance](runtime-conformance.md#the-kubernetes-node-agent)) | observed | `kernel-egress` |
 | Istio and Linkerd telemetry | the mesh and the cluster's Prometheus ([mesh calls](operational-graph-mesh.md)) | observed | `istio`, `linkerd` |
 | Cilium Hubble flows | Hubble Relay, with DNS visibility for names | observed | `hubble` |
 | Istio egress gateway logs | `controller.egressGatewayLogs=on` and gateway access logs | observed | `egress-gateway` |
@@ -82,7 +82,7 @@ While the node agent's egress coverage of a service is not complete, every
 answer about Externals turns partial with `EXTERNALS_UNREPORTED`, and the rest
 of the snapshot stays complete. The node reasons (`node-without-agent`,
 `stale-node` and the others) are those of
-[caller coverage](integrations/kubernetes/runtime-conformance.md). The egress
+[caller coverage](runtime-conformance.md#the-kubernetes-node-agent). The egress
 reasons are:
 
 | Reason | Meaning |

@@ -1,6 +1,6 @@
 # Inferred services
 
-This page describes how the [operational graph](operational-graph.md) shows
+This page describes how the [operational graph](how-pacto-works.md#three-identities) shows
 the workloads a cluster runs before anyone writes a contract for them, what
 Pacto reads from each one and what an inferred service never does. The other
 sources are in the [operational graph reference](operational-graph-reference.md#sources).
@@ -84,7 +84,7 @@ and its status is empty.
 
 ## Contributed services
 
-A tool that [writes a source](write-a-source.md) contributes inferred services
+A tool that [writes a source](any-platform.md#write-a-source) contributes inferred services
 as signed records.
 
 - A contributed service is `declaration: inferred` too, keyed under its
@@ -305,7 +305,7 @@ reported it).
   them.
 - **Dashboard.** The service page keeps the **Replaces** line and adds one
   closed fold, **Where the values come from**; see
-  [The service page](dashboard-service-page.md#owner-and-contract).
+  [The service page](investigate-a-problem.md#owner-and-contract).
 
 ```text
 $ pacto fleet get invoices

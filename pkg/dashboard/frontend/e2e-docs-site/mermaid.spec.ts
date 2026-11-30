@@ -19,27 +19,24 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
  * Coverage cannot rot quietly.
  */
 const CORE = {
-  path: '/operational-graph/',
+  path: '/how-pacto-works/',
   diagrams: [
-    ['Operational graph', 'Evidence Server', 'Clusters', 'Agents'],
-    ['Overview', 'How much Pacto saw', 'Target health', 'Owners'],
+    ['Registry', 'Pacto compares', 'Operational graph', 'How much Pacto saw', 'Agents'],
+    ['New revision', 'Semantic diff', 'Release gate', 'Stages', 'A person'],
   ],
 };
 
 const INSTANT_TARGET = {
-  path: '/impact/',
-  diagrams: [
-    ['auth 3.0.0', 'checkout', 'reporting', 'Release gate'],
-    ['Semantic diff', 'Operational graph', 'Impact answer', 'Change analysis'],
-  ],
+  path: '/impact-what-if/',
+  diagrams: [['Who owns what', 'Who calls whom', 'What if', 'Answer']],
 };
 
-// Owned by integrations/kubernetes/docs/overview.md and assembled into the site
+// Owned by integrations/kubernetes/docs/installation.md and assembled into the site
 // by release/scripts/mkdocs_integration_hook.py. It is here because injected
 // pages are the ones no other check looks at.
 const INTEGRATION = {
-  path: '/integrations/kubernetes/overview/',
-  diagrams: [['Pacto resource', 'Operator', 'Status', 'Metrics']],
+  path: '/integrations/kubernetes/installation/',
+  diagrams: [['Prerequisites', 'Pick a profile', 'helm install', 'Verify']],
 };
 
 type Covered = typeof CORE;

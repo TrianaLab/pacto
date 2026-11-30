@@ -63,7 +63,7 @@ In the CLI
 For agents
 :   `pacto_fleet_search`
 
-- [The operational graph](operational-graph.md)
+- [The operational graph](how-pacto-works.md#three-identities)
 
 </section>
 <section data-for="gate" data-kicker="Step two" markdown>
@@ -109,7 +109,7 @@ In the CLI
 For agents
 :   `pacto_impact`
 
-- [Impact analysis](impact.md)
+- [Impact analysis](how-pacto-works.md#check-a-change-before-it-ships)
 
 </section>
 <section data-for="deliver" data-kicker="Step three" markdown>
@@ -131,8 +131,8 @@ In the CLI
 For agents
 :   `pacto_delivery_operation_plan`
 
-- [Delivery](integrations/kubernetes/delivery.md)
-- [OCIOps](ociops.md)
+- [Delivery](how-pacto-works.md#stages-and-records)
+- [OCIOps](why-pacto.md#ociops-the-registry-is-the-source-of-truth)
 
 </section>
 <section data-for="decide" data-kicker="Held for a person" markdown>
@@ -147,7 +147,7 @@ In the CLI
 For agents
 :   Agents read the answer with `pacto_delivery_record_get`. No tool approves.
 
-- [Why you were asked](pactify-decide.md#why-you-were-asked)
+- [Why you were asked](integrations/kubernetes/delivery-operations.md#why-you-were-asked)
 
 </section>
 <section data-for="ask-to-see" data-kicker="Arrow" markdown>
@@ -173,7 +173,7 @@ The graph hands the gate every consumer of the changed service, the range each a
 
 No consumer breaks and every check could judge the change. On an automatic level the Stage promotes it with no person asked.
 
-- [The autonomy ladder](autonomy.md)
+- [The autonomy ladder](how-pacto-works.md#the-four-levels)
 
 </section>
 <section data-for="gate-to-decide" data-kicker="Arrow" data-tone="bad" markdown>
@@ -182,7 +182,7 @@ No consumer breaks and every check could judge the change. On an automatic level
 
 A consumer that does not accept the new version, or a check that answered Unknown, sends the change to a person. Unknown is reported as unknown and is never counted as safe.
 
-- [What Unknown means](integrations/kubernetes/delivery.md#what-unknown-means)
+- [What Unknown means](how-pacto-works.md#what-unknown-means)
 
 </section>
 </div>

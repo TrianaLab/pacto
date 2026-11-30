@@ -1,6 +1,6 @@
 # External catalog reference
 
-This page describes how [the operational graph](operational-graph.md) names
+This page describes how [the operational graph](how-pacto-works.md#three-identities) names
 the systems outside your Pacto system that contracts depend on: vendor APIs,
 managed cloud services and legacy hosts. Each one is a single graph node of
 kind `external`, so "who depends on Stripe?" has an answer before anyone
@@ -200,7 +200,7 @@ type cites the vendor documentation it comes from.
 
 Each core release publishes the same bytes as an OCI artifact at
 `ghcr.io/trianalab/pacto/external-catalog:<core version>` and signs it with
-Cosign keyless signing, as [Installation](installation.md#supply-chain-what-is-signed-and-what-is-not)
+Cosign keyless signing, as [Installation](support-policy.md#supply-chain-what-is-signed-and-what-is-not)
 lists. The digest is the sha256 of a manifest that depends only on the catalog
 bytes, so the embedded copy and the published artifact have one digest. Every
 answer records that digest in `externalCatalogs`, whichever copy was used.
@@ -295,5 +295,5 @@ answer.
 
 - [What pacto init reads](pactify.md#external-dependencies): the externals
   `pacto init` finds in a folder
-- [Operational graph](operational-graph.md#relationships-declared-observed-inferred):
+- [Operational graph](how-pacto-works.md#relationships-declared-observed-inferred):
   how observed and inferred edges to external systems join the graph

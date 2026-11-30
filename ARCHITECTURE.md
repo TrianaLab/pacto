@@ -142,7 +142,7 @@ package reappears without a real implementation behind it.
 
 ## The Kubernetes operator's reconciliation
 
-The reader-facing [Kubernetes overview](integrations/kubernetes/docs/overview.md)
+The reader-facing [Kubernetes overview](docs/how-pacto-works.md#clusters)
 describes what the operator reads and reports. Inside
 `integrations/kubernetes/internal`, one reconciliation of a `Pacto` resource
 runs four parts in order:
@@ -165,7 +165,7 @@ the `Pacto` garbage-collects its history.
 
 ## The evaluation engine
 
-[The model](docs/model.md) tells readers that Pacto compares a contract with
+[The model](docs/how-pacto-works.md) tells readers that Pacto compares a contract with
 evidence. In code that comparison is one pure function in `pkg/validation`:
 
 ```text
@@ -288,13 +288,13 @@ The reader pages on pacto.run leave package names out. For contributors:
 
 | Page | Code |
 |---|---|
-| [The model](docs/model.md) | `pkg/contract` (the `Contract` type), `pkg/evidence` (`EvidenceSet`), `pkg/validation/evaluate.go` (`Evaluate`); the runtime watcher in `internal/runtimewatch`, its facts in `pkg/runtimefacts` and its probes in `pkg/probe` |
-| [Operational graph](docs/operational-graph.md) | `pkg/fleet`. The frozen view is the **Fleet Snapshot** and the query layer over it the **Fleet Query** |
-| [Impact analysis](docs/impact.md) | `pkg/impact`, over `pkg/diff` and the `pkg/fleet` snapshot. It imports no Kubernetes, OCI, dashboard, MCP or HTTP code, so the CLI, the MCP tool and the dashboard return the same answer for the same snapshot |
+| [The model](docs/how-pacto-works.md) | `pkg/contract` (the `Contract` type), `pkg/evidence` (`EvidenceSet`), `pkg/validation/evaluate.go` (`Evaluate`); the runtime watcher in `internal/runtimewatch`, its facts in `pkg/runtimefacts` and its probes in `pkg/probe` |
+| [Operational graph](docs/how-pacto-works.md) | `pkg/fleet`. The frozen view is the **Fleet Snapshot** and the query layer over it the **Fleet Query** |
+| [Impact analysis](docs/how-pacto-works.md#check-a-change-before-it-ships) | `pkg/impact`, over `pkg/diff` and the `pkg/fleet` snapshot. It imports no Kubernetes, OCI, dashboard, MCP or HTTP code, so the CLI, the MCP tool and the dashboard return the same answer for the same snapshot |
 
 ## See also
 
-- [The Pacto model](docs/model.md) — the engine, the compliance states and the
+- [The Pacto model](docs/how-pacto-works.md) — the engine, the compliance states and the
   ten roles this layout keeps apart
 - [CONTRIBUTING.md](CONTRIBUTING.md) — build, test levels and the pull-request
   workflow
