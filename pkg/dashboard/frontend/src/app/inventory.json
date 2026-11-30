@@ -3750,7 +3750,7 @@
   "target": "src/app/views/arrives/ViewRepo.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "breakText",
@@ -4856,7 +4856,7 @@
   "target": "src/app/views/arrives/AgentLine.svelte",
   "seed": false,
   "uses": 6,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "blockSpec",
@@ -4880,7 +4880,7 @@
   "target": "src/app/views/arrives/ViewBuild.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewBuildFlow",
@@ -4916,7 +4916,7 @@
   "target": "src/app/views/arrives/ViewWelcome.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "renderOvLead",
@@ -5012,7 +5012,7 @@
   "target": "src/app/views/arrives/OpsCard.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewRegistry",
@@ -5024,7 +5024,7 @@
   "target": "src/app/views/arrives/ViewRegistry.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "adoptSpec",
@@ -6092,7 +6092,7 @@
   "target": "src/app/views/arrives/ViewSettings.svelte",
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "setPut",
@@ -9292,7 +9292,7 @@
   "target": "src/app/views/arrives/ViewVuln.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewVulns",
@@ -11548,7 +11548,7 @@
   "target": "src/app/views/arrives/CfStepper.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "cfSkip",
@@ -11956,7 +11956,7 @@
   "target": "src/app/views/arrives/CfChooser.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "cfS1",
@@ -11980,7 +11980,7 @@
   "target": "src/app/views/arrives/CfView.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "cfFocusField",

@@ -39,8 +39,17 @@ const ctx = async () => { const c = await b.newContext({ viewport: map.viewport 
   const side = await p.$$eval('.side a[data-route]', (a) => a.map((x) => (x.querySelector('.nl')?.textContent || '').trim()));
   ok(side.join('|') === map.sidebar.join('|'), `sidebar ${side.join(', ')}`); await c.close(); }
 
-for (const r of map.routes) {
-  if (only && !only.includes(r.id)) continue;
+// REAL=1: the dated waivers (waivers.yaml) of parts whose content is an arrives-with block; an expired row fails.
+const WV = ENV.REAL ? yaml.load(fs.readFileSync(new URL('./waivers.yaml', import.meta.url).pathname, 'utf8')).waivers : [];
+const today = new Date().toISOString().slice(0, 10);
+for (const w of WV) ok(String(w.expires instanceof Date ? w.expires.toISOString().slice(0, 10) : w.expires) >= today, `waiver ${w.route} (${w.owner}) has not expired`);
+const waived = (id) => WV.find((w) => w.route === id) || {};
+const lmId = (x) => (typeof x === 'string' ? x : x.id);
+for (const r0 of map.routes) {
+  if (only && !only.includes(r0.id)) continue;
+  const w = waived(r0.id); const wl = new Map((w.landmarks ?? []).map((x) => [lmId(x), x]));
+  const r = { ...r0, landmarks: r0.landmarks.flatMap((l) => (!wl.has(l.id) ? [l] : wl.get(l.id).real ? [{ ...l, mock: wl.get(l.id).real }] : [])),
+    relations: (r0.relations ?? []).filter((x) => !(w.relations ?? []).includes(x)), actions: (r0.actions ?? []).filter((x) => !(w.actions ?? []).includes(x)) };
   const c = await ctx(); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(BASE + r[HASH]); await p.waitForTimeout(1000);
   const s = await p.evaluate(probe, map.viewport.width);

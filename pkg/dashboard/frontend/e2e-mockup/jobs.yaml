@@ -7,6 +7,8 @@
 #              mock-only   assert through mockup-only globals (its seed model); `real:` names the equivalent check
 #   file       the script; areas the route areas it opens (#/<area>); names the literal mockup names it still holds
 #   globals    the mockup globals it calls (each one needs a real equivalent before the job runs on the real build)
+#   arrives    on the real build the job asserts the arrives-with state of the owning story on these routes instead
+#              (arrives.mjs); the owning story deletes the block when it lands and the job's own checks run again
 jobs:
   - job: code-btn
     file: code-btn.mjs
@@ -213,6 +215,10 @@ jobs:
     checks: 'every wizard end to end: the primary action on each step advances'
     routes: [build, golden-paths, offerings, sources]
     names: [go-http-postgres, invoices, kafka-topic]
+    arrives:
+      story: 510-S10 the building-block system
+      restores: 'the build wizards publish through /api/block/*; the golden path, offering and source wizards return with M7 and M9'
+      routes: ['#/build/new?goal=offer&step=1', '#/build/new?goal=golden-path&step=1']
   - job: deadclick-test
     file: deadclick-test.mjs
     class: generic
@@ -233,6 +239,10 @@ jobs:
     names: [go-http-postgres]
     globals: [goldenKids, gpRev]
     real: 'golden paths and their revisions read from /api/fleet answers'
+    arrives:
+      story: 510-S10 the building-block system
+      restores: 'golden path federation reads blocks; the golden path and source checks return with M7 and M9'
+      routes: ['#/build']
   - job: show-test
     file: show-test.mjs
     class: mock-only
@@ -241,12 +251,20 @@ jobs:
     names: [invoices, payments-edge]
     globals: [groupRows, myTeams]
     real: 'grouping read from the fleet entity answers and the viewer identity'
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'Showing filters on Home, Delivery and Metrics return with M4, M8 and M9'
+      routes: ['#/settings']
   - job: r8-test
     file: r8-test.mjs
     class: data-bound
     checks: 'full screen as one surface, Showing listbox, live part in the first screen, one metro component, Data sources as one diagram'
     routes: [build, delivery, graph, sources]
     names: [eu-prod, us-west]
+    arrives:
+      story: 510-S10 the building-block system
+      restores: 'the full-screen map, Delivery and Data sources checks return with M4, M8 and M9'
+      routes: ['#/build']
   - job: audit-test
     file: audit-test.mjs
     class: mock-only
@@ -285,6 +303,10 @@ jobs:
     routes: [build, settings]
     names: [eu-prod]
     globals: [cfDraft, cfItems]
+    arrives:
+      story: 510-S10 the building-block system
+      restores: 'the item schema and completion come from /api/block/*; the settings schema returns with 511-S9'
+      routes: ['#/build/new?goal=environment&step=2', '#/build?mode=code']
   - job: prod-test
     file: prod-test.mjs
     class: data-bound
@@ -302,6 +324,10 @@ jobs:
     routes: [build]
     globals: [CF_GOALS, CFd, HP_CATALOG, SCRd, STARTER_SCHEMA, apText, cfDraft, cfFields, cfItems, cfYaml, hpParse, hpYaml, offConsumers]
     real: 'create-flow fields and YAML from the server (block plan); arrives-with until /api/block/*'
+    arrives:
+      story: 510-S10 the building-block system
+      restores: 'create-flow fields and YAML come from the block plan'
+      routes: ['#/build/new?goal=offer&step=1', '#/build/new?goal=environment&step=2']
   - job: cost-test
     file: cost-test.mjs
     class: source
@@ -317,6 +343,10 @@ jobs:
     routes: [build, offerings]
     globals: [CF_GOALS, CF_RUNNING, PROD_SCHEMA, PROD_XRD, STARTER_SCHEMA, cfItems]
     real: 'the item schema read from the server answer through the page'
+    arrives:
+      story: 510-S10 the building-block system
+      restores: 'the item schema comes from /api/block/*; the offerings checks return with M7'
+      routes: ['#/build/new?goal=offer&step=2']
   - job: audit-src-test
     file: audit-src-test.mjs
     class: source
@@ -338,12 +368,20 @@ jobs:
     checks: 'every goal and step of the create flow at 1440, both themes, with the full detector set'
     routes: [build]
     globals: [CF_GOALS]
+    arrives:
+      story: 510-S10 the building-block system
+      restores: 'the create flow lists choices and writes through /api/block/*'
+      routes: ['#/build/new?goal=offer&step=1', '#/build/new?goal=environment&step=2', '#/build/new?goal=gate&step=3', '#/build/new?goal=golden-path&step=4', '#/build/new?goal=agent&step=1']
   - job: create-flow-390
     file: create-flow.mjs
     class: data-bound
     checks: 'every goal and step of the create flow at 390, both themes, with the full detector set'
     routes: [build]
     globals: [CF_GOALS]
+    arrives:
+      story: 510-S10 the building-block system
+      restores: 'the create flow lists choices and writes through /api/block/*'
+      routes: ['#/build/new?goal=offer&step=1', '#/build/new?goal=environment&step=2', '#/build/new?goal=gate&step=3', '#/build/new?goal=golden-path&step=4', '#/build/new?goal=agent&step=1']
   - job: zoom-in-viewport-1440
     file: zoom-in-viewport.mjs
     class: generic
@@ -430,6 +468,10 @@ jobs:
     class: data-bound
     checks: 'Settings: guided controls, pending change, impact, apply (second approver when sensitive), Code view, reader and GitOps modes'
     routes: [services, settings]
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'guided settings write through the 510-S10 settings kind'
+      routes: ['#/settings']
   - job: v6-scan
     file: v6.mjs
     class: data-bound

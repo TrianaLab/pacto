@@ -13,6 +13,7 @@ describe('the port router', () => {
     expect(route('#/fleet/graph')).toEqual({ kind: 'redirect', to: '#/graph' });
     expect(route('#/fleet')).toEqual({ kind: 'redirect', to: '#/' });
     expect(route('#/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
+    expect(route('#/fleet/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
   });
 
   it('shows the not-yet state with the same place on the current dashboard for an unported area', () => {

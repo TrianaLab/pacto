@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { arrivesGate } from './arrives.mjs'; await arrivesGate('create-flow-test'); // on the real build: the arrives-with expectations of jobs.yaml (M10)
 // The 20 acceptance checks of docs/superpowers/plans/2026-11-27-create-flow-ux.md section 4, against the served mockup.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
 const NM = ENV.NM;

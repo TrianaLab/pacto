@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { arrivesGate } from './arrives.mjs'; await arrivesGate('create-flow-' + (process.env.W || '1440').split(',')[0]); // on the real build: the arrives-with expectations of jobs.yaml (M10)
 // create-flow: every goal × step (1-4) × width (1440, 390) × theme of #/build/new?goal=…&step=…, plus the rail sheet opened on
 // mobile. Runs the full detector set in each state and the create-flow checks:
 //   reachable-empty-step  a step with no input controls and no explanation, or a later step reachable without a step-1 pick
