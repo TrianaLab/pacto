@@ -55,7 +55,7 @@
 {#snippet winBar()}<div class="bar"><span class="seg" role="group" aria-label="Window">{#each WINS as [v, l] (v)}<a class="segb" href={wq(pathOf(), { window: v })} aria-current={w === v ? 'true' : undefined}>{l}</a>{/each}</span></div>{/snippet}
 {#snippet kpi(l: string, v: string, s?: string)}<div class="kpi"><div class="l">{l}</div><div class="v">{v}</div>{#if s}<div class="s">{s}</div>{/if}</div>{/snippet}
 
-<PageHeader title="Metrics" asOf={stats?.asOf} />
+<PageHeader title="Metrics" asOf={stats?.asOf} purpose="What Pacto caught, over time." />
 {#if lensC}
   <p class="lede">Who spends what, from OpenCost.</p>{@render lensBar()}{@render winBar()}<CostLens />
 {:else}

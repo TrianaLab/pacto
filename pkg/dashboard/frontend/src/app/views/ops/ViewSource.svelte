@@ -27,9 +27,9 @@
   const anyQ = (k: string) => { void route; return !!q().get(k); };
 </script>
 
-{#if !s}<Crumb parts={[['Data sources', '#/sources'], [id]]} /><div class="ph"><h1>{id}</h1></div><div class="empty"><b>No data source {id}</b>The snapshot holds no source with this id. <a href="#/sources">Show Data sources</a></div>
+{#if !s}<Crumb parts={[['Data sources', '#/sources'], [id]]} /><div class="ph"><h1>{id}</h1></div><p class="purpose">Where this knowledge comes from.</p><div class="empty"><b>No data source {id}</b>The snapshot holds no source with this id. <a href="#/sources">Show Data sources</a></div>
 {:else}
-  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><div class="ph"><h1>{id}</h1><Sw status={tone} word={s.status} /><span class="asof">{s.kind}</span><span class="ph-actions"><button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code: sourceCode(s) })}><span aria-hidden="true">{'{ }'}</span> Code</button></span></div>
+  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><div class="ph"><h1>{id}</h1><Sw status={tone} word={s.status} /><span class="asof">{s.kind}</span><span class="ph-actions"><button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code: sourceCode(s) })}><span aria-hidden="true">{'{ }'}</span> Code</button></span></div><p class="purpose">Where this knowledge comes from.</p>
   <Fig question="What does {id} tell Pacto?" answer="It feeds {plural(s.revisionCount, 'revision')}.{s.status !== 'available' ? ' Partial: a missing result from it means unknown.' : ''}">
     <Focus spec={{ center: { label: id, sub: s.kind, tone, ent: 'src:' + id }, lt: 'Reads from', rt: 'Feeds', left, right: [{ label: `${fmt(s.revisionCount)} revisions`, sub: 'evidence about them', tone: s.revisionCount ? 'ok' : 'unknown', edge: { label: 'feeds' } }, ...(s.targetCount ? [{ label: `${fmt(s.targetCount)} targets`, sub: 'where they run', tone: 'ok', edge: { label: 'feeds' } }] : [])] }} />
   </Fig>

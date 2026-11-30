@@ -27,7 +27,7 @@
   const close = $derived(wq(pathOf(), { run: '' }));
 </script>
 
-<Crumb parts={[['Metrics', '#/metrics'], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} />
+<Crumb parts={[['Metrics', '#/metrics'], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="What Pacto caught, over time." />
 <div class="hchips"><a class="fchip" href={wq(pathOf(), { verdict: '', metric: '' })}>{metric} ×</a>{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '' })}>{weekLabel} ×</a>{/if}</div>
 {#if !runs}
   <div class="empty" role="status"><b>Run records are unknown</b>This Pacto reads no run records repository.</div>
