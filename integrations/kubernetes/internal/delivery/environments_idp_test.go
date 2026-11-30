@@ -168,6 +168,13 @@ func TestPromoterObjectsCarryTheLabellingContract(t *testing.T) {
 			}
 		}
 	}
+	// The managed Stage the promoter creates carries the same contract.
+	got := pe.stage(t, "staging", "payments-staging").Labels
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("Stage: %s=%q, want %q (%v)", k, got[k], v, got)
+		}
+	}
 	if got := pactoLabels(delivery.ServiceRef{}, ""); len(got) != 1 || got[block.LabelManagedBy] != block.ManagedBy {
 		t.Fatalf("shared: %v", got)
 	}
