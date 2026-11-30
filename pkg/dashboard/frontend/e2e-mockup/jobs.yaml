@@ -17,32 +17,32 @@ jobs:
   - job: vqa-large-delivery
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the delivery routes with the org=large fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the delivery routes with the org=large fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
     routes: 'R=delivery subset of ROUTES'
   - job: vqa-large-environments
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the environments routes with the org=large fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the environments routes with the org=large fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
     routes: 'R=environments subset of ROUTES'
   - job: vqa-large-ladder
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the ladder routes with the org=large fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the ladder routes with the org=large fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
     routes: 'R=ladder subset of ROUTES'
   - job: vqa-flat-delivery
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the delivery routes with the org=flat fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the delivery routes with the org=flat fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
     routes: 'R=delivery subset of ROUTES'
   - job: vqa-flat-environments
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the environments routes with the org=flat fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the environments routes with the org=flat fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
     routes: 'R=environments subset of ROUTES'
   - job: vqa-flat-ladder
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the ladder routes with the org=flat fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the ladder routes with the org=flat fixture profile (the demo engine reads ?org=; the job still calls the mockup globals titleTruncated and __vqaLong)'
     routes: 'R=ladder subset of ROUTES'
   - job: vqa-full-0
     file: vqa.mjs

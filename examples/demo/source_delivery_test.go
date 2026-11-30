@@ -1160,3 +1160,47 @@ func TestDemoFourLadders(t *testing.T) {
 		t.Fatalf("moving %+v", out.Moving)
 	}
 }
+
+// TestDemoOrgProfiles: ?org=large adds Globex's three ladders beside the
+// story's, with the soak and approval gates of their steps; ?org=flat drops
+// every promotion order, so Delivery draws no ladder at all (#600 M8).
+func TestDemoOrgProfiles(t *testing.T) {
+	ladders := func(org string) []dashboard.DeliveryLadder {
+		d, err := newDemoDelivery(time.Now, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.useOrg(org)
+		var opts dashboard.Options
+		d.wire(&opts)
+		var out struct {
+			Ladders []dashboard.DeliveryLadder `json:"ladders"`
+		}
+		if code := call(t, demoHandler(opts), "GET", "/api/delivery/environments?limit=1", "", &out); code != 200 {
+			t.Fatalf("%s environments: %d", org, code)
+		}
+		return out.Ladders
+	}
+	byID := map[string]dashboard.DeliveryLadder{}
+	for _, l := range ladders("large") {
+		byID[l.ID] = l
+	}
+	for _, id := range []string{"build>integration>pre-prod>prod-canary>prod", "build>integration>batch-soak>prod", "build>integration>partner-uat>prod", "test>prod"} {
+		if _, ok := byID[id]; !ok {
+			t.Fatalf("large: no ladder %s in %v", id, slices.Collect(maps.Keys(byID)))
+		}
+	}
+	if l := byID["build>integration>pre-prod>prod-canary>prod"]; l.Provenance != "declared" || l.Services == 0 {
+		t.Fatalf("large: standard ladder %+v", l)
+	}
+	soak := byID["build>integration>batch-soak>prod"].Segments[1]
+	if !slices.ContainsFunc(soak.Gates, func(g dashboard.SegmentGate) bool { return g.Type == "soak" && strings.Contains(g.Rule, "6h") }) {
+		t.Fatalf("large: batch-soak gates %+v", soak.Gates)
+	}
+	if got := ladders("flat"); len(got) != 0 {
+		t.Fatalf("flat: ladders %+v", got)
+	}
+	if got := ladders(""); len(got) != 4 {
+		t.Fatalf("default: %d ladders", len(got))
+	}
+}

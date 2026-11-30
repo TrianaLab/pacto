@@ -63,6 +63,7 @@ type demoDelivery struct {
 	later func(func()) // runs the promoter's next step
 	at    time.Time    // the clock while the story is replayed at load
 
+	org     string // the organization profile (source_delivery_org.go)
 	persona string
 	authAt  map[string]time.Time
 
@@ -1549,10 +1550,7 @@ func (d *demoDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
 
 func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView, []delivery.PlacementRow, bool, error) {
 	now := d.now()
-	declared := []delivery.LadderRung{
-		{Name: story.Test, Source: "the chart value delivery.environments.ladder", Provenance: delivery.RungDeclared},
-		{Name: story.Prod, Upstream: story.Test, Source: "the chart value delivery.environments.ladder", Provenance: delivery.RungDeclared},
-	}
+	declared := d.orgLadderRungs()
 	proposal := delivery.ProposeLadder([]string{story.Test, story.Prod, demoLeaf}, delivery.LadderInput{
 		Namespaces: []string{"checkout-perf", "orders-perf", "payments-perf"}, Services: []string{"checkout", "orders", "payments"}})
 	view := &delivery.EnvironmentsView{Declared: declared, Proposal: proposal, ProposalDigest: delivery.ProposalDigest(proposal),

@@ -368,6 +368,8 @@
   var engineURL = new URL("engine.js" + new URL(scriptURL).search, scriptURL);
   var fleetSize = new URLSearchParams(window.location.search).get("fleet");
   if (fleetSize) { engineURL.searchParams.set("fleet", fleetSize); }
+  var org = new URLSearchParams(window.location.search).get("org"); // large or flat: Delivery's organization profile
+  if (org) { engineURL.searchParams.set("org", org); }
   var worker = new Worker(engineURL);
   var calls = {};
   var nextCall = 0;

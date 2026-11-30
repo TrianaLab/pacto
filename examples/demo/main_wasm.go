@@ -122,6 +122,8 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	// ?org=large or flat picks Delivery's organization profile (source_delivery_org.go).
+	d.useOrg(js.Global().Get("__pactoOrg").String())
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
 	d.wire(&opts)
 	// Declare an inferred service from its page (source_declare.go): nobody
