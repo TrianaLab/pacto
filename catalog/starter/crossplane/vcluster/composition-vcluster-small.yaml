@@ -40,6 +40,8 @@ spec:
         source: Inline
         inline:
           template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
             {{- $name := $xr.metadata.name }}
             {{- $ns := $xr.metadata.namespace }}
@@ -99,6 +101,7 @@ spec:
             kind: ServiceAccount
             metadata:
               name: {{ $installer }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: installer
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -107,6 +110,7 @@ spec:
             kind: Role
             metadata:
               name: {{ $installer }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: installer-role
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -119,6 +123,7 @@ spec:
             kind: RoleBinding
             metadata:
               name: {{ $installer }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: installer-binding
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -130,6 +135,7 @@ spec:
             kind: GitRepository
             metadata:
               name: {{ $name }}-vcluster
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: vcluster-source
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "vcluster-source" | quote }}
@@ -143,6 +149,7 @@ spec:
             kind: HelmRelease
             metadata:
               name: {{ $name }}-vcluster
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: vcluster
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "vcluster" | quote }}
@@ -203,6 +210,7 @@ spec:
             kind: OCIRepository
             metadata:
               name: {{ $name }}-member
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: member-source
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "member-source" | quote }}
@@ -223,6 +231,7 @@ spec:
             kind: HelmRelease
             metadata:
               name: {{ $name }}-member
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: member
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "member" | quote }}
@@ -248,6 +257,7 @@ spec:
             kind: Usage
             metadata:
               name: {{ $name }}-member-uses-vcluster
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: member-uses-vcluster
                 gotemplating.fn.crossplane.io/ready: "True"
