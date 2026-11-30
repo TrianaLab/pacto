@@ -23,7 +23,8 @@ export type FeedWindow = (typeof FEED_WINDOWS)[number];
 export type FeedRow = { at: string; type: string; text: string; href: string; key: string };
 export type FeedPage = { rows: FeedRow[]; total: number; counts: Record<string, number>; hidden: number; complete: boolean; since: string; asOf: string; completeness: string; limitations: string[] };
 
-const row = (e: FeedEvent): FeedRow => ({ at: e.at, type: e.type, text: e.text, href: hrefOf(e.entity?.href), key: `${e.at}|${e.type}|${e.entity?.key ?? ''}` });
+// two changes of one entity can share a second and a type, so the position keeps every row's key distinct
+const row = (e: FeedEvent, i: number): FeedRow => ({ at: e.at, type: e.type, text: e.text, href: hrefOf(e.entity?.href), key: `${e.at}|${e.type}|${e.entity?.key ?? ''}|${i}` });
 
 // feedPage reads the change feed far enough to show page p of per rows: the API pages by cursor, so the pages before it
 // are read once (200 at a time) and cached with the snapshot. The total, the counts and what is hidden are the server's.
@@ -39,7 +40,7 @@ export async function feedPage(window: FeedWindow, type: string, p: number, per:
     evs.push(...(a.events ?? []));
   }
   return {
-    rows: evs.map(row), total: first.total, counts: first.counts ?? {}, hidden: first.hidden ?? 0, complete: first.complete, since: first.since,
+    rows: evs.map((e, i) => row(e, i)), total: first.total, counts: first.counts ?? {}, hidden: first.hidden ?? 0, complete: first.complete, since: first.since,
     asOf: first.meta?.asOf ?? '', completeness: first.meta?.completeness ?? '', limitations: (first.meta?.limitations ?? []).map((l) => l.message ?? l.code ?? '').filter(Boolean),
   };
 }
