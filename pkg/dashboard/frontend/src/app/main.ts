@@ -10,6 +10,7 @@ import { installPost } from './kit/post.ts';
 import { installHooks } from './hooks.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { startLive } from './data/live.svelte.ts';
+import { installPalette } from './data/api/home.ts';
 
 if (!location.hash) history.replaceState(null, '', '#/');
 mount(Root, { target: document.body });
@@ -22,4 +23,6 @@ installActing();
 installPost();
 installHooks();
 void loadFrame();
+// the palette searches the fleet as you type
+installPalette();
 startLive();
