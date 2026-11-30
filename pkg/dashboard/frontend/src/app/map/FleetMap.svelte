@@ -31,6 +31,17 @@
   let miniT: MiniTransform | null = null;
   let raf = 0;
   let placed: PlacedNode[] = [];
+  let pedges: PlacedEdge[] = [];
+  // the mockup's selection panel (showPanel/hidePanel) and hover tip (hoverAt/showTip/hideTip)
+  let sel = $state<PlacedNode | null>(null);
+  let tip = $state<{ l: number; t: number; n: PlacedNode } | null>(null);
+  const STATUS: Record<string, string> = { ok: 'Compliant', Compliant: 'Compliant', warn: 'Warning', Warning: 'Warning', err: 'Not compliant', NonCompliant: 'Not compliant', Invalid: 'Not compliant', unknown: 'Unknown', Unknown: 'Unknown', reference: 'Reference', Reference: 'Reference', NotEvaluated: 'Not judged' };
+  const COL: Record<string, string> = { Compliant: 'ok', Warning: 'warn', 'Not compliant': 'err', Unknown: 'neutral', Reference: 'info', 'Not judged': 'info' };
+  const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : STATUS[n.status ?? ''] ?? 'Unknown');
+  const nameOf = (n: PlacedNode['node']) => n.name || n.label || n.key;
+  const neighbours = (p: PlacedNode) => ({ out: pedges.filter((e) => e.a === p).map((e) => e.b), inc: pedges.filter((e) => e.b === p).map((e) => e.a) });
+  const openSvc = (p: PlacedNode) => (location.hash = svcLink({ name: nameOf(p.node), external: p.node.external }));
+  const hitAt = (sx: number, sy: number) => { const [wx, wy] = toWorld(cam.view, sx, sy); return placed.find((p) => p.vis && (p.x - wx) ** 2 + (p.y - wy) ** 2 < (8 / cam.view.k) ** 2) ?? null; };
 
   const request = () => { if (!raf) raf = requestAnimationFrame(frame); };
   function frame(now: number) {
@@ -64,6 +75,7 @@
       placed.push(...ns);
       edges.push(...placeEdges(pg, ns));
     }
+    pedges = edges;
     render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, mode: problems ? { kind: 'problems' } as never : undefined });
     const g = inView.length === 1 ? inView[0] : null;
     crumbs = g ? [g.label || g.key] : [];
@@ -93,7 +105,8 @@
   let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
   function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; cv.setPointerCapture?.(e.pointerId); }
   function move(e: PointerEvent) {
-    if (!drag) return;
+    if (!drag) { const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; const n = hitAt(x, y); tip = n ? { l: Math.max(8, Math.min(x + 14, vp.w - 260)), t: Math.max(8, Math.min(y + 14, vp.h - 120)), n } : null; cv.style.cursor = n ? 'pointer' : ''; return; }
+    tip = null;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
     cam.set({ k: cam.view.k, tx: drag.tx + dx, ty: drag.ty + dy });
@@ -104,10 +117,9 @@
     drag = null;
     if (!d || d.moved) return;
     const r = cv.getBoundingClientRect();
-    const [wx, wy] = toWorld(cam.view, e.clientX - r.left, e.clientY - r.top);
-    const hit = placed.find((p) => p.vis && (p.x - wx) ** 2 + (p.y - wy) ** 2 < (8 / cam.view.k) ** 2);
-    if (hit) location.hash = svcLink({ name: hit.node.name || hit.node.label || hit.node.key, external: hit.node.external });
+    sel = hitAt(e.clientX - r.left, e.clientY - r.top);
   }
+  function dbl(e: MouseEvent) { const r = cv.getBoundingClientRect(); const n = hitAt(e.clientX - r.left, e.clientY - r.top); if (n) openSvc(n); }
   function wheel(e: WheelEvent) { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomBy(Math.exp(-e.deltaY * 0.002), e.clientX - r.left, e.clientY - r.top); }
   function key(e: KeyboardEvent) {
     const P = 60;
@@ -115,6 +127,8 @@
     if (k === '+' || k === '=') zoomBy(1.5);
     else if (k === '-') zoomBy(1 / 1.5);
     else if (k === '0') fit();
+    else if (k === 'Enter' && sel) openSvc(sel);
+    else if (k === 'Escape' && sel) sel = null;
     else if (k.startsWith('Arrow')) { const v = cam.view; cam.set({ k: v.k, tx: v.tx + (k === 'ArrowLeft' ? P : k === 'ArrowRight' ? -P : 0), ty: v.ty + (k === 'ArrowUp' ? P : k === 'ArrowDown' ? -P : 0) }); request(); }
     else return;
     e.preventDefault();
@@ -150,7 +164,7 @@
   {@render queue?.()}
   <div class="graph">
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-    <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map. Plus and minus zoom, arrow keys pan, 0 fits the fleet, slash focuses Find, Enter opens the selected service, Escape returns." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onwheel={wheel} onkeydown={key}></canvas>
+    <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map. Plus and minus zoom, arrow keys pan, 0 fits the fleet, slash focuses Find, Enter opens the selected service, Escape returns." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => (tip = null)} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
     <div class="hud">
       <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length}<button type="button" onclick={fit}>{groupBy === 'team' ? 'All teams' : groupBy === 'cluster' ? 'All clusters' : groupBy === 'environment' ? 'All environments' : 'All domains'}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><span aria-current="location">{c}</span>{/each}{/if}</nav>
       <div class="ladder" role="group" aria-label="Level of detail" id="ladder">
@@ -165,8 +179,21 @@
       <button type="button" id="zout" aria-label="Zoom out" onclick={() => zoomBy(1 / 1.5)}>&minus;</button>
       <button type="button" id="zfit" aria-label="Fit the whole fleet" style="--fs:var(--text-xs)" onclick={fit}>fit</button>
     </div>
-    <aside class="panel" id="panel" hidden aria-label="Selected service"></aside>
-    <div id="tip" hidden></div>
+    <aside class="panel" id="panel" hidden={!sel} aria-label="Selected service">{#if sel}{@const v = sel.node}{@const nb = neighbours(sel)}{@const st = statusText(v)}<button type="button" class="icon-btn close" aria-label="Close" onclick={() => (sel = null)}>✕</button>
+    <h2>{nameOf(v)}</h2>
+    <span class="badge" style="--fg:{v.external ? 'var(--c-text-2)' : v.inferred ? 'var(--c-neutral)' : `var(--c-${COL[st] ?? 'neutral'})`}"><i></i>{st}</span>
+    {#if v.inferred}<p class="note">Inferred: no contract declares it, so it has no owner, version or interfaces.</p>{/if}
+    <dl>
+      <dt>{groupBy === 'domain' ? 'Domain' : 'Group'}</dt><dd>{sel.group.label || sel.group.key}</dd>
+      {#if !v.external}<dt>Owner</dt><dd>{#if v.owner}{v.owner}{:else}<span class="more">no owner</span>{/if}</dd>{/if}
+      {#if v.version}<dt>Version</dt><dd>{v.version}</dd>{/if}
+      {#if v.interfaces}<dt>Interfaces</dt><dd>{v.interfaces}</dd>{/if}
+      {#if v.worst}<dt>Attention</dt><dd><ul><li><span style="--fg:var(--c-{v.severity === 'error' ? 'err' : 'warn'})">{v.severity === 'error' ? '✕' : '▲'}</span> {v.worst}</li></ul></dd>{/if}
+      <dt>Depends on</dt><dd>{v.out ?? nb.out.length}{#if nb.out.length}<ul>{#each nb.out.slice(0, 5) as x (x.node.key)}<li><button type="button" onclick={() => (sel = x)}>{nameOf(x.node)}</button></li>{/each}</ul>{#if nb.out.length > 5}<span class="more">and {nb.out.length - 5} more</span>{/if}{:else}<span class="more">none in view</span>{/if}</dd>
+      <dt>Depended on by</dt><dd>{v.in ?? nb.inc.length}{#if nb.inc.length}<ul>{#each nb.inc.slice(0, 5) as x (x.node.key)}<li><button type="button" onclick={() => (sel = x)}>{nameOf(x.node)}</button></li>{/each}</ul>{#if nb.inc.length > 5}<span class="more">and {nb.inc.length - 5} more</span>{/if}{:else}<span class="more">none in view</span>{/if}</dd>
+    </dl>
+    <button type="button" class="btn primary open" onclick={() => sel && openSvc(sel)}>Open {v.external ? 'external system' : 'service'}</button>{/if}</aside>
+    <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}{/if}</div>
     <div class="visually-hidden" aria-live="polite" id="live">{LEVEL_NAMES[lv]} level</div>
   </div>
   <RenderRail {items} {by} bind:open={railOpen} />
