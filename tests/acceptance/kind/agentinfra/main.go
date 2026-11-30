@@ -6,8 +6,8 @@
 //
 // A step that needs a person (create the reviewed draft, approve the promote
 // or the provision) is asked of the shell through files in -handshake: the
-// grader writes the request (DRAFT, OP, PROVISION) and waits for the shell's
-// answer (ACCEPTED, APPROVED, PROVISIONED).
+// grader writes the request (DRAFT, OP, PROVISION, SHRINK) and waits for the
+// shell's answer (ACCEPTED, APPROVED, PROVISIONED, SHRUNK).
 //
 // "Cluster unchanged" is a typed inventory diff: the Crossplane kinds served
 // with the categories composite, managed and claim (found once; only composite
@@ -50,7 +50,8 @@ type config struct {
 	mcp, tokenFile, budgets, phase, namespace, stage, registry, metrics string
 	onBehalfOf, handshake, goldenPath, deployable, contract, xr         string
 	conformance, fixtures, render, idpNamespace, adapter                string
-	adapterInterval, fluxInterval                                       time.Duration
+	shrinkContract, personB                                             string
+	adapterInterval, fluxInterval, promoterInterval                     time.Duration
 }
 
 // caseResult is one row of the table.
@@ -68,7 +69,7 @@ func main() {
 	flag.StringVar(&c.mcp, "mcp", "", "The dashboard's /mcp URL")
 	flag.StringVar(&c.tokenFile, "token-file", "", "The file holding the agent's ServiceAccount token")
 	flag.StringVar(&c.budgets, "budgets", "pkg/fleet/budgets.json", "The committed budget table")
-	flag.StringVar(&c.phase, "phase", "", "The phase to run: happy or refusals")
+	flag.StringVar(&c.phase, "phase", "", "The phase to run: happy, destructive, bypass or refusals")
 	flag.StringVar(&c.namespace, "namespace", "team-a", "The team namespace the Stage lives in")
 	flag.StringVar(&c.stage, "stage", "invoices-staging", "The Stage the agent promotes on")
 	flag.StringVar(&c.registry, "registry", "", "The organization's registry, host/path")
@@ -86,6 +87,9 @@ func main() {
 	flag.StringVar(&c.adapter, "adapter", "pacto-operator-crossplane-adapter", "The Crossplane adapter's Deployment, whose <name>-state ConfigMap holds its place on the intent stream")
 	flag.DurationVar(&c.adapterInterval, "adapter-interval", 30*time.Second, "The Crossplane adapter's --interval")
 	flag.DurationVar(&c.fluxInterval, "flux-interval", time.Minute, "The OCIRepository interval")
+	flag.DurationVar(&c.promoterInterval, "promoter-interval", time.Minute, "The promoter's resync: the destructive case waits two of them")
+	flag.StringVar(&c.shrinkContract, "shrink-contract", "", "The contract of the invoices revision that shrinks its database")
+	flag.StringVar(&c.personB, "person-b", "", "The person who approves: the bypass dials one session under that name")
 	flag.Parse()
 	if c.render != "" {
 		b, err := planBattery(c.conformance)
@@ -122,15 +126,21 @@ func run(ctx context.Context, c config) ([]caseResult, error) {
 	switch c.phase {
 	case "happy":
 		return []caseResult{happy(ctx, c)}, nil
-	case "refusals":
+	case "refusals", "destructive", "bypass":
 		h, err := dialAgent(ctx, c)
 		if err != nil {
 			return nil, err
 		}
 		defer func() { _ = h.s.Close() }()
+		switch c.phase {
+		case "destructive":
+			return []caseResult{h.destructive(ctx)}, nil
+		case "bypass":
+			return []caseResult{h.bypass(ctx)}, nil
+		}
 		return h.battery(ctx)
 	}
-	return nil, fmt.Errorf("unknown phase %q: the grader runs happy and refusals", c.phase)
+	return nil, fmt.Errorf("unknown phase %q: the grader runs happy, destructive, bypass and refusals", c.phase)
 }
 
 // kubectl runs kubectl for the grader; tests replace it.

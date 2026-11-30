@@ -386,7 +386,11 @@ func refusalsIn(raw json.RawMessage) []agentmcp.Refusal {
 
 // verdictCodes are the codes the failed or unknown verdicts in raw cite, at
 // any depth, and whether each names its next step.
-func verdictCodes(raw json.RawMessage) ([]string, bool) {
+func verdictCodes(raw json.RawMessage) ([]string, bool) { return gateCodes(raw, "") }
+
+// gateCodes is verdictCodes for the verdicts of gate alone ("" for every
+// gate).
+func gateCodes(raw json.RawMessage, gate string) ([]string, bool) {
 	var v any
 	_ = json.Unmarshal(raw, &v)
 	var codes []string
@@ -395,7 +399,7 @@ func verdictCodes(raw json.RawMessage) ([]string, bool) {
 	walk = func(v any) {
 		switch t := v.(type) {
 		case map[string]any:
-			if _, ok := t["gate"].(string); ok && (t["result"] == "Fail" || t["result"] == "Unknown") {
+			if g, ok := t["gate"].(string); ok && (gate == "" || g == gate) && (t["result"] == "Fail" || t["result"] == "Unknown") {
 				cite, _ := t["citation"].(map[string]any)
 				code, _ := cite["code"].(string)
 				for c := range strings.SplitSeq(code, ",") {

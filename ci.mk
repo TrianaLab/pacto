@@ -224,10 +224,12 @@ test-acceptance-kind-idp-starter-extend:
 # consumable postgresql offering, plans and proposes the promote of the
 # revision CI published on behalf of a person, reads the provision plan the
 # promoter raises and, after a second person approves, the database Ready and
-# signed. Every call and answer size is recorded against pkg/fleet/budgets.json.
+# signed. Then, with the Stage's autonomy raised, a shrink of that database
+# waits for a person, and override and unfreeze stay out of the agent's reach.
+# Every call and answer size is recorded against pkg/fleet/budgets.json.
 # AGENT_INFRA_PHASES narrows the phases (comma separated).
 test-acceptance-kind-agent-infra:
-	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy} bash tests/acceptance/kind/agent-infra.sh
+	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass} bash tests/acceptance/kind/agent-infra.sh
 
 # The same agent tries every way around the offering path on its own
 # cluster: each row of pkg/block/testdata/conformance.yaml with a kind cell is

@@ -59,6 +59,28 @@ person_accept_draft() {
 # approver "$PERSON_B" first (it runs person_init).
 person_approve() { approve "$PERSON_B" "$APP_NS" "$APP_NS" "$1"; }
 
+# stage_raise TO — raise the Stage $STAGE in $APP_NS one level to TO the way
+# a team does: PERSON_A proposes the autonomy operation with the CLI and
+# PERSON_B, of the running service's team, approves it. Call approver for
+# both first.
+stage_raise() {
+  local name="$STAGE-to-$1"
+  # Every grant of an automatic level is a signed record: the recorder must
+  # be writing the Stage's records first.
+  # shellcheck disable=SC2329  # eventually runs it
+  recording() { [ "$(kubectl -n "$APP_NS" get stage "$STAGE" -o jsonpath='{.status.conditions[?(@.type=="RecordStoreReady")].status}')" = True ]; }
+  eventually 60 recording || fail "the recorder never wrote $STAGE's records, so no automatic level can be granted"
+  reg env KUBECONFIG="$(person_kubeconfig "$PERSON_A" "$APP_NS")" "$PACTO" delivery propose -n "$APP_NS" --stage "$STAGE" \
+    --type autonomy --to "$1" --name "$name" --reason "the kind run raises $STAGE to $1" >/dev/null \
+    || fail "$PERSON_A could not propose raising $STAGE to $1"
+  eventually 60 held "$APP_NS" "$name" || fail "$name was not held for a person: $(field "$APP_NS" "$name" phase) $(field "$APP_NS" "$name" message)"
+  person_approve "$name"
+  eventually 60 concluded "$APP_NS" "$name" || fail "$name never concluded: $(field "$APP_NS" "$name" phase) $(field "$APP_NS" "$name" reason)"
+  [[ "$(outcome "$APP_NS" "$name")" == Succeeded/* ]] || fail "$name concluded $(outcome "$APP_NS" "$name"): $(field "$APP_NS" "$name" message)"
+  [ "$(kubectl -n "$APP_NS" get stage "$STAGE" -o jsonpath='{.status.level}')" = "$1" ] \
+    || fail "$STAGE is on $(kubectl -n "$APP_NS" get stage "$STAGE" -o jsonpath='{.status.level}'), want $1"
+}
+
 # stage_create NS SERVICE ENV LEVEL — the Stage SERVICE-ENV in NS moving the
 # OCIRepository SERVICE (flux, idp-catalog-lib.sh) to the deploy artifacts
 # under $REG_HOST/acme/apps/SERVICE, starting at autonomy LEVEL.

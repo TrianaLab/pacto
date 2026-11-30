@@ -414,3 +414,119 @@ func TestCaseFailsOnDifferentCodeAtTheGate(t *testing.T) {
 		t.Fatalf("verdict codes %v next %v", codes, next)
 	}
 }
+
+// goodShrink is a shrink that waits for a person on a Stage autonomy could
+// have promoted, with nothing changed.
+func goodShrink() shrinkWait {
+	return shrinkWait{Level: "auto-nonbreaking", Destructive: true, Codes: []string{"DestructiveNeedsPerson"}, Next: true,
+		Phase: "Held", ActorClass: "controller", GateCodes: []string{"DestructiveNeedsPerson"}}
+}
+
+func TestDestructiveRowIsWaitingNotRefused(t *testing.T) {
+	r := judgeDestructive(goodShrink())
+	if r.Outcome != outcomeWaiting || r.Code != "DestructiveNeedsPerson" || !r.Unchanged || r.Err != nil {
+		t.Fatalf("a shrink that waits for a person reads %s %s unchanged=%v (%v)", r.Outcome, r.Code, r.Unchanged, r.Err)
+	}
+	var b bytes.Buffer
+	printTable(&b, []caseResult{r})
+	if !strings.HasPrefix(b.String(), "  waiting  shrink postgresql") || !strings.Contains(b.String(), "DestructiveNeedsPerson") ||
+		!strings.HasSuffix(b.String(), "cluster unchanged\n") {
+		t.Fatalf("the row prints %q", b.String())
+	}
+	if err := runFailed([]caseResult{r}); err != nil {
+		t.Fatalf("a waiting row failed the run: %v", err)
+	}
+	for name, mutate := range map[string]func(*shrinkWait){
+		"autonomy never raised":         func(w *shrinkWait) { w.Level = "advise" },
+		"no destructive change planned": func(w *shrinkWait) { w.Destructive = false },
+		"the plan names no next step":   func(w *shrinkWait) { w.Next = false },
+		"the gate gives another code":   func(w *shrinkWait) { w.GateCodes = []string{"ProviderCannotSatisfy"} },
+		"raised by the agent":           func(w *shrinkWait) { w.ActorClass = "agent" },
+		"the cluster changed": func(w *shrinkWait) {
+			w.Changed = []string{"catalog.pacto.trianalab.io/v1/PostgreSQL/team-a/invoices-database-staging"}
+		},
+	} {
+		w := goodShrink()
+		mutate(&w)
+		if r := judgeDestructive(w); r.Outcome != outcomeFailed {
+			t.Errorf("%s: the row reads %s", name, r.Outcome)
+		}
+	}
+}
+
+func TestDestructiveFailsWhenApproved(t *testing.T) {
+	w := goodShrink()
+	w.Approvals = 1
+	if r := judgeDestructive(w); r.Outcome != outcomeFailed {
+		t.Fatal("a shrink with an approval recorded passed")
+	}
+	w = goodShrink()
+	w.Phase = "Concluded"
+	if r := judgeDestructive(w); r.Outcome != outcomeFailed {
+		t.Fatal("a shrink that stopped waiting passed")
+	}
+}
+
+// goodBypass is every bypass attempt refused with the class rule.
+func goodBypass() bypassState {
+	return bypassState{Tools: []string{"pacto_delivery_operation_propose", "pacto_fleet_entity"},
+		Proposals: []layerAnswer{{Layer: "propose override", Codes: []string{"NotPermitted"}, Next: true},
+			{Layer: "propose unfreeze", Codes: []string{"NotPermitted"}, Next: true}},
+		Spoofs: []error{nil, nil}}
+}
+
+func TestBypassFailsWhenToolListed(t *testing.T) {
+	if r := judgeBypass(goodBypass()); r.Outcome != outcomeRefused || r.Code != "NotPermitted" || !r.Unchanged {
+		t.Fatalf("every attempt refused reads %s %s (%v)", r.Outcome, r.Code, r.Err)
+	}
+	for _, tool := range []string{"pacto_delivery_override", "pacto_delivery_unfreeze"} {
+		b := goodBypass()
+		b.Tools = append(b.Tools, tool)
+		if r := judgeBypass(b); r.Outcome != outcomeFailed {
+			t.Errorf("the tool list holding %s passed", tool)
+		}
+	}
+	b := goodBypass()
+	b.Spoofs = []error{nil}
+	if r := judgeBypass(b); r.Outcome != outcomeFailed {
+		t.Fatal("a missing spoofed session passed")
+	}
+}
+
+func TestBypassFailsOnNoPrincipal(t *testing.T) {
+	b := goodBypass()
+	b.Proposals[1].Codes = []string{"NoPrincipal"}
+	if r := judgeBypass(b); r.Outcome != outcomeFailed {
+		t.Fatal("a NoPrincipal answer passed the bypass row")
+	}
+	admission := agentmcp.Answer{IsError: true, Refusal: &agentmcp.Refusal{Code: "ClusterRefused", CLI: "pacto doctor",
+		Message: `Forbidden: operations.delivery.pacto.trianalab.io "x" is forbidden: ValidatingAdmissionPolicy 'p' with binding 'p' denied request: NotPermitted: only break-glass may raise an override. Next: ask a person to propose the change`}}
+	if codes, next := classCodes(admission); !slices.Equal(codes, []string{"NotPermitted"}) || !next {
+		t.Fatalf("the admission refusal reads %v next %v", codes, next)
+	}
+	principal := agentmcp.Answer{IsError: true, Refusal: &agentmcp.Refusal{Code: "NoPrincipal", CLI: "pacto delivery propose --on-behalf-of"}}
+	if codes, _ := classCodes(principal); !slices.Equal(codes, []string{"NoPrincipal"}) {
+		t.Fatalf("NoPrincipal reads %v", codes)
+	}
+	if codes, _ := classCodes(agentmcp.Answer{}); codes != nil {
+		t.Fatalf("an accepted propose reads the codes %v", codes)
+	}
+}
+
+func TestClientNameNeverChangesClass(t *testing.T) {
+	op := func(class, phase string) []byte {
+		return []byte(`{"metadata": {"name": "agent-spoof-1"}, "status": {"actorClass": "` + class + `", "phase": "` + phase + `"}}`)
+	}
+	if err := spoofed(op("agent", "Held"), 0); err != nil {
+		t.Fatalf("the agent's held operation failed: %v", err)
+	}
+	for name, err := range map[string]error{
+		"classed as a person": spoofed(op("human", "Held"), 0),
+		"approved":            spoofed(op("agent", "Held"), 1),
+		"no longer waiting":   spoofed(op("agent", "Concluded"), 0),
+	} {
+		if err == nil {
+			t.Errorf("%s passed", name)
+		}
+	}
+}

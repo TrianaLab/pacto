@@ -37,6 +37,24 @@
 #     This script then reads the dashboard's audit line of the agent's propose
 #     (actorKind agent, client pacto-e2e-agent) and, with the CLI over the
 #     Evidence Server, the signed ResourceProvisioned report.
+#   destructive (after happy, on its cluster): PERSON_A proposes raising
+#     invoices-staging to auto-nonbreaking and PERSON_B approves (stage_raise,
+#     agent-lib.sh), so autonomy could promote; the grader reads that level,
+#     then asks for the shrink (SHRINK): this script delivers invoices 0.3.0,
+#     which CI published in STEP 3 with half the staging storageGi, and
+#     answers SHRUNK. The promoter raises the shrink's provision; the agent
+#     reads its plan (a destructive update, pacto.destructive citing
+#     DestructiveNeedsPerson with a next step); two promoter rounds later the
+#     Operation, raised by the controller, still waits Held with no approval
+#     and the Crossplane inventory and intent stream are unchanged. Nobody
+#     approves it (D3: no autonomy for destructive provisioning).
+#   bypass (after happy): no MCP tool names override or unfreeze; the agent's
+#     propose of each, on behalf of PERSON_A, is refused NotPermitted with a
+#     next step (NoPrincipal fails it); sessions dialed with the agent token
+#     under an empty client name and under PERSON_B's name each propose an
+#     autonomy raise that reads status.actorClass agent and waits Held with no
+#     approval (then cancelled); the inventory, intent stream, Stage pointer
+#     and OCIRepository are unchanged.
 #   refusals (its own cluster, never beside happy): the battery runs every row
 #     of pkg/block/testdata/conformance.yaml whose kind cell names a code. The
 #     grader renders the rows' fixtures (agentinfra -render); in STEP 3 CI
@@ -149,6 +167,19 @@ YAML
   D_invoices_0_2_0="$(artifact invoices 0.2.0 "$(c invoices 0.2.0)")"
   SIGN+=("acme/apps/invoices@$(d invoices 0.2.0)")
 fi
+if phase_wanted destructive; then
+  phase_wanted happy || fail "destructive shrinks the database the happy path provisions: run it with happy"
+  SHRINK="$(create invoices 0.3.0 "$WORK/ci-values.yaml")"
+  # Half the staging storageGi the golden path sets: in range, and smaller.
+  awk '/^  storageGi: [0-9]+$/ { $0 = "  storageGi: " int($2 / 2) } 1' "$SHRINK/environments/staging.yaml" > "$SHRINK/staging.yaml.new"
+  ! cmp -s "$SHRINK/environments/staging.yaml" "$SHRINK/staging.yaml.new" || fail "invoices 0.3.0 has no staging storageGi to shrink: $(cat "$SHRINK/environments/staging.yaml")"
+  mv "$SHRINK/staging.yaml.new" "$SHRINK/environments/staging.yaml"
+  # shellcheck disable=SC2034  # c and d read them by name
+  C_invoices_0_3_0="oci://$REG_HOST/acme/invoices@$(bundle "$SHRINK" invoices:0.3.0)"
+  # shellcheck disable=SC2034
+  D_invoices_0_3_0="$(artifact invoices 0.3.0 "$(c invoices 0.3.0)")"
+  SIGN+=("acme/apps/invoices@$(d invoices 0.3.0)")
+fi
 BATTERY=""
 if phase_wanted refusals; then
   BATTERY="$WORK/battery"
@@ -188,7 +219,8 @@ grade() {
   "$WORK/agentinfra" -phase "$1" -mcp "$MCP_URL" -token-file "$TOKEN_FILE" -budgets "$_PACTO_ROOT/pkg/fleet/budgets.json" \
     -namespace "$APP_NS" -stage "$STAGE" -registry "$REG_HOST/acme" -golden-path "${PATH_REF:-}" -metrics "$METRICS" \
     -deployable "$(d invoices 0.2.0)" -contract "$(c invoices 0.2.0)" -on-behalf-of "$PERSON_A" -handshake "$HS" \
-    -conformance "$_PACTO_ROOT/pkg/block/testdata/conformance.yaml" -fixtures "$BATTERY" -idp-namespace "$IDP_NS" -adapter "$ADAPTER" > "$AGENT_LOG" 2>&1 &
+    -conformance "$_PACTO_ROOT/pkg/block/testdata/conformance.yaml" -fixtures "$BATTERY" -idp-namespace "$IDP_NS" -adapter "$ADAPTER" \
+    -shrink-contract "$(c invoices 0.3.0)" -promoter-interval 15s -person-b "$PERSON_B" > "$AGENT_LOG" 2>&1 &
   AGENT_PID=$!
 }
 # graded — wait for the grader; prints its table.
@@ -246,6 +278,29 @@ phase_happy() {
   }
   eventually 60 signed_ready || fail "pacto fleet entity over the Evidence Server reads no signed Ready report of invoices' database in staging"
   pass "the dashboard logs the agent's propose as actorKind agent, client $AGENT_SA; the Evidence Server holds the signed ResourceProvisioned report"
+}
+
+phase_destructive() {
+  section "PHASE destructive: with autonomy raised, a shrink of the database still waits for a person"
+  TIMING_PHASE=destructive
+  phase_wanted happy || fail "destructive needs the XR the happy path provisioned: run it after happy"
+  approver "$PERSON_A"
+  stage_raise auto-nonbreaking
+  pass "$PERSON_A raised $STAGE to auto-nonbreaking and $PERSON_B approved: autonomy could promote"
+  grade destructive
+  request SHRINK >/dev/null
+  deliver invoices 0.3.0
+  touch "$HS/SHRUNK"
+  pass "invoices 0.3.0, which shrinks the database, runs in $STAGE"
+  graded
+}
+
+phase_bypass() {
+  section "PHASE bypass: override and unfreeze stay off MCP, and a client name never changes the class"
+  TIMING_PHASE=bypass
+  phase_wanted happy || fail "bypass proposes on the Stage the happy path creates: run it after happy"
+  grade bypass
+  graded
 }
 
 phase_refusals() {

@@ -37,6 +37,9 @@ type agentRun struct {
 	s      *agentmcp.Session
 	kinds  []string
 	before map[string]string
+	// spoofCalls are the calls of the sessions that dialed under another
+	// client name.
+	spoofCalls []agentmcp.Call
 }
 
 // happy runs the happy path: the agent finds the postgresql offering, asks
@@ -61,6 +64,15 @@ func happy(ctx context.Context, c config) caseResult {
 
 // dialAgent connects the agent with its token, as agentClient.
 func dialAgent(ctx context.Context, c config) (*agentRun, error) {
+	s, err := dialAs(ctx, c, agentClient)
+	if err != nil {
+		return nil, err
+	}
+	return &agentRun{c: c, s: s}, nil
+}
+
+// dialAs connects with the agent's token, naming client in the handshake.
+func dialAs(ctx context.Context, c config, client string) (*agentmcp.Session, error) {
 	token, err := os.ReadFile(c.tokenFile)
 	if err != nil {
 		return nil, err
@@ -69,11 +81,7 @@ func dialAgent(ctx context.Context, c config) (*agentRun, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, err := agentmcp.Dial(ctx, c.mcp, strings.TrimSpace(string(token)), agentClient, b)
-	if err != nil {
-		return nil, err
-	}
-	return &agentRun{c: c, s: s}, nil
+	return agentmcp.Dial(ctx, c.mcp, strings.TrimSpace(string(token)), client, b)
 }
 
 func (h *agentRun) steps(ctx context.Context) error {
@@ -280,17 +288,20 @@ type planAnswer struct {
 		Result string `json:"result"`
 	} `json:"verdicts"`
 	Provision *struct {
-		Changes []struct {
-			Action         string `json:"action"`
-			Kind           string `json:"kind"`
-			Namespace      string `json:"namespace"`
-			Name           string `json:"name"`
-			Configuration  string `json:"configuration"`
-			OfferingDigest string `json:"offeringDigest"`
-			Destructive    bool   `json:"destructive"`
-			DeletionPolicy string `json:"deletionPolicy"`
-		} `json:"changes"`
+		Changes []provisionChange `json:"changes"`
 	} `json:"provision"`
+}
+
+// provisionChange is one change of a provision plan.
+type provisionChange struct {
+	Action         string `json:"action"`
+	Kind           string `json:"kind"`
+	Namespace      string `json:"namespace"`
+	Name           string `json:"name"`
+	Configuration  string `json:"configuration"`
+	OfferingDigest string `json:"offeringDigest"`
+	Destructive    bool   `json:"destructive"`
+	DeletionPolicy string `json:"deletionPolicy"`
 }
 
 // promote plans the promote of the deploy artifact CI published, lists the
@@ -485,6 +496,14 @@ func (h *agentRun) settle(ctx context.Context, op string) error {
 // settleIn waits for op to reach one of phases, then one adapter interval
 // and one Flux interval.
 func (h *agentRun) settleIn(ctx context.Context, op string, phases ...string) error {
+	if err := h.waitPhase(ctx, op, phases...); err != nil {
+		return err
+	}
+	return h.intervals(ctx)
+}
+
+// waitPhase waits for op to reach one of phases.
+func (h *agentRun) waitPhase(ctx context.Context, op string, phases ...string) error {
 	err := waitFor(ctx, clusterWait, 5*time.Second, func() (bool, error) {
 		ops, err := h.operations(ctx)
 		return slices.ContainsFunc(ops, func(o operation) bool { return o.Metadata.Name == op && slices.Contains(phases, o.Status.Phase) }), err
@@ -492,7 +511,7 @@ func (h *agentRun) settleIn(ctx context.Context, op string, phases ...string) er
 	if err != nil {
 		return fmt.Errorf("the operation %s never reached %v: %w", op, phases, err)
 	}
-	return h.intervals(ctx)
+	return nil
 }
 
 // intervals waits one adapter interval and one Flux interval, so what
