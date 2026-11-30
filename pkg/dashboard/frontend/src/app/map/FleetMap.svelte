@@ -1,0 +1,169 @@
+<script lang="ts">
+  // The mockup's fleet map (#mapwrap, its canvas, HUD, zoom, minimap and full-screen button), markup character for
+  // character apart from Svelte syntax. The canvas draws the server's layout (bounds and group positions from fleet-map,
+  // node pages from fleet-map-nodes through the map adapter) with the renderer lib/fleetMap already ports from the map
+  // mockup: render, the minimap and the view math. Zoom, pan, the level ladder and fit are the mockup's handlers.
+  import { onMount, onDestroy } from 'svelte';
+  import { FleetMapStore, type GroupBy } from '../data/api/map.ts';
+  import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform } from '../../lib/fleetMap/render';
+  import { Camera, L1, L2, L3, LEVEL_NAMES, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
+  import type { Lens } from '../../lib/fleetMap/lens';
+  import { scopeQuery } from '../data/api/home.ts';
+  import RenderRail from './RenderRail.svelte';
+  import { svcLink } from '../kit/selection.ts';
+  import { fmt } from '../kit/kit.ts';
+  import type { ProductAttentionList } from '../../lib/api.ts';
+  type Item = NonNullable<ProductAttentionList['items']>[number];
+
+  type Props = { store: FleetMapStore; groupBy: GroupBy; lens: Lens; problems: boolean; fs: boolean; items: Item[] };
+  let { store, groupBy, lens, problems, fs, items }: Props = $props();
+  let railOpen = $state(true);
+  const by = $derived(Object.fromEntries(['error', 'warning', 'info'].map((s) => [s, items.filter((it) => it.severity === s)])) as Record<string, Item[]>);
+
+  let cv: HTMLCanvasElement;
+  let mini: HTMLCanvasElement;
+  let wrap: HTMLDivElement;
+  const cam = new Camera();
+  let vp: Viewport = { w: 1, h: 1 };
+  let fitk = 1;
+  let lv = $state(0);
+  let crumbs = $state<string[]>([]);
+  let miniT: MiniTransform | null = null;
+  let raf = 0;
+  let placed: PlacedNode[] = [];
+
+  const request = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  function frame(now: number) {
+    raf = 0;
+    if (cam.step(now)) request();
+    draw();
+  }
+
+  function groupsInView() {
+    const a = store.answer;
+    if (!a?.groups) return [];
+    const [x0, y0] = toWorld(cam.view, 0, 0), [x1, y1] = toWorld(cam.view, vp.w, vp.h);
+    return a.groups.filter((g) => g.x + g.r >= x0 && g.x - g.r <= x1 && g.y + g.r >= y0 && g.y - g.r <= y1);
+  }
+
+  function draw() {
+    const a = store.answer;
+    const ctx = cv?.getContext('2d');
+    if (!a || !ctx) return;
+    const dpr = devicePixelRatio || 1;
+    const P = readPalette();
+    const inView = groupsInView();
+    lv = level(gapOf(cam.view.k));
+    store.request(lv, inView.map((g) => g.key));
+    placed = [];
+    const edges: PlacedEdge[] = [];
+    for (const g of inView) {
+      const pg = store.page(g.key);
+      if (!pg) continue;
+      const ns = placeNodes(g, pg, lens);
+      placed.push(...ns);
+      edges.push(...placeEdges(pg, ns));
+    }
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, mode: problems ? { kind: 'problems' } as never : undefined });
+    const g = inView.length === 1 ? inView[0] : null;
+    crumbs = g ? [g.label || g.key] : [];
+    const mctx = mini?.getContext('2d');
+    if (mctx && a.bounds) miniT = drawMinimap(mctx, a.groups ?? [], a.bounds, cam.view, vp.w, vp.h, mini.width, mini.height, P);
+  }
+
+  function resize() {
+    if (!cv) return;
+    const r = cv.getBoundingClientRect();
+    const dpr = devicePixelRatio || 1;
+    vp = { w: Math.max(1, r.width), h: Math.max(1, r.height) };
+    cv.width = Math.round(vp.w * dpr);
+    cv.height = Math.round(vp.h * dpr);
+    if (store.answer?.bounds) fitk = fitK(store.answer.bounds, vp);
+  }
+  function fit() { if (store.answer?.bounds) cam.go(fitView(store.answer.bounds, vp)); request(); }
+  function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2) { cam.go(zoomAt(cam.view, sx, sy, f, fitk)); request(); }
+  function ladder(l: number) {
+    const target = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2][l];
+    const [cx, cy] = toWorld(cam.view, vp.w / 2, vp.h / 2);
+    cam.go(viewFor(vp, cx, cy, clampK(l === 0 ? Math.min(fitk, kForGap(target)) : kForGap(target), fitk)));
+    request();
+  }
+
+  // drag pans, the wheel zooms about the pointer, a click on a service opens it
+  let drag: { x: number; y: number; tx: number; ty: number; moved: boolean } | null = null;
+  function down(e: PointerEvent) { drag = { x: e.clientX, y: e.clientY, tx: cam.view.tx, ty: cam.view.ty, moved: false }; cv.setPointerCapture?.(e.pointerId); }
+  function move(e: PointerEvent) {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+    cam.set({ k: cam.view.k, tx: drag.tx + dx, ty: drag.ty + dy });
+    request();
+  }
+  function up(e: PointerEvent) {
+    const d = drag;
+    drag = null;
+    if (!d || d.moved) return;
+    const r = cv.getBoundingClientRect();
+    const [wx, wy] = toWorld(cam.view, e.clientX - r.left, e.clientY - r.top);
+    const hit = placed.find((p) => p.vis && (p.x - wx) ** 2 + (p.y - wy) ** 2 < (8 / cam.view.k) ** 2);
+    if (hit) location.hash = svcLink({ name: hit.node.name || hit.node.label || hit.node.key, external: hit.node.external });
+  }
+  function wheel(e: WheelEvent) { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomBy(Math.exp(-e.deltaY * 0.002), e.clientX - r.left, e.clientY - r.top); }
+  function key(e: KeyboardEvent) {
+    const P = 60;
+    const k = e.key;
+    if (k === '+' || k === '=') zoomBy(1.5);
+    else if (k === '-') zoomBy(1 / 1.5);
+    else if (k === '0') fit();
+    else if (k.startsWith('Arrow')) { const v = cam.view; cam.set({ k: v.k, tx: v.tx + (k === 'ArrowLeft' ? P : k === 'ArrowRight' ? -P : 0), ty: v.ty + (k === 'ArrowUp' ? P : k === 'ArrowDown' ? -P : 0) }); request(); }
+    else return;
+    e.preventDefault();
+  }
+  function miniDown(e: PointerEvent) { const t = miniT; if (!t) return; cam.go(viewFor(vp, (e.offsetX - t.ox) / t.s, (e.offsetY - t.oy) / t.s, cam.view.k)); request(); }
+
+  // the answer for the grouping and the scope of the address; a new answer fits the fleet once
+  let fitted = '';
+  $effect(() => {
+    const g = groupBy;
+    void store.load(g, '', scopeQuery()).then(() => {
+      resize();
+      const k = `${g}|${store.snapshotId}`;
+      if (fitted.split('|')[0] !== g || !fitted) { fit(); fitted = k; } else request();
+    });
+  });
+  $effect(() => { void lens; void problems; void railOpen; request(); });
+  $effect(() => { void fs; requestAnimationFrame(() => { resize(); fit(); }); });
+
+  let ro: ResizeObserver | undefined;
+  onMount(() => {
+    store.onChange = request;
+    ro = new ResizeObserver(() => { resize(); request(); });
+    ro.observe(wrap);
+  });
+  onDestroy(() => { ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
+</script>
+
+<div class="mapwrap" class:rail-open={railOpen} id="mapwrap" bind:this={wrap}>
+  <div class="graph">
+    <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
+    <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map. Plus and minus zoom, arrow keys pan, 0 fits the fleet, slash focuses Find, Enter opens the selected service, Escape returns." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onwheel={wheel} onkeydown={key}></canvas>
+    <div class="hud">
+      <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length}<button type="button" onclick={fit}>{groupBy === 'team' ? 'All teams' : groupBy === 'cluster' ? 'All clusters' : groupBy === 'environment' ? 'All environments' : 'All domains'}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><span aria-current="location">{c}</span>{/each}{/if}</nav>
+      <div class="ladder" role="group" aria-label="Level of detail" id="ladder">
+        {#each LEVEL_NAMES as n, i (n)}<button type="button" data-l={i} aria-current={lv === i ? 'step' : undefined} onclick={() => ladder(i)}>{n}</button>{/each}
+      </div>
+    </div>
+    <button type="button" class="rail-toggle" id="rail-open" aria-controls="rail" aria-expanded={railOpen} hidden={railOpen} onclick={() => { railOpen = true; queueMicrotask(() => document.getElementById('rail-body')?.focus()); }}>Needs attention <span class="sev err"><span class="g">✕</span>{fmt(by.error.length)}</span><span class="sev warn"><span class="g">▲</span>{fmt(by.warning.length)}</span></button>
+    <canvas id="mini" width="168" height="120" hidden={lv === 0} aria-hidden="true" bind:this={mini} onpointerdown={miniDown}></canvas>
+    <button type="button" class="btn sm map-fs" id="map-fs" aria-keyshortcuts="f" onclick={() => (location.hash = fs ? '#/' : '#/graph')}>{fs ? '← Exit full screen' : 'Full screen'}</button>
+    <div class="zoom">
+      <button type="button" id="zin" aria-label="Zoom in" onclick={() => zoomBy(1.5)}>+</button>
+      <button type="button" id="zout" aria-label="Zoom out" onclick={() => zoomBy(1 / 1.5)}>&minus;</button>
+      <button type="button" id="zfit" aria-label="Fit the whole fleet" style="--fs:var(--text-xs)" onclick={fit}>fit</button>
+    </div>
+    <aside class="panel" id="panel" hidden aria-label="Selected service"></aside>
+    <div id="tip" hidden></div>
+    <div class="visually-hidden" aria-live="polite" id="live">{LEVEL_NAMES[lv]} level</div>
+  </div>
+  <RenderRail {items} {by} bind:open={railOpen} />
+</div>

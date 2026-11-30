@@ -11,6 +11,8 @@ export type Area = { default: Component<any>; load?: (r: Route) => Promise<Recor
 
 // The area chunks by top-level segment ('' is Home). The only place a view is imported, and only through import().
 export const AREAS: Record<string, () => Promise<Area>> = {
+  '': () => import('./views/home/index.ts'),
+  graph: () => import('./views/home/index.ts'),
   feed: () => import('./views/home/feed.ts'),
 };
 
