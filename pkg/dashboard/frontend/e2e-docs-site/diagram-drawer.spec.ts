@@ -41,7 +41,8 @@ async function cardBoxes(page: Page) {
 
 /** Clicks where a reader would: a box anywhere on it, an arrow on its own line. */
 async function clickItem(page: Page, item: Locator) {
-  await item.scrollIntoViewIfNeeded();
+  // Centred, so a long arrow's midpoint never sits under the sticky header.
+  await item.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
   const [x, y] = await item.evaluate(el => {
     if (el instanceof SVGPathElement) {
       const p = el.getPointAtLength(el.getTotalLength() / 2);
@@ -121,29 +122,12 @@ for (const width of [1440, 390]) {
   }
 }
 
-test('closing a drawer takes back the history entry opening it added', async ({ page, request }) => {
-  const path = (await interactivePages(request))[0];
-  for (const how of ['Escape', 'close button'] as const) {
-    await page.goto('./');
-    await page.goto(path);
-    await clickItem(page, openable(page).first());
-    await expect(page.locator('.pd-drawer')).toHaveClass(/is-open/);
-    if (how === 'Escape') await page.keyboard.press('Escape');
-    else await page.locator('.pd-drawer .pd-close').click();
-    await expect(page.locator('.pd-drawer')).not.toHaveClass(/is-open/);
-    await expect.poll(() => page.evaluate(() => location.hash), how).toBe('');
-    // Back now leaves the page: no closed drawer is left in the history.
-    await page.goBack();
-    await expect.poll(() => page.evaluate(() => location.pathname), how).not.toBe(new URL(path, page.url()).pathname);
-  }
-});
-
 test('only a drawer\'s list of onward links gets the onward-link look', async ({ page }) => {
-  // The registry box ends with two links; the extension box ends with two facts.
+  // The registry box ends with two links; the known-limits box ends with facts.
   await page.goto('operational-graph/#registry');
   await expect(page.locator('.pd-drawer')).toHaveClass(/is-open/);
   await expect(page.locator('.pd-drawer .pd-body > ul:last-child')).toHaveClass(/pd-next/);
-  await page.goto('evidence/#ext');
+  await page.goto('verify-a-record/#limits');
   await expect(page.locator('.pd-drawer')).toHaveClass(/is-open/);
   await expect(page.locator('.pd-drawer .pd-body > ul:last-child')).not.toHaveClass(/pd-next/);
 });
