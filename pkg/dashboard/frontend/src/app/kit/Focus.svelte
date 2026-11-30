@@ -81,7 +81,7 @@
 
 {#snippet node(n: FocusNode, x: number, y: number, w: number, h: number, side: 'l' | 'r')}
   {@const href = hrefOf(n)}{@const tone = n.tone || 'none'}{@const g = GL[tone] || ''}
-  {#if href}<a {href} class="fn {n.drill ? 'fn-drill' : ''}{n.muted ? ' fn-mute' : ''}" data-ent={n.ent}>{@render nodeInner(n, x, y, w, h, side)}</a>{:else}<g class="fn" data-ent={n.ent}>{@render nodeInner(n, x, y, w, h, side)}</g>{/if}{#if g}<g class="fn-g {['err', 'warn', 'unknown'].includes(tone) ? 'fn-gp' : ''}" data-drill={n.pk} data-reason={n.pk ? n.label + ': ' + (n.sub || '') : undefined}><circle cx={x + w - 15} cy={y + 14} r="12" class="fn-gh"/><text x={x + w - 15} y={y + 18.5} text-anchor="middle" style="fill:{TONE[tone]}">{g}</text></g>{/if}
+  {#if href}<a {href} class="fn {n.drill ? 'fn-drill' : ''}{n.muted ? ' fn-mute' : ''}" data-ent={n.ent}>{@render nodeInner(n, x, y, w, h, side)}</a>{:else}<g class="fn" data-ent={n.ent}>{@render nodeInner(n, x, y, w, h, side)}</g>{/if}{#if g}<g class="fn-g {(n.pk || !n.drill) && ['err', 'warn', 'unknown'].includes(tone) ? 'fn-gp' : ''}" data-drill={n.pk} data-reason={n.pk ? n.label + ': ' + (n.sub || '') : undefined}><circle cx={x + w - 15} cy={y + 14} r="12" class="fn-gh"/><text x={x + w - 15} y={y + 18.5} text-anchor="middle" style="fill:{TONE[tone]}">{g}</text></g>{/if}
 {/snippet}
 
 {#snippet edge(x0: number, y0: number, x1: number, y1: number, e: FocusEdge, at?: Label)}

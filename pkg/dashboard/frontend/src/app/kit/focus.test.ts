@@ -31,3 +31,16 @@ describe('Focus renders the mockup focus diagram', () => {
     });
   }
 });
+
+describe('Focus problem marks', () => {
+  // a node that zooms (drill) with no drill key of its own: its mark is not a second, dead way in
+  it('marks a drill node clickable only when it carries a drill key', () => {
+    const host = document.createElement('div'); document.body.append(host);
+    const right = [{ label: 'a', tone: 'err', drill: 'finding' }, { label: 'b', tone: 'err', drill: 'finding', pk: 'checks:b:runtime' }];
+    const app = mount(Focus, { target: host, props: { spec: { center: { label: 'c', tone: 'err' }, right }, width: 900 } });
+    flushSync();
+    const gp = [...host.querySelectorAll('.fn-g')].map((g) => g.classList.contains('fn-gp'));
+    expect(gp).toEqual([false, true]);
+    unmount(app); host.remove();
+  });
+});
