@@ -2,6 +2,7 @@ package detect
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -361,4 +362,60 @@ func TestInstallationOfferingsRepositoryMustBeOwn(t *testing.T) {
 			t.Errorf("%s: read %q", name, repo)
 		}
 	}
+}
+
+// TestInstallationAllowedRoundTrip: the allowed lists survive Encode and
+// Decode sorted, cleaned and capped at MaxAllowed, and Encode leaves the
+// caller's lists untouched.
+func TestInstallationAllowedRoundTrip(t *testing.T) {
+	many := make([]string, MaxAllowed+5)
+	for i := range many {
+		many[i] = fmt.Sprintf("d%03d.acme.io", i)
+	}
+	in := &AllowedAd{Domains: []string{"z.acme.io", "apps.acme.io\u202e"}, Issuers: many, IdentityProviders: []string{"corp"}}
+	data, err := Encode(Result{AsOf: asOf, Installation: &Installation{Registry: "ghcr.io/acme", Allowed: in}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Domains[0] != "z.acme.io" || in.Domains[1] != "apps.acme.io\u202e" {
+		t.Errorf("Encode changed the caller's lists: %q", in.Domains)
+	}
+	res, err := Decode(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := res.Installation.Allowed
+	if !slices.Equal(a.Domains, []string{"apps.acme.io", "z.acme.io"}) || len(a.Issuers) != MaxAllowed || a.Issuers[0] != "d000.acme.io" ||
+		!slices.Equal(a.IdentityProviders, []string{"corp"}) {
+		t.Errorf("allowed = %+v", a)
+	}
+	if res, _ := Decode(mustEncode(t, Result{AsOf: asOf, Installation: &Installation{}})); res.Installation.Allowed != nil {
+		t.Errorf("an installation advertising no lists decoded %+v", res.Installation.Allowed)
+	}
+}
+
+// TestDeclaredCopiesAllowed: the declared block carries the advertised
+// lists as copies, and nil when none is advertised (unread, never empty).
+func TestDeclaredCopiesAllowed(t *testing.T) {
+	res := Result{Cluster: "uid-1", Installation: &Installation{Allowed: &AllowedAd{Domains: []string{"apps.acme.io"}, Issuers: []string{}, IdentityProviders: []string{"corp"}}}}
+	d := res.Declared("x")
+	if d.Allowed == nil || !slices.Equal(d.Allowed.Domains, []string{"apps.acme.io"}) || len(d.Allowed.Issuers) != 0 || !slices.Equal(d.Allowed.IdentityProviders, []string{"corp"}) {
+		t.Fatalf("declared allowed = %+v", d.Allowed)
+	}
+	d.Allowed.Domains[0] = "changed"
+	if res.Installation.Allowed.Domains[0] != "apps.acme.io" {
+		t.Error("Declared shares the advertised lists")
+	}
+	if d := (Result{Installation: &Installation{}}).Declared("x"); d.Allowed != nil {
+		t.Errorf("no advertisement declared %+v", d.Allowed)
+	}
+}
+
+func mustEncode(t *testing.T, r Result) []byte {
+	t.Helper()
+	data, err := Encode(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

@@ -1,0 +1,55 @@
+# A TLS certificate for one host under the installation's allowed domains,
+# from one of its allowed ClusterIssuers. Status names the Secret holding
+# the certificate (<name>-tls) and when it expires.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: tlscertificates.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: certificate
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: TLSCertificate, plural: tlscertificates}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A TLS certificate for one host under the installation's allowed domains.
+          properties:
+            spec:
+              type: object
+              required: [host, issuer]
+              properties:
+                host:
+                  type: string
+                  description: The host the certificate names, set once.
+                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$"
+                  maxLength: 253
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: host is set once}
+                issuer:
+                  type: string
+                  description: The ClusterIssuer that issues the certificate, set once.
+                  pattern: "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$"
+                  maxLength: 253
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: issuer is set once}
+                renewBeforeDays:
+                  type: integer
+                  description: How many days before it expires the certificate is renewed.
+                  minimum: 1
+                  maximum: 60
+                  default: 30
+            status:
+              type: object
+              properties:
+                secretName:
+                  type: string
+                  description: The Secret holding tls.crt and tls.key.
+                expiresAt:
+                  type: string
+                  description: When the current certificate expires, RFC 3339.

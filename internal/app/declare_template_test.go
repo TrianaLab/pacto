@@ -234,14 +234,14 @@ func TestDeclareTemplateNameInvalid(t *testing.T) {
 	t.Parallel()
 	// Bad_Name is a name the catalog may hold but the fold skips: never "not found".
 	for _, s := range []string{"template:springboot-service", "template:/x", "template:default/", "springboot-service", "template:default/Bad_Name"} {
-		if _, err := (&Service{}).InferredTemplate(t.Context(), "https://catalog.acme.io", "", s); refusalOf(t, err).Code != refusal.TemplateNameInvalid {
+		if _, err := (&Service{}).InferredTemplate(t.Context(), "https://catalog.acme.io", "", s); refusalOf(t, err).Code != refusal.NameInvalid {
 			t.Fatal(s, err)
 		}
 	}
 	e := newDeclareEnv(t)
 	req := e.templateReq()
 	req.Template.Name = "Spring_Boot"
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.TemplateNameInvalid {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.NameInvalid {
 		t.Fatal(err)
 	}
 }
@@ -322,7 +322,7 @@ func TestDeclareTemplateRefusesExistingRepo(t *testing.T) {
 		e.publishBundle(t, e.host+"/acme/springboot-service", "1.2.0", map[string]string{"pacto.yaml": yaml}, &person)
 		e.login(personToken("ana@acme.com"))
 		_, err := e.svc.Declare(t.Context(), e.templateReq())
-		if de := refusalOf(t, err); de.Code != refusal.TemplateNameTaken || !strings.Contains(de.Message, e.host+"/acme/springboot-service already holds springboot-service 1.2.0") ||
+		if de := refusalOf(t, err); de.Code != refusal.NameTaken || !strings.Contains(de.Message, e.host+"/acme/springboot-service already holds springboot-service 1.2.0") ||
 			!strings.Contains(de.Message, "pacto publish") || de.CLI == "" {
 			t.Fatalf("%s: %+v", name, de)
 		}

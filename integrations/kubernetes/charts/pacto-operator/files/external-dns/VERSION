@@ -1,0 +1,3 @@
+version: 1.24.0
+chart: oci://registry.k8s.io/external-dns/charts/external-dns
+digest: sha256:1273036048cd516dfd077a27b653c15c28aba69b676ec3b081e00be90abec8a5

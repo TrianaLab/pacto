@@ -15,6 +15,9 @@ func TestNewFillsNextFromCatalog(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 	for _, e := range catalog {
+		if e.Family == FamilyInfo {
+			continue // a note never builds a refusal (TestInfoCodesNeverRefuse)
+		}
 		if r := New(e.Code, "p", "m"); r.CLI == "" {
 			t.Errorf("%s left with no next step", e.Code)
 		}
@@ -43,6 +46,9 @@ func TestWithCLIReplacesNext(t *testing.T) {
 
 func TestWithClosestNoOpOnScopeCodes(t *testing.T) {
 	for _, e := range catalog {
+		if e.Family == FamilyInfo {
+			continue
+		}
 		r := New(e.Code, "p", "m").WithClosest("hidden")
 		if e.NoClosest && r.Closest != "" {
 			t.Errorf("%s named a closest value", e.Code)

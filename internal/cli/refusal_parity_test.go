@@ -11,11 +11,15 @@ import (
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -121,8 +125,22 @@ func parityVersionBump(t *testing.T) {
 }
 
 func parityUncatalogued(t *testing.T) {
-	id, _, _, push := applyRefusalsFixture(t)
-	push(delivery.ServiceRef{Name: "payments"}, "prod", "b-payments", 40, "FutureCode")
+	// The fixture's stream already holds MaxApplyRefusals records and the
+	// reader keeps the first of them in listing order, so a 21st there may be
+	// cut: the record goes to billing's own stream, as
+	// TestPublishRefusalsReadsEveryDomainOfAService reads it.
+	id, _, streams, push := applyRefusalsFixture(t)
+	billing := delivery.ServiceRef{Domain: "billing", Name: "payments"}
+	push(billing, "prod", "c-payments", 40, "FutureCode")
+	next := id.newClient
+	id.newClient = func(cfg *rest.Config) (dynamic.Interface, error) {
+		c, err := next(cfg)
+		_, _ = c.Resource(gvrStagesTest).Namespace("prod").Create(context.Background(), u("delivery.pacto.trianalab.io/v1", "Stage", "c-payments", map[string]any{
+			"spec":   map[string]any{"service": map[string]any{"name": "payments", "domain": "billing"}, "applyRef": map[string]any{"name": "payments"}},
+			"status": map[string]any{"stream": map[string]any{"id": "payments-billing", "anchor": deliveryrecord.AnchorRef(streams, "payments-billing")}},
+		}), metav1.CreateOptions{})
+		return c, err
+	}
 	api, err := id.delivery(httptest.NewRequest(http.MethodGet, "/", nil))
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +158,7 @@ func parityUncatalogued(t *testing.T) {
 	// pacto delivery refusals and pacto_delivery_refusals answer this
 	// route; a command that fails on the record exits with its reader's
 	// refusal.
-	rec := delivery.ApplyRefusal{Service: delivery.ServiceRef{Name: "payments"}, Namespace: "prod", Stage: "b-payments", Code: "FutureCode", Message: "why"}
+	rec := delivery.ApplyRefusal{Service: billing, Namespace: "prod", Stage: "c-payments", Code: "FutureCode", Message: "why"}
 	cli := jsonExitOf(rec.Refusal())
 	if row == nil || row.Code != "FutureCode" || cli.Refusal == nil || cli.Refusal.Code != row.Code ||
 		cli.Refusal.CLI != row.CLI || !strings.Contains(cli.Refusal.Message, refusal.CatalogVersion) {

@@ -140,7 +140,7 @@ func TestProvisionUnpinnedRefIsUnknown(t *testing.T) {
 	r := offeringRef(c3, pgSchema, false)
 	r.Ref = "oci://reg.example/offerings/postgresql:1.0.0"
 	v := verdictOf(t, planOf(provisionIn(Revision{}, consumer(c2, "", r))), GateOffering)
-	if v.Result != Unknown || v.Citation["next"] != "pacto lock" {
+	if v.Result != Unknown || v.Citation["next"] != "pacto lock" || v.Citation["code"] != string(refusal.OfferingRefNotPinned) {
 		t.Fatalf("got %+v", v)
 	}
 }
@@ -545,6 +545,23 @@ func TestProvisionPlanDigestBindsPlan(t *testing.T) {
 	}
 }
 
+// TestProvisionWaitsForTheRunningRevision: an operation raised for a revision
+// Pacto could tell is running waits, never refused PlanStale, while admission
+// cannot tell it (a Pacto re-evaluating, a pointer the Stage just moved).
+func TestProvisionWaitsForTheRunningRevision(t *testing.T) {
+	in := createIn()
+	in.Spec.Params.PlanDigest = ProvisionPlanDigest(planOf(in).Provision.Changes)
+	in.Running, in.RunningWhy = "", "Pacto team-billing/invoices of invoices has not evaluated a revision yet"
+	in.To = Revision{ContractRef: in.Spec.Params.To, Err: "not read: only the revision running in staging is"}
+	p := planOf(in)
+	if v := verdictOf(t, p, GateProvisionTarget); v.Result != Unknown || v.Citation["code"] == "PlanStale" {
+		t.Fatalf("got %+v", v)
+	}
+	if p.Predicted != PredictWaits || len(p.Conflicts) != 1 || !strings.Contains(p.Conflicts[0], "has not evaluated a revision yet") {
+		t.Fatalf("got %s %q", p.Predicted, p.Conflicts)
+	}
+}
+
 // wrapIn keeps a stateless postgresql in staging whose adapter reports the
 // wrapped workload in state wrap.
 func wrapIn(wrap string) PlanInput {
@@ -594,18 +611,33 @@ func TestWrapSwitchIsAGatedUpdate(t *testing.T) {
 // TierNotTunable, and values it cannot check are Unknown.
 func TestParameterNotesThroughBlockCheck(t *testing.T) {
 	r := offeringRef(c3, strictSchema, true)
-	if n := parameterNotes(r, nil, map[string]any{"storageGi": 500}, "staging"); len(n) != 1 || n[0].result != Fail || n[0].code != refusal.ParameterOutOfRange ||
+	if n := parameterNotes(r, nil, nil, map[string]any{"storageGi": 500}, "staging", nil); len(n) != 1 || n[0].result != Fail || n[0].code != refusal.ParameterOutOfRange ||
 		!strings.HasPrefix(n[0].msg, "configuration database: environments[staging].values.storageGi: ") {
 		t.Fatalf("out of range: %+v", n)
 	}
-	if n := parameterNotes(r, nil, "large", "staging"); len(n) != 1 || n[0].code != refusal.TierNotTunable {
+	if n := parameterNotes(r, nil, nil, "large", "staging", nil); len(n) != 1 || n[0].code != refusal.TierNotTunable {
 		t.Fatalf("whole: %+v", n)
 	}
-	if n := parameterNotes(r, map[string]any{"class": "small"}, nil, "staging"); len(n) != 0 {
+	if n := parameterNotes(r, nil, map[string]any{"class": "small"}, nil, "staging", nil); len(n) != 0 {
 		t.Fatalf("defaults alone: %+v", n)
 	}
 	r.Err, r.Schema = errors.New("registry down"), nil
-	if n := parameterNotes(r, nil, nil, "staging"); len(n) != 1 || n[0].result != Unknown || !strings.Contains(n[0].msg, "registry down") {
+	if n := parameterNotes(r, nil, nil, nil, "staging", nil); len(n) != 1 || n[0].result != Unknown || !strings.Contains(n[0].msg, "registry down") {
 		t.Fatalf("unknown: %+v", n)
+	}
+}
+
+// TestParameterNotesUncheckedRuleIsUnknown: a field closed against an
+// installation list the gate did not read asks a person (Unknown), never
+// passes and never fails; read, the list refuses with its code.
+func TestParameterNotesUncheckedRuleIsUnknown(t *testing.T) {
+	r := offeringRef(c3, `{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string","x-pacto-allowed":"domains","x-pacto-tier":"tunable"}}}`, true)
+	n := parameterNotes(r, nil, nil, map[string]any{"host": "a.apps.acme.io"}, "staging", nil)
+	if len(n) != 1 || n[0].result != Unknown || n[0].code != "" || !strings.Contains(n[0].msg, "environments[staging].values.host: checked at plan") || n[0].next == "" {
+		t.Fatalf("%+v", n)
+	}
+	n = parameterNotes(r, nil, nil, map[string]any{"host": "a.example.com"}, "staging", &validation.AllowedLists{Domains: []string{"apps.acme.io"}})
+	if len(n) != 1 || n[0].result != Fail || n[0].code != refusal.HostNotAllowed {
+		t.Fatalf("%+v", n)
 	}
 }

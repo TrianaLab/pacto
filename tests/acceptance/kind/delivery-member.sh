@@ -579,7 +579,7 @@ refusals() { (cd "$WORK" && DOCKER_CONFIG="$PULL_CFG" "$BIN" delivery refusals -
 member_refusal() { # JQ_FILTER — a refusals row of the member matches it
   refusals | jq -e --arg n "$MEMBER_NAME" "any(.refusals[]; .check == \"member\" and .cluster == \$n and ($1))" >/dev/null 2>&1
 }
-eventually 40 member_refusal '.digest == "'"$D160"'" and .code == "Rejected"' \
+eventually 40 member_refusal '.digest == "'"$D160"'" and .code == "Refused" and (.cli | contains("pacto delivery explain"))' \
   || fail "pacto delivery refusals lists no member row for the forged request: $(refusals | jq -c '.refusals')"
 pass "the forged 1.6.0 shipped nothing: $OP Rejected by pacto.published, and the hub lists the member refusal"
 

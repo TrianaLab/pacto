@@ -1,0 +1,72 @@
+# The worker-queue golden path: a worker that consumes a durable queue.
+# pacto block plan golden-path copies it into a new service. The
+# configuration reference names the queue offering of the same catalog; the
+# catalog builder pins it to the digest it packs, and a catalog start
+# repoints it to the organization's copy.
+pactoVersion: "2.6"
+service:
+  name: worker-queue
+  version: 1.0.0
+  summary: A worker that consumes a durable message queue
+  owner:
+    team: platform
+  template: {}
+dependencies:
+  - name: queue
+    required: true
+    compatibility: ^1.0.0
+configurations:
+  - name: jobs
+    ref: oci://ghcr.io/trianalab/pacto/catalog/queue:1.0.0
+    configuration: provisioning
+    required: true
+    values:
+      class: jetstream
+      retentionHours: 168
+environments:
+  - name: staging
+    file: environments/staging.yaml
+  - name: production
+    file: environments/production.yaml
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: low
+capabilities:
+  - type: health
+  - type: metrics
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: tls-certificate
+      type: other
+      category: security
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 20
+      description: The http-route certificate is Ready and not expiring
+    - id: idempotent-handler
+      type: report
+      category: resilience
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 40
+      description: Handling the same message twice was tested, since delivery is at least once
+    - id: dashboard
+      type: url
+      category: observability
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 20
+      description: A dashboard of the worker's throughput, lag and failures
+    - id: runbook
+      type: document
+      category: documentation
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 20
+      description: An on-call runbook for the worker

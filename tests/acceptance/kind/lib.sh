@@ -368,6 +368,19 @@ wait_managed_ready() {
   wait_ready "$1" "${2:-150s}"
 }
 
+# wait_evidence_trusts_adapter [TIMEOUT] — once the Crossplane adapter runs,
+# the operator mounts its managed trust into pacto-evidence and rolls it.
+# The Deployment is Recreate, so the Evidence Server answers nothing while it
+# rolls: a gate read in that gap says Unknown. Wait for the new pod first.
+evidence_trusts_adapter() {
+  [ -n "$(kubectl -n "$NS" get deploy pacto-evidence \
+    -o jsonpath='{.spec.template.metadata.annotations.pacto\.trianalab\.io/checksum-trust-managed}' 2>/dev/null)" ]
+}
+wait_evidence_trusts_adapter() {
+  eventually 60 evidence_trusts_adapter || fail "pacto-evidence never mounted the adapter's managed trust"
+  wait_ready pacto-evidence "${1:-180s}" >/dev/null || fail "pacto-evidence is not Ready on the adapter's managed trust"
+}
+
 pacto_status() { # NS NAME — the CR's contractStatus, empty while it has none
   kubectl -n "$1" get pacto "$2" -o jsonpath='{.status.contractStatus}' 2>/dev/null || true
 }

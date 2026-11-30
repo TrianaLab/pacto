@@ -11,6 +11,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"flag"
 	"os"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // SetupWithManager registers the operation reconciler. An Approval wakes the
@@ -219,4 +221,33 @@ func LoadClassPolicy(path, controllerUser string) (delivery.ClassPolicy, error) 
 	}
 	p.ControllerUser = controllerUser
 	return p, nil
+}
+
+// BindAllowed registers --allowed-domains, --allowed-issuers and
+// --allowed-identity-providers on fs, each a comma-separated list of names
+// written into *lists. *lists stays nil until one is given: no list read,
+// which checks nothing and passes nothing. Given, an empty value allows
+// nothing (the chart passes all three under profile idp).
+func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
+	for _, f := range []struct {
+		name, what string
+		field      func(*validation.AllowedLists) *[]string
+	}{
+		{"allowed-domains", "DNS names a host must equal or sit under",
+			func(l *validation.AllowedLists) *[]string { return &l.Domains }},
+		{"allowed-issuers", "certificate issuer names",
+			func(l *validation.AllowedLists) *[]string { return &l.Issuers }},
+		{"allowed-identity-providers", "identity provider names",
+			func(l *validation.AllowedLists) *[]string { return &l.IdentityProviders }},
+	} {
+		fs.Func(f.name, "Comma-separated installation list of "+f.what+" (idp.allowed): an offering field "+
+			"closed against it takes only these; empty allows nothing, and leaving all three out checks nothing.",
+			func(v string) error {
+				if *lists == nil {
+					*lists = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}}
+				}
+				*f.field(*lists) = append([]string{}, SplitList(v)...)
+				return nil
+			})
+	}
 }

@@ -541,4 +541,23 @@ describe('adapters reporting', () => {
     expect(line(cards[2])).toHaveLength(0);
     done();
   });
+
+  it('names who signed each provider with the publisher mark, muted unless verified', async () => {
+    const signed = provider('pg', { publisher: 'acme', signature: { status: 'verified', signer: 'https://github.com/acme/pg/.github/workflows/r.yml@refs/heads/main', issuer: 'https://token.actions.githubusercontent.com', bundles: 1 } });
+    const seeded = provider('pg-eu', { publisher: 'trianalab', signature: { status: 'unverified', signer: 'https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main', bundles: 1 } });
+    const bare = provider('pg-old');
+    const { target, done } = await render(detail({ providers: preview([signed, seeded, bare]) }));
+    const cards = Array.from(target.querySelectorAll('[data-testid="offering-provider"]'));
+    const line = (c: Element) => c.querySelector('[data-testid="provider-publisher"]') as HTMLElement | null;
+    expect(text(line(cards[0]))).toContain('Publisher acme');
+    expect(line(cards[0])!.classList.contains('oe-pub-verified')).toBe(true);
+    expect(line(cards[1])!.classList.contains('oe-pub-verified')).toBe(false);
+    expect(line(cards[2])).toBeNull();
+    const btn = line(cards[1])!.querySelector('.help-btn') as HTMLButtonElement;
+    btn.focus(); flushSync();
+    const tip = text(line(cards[1])!.querySelector('.prov-tip'));
+    expect(tip).toContain('Signed by https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main');
+    expect(tip).toContain('Signature unverified');
+    done();
+  });
 });

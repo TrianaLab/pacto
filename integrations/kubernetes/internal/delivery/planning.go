@@ -83,7 +83,7 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 	if err != nil {
 		return delivery.Plan{}, err
 	}
-	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra
+	in.RequireOwnerTeam, in.Gates, in.RefuseRawInfra, in.Allowed = r.Policy.RequireOwnerTeam, r.Gates, r.Policy.RefuseRawInfra, r.Cluster.Allowed
 	in.ProductionEnvironments = r.Policy.ProductionEnvironments
 	if op.Spec.Type == delivery.TypeAutonomyRamp {
 		owns, err := ownedBy(ctx, r.Environments)

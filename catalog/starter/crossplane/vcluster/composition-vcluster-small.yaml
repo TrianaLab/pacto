@@ -1,0 +1,270 @@
+# Class vcluster-small of VCluster: a virtual cluster for previews and
+# development, its control plane capped at 1 CPU and 1Gi with a 5Gi volume.
+#
+# In the XR's namespace it composes the ServiceAccount <name>-installer with
+# a Role and RoleBinding (the chart's Flux runs helm-controller with
+# --default-service-account=default, so every HelmRelease names its own),
+# the vcluster chart from a Flux GitRepository pinned by commit (vcluster
+# publishes no OCI chart) and its HelmRelease. Its kubeconfig is exported to
+# the Secret <name>-kubeconfig, key config, with the server
+# https://<name>.<namespace>.svc:443, and its service account tokens are
+# issued as https://<name>.<namespace>.svc. Once that release is Ready, a
+# second HelmRelease installs the Pacto operator chart inside the virtual
+# cluster through that kubeconfig, with profile idp, Flux, the gateway and
+# cert-manager (the member baseline). A Usage keeps the vcluster until the
+# member release is uninstalled. The volume is kept when the vcluster is
+# deleted.
+#
+# The member chart is the host's: the composition reads chart, version and
+# the optional digest, insecure and values from the operator chart's
+# ConfigMap pacto-operator-idp-member in pacto-operator-system (the chart
+# installed as release pacto-operator in that namespace), so the member runs
+# the host's operator version and this package names no operator release.
+# The baseline values win over the platform's values. Without the ConfigMap
+# it composes nothing, sets condition Composed to False with the reason and
+# the XR reads Ready False. Images are pinned by digest; the comments name
+# the release each digest was read from.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: vcluster-small
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: VCluster}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $installer := printf "%s-installer" $name }}
+            {{- $kubeconfig := printf "%s-kubeconfig" $name }}
+            {{- $issuer := printf "https://%s.%s.svc" $name $ns }}
+            {{- /* vcluster 0.38.0: the OSS syncer and the Kubernetes images; the chart is at the release commit below. */}}
+            {{- $syncer := "ghcr.io/loft-sh/vcluster-oss:0.38.0@sha256:d8214360f7c1c62eabce0f15ca39d5a701b95bfb82b4a4bc0e9233f591e7f3d4" }}
+            {{- $kubernetes := dict
+                  "1.35" "ghcr.io/loft-sh/kubernetes:v1.35.11@sha256:51bcfd77c1cfd3b436337c34186955954266e90dd8cbcf8b0aaff93447063315"
+                  "1.36" "ghcr.io/loft-sh/kubernetes:v1.36.7@sha256:a08d2d9557508479ed9c8e21752c5fc5ae8f2545d2db72d248bbeafcd039ffdc" }}
+            {{- $k8s := index $kubernetes $spec.kubernetesVersion }}
+            {{- $syncerRepo := regexFind "^[^:]+" $syncer }}
+            {{- $k8sRepo := regexFind "^[^:]+" $k8s }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              member: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-member, namespace: pacto-operator-system}
+            {{- $reason := "" }}
+            {{- $members := getExtraResources . "member" }}
+            {{- $member := dict }}
+            {{- if $members }}{{ $member = dig "resource" "data" (dict) (index $members 0) }}{{ end }}
+            {{- if not (dig "chart" "" $member) }}
+            {{- $reason = "MemberChartUnread" }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: "the member operator chart (ConfigMap pacto-operator-system/pacto-operator-idp-member) cannot be read"}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: VCluster
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            {{- $ready := dict }}
+            {{- range $key := list "vcluster-source" "vcluster" "member-source" "member" }}
+            {{- $_ := set $ready $key "False" }}
+            {{- with index $observed $key }}
+            {{- if eq (getResourceCondition "Ready" .).Status "True" }}{{ $_ := set $ready $key "True" }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- $values := fromYaml (dig "values" "" $member) }}
+            {{- $baseline := dict "profile" "idp" "idp" (dict "flux" (dict "install" true) "gateway" (dict "install" true) "certManager" (dict "install" true)) }}
+            ---
+            apiVersion: v1
+            kind: ServiceAccount
+            metadata:
+              name: {{ $installer }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: installer
+                gotemplating.fn.crossplane.io/ready: "True"
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
+            metadata:
+              name: {{ $installer }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: installer-role
+                gotemplating.fn.crossplane.io/ready: "True"
+            rules:
+              - apiGroups: ["", apps, rbac.authorization.k8s.io, policy, networking.k8s.io, coordination.k8s.io, discovery.k8s.io, events.k8s.io, snapshot.storage.k8s.io]
+                resources: ["*"]
+                verbs: ["*"]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata:
+              name: {{ $installer }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: installer-binding
+                gotemplating.fn.crossplane.io/ready: "True"
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $installer }}}
+            subjects:
+              - {kind: ServiceAccount, name: {{ $installer }}, namespace: {{ $ns }}}
+            ---
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: GitRepository
+            metadata:
+              name: {{ $name }}-vcluster
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: vcluster-source
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "vcluster-source" | quote }}
+            spec:
+              url: https://github.com/loft-sh/vcluster
+              ref: {commit: 85fed7e0d0c49d3cebda636e9be84b49985cd6a7}
+              sparseCheckout: [chart]
+              interval: 1h
+            ---
+            apiVersion: helm.toolkit.fluxcd.io/v2
+            kind: HelmRelease
+            metadata:
+              name: {{ $name }}-vcluster
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: vcluster
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "vcluster" | quote }}
+            spec:
+              serviceAccountName: {{ $installer }}
+              releaseName: {{ $name }}
+              interval: 10m
+              chart:
+                spec:
+                  chart: ./chart
+                  reconcileStrategy: Revision
+                  sourceRef: {kind: GitRepository, name: {{ $name }}-vcluster}
+              values:
+                rbac:
+                  clusterRole: {enabled: false}
+                controlPlane:
+                  distro:
+                    k8s:
+                      enabled: true
+                      image:
+                        registry: ""
+                        repository: {{ $k8sRepo }}
+                        tag: {{ trimPrefix (printf "%s:" $k8sRepo) $k8s | quote }}
+                      apiServer:
+                        extraArgs: [{{ printf "--service-account-issuer=%s" $issuer | quote }}]
+                  statefulSet:
+                    image:
+                      registry: ""
+                      repository: {{ $syncerRepo }}
+                      tag: {{ trimPrefix (printf "%s:" $syncerRepo) $syncer | quote }}
+                    resources:
+                      requests: {cpu: 200m, memory: 256Mi}
+                      limits: {cpu: "1", memory: 1Gi}
+                    persistence:
+                      volumeClaim: {size: 5Gi, retentionPolicy: Retain}
+                exportKubeConfig:
+                  additionalSecrets:
+                    - {name: {{ $kubeconfig }}, server: {{ printf "https://%s.%s.svc:443" $name $ns | quote }}}
+                experimental:
+                  deploy:
+                    vcluster:
+                      manifests: |
+                        apiVersion: v1
+                        kind: Namespace
+                        metadata: {name: {{ $ns }}}
+                        ---
+                        apiVersion: v1
+                        kind: ServiceAccount
+                        metadata: {name: {{ $installer }}, namespace: {{ $ns }}}
+                        ---
+                        apiVersion: rbac.authorization.k8s.io/v1
+                        kind: ClusterRoleBinding
+                        metadata: {name: {{ $installer }}}
+                        roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+                        subjects: [{kind: ServiceAccount, name: {{ $installer }}, namespace: {{ $ns }}}]
+            ---
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata:
+              name: {{ $name }}-member
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: member-source
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "member-source" | quote }}
+            spec:
+              url: {{ $member.chart }}
+              {{- with dig "digest" "" $member }}
+              ref: {digest: {{ . }}}
+              {{- else }}
+              ref: {tag: {{ dig "version" "" $member | quote }}}
+              {{- end }}
+              {{- if eq (dig "insecure" "" $member) "true" }}
+              insecure: true
+              {{- end }}
+              layerSelector: {mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip, operation: copy}
+              interval: 1h
+            ---
+            apiVersion: helm.toolkit.fluxcd.io/v2
+            kind: HelmRelease
+            metadata:
+              name: {{ $name }}-member
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: member
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "member" | quote }}
+            spec:
+              serviceAccountName: {{ $installer }}
+              kubeConfig:
+                secretRef: {name: {{ $kubeconfig }}, key: config}
+              dependsOn: [{name: {{ $name }}-vcluster}]
+              releaseName: pacto-operator
+              targetNamespace: pacto-operator-system
+              storageNamespace: pacto-operator-system
+              interval: 10m
+              chartRef: {kind: OCIRepository, name: {{ $name }}-member}
+              install:
+                createNamespace: true
+                crds: CreateReplace
+              upgrade:
+                crds: CreateReplace
+              values:
+                {{- mergeOverwrite $values $baseline | toYaml | nindent 16 }}
+            ---
+            apiVersion: protection.crossplane.io/v1beta1
+            kind: Usage
+            metadata:
+              name: {{ $name }}-member-uses-vcluster
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: member-uses-vcluster
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              of: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-vcluster}}
+              by: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-member}}
+              replayDeletion: true
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: VCluster
+            status:
+              kubeconfigSecret: {{ $kubeconfig }}
+              oidcIssuer: {{ $issuer }}
+              {{- with $spec.ttlHours }}
+              {{- with $xr.metadata.creationTimestamp }}
+              {{- $expires := toDate "2006-01-02T15:04:05Z07:00" . | dateModify (printf "+%dh" (int $spec.ttlHours)) }}
+              expiresAt: {{ dateInZone "2006-01-02T15:04:05Z07:00" $expires "UTC" | quote }}
+              {{- end }}
+              {{- end }}
+            {{- end }}

@@ -18,7 +18,9 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -58,6 +60,10 @@ type Reconciler struct {
 	Scheme *runtime.Scheme
 	Config Config
 
+	// Recorder reports the PactoRelabeled Event; nil leaves the log line as the
+	// only record.
+	Recorder record.EventRecorder
+
 	// tickInterval overrides the periodic reconciliation interval (default 5m).
 	// Exposed for testing only.
 	tickInterval time.Duration
@@ -82,6 +88,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	}
 
 	log.Info("Reconciling node agent resources", "image", r.Config.Image, "namespace", r.Config.Namespace)
+	component.Relabel(ctx, "node-agent", r.APIReader, r.Client, r.Recorder, ComponentValue, workload(r.Config.Namespace))
 
 	for _, step := range []struct {
 		kind string
@@ -125,7 +132,7 @@ func (r *Reconciler) pruneLegacy(ctx context.Context) {
 func (r *Reconciler) pruneOrphans(ctx context.Context) {
 	log := logf.FromContext(ctx).WithName("node-agent")
 	for _, kind := range transportKinds() {
-		if err := r.APIReader.List(ctx, kind.list, client.InNamespace(r.Config.Namespace), client.MatchingLabels(Labels())); err != nil {
+		if err := r.APIReader.List(ctx, kind.list, client.InNamespace(r.Config.Namespace), Owned()); err != nil {
 			log.Error(err, "Could not list node agent objects to prune", "kind", kind.name)
 			continue
 		}
@@ -175,25 +182,31 @@ func (r *Reconciler) Start(ctx context.Context) error {
 // deleted. The namespace itself is the chart's and is left alone.
 func (r *Reconciler) cleanup(ctx context.Context, ns string) error {
 	owned := component.Owned(ComponentValue)
-	key := client.ObjectKey{Namespace: ns, Name: Name}
-	if err := component.Prune(ctx, "node-agent", r.APIReader, r.Client, owned, []component.Resource{
-		{Kind: "DaemonSet", Obj: &appsv1.DaemonSet{}, Key: key},
-		{Kind: "RoleBinding", Obj: &rbacv1.RoleBinding{}, Key: key},
-		{Kind: "Role", Obj: &rbacv1.Role{}, Key: key},
-		{Kind: "ServiceAccount", Obj: &corev1.ServiceAccount{}, Key: key},
-	}); err != nil {
+	if err := component.Prune(ctx, "node-agent", r.APIReader, r.Client, owned, workload(ns)); err != nil {
 		return err
 	}
 	return r.pruneObservations(ctx, ns, owned)
 }
 
+// workload is the agent's DaemonSet and RBAC in ns, in reverse order of
+// creation.
+func workload(ns string) []component.Resource {
+	key := client.ObjectKey{Namespace: ns, Name: Name}
+	return []component.Resource{
+		{Kind: "DaemonSet", Obj: &appsv1.DaemonSet{}, Key: key},
+		{Kind: "RoleBinding", Obj: &rbacv1.RoleBinding{}, Key: key},
+		{Kind: "Role", Obj: &rbacv1.Role{}, Key: key},
+		{Kind: "ServiceAccount", Obj: &corev1.ServiceAccount{}, Key: key},
+	}
+}
+
 // pruneObservations deletes every NodeRuntimeObservation and Lease carrying the
 // agent's labels. The objects are named after nodes, so they are found by label
 // rather than by name; one the agent did not write is left alone.
-func (r *Reconciler) pruneObservations(ctx context.Context, ns string, owned map[string]string) error {
+func (r *Reconciler) pruneObservations(ctx context.Context, ns string, owned labels.Selector) error {
 	log := logf.FromContext(ctx).WithName("node-agent")
 	for _, kind := range transportKinds() {
-		if err := r.APIReader.List(ctx, kind.list, client.InNamespace(ns), client.MatchingLabels(owned)); err != nil {
+		if err := r.APIReader.List(ctx, kind.list, client.InNamespace(ns), client.MatchingLabelsSelector{Selector: owned}); err != nil {
 			// No list RBAC or no CRD means nothing of ours can exist to delete.
 			if apierrors.IsForbidden(err) || meta.IsNoMatchError(err) {
 				log.V(1).Info("Skipping cleanup; not readable", "kind", kind.name, "reason", err.Error())

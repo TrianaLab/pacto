@@ -1,0 +1,38 @@
+# Class redis-small of RedisCache: the connection details a consumer reads,
+# as a ConfigMap <name>-endpoint. It composes no workload so the scenario
+# proves the offering path, not a cache.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: redis-small
+spec:
+  compositeTypeRef: {apiVersion: cache.acme.io/v1, kind: RedisCache}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $xr.metadata.name }}-endpoint
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: endpoint
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              host: {{ $xr.metadata.name }}.{{ $xr.metadata.namespace }}.svc
+              port: "6379"
+              maxMemoryMi: {{ default 64 $xr.spec.maxMemoryMi | toString | quote }}
+            ---
+            apiVersion: cache.acme.io/v1
+            kind: RedisCache
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "True"

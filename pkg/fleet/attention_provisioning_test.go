@@ -187,3 +187,53 @@ func TestProvisioningAttentionSortedAndCountedOnOverview(t *testing.T) {
 		t.Errorf("servicesNeedingAttention = %d, want notifier only", got)
 	}
 }
+
+// expiresIn sets the report's expiry d after the snapshot's clock.
+func expiresIn(d time.Duration) func(*RawProvisioning) {
+	return func(r *RawProvisioning) { at := fixedNow().Add(d); r.ExpiresAt = &at }
+}
+
+func TestProvisioningExpiringWarning(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(expiresIn(5 * 24 * time.Hour))}))
+	items := provisioningItems(t, q)
+	when := fixedNow().Add(5 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	if len(items) != 1 || items[0].Code != codeProvisioningExpiring || items[0].Severity != severityWarning ||
+		items[0].Label != "notifier: email-provider in production expires "+when || !strings.Contains(items[0].Reason, "expires "+when) {
+		t.Fatalf("items = %+v", items)
+	}
+	// Outside the window nothing is raised.
+	q = NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(expiresIn(15 * 24 * time.Hour))}))
+	if items := provisioningItems(t, q); len(items) != 0 {
+		t.Errorf("an expiry in 15 days raised %+v", items)
+	}
+}
+
+func TestProvisioningExpiredError(t *testing.T) {
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(expiresIn(-time.Minute))}))
+	items := provisioningItems(t, q)
+	when := fixedNow().Add(-time.Minute).UTC().Format(time.RFC3339)
+	if len(items) != 1 || items[0].Code != codeProvisioningExpiring || items[0].Severity != severityError ||
+		items[0].Summary != "Resource expired" || items[0].Label != "notifier: email-provider in production expired "+when {
+		t.Fatalf("items = %+v", items)
+	}
+	// A Failed resource raises Failed, even when it also expired.
+	q = NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed, expiresIn(-time.Minute))}))
+	if items := provisioningItems(t, q); len(items) != 1 || items[0].Code != codeProvisioningFailed || !strings.Contains(items[0].Reason, "expires "+when) {
+		t.Errorf("items = %+v", items)
+	}
+}
+
+func TestProvisioningFailedCarriesReportReason(t *testing.T) {
+	why := func(r *RawProvisioning) { r.Reason = "issuer letsencrypt refused the order" }
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(failed, why)}))
+	items := provisioningItems(t, q)
+	if len(items) != 1 || !strings.HasSuffix(items[0].Reason, "; issuer letsencrypt refused the order") {
+		t.Fatalf("items = %+v", items)
+	}
+	// A hidden provider's adapter words stay out, as its name does.
+	r := hiddenMailFleet(t, "", mailReport(failed, why, expiresIn(time.Hour)))
+	items = provisioningItems(t, r)
+	if len(items) != 1 || strings.Contains(items[0].Reason, "letsencrypt") || !strings.Contains(items[0].Reason, "expires ") {
+		t.Errorf("hidden items = %+v", items)
+	}
+}

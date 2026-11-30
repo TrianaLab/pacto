@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
+	"path"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -13,7 +17,9 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // blockArgs are the flags pacto block plan and pacto block publish share:
@@ -22,11 +28,12 @@ type blockArgs struct {
 	start, values, valuesJSON, output string
 	envValues                         []string
 	req                               app.DeclareRequest
+	catalog                           app.CatalogSource
 }
 
 // register adds the shared flags to f.
 func (a *blockArgs) register(f *pflag.FlagSet) {
-	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref> or import:<ref>")
+	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
 	f.StringVar(&a.valuesJSON, "values-json", "", "the values the change sets, as one JSON object")
 	f.StringArrayVar(&a.envValues, "environment-values", nil, "an environment's values as <environment>=<file>; repeat it for more")
@@ -37,15 +44,19 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
 	f.StringVar(&a.req.Owner, "owner", "", "the team that owns the block; required on an offering's first acceptance and on a claim")
 	f.StringVar(&a.req.Offering, "offering", "", "with external:, the platform offering the external system joins")
-	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref: k8s:<namespace>/<name> or a file")
+	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file")
 	f.StringVar(&a.req.ContributionTrust, "contribution-trust", "", "with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref")
 	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from "+backstageTokenEnv)
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft-<n> tag, signed by you")
+	f.StringVar(&a.catalog.Signer, "signer", "", "with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)")
+	f.StringVar(&a.catalog.Issuer, "issuer", "", "with catalog:, the OIDC issuer of --signer (default: GitHub Actions)")
+	f.StringVar(&a.catalog.Trust, "trust", "", "with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $"+app.TrustEnv+")")
 }
 
 // parseBlockStart reads --start: <start>[:<ref>]. A wrap start reads the
-// running workload, as read, from a YAML or JSON file.
-func parseBlockStart(s, offering string) (*block.Start, error) {
+// running workload, as read, from a YAML or JSON file; a revision start
+// pins a digest of repo, the subject's repository.
+func parseBlockStart(s, offering, repo string) (*block.Start, error) {
 	name, ref, _ := strings.Cut(s, ":")
 	r := block.ParseRef(ref)
 	switch name {
@@ -61,6 +72,10 @@ func parseBlockStart(s, offering string) (*block.Start, error) {
 		return &block.Start{Catalog: &r}, nil
 	case "import":
 		return &block.Start{Import: &r}, nil
+	case "upgrade-origin":
+		return &block.Start{UpgradeOrigin: &r}, nil
+	case "revision":
+		return &block.Start{Revision: &block.Ref{Repo: repo, Digest: ref}}, nil
 	case "external":
 		return &block.Start{External: &block.ExternalRef{Identity: ref, Offering: offering}}, nil
 	case "wrap":
@@ -72,7 +87,7 @@ func parseBlockStart(s, offering string) (*block.Start, error) {
 	case "":
 		return nil, nil
 	}
-	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog: or import:")
+	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog:, import:, upgrade-origin: or revision:")
 }
 
 // readValues decodes a YAML or JSON file into out, through JSON so numbers
@@ -95,7 +110,7 @@ func readValues(path string, out any) error {
 func (a *blockArgs) change(subject string) (block.Change, error) {
 	kind, name, _ := strings.Cut(subject, "/")
 	c := block.Change{Kind: block.Kind(kind), Name: name, Registry: a.req.Registry, Version: a.req.Version, Owner: a.req.Owner}
-	start, err := parseBlockStart(a.start, a.req.Offering)
+	start, err := parseBlockStart(a.start, a.req.Offering, path.Join(c.Registry, name))
 	if err != nil {
 		return c, err
 	}
@@ -162,13 +177,52 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		return app.BlockCaller{}, err
 	}
 	req.Dynamic = dyn
+	if c.Start.Name() == "golden-path" {
+		if req.Create, err = a.goldenPathCreate(cmd, svc); err != nil {
+			return app.BlockCaller{}, err
+		}
+	}
 	if c.Kind == block.KindGoldenPath && c.Start.Name() == "inferred" && req.Registry != "" {
 		subject := "template:" + c.Start.Inferred.Repo
 		if req.Template, err = svc.InferredTemplate(cmd.Context(), req.BackstageURL, os.Getenv(backstageTokenEnv), subject); err != nil {
 			return app.BlockCaller{}, err
 		}
 	}
-	return app.BlockCaller{Declare: req, Seen: &app.BlockSeen{}}, nil
+	return app.BlockCaller{Declare: req, Catalog: a.catalog, Seen: &app.BlockSeen{}}, nil
+}
+
+// goldenPathCreate is what a golden-path start creates with: the template
+// keys --trust (or $PACTO_DELIVERY_TRUST) names, as pacto init --from reads
+// them, and the allowed lists of the detection --detected names.
+func (a *blockArgs) goldenPathCreate(cmd *cobra.Command, svc *app.Service) (*app.CreateFrom, error) {
+	trust, err := templateTrust(a.catalog.Trust)
+	if err != nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "--trust", err.Error())
+	}
+	create := &app.CreateFrom{Trust: trust}
+	if a.req.Detected != "" {
+		create.AllowedFor = detectedAllowed(cmd.Context(), cmd.ErrOrStderr(), a.req.Detected, svc.InstallationConfig(a.req.Detected))
+	}
+	return create, nil
+}
+
+// detectedAllowed is, for every environment, the allowed lists of the one
+// installation the detection cfg reads: nil when it is not read whole or
+// advertises none, so the gate checks the values at plan. A detection not
+// read whole is said on w, with why: the person named it.
+func detectedAllowed(ctx context.Context, w io.Writer, ref string, cfg func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) func(string) *validation.AllowedLists {
+	var lists *validation.AllowedLists
+	d, st := cfg(ctx)
+	if d != nil && st.Status == fleet.SourceAvailable {
+		lists = d.Allowed
+	} else {
+		why := string(st.Status)
+		if st.Error != nil {
+			why += ": " + st.Error.Message
+		}
+		_, _ = fmt.Fprintf(w, "--detected %s was not read whole (%s): its allowed lists are unchecked here and checked at plan\n", ref, cmp.Or(why, "nothing read"))
+	}
+	return func(string) *validation.AllowedLists { return lists }
 }
 
 // blockPlanView is a plan as pacto block plan prints it under -o json; the
@@ -180,6 +234,7 @@ type blockPlanView struct {
 	Declarations string            `json:"declarations,omitempty"`
 	Files        map[string]string `json:"files,omitempty"`
 	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
+	Notes        []block.Note      `json:"notes,omitempty"`
 	IntentDigest string            `json:"intentDigest,omitempty"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
 }
@@ -187,7 +242,7 @@ type blockPlanView struct {
 // viewOfPlan is p as pacto block plan prints it.
 func viewOfPlan(p block.Plan) blockPlanView {
 	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: p.Change, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		IntentDigest: p.IntentDigest, Refusals: p.Refusals}
+		Notes: p.Notes, IntentDigest: p.IntentDigest, Refusals: p.Refusals}
 	for name, data := range p.Files {
 		if v.Files == nil {
 			v.Files = map[string]string{}
@@ -199,6 +254,7 @@ func viewOfPlan(p block.Plan) blockPlanView {
 
 func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
+	var explain string
 	cmd := &cobra.Command{
 		Use:   "plan <kind>[/<name>]",
 		Short: "Plan a change to a block: the exact declarations it would publish, writing nothing",
@@ -212,7 +268,13 @@ declare does), external:<identity> claims an external system, inferred:<ref>
 accepts an inferred offering (its contribution ref) or a golden path from a
 Backstage template (<namespace>/<name>), wrap:<file> drafts an offering from
 a running workload read into a file, golden-path:<ref> creates a service from
-a golden path. Values are typed: a file or a JSON object, never key=value.`,
+a golden path, catalog:<ref> copies a signed catalog of offerings and golden
+paths into --registry (never over a repository that holds a tag). Values are
+typed: a file or a JSON object, never key=value.
+
+--explain <path> plans nothing: it explains the field at the path of the
+published block a golden-path:, catalog: or import: start pins, as pacto
+block get --detail schema --path does.`,
 		Example: `  # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
@@ -220,12 +282,21 @@ a golden path. Values are typed: a file or a JSON object, never key=value.`,
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
   # The declarations alone
-  pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml`,
+  pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Plan copying a signed catalog into your registry
+  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust platform.pub -o json > plan.json
+
+  # Explain the storageGi parameter of the offering a catalog start pins, planning nothing
+  pacto block plan offering/postgresql --start catalog:ghcr.io/acme/catalog/postgresql:1.0.0@sha256:... --explain storageGi`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.change(args[0])
 			if err != nil {
 				return err
+			}
+			if explain != "" {
+				return explainBlock(cmd, svc, v, d, &a, c, explain)
 			}
 			bc, err := a.caller(cmd, svc, d, c)
 			if err != nil {
@@ -236,7 +307,29 @@ a golden path. Values are typed: a file or a JSON object, never key=value.`,
 		},
 	}
 	a.register(cmd.Flags())
+	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
+	cmd.Flags().StringVar(&a.req.Signing.TrustedRoot, "trusted-root", "", "with catalog:, the Sigstore trusted root JSON the catalog's keyless signature is verified with (default: public-good Sigstore)")
 	return cmd
+}
+
+// explainBlock prints the detail of the field at path of the published
+// block c's start pins (golden-path:, catalog: or import:), planning
+// nothing. An inferred: start names a contribution or a Backstage template,
+// never a published block, so it pins nothing to explain. A page with more
+// fields names the pacto block get command that reads the next.
+func explainBlock(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, a *blockArgs, c block.Change, path string) error {
+	_, ref, _ := strings.Cut(a.start, ":")
+	switch c.Start.Name() {
+	case "golden-path", "catalog", "import":
+	default:
+		return refusal.New(refusal.ArgumentInvalid, "--explain", "--explain reads the published block a start pins: golden-path:, catalog: or import: <ref>; "+
+			"an inferred: start pins none, so explain its fields after accepting it with pacto block get <ref> --detail schema")
+	}
+	page, err := d.blockSchema(svc, cmd.Context(), ref, path, "", 0)
+	if err != nil {
+		return err
+	}
+	return printBlockSchema(cmd, v, a.output, page, "pacto block get "+ref+" --detail schema --path "+path+" --cursor ")
 }
 
 // printBlockPlan prints p: its declarations alone (-o yaml), the plan as
@@ -258,6 +351,9 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 	}
 	for _, code := range p.NeedsPerson {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)
+	}
+	for _, n := range p.Notes {
+		_, _ = fmt.Fprintf(w, "  %s: %s\n", cmp.Or(n.Path, "(root)"), n.Message)
 	}
 	if err == nil && p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\nnothing was written: run pacto block publish with the same arguments and --intent %s\n", p.IntentDigest, p.IntentDigest)
@@ -333,14 +429,22 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 	res := seen.Declared
 	if blockJSON(v, output) {
 		return printJSONExit(cmd, struct {
-			Ref    string             `json:"ref,omitempty"`
-			Result *app.DeclareResult `json:"result,omitempty"`
-		}{refText(r), res}, err)
+			Ref     string                 `json:"ref,omitempty"`
+			Result  *app.DeclareResult     `json:"result,omitempty"`
+			Catalog []app.CatalogPublished `json:"catalog,omitempty"`
+		}{refText(r), res, seen.Catalog}, err)
+	}
+	for _, c := range seen.Catalog {
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s\n", c.Action, c.Name, c.Target)
+		if c.Index != "" {
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", c.Index)
+		}
 	}
 	switch {
 	case err != nil:
 	case res != nil:
 		printDeclareResult(cmd.OutOrStdout(), res)
+	case seen.Catalog != nil:
 	default:
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "published %s\n", refText(r))
 	}

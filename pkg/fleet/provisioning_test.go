@@ -632,3 +632,40 @@ func TestWrapMismatchRaisesWrapFinding(t *testing.T) {
 		t.Errorf("kept %+v", snap.Provisioning)
 	}
 }
+
+// TestProvisioningRecordCarriesExpiry: ingestion copies a report's expiry and
+// reason into its record and the status reads them; an invalid reason, or one
+// on a report that is not Observed, drops the record.
+func TestProvisioningRecordCarriesExpiry(t *testing.T) {
+	at := fixedNow().Add(48 * time.Hour)
+	expiring := func(r *RawProvisioning) { r.ExpiresAt, r.Reason = &at, "renewal pending" }
+	snap := provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(expiring)})
+	if len(snap.Provisioning) != 1 || snap.Provisioning[0].ExpiresAt == nil || !snap.Provisioning[0].ExpiresAt.Equal(at) ||
+		snap.Provisioning[0].Reason != "renewal pending" {
+		t.Fatalf("records = %+v", snap.Provisioning)
+	}
+	u, _ := use(t, NewQuery(snap), "orders", "postgresql", RelationshipConfigRef)
+	st := u.Provisioning[0]
+	if st.Phase != "Ready" || st.ExpiresAt == nil || !st.ExpiresAt.Equal(at) || st.Reason != "renewal pending" {
+		t.Errorf("status = %+v", st)
+	}
+	for name, mod := range map[string]func(*RawProvisioning){
+		"control reason": func(r *RawProvisioning) { r.Reason = "a\x1bb" },
+		"unobserved expiry": func(r *RawProvisioning) {
+			r.Outcome, r.Phase, r.Provider, r.ExternalRef, r.ExpiresAt = "Failed", "", "", "", &at
+		},
+		"unobserved reason": func(r *RawProvisioning) {
+			r.Outcome, r.Phase, r.Provider, r.ExternalRef, r.Reason = "Failed", "", "", "", "x"
+		},
+	} {
+		if snap := provisioningSnap(t, 0, ordersFleet(), []RawProvisioning{report(mod)}); len(snap.Provisioning) != 0 {
+			t.Errorf("%s: record kept", name)
+		}
+	}
+	// A stale report's expiry and reason never speak for the use.
+	old := func(r *RawProvisioning) { o := fixedNow().Add(-3 * time.Hour); r.ObservedAt, r.AcceptedAt = o, &o }
+	u, _ = use(t, NewQuery(provisioningSnap(t, 2*time.Hour, ordersFleet(), []RawProvisioning{report(expiring, old)})), "orders", "postgresql", RelationshipConfigRef)
+	if st := u.Provisioning[0]; st.ExpiresAt != nil || st.Reason == "renewal pending" {
+		t.Errorf("stale status = %+v", st)
+	}
+}

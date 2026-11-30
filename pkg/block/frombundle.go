@@ -1,0 +1,93 @@
+package block
+
+import (
+	"bytes"
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"path"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+)
+
+// FromBundle is the bundle of contract c and files (by path) as the kernel
+// reads it, at r: an offering when it declares service.offering (its
+// parameters are its one configuration's inline schema; a ref, more than
+// one configuration or a schema file the bundle does not hold leaves them
+// unread), a golden path when it declares service.template, else a
+// service. What it requires is its configuration refs and the producers its
+// producers file names (one that does not read fails suite check 6). Its
+// signer is left unknown: nothing here verified a signature. A published
+// block and a draft are read the same way.
+func FromBundle(r Ref, c *contract.Contract, files map[string][]byte) Block {
+	out := Block{Ref: r, Kind: KindService, Name: c.Service.Name, Version: c.Service.Version, Contract: c.PactoVersion, Suite: c.Checks, Files: files}
+	switch {
+	case c.Service.Offering != "":
+		out.Kind, out.Name = KindOffering, c.Service.Offering
+		out.Params, out.ParamsUnread = offeringParams(c.Configurations, files)
+	case c.Service.Template != nil:
+		out.Kind = KindGoldenPath
+	}
+	for _, i := range c.Interfaces {
+		out.Produces = append(out.Produces, Output{Kind: "interface", Name: i.Name})
+	}
+	for _, cfg := range c.Configurations {
+		if cfg.Ref != "" {
+			out.Requires = append(out.Requires, Requirement{Kind: "configuration", Name: cfg.Name, Ref: cfg.Ref})
+		}
+	}
+	producers, _ := ReadProducers(files[ProducersFile])
+	out.Requires = append(out.Requires, producers...)
+	return out
+}
+
+// offeringParams is an offering's parameter space read from its one
+// configuration's inline schema, or why it was not read. A schema file
+// that is no JSON object reads as an empty space: open, never closed.
+func offeringParams(cfgs []contract.Configuration, files map[string][]byte) (schemax.Doc, string) {
+	switch {
+	case len(cfgs) == 0:
+		return nil, ""
+	case len(cfgs) > 1:
+		return nil, fmt.Sprintf("the offering declares %d configurations and only one is read", len(cfgs))
+	case cfgs[0].Schema == "":
+		return nil, "configuration " + cfgs[0].Name + " takes its schema from " + cfgs[0].Ref + ", which is not read here"
+	}
+	data, ok := files[path.Clean(cfgs[0].Schema)]
+	if !ok {
+		return nil, "configuration " + cfgs[0].Name + " names the schema file " + cfgs[0].Schema + ", which the bundle does not hold"
+	}
+	doc := schemax.Doc{}
+	_ = json.Unmarshal(data, &doc)
+	return doc, ""
+}
+
+// draftOf is the block plan p would publish, as the suite and the
+// parameter checks read it: its declarations and files read as a published
+// block's are, at the version they declare (the change's when they declare
+// none), and the parameters the planner drafted when it drafted them.
+// Declarations that do not parse leave every field unread.
+func draftOf(p Plan) Block {
+	c := p.Change
+	files := map[string][]byte{}
+	for name, data := range p.Files {
+		files[name] = data
+	}
+	var b Block
+	if len(p.Declarations) > 0 {
+		files["pacto.yaml"] = p.Declarations
+	}
+	if decl, err := contract.Parse(bytes.NewReader(files["pacto.yaml"])); err == nil {
+		b = FromBundle(Ref{}, decl, files)
+	} else {
+		reqs, _ := ReadProducers(files[ProducersFile]) // an unreadable file refused the plan
+		b = Block{Files: files, Requires: reqs, ParamsUnread: "the draft's declarations do not parse: " + err.Error()}
+	}
+	b.Kind, b.Name, b.Version = c.Kind, p.Name, cmp.Or(b.Version, c.Version)
+	b.Ref = Ref{Repo: path.Join(c.Registry, p.Name), Version: b.Version}
+	if p.Params != nil {
+		b.Params, b.ParamsUnread = p.Params, ""
+	}
+	return b
+}

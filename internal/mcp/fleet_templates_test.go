@@ -18,7 +18,7 @@ func TestMCPFleetEntitiesInferredTemplates(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := fleet.NewQuery(snap)
-	res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"template": "only"})
+	res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"template": "only"})
 	var got struct {
 		InferredTemplates *struct {
 			Items []map[string]any `json:"items"`
@@ -32,7 +32,7 @@ func TestMCPFleetEntitiesInferredTemplates(t *testing.T) {
 	if _, signed := item["signature"]; signed || item["provenance"] != "inferred" {
 		t.Errorf("item = %v", item)
 	}
-	res = callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"template": "only", "declaration": "declared"})
+	res = callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"template": "only", "declaration": "declared"})
 	if strings.Contains(resultText(t, res), "inferredTemplates") {
 		t.Errorf("declared lists inferred templates: %s", resultText(t, res))
 	}

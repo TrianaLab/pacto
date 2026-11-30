@@ -169,7 +169,7 @@ func TestHarnessAllowlistIsPinned(t *testing.T) {
 	want := []string{
 		"delivery.image.pullPolicy", "delivery.image.repository", "delivery.image.tag",
 		"delivery.insecureRegistries", "delivery.promoter.poll", "delivery.promoter.resync",
-		"delivery.publishers.registry", "delivery.publishers.trustedRoot",
+		"delivery.publishers.registry", "delivery.publishers.trustedRoot", "delivery.publishers.trustedRootNamespaces",
 		"fullnameOverride", "global.imageRegistry",
 		"image.pullPolicy", "image.repository", "image.tag", "insecureRegistries",
 	}

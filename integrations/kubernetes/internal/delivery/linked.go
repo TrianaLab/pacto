@@ -56,7 +56,7 @@ func (c Cluster) linked(ctx context.Context, now time.Time) []delivery.PactoView
 // linkerOwned reports whether cm is labelled as the operator's and the
 // linker's field manager owns its linked.json key.
 func linkerOwned(cm *unstructured.Unstructured) bool {
-	if cm.GetLabels()[detect.ManagedByLabel] != detect.ManagedBy {
+	if !detect.IsManagedBy(cm.GetLabels()[detect.ManagedByLabel]) {
 		return false
 	}
 	return slices.ContainsFunc(cm.GetManagedFields(), func(mf metav1.ManagedFieldsEntry) bool {
