@@ -415,3 +415,16 @@ func TestRunningRevisionRetiringRunsNothing(t *testing.T) {
 		t.Fatalf("got %q %q", ref, why)
 	}
 }
+
+// TestPlanProvisionReadsOnlyItsEnvironment: planning one environment reads
+// that environment's file only, so another environment's unreadable file
+// (here a bundle with no files at all) neither panics nor makes it unknown.
+func TestPlanProvisionReadsOnlyItsEnvironment(t *testing.T) {
+	to := consumer(c2, "", offeringRef(c3, pgSchema, true))
+	to.Bundle.Contract.Environments = append(to.Bundle.Contract.Environments, contract.Environment{Name: "prod", File: "prod.yaml"})
+	to.Bundle.FS = nil
+	to.Bundle.Contract.Environments[0].File = ""
+	if c := onlyChange(t, planProvision(Revision{}, to, nil)); c.Configuration != "database" {
+		t.Errorf("got %+v", c)
+	}
+}

@@ -252,7 +252,9 @@ func provisionRequests(rev Revision, env string) (map[string]*request, []string)
 	if rev.Bundle == nil || rev.Bundle.Contract == nil {
 		return nil, []string{"the revision " + short(cmp.Or(rev.Digest, rev.ContractRef)) + " could not be read: " + cmp.Or(rev.Err, "no contract")}
 	}
-	claims, err := contract.ClaimsOf(rev.Bundle.Contract, rev.Bundle.FS)
+	c := *rev.Bundle.Contract
+	c.Environments = []contract.Environment{environment(rev, env)} // only env's file is read: another environment's never makes env unknown
+	claims, err := contract.ClaimsOf(&c, rev.Bundle.FS)
 	if err != nil {
 		return nil, []string{err.Error() + " (" + short(rev.Digest) + ")"}
 	}
