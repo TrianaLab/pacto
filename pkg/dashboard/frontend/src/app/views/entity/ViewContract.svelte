@@ -1,9 +1,9 @@
 <script lang="ts">
   // The mockup's viewContract for a service's current contract and for one revision (v/<version>): what it offers and
   // needs with its completeness ring, how it changed over time, then every section folded. The Code view is the
-  // revision's own pacto.yaml from the server, byte for byte. The full history strip, the compare panel and the
-  // sections the API does not answer yet (environments matrix, provenance and inventory, accepted ranges, field
-  // provenance) arrive with phase M6 and their stories.
+  // revision's own pacto.yaml from the server, byte for byte. Compare two revisions picks A and B from the revisions
+  // read and opens the compare; the full history strip arrives with the change history. The Audit log about the
+  // revision closes the page.
   import Crumb from '../../kit/Crumb.svelte';
   import Strip4 from '../../kit/Strip4.svelte';
   import Fig from '../../kit/Fig.svelte';
@@ -23,6 +23,8 @@
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
+  import AudMini from './AudMini.svelte';
+  import DelMenu, { svcDelItems } from './DelMenu.svelte';
   import { plural, fmt, detailHref, q, withQ, pathOf, G, asOfText } from '../../kit/kit.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
   import type { ContractModel } from '../../data/api/entity.ts';
@@ -60,10 +62,17 @@
   const srcFile = $derived(m.code.files.find((f) => f.kind === 'contract'));
   const lines = $derived((srcFile?.text ?? '').replace(/\n$/, '').split('\n'));
   const slp = $derived(Math.max(1, +(p.get('slp') || 1))), SL = 120;
+  // the delete menu belongs to the service's current contract; an earlier revision is history
+  const dels = $derived(m.current ? svcDelItems(m.name, m.version, m.consumers, m.deps.filter((d) => d.offering && !d.unresolved).map((d) => d.offering!)) : []);
+  const vers = $derived(steps.map((h) => h.version).filter((v): v is string => !!v));
+  const base = $derived(`#/services/${encodeURIComponent(m.name)}/contract`);
+  const cmpA = $derived(p.get('compare')?.split('..')[0] || vers[vers.indexOf(m.version) - 1] || vers[0] || '');
+  const cmpB = $derived(p.get('compare')?.split('..')[1] || m.version);
+  const compare = (e: SubmitEvent) => { e.preventDefault(); const f = new FormData(e.currentTarget as HTMLFormElement); location.hash = withQ(base, { compare: `${f.get('a') || cmpA}..${f.get('b') || cmpB}` }); };
 </script>
 
 <Crumb parts={[[m.name, detailHref('svc', m.name)], [`contract ${m.version}`]]} />
-<div class="ph"><h1>{m.name} <span class="ver2">{m.version}</span></h1>{#if m.current}<span class="tag">current</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="asof"><AsOf asOf={m.meta.asOf} /></span><a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a><span class="ph-actions">{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}<CodeBtn code={m.code} /></span></div>
+<div class="ph"><h1>{m.name} <span class="ver2">{m.version}</span></h1>{#if m.current}<span class="tag">current</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="asof"><AsOf asOf={m.meta.asOf} /></span><a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a><span class="ph-actions">{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}<DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
 <Strip4 name={m.name} status={m.status} />
 <div class="hchips">{#if m.digest}<Copyable full={m.digest} shown={m.digest.slice(0, 23) + '…'} />{/if}{#if m.pactoVersion}<span class="more">pactoVersion {m.pactoVersion}</span>{/if}</div>
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
@@ -73,6 +82,9 @@
 </Fig>
 {#if m.history}<Fig question="How has this contract changed over time?" answer="{plural(m.history.revisions, 'revision')}; {steps.filter((s) => s.class === 'breaking').length} breaking (✕) among the ones read.{m.history.completeness === 'partial' ? ' Partial: a missing revision is unknown.' : ''}" key={false}>
   <div class="vrow" role="list">{#each steps as h (h.key)}{@const t = TONE[h.class] ?? 'ok'}<span class="vlink vl2-{t}" role="listitem"><span class="g g-{t}" title="{h.class}{h.reason ? ': ' + h.reason : ''}">{G[t]}</span></span><span class="vs2 {h.version === m.version ? 'on' : ''}"><a class="vstep2" data-ver={h.version} href="#/services/{encodeURIComponent(m.name)}/v/{h.version}" title="{h.version}{h.digest ? ' · ' + h.digest : ''}"><b>{h.version}</b>{#if h.digest}<span class="more mono">{h.digest.slice(0, 15)}</span>{/if}</a></span>{/each}</div>
+</Fig>{/if}
+{#if vers.length}<Fig question="Compare two revisions" answer="Pick A and B from the {plural(vers.length, 'revision')} read, then compare them." key={false}>
+  <form class="hnav hcmp" data-hcmp={m.name} onsubmit={compare}><datalist id="vers-{m.name}">{#each vers as v (v)}<option value={v}></option>{/each}</datalist><label>A <input name="a" list="vers-{m.name}" value={cmpA} aria-label="Revision A: a version"></label><label>B <input name="b" list="vers-{m.name}" value={cmpB} aria-label="Revision B"></label><button class="btn primary" type="submit">Compare</button></form>
 </Fig>{/if}
 <div class="folds">
   <Sec id="c-ifaces" title="Interfaces and operations" summary="{m.ifaces.length} interfaces · {fmt(nOps)} operations" open={anyQ('opi')}>
@@ -133,3 +145,4 @@
 </div>
 <Tv n="{m.ifaces.length + m.deps.length} rows"><Table cols={[{ l: 'Interface', w: '30%', v: (i) => i.name }, { l: 'Type', w: '20%', v: (i) => i.type }, { l: 'Visibility', w: '20%', v: (i) => i.visibility }, { l: 'Operations', w: '30%', num: true, v: (i) => (i.ops == null ? 'unknown' : i.ops) }]} rows={m.ifaces} label="Interfaces" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Dependency', w: '30%', v: (d) => d.name }, { l: 'Accepts', w: '20%', v: (d) => d.compatibility }, { l: 'Status', w: '25%', v: (d) => d.rangeStatus }, { l: 'Required', w: '25%', v: (d) => (d.required ? 'required' : 'optional') }]} rows={m.deps} label="Dependencies" pageKey="dpage" page={+(p.get('dpage') || 1)} /></Tv>
 <Cli s="pacto fleet get revision:{m.name}@{m.version}" mcp="pacto_fleet_get" />
+<AudMini aud={m.aud} ref="service/{m.name}@{m.version}" />

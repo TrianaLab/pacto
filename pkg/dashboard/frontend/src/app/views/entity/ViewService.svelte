@@ -1,8 +1,9 @@
 <script lang="ts">
   // The mockup's viewService: summary, origin and offering, the status strip and what needs attention, the neighbourhood
   // with every dependency's range, then where it runs, completeness, evidence and limits, folded. One truth: the strip,
-  // the figure's answer and the problem rows read the same statusOf answer. Sections the API does not answer yet
-  // (environments, recent runs, security, cost, the Audit log) arrive with their areas.
+  // the figure's answer and the problem rows read the same statusOf answer. Its claims, what Pacto did for it, its
+  // security and its Audit log keep the mockup's frame; what the API does not answer yet (recent runs, the observed
+  // runtime, vulnerability matching, cost) says unknown or when it arrives.
   import Crumb from '../../kit/Crumb.svelte';
   import Strip4 from '../../kit/Strip4.svelte';
   import ProbRows from '../../kit/ProbRows.svelte';
@@ -22,6 +23,11 @@
   import AsOf from './AsOf.svelte';
   import CostSection from './CostSection.svelte';
   import OpsGroup from './OpsGroup.svelte';
+  import Infra from './Infra.svelte';
+  import Wins from './Wins.svelte';
+  import AudMini from './AudMini.svelte';
+  import SecSection from './SecSection.svelte';
+  import DelMenu, { svcDelItems } from './DelMenu.svelte';
   import { G, STL, plural, detailHref, q, withQ } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { STATE_WORD, type ServiceModel } from '../../data/api/entity.ts';
@@ -48,15 +54,18 @@
     left: m.consumers.map((c): FocusNode => ({ label: c.name, sub: STL[c.state] ?? 'Unknown', tone: c.state, ent: 'svc:' + c.name, href: detailHref('svc', c.name), edge: { label: 'calls' } })),
     right: m.deps.map(depNode),
   });
+  const useHref = $derived(m.claims[0] ? `#/offerings/${encodeURIComponent(m.claims[0].offering)}/create?step=0&svc=${encodeURIComponent(m.name)}` : withQ('#/offerings', { svc: m.name }));
+  const dels = $derived(svcDelItems(m.name, m.version, m.consumers.length, m.claims.map((c) => c.offering)));
   const answer = $derived(`${plural(m.consumers.length, 'caller')}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${plural(m.deps.length, 'dependency', 'dependencies')}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
 
 <Crumb parts={[[m.name]]} />
 <div class="ph"><h1><bdi>{m.name}</bdi></h1><span class="asof">owner {#if m.team}<a href={detailHref('team', m.team)} data-ent="team:{m.team}">{m.team}</a>{:else}none{/if} · domain {#if m.domain}<a href={detailHref('dom', m.domain)}>{m.domain}</a>{:else}unknown{/if}<AsOf asOf={m.meta.asOf} /></span>
-  <span class="ph-actions">{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><CodeBtn code={m.code} /></span></div>
+  <span class="ph-actions"><a class="btn" href={useHref}>Use an offering</a>{#if m.version}<a class="btn primary" href="#/services/{encodeURIComponent(m.name)}/contract">Open contract v{m.version}</a>{/if}<a class="btn" href="#/services/{encodeURIComponent(m.name)}/changes">Check impact of the next version</a><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+<Infra claims={m.claims} />
 <Strip4 name={m.name} status={m.status} />
 {#if m.summary}<p class="lede">{m.summary}</p>{/if}
-<section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Problems of ' + m.name, empty: 'Nothing needs attention: every dimension checks out.' }} /></section>
+<Wins W={m.wins} id="svc" max={3} of={m.name} /><section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs">Needs attention <span class="more">{m.problemsTotal}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ link: false, label: 'Problems of ' + m.name, empty: 'Nothing needs attention: every dimension checks out.' }} /></section>
 <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}">created from {m.origin.path} {m.origin.revision}</a>{#if m.origin.digest}<Copyable full={m.origin.digest} shown={m.origin.digest.slice(0, 15) + '…'} />{/if}{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}</div>
 <Fig question="What is around {m.name}, and does every version fit?" {answer}><Focus {spec} /></Fig>
 <div class="folds">
@@ -69,6 +78,7 @@
   {#if m.envs}{@const E = m.envs}<Sec id="s-envs" title="Environments" summary="{m.envTotal} · {E.filter((e) => e.expired).length} expired">
     <div class="agg"><span class="aggb">persistent <b>{E.filter((e) => e.lifetime === 'persistent').length}</b></span><span class="aggb">temporary <b>{E.filter((e) => e.lifetime === 'temporary').length}</b></span><span class="aggb"><span class="g g-warn">▲</span> expired <b>{E.filter((e) => e.expired).length}</b></span></div><div class="chips">{#each E.slice(0, 8) as e (e.name)}<a class="chipl" href={withQ(`#/services/${encodeURIComponent(m.name)}/contract`, { env: e.name, envf: '', envp: '' })} title="{e.name} · {e.lifetime}{e.expires ? ' · expires ' + e.expires : ''} · owner {e.owner.team || 'none'}"><Sw status={e.expired ? 'warn' : e.status} word={e.name.length > 26 ? e.name.slice(0, 24) + '…' : e.name} /></a>{/each}{#if m.envTotal > 8}<a class="chipl" href="#/services/{encodeURIComponent(m.name)}/contract?envp=1">{m.envTotal - 8} more environments</a>{/if}</div>{#if !E.length}<p class="more">The current contract declares no environment.</p>{/if}
   </Sec>{/if}
+  <SecSection name={m.name} sbom={m.sbom} />
   <Sec id="s-comp" title="Contract completeness" summary="{declared} of {m.completeness.length} sections declared">
     <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><Ring parts={m.completeness} /><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
   </Sec>
@@ -79,6 +89,7 @@
     <ul class="rows">{#each m.limitations as l, i (i)}<li><span class="t1 mono">{l.code}</span><span class="more">{l.source}</span><span class="s">{l.message}</span></li>{/each}</ul>
   </Sec>
 </div>
+<AudMini aud={m.aud} ref="service/{m.name}" />
 <Tv n="{m.targets.length + m.consumers.length} rows"><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
 <Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
 <CostSection scope={m.name} asOf={m.meta.asOf} rows={[[`Workloads of ${m.name}`, null, 'pods labelled pacto.trianalab.io/service=' + m.name]]} unknownWhy="Cost arrives with the OpenCost read: until then every figure is Unknown, and Pacto never estimates one." />

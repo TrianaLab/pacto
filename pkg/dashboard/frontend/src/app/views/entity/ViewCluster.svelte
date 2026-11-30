@@ -6,6 +6,7 @@
   import St from '../../kit/St.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
+  import AudMini from './AudMini.svelte';
   import { plural, fmt, asOfText } from '../../kit/kit.ts';
   import type { ClusterModel } from '../../data/api/entity.ts';
   let { m }: { m: ClusterModel } = $props();
@@ -23,3 +24,4 @@
 <Crumb parts={[['Data sources', '#/sources'], ['Clusters', '#/sources'], [m.name]]} />
 <div class="ph"><h1>{m.name}</h1><St s={state} label={word} /><span class="asof">{m.role}<AsOf asOf={m.meta.asOf || m.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
 <div data-live="cluster-lead"><Fig question="What does Pacto see in {m.name}?" answer="{plural(m.servicesTotal, 'service')} run here.{m.environments.length ? ` Environments: ${m.environments.join(', ')}.` : ''}"><Focus {spec} /></Fig></div>
+<AudMini aud={m.aud} ref="cluster/{m.name}" />

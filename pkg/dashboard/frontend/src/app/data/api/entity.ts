@@ -6,12 +6,13 @@
 // Mockup addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
-import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta } from '../../../lib/api.ts';
+import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
+import { contactLink, plural } from '../../kit/kit.ts';
 
 type Ref = components['schemas']['ProductRef'];
 type EntityStatus = components['schemas']['Fleet.EntityStatus'];
@@ -72,17 +73,17 @@ type AttentionItem = NonNullable<ProductAttentionList['items']>[number];
 const SEV: Record<string, string> = { error: 'err', warning: 'warn', unknown: 'unknown', info: 'unknown' };
 const DIM: Record<string, string> = { 'non-compliant': 'runtime', stale: 'runtime', drift: 'runtime', lifecycle: 'deps', range: 'deps', dependency: 'deps', readiness: 'contract', invalid: 'contract' };
 // toProblem turns one attention item into the mockup's problem row: the reason in words, its drill and its next step.
-export function toProblem(it: AttentionItem, team?: string): Problem {
+export function toProblem(it: AttentionItem, team?: string, contact?: string): Problem {
   const svc = it.service || it.entity?.parentService || it.entity?.label || '';
   const reason = it.reason || it.summary || it.label || '';
   const dim = DIM[it.category ?? ''] ?? 'contract';
   // two targets of one service can report the same reason: the row names its target so the two read apart
   const where = it.entity?.kind === 'target' ? ` (${it.entity.label})` : '';
-  return { v: { name: svc, team }, pk: `checks:${svc}:${dim}`, text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
+  return { v: { name: svc, team }, pk: `checks:${svc}:${dim}`, text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source, ...(contact ? { contact } : {}) };
 }
-export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string): Promise<{ list: Problem[]; total: number }> {
+export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string, contact?: string): Promise<{ list: Problem[]; total: number }> {
   const ans = await cached(`att:${JSON.stringify(q)}`, () => api.fleetAttention({ ...q, limit: 50 }));
-  const list = (ans.items ?? []).filter((i) => i.severity !== 'info').map((i) => toProblem(i, team));
+  const list = (ans.items ?? []).filter((i) => i.severity !== 'info').map((i) => toProblem(i, team, contact));
   // the count is the rows shown; past one page it is the server's total, which may include notes
   return { list, total: ans.truncated ? (ans.total ?? list.length) : list.length };
 }
@@ -98,6 +99,51 @@ export async function codeFor(title: string, revKey: string | undefined, cmd: st
 }
 export const arrivesCode = (title: string, cmd: string): CodeSpec => ({ title, ref: title, cmd, mcp: 'pacto_fleet_get', files: [{ name: 'declaration.yaml', kind: 'not published yet', text: `# Pacto has no declaration of ${title} to show yet.\n# Its block YAML arrives with 510-S10.` }] });
 
+// ── what every entity page shares: its Audit log, its claims, what Pacto did, its owner's contact ─────────────
+// The mockup's audSection: the newest five events of the Audit log about the object (a service by name, a team, domain or
+// cluster through its services). A failed read is null, which the section says is unknown; never an empty log.
+export type Aud = { page: AuditPage | null; objs: string[]; label: string; match?: string };
+export async function audAbout(objs: string[], label: string, match?: string): Promise<Aud> {
+  const o = [...new Set(objs)].filter(Boolean).slice(0, 50);
+  const page = await cached(`aud:${o.join(',')}:${match ?? ''}`, () => api.audit({ object: o.length ? o : [label], ...(match ? { match } : {}), limit: 5 })).catch(() => null);
+  return { page, objs: o.length ? o : [label], label, match };
+}
+
+// A claim is a dependency on a provider of a platform offering (the mockup's offUse). Its phase is the provisioning status
+// that provider reports for this consumer (fleet-entities consumes= and phase=); none reported is unknown.
+export type Claim = { offering: string; provider: string; phase: string; required: boolean; compatibility: string };
+const PHASES = ['ready', 'provisioning', 'requested', 'failed', 'deleting'] as const;
+export async function claimsOf(deps: Dep[], svcKey: string, name: string): Promise<Claim[]> {
+  const cs = deps.filter((d) => d.offering && !d.unresolved);
+  return Promise.all(cs.map(async (d) => {
+    const hits = await Promise.all(PHASES.map((ph) => cached(`claim:${d.offering}:${ph}:${name}`, () => api.fleetEntities({ kinds: ['service'], consumes: d.offering, phase: ph, text: name, limit: 5 })).then((a) => (a.entities ?? []).some((e) => e.key === svcKey)).catch(() => false)));
+    const i = hits.indexOf(true);
+    return { offering: d.offering!, provider: d.name, phase: i < 0 ? 'unknown' : PHASES[i], required: d.required, compatibility: d.compatibility };
+  }));
+}
+
+// The mockup's winsOf: what Pacto did in the last 24 hours, each line opening the real record. Promotions and approvals
+// come from the fleet feed; a golden path and a claimed offering from the contract. Nothing here is estimated.
+export type Win = { t: string; s: string; h: string };
+export async function feedAbout(names: string[]): Promise<FeedEvent[] | null> {
+  const ans = await cached('feed:24h', () => api.fleetFeed({ window: '24h', pageSize: 200 })).catch(() => null);
+  if (!ans) return null;
+  const N = new Set(names);
+  return (ans.events ?? []).filter((e) => N.has(e.entity.parentService || e.entity.label));
+}
+export function winsOf(ev: FeedEvent[] | null, o: { origin?: { path: string; revision: string }; claims?: string[]; offerings?: { offering: string; services: number }[] }): Win[] {
+  const W: Win[] = [];
+  const pro = (ev ?? []).filter((e) => e.type === 'promotion'); if (pro.length) W.push({ t: `${plural(pro.length, 'promotion')} went through the gate`, s: `Newest: ${pro[0].text}`, h: '#/feed?ty=promotion' });
+  const acc = (ev ?? []).filter((e) => e.type === 'approval'); if (acc.length) W.push({ t: `${plural(acc.length, 'approval')} recorded with a signed record`, s: `Newest: ${acc[0].text}`, h: '#/feed?ty=approval' });
+  if (o.origin) W.push({ t: `Created from the golden path ${o.origin.path} ${o.origin.revision}`.trim(), s: 'It started with a valid contract, CI and the offerings the path requests', h: `#/golden-paths/${encodeURIComponent(o.origin.path)}` });
+  if (o.claims?.length) W.push({ t: `Requested ${o.claims.join(', ')} through offerings`, s: 'Each claim is a contract change with an impact check; no ticket', h: `#/offerings/${encodeURIComponent(o.claims[0])}` });
+  const top = (o.offerings ?? []).filter((x) => x.services).sort((a, b) => b.services - a.services)[0];
+  if (top) W.push({ t: `${plural(top.services, 'service')} requested ${top.offering} through its offering`, s: 'Infrastructure through a request with closed parameters; no ticket', h: `#/offerings/${encodeURIComponent(top.offering)}` });
+  return W;
+}
+// The owner's first contact point as a link: Message owner opens it.
+export const contactOf = (cs?: { type?: string; value?: string; purpose?: string }[] | null) => (cs ?? []).map(contactLink).find((l) => l.href)?.href;
+
 // A row the kit's Table takes: it may be muted (an inferred row).
 type Row = { _muted?: boolean };
 
@@ -108,7 +154,7 @@ export const refName = (r?: Ref) => r?.label ?? r?.key ?? '';
 // The cluster and namespace of a target key (<cluster uid>/<namespace>/<Kind>/<name>) and the cluster's name from its label.
 export const targetParts = (key: string, label = '') => { const [cl = '', ns = '', kind = '', ...rest] = key.split('/'); return { cl, ns, kind, name: rest.join('/'), clusterName: label.split(' / ')[0] || cl }; };
 
-export type Dep = Row & { name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean };
+export type Dep = Row & { name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string };
 export type ServiceModel = {
   kind: 'service'; name: string; key: string; team: string; domain: string; version: string; revKey?: string; summary: string;
   status: Status | null; state: string; meta: Meta;
@@ -119,15 +165,19 @@ export type ServiceModel = {
   offering?: string; problems: Problem[]; problemsTotal: number; code: CodeSpec;
   // the current revision's environments; null when Pacto could not read that revision
   envs: Env[] | null; envTotal: number;
+  // its claims, its software inventory (null: the current revision carries none Pacto can read), the Audit log about it,
+  // what Pacto did for it in the last 24 hours and its owner's contact point
+  claims: Claim[]; sbom: Prov['sbom']; aud: Aud; wins: Win[]; contact?: string;
 };
 
-export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | undefined, problems: { list: Problem[]; total: number }, code: CodeSpec, rev?: NarrowedEntityDetail | null): ServiceModel {
+export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[] };
+export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | undefined, problems: { list: Problem[]; total: number }, code: CodeSpec, rev?: NarrowedEntityDetail | null, x: ServiceExtras = { claims: [], aud: { page: null, objs: [], label: '' }, wins: [] }): ServiceModel {
   const rv = rev && isRevisionDetail(rev) ? rev.revision : null;
   const s = d.service, name = d.entity.label || d.entity.key, key = d.entity.key;
   const rel = s.relationships?.items ?? [];
   const deps: Dep[] = rel.filter((r) => r.relation === 'dependency' && r.from?.key === key && r.to).map((r) => {
     const c = r.declaredClaims?.items?.[0];
-    return { name: refName(r.to), ext: r.to!.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: c?.rangeStatus ?? 'unknown', recon: r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed', status: r.to!.status };
+    return { name: refName(r.to), ext: r.to!.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: c?.rangeStatus ?? 'unknown', recon: r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed', status: r.to!.status, offering: r.to!.offering };
   });
   for (const u of s.unresolvedDependencies?.items ?? []) deps.push({ name: (u as { name?: string }).name ?? '', ext: false, required: true, compatibility: (u as { compatibility?: string }).compatibility ?? '', rangeStatus: 'unresolved', recon: 'declared', unresolved: true });
   const o = s.origin as { goldenPath?: string; path?: string; revision?: string; version?: string; digest?: string } | undefined;
@@ -142,15 +192,16 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     origin: o && (o.goldenPath || o.path) ? { path: (o.goldenPath || o.path)!, revision: o.revision || o.version || '', digest: o.digest || '' } : undefined,
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
+    claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins, contact: contactOf(s.ownership?.contacts?.items),
   };
 }
 
 export type InferredModel = {
   kind: 'inferred'; name: string; key: string; label: string; scope: string; workload: string; image: string; meta: Meta;
   sources: { key: string; status: string }[]; fields: { path: string; value: string; source: string; accepted: boolean }[];
-  declare: components['schemas']['DeclareAnswer'] | null; code: CodeSpec;
+  declare: components['schemas']['DeclareAnswer'] | null; code: CodeSpec; aud: Aud;
 };
-export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec): InferredModel {
+export function inferredModel(d: ServiceEntityDetail, name: string, ref: ProductEntityRef | undefined, declare: InferredModel['declare'], code: CodeSpec, aud: Aud = { page: null, objs: [name], label: name }): InferredModel {
   const s = d.service;
   const w = s.workload as { kind?: string; image?: string } | undefined;
   return {
@@ -158,7 +209,7 @@ export function inferredModel(d: ServiceEntityDetail, name: string, ref: Product
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })),
     // what a contract would say: each range the cluster read proposes; a range nobody accepted stays unknown
     fields: (declare?.plan?.ranges ?? []).map((r) => ({ path: `dependencies.${r.dependency}`, value: r.proposed || r.compatibility, source: r.observed ? `observed ${r.observed}` : 'no call observed', accepted: !!r.proposed })),
-    declare, code,
+    declare, code, aud,
   };
 }
 
@@ -187,11 +238,17 @@ export async function loadService(name: string) {
     const declare = await cached(`declare:${d.entity.key}`, () => api.fleetDeclare({ serviceKey: d.entity.key })).catch(() => null);
     const cmd = declare?.command || `pacto declare ${name}`;
     const code: CodeSpec = declare?.plan ? { title: name, ref: declare.plan.bundleRepo, cmd, mcp: 'pacto_fleet_explain', files: [{ name: 'pacto.yaml', kind: 'proposed contract, not published', text: declare.plan.contract.text }] } : arrivesCode(name, cmd);
-    return { model: inferredModel(d, name, r.ref, declare, code) };
+    return { model: inferredModel(d, name, r.ref, declare, code, await audAbout([name], name)) };
   }
   const cur = d.service.currentRevision?.key;
-  const [problems, code, rev] = await Promise.all([problemsOf({ service: d.entity.key }, d.service.ownership?.owner), codeFor(name, cur, `pacto fleet get service:${name}`).catch(() => arrivesCode(name, `pacto fleet get service:${name}`)), cur ? detail('revision', cur).catch(() => null) : null]);
-  return { model: serviceModel(d, r.ref, problems, code, rev) };
+  const pre = serviceModel(d, r.ref, { list: [], total: 0 }, arrivesCode(name, ''));
+  // Message owner opens the contact point the detail answer declares, else the owning team's (fleet-team)
+  const ownerKey = d.service.ownership?.ref?.key;
+  if (!pre.contact && ownerKey) pre.contact = contactOf((await cached(`team:${ownerKey}`, () => api.fleetTeam(ownerKey)).catch(() => null))?.contacts);
+  const [problems, code, rev, claims, aud, ev] = await Promise.all([problemsOf({ service: d.entity.key }, d.service.ownership?.owner, pre.contact), codeFor(name, cur, `pacto fleet get service:${name}`).catch(() => arrivesCode(name, `pacto fleet get service:${name}`)), cur ? detail('revision', cur).catch(() => null) : null,
+    claimsOf(pre.deps, d.entity.key, name), audAbout([name], name), feedAbout([name])]);
+  const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
+  return { model: { ...serviceModel(d, r.ref, problems, code, rev, { claims, aud, wins }), contact: pre.contact } };
 }
 
 // ── contract and revision ────────────────────────────────────────────────────
@@ -206,6 +263,8 @@ export type ContractModel = {
   metadata: { key: string; value: string }[]; history: HistoryWindow | null; code: CodeSpec;
   envs: Env[]; envTotal: number; keys: CfgKey[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number;
   accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number;
+  // the Audit log about this revision (name@version) and the service's consumers (a retire refuses while one accepts it)
+  aud: Aud; consumers: number;
 };
 // One environment of a revision: its values file, lifetime and owner, and the configuration paths the file sets (paths only,
 // never values). Its status is the server's check of the file.
@@ -219,9 +278,9 @@ export const isSecretRef = (v: string) => /^\$\{[^}]+\}$/.test(v);
 export function fieldsOf(f?: components['schemas']['Fleet.FieldsPreview']): Field[] | null {
   return f ? (f.items ?? []).map((x) => ({ path: x.field, prov: x.provenance, by: x.by || x.source || '', asOf: x.asOf ?? '', value: x.value })) : null;
 }
-export function contractModel(d: RevisionDetail, name: string, history: HistoryWindow | null, code: CodeSpec, fields?: components['schemas']['Fleet.FieldsPreview']): ContractModel {
+export function contractModel(d: RevisionDetail, name: string, history: HistoryWindow | null, code: CodeSpec, fields?: components['schemas']['Fleet.FieldsPreview'], aud: Aud = { page: null, objs: [name], label: name }): ContractModel {
   const r = d.revision, revKey = d.entity.key;
-  const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: c?.rangeStatus ?? 'unknown', recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status }; });
+  const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: c?.rangeStatus ?? 'unknown', recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status, offering: x.to?.offering }; });
   const rd = r.readiness as { score?: number; minScore?: number; expires?: string; expired?: boolean } | undefined;
   return {
     kind: 'contract', name, version: r.version ?? '', revKey, current: !!r.current, valid: !!r.valid, meta: metaOf(d.meta), status: statusOf(d.entityStatus),
@@ -239,7 +298,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     prov: provOf(r),
     breaks: (r.breaks?.items ?? []).map((b) => ({ reason: b.reason, consumer: b.consumer, expires: b.expires ?? '' })), breaksHidden: r.breaks?.hidden ?? 0,
     accepted: (r.declaration?.accepted ?? []).map((f) => ({ field: f, signer: r.declaration?.signer?.subject ?? 'unsigned', state: r.declaration?.signatureChecked ? 'verified' : 'unverified' })),
-    fields: fieldsOf(fields), fieldsHidden: fields?.hidden ?? 0,
+    fields: fieldsOf(fields), fieldsHidden: fields?.hidden ?? 0, aud, consumers: 0,
   };
 }
 export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: ENV_ST[e.status] ?? 'unknown', findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
@@ -267,7 +326,9 @@ export async function loadContract(name: string, version?: string) {
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
   const code = await codeFor(`${name} ${d.revision.version ?? ''}`.trim(), revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`);
   // field provenance describes the current revision only; an earlier revision's is unknown
-  return { model: contractModel(d, name, hist, code, svc?.currentRevision?.key === revKey ? svc.fields : undefined) };
+  const ver = d.revision.version ?? '';
+  const aud = await audAbout([name], `${name} ${ver}`.trim(), ver ? `${name}@${ver}` : undefined);
+  return { model: { ...contractModel(d, name, hist, code, svc?.currentRevision?.key === revKey ? svc.fields : undefined, aud), consumers: svc?.dependents?.total ?? 0 } };
 }
 
 // ── target ───────────────────────────────────────────────────────────────────
@@ -322,16 +383,16 @@ type OwnerDetail = OwnerEntityDetail;
 export type OwnerModel = {
   kind: 'owner'; name: string; key: string; meta: Meta; status: Status | null;
   services: (Row & { name: string; state: string; domain: string })[]; servicesTotal: number; domains: string[]; err: number; warn: number;
-  team: TeamAnswer | null; problems: Problem[]; code: CodeSpec;
+  team: TeamAnswer | null; problems: Problem[]; code: CodeSpec; aud: Aud; wins: Win[];
 };
-export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: Problem[]): OwnerModel {
+export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: Problem[], aud: Aud = { page: null, objs: [], label: d.entity.label }, wins: Win[] = []): OwnerModel {
   const sv = (d.owner.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status), domain: s.businessDomain ?? '' }));
   return {
     kind: 'owner', name: d.entity.label, key: d.entity.key, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: d.owner.services?.total ?? sv.length,
     domains: [...new Set(sv.map((s) => s.domain).filter(Boolean))],
     // one truth: the header counts the states the cards draw
     err: sv.filter((s) => s.state === 'err').length, warn: sv.filter((s) => s.state === 'warn').length,
-    team, problems, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`),
+    team, problems, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`), aud, wins,
   };
 }
 export async function loadOwner(name: string) {
@@ -339,8 +400,11 @@ export async function loadOwner(name: string) {
   if (!r || 'candidates' in r) return { name, candidates: r && 'candidates' in r ? r.candidates : [] };
   const d = await detail('owner', r.key);
   if (!d || !isOwnerDetail(d)) return { name, candidates: [] };
-  const [team, problems] = await Promise.all([cached(`team:${r.key}`, () => api.fleetTeam(r.key)).catch(() => null), problemsOf({ ownerKey: r.key }, d.entity.label)]);
-  return { model: ownerModel(d, team, problems.list) };
+  const team = await cached(`team:${r.key}`, () => api.fleetTeam(r.key)).catch(() => null);
+  const names = (d.owner.services?.items ?? []).map(refName);
+  const [problems, aud, ev] = await Promise.all([problemsOf({ ownerKey: r.key }, d.entity.label, contactOf(team?.contacts)), audAbout(names, d.entity.label), feedAbout(names)]);
+  const wins = winsOf(ev, { offerings: (team?.relations?.offerings ?? []).map((o) => ({ offering: o.offering ?? '', services: o.services ?? 0 })) });
+  return { model: ownerModel(d, team, problems.list, aud, wins) };
 }
 export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec };
 export async function loadPerson(id: string) {
@@ -355,15 +419,15 @@ export async function loadPerson(id: string) {
 
 // ── domain and cluster ───────────────────────────────────────────────────────
 type DomainDetail = DomainEntityDetail;
-export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: { name: string; n: number }[]; calls: { name: string; n: number }[]; owners: { name: string; key: string }[]; code: CodeSpec };
-export function domainModel(d: DomainDetail): DomainModel {
+export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: { name: string; n: number }[]; calls: { name: string; n: number }[]; owners: { name: string; key: string }[]; code: CodeSpec; aud: Aud };
+export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], label: d.entity.label }): DomainModel {
   const dm = d.domain;
   const rel = dm.relations as { callers?: { domain?: string; label?: string; dependencies?: number }[]; callees?: { domain?: string; label?: string; dependencies?: number }[] } | undefined;
   const side = (a?: { domain?: string; label?: string; dependencies?: number }[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', n: x.dependencies ?? 0 }));
   const sv = (dm.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status) }));
   return {
     kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: dm.services?.total ?? sv.length,
-    calledBy: side(rel?.callers), calls: side(rel?.callees), owners: (dm.owners?.items ?? []).map((o) => ({ name: refName(o), key: o.key })), code: arrivesCode(d.entity.label, `pacto fleet get domain:${d.entity.key}`),
+    calledBy: side(rel?.callers), calls: side(rel?.callees), owners: (dm.owners?.items ?? []).map((o) => ({ name: refName(o), key: o.key })), code: arrivesCode(d.entity.label, `pacto fleet get domain:${d.entity.key}`), aud,
   };
 }
 export async function loadDomain(name: string) {
@@ -371,10 +435,10 @@ export async function loadDomain(name: string) {
   if (!r || 'candidates' in r) return { name, candidates: r && 'candidates' in r ? r.candidates : [] };
   const d = await detail('domain', r.key);
   if (!d || !isDomainDetail(d)) return { name, candidates: [] };
-  return { model: domainModel(d) };
+  return { model: domainModel(d, await audAbout((d.domain.services?.items ?? []).map(refName), d.entity.label)) };
 }
 
-export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec };
+export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec; aud: Aud };
 export async function loadCluster(name: string) {
   const joins = await cached('clusters', () => api.fleetClusters()).catch(() => null);
   const hub = joins?.hub?.name === name || joins?.hub?.uid === name;
@@ -386,7 +450,7 @@ export async function loadCluster(name: string) {
     kind: 'cluster', name, role: hub ? 'hub' : 'member', state: hub ? 'approved' : c!.state ?? 'unknown', status: hub ? 'available' : c!.status ?? 'unknown',
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),
     services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: stateOf(e.status) })), servicesTotal: ents?.total ?? 0, meta: metaOf(ents?.meta),
-    code: arrivesCode(name, `pacto fleet get cluster:${name}`),
+    code: arrivesCode(name, `pacto fleet get cluster:${name}`), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name),
   };
   return { model };
 }

@@ -13,6 +13,9 @@
   import Fold from './Fold.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
+  import AudMini from './AudMini.svelte';
+  import Wins from './Wins.svelte';
+  import AgentPrompt from '../../AgentPrompt.svelte';
   import { plural, detailHref, q, withQ, pathOf, STL, ORDER } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import type { OwnerModel } from '../../data/api/entity.ts';
@@ -35,6 +38,11 @@
   };
   const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${m.err} ▲ ${m.warn}`, tone: m.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: (rel?.callers ?? []).slice(0, 6).map(tn), right: (rel?.callees ?? []).slice(0, 6).map(tn) });
   const pending = $derived(m.team?.pending ?? []);
+  // the mockup's decisionCard: a change held on a Stage waits on this team. Approve (or Confirm placement for a
+  // production placement) is the delivery decision, planned and signed by the person; Details opens it.
+  const decHref = (x: (typeof pending)[number]) => withQ('#/delivery/stages', { stage: x.stage, ns: x.namespace });
+  const outcome = (x: (typeof pending)[number]) => (/place/i.test(x.decision ?? '') ? 'Confirm placement' : 'Approve');
+  const decSpec = (x: (typeof pending)[number]) => promptOf({ kind: 'decision', name: `${x.name} on ${x.stage}`, goal: `Prepare the decision: ${outcome(x).toLowerCase()} ${x.name} on Stage ${x.stage}`, person: true, personAct: `${outcome(x).toLowerCase()} ${x.name}`, ev: [x.decision ? `waits for ${x.decision}` : 'waits on this team'], codes: [], cmd: 'pacto delivery inbox', mcp: 'pacto_delivery_inbox', steps: ['Read the change and its gate verdicts.', 'Stop: a person of this team decides.'] });
   const SEVR: Record<string, number> = { err: 3, warn: 2, unknown: 1 };
   const att = $derived(m.problems.slice().sort((a, b) => (SEVR[b.sev] ?? 0) - (SEVR[a.sev] ?? 0)).slice(0, 8));
 </script>
@@ -43,8 +51,8 @@
 <div class="ph"><h1>{m.name}</h1><span class="asof">{plural(m.servicesTotal, 'service')} · ✕ {m.err} ▲ {m.warn}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
 <div class="ownergrid"><TeamCard team={m.name} ans={m.team} />
   <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig></div>
-<section class="sec needs" aria-labelledby="o-needs"><h2 id="o-needs">Needs attention <span class="more">{m.problems.length}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('owner ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ label: 'Problems of ' + m.name, max: 7, empty: 'Nothing this team owns is broken.' }} /></section>
-<section class="sec" aria-labelledby="o-wait"><h2 id="o-wait">Waiting on this team</h2><div class="cards">{#each pending as x, i (i)}<a class="dcard" href="#/delivery"><h3>{x.name}</h3><p>{x.decision} · Stage {x.stage}</p></a>{:else}<p class="calm">Nothing waits on this team.</p>{/each}</div></section>
+<Wins W={m.wins} id="own" of={m.name} /><section class="sec needs" aria-labelledby="o-needs"><h2 id="o-needs">Needs attention <span class="more">{m.problems.length}</span></h2>{#if m.problems.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('owner ' + m.name, m.problems))} /></div>{/if}<ProbRows list={m.problems} opts={{ label: 'Problems of ' + m.name, max: 7, empty: 'Nothing this team owns is broken.' }} /></section>
+<section class="sec" aria-labelledby="o-wait"><h2 id="o-wait">Waiting on this team</h2><div class="cards">{#each pending.slice(0, 2) as x, i (i)}<article class="dcard" data-card="approve:{x.namespace}/{x.stage}"><h3><a href={decHref(x)}>{x.name}</a></h3><p>Stage {x.stage} in namespace {x.namespace}</p><p class="more">{x.decision ? `It waits for ${x.decision}.` : 'It waits on this team.'}</p><div class="actions"><button type="button" class="btn primary big" data-act="approve:{x.namespace}/{x.stage}" title="{outcome(x)}: {x.name} on Stage {x.stage}">{outcome(x)}</button><a class="btn" href={decHref(x)}>Details</a><AgentPrompt spec={decSpec(x)} /></div></article>{:else}<p class="calm">Nothing waits on this team.</p>{/each}</div></section>
 <section class="sec"><h2>Every service it owns</h2>
   <div class="bar"><input class="tsearch" type="search" placeholder="Find among {m.servicesTotal} services" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Needs someone'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
@@ -59,3 +67,4 @@
   <Fold title="Delivery" summary="{pending.length} held"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href="#/delivery/stages" title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{:else}<span class="more">No change on a Stage you may read waits on this team.</span>{/each}</div></Fold>
 </div>
 <Tv n="{m.services.length} rows"><Table cols={[{ l: 'Service', w: '40%', v: (v) => v.name }, { l: 'State', w: '30%', v: (v) => STL[v.state] ?? 'Unknown' }, { l: 'Domain', w: '30%', v: (v) => v.domain }]} rows={m.services} label="Services of {m.name}" page={+(p.get('page') || 1)} /></Tv>
+<AudMini aud={m.aud} ref="team/{m.name}" />

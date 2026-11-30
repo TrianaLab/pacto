@@ -10,6 +10,9 @@
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
   import OpsGroup from './OpsGroup.svelte';
+  import SecSection from './SecSection.svelte';
+  import AudMini from './AudMini.svelte';
+  import DelMenu, { type DelItem } from './DelMenu.svelte';
   import { detailHref, q } from '../../kit/kit.ts';
   import { toast } from '../../ui.svelte.ts';
   import { api, ApiError } from '../../../lib/api.ts';
@@ -28,6 +31,8 @@
     right: m.fields.map((f) => ({ label: `${f.path}: ${f.value}`, sub: `${f.accepted ? 'proposed' : 'kept unknown'} · ${f.source}`, tone: f.accepted ? 'ok' : 'unknown', edge: { label: f.accepted ? 'proposes' : 'unknown', style: (f.accepted ? 'solid' : 'dash') as 'solid' | 'dash' } })),
   });
   const n = $derived(m.sources.length);
+  // the mockup's Withdraw draft: with the drafts open, the newest draft can be withdrawn; the workload stays inferred
+  const dels = $derived<DelItem[]>(q().get('drafts') && m.declare?.drafts?.length ? [{ key: `withdraw:${m.declare.drafts[0].tag}`, label: 'Withdraw draft', verb: 'Withdraw', kind: 'declaration draft', name: `${m.name} ${m.declare.drafts[0].tag}`, uses: ['the draft closes; the running workload stays inferred'], usesLabel: 'Impact' }] : []);
   // Declare signs as the person (their fresh login) or saves a draft; the server refuses what it cannot do and says why.
   async function declare(mode: 'sign' | 'draft', fromDraft?: { tag: string; digest: string }) {
     if (!plan) return;
@@ -43,7 +48,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<div class="ph"><h1 class="inferred-h"><bdi>{m.name}</bdi></h1><span class="st unk"><i></i>Inferred</span><span class="asof">no contract describes it<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
+<div class="ph"><h1 class="inferred-h"><bdi>{m.name}</bdi></h1><span class="st unk"><i></i>Inferred</span><span class="asof">no contract describes it<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
 <Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
 <Fold title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1'}>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>
@@ -56,5 +61,7 @@
   {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{d.asker.subject || 'unsigned'}{d.onBehalfOf ? ` · on behalf of ${d.onBehalfOf}` : ''}{d.signed ? '' : ' · asserted by the proposer, unsigned'}{d.requested?.length ? ` · ${d.requested.join(', ')}` : ''}</p><div class="actions"><button class="btn" type="button" onclick={() => declare('sign', { tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button></div></div>{/each}</div>
   {:else}<p class="calm">{m.declare?.noDraft || 'No draft waits for this service.'}</p>{/if}
 </Fold>
+<SecSection name={m.name} sbom={null} inferred />
+<AudMini aud={m.aud} ref="service/{m.name}" />
 <Cli s={m.declare?.command || `pacto declare ${m.name}`} mcp="pacto_fleet_explain" />
 <OpsGroup svc={m.name} />
