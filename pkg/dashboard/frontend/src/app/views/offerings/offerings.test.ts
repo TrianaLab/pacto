@@ -105,7 +105,7 @@ describe('the catalog pages', () => {
     consumers: { total: 2, items: [{ compatibility: '^16.0.0', consumer: { label: 'billing', status: 'Compliant' } }, { consumer: { label: 'orders', status: 'NotEvaluated' } }] }, hiddenConsumers: 0,
     availability: { state: 'available', asOf: '2026-11-30T09:40:00Z', byEnvironment: [{ environment: 'production', state: 'available', reporting: 1, targets: 1 }] },
     providers: { items: [{ consume: { ref: 'oci://r/postgresql', yaml: 'dependencies: []\n' }, currentRevision: { version: '17.0.0' } }] } } };
-  const page = (o: Partial<Off> = {}, d: unknown = detail) => ({ o: off(o), d, engines: [{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }], audit, catalog: cat });
+  const page = (o: Partial<Off> = {}, d: unknown = detail, record?: string) => ({ o: off(o), d, record, engines: [{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }], audit, catalog: cat });
 
   it('draws an offering page: its consumers and resources, what a consumer may set, cost and provider fields arriving, its Audit log and History', () => {
     show('#/offerings/postgresql', { page: page() });
@@ -134,8 +134,9 @@ describe('the catalog pages', () => {
     const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
     declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
     declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });
-    show('#/offerings/xbucket?accept=1', { page: page(inf, null) });
+    show('#/offerings/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
     expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Review and accept');
+    expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();
     expect(document.querySelector('.cost-sec')).toBeNull();
     expect([...document.querySelectorAll('.drawer .actions .btn')].map((b) => b.textContent)).toEqual(['Accept and sign', 'Cancel']);
     document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();

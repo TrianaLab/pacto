@@ -4,7 +4,8 @@ const entities = vi.fn();
 const detail = vi.fn();
 const audit = vi.fn();
 const providers = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers() } }));
+const doc = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path) } }));
 const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
@@ -15,7 +16,7 @@ const param = (p: Record<string, unknown>) => ({ configuration: 'c', required: t
 const provider = { service: { label: 'postgresql' }, version: '17.0.0', publisher: 'ci@acme', digest: 'sha256:ab', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql' }, parameters: [param({ path: 'size', type: 'string', enum: ['small', 'large'], default: 'small' })] };
 
 describe('the catalog read', () => {
-  beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers]) f.mockReset(); });
+  beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
 
   it('turns closed parameters into what a consumer may set, never into fixed parts', () => {
     expect(shapeOf([
@@ -84,5 +85,17 @@ describe('the catalog read', () => {
 
   it('counts only Compliant as fine', () => {
     expect(['Compliant', 'NonCompliant', 'Invalid', 'Unknown', 'NotEvaluated', undefined].map(toneOf)).toEqual(['ok', 'err', 'err', 'unknown', 'unknown', 'unknown']);
+  });
+
+  it('shows an inferred offering the record Pacto read it from, as the server serves it', async () => {
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.declaration ? list([{ kind: 'service', key: 'k/xbucket', label: 'xbucket', inferredOffering: { offering: 'xbucket', producer: 'crossplane', from: 'CompositeResourceDefinition xbuckets.acme.io' } }]) : list([])));
+    detail.mockResolvedValue({ entity: { kind: 'service', key: 'k/xbucket' }, service: { currentRevision: { key: 'k/xbucket@sha256:1' } } });
+    doc.mockResolvedValue({ document: { content: 'service:\n  offering: xbucket\n' } });
+    audit.mockResolvedValue({ events: [], total: 0 });
+    providers.mockResolvedValue({ providers: [] });
+    const x = await offeringPage('xbucket');
+    expect(detail).toHaveBeenCalledWith('service', 'k/xbucket');
+    expect(doc).toHaveBeenCalledWith('k/xbucket@sha256:1', 'pacto.yaml');
+    expect(x).toMatchObject({ d: null, record: 'service:\n  offering: xbucket\n', o: { prov: 'inferred' } });
   });
 });

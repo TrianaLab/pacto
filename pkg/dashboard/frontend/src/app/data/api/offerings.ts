@@ -157,19 +157,26 @@ export function engines(): Promise<Engine[] | null> {
 
 // An offering's own page: the catalog card it is (declared or inferred), its detail when it is declared (consumers,
 // where its resources run, its providers), the engines that provision it and its Audit log. null when no offering in the
-// catalog has the name. An inferred offering has no detail of its own: Pacto read it from a cluster and nobody accepted it.
-export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; engines: Engine[] | null; audit: AuditPage | null; catalog: Catalog };
+// catalog has the name. An inferred offering has no offering detail: Pacto read it from a cluster and nobody accepted it,
+// so its page shows the record it was read from (record: that revision's pacto.yaml, as the server serves it).
+export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; engines: Engine[] | null; audit: AuditPage | null; catalog: Catalog };
+async function inferredRecord(key: string): Promise<string | undefined> {
+  const d = await api.fleetEntityDetail('service', key).catch(() => null);
+  const rev = d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.currentRevision?.key : undefined;
+  return rev ? (await api.fleetRevisionDocument(rev, 'pacto.yaml').catch(() => null))?.document.content : undefined;
+}
 export function offeringPage(name: string): Promise<OfferingPage | null> {
   return cached(`offerings:page:${name}`, async () => {
     const c = await catalog();
     const o = c.offerings.find((x) => x.n === name && x.prov === 'declared') ?? c.offerings.find((x) => x.n === name || x.key === name);
     if (!o) return null;
-    const [d, en, audit] = await Promise.all([
+    const [d, record, en, audit] = await Promise.all([
       o.prov === 'declared' ? api.fleetEntityDetail('offering', o.key).then((x) => (x.entity.kind === 'offering' ? (x as OfferingEntityDetail) : null)) : Promise.resolve(null),
+      o.prov === 'inferred' ? inferredRecord(o.key) : Promise.resolve(undefined),
       engines(),
       auditOf([o.n]),
     ]);
-    return { o, d, engines: en, audit, catalog: c };
+    return { o, d, record, engines: en, audit, catalog: c };
   });
 }
 
