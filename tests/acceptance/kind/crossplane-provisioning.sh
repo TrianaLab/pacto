@@ -554,7 +554,15 @@ pass "$L1 handed ledger's database to the adapter; ledger-database-staging is Re
 section "STEP 5 (argo_tracked): once Argo CD tracks ledger's XR, the adapter leaves it alone"
 kubectl -n "$APP_NS" annotate "$XR" ledger-database-staging \
   "argocd.argoproj.io/tracking-id=ledger:e2e.pacto.run/XPostgreSQL:$APP_NS/ledger-database-staging" >/dev/null
-kubectl -n "$APP_NS" patch application ledger --type merge -p '{"spec":{"source":{"targetRevision":"1.1.0"}}}' >/dev/null
+# The labelled Application's targetRevision is the delivery pointer, which
+# admission lets only the promoter or break-glass move. Pacto never promotes
+# ledger, so the bump stands in for its owners under break-glass: the admin
+# keeps its own groups for RBAC and adds pacto:break-glass.
+WHOAMI="$(kubectl auth whoami -o json)"
+ADMIN_FLAGS=(--as "$(jq -r .status.userInfo.username <<<"$WHOAMI")" --as-group pacto:break-glass)
+while IFS= read -r g; do ADMIN_FLAGS+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$WHOAMI")
+kubectl "${ADMIN_FLAGS[@]}" -n "$APP_NS" patch application ledger --type merge -p '{"spec":{"source":{"targetRevision":"1.1.0"}}}' >/dev/null \
+  || fail "the break-glass bump of ledger's Application to 1.1.0 was refused"
 eventually 120 evaluated "$(c ledger 1.1.0)" || fail "the ledger Pacto never evaluated ledger 1.1.0"
 L2="$(wait_prov ledger-staging "$(c ledger 1.1.0)")"
 conclude_any "$L2"
