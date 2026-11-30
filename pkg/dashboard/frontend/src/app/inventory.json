@@ -2127,13 +2127,14 @@
   "name": "findSvc",
   "line": 3990,
   "section": "Service page: neighbourhood, Stage flow, resources, completeness, evidence",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M5",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the adapter resolves a name through fleet-entities (resolve in data/api/entity.ts)"
  },
  {
   "name": "groupRows",
@@ -2971,37 +2972,40 @@
   "name": "lead",
   "line": 4697,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M5",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 21,
-  "status": "pending"
+  "status": "replaced",
+  "by": "Fig wrapping Focus, written inline by each entity view"
  },
  {
   "name": "clOf",
   "line": 4698,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M5",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the target and cluster answers name the cluster; nothing derives it from an index"
  },
  {
   "name": "depEdge",
   "line": 4699,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M5",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "replaced",
+  "by": "each view builds its Focus edges from the dependency rows of the detail answer"
  },
  {
   "name": "viewService",
@@ -3070,7 +3074,7 @@
   "line": 4768,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
   "kind": "builder",
-  "phase": "M5",
+  "phase": "M7",
   "area": "entity",
   "target": "src/app/views/entity/ViewOffering.svelte",
   "seed": false,
@@ -3082,7 +3086,7 @@
   "line": 4780,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
   "kind": "builder",
-  "phase": "M5",
+  "phase": "M7",
   "area": "entity",
   "target": "src/app/views/entity/ViewGoldenPath.svelte",
   "seed": true,
@@ -3144,7 +3148,7 @@
   "line": 4816,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
   "kind": "builder",
-  "phase": "M5",
+  "phase": "M8",
   "area": "entity",
   "target": "src/app/views/entity/ViewDecision.svelte",
   "seed": true,
@@ -3219,22 +3223,23 @@
   "kind": "logic",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/entity.ts",
+  "target": "src/app/views/entity/Avatar.svelte",
   "seed": false,
   "uses": 24,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "membersOf",
   "line": 4894,
   "section": "Owner page: the team itself, then every service it owns as cards; people views",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M5",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 7,
-  "status": "pending"
+  "status": "replaced",
+  "by": "fleet-team members (TeamCard)"
  },
  {
   "name": "avatar",
@@ -3387,10 +3392,10 @@
   "kind": "logic",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/entity.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 14,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "detailOf",
@@ -3408,13 +3413,14 @@
   "name": "completenessModel",
   "line": 5146,
   "section": "Contract model bound to the 2.5 schema and the fleet record (RevisionDetailData, TargetRecord, SourceState)",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M5",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "replaced",
+  "by": "contractModel completeness from the revision answer"
  },
  {
   "name": "copyable",
@@ -3471,10 +3477,10 @@
   "kind": "logic",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/entity.ts",
+  "target": "src/app/views/entity/ViewContract.svelte",
   "seed": false,
   "uses": 13,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "sec",
@@ -3529,7 +3535,7 @@
   "line": 5282,
   "section": "Contract page: bound to the schema. Lead diagram, then every section, folded, paged and searchable",
   "kind": "logic",
-  "phase": "M5",
+  "phase": "M6",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
@@ -3540,25 +3546,27 @@
   "name": "sourceYaml",
   "line": 5283,
   "section": "Contract page: bound to the schema. Lead diagram, then every section, folded, paged and searchable",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M5",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "replaced",
+  "by": "fleet-revision-document (the Code view)"
  },
  {
   "name": "targetsOf",
   "line": 5302,
   "section": "Targets (TargetRecord): what runs where, with conformance findings",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M5",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the targets of fleet-service-detail and fleet-target-detail"
  },
  {
   "name": "TT",
@@ -3567,22 +3575,23 @@
   "kind": "logic",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/entity.ts",
+  "target": "src/app/views/entity/ViewTarget.svelte",
   "seed": false,
   "uses": 9,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "tHref",
   "line": 5323,
   "section": "Targets (TargetRecord): what runs where, with conformance findings",
-  "kind": "logic",
+  "kind": "replaced",
   "phase": "M5",
   "area": "entity",
   "target": "src/app/views/entity/entity.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the target link written inline from the target key in ViewService"
  },
  {
   "name": "viewTarget",
