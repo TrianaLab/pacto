@@ -34,9 +34,12 @@ describe('Home', () => {
 
   it('fills the tiles, the answer and the rail from the server', () => {
     const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
-    show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 } }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
+    show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
     expect(document.querySelector('#kpi-v')?.textContent).toBe('87%of what Pacto can observe');
     expect(document.querySelector('#svc-v')?.textContent).toBe('15');
+    expect(document.querySelector('#tiles > :nth-child(2)')?.id).toBe('cmp-tile');
+    expect(document.querySelector('#cmp-tile .tile-value')?.textContent).toBe('40%of judged services fully described');
+    expect(document.querySelector('#cmp-tile .tile-sub')?.textContent).toBe('4 of 10 judged services. Most missing: configuration schema 3 · readiness 2');
     expect(document.querySelector('#svc-sub')?.textContent).toBe('10 declared, 2 inferred, 3 external');
     expect(document.querySelector('#answer')?.textContent).toMatch(/^Yes\. 1 error and 2 warnings need someone/);
     expect(document.querySelector('#rail-n')?.textContent).toBe('1 errors and warnings');
@@ -46,6 +49,7 @@ describe('Home', () => {
   it('says unknown when nothing is observable and never all clear on a partial view', () => {
     show(mapAnswer('s1', { match: undefined }), attention({ meta: meta('partial') }));
     expect(document.querySelector('#kpi-v')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('#cmp-tile .tile-value')?.textContent).toMatch(/^Unknown/);
     expect(document.querySelector('#answer')?.textContent).not.toMatch(/All clear/);
     expect(document.querySelector('#answer')?.textContent).toMatch(/unknown/);
   });

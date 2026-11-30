@@ -2020,7 +2020,7 @@
   "seed": true,
   "uses": 1,
   "status": "arrives",
-  "by": "no weekly history source: the kpi spark stays empty until one exists"
+  "by": "no weekly history source: the match and completeness tiles keep an empty 120 by 40 spark slot until one exists"
  },
  {
   "name": "renderBelow",
