@@ -49,6 +49,9 @@ Each prompt leads you through one flow over the tools this server serves; a step
 - pacto_create_infrastructure: Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, plan the provision and proceed only when its gates pass.
 - pacto_promote: Promote a service's version on a Stage: read its readiness, plan the promote, name the consumers it affects, propose it and follow the outcome.
 - pacto_investigate: Investigate a problem: start at the attention list, drill in to the revision, change or evidence that raised it and drill out to the consumers it affects.
+- fix_problem: Fix one finding, refusal, attention item or next step: read where it comes from, plan the change, check its impact and verify the fix. A code only a person clears becomes a decision to prepare.
+- fix_all_in_scope: Fix every problem you may read in one owner, business domain or service, highest impact first, one at a time, stopping at each decision a person takes.
+- prepare_decision: Prepare what a person decides (an approval, a break-glass, a deletion or a signature) with its evidence and affected consumers, and never perform it.
 
 ## Resources
 

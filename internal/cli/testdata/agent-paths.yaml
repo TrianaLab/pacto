@@ -1,12 +1,14 @@
 # The agent path of every operation the dashboard API serves
 # (pkg/dashboard/frontend/src/lib/generated/openapi.json), one entry per
 # operationId, each exactly one of:
-#   tool: the curated MCP tool an agent calls for the same answer or write;
+#   tool: the curated MCP tool an agent calls for the same answer or write,
+#     or the MCP prompt that gives the same text;
 #   person-only: the catalog code that keeps an agent out (Person: true);
 #   not-a-capability: why it is no capability (health, metrics, refresh,
 #     fleet-snapshot and session only).
 # TestEveryUIOperationHasAnAgentPath (internal/cli) and the frontend's
 # uiCallsOnlyMappedOperations read it.
+agent-prompt: {tool: fix_problem} # with fix_all_in_scope and prepare_decision: the MCP prompts give the same text
 block-check: {tool: pacto_block_check}
 block-get: {tool: pacto_block_get}
 block-list: {tool: pacto_block_list}

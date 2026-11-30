@@ -505,6 +505,7 @@ func (s *Server) stubProvidersForSchemaExport() {
 	s.opts.Declare = schemaDeclarer{}
 	s.opts.CreateService = schemaCreator{}
 	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), schemaBlocks{}
+	s.opts.AgentPrompt = func(string, map[string]string) (string, error) { return "", errors.New("schema export only") }
 }
 
 // schemaBlocks registers both block write routes for the schema export.

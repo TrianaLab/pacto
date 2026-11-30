@@ -1918,12 +1918,13 @@ pacto fleet explain <subject> [flags]
 **Flags:**
 
 ```
-      --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
-      --detail string       summary (the default) prints 5 items a list; full prints a page of --page-size items a list
-  -h, --help[=true|false]   help for explain
-      --kind string         resolve the subject as this kind: service, target, owner, domain, offering or external
-      --list string         page this one related list alone, with --page-size and --cursor
-      --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+      --cursor string               continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
+      --detail string               summary (the default) prints 5 items a list; full prints a page of --page-size items a list
+  -h, --help[=true|false]           help for explain
+      --kind string                 resolve the subject as this kind: service, target, owner, domain, offering or external
+      --list string                 page this one related list alone, with --page-size and --cursor
+      --page-size int               items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```
 
 ### `pacto fleet get`
@@ -2149,6 +2150,7 @@ pacto fleet status [flags]
 **Flags:**
 
 ```
+      --agent-prompt[=true|false]           print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
       --cursor string                       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --golden-path-deployed[=true|false]   report running services that declare service.template (GOLDEN_PATH_DEPLOYED)
   -h, --help[=true|false]                   help for status

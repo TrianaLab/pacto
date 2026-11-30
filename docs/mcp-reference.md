@@ -260,9 +260,17 @@ Every name is `pacto_`, an area, then an optional object and verb; the
 | `pacto_create_infrastructure` | `service` (required), `offering` |
 | `pacto_promote` | `service`, `stage` (both required) |
 | `pacto_investigate` | `service`, `attention_code` |
+| `fix_problem` | `code` (required), `subject`, `field`, `message`, `next`, `as_of`, `completeness` |
+| `fix_all_in_scope` | `scope` (`owner`, `domain` or `service`) and `key` (both required) |
+| `prepare_decision` | `code` (required), `subject`, `message` |
 
 - Each prompt answers numbered steps over this server's tools; a step it
   cannot serve says where it runs.
+- `fix_problem`, `fix_all_in_scope` and `prepare_decision` carry the task
+  alone, never the server or a token; `fix_problem` on a code only a person
+  clears answers the `prepare_decision` steps. `GET /api/agent-prompt` and
+  `--agent-prompt` on `pacto fleet status` and `pacto fleet explain` give the
+  same text.
 - See [Get told when something changes](mcp-agent-flows.md#get-told-when-something-changes)
   and [Follow a flow](mcp-agent-flows.md#follow-a-flow).
 

@@ -223,6 +223,18 @@ func agentFlowRows() []surfaceRow {
 		{"delivery environments", "resource pacto://flows/stages", "GET /api/delivery/environments", "the first page of the Stages, where pacto_promote starts"},
 		{"fleet entities", "resource pacto://flows/offerings", "GET /api/fleet/entities", "the first page of the consumable offerings, where pacto_create_infrastructure starts"},
 		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as llms.txt; the resource serves the variant for its own server"},
+		{"fleet status --agent-prompt", "prompt fix_problem", "GET /api/agent-prompt?name", "the shared agent prompts: one per attention item the command reports"},
+		{"fleet explain --agent-prompt", "prompt fix_all_in_scope", "", "the shared agent prompts: every problem of a service, owner or domain, else one per coded reason"},
+		{"", "prompt prepare_decision", "", "a code only a person clears: fix_problem and the route give the same text for it"},
+		{"", "", "GET /api/agent-prompt?code", "covered by prompt fix_problem: its code argument"},
+		{"", "", "GET /api/agent-prompt?subject", "covered by prompt fix_problem: its subject argument"},
+		{"", "", "GET /api/agent-prompt?field", "covered by prompt fix_problem: its field argument"},
+		{"", "", "GET /api/agent-prompt?message", "covered by prompt fix_problem: its message argument"},
+		{"", "", "GET /api/agent-prompt?next", "covered by prompt fix_problem: its next argument"},
+		{"", "", "GET /api/agent-prompt?asOf", "covered by prompt fix_problem: its as_of argument"},
+		{"", "", "GET /api/agent-prompt?completeness", "covered by prompt fix_problem: its completeness argument"},
+		{"", "", "GET /api/agent-prompt?scope", "covered by prompt fix_all_in_scope: its scope argument"},
+		{"", "", "GET /api/agent-prompt?key", "covered by prompt fix_all_in_scope: its key argument"},
 	}
 }
 
@@ -1154,7 +1166,7 @@ func TestSurfaceParameterMapping(t *testing.T) {
 // agentPathRe is how a dashboard capability with no MCP cell says why: a
 // step only a person takes, one that exists only in a browser, or the tool
 // that answers it for an agent.
-var agentPathRe = regexp.MustCompile(`^(person only: |browser only: |covered by (pacto_[a-z_]+): )`)
+var agentPathRe = regexp.MustCompile(`^(person only: |browser only: |covered by (pacto_[a-z_]+|prompt [a-z_]+): )`)
 
 // agentPathProblems lists every dashboard capability (a row with an HTTP cell
 // and no MCP cell, or an excluded route) whose reason is not one of

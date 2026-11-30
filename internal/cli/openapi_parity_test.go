@@ -64,14 +64,16 @@ func dashboardOperationIDs(t *testing.T) []string {
 }
 
 // TestEveryUIOperationHasAnAgentPath: every dashboard operation has one
-// agent path: a tool the widest composition registers, a person-only
+// agent path: a tool or prompt the widest composition registers, a person-only
 // catalog code, or one of the few operations that are no capability; an
 // entry for an operation that is gone fails too.
 func TestEveryUIOperationHasAnAgentPath(t *testing.T) {
 	paths := agentPaths(t)
 	tools := map[string]bool{}
 	for name := range mcpNames(t) {
-		if !strings.Contains(name, " ") {
+		if prompt, ok := strings.CutPrefix(name, "prompt "); ok {
+			tools[prompt] = true
+		} else if !strings.Contains(name, " ") {
 			tool, _, _ := strings.Cut(name, ".")
 			tools[tool] = true
 		}

@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/agent-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Build an agent prompt
+         * @description Builds the copy-ready prompt for a problem, a scope or a decision only a person takes: the task alone, never the MCP server or a token. A code only a person clears always becomes a decision to prepare.
+         */
+        get: operations["agent-prompt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/check": {
         parameters: {
             query?: never;
@@ -1440,6 +1460,12 @@ export interface components {
             message: string;
             path: string;
             subject?: string;
+        };
+        AgentPromptAnswer: {
+            /** @description The prompt it is, the MCP prompt of the same name */
+            name: string;
+            /** @description The prompt text an agent is given */
+            prompt: string;
         };
         AggregatedService: {
             merged: components["schemas"]["ServiceDetails"];
@@ -11140,6 +11166,56 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "agent-prompt": {
+        parameters: {
+            query: {
+                /** @description The prompt: fix_problem for one finding, refusal, attention item or next step; fix_all_in_scope for every problem in a scope; prepare_decision for what only a person decides */
+                name: "fix_problem" | "fix_all_in_scope" | "prepare_decision";
+                /** @description The code Pacto reported (fix_problem, prepare_decision) */
+                code?: string;
+                /** @description The entity or operation it is about, such as service/payments */
+                subject?: string;
+                /** @description The field or path it names */
+                field?: string;
+                /** @description What Pacto said */
+                message?: string;
+                /** @description The exact next step Pacto gave */
+                next?: string;
+                /** @description When Pacto observed it */
+                asOf?: string;
+                /** @description How complete the evidence was */
+                completeness?: "complete" | "partial" | "";
+                /** @description The scope of fix_all_in_scope */
+                scope?: "owner" | "domain" | "service" | "";
+                /** @description The owner key, business domain or service name of the scope */
+                key?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPromptAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "block-check": {
         parameters: {
             query?: never;

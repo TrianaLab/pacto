@@ -102,6 +102,9 @@ type Options struct {
 	// /api/fleet/declare/accept; a declarer that cannot write registers only
 	// the plan.
 	Declare Declarer
+	// AgentPrompt builds the shared agent prompt name for args (the MCP
+	// prompt of the same name); nil does not register /api/agent-prompt.
+	AgentPrompt func(name string, args map[string]string) (string, error)
 	// Blocks is the kernel the block routes (/api/block/*) call; nil
 	// registers none.
 	Blocks *block.Kernel
@@ -412,6 +415,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)
 	s.registerBlockOperations(api)
+	s.registerAgentPromptOperation(api)
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
 	_ = publishRefusalCatalog(api)

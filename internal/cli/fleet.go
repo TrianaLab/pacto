@@ -640,7 +640,9 @@ func newFleetStatusCommand(svc *app.Service, v *viper.Viper, rec *runRecorder) *
 			sq.Offset, sq.Limit = offset, limit
 			res := q.Status(sq)
 			// The print result is the exit code; the coverage record never is.
-			if format := v.GetString(outputFormatKey); format == "json" {
+			if agentPromptAsked(cmd) {
+				err = printAgentPrompts(cmd, statusAsks(res))
+			} else if format := v.GetString(outputFormatKey); format == "json" {
 				err = printJSON(cmd, p.answer(res, offset+len(res.Items), res.Truncated))
 			} else {
 				err = printFleetStatus(cmd, res, format)
@@ -664,6 +666,7 @@ func newFleetStatusCommand(svc *app.Service, v *viper.Viper, rec *runRecorder) *
 	cmd.Flags().Bool("golden-path-deployed", false, "report running services that declare service.template (GOLDEN_PATH_DEPLOYED)")
 	cmd.Flags().Int("limit", 0, fmt.Sprintf("maximum results (0 = %d)", fleet.DefaultStatusLimit))
 	addPageFlags(cmd)
+	addAgentPromptFlag(cmd)
 	return cmd
 }
 
@@ -728,6 +731,9 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 				return err
 			}
 			pactomcp.ExplainReadinessCode(res)
+			if agentPromptAsked(cmd) {
+				return printAgentPrompts(cmd, explainAsks(res))
+			}
 			if format := v.GetString(outputFormatKey); format == "json" {
 				next := res.Related.Lists[list].NextOffset
 				return printJSON(cmd, p.answer(res, next, list != "" && next > 0))
@@ -740,6 +746,7 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("list", "", "page this one related list alone, with --page-size and --cursor")
 	f.String("detail", "", "summary (the default) prints 5 items a list; full prints a page of --page-size items a list")
 	addPageFlags(cmd)
+	addAgentPromptFlag(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external"))
 	_ = cmd.RegisterFlagCompletionFunc("detail", staticCompletions("summary", "full"))
 	return cmd
