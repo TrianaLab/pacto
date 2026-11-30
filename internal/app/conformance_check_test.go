@@ -19,7 +19,8 @@ const conformanceDir = "../../pkg/block/testdata"
 
 // TestConformanceCheck: pacto check answers each row the check layer sees
 // with the row's code, and only that parameter code; a value set inline
-// and per environment gets the same code at both.
+// and per environment gets the same code at both. A pending row names the
+// story whose emitter it waits for.
 func TestConformanceCheck(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(conformanceDir, "conformance.yaml"))
 	if err != nil {
@@ -33,7 +34,7 @@ func TestConformanceCheck(t *testing.T) {
 	}
 	svc := conformanceService()
 	for _, row := range doc.Rows {
-		if row.Check == "n/a" {
+		if row.Check == "n/a" || strings.HasPrefix(row.Check, "pending: ") {
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {

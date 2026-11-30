@@ -106,6 +106,7 @@ IdentityProviderNotAllowed
 PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned
+OverlayWidens
 NoPrincipal
 SelfPrincipal
 NotAPerson

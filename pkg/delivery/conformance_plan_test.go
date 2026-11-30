@@ -46,6 +46,11 @@ var planElsewhere = map[string]string{
 	"privileged field tunable":       "pkg/block TestPrivilegedTunableIsTierNotTunable",
 	"privileged field exposed":       "pkg/block TestPrivilegedEnumNeedsPerson",
 	"offering reference not pinned":  "TestUnpinnedRefSameCodeCheckAndGate",
+	// The overlay is the import's (515-S14 P4); the kernel judges it
+	// wherever the registry resolves the block with one.
+	"overlay adds a property":                                  "pkg/block TestKernelPlanOverlay",
+	"overlay loosens a tier":                                   "pkg/block TestKernelPlanOverlay",
+	"value inside the publisher range and outside the overlay": "pkg/block TestKernelPlanOverlay",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged
