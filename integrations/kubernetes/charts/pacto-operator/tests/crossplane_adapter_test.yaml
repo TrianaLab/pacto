@@ -64,6 +64,24 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --evidence-url=http://pacto-evidence.pacto-operator-system.svc:8686
 
+  - it: a hub's promoter hands the adapter the approved members' keys, a member's never
+    template: templates/delivery/deployment.yaml
+    documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --handoff-configmap=pacto-delivery/pacto-operator-delivery-recorder-identity
+
+  - it: a member's promoter writes no hand-off keys
+    template: templates/delivery/deployment.yaml
+    documentSelector: {path: metadata.name, value: pacto-operator-delivery}
+    set:
+      hub.url: https://hub.example.com
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --handoff-configmap=pacto-delivery/pacto-operator-delivery-recorder-identity
+
   - it: the operator runs the adapter and the recorder publishes its identity
     asserts:
       - contains:

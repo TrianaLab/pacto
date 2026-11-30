@@ -49,7 +49,8 @@ const (
 )
 
 // StateKey is the key of the state ConfigMap that holds the seq of the last
-// intent the adapter applied.
+// intent the adapter applied from the cluster's own intent stream; the seq
+// of a hand-off stream is under StateKey.<member uid> (stateKey).
 const StateKey = "lastSeq"
 
 // maxPending bounds the reports kept for the next tick while the Evidence
@@ -75,8 +76,12 @@ type Runner struct {
 	// Repo is the records repository the recorder pushes intents to.
 	Repo *remote.Repository
 	// Verify verifies an intent as a record of the cluster's intent stream
-	// (LoadVerifier): only provision-scoped keys.
+	// or of one of its Handoffs (LoadVerifier): only provision-scoped keys.
 	Verify delivery.Verifier
+	// Handoffs are the streams members hand this cluster, a hub, their
+	// control-plane changes on (delivery.ProvisionHandoffStream), each one
+	// a member recorder key in Verify is scoped to.
+	Handoffs []string
 	// Cluster is this cluster's uid.
 	Cluster string
 	// Dynamic reads the XRDs and reads and writes the objects.
@@ -105,9 +110,9 @@ type Runner struct {
 	pending   []evidenceenvelope.Envelope
 	seq       uint64
 	wraps     map[string]*wrapTrack
-	// failedSeq is the intent the last ticks failed on, failedTries how
-	// many in a row.
-	failedSeq   int64
+	// failed is the intent (stream and seq) the last ticks failed on,
+	// failedTries how many in a row.
+	failed      string
 	failedTries int
 }
 
@@ -155,13 +160,26 @@ func (r *Runner) Tick(ctx context.Context) error {
 	return nil
 }
 
-// applyIntents applies the intents above the last applied seq.
+// applyIntents applies the intents above the last applied seq of the
+// cluster's own intent stream and of each hand-off stream. A failed stream
+// never holds back the others.
 func (r *Runner) applyIntents(ctx context.Context) error {
-	last, err := r.lastSeq(ctx)
+	streams := append([]string{delivery.ProvisionIntentStream(r.Cluster)}, r.Handoffs...)
+	errs := make([]error, 0, len(streams))
+	for _, stream := range streams {
+		errs = append(errs, r.applyStream(ctx, stream))
+	}
+	return errors.Join(errs...)
+}
+
+// applyStream applies the intents of stream above its last applied seq,
+// each change only where it renders: here.
+func (r *Runner) applyStream(ctx context.Context, stream string) error {
+	last, err := r.lastSeq(ctx, stream)
 	if err != nil {
 		return err
 	}
-	intents, gap, err := r.reader.ListProvisionIntents(ctx, r.Repo, r.Cluster, r.Verify, last)
+	intents, gap, err := r.reader.ListProvisionIntents(ctx, r.Repo, stream, r.Verify, last)
 	if err != nil {
 		return err
 	}
@@ -170,7 +188,7 @@ func (r *Runner) applyIntents(ctx context.Context) error {
 	}
 	if gap {
 		r.Log.Error(nil, "provision intents are missing: they are unreadable or past the listing bound, and are not applied",
-			"cluster", r.Cluster, "after", last, "next", intents[0].Intent.Seq)
+			"stream", stream, "after", last, "next", intents[0].Intent.Seq)
 	}
 	xrds, err := r.xrds(ctx)
 	if err != nil {
@@ -179,9 +197,12 @@ func (r *Runner) applyIntents(ctx context.Context) error {
 	for _, si := range intents {
 		outcomes := make([]outcome, len(si.Intent.Changes))
 		for i, c := range si.Intent.Changes {
+			if !si.Intent.RendersAt(c.ProvisionChange, r.Cluster) {
+				continue
+			}
 			o, err := r.change(ctx, si.Intent, c, xrds)
 			if err != nil {
-				if o, err = r.giveUp(si.Intent.Seq, err); err != nil {
+				if o, err = r.giveUp(stream, si.Intent.Seq, err); err != nil {
 					return err
 				}
 			}
@@ -190,9 +211,11 @@ func (r *Runner) applyIntents(ctx context.Context) error {
 		// Reported once the whole intent ran, so a retried intent never
 		// reports the changes that already ran twice.
 		for i, c := range si.Intent.Changes {
-			r.report(si.Intent, c, outcomes[i])
+			if si.Intent.RendersAt(c.ProvisionChange, r.Cluster) {
+				r.report(si.Intent, c, outcomes[i])
+			}
 		}
-		if err := r.setLastSeq(ctx, si.Intent.Seq); err != nil {
+		if err := r.setLastSeq(ctx, stream, si.Intent.Seq); err != nil {
 			return err
 		}
 	}
@@ -206,11 +229,11 @@ func (r *Runner) applyIntents(ctx context.Context) error {
 const MaxIntentTries = 10
 
 // giveUp is what a change that failed with err comes to: retried (err
-// returned) until the intent at seq failed MaxIntentTries ticks in a row,
-// or at once when the API refused the request itself, and then why.
-func (r *Runner) giveUp(seq int64, err error) (outcome, error) {
-	if r.failedSeq != seq {
-		r.failedSeq, r.failedTries = seq, 0
+// returned) until the intent at seq of stream failed MaxIntentTries ticks
+// in a row, or at once when the API refused the request itself, and then why.
+func (r *Runner) giveUp(stream string, seq int64, err error) (outcome, error) {
+	if key := stream + "@" + strconv.FormatInt(seq, 10); r.failed != key {
+		r.failed, r.failedTries = key, 0
 	}
 	r.failedTries++
 	switch {
@@ -506,13 +529,28 @@ func (r *Runner) state(ctx context.Context) (*corev1.ConfigMap, error) {
 	return cm, nil
 }
 
-// lastSeq is the seq of the last intent applied, 0 for none.
-func (r *Runner) lastSeq(ctx context.Context) (int64, error) {
+// stateKey is the state ConfigMap key of the seq of stream: StateKey for the
+// cluster's own intent stream, StateKey.<member uid> for a hand-off stream.
+func (r *Runner) stateKey(stream string) string {
+	member, ok := strings.CutPrefix(stream, delivery.ProvisionIntentStream(r.Cluster)+"/")
+	if !ok {
+		return StateKey
+	}
+	return StateKey + "." + strings.Map(func(c rune) rune {
+		if c == '-' || c == '.' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+			return c
+		}
+		return '_'
+	}, member)
+}
+
+// lastSeq is the seq of the last intent of stream applied, 0 for none.
+func (r *Runner) lastSeq(ctx context.Context, stream string) (int64, error) {
 	cm, err := r.state(ctx)
 	if err != nil {
 		return 0, err
 	}
-	v, ok := cm.Data[StateKey]
+	v, ok := cm.Data[r.stateKey(stream)]
 	if !ok {
 		return 0, nil
 	}
@@ -523,8 +561,8 @@ func (r *Runner) lastSeq(ctx context.Context) (int64, error) {
 	return seq, nil
 }
 
-// setLastSeq records seq as the last intent applied.
-func (r *Runner) setLastSeq(ctx context.Context, seq int64) error {
+// setLastSeq records seq as the last intent of stream applied.
+func (r *Runner) setLastSeq(ctx context.Context, stream string, seq int64) error {
 	cm, err := r.state(ctx)
 	if err != nil {
 		return err
@@ -532,7 +570,7 @@ func (r *Runner) setLastSeq(ctx context.Context, seq int64) error {
 	if cm.Data == nil {
 		cm.Data = map[string]string{}
 	}
-	cm.Data[StateKey] = strconv.FormatInt(seq, 10)
+	cm.Data[r.stateKey(stream)] = strconv.FormatInt(seq, 10)
 	if err := r.Client.Update(ctx, cm); err != nil {
 		return fmt.Errorf("record the adapter state: %w", err)
 	}

@@ -19,6 +19,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/sigstore/sigstore/pkg/signature"
@@ -259,5 +260,46 @@ func TestRecorderPublishesProvisionSigner(t *testing.T) {
 		}}).Build()
 	if err := PublishProvisionSigner(ctx, broken, "pacto-delivery", key.Name, own, ""); err == nil {
 		t.Error("a failed read published")
+	}
+}
+
+// TestMemberRecorderKeyNamesHubStream: on a hub, the recorder key of each
+// member it approved is published scoped to that member's hand-off stream
+// of the hub, beside the recorder's own identity, which a later publish of
+// the recorder keeps; with no member the entry goes, and an absent
+// ConfigMap is left for the recorder.
+func TestMemberRecorderKeyNamesHubStream(t *testing.T) {
+	ctx := context.Background()
+	c := fake.NewClientBuilder().Build()
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	pemKey, _ := delivery.PublicKeyPEM(pub)
+	keys := delivery.MemberHandoffKeys("hub", []delivery.ClusterJoinState{
+		{UID: "m1", Name: "eu-prod", State: delivery.JoinApproved, RecorderKey: &delivery.TrustedKey{PublicKey: pemKey}}})
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys)) // absent: nothing to do
+	own := delivery.TrustedKey{Name: "recorder", PublicKey: "pem"}
+	must(t, PublishProvisionSigner(ctx, c, "pacto-delivery", "identity", own, ""))
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys))
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys)) // unchanged
+	must(t, PublishProvisionSigner(ctx, c, "pacto-delivery", "identity", own, ""))
+	cm := &corev1.ConfigMap{}
+	must(t, c.Get(ctx, client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+	tc, err := delivery.ParseTrust([]byte(cm.Data[ProvisionHandoffTrustFile]))
+	if err != nil || len(tc.Keys) != 1 || !slices.Equal(tc.Keys[0].Streams, []string{"provisions/hub/m1"}) || cm.Data[ProvisionSignerFile] == "" {
+		t.Fatalf("published %v (%v)", cm.Data, err)
+	}
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", nil))
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", nil)) // already gone
+	must(t, c.Get(ctx, client.ObjectKey{Namespace: "pacto-delivery", Name: "identity"}, cm))
+	if _, ok := cm.Data[ProvisionHandoffTrustFile]; ok {
+		t.Fatal("no member, still a hand-off entry")
+	}
+	cm.Data = nil
+	must(t, c.Update(ctx, cm))
+	must(t, PublishMemberHandoff(ctx, c, "pacto-delivery", "identity", keys))
+	failing := interceptor.NewClient(c, interceptor.Funcs{Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+		return errors.New("down")
+	}})
+	if err := PublishMemberHandoff(ctx, failing, "pacto-delivery", "identity", keys); err == nil {
+		t.Fatal("an unreadable ConfigMap was no error")
 	}
 }

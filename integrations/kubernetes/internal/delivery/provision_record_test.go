@@ -67,7 +67,7 @@ func (re *recEnv) intents() []deliveryrecord.SignedProvisionIntent {
 	re.t.Helper()
 	repo, err := ocireferrer.Open(re.rec.Store.Streams, ocireferrer.Options{})
 	must(re.t, err)
-	l, _, err := (&deliveryrecord.Reader{}).ListProvisionIntents(context.Background(), repo, "cid", re.rec.Store.Verify, 0)
+	l, _, err := (&deliveryrecord.Reader{}).ListProvisionIntents(context.Background(), repo, delivery.ProvisionIntentStream("cid"), re.rec.Store.Verify, 0)
 	must(re.t, err)
 	return l
 }
@@ -113,7 +113,7 @@ func TestRecorderPushesProvisionIntentOnce(t *testing.T) {
 		t.Fatalf("intent %+v (records %+v)", p, recs)
 	}
 	// A restart forgets what it read; the stream still holds it.
-	re.rec.intentSeq, re.rec.intentRecords, re.rec.intents = 0, nil, deliveryrecord.Reader{}
+	re.rec.intentSeq, re.rec.intentRecords, re.rec.intents = nil, nil, deliveryrecord.Reader{}
 	stage := re.getStage()
 	w := &writer{Recorder: re.rec, stage: stage}
 	must(t, w.provision(context.Background(), re.getOp("v1"), &stored{ID: recordOf(recs, "uid-v1")}))
@@ -305,5 +305,51 @@ func TestProvisionIntentVerifierScopesKeys(t *testing.T) {
 	}
 	if _, err := ProvisionIntentVerifier(delivery.TrustedKey{Name: "bad", PublicKey: "x"}, "", "cid"); err == nil {
 		t.Fatal("an unparsable own key was no error")
+	}
+}
+
+// handoffs reads what cid handed the hub hub, verified with the recorder's
+// key.
+func (re *recEnv) handoffs(hub string) []deliveryrecord.SignedProvisionIntent {
+	re.t.Helper()
+	repo, err := ocireferrer.Open(re.rec.Store.Streams, ocireferrer.Options{})
+	must(re.t, err)
+	l, _, err := (&deliveryrecord.Reader{}).ListProvisionIntents(context.Background(), repo, delivery.ProvisionHandoffStream(hub, "cid"), re.rec.Store.Verify, 0)
+	must(re.t, err)
+	return l
+}
+
+// TestRecorderHandsControlPlaneChangeToHub: a change that renders on the
+// hub is handed to it on this member's own hand-off stream of that hub, at
+// that stream's seq, and never on this cluster's intent stream; a restart
+// pushes it again to neither.
+func TestRecorderHandsControlPlaneChangeToHub(t *testing.T) {
+	re := provisionRecEnv(t)
+	re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) {
+		o.Status.Plan.Provision.Changes[0].RendersOn, o.Status.Plan.Provision.Changes[0].Cluster = "control-plane", "hub"
+		o.Spec.Params.PlanDigest = delivery.ProvisionPlanDigest(o.Status.Plan.Provision.Changes)
+	})
+	re.reconcile()
+	got := re.handoffs("hub")
+	if n := len(re.intents()); n != 0 || len(got) != 1 || got[0].Intent.Seq != 1 || got[0].Intent.Hub != "hub" || got[0].Intent.Cluster != "cid" {
+		t.Fatalf("own %d, handed %+v", n, got)
+	}
+	re.rec.intentSeq, re.rec.intentRecords, re.rec.intents = nil, nil, deliveryrecord.Reader{}
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	must(t, w.provision(context.Background(), re.getOp("v1"), &stored{ID: got[0].Intent.Record}))
+	must(t, w.pushIntent(context.Background(), got[0].Intent, nil, &stored{ID: got[0].Intent.Record})) // one stream already holds it
+	if n := len(re.handoffs("hub")); n != 1 {
+		t.Fatalf("a restart handed it again: %d", n)
+	}
+}
+
+// TestRecorderPushesNoIntentWithoutPlan: a succeeded provision that holds
+// no plan hands nothing to any adapter.
+func TestRecorderPushesNoIntentWithoutPlan(t *testing.T) {
+	re := provisionRecEnv(t)
+	re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan = nil })
+	re.reconcile()
+	if n := len(re.intents()); n != 0 || len(re.provisionRefusals()) != 1 {
+		t.Fatalf("intents %d, refusals %+v", n, re.provisionRefusals())
 	}
 }

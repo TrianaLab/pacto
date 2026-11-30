@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -180,10 +181,10 @@ func fakeCluster(t *testing.T, ready func() bool, objs ...runtime.Object) *dynfa
 
 // newRunner is a fresh runner of the env, as after a restart.
 func (e *adapterEnv) newRunner() *Runner {
-	verify, err := LoadVerifier(e.trustDir, cid)
+	verify, handoffs, err := LoadVerifier(e.trustDir, cid)
 	must(e.t, err)
 	adapterKey := e.adapter
-	return &Runner{Repo: e.repo, Verify: verify, Cluster: cid, Dynamic: e.dyn, Client: e.kube, Namespace: adapterNS, State: stateName,
+	return &Runner{Repo: e.repo, Verify: verify, Handoffs: handoffs, Cluster: cid, Dynamic: e.dyn, Client: e.kube, Namespace: adapterNS, State: stateName,
 		Pull: func(_ context.Context, ref string) (*contract.Bundle, error) {
 			if ref != offeringRepo+"@"+offeringDig {
 				return nil, errors.New("no such offering " + ref)
@@ -223,14 +224,21 @@ func values(storage int) map[string]any {
 	return map[string]any{"class": "small", "storageGB": storage, "password": "s3cret"}
 }
 
-// push signs p with key and pushes it on cid's stream; raw pushes it
-// without the cluster check PushProvisionIntent makes.
+// push signs p with key and pushes it on the stream it names, without the
+// checks PushProvisionIntent makes.
 func (e *adapterEnv) push(key ed25519.PrivateKey, p delivery.ProvisionIntent) {
+	e.t.Helper()
+	e.pushOn(p.Stream(), key, p)
+}
+
+// pushOn signs p with key and pushes it on stream, whatever p names.
+func (e *adapterEnv) pushOn(stream string, key ed25519.PrivateKey, p delivery.ProvisionIntent) {
 	e.t.Helper()
 	kp, _ := signing.FromPrivateKey(key)
 	b, _, err := delivery.SignProvisionIntent(e.t.Context(), signing.Keyed(kp, ""), delivery.NewProvisionIntentStatement(p))
 	must(e.t, err)
-	_, err = deliveryrecord.Push(e.t.Context(), e.repo, delivery.ProvisionIntentStream(cid), capabilities.ReferrersNative,
+	must(e.t, ocireferrer.Push(e.t.Context(), e.repo, deliveryrecord.Anchor(stream)))
+	_, err = deliveryrecord.Push(e.t.Context(), e.repo, stream, capabilities.ReferrersNative,
 		delivery.PredicateProvisionIntent, b, map[string]string{deliveryrecord.AnnUID: p.Record})
 	must(e.t, err)
 }
@@ -442,7 +450,7 @@ func TestAdapterRefusesOtherClusterIntent(t *testing.T) {
 	e := newAdapterEnv(t)
 	p := intent(1, delivery.ProvisionCreate, values(20))
 	p.Cluster = "other"
-	e.push(e.key, p)
+	e.pushOn(delivery.ProvisionIntentStream(cid), e.key, p)
 	e.tick()
 	if e.object() != nil {
 		t.Fatal("another cluster's intent was applied")
@@ -881,12 +889,97 @@ func TestKeysNeverCreatesSecret(t *testing.T) {
 }
 
 func TestLoadVerifier(t *testing.T) {
-	if _, err := LoadVerifier(t.TempDir(), cid); err == nil {
+	if _, _, err := LoadVerifier(t.TempDir(), cid); err == nil {
 		t.Fatal("no trust file trusted something")
 	}
 	dir := t.TempDir()
 	must(t, os.Mkdir(filepath.Join(dir, SignerFile), 0o700)) // unreadable as a file
-	if _, err := LoadVerifier(dir, cid); err == nil {
+	if _, _, err := LoadVerifier(dir, cid); err == nil {
 		t.Fatal("an unreadable trust file was no error")
+	}
+}
+
+// handoffIntent is invoices' intent at seq as member m1 hands it to this
+// cluster, the hub: one control-plane change rendering here and one change
+// of an offering with no producers file, which renders on m1.
+func handoffIntent(seq int64) delivery.ProvisionIntent {
+	p := intent(seq, delivery.ProvisionCreate, values(20))
+	p.Cluster, p.Hub = "m1", cid
+	p.Changes[0].RendersOn, p.Changes[0].Cluster = "control-plane", cid
+	own := p.Changes[0]
+	own.RendersOn, own.Cluster, own.Configuration, own.Name = "", "", "cache", "invoices-cache"
+	p.Changes = append(p.Changes, own)
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange, own.ProvisionChange})
+	return p
+}
+
+// TestAdapterVerifiesMemberRecorderOnHubStream: the hub's adapter applies
+// what a member hands it on that member's hand-off stream, verified by the
+// member's recorder key scoped to that stream, and only the changes that
+// render on the hub; it keeps that stream's seq apart from its own.
+func TestAdapterVerifiesMemberRecorderOnHubStream(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, member, _ := ed25519.GenerateKey(rand.Reader)
+	e.writeTrust(HandoffTrustFile, member, []string{delivery.ProvisionHandoffStream(cid, "m1")})
+	e.runner = e.newRunner()
+	if !slices.Equal(e.runner.Handoffs, []string{delivery.ProvisionHandoffStream(cid, "m1")}) {
+		t.Fatalf("handoffs %v", e.runner.Handoffs)
+	}
+	e.push(member, handoffIntent(1))
+	e.tick()
+	cm := &corev1.ConfigMap{}
+	must(t, e.kube.Get(t.Context(), client.ObjectKey{Namespace: adapterNS, Name: stateName}, cm))
+	if e.object() == nil || cm.Data[StateKey+".m1"] != "1" || e.lastSeq() != "" || len(e.reports()) != 1 {
+		t.Fatalf("object %v, state %v, %d reports", e.object() != nil, cm.Data, len(e.reports()))
+	}
+	// The member's key verifies nothing on the hub's own stream.
+	p := intent(1, delivery.ProvisionDelete, nil)
+	e.push(member, p)
+	e.tick()
+	if e.object() == nil || e.lastSeq() != "" {
+		t.Fatal("a member key applied an intent of the hub's own stream")
+	}
+}
+
+// TestAdapterRefusesUnscopedMemberKey: a member key with no stream, a
+// pattern or the hub's own stream names no hand-off stream, so the hub
+// reads none and applies nothing a member pushes.
+func TestAdapterRefusesUnscopedMemberKey(t *testing.T) {
+	for name, streams := range map[string][]string{"no stream": nil, "pattern": {"provisions/" + cid + "/*"},
+		"own stream": {delivery.ProvisionIntentStream(cid)}} {
+		e := newAdapterEnv(t)
+		_, member, _ := ed25519.GenerateKey(rand.Reader)
+		e.writeTrust(HandoffTrustFile, member, streams)
+		e.runner = e.newRunner()
+		e.push(member, handoffIntent(1))
+		e.pushOn(delivery.ProvisionIntentStream(cid), member, intent(1, delivery.ProvisionCreate, values(20)))
+		e.tick()
+		if len(e.runner.Handoffs) != 0 || e.object() != nil {
+			t.Fatalf("%s: handoffs %v, applied %v", name, e.runner.Handoffs, e.object() != nil)
+		}
+	}
+}
+
+func TestLoadVerifierRefusesUnparsableHandoffFile(t *testing.T) {
+	e := newAdapterEnv(t)
+	must(t, os.WriteFile(filepath.Join(e.trustDir, HandoffTrustFile), []byte("keys: [{bogus: 1}]"), 0o600))
+	if _, _, err := LoadVerifier(e.trustDir, cid); err == nil || !strings.Contains(err.Error(), HandoffTrustFile) {
+		t.Fatalf("got %v", err)
+	}
+	must(t, os.Remove(filepath.Join(e.trustDir, HandoffTrustFile)))
+	must(t, os.Mkdir(filepath.Join(e.trustDir, HandoffTrustFile), 0o700))
+	if _, _, err := LoadVerifier(e.trustDir, cid); err == nil {
+		t.Fatal("an unreadable hand-off file was no error")
+	}
+}
+
+// TestStateKeyOfHandoffStream: a member uid becomes a ConfigMap key.
+func TestStateKeyOfHandoffStream(t *testing.T) {
+	r := &Runner{Cluster: cid}
+	if k := r.stateKey(delivery.ProvisionHandoffStream(cid, "a b")); k != StateKey+".a_20b" {
+		t.Fatalf("key %s", k)
+	}
+	if k := r.stateKey(delivery.ProvisionIntentStream(cid)); k != StateKey {
+		t.Fatalf("key %s", k)
 	}
 }

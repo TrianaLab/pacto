@@ -47,7 +47,7 @@ func newFixture(t *testing.T, env Env) Adapter {
 }
 
 func (a *fixtureAdapter) Handle(ctx context.Context) error {
-	intents, _, err := a.reader.ListProvisionIntents(ctx, a.env.Records, a.env.Cluster, a.verify, a.last)
+	intents, _, err := a.reader.ListProvisionIntents(ctx, a.env.Records, delivery.ProvisionIntentStream(a.env.Cluster), a.verify, a.last)
 	for _, si := range intents {
 		for _, c := range si.Intent.Changes {
 			if err := a.report(ctx, si.Intent, c); err != nil {

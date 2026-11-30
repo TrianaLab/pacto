@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -34,6 +35,11 @@ type ProvisionIntentChange struct {
 type ProvisionIntent struct {
 	// Cluster is the uid of the cluster whose recorder signed it.
 	Cluster string `json:"cluster"`
+	// Hub, when set, is the uid of the hub this intent is handed to: the
+	// hub's adapter applies its control-plane changes, read from the stream
+	// ProvisionHandoffStream(Hub, Cluster). Empty: the signer's own adapter
+	// applies it, from ProvisionIntentStream(Cluster).
+	Hub string `json:"hub,omitempty"`
 	// Seq is the intent's place on the cluster's intent stream, from 1 with
 	// no gap: an adapter applies intents in seq order.
 	Seq int64 `json:"seq"`
@@ -82,6 +88,52 @@ func ProvisionIntentStream(clusterUID string) string {
 	return "provisions/" + url.PathEscape(clusterUID)
 }
 
+// ProvisionHandoffStream is the stream the recorder of member memberUID
+// hands the control-plane changes of its provisions to the hub hubUID on:
+// provisions/<hub uid>/<member uid>. One stream per member keeps one writer
+// per seq: the hub's own recorder writes provisions/<hub uid> alone.
+func ProvisionHandoffStream(hubUID, memberUID string) string {
+	return ProvisionIntentStream(hubUID) + "/" + url.PathEscape(memberUID)
+}
+
+// Stream is the stream p is attached to: its signer's own intent stream, or
+// its hand-off stream when it is handed to a hub.
+func (p ProvisionIntent) Stream() string {
+	if p.Hub != "" {
+		return ProvisionHandoffStream(p.Hub, p.Cluster)
+	}
+	return ProvisionIntentStream(p.Cluster)
+}
+
+// RendersAt reports whether change c of p renders on the cluster cluster: a
+// change of an offering with no producers file renders where its signer
+// runs, any other on the cluster it names.
+func (p ProvisionIntent) RendersAt(c ProvisionChange, cluster string) bool {
+	if c.RendersOn == "" {
+		return p.Cluster == cluster
+	}
+	return c.Cluster == cluster
+}
+
+// Destinations are the uids of the clusters whose adapter applies a change
+// of p, the signer's own first when one of them renders there.
+func (p ProvisionIntent) Destinations() []string {
+	var out []string
+	for _, c := range p.Changes {
+		at := p.Cluster
+		if c.RendersOn != "" {
+			at = c.Cluster
+		}
+		if !slices.Contains(out, at) {
+			out = append(out, at)
+		}
+	}
+	if i := slices.Index(out, p.Cluster); i > 0 {
+		out[0], out[i] = out[i], out[0]
+	}
+	return out
+}
+
 // NoIntentAnnotation, on a succeeded provision operation, says why the
 // recorder pushed no intent for it: the adapter was never asked, so the next
 // provision plans from what was handed off before it.
@@ -92,8 +144,10 @@ const NoIntentAnnotation = "delivery.pacto.trianalab.io/no-intent"
 // hash to Params.PlanDigest, each with the values to, the revision it
 // renders, asks for. A change to renders otherwise (another offering digest
 // or class) is an error: no intent carries values its approval did not
-// cover; so is a change that renders on another cluster, whose adapter
-// reads no intent of this one. Seq and Record are left to the caller.
+// cover; so is a change whose render cluster Pacto could not tell, and a
+// workload change that names a cluster other than this one. A control-plane
+// change may name the hub: the recorder hands the intent to it too
+// (Destinations). Seq, Record and Hub are left to the caller.
 func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Revision) (ProvisionIntent, error) {
 	if op.Status.Plan == nil || op.Status.Plan.Provision == nil {
 		return ProvisionIntent{}, errors.New(op.Metadata.Name + " holds no provision plan")
@@ -107,12 +161,11 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 		Service: svc, Revision: op.Spec.Params.To, PlanDigest: op.Spec.Params.PlanDigest, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
 	for _, c := range plan.Changes {
 		ic := ProvisionIntentChange{ProvisionChange: c}
-		if c.RendersOn != "" && c.Cluster != cluster {
-			// ponytail: an intent goes only to this cluster's own stream; handing
-			// a control-plane change to the hub's adapter needs one writer per
-			// stream seq, which a member and the hub sharing provisions/<hub uid>
-			// do not have yet.
-			return ProvisionIntent{}, fmt.Errorf("configuration %s renders on cluster %q, and this cluster's recorder hands intents only to its own adapter", c.Configuration, c.Cluster)
+		switch {
+		case c.RendersOn != "" && c.Cluster == "":
+			return ProvisionIntent{}, fmt.Errorf("configuration %s renders on the %s, and Pacto could not tell which cluster that is", c.Configuration, c.RendersOn)
+		case c.RendersOn != "" && c.RendersOn != producer.RendersOnControlPlane && c.Cluster != cluster:
+			return ProvisionIntent{}, fmt.Errorf("configuration %s renders on the workload's cluster %q, and this recorder runs on %q", c.Configuration, c.Cluster, cluster)
 		}
 		if c.Action != ProvisionDelete {
 			r := reqs[c.Configuration]
@@ -154,7 +207,7 @@ func SignProvisionIntent(ctx context.Context, s Signer, st ProvisionIntentStatem
 }
 
 // OpenProvisionIntent verifies a provision intent bundle with verify, as a
-// record at its seq of the stream of the cluster it names, checks its
+// record at its seq of the stream it names (Stream), checks its
 // changes hash to its plan digest, and returns its statement and id. A
 // bundle that is not one signed provision-intent/v1 statement is an error.
 func OpenProvisionIntent(bundle []byte, verify Verifier) (ProvisionIntentStatement, string, error) {
@@ -163,7 +216,7 @@ func OpenProvisionIntent(bundle []byte, verify Verifier) (ProvisionIntentStateme
 	if err != nil {
 		return ProvisionIntentStatement{}, "", err
 	}
-	if err := verify(ProvisionIntentStream(st.Predicate.Cluster), st.Predicate.Seq, bundle); err != nil {
+	if err := verify(st.Predicate.Stream(), st.Predicate.Seq, bundle); err != nil {
 		return ProvisionIntentStatement{}, "", fmt.Errorf("signature: %w", err)
 	}
 	if err := st.Predicate.Verify(); err != nil {
@@ -175,7 +228,9 @@ func OpenProvisionIntent(bundle []byte, verify Verifier) (ProvisionIntentStateme
 // ProvisionTrust is the trust config an adapter verifies a cluster's
 // provision intents with: the keys of signer, the recorder's own published
 // identity, scoped to that cluster's intent stream, and the keys of
-// recordTrust that list that stream explicitly (TrustConfig.ProvisionKeys).
+// recordTrust that list that stream explicitly (TrustConfig.ProvisionKeys),
+// plus the member recorder keys of recordTrust scoped to one hand-off stream
+// of that cluster (TrustConfig.HandoffKeys), which verify that stream only.
 // Any other record key, another cluster's recorder or a key that signs
 // every stream never mints an intent. Either may be empty, not both.
 func ProvisionTrust(signer, recordTrust []byte, clusterUID string) (TrustConfig, error) {
@@ -190,6 +245,7 @@ func ProvisionTrust(signer, recordTrust []byte, clusterUID string) (TrustConfig,
 			return TrustConfig{}, err
 		}
 		if i == 1 {
+			out.Keys = append(out.Keys, t.HandoffKeys(clusterUID).Keys...)
 			t = t.ProvisionKeys(clusterUID)
 		}
 		for _, k := range t.Keys {

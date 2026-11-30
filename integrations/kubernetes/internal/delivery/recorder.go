@@ -120,12 +120,12 @@ type Recorder struct {
 	// read once is never fetched again.
 	refusals deliveryrecord.Reader
 	// intentMu holds one provision intent push at a time, so each takes the
-	// next seq of the cluster's intent stream: intentSeq is the newest seq
-	// read or pushed, intentRecords the operation records an intent cites,
-	// and intents reads the stream, each intent once.
+	// next seq of its stream: intentSeq is the newest seq read or pushed per
+	// stream, intentRecords the operation records an intent of each stream
+	// cites, and intents reads the streams, each intent once.
 	intentMu      sync.Mutex
-	intentSeq     int64
-	intentRecords map[string]bool
+	intentSeq     map[string]int64
+	intentRecords map[string]map[string]bool
 	intents       deliveryrecord.Reader
 }
 
@@ -736,23 +736,21 @@ func (w *writer) provision(ctx context.Context, op *dv1.Operation, rec *stored) 
 	return w.provisionRefusal(ctx, r, rec)
 }
 
-// provisionIntent pushes the intent of the succeeded provision op once, at
-// the next seq of the cluster's intent stream. Its changes are the approved
-// plan's and its values what the running revision renders for them now. A
-// revision the registry does not answer for is an error, retried. When it no
-// longer matches the plan its approval covered, no intent is pushed: the
-// adapter is never asked for what nobody approved. The operation is then
-// marked NoIntentAnnotation, so the next provision plans from what was
-// handed off before, and a signed refusal says why.
+// provisionIntent pushes the intent of the succeeded provision op once to
+// each cluster a change of it renders on, at the next seq of the stream that
+// cluster's adapter reads: this cluster's intent stream, or its hand-off
+// stream of the hub a control-plane change renders on. Its changes are the
+// approved plan's and its values what the running revision renders for them
+// now. A revision the registry does not answer for is an error, retried.
+// When it no longer matches the plan its approval covered, no intent is
+// pushed: the adapter is never asked for what nobody approved. The operation
+// is then marked NoIntentAnnotation, so the next provision plans from what
+// was handed off before, and a signed refusal says why.
 func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op delivery.OperationObject, rec *stored) error {
 	w.intentMu.Lock()
 	defer w.intentMu.Unlock()
-	stream := delivery.ProvisionIntentStream(w.ClusterID)
-	at, err := w.Store.anchorIn(ctx, w.Store.Streams, stream)
-	if err != nil {
-		return err
-	}
-	if err := w.readIntents(ctx, at); err != nil || w.intentRecords[rec.ID] {
+	at, done, err := w.handedOff(ctx, op, rec)
+	if done || err != nil {
 		return err
 	}
 	var to delivery.Revision
@@ -764,22 +762,56 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 	}
 	p, err := delivery.ProvisionIntentOf(w.ClusterID, w.stage.Spec.Service, op, to)
 	if err != nil {
-		ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", op.Metadata.Name, "why", err.Error())
-		if live.Annotations[delivery.NoIntentAnnotation] == "" {
-			if err := mergePatch(ctx, w.Client, live, map[string]any{"metadata": map[string]any{
-				"annotations": map[string]any{delivery.NoIntentAnnotation: err.Error()}}}); err != nil {
-				return err
-			}
-		}
-		r := delivery.ProvisionRefusal{Service: w.stage.Spec.Service, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace,
-			Revision: op.Spec.Params.To, Codes: []refusal.Code{refusal.PlanStale}, Refused: []string{err.Error()},
-			Next: "plan the provision again and review the new changes", Message: op.Status.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
-		if op.Status.Plan != nil && op.Status.Plan.Provision != nil {
-			r.Environment = op.Status.Plan.Provision.Environment
-		}
-		return w.provisionRefusal(ctx, r, rec)
+		return w.noIntent(ctx, live, op, rec, err)
 	}
-	p.Seq, p.Record = w.intentSeq+1, rec.ID
+	for _, dest := range p.Destinations() {
+		if p.Hub = ""; dest != w.ClusterID {
+			p.Hub = dest
+		}
+		if err := w.pushIntent(ctx, p, at[p.Stream()], rec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// handedOff reports whether every stream the approved plan of op renders a
+// change on already holds an intent citing rec, read before the revision is
+// (a retried or restarted push asks the registry nothing it already
+// answered), and the place of each of those streams, read up to its newest.
+func (w *writer) handedOff(ctx context.Context, op delivery.OperationObject, rec *stored) (map[string]*place, bool, error) {
+	p := delivery.ProvisionIntent{Cluster: w.ClusterID}
+	if op.Status.Plan != nil && op.Status.Plan.Provision != nil {
+		for _, c := range op.Status.Plan.Provision.Changes {
+			p.Changes = append(p.Changes, delivery.ProvisionIntentChange{ProvisionChange: c})
+		}
+	}
+	at, done := map[string]*place{}, len(p.Changes) > 0
+	for _, dest := range p.Destinations() {
+		if p.Hub = ""; dest != w.ClusterID {
+			p.Hub = dest
+		}
+		stream := p.Stream()
+		a, err := w.Store.anchorIn(ctx, w.Store.Streams, stream)
+		if err == nil {
+			err = w.readIntents(ctx, a, stream)
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		at[stream], done = a, done && w.intentRecords[stream][rec.ID]
+	}
+	return at, done, nil
+}
+
+// pushIntent pushes p, citing rec, at the next seq of its stream, read up to
+// its newest at at, unless an intent on that stream already cites rec.
+func (w *writer) pushIntent(ctx context.Context, p delivery.ProvisionIntent, at *place, rec *stored) error {
+	stream := p.Stream()
+	if w.intentRecords[stream][rec.ID] {
+		return nil
+	}
+	p.Seq, p.Record = w.intentSeq[stream]+1, rec.ID
 	bundle, _, err := delivery.SignProvisionIntent(ctx, w.Signer, delivery.NewProvisionIntentStatement(p))
 	if err != nil {
 		return fmt.Errorf("%w: %w", errSigner, err)
@@ -787,31 +819,56 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 	if _, err := deliveryrecord.PushProvisionIntent(ctx, at.repo, at.mode, bundle); err != nil {
 		return err
 	}
-	w.intentSeq, w.intentRecords[rec.ID] = p.Seq, true
+	w.intentSeq[stream], w.intentRecords[stream][rec.ID] = p.Seq, true
 	return nil
 }
 
-// readIntents reads the intents pushed past intentSeq, so intentSeq is the
-// stream's newest and intentRecords holds every record they cite.
-// ponytail: a process reads the whole stream once, then only what is new; a
-// stream of many thousand intents makes a restart slow to its first push.
-func (w *writer) readIntents(ctx context.Context, at *place) error {
+// noIntent marks the provision op NoIntentAnnotation with why no intent was
+// pushed, and pushes the signed refusal that says it.
+func (w *writer) noIntent(ctx context.Context, live *dv1.Operation, op delivery.OperationObject, rec *stored, err error) error {
+	ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", op.Metadata.Name, "why", err.Error())
+	if live.Annotations[delivery.NoIntentAnnotation] == "" {
+		if err := mergePatch(ctx, w.Client, live, map[string]any{"metadata": map[string]any{
+			"annotations": map[string]any{delivery.NoIntentAnnotation: err.Error()}}}); err != nil {
+			return err
+		}
+	}
+	r := delivery.ProvisionRefusal{Service: w.stage.Spec.Service, Stage: op.Spec.Stage, Namespace: op.Metadata.Namespace,
+		Revision: op.Spec.Params.To, Codes: []refusal.Code{refusal.PlanStale}, Refused: []string{err.Error()},
+		Next: "plan the provision again and review the new changes", Message: op.Status.Message, Operation: op.Metadata.Name, At: op.Status.Times.Finished}
+	if op.Status.Plan != nil && op.Status.Plan.Provision != nil {
+		r.Environment = op.Status.Plan.Provision.Environment
+	}
+	return w.provisionRefusal(ctx, r, rec)
+}
+
+// readIntents reads the intents of stream pushed past its intentSeq, so
+// intentSeq[stream] is the stream's newest and intentRecords[stream] holds
+// every record they cite. IntentVerify verifies this cluster's own stream;
+// a hand-off stream, which only this recorder writes, is read with
+// Store.Verify like every stream without one.
+// ponytail: a process reads each whole stream once, then only what is new;
+// a stream of many thousand intents makes a restart slow to its first push.
+func (w *writer) readIntents(ctx context.Context, at *place, stream string) error {
 	if w.intentRecords == nil {
-		w.intentRecords = map[string]bool{}
+		w.intentSeq, w.intentRecords = map[string]int64{}, map[string]map[string]bool{}
+	}
+	if w.intentRecords[stream] == nil {
+		w.intentRecords[stream] = map[string]bool{}
 	}
 	verify := w.IntentVerify
-	if verify == nil {
+	if verify == nil || stream != delivery.ProvisionIntentStream(w.ClusterID) {
 		verify = w.Store.Verify
 	}
 	for {
-		l, _, err := w.intents.ListProvisionIntents(ctx, at.repo, w.ClusterID, verify, w.intentSeq)
+		l, _, err := w.intents.ListProvisionIntents(ctx, at.repo, stream, verify, w.intentSeq[stream])
 		if err != nil || len(l) == 0 {
 			return err
 		}
 		for _, i := range l {
-			w.intentRecords[i.Intent.Record] = true
+			w.intentRecords[stream][i.Intent.Record] = true
 		}
-		w.intentSeq = l[len(l)-1].Intent.Seq
+		w.intentSeq[stream] = l[len(l)-1].Intent.Seq
 	}
 }
 

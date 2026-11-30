@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -206,14 +207,23 @@ func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
 
 // OwnPlace is Cluster.Place for the cluster clusterID: its Stages render
 // on it, and it is its own hub unless it is a member, whose hub's uid it
-// does not know. No producer inventory is read yet, so every producer's
-// presence reads Unknown.
-func OwnPlace(clusterID string, member bool) func(context.Context) delivery.RenderPlace {
-	p := delivery.RenderPlace{Cluster: clusterID, Hub: clusterID}
-	if member {
-		p.Hub = ""
+// does not know. Its producer inventory is read live through c on every
+// plan (InstalledProducers); one that cannot be read leaves every
+// producer's presence Unknown. A nil c reads none.
+func OwnPlace(clusterID string, member bool, c client.Reader) func(context.Context) delivery.RenderPlace {
+	return func(ctx context.Context) delivery.RenderPlace {
+		p := delivery.RenderPlace{Cluster: clusterID, Hub: clusterID}
+		if member {
+			p.Hub = ""
+		}
+		if c == nil {
+			return p
+		}
+		if held, err := InstalledProducers(ctx, c); err == nil {
+			p.Producers = map[string][]block.InstalledProducer{clusterID: held}
+		}
+		return p
 	}
-	return func(context.Context) delivery.RenderPlace { return p }
 }
 
 func (p planSources) Describe(ctx context.Context, stage delivery.StageObject, digest string) delivery.Revision {

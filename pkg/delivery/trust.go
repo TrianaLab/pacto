@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"bytes"
+	"cmp"
 	"crypto"
 	"crypto/x509"
 	"encoding/base64"
@@ -329,6 +330,63 @@ func (t TrustConfig) ProvisionKeys(clusterUID string) TrustConfig {
 			k.Streams = []string{stream}
 			out.Keys = append(out.Keys, k)
 		}
+	}
+	return out
+}
+
+// HandoffKeys are the record keys that may sign what a member hands the hub
+// hubUID: keys that list one member's hand-off stream of that hub
+// (ProvisionHandoffStream) explicitly and are not revoked, each scoped to
+// that one stream. A key with no streams, one scoped by a pattern or one
+// that lists the hub's own intent stream is left out.
+func (t TrustConfig) HandoffKeys(hubUID string) TrustConfig {
+	prefix := ProvisionIntentStream(hubUID) + "/"
+	var out TrustConfig
+	for _, k := range t.Keys {
+		if k.Role != "" || k.UntilSeq != 0 || k.UntilRecord != "" {
+			continue
+		}
+		for _, s := range k.Streams {
+			member, ok := strings.CutPrefix(s, prefix)
+			if ok && member != "" && !strings.ContainsAny(member, "/*?[\\") {
+				k.Streams = []string{s}
+				out.Keys = append(out.Keys, k)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// HandoffStreams are the hand-off streams the keys of t are scoped to, once
+// each, in the order they first appear.
+func (t TrustConfig) HandoffStreams() []string {
+	var out []string
+	for _, k := range t.Keys {
+		for _, s := range k.Streams {
+			if !slices.Contains(out, s) {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// MemberHandoffKeys are the recorder keys of the members the hub hubUID
+// approved in clusters, each scoped to its own hand-off stream of that hub
+// (ProvisionHandoffStream) and to nothing else: what the hub's adapter
+// verifies a member's control-plane changes with. A member that advertises
+// no recorder key hands nothing.
+func MemberHandoffKeys(hubUID string, clusters []ClusterJoinState) []TrustedKey {
+	var out []TrustedKey
+	for _, m := range clusters {
+		if m.State != JoinApproved || m.RecorderKey == nil || m.UID == hubUID {
+			continue
+		}
+		k := *m.RecorderKey
+		k.Name, k.Role, k.UntilSeq, k.UntilRecord = "member-recorder:"+cmp.Or(m.Name, m.UID), "", 0, ""
+		k.Streams = []string{ProvisionHandoffStream(hubUID, m.UID)}
+		out = append(out, k)
 	}
 	return out
 }

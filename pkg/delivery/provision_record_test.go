@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -279,20 +280,99 @@ func TestProvisionIntentCarriesExpires(t *testing.T) {
 }
 
 // TestProvisionIntentCarriesWhereItRenders: the intent carries where each
-// change renders, and a change that renders on another cluster (the hub of
-// a control-plane offering) is never handed to this cluster's adapter.
+// change renders; a change whose cluster Pacto could not tell, or a workload
+// change naming another cluster, is never handed to any adapter.
 func TestProvisionIntentCarriesWhereItRenders(t *testing.T) {
 	to := invoicesRevision()
 	op := provisioned(t, to, Succeeded)
-	op.Status.Plan.Provision.Changes[0].RendersOn, op.Status.Plan.Provision.Changes[0].Cluster = "workload", "cid"
-	op.Spec.Params.PlanDigest = ProvisionPlanDigest(op.Status.Plan.Provision.Changes)
+	set := func(rendersOn, cluster string) {
+		op.Status.Plan.Provision.Changes[0].RendersOn, op.Status.Plan.Provision.Changes[0].Cluster = rendersOn, cluster
+		op.Spec.Params.PlanDigest = ProvisionPlanDigest(op.Status.Plan.Provision.Changes)
+	}
+	set("workload", "cid")
 	p, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to)
-	if err != nil || p.Changes[0].RendersOn != "workload" || p.Changes[0].Cluster != "cid" {
+	if err != nil || p.Changes[0].RendersOn != "workload" || p.Changes[0].Cluster != "cid" || !slices.Equal(p.Destinations(), []string{"cid"}) {
 		t.Fatalf("intent %+v %v", p, err)
 	}
+	for want, c := range map[string][2]string{`renders on the workload's cluster "other"`: {"workload", "other"},
+		"could not tell which cluster": {"control-plane", ""}} {
+		set(c[0], c[1])
+		if _, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%v: got %v", c, err)
+		}
+	}
+}
+
+// TestProvisionControlPlaneStreamIsHub: a control-plane change a member
+// plans is handed to the hub it renders on, on the member's own hand-off
+// stream of that hub, which only that member writes; its other changes stay
+// on the member's own intent stream, and each adapter applies only what
+// renders on its cluster.
+func TestProvisionControlPlaneStreamIsHub(t *testing.T) {
+	to := invoicesRevision()
+	op := provisioned(t, to, Succeeded)
 	op.Status.Plan.Provision.Changes[0].RendersOn, op.Status.Plan.Provision.Changes[0].Cluster = "control-plane", "hub"
 	op.Spec.Params.PlanDigest = ProvisionPlanDigest(op.Status.Plan.Provision.Changes)
-	if _, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to); err == nil || !strings.Contains(err.Error(), `renders on cluster "hub"`) {
-		t.Fatalf("got %v", err)
+	p, err := ProvisionIntentOf("member", ServiceRef{Name: "invoices"}, op, to)
+	if err != nil || !slices.Equal(p.Destinations(), []string{"hub"}) {
+		t.Fatalf("intent %+v %v", p, err)
+	}
+	if p.Stream() != "provisions/member" {
+		t.Fatalf("own stream %s", p.Stream())
+	}
+	p.Hub = "hub"
+	if p.Stream() != "provisions/hub/member" || ProvisionHandoffStream("hub", "a/b") != "provisions/hub/a%2Fb" {
+		t.Fatalf("hand-off stream %s", p.Stream())
+	}
+	c := p.Changes[0].ProvisionChange
+	if !p.RendersAt(c, "hub") || p.RendersAt(c, "member") {
+		t.Fatal("a control-plane change renders on the hub only")
+	}
+	own := ProvisionIntentChange{ProvisionChange: ProvisionChange{Configuration: "cache"}}
+	p.Changes = append(p.Changes, own)
+	if !slices.Equal(p.Destinations(), []string{"member", "hub"}) || !p.RendersAt(own.ProvisionChange, "member") || p.RendersAt(own.ProvisionChange, "hub") {
+		t.Fatalf("destinations %v", p.Destinations())
+	}
+}
+
+// TestProvisionTrustScopesMemberHandoffKeys: a member recorder key verifies
+// its own hand-off stream of the hub and nothing else; one with no stream,
+// a pattern, a nested path or another hub's stream is left out.
+func TestProvisionTrustScopesMemberHandoffKeys(t *testing.T) {
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	key := quoteYAML(pubPEM(t, pub))
+	extra := []byte("keys:\n" +
+		"  - {name: m1, publicKey: " + key + ", streams: [pins/x, provisions/hub/m1]}\n" +
+		"  - {name: every, publicKey: " + key + "}\n" +
+		"  - {name: pattern, publicKey: " + key + ", streams: ['provisions/hub/*']}\n" +
+		"  - {name: nested, publicKey: " + key + ", streams: [provisions/hub/m1/x]}\n" +
+		"  - {name: empty, publicKey: " + key + ", streams: [provisions/hub/]}\n" +
+		"  - {name: revoked, publicKey: " + key + ", streams: [provisions/hub/m2], untilSeq: 3, untilRecord: r3}\n" +
+		"  - {name: other, publicKey: " + key + ", streams: [provisions/other/m3]}\n")
+	tc, err := ProvisionTrust(nil, extra, "hub")
+	if err != nil || len(tc.Keys) != 1 || tc.Keys[0].Name != "m1" || !slices.Equal(tc.Keys[0].Streams, []string{"provisions/hub/m1"}) {
+		t.Fatalf("trust %+v %v", tc, err)
+	}
+	if got := tc.HandoffKeys("hub").HandoffStreams(); !slices.Equal(got, []string{"provisions/hub/m1"}) {
+		t.Fatalf("streams %v", got)
+	}
+}
+
+// TestMemberHandoffKeys: only approved members that advertise a recorder
+// key hand anything, each scoped to its own hand-off stream with no role or
+// revocation carried over.
+func TestMemberHandoffKeys(t *testing.T) {
+	k := &TrustedKey{Name: "x", PublicKey: "pem", Role: RoleTemplate, Streams: []string{"stages/*"}, UntilSeq: 4}
+	got := MemberHandoffKeys("hub", []ClusterJoinState{
+		{UID: "m1", Name: "eu-prod", State: JoinApproved, RecorderKey: k},
+		{UID: "m2", State: JoinApproved, RecorderKey: k},
+		{UID: "m3", State: JoinPending, RecorderKey: k},
+		{UID: "m4", State: JoinApproved},
+		{UID: "hub", State: JoinApproved, RecorderKey: k},
+	})
+	want := []TrustedKey{{Name: "member-recorder:eu-prod", PublicKey: "pem", Streams: []string{"provisions/hub/m1"}},
+		{Name: "member-recorder:m2", PublicKey: "pem", Streams: []string{"provisions/hub/m2"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("keys %+v", got)
 	}
 }

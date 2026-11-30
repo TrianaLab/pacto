@@ -137,6 +137,10 @@ spec:
             {{- if .Values.hub.url }}
             - --member
             {{- end }}
+            {{- /* A hub hands its provider adapter the approved members' keys for their control-plane changes. */}}
+            {{- if and .Values.registry (not .Values.hub.url) (include "pacto-operator.crossplaneAdapter" .) }}
+            - {{ printf "--handoff-configmap=%s" (include "pacto-operator.crossplaneAdapter.recorderTrust" .) | quote }}
+            {{- end }}
             {{- with $stats.repository }}
             - --stats-repository={{ . }}
             {{- end }}
