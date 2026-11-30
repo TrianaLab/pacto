@@ -218,13 +218,14 @@ into MCP tools. Point a human and an agent at one process:
 
 ```bash
 pacto dashboard examples/demo/bundles --port 8899
-pacto mcp examples/demo/pacto-dashboard --base-url http://127.0.0.1:8899
+pacto mcp examples/demo/pacto-dashboard --base-url http://127.0.0.1:8899 --allow-self-api
 ```
 
 Then open <http://127.0.0.1:8899/#/fleet>, and connect your MCP client to the
 second command. The dashboard is itself a Pacto bundle with a real OpenAPI
-contract, so the agent's tools come from the contract of the server the
-human sees. The server also registers Pacto's own authoring
+contract, so the agent's tools come from the server the human sees.
+`--allow-self-api` opts in: Pacto otherwise serves its own API as curated
+tools. The server also registers Pacto's own authoring
 tools: `pacto_edit` writes contract files to disk.
 
 Serve the demo's payments service, and Pacto drops its five mutating

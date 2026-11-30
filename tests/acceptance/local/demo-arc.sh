@@ -179,11 +179,12 @@ pass "the dashboard the human reads is serving"
 # The MCP server answers nothing before the initialize handshake, and stdin must
 # stay open past the call or the server sees EOF and closes before flushing —
 # hence the trailing sleep inside the brace group, and the `|| true` on the EOF
-# exit as in beat 11.
+# exit as in beat 11. pacto-dashboard is Pacto's own bundle, which pacto mcp
+# serves as curated tools unless --allow-self-api asks for the generated ones.
 MCP_OUT="$({ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"demo-arc","version":"1"}}}'
              printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
              printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"health","arguments":{}}}'
-             sleep 2; } | "$BIN" mcp "$DB" --base-url "http://127.0.0.1:$PORT" 2>/dev/null || true)"
+             sleep 2; } | "$BIN" mcp "$DB" --base-url "http://127.0.0.1:$PORT" --allow-self-api 2>/dev/null || true)"
 # Single-quoted: the tool result is JSON inside JSON, so the bytes on the wire
 # carry the escaping. The Date header and the version string are not assertable.
 assert_contains "$MCP_OUT" '\"StatusCode\":200'         "the agent's tool call reaches the same live server"
@@ -214,7 +215,9 @@ if OUT="$(XDG_CACHE_HOME="$WORK/cache" HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY
 else
   pass "validate exits non-zero"
 fi
-assert_contains "$OUT" "PASS configuration-refs" "the configuration ref resolves and its stage passes"
+# The ref resolves to the offering, whose open parameter schema refuses the
+# values set on it (OfferingSchemaOpen), as the beat-13 transcript shows.
+assert_contains "$OUT" "ERROR [OfferingSchemaOpen] configurations[platform].values" "the configuration ref resolves and its open offering schema is refused"
 assert_contains "$OUT" "FAIL environments" "the environments stage fails on its own line"
 assert_contains "$OUT" "INFO  [CONTRACT_BEHIND]" "a behind contract says so even when it fails"
 assert_contains "$OUT" "storefront-web/v1.2.1/environments/production.yaml:5:3: ERROR [ENVIRONMENT_VALUES_INVALID]" "the error points at the line in the values file"
@@ -223,7 +226,7 @@ if grep -Fq "ENVIRONMENT_VALUES_UNVERIFIED" <<<"$OUT"; then
 else
   pass "preview's values for the ref configuration are checked against the provider schema"
 fi
-assert_contains "$OUT" "Next: fix environments[1].file at examples/demo/bundles/storefront-web/v1.2.1/environments/production.yaml:5:3 [ENVIRONMENT_VALUES_INVALID]" "Next names what to fix first"
+assert_contains "$OUT" "Next: fix configurations[platform].values at examples/demo/bundles/storefront-web/v1.2.1/pacto.yaml:25:3 [OfferingSchemaOpen]" "Next names what to fix first"
 
 echo "== beat 14: an enum value behind a \$ref, and a raised compatibility epoch =="
 rc=0; OUT="$("$BIN" $(beat_args 14) 2>&1)" || rc=$?
@@ -258,5 +261,26 @@ OUT="$("$BIN" $(beat_args 17))" || fail "beat 17: fleet entity failed"
 assert_contains "$OUT" "Golden path: An HTTP API on the platform runtime" "the golden path block is shown"
 assert_contains "$OUT" "Created services:" "the services created from it are listed"
 assert_contains "$OUT" "  gift-cards" "gift-cards is one of them"
+
+echo "== beat 18: an agent asks for a service and everything related to it =="
+# Over stdio against the demo bundles. The fleet snapshot builds on the first
+# call, so stdin stays open until the explain answer (id 3) is written: the
+# server closes on EOF without answering what is still pending.
+MCP_FLEET="$WORK/mcp-fleet.out"
+: >"$MCP_FLEET"
+# shellcheck disable=SC2094 # the loop reads what the server writes, on purpose
+{ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"demo-arc","version":"1"}}}'
+  printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+  printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"prompts/list"}'
+  printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pacto_fleet_explain","arguments":{"subject":"payments-service","kind":"service"}}}'
+  for _ in $(seq 1 240); do grep -Fq '"id":3' "$MCP_FLEET" && break; sleep 0.5; done
+} | KUBECONFIG="$WORK/no-kubeconfig" "$BIN" mcp --fleet --local examples/demo/bundles >"$MCP_FLEET" 2>/dev/null || true
+OUT="$(cat "$MCP_FLEET")"
+assert_contains "$OUT" '"name":"pacto_create_infrastructure"' "prompts/list holds the create infrastructure prompt"
+assert_contains "$OUT" '"name":"pacto_promote"'               "prompts/list holds the promote prompt"
+assert_contains "$OUT" '"name":"pacto_investigate"'           "prompts/list holds the investigate prompt"
+EXPLAIN="$(grep -F '"id":3' "$MCP_FLEET" || true)"
+assert_contains "$EXPLAIN" '"related":{'                 "explain returns the service with what is related to it"
+assert_contains "$EXPLAIN" '"completeness":"complete"'   "and says how complete the answer is in meta"
 
 echo "== demo-arc acceptance PASSED =="
