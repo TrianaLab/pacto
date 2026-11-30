@@ -8,7 +8,7 @@ const R = ['#/services/invoices', '#/services/invoices/contract', '#/services/in
 if (ENV.REAL) R.splice(0, R.length, ...R.map(real));
 const b = await chromium.launch(); const bad = [];
 for (const [w, h] of [[1440, 900], [390, 844]]) { const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage();
-  for (const r of R) { await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${r}`); await p.waitForTimeout(600);
+  for (const r of R) { await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${r}`); await p.waitForSelector('#app h1, #app [data-port]', { state: 'attached', timeout: 20000 }).catch(() => {}); await p.waitForTimeout(600); /* the real build draws once its data has read; a route another phase ports shows data-port */
     if (await p.$('#hdr-assert')) bad.push(`${w} ${r}: the router assertion fired`);
     if (/^#\/build(\?|$)/.test(r)) { const sw = p.locator('#app .ph .vc-switch [data-vc="code"]'); if (!(await sw.count()) || !(await sw.isVisible())) { bad.push(`${w} ${r}: no Visual | Code switch in the header`); continue; } await sw.click(); await p.waitForTimeout(400); if (!(await p.$('#cv-src'))) bad.push(`${w} ${r}: Code did not show the declaration`); continue; }
     const btn = p.locator('#app .ph .code-btn, #app .ph-actions .code-btn').first(); if (!(await btn.count()) || !(await btn.isVisible())) { bad.push(`${w} ${r}: no Code button in the header`); continue; }
