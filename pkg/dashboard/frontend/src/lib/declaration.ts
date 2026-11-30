@@ -57,13 +57,13 @@ function signedBy(d: S['Fleet.DeclarationView']): string {
   return d.claimedSubject ? `Claims ${d.claimedSubject}; signature not checked or not by that signer.` : 'Signature not checked.';
 }
 
-/** A repository rung or folder rung in words, as pacto declare prints it. */
+/** A repository rung or folder rung in words, as pacto block plan service --start workload:<name> prints it. */
 const RUNG: Record<string, string> = {
   given: 'given', 'signed-provenance': 'signed provenance', gitops: 'GitOps source',
   'image-label': 'image label', 'repository-map': 'repository map', default: 'no source names the folder; pass --folder',
 };
 
-/** A CI signer's subject as pacto declare names it: the workflow or pipeline file at its ref. */
+/** A CI signer's subject as pacto block plan service --start workload:<name> names it: the workflow or pipeline file at its ref. */
 function signerLabel(subject: string): string {
   const wf = subject.split('/.github/workflows/');
   if (wf.length > 1) return `workflow ${wf.slice(1).join('/.github/workflows/')}`;

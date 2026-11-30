@@ -21,7 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
 )
 
-// accept runs pacto accept with opts and fails the test on an error.
+// accept runs the accept edit with opts and fails the test on an error.
 func (e *acceptEnv) accept(t *testing.T, opts AcceptOptions) *AcceptResult {
 	t.Helper()
 	res, err := e.svc.Accept(t.Context(), opts)
@@ -340,7 +340,7 @@ func TestAcceptWithAmbientTokenWritesDraft(t *testing.T) {
 	opts.OnBehalfOf = "ana"
 	res := e.accept(t, opts)
 	if res.Draft != e.repo+":pacto-accept-draft-1" || res.Record != "" || *calls != 0 || res.Signer.Class != string(delivery.ClassCI) ||
-		res.AcceptCLI != "pacto accept "+e.repo+" --draft "+res.Draft {
+		res.AcceptCLI != "pacto block plan service/"+e.repo+" --from-draft "+res.Draft {
 		t.Fatalf("%+v", res)
 	}
 	// A key signs a draft too, and no key at all fails before anything is written.

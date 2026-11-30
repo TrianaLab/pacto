@@ -60,7 +60,7 @@ dependencies:
 - Without `compatibility` the range is `unknown`, so impact cannot tell
   whether a change breaks this service. `pacto ci` proposes a range, which the
   owner accepts with
-  [`pacto accept`](../ci.md#accept-proposed-ranges).
+  [`pacto block publish service/<ref>`](../ci.md#accept-proposed-ranges).
 - `pacto graph` shows the dependency as resolved by name, and a catalog
   closure that meets it reads `partial` (`DEPENDENCY_BY_NAME`).
 - `pacto lock` and `pacto validate --closure` cannot follow it: they fail
@@ -265,7 +265,7 @@ Announces a deliberate breaking change to the consumers it affects. Needs
 every change to `breaks` as non-breaking.
 
 Each consumer owner accepts the break with
-[`pacto accept --break`](../ci.md#ship-a-breaking-change). Without `expires`,
+[`pacto block publish service/<ref> --break`](../ci.md#ship-a-breaking-change). Without `expires`,
 `pacto ci` records the commit time plus 30 days, and an expired announcement
 blocks again.
 

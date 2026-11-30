@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -203,8 +204,10 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				Published:  managerPublished(mgr),
 				Impact:     impactProviderForFleet(svc, identity.auth.Local(), fopts.Provenance),
 				AcceptPlan: dashboardAcceptPlan(svc, fopts.Provenance.Trust),
-				Refresh:    mgr.Refresh,
-				MiraURL:    v.GetString("dashboard.mira-url"),
+				// The shared agent prompts, the text the MCP prompts give.
+				AgentPrompt: pactomcp.PromptText,
+				Refresh:     mgr.Refresh,
+				MiraURL:     v.GetString("dashboard.mira-url"),
 
 				InstallationConfig: svc.InstallationConfig(det.detected),
 
@@ -213,6 +216,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			opts.Stats, opts.StatsRegistry = dashboardStats(cmd, svc)
 			identity.options(&opts)
 			opts.Declare = declarer
+			opts.Blocks = d.blockKernel(svc)
+			opts.BlockWrites = newDashboardBlocks(declarer, opts.Blocks)
 			opts.CreateService, opts.PortalCreateURL = newDashboardCreator(declarer), portalCreateURL(v)
 			opts.Outside = members.outside()
 			opts.ClusterJoins = identity.clusterJoins(joins)

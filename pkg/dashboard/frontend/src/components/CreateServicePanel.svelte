@@ -196,7 +196,7 @@
   <div class="cs-refusal" data-testid="create-refusal" data-code={r.code}>
     <p class="cs-p"><strong>{r.code}</strong>: <bdi>{r.message}</bdi>{#if closestText(r)}<span class="cs-closest" data-testid="create-closest">, {closestText(r)}</span>{/if}</p>
     {#if isCommand(r.cli)}<div class="cs-cmd"><span class="t-meta">CLI</span> <CopyableIdentifier value={r.cli} label="CLI command" /></div>{:else if r.cli}<p class="cs-p" data-testid="create-next">Next: {r.cli}</p>{/if}
-    {#if r.mcp?.startsWith('{')}<div class="cs-cmd"><span class="t-meta">MCP</span> <CopyableIdentifier value={`pacto_create_service ${r.mcp}`} label="MCP arguments" /></div>{/if}
+    {#if r.mcp?.startsWith('{')}<div class="cs-cmd"><span class="t-meta">MCP</span> <CopyableIdentifier value={`pacto_block_plan ${r.mcp}`} label="MCP arguments" /></div>{/if}
   </div>
 {/snippet}
 
@@ -236,7 +236,7 @@
     {#each params(o) as x (x.path)}
       {@render valueInput(o, x, fieldKey(o.offering, x.path), once[o.offering]?.[x.path], setOnce)}
     {/each}
-    {#if moreText(params(o).length, o.parametersTotal, 'fields')}<p class="t-meta cs-p" data-testid="create-more-fields">{moreText(params(o).length, o.parametersTotal, 'fields')}: set them with pacto init --values or pacto_create_service</p>{/if}
+    {#if moreText(params(o).length, o.parametersTotal, 'fields')}<p class="t-meta cs-p" data-testid="create-more-fields">{moreText(params(o).length, o.parametersTotal, 'fields')}: set them with pacto init --values or pacto_block_plan</p>{/if}
     {#if o.guarantees?.length}
       <Fold title="Guarantees" level={5} meta={formatCount(o.guarantees.length)} testid="create-guarantees">
         {#each o.guarantees as g (g.interface)}<p class="cs-p"><bdi>{g.interface}</bdi>: {g.text}</p>{/each}

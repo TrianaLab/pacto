@@ -35,7 +35,7 @@ type blockSandbox struct{}
 // the Operation's name. A plan the promoter would reject is refused here
 // with its first code, and nothing is proposed.
 func (blockSandbox) Start(ctx context.Context, b block.Block, values map[string]any, expires time.Time) (string, error) {
-	t := blockCaller(ctx).Sandbox
+	t := BlockCallerOf(ctx).Sandbox
 	switch {
 	case b.Kind != block.KindOffering:
 		return "", refusal.New(refusal.ArgumentInvalid, "sandbox", "only an offering has a sandbox instance, and "+b.Ref.String()+" is a "+string(b.Kind))

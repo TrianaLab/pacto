@@ -1,0 +1,35 @@
+package block
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// TestChangeArgsChange: each start key becomes the kernel start of the same
+// name, the edit fields an Edit, and a start with an unknown key or more
+// than one is ArgumentInvalid at start.
+func TestChangeArgsChange(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"scratch":{"dir":"."}}`: "scratch", `{"workload":"w"}`: "workload", `{"inferred":"oci://r/a:1@sha256:d"}`: "inferred",
+		`{"wrap":{}}`: "wrap", `{"golden_path":"oci://r/g:1@sha256:d"}`: "golden-path", `{"catalog":"oci://r/c:1@sha256:d"}`: "catalog",
+		`{"import":"oci://r/i:1@sha256:d"}`: "import", `{"external":{"identity":"x"}}`: "external",
+		`{"upgrade_origin":{"to":"oci://r/g:2@sha256:e"}}`: "upgrade-origin", `{"revision":{"digest":"sha256:d"}}`: "revision", `null`: "",
+	} {
+		c, err := ChangeArgs{Kind: "service", Start: json.RawMessage(raw)}.Change()
+		if err != nil || c.Start.Name() != want || c.Edit != nil {
+			t.Errorf("%s: %v %q %v", raw, err, c.Start.Name(), c.Edit)
+		}
+	}
+	for _, raw := range []string{`{"nope":1}`, `{"workload":"a","import":"b"}`} {
+		if _, err := (ChangeArgs{Start: json.RawMessage(raw)}).Change(); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+	c, err := ChangeArgs{Block: "oci://r/pg:1@sha256:d", Values: map[string]any{"a": 1}, Accept: []AcceptArg{{Field: "f", Range: "^1"}},
+		Overlay: map[string]any{"x": true}}.Change()
+	if err != nil || c.Edit.Block.Repo != "r/pg" || c.Edit.Accept[0].Range != "^1" || string(c.Edit.Overlay) != `{"x":true}` {
+		t.Fatalf("%v %+v", err, c.Edit)
+	}
+}

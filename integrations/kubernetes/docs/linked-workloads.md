@@ -31,7 +31,7 @@ The rules, in order:
 
 - **A `Pacto` resource wins.** A workload a `Pacto` targets is never linked;
   the `Pacto` evaluates it. A declaration that names the workload
-  ([`pacto declare`](../../operational-graph-inferred.md#when-a-declaration-replaces-an-inferred-service))
+  ([`pacto block publish`](../../operational-graph-inferred.md#when-a-declaration-replaces-an-inferred-service))
   wins over a link too.
 - **The annotation wins over the digest.** Its value must be a strict OCI
   reference, `oci://host/repo:tag` or `oci://host/repo@sha256:<64 hex>`, with

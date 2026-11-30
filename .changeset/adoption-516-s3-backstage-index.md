@@ -8,7 +8,7 @@ entities for every service the organization index lists, offline: it pulls
 each newest entry's bundle by digest with the same provenance and owner checks
 as `--oci`, and reads the inferred contracts those bundles name under
 `<registry>/pacto-inferred`. Add `--target-snapshot` for the inferred services
-the clusters published. `pacto fleet`, `pacto tui`, `pacto mcp` and
+the clusters published. `pacto fleet`, `pacto mcp` and
 `pacto reconcile` read `--index` the same way, up to 2000 services; scripts
 that passed `--index` to them and want the old behaviour drop it or pass
 `--index none`. `pacto impact` and `pacto ci` keep reading only consumers from

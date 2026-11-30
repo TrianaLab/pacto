@@ -79,20 +79,14 @@ case "$MODE" in person | agent) ;; *) fail "DAY_ONE_MODE=$MODE: want person or a
 # The tool names live here and in agent_create_contract only, so renaming a
 # tool is one edit. AGENT_FLEET_TOOLS must be listed before delivery is on,
 # AGENT_TOOLS after it, and AGENT_WRITE_TOOLS is exactly the set of listed
-# tools whose readOnlyHint is not true: the authoring write tool, the declare
-# planner the base serves over /mcp and the two delivery write tools an agent
-# gets. No tool may be named override or unfreeze.
-#
-# BLOCKED (Decision 13, reported to 510-S10 #624): the dashboard's /mcp is
-# remote, so it serves no pacto_create or pacto_check (internal/mcp/
-# capabilities.go authoringNames), and agent mode stops at the first tools/list.
-# It therefore has no ci.mk target and no ci-e2e-kind leg yet. 510-S10 P13b
-# swaps these arrays and agent_create_contract to pacto_block_plan and
-# pacto_block_check, then adds back test-acceptance-kind-day-one-agent
-# (DAY_ONE_MODE=agent KIND_CLUSTER=pacto-day-one-agent) and its matrix leg.
-AGENT_FLEET_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_create pacto_check)
-AGENT_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_create pacto_check pacto_delivery_caller pacto_delivery_status)
-AGENT_WRITE_TOOLS=(pacto_create pacto_declare pacto_delivery_cancel pacto_delivery_operation_propose)
+# tools whose readOnlyHint is not true: the feedback report and the two
+# delivery write tools an agent gets. The dashboard's /mcp is remote, so of
+# the block tools it serves the reads and pacto_block_plan, which drafts a new
+# contract and writes nothing; pacto_block_publish runs over stdio only. No
+# tool may be named override or unfreeze.
+AGENT_FLEET_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_block_plan pacto_block_check)
+AGENT_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_block_plan pacto_block_check pacto_delivery_caller pacto_delivery_status)
+AGENT_WRITE_TOOLS=(pacto_feedback pacto_delivery_cancel pacto_delivery_operation_propose)
 AGENT_SA=day-one-agent
 AGENT_USER="system:serviceaccount:agents:$AGENT_SA"
 AGENT_TOKEN=
@@ -124,14 +118,16 @@ agent_tool_list() {
   echo "$list"
 }
 # agent_create_contract OWNER — the agent writes payments/pacto.yaml from the
-# contract document the authoring tool answers for a service with only a name
-# and an owner, in its declarations field (the pacto.yaml text).
+# plan pacto_block_plan answers for a new service with only a name and an
+# owner (kind service, start scratch): its declarations field is the
+# pacto.yaml text, and a plan with no refusals is a contract that checks.
 agent_create_contract() {
   local out doc
-  out="$(agent_ok pacto_create "$(jq -nc --arg o "$1" '{name: "payments", owner: $o, dry_run: true}')")"
+  out="$(agent_ok pacto_block_plan "$(jq -nc --arg o "$1" '{kind: "service", name: "payments", owner: $o, start: {scratch: {}}}')")"
   doc="$(jq -r '.declarations // empty' <<<"$out" 2>/dev/null || true)"
   [ -n "$doc" ] || fail "${AGENT_FLEET_TOOLS[2]} answered no pacto.yaml text for {name: payments, owner: $1}: $out"
-  printf '%s\n' "$doc" > "$REPO/payments/pacto.yaml"
+  jq -e '(.refusals // []) == []' <<<"$out" >/dev/null || fail "${AGENT_FLEET_TOOLS[2]} refused the new contract: $out"
+  printf '%s' "$doc" > "$REPO/payments/pacto.yaml"
 }
 
 REG_PF_PID=
@@ -428,9 +424,6 @@ mkdir -p "$REPO/.github"
 # approval counts. Both fit the two lines in flow style.
 if [ "$MODE" = agent ]; then
   agent_create_contract team-payments
-  # pacto_check reads the folder named by path, the agent's checkout.
-  CHECKED_CONTRACT="$(agent_ok pacto_check '{"path":"payments"}')"
-  jq -e '.valid == true' <<<"$CHECKED_CONTRACT" >/dev/null || fail "${AGENT_FLEET_TOOLS[3]} does not read the agent's pacto.yaml valid: $CHECKED_CONTRACT"
 else
   printf 'service:\n  {name: payments, owner: {team: team-payments}}\n' > "$REPO/payments/pacto.yaml"
 fi
@@ -441,7 +434,7 @@ budget contract "$REPO/payments/pacto.yaml"
 budget caller "$REPO/.github/workflows/pacto.yml"
 # MCP has no tool for pacto ci init: a person runs it once per repository,
 # and it is no step the developer repeats.
-[ "$MODE" = person ] || pass "the agent wrote payments/pacto.yaml through ${AGENT_FLEET_TOOLS[2]} and ${AGENT_FLEET_TOOLS[3]} read it valid; the caller is the file a person's one pacto ci init writes"
+[ "$MODE" = person ] || pass "the agent wrote payments/pacto.yaml from ${AGENT_FLEET_TOOLS[2]} with no refusal; the caller is the file a person's one pacto ci init writes"
 git -C "$REPO" add -A
 git -C "$REPO" -c user.email=ci@e.com -c user.name=ci commit -qm "payments"
 

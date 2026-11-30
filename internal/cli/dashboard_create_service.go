@@ -264,7 +264,7 @@ func createValuesFile(text string) *dashboard.CreateServiceFile {
 // Accept implements dashboard.ServiceCreator: the review in the namespace,
 // then the plan the person reviewed (its intent digest), then the write.
 func (c *dashboardCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in dashboard.CreateServiceAcceptInput) (*dashboard.CreateServiceAcceptAnswer, error) {
-	ctx := r.Context()
+	ctx := dashboardActor(r)
 	if err := c.mayCreate(ctx, in.CreateServiceInput); err != nil {
 		return nil, err
 	}

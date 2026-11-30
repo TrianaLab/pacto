@@ -136,11 +136,10 @@ summary, the lifecycle and the owner you set before. Without `--dir` its
 schema comes from the new contribution, so tier marks you set reset; the plan
 names each schema that changed.
 
-An agent's `pacto_declare` with `service: offering:<name>` takes `version`,
-`owner` and `from` (the `inferredOffering.ref` of the inferred row) and, over
-stdio, writes a `draft-<n>`. A person accepts it with the full command the
-answer's `acceptCLI` names, `--from-draft` included. Over HTTP the server only
-plans the acceptance. On the dashboard, the page of an inferred offering offers
+An agent's `pacto_block_plan` with kind `offering`, `name`, start `inferred`
+(the `inferredOffering.ref` of the inferred row), `version` and `owner`, then
+`pacto_block_publish`, writes a `draft-<n>` over stdio. A person accepts it
+with `pacto block publish service --start workload:<name>` and `--from-draft`. On the dashboard, the page of an inferred offering offers
 **Accept this offering**, which plans and publishes the same way; on a shared
 dashboard it needs `update` on the source object in its cluster.
 

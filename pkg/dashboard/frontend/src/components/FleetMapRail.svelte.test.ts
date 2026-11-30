@@ -89,7 +89,7 @@ describe('FleetMapRail', () => {
 
   it('links a declare action to the inferred caller\'s Declare panel, outside the item button, and only that one', async () => {
     const caller = { kind: 'service', key: 'default/k8s:shop/Deployment/legacy-billing', label: 'legacy-billing', href: '/fleet/services/x', declaration: 'inferred' };
-    const declare = { verb: 'declare', cli: 'pacto declare legacy-billing --namespace shop' };
+    const declare = { verb: 'declare', cli: 'pacto block plan service --start workload:legacy-billing --namespace shop' };
     vi.spyOn(api, 'fleetAttention').mockResolvedValue(answer([
       item('service', 'ledger', 'error', { caller, nextAction: declare }),
       // No inferred service behind it: the declared provider is no place to declare.
@@ -110,7 +110,7 @@ describe('FleetMapRail', () => {
       item('service', 'orders'),
       item('target', 'prod/orders', 'warning', { service: 'orders' }),
       item('revision', 'billing@sha', 'warning', { entity: { kind: 'revision', key: 'billing@sha', label: 'billing 2', href: '#/x', parentService: 'billing' } }),
-      item('owner', 'team-a', 'info', { nextStep: 'Name an owner', nextAction: { verb: 'declare', cli: 'pacto declare team-a' } }),
+      item('owner', 'team-a', 'info', { nextStep: 'Name an owner', nextAction: { verb: 'declare', cli: 'pacto block plan service --start workload:team-a' } }),
     ]));
     const onfocus = vi.fn();
     const t = renderRail({ onfocus });
@@ -122,7 +122,7 @@ describe('FleetMapRail', () => {
     expect(onfocus.mock.calls.map((c) => c[0])).toEqual(['orders', 'orders', 'billing']);
     expect(onfocus.mock.calls[1][1].entity.kind).toBe('target');
     expect(own.textContent).toContain('Next: Name an owner');
-    expect(own.textContent).toContain('Fix: declare the workload with pacto declare team-a');
+    expect(own.textContent).toContain('Fix: declare the workload with pacto block plan service --start workload:team-a');
     own.click();
     expect(onfocus).toHaveBeenCalledTimes(3);
     expect(location.hash).toBe('#/fleet/owners/team-a');

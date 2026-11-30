@@ -70,7 +70,14 @@
           "unjoined": 0
         }
       }
-    ]
+    ],
+    "byActor": {
+      "human": 0,
+      "agent": 0,
+      "controller": 0,
+      "breakGlass": 0,
+      "unknown": 5
+    }
   },
   "coverage": {
     "services": 4,

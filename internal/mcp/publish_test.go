@@ -55,7 +55,7 @@ func TestPublishTools(t *testing.T) {
 func TestPublishServerReportsCapabilities(t *testing.T) {
 	var got capabilitiesAnswer
 	decode(t, callToolOn(t, NewPublishServer("v", nil, Authoring{}), "pacto_capabilities", map[string]any{}), &got)
-	if len(got.Modes) != 1 || got.Modes[0] != "publish" || !got.Writes || got.Transport != "stdio" || len(got.Authoring) != 4 {
+	if len(got.Modes) != 1 || got.Modes[0] != "publish" || !got.Writes || got.Transport != "stdio" || len(got.Authoring) != 3 {
 		t.Errorf("capabilities = %+v", got)
 	}
 }

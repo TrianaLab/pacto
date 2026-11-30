@@ -304,8 +304,8 @@ func (g *inferredProviderGroup) item() AttentionItem {
 	}
 }
 
-// nextAction is the action of nextStep: pacto declare for a service, pacto
-// claim for an unclaimed external system, a contract edit for a claimed one
+// nextAction is the action of nextStep: a workload start for a service, an
+// external start for an unclaimed external system, a contract edit for a claimed one
 // (or a service whose name no command may carry) and none when a service the
 // viewer may not read claims it: a hidden claim never invites a second one.
 func (g *inferredProviderGroup) nextAction() *NextAction {
@@ -326,7 +326,7 @@ func (g *inferredProviderGroup) nextAction() *NextAction {
 func (g *inferredProviderGroup) nextStep() string {
 	switch {
 	case g.service != "":
-		return "Declare a contract for " + g.name + " with pacto declare, then point the ranges at it"
+		return "Declare a contract for " + g.name + " with pacto block plan service --start workload:" + g.name + ", then point the ranges at it"
 	case g.claimHidden:
 		return hiddenClaimStep
 	case g.claimants:
@@ -359,7 +359,7 @@ func InferredExternalNextStep(id, claimed string) string {
 	if claimed != "" {
 		return "Point the ranges at " + claimed + ", the claimed contract of " + id
 	}
-	return "Claim " + id + " with pacto claim " + id + " --owner <team>, then point the ranges at the claimed contract"
+	return "Claim " + id + " with " + claimCommand(id, "") + ", then point the ranges at the claimed contract"
 }
 
 // SignatureWords says what sig, the signature check of an inferred
@@ -392,7 +392,7 @@ func surfaceLine(s *contract.InferredSurface) string {
 	return line + ": hosts " + strconv.Itoa(len(s.Hosts)) + ", ports " + strconv.Itoa(len(s.Ports)) + ", clients " + strconv.Itoa(len(s.Clients))
 }
 
-// Lines is how the CLI and the TUI describe p: the shown revision, who signed
+// Lines is how the CLI describes p: the shown revision, who signed
 // it (worded from its actual signature), that a range is never checked
 // against it and how much of the surface it holds.
 func (p *ExternalProvider) Lines() []string {

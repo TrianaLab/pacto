@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -188,7 +189,7 @@ func TestKernelPublishSignsOrDrafts(t *testing.T) {
 }
 
 // TestKernelAcceptEdit: an accept edit plans the acceptance record through
-// pacto accept's engine and publishes it bound to the intent: an agent's
+// the accept engine and publishes it bound to the intent: an agent's
 // approval writes an acceptance draft.
 func TestKernelAcceptEdit(t *testing.T) {
 	e := newAcceptEnv(t, false)
@@ -558,7 +559,7 @@ func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
 	}
 }
 
-// TestKernelDeclareEntryPoints: pacto declare's and pacto claim's plan and
+// TestKernelDeclareEntryPoints: the workload and external starts' plan and
 // run go through the kernel: the declare plan comes back whole, an agent's
 // run writes a draft, a reviewed intent that moved is refused, and a plan
 // with nothing new writes nothing.
@@ -645,7 +646,7 @@ func testKernelDeclareRuns(t *testing.T, e *declareEnv, req, moved DeclareReques
 	}
 }
 
-// TestKernelAcceptEntryPoints: pacto accept's plan and run go through the
+// TestKernelAcceptEntryPoints: the accept plan and run go through the
 // kernel's accept edit, fields and an intent the caller reviewed included.
 func TestKernelAcceptEntryPoints(t *testing.T) {
 	e := newAcceptEnv(t, false)
@@ -705,5 +706,59 @@ func TestRequiresOfExternalWithoutReadiness(t *testing.T) {
 	got := requiresOf(c)
 	if len(got) != 1 || got[0].Readiness != "" || got[0].Provider != block.SetupGeneric {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// TestServiceScratchStart: a scratch start with only a name and an owner
+// drafts the two-line contract that names them, reading no folder, and a
+// name or owner outside the pattern is refused.
+func TestServiceScratchStart(t *testing.T) {
+	k := NewService(nil, nil).BlockKernel()
+	plan := func(name, owner string) (block.Plan, error) {
+		return k.PlanChange(t.Context(), block.Change{Kind: block.KindService, Name: name, Owner: owner, Start: &block.Start{Scratch: &block.Scratch{}}})
+	}
+	p, err := plan("payments", "team-payments")
+	if err != nil || p.Name != "payments" || !strings.HasPrefix(p.IntentDigest, "sha256:") ||
+		string(p.Declarations) != "service:\n  {name: payments, owner: {team: team-payments}}\n" {
+		t.Fatalf("%s %s %v", p.Declarations, p.IntentDigest, err)
+	}
+	if _, err := contract.Parse(strings.NewReader(string(p.Declarations))); err != nil {
+		t.Fatalf("the blank draft does not parse: %v", err)
+	}
+	if p, err := plan("payments", ""); err != nil || string(p.Declarations) != "service:\n  {name: payments}\n" {
+		t.Fatalf("%s %v", p.Declarations, err)
+	}
+	for _, c := range [][2]string{{"", "team-payments"}, {"payments", "Team Payments"}} {
+		if _, err := plan(c[0], c[1]); err == nil {
+			t.Errorf("%v planned", c)
+		}
+	}
+}
+
+// TestServiceScratchStartFromFolder: a scratch start with a folder plans it
+// as pacto init does and writes nothing; a file is refused, and no scratch
+// draft publishes: the person writes the files and runs pacto publish.
+func TestServiceScratchStartFromFolder(t *testing.T) {
+	k := NewService(nil, nil).BlockKernel()
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/Dockerfile", []byte("FROM scratch\nEXPOSE 8080\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := block.Change{Kind: block.KindService, Name: "payments", Owner: "team-payments", Start: &block.Start{Scratch: &block.Scratch{Dir: dir}}}
+	p, err := k.PlanChange(t.Context(), c)
+	if err != nil || !strings.Contains(string(p.Declarations), "name: payments") || p.Files["pacto.yaml"] == nil {
+		t.Fatalf("%v %v", p.Files, err)
+	}
+	if _, err := os.Stat(dir + "/pacto.yaml"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("planning a folder wrote its pacto.yaml")
+	}
+	// The reviewed plan itself is refused: a new contract is published from its folder.
+	_, err = k.Publish(t.Context(), p, block.Approval{})
+	if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "pacto publish") {
+		t.Fatal(err)
+	}
+	c.Start.Scratch.Dir = dir + "/Dockerfile"
+	if _, err := k.PlanChange(t.Context(), c); err == nil {
+		t.Fatal("a file planned as a folder")
 	}
 }

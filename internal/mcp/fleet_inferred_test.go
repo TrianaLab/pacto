@@ -92,7 +92,7 @@ func TestMCPFleetSearchInferredRestricted(t *testing.T) {
 func TestMCPFleetExplainAndGraphInferred(t *testing.T) {
 	q := inferredFleet(t)
 	var ex fleet.ExplainResult
-	decode(t, callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "k8s:shop/Deployment/cart"}), &ex)
+	decode(t, callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "k8s:shop/Deployment/cart"}), &ex)
 	if len(ex.Reasons) == 0 || ex.Reasons[0].Code != fleet.LimitationServiceInferred {
 		t.Errorf("explain = %+v", ex)
 	}

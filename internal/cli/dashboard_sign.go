@@ -30,7 +30,7 @@ var signFlags = []string{"sign-client-id", "sign-redirect-url", "fulcio-url", "r
 
 // addSignFlags registers the flags a shared dashboard signs declarations
 // with: a second OIDC client Fulcio trusts and the Sigstore services, named
-// as pacto declare names them.
+// as pacto block publish names them.
 func addSignFlags(cmd *cobra.Command, v *viper.Viper) {
 	f := cmd.Flags()
 	f.String("sign-client-id", "", "a second OpenID Connect client at the sign-in issuer whose ID tokens Fulcio accepts: a signed-in person logs in again with it to sign a declaration as themselves (also PACTO_DASHBOARD_SIGN_CLIENT_ID; the client secret comes from PACTO_DASHBOARD_SIGN_CLIENT_SECRET)")

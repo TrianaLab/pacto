@@ -87,7 +87,7 @@ func buildFleetQuery(t *testing.T) *fleet.Query {
 // an error instead of a zero value, so the tests would not exercise it.
 func callHandler[In any](t *testing.T, tool *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[In, any], args map[string]any) *mcpsdk.CallToolResult {
 	t.Helper()
-	server := newBareServer("test", "")
+	server := newBareServer("test", mcpsdk.ServerOptions{})
 	mcpsdk.AddTool(server, tool, h)
 	return callToolOn(t, server, tool.Name, args)
 }
@@ -293,7 +293,7 @@ func TestFleetStatusHandler_EmptyInputMeansAll(t *testing.T) {
 
 func TestFleetExplainHandler(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "orders"})
+	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "orders"})
 	var out fleet.ExplainResult
 	decode(t, res, &out)
 	if out.Subject != "orders" || out.Kind != "service" {
@@ -306,7 +306,7 @@ func TestFleetExplainHandler(t *testing.T) {
 
 func TestFleetExplainHandler_NotFound(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "ghost"})
+	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "ghost"})
 	if !res.IsError {
 		t.Error("expected error result for unknown explain subject")
 	}
@@ -348,7 +348,7 @@ func connectFleetServer(t *testing.T, q *fleet.Query, provideImpact impactProvid
 func TestNoFleetMode_OnlyAuthoringTools(t *testing.T) {
 	session := connectFleetServer(t, nil, nil)
 	names := toolNames(t, session)
-	if !names["pacto_create"] {
+	if !names["pacto_edit"] {
 		t.Error("expected authoring tools to be registered")
 	}
 	for _, ft := range fleetToolNames {
@@ -364,7 +364,7 @@ func TestNoFleetMode_OnlyAuthoringTools(t *testing.T) {
 func TestFleetMode_WithQuery_RegistersFleetTools(t *testing.T) {
 	session := connectFleetServer(t, buildFleetQuery(t), nil)
 	names := toolNames(t, session)
-	if !names["pacto_create"] {
+	if !names["pacto_edit"] {
 		t.Error("expected authoring tools alongside fleet tools")
 	}
 	for _, ft := range fleetToolNames {
@@ -412,7 +412,7 @@ func TestSafety_ReadOnly(t *testing.T) {
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "orders", "transitive": true})
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "payments", "direction": "dependents"})
 	_ = callHandler(t, fleetStatusTool(), fleetStatusHandler(q), map[string]any{"needs_attention": true})
-	_ = callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "orders"})
+	_ = callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "orders"})
 
 	after, err := json.Marshal(q.Snapshot())
 	if err != nil {
@@ -883,13 +883,14 @@ func TestFleetAttentionToolDescribesProvisioning(t *testing.T) {
 
 // TestFleetStatusToolNeverRecords pins that pacto_fleet_status has no
 // run-record path: only pacto fleet status, with its own flag, writes coverage.
+// pacto_stats reads records and pacto_feedback writes only feedback ones.
 func TestFleetStatusToolNeverRecords(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("glob: %v", err)
 	}
 	for _, f := range files {
-		if f == "stats.go" || strings.HasSuffix(f, "_test.go") {
+		if f == "stats.go" || f == "feedback.go" || strings.HasSuffix(f, "_test.go") {
 			continue
 		}
 		src, err := os.ReadFile(f)

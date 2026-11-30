@@ -105,7 +105,7 @@ func TestAcceptDraftNonHumanRefused(t *testing.T) {
 	t.Setenv("SIGSTORE_ID_TOKEN", ciWorkflowToken())
 	_, err := e.svc.Accept(t.Context(), e.draftOpts(draft))
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != refusal.PersonSigningUnavailable || de.CLI != "pacto accept "+e.repo+" --draft "+draft {
+	if !errors.As(err, &de) || de.Code != refusal.PersonSigningUnavailable || de.CLI != "pacto block plan service/"+e.repo+" --from-draft "+draft {
 		t.Fatal(err)
 	}
 	// A key that cannot be read fails before anything.
