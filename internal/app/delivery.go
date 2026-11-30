@@ -531,7 +531,7 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 	ops, err := p.d.operationsWhere(ctx, stage.Metadata.Namespace, fields.AndSelectors(
 		fields.OneTermEqualSelector("spec.stage", stage.Metadata.Name), fields.OneTermEqualSelector("status.outcome", string(delivery.Succeeded))),
 		func(o delivery.OperationObject) bool {
-			return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision &&
+			return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision && o.Spec.Params.Sandbox == nil &&
 				o.Metadata.Annotations[delivery.NoIntentAnnotation] == ""
 		})
 	if err != nil {
@@ -711,6 +711,9 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 	if err := delivery.CheckCorrelationID(req.CorrelationID); err != nil {
 		return delivery.OperationSpec{}, err
 	}
+	if req.Sandbox != nil && t.Facet != delivery.FacetProvision {
+		return delivery.OperationSpec{}, fmt.Errorf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ)
+	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, CorrelationID: req.CorrelationID,
 		Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
 	if req.OnBehalfOf != "" {
@@ -765,6 +768,12 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 // to defaults to the contract revision running in the Stage's environment,
 // from to the one the Stage's last succeeded provision handed off.
 func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
+	if req.Sandbox != nil {
+		if req.From != "" || req.To != "" {
+			return delivery.Params{}, errors.New("a sandbox provisions no consumer revision: name neither from nor to")
+		}
+		return delivery.Params{Sandbox: req.Sandbox}, nil
+	}
 	p := delivery.Params{From: req.From, To: req.To}
 	if p.To == "" {
 		src := planSources{d}

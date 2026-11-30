@@ -375,7 +375,7 @@ func newBlockCheckCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 
 func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var a blockArgs
-	var planFile string
+	var planFile, stage, class string
 	var opts block.TestOptions
 	cmd := &cobra.Command{
 		Use:   "test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>",
@@ -391,7 +391,10 @@ and a kind no adapter applies has no re-apply or rollback (n/a).
 
 With --intent (or --plan) and the arguments of pacto block plan, it tests
 the draft that plan would publish, refused when the plan moved since you
-reviewed it. --sandbox also starts a test instance that expires on its own.
+reviewed it. --sandbox --stage <namespace>/<name> also starts a test instance
+of a published offering on that Stage, never in production: a provision
+operation, proposed with your identity, that the adapter deletes once it
+expires.
 
 A check that does not run, or cannot be judged on what was read (a signature
 nobody verified), keeps the verdict incomplete, never passed. A failed check
@@ -399,16 +402,24 @@ exits 1.`,
 		Example: `  # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 
-  # Test the plan you reviewed, and start a sandbox instance of it
-  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:... --sandbox`,
+  # Test a published offering and start a sandbox instance of it on a Stage
+  pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --sandbox --stage team-a/payments-dev --class small
+
+  # Test the plan you reviewed
+  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:...`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			sb, err := blockSandboxOn(cmd, d, opts.Sandbox, stage)
+			if err != nil {
+				return err
+			}
+			sb.Class = class
 			var rep block.Report
 			if planFile == "" && a.req.IntentDigest == "" {
 				if len(args) == 0 {
 					return refusal.New(refusal.ArgumentInvalid, "<ref>", "name the block to test by its pinned reference, or a plan with --intent or --plan")
 				}
-				rep = d.blockKernel(svc).Test(cmd.Context(), block.ParseRef(args[0]), opts)
+				rep = d.blockKernel(svc).Test(app.WithBlockCaller(cmd.Context(), app.BlockCaller{Sandbox: sb}), block.ParseRef(args[0]), opts)
 			} else {
 				p, err := a.publishPlan(planFile, args)
 				if err != nil {
@@ -418,6 +429,7 @@ exits 1.`,
 				if err != nil {
 					return err
 				}
+				bc.Sandbox = sb
 				rep = d.blockKernel(svc).TestPlan(app.WithBlockCaller(cmd.Context(), bc), p, opts)
 			}
 			return printBlockTest(cmd, v, a.output, rep)
@@ -428,8 +440,32 @@ exits 1.`,
 	f.Lookup("output").Usage = "output: text or json"
 	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed, to test its draft")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused")
-	f.BoolVar(&opts.Sandbox, "sandbox", false, "also start a test instance of the block that expires on its own")
+	f.BoolVar(&opts.Sandbox, "sandbox", false, "also start a test instance of the offering that expires on its own, on the Stage --stage names")
+	f.StringVar(&stage, "stage", "", "with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one")
+	f.StringVar(&class, "class", "", "with --sandbox, the class the test instance asks for; needed when the offering declares no default class")
 	return cmd
+}
+
+// blockSandboxOn is where --sandbox lands: the Stage namespace/name stage
+// names, through the delivery client of the ambient cluster. With no
+// --stage it is none, and the test says no sandbox started and why;
+// --stage without --sandbox is refused.
+func blockSandboxOn(cmd *cobra.Command, d deps, sandbox bool, stage string) (app.BlockSandbox, error) {
+	switch {
+	case !sandbox && stage != "":
+		return app.BlockSandbox{}, refusal.New(refusal.ArgumentInvalid, "--stage", "--stage names where a sandbox runs: add --sandbox")
+	case !sandbox || stage == "":
+		return app.BlockSandbox{}, nil
+	}
+	ns, name, ok := strings.Cut(stage, "/")
+	if !ok || ns == "" || name == "" || strings.Contains(name, "/") {
+		return app.BlockSandbox{}, refusal.New(refusal.ArgumentInvalid, "--stage", "name the Stage the sandbox runs on as <namespace>/<name>")
+	}
+	c, _, err := deliveryClient(cmd, d)
+	if err != nil {
+		return app.BlockSandbox{}, err
+	}
+	return app.BlockSandbox{Delivery: c, Namespace: ns, Stage: name}, nil
 }
 
 // printBlockTest prints a test report: a failed check, or a refused

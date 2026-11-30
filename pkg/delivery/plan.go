@@ -479,7 +479,7 @@ func predict(in PlanInput, p *Plan) Prediction {
 	// The promoter raises a provision only for a revision it can tell is
 	// running; one it cannot tell at admission (a Pacto re-evaluating, a
 	// pointer the Stage just moved) waits until it reads again.
-	unknownRunning := in.Spec.Type == TypeProvision && in.RunningWhy != ""
+	unknownRunning := in.Spec.Type == TypeProvision && in.Spec.Params.Sandbox == nil && in.RunningWhy != ""
 	if unknownRunning {
 		p.Conflicts = append(p.Conflicts, "Pacto cannot tell the revision running in "+in.Stage.Environment+" yet: "+in.RunningWhy)
 	}

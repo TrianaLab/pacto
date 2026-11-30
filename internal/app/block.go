@@ -24,10 +24,11 @@ import (
 // BlockKernel is the kernel every block goes through, with this service's
 // planners (service, offering, golden path), its registry, who uses a
 // block in the caller's fleet view, the render of an offering that hosts
-// its producer and the objects Pacto wrote.
+// its producer, the objects Pacto wrote and the sandbox instances a test
+// starts.
 func (s *Service) BlockKernel() *block.Kernel {
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses,
-		Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}})
+		Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}})
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
@@ -48,6 +49,8 @@ type BlockCaller struct {
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
+	// Sandbox is where a test's sandbox instance lands.
+	Sandbox BlockSandbox
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as

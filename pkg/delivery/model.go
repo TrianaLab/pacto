@@ -691,6 +691,11 @@ type Params struct {
 	// approval, covers them.
 	// +optional
 	PlanDigest string `json:"planDigest,omitempty"`
+	// Sandbox, on a provision, asks for a sandbox instance of an offering
+	// instead of what the running revision asks for: From and To stay
+	// empty.
+	// +optional
+	Sandbox *SandboxParams `json:"sandbox,omitempty"`
 }
 
 // Actor is the apiserver identity that created the operation.

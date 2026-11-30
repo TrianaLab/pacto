@@ -90,8 +90,15 @@ func appendNew(list []string, s string) []string {
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
 		From: in.From, To: in.To, Snapshot: in.Snapshot})
+	target := provisionTargetGate
+	if sb := in.Spec.Params.Sandbox; sb != nil {
+		for i := range plan.Changes {
+			plan.Changes[i].Expires = sb.Expires
+		}
+		target = sandboxTargetGate
+	}
 	p.Provision = &plan
-	p.Verdicts = append(p.Verdicts, provisionTargetGate(in, plan), offeringGate(in, plan), parametersGate(in, plan),
+	p.Verdicts = append(p.Verdicts, target(in, plan), offeringGate(in, plan), parametersGate(in, plan),
 		provisionImpactGate(in, plan), destructiveGate(plan))
 	p.Floor = provisionFloor(in, p.Verdicts)
 	if p.Floor.Human {
@@ -572,7 +579,11 @@ func provisionQuestion(in PlanInput, plan ProvisionPlan, verdicts []Verdict) str
 	for i, c := range changes {
 		parts[i] = changeText(c)
 	}
-	q := "Provision " + in.Stage.Service.Name + " " + short(in.Spec.Params.To) + " in " + in.Stage.Environment + ": " + cmp.Or(strings.Join(parts, "; "), "no change") + "."
+	what := in.Stage.Service.Name + " " + short(in.Spec.Params.To)
+	if sb := in.Spec.Params.Sandbox; sb != nil {
+		what = "a sandbox of " + sb.Offering + " until " + sb.Expires
+	}
+	q := "Provision " + what + " in " + in.Stage.Environment + ": " + cmp.Or(strings.Join(parts, "; "), "no change") + "."
 	for _, v := range verdicts {
 		if v.Result == Unknown {
 			q += " " + v.Gate + ": " + v.Message + "."

@@ -75,6 +75,9 @@ type Request struct {
 	IntentDigest string `json:"intentDigest,omitempty"`
 	// Name of the Operation to create; empty generates one.
 	Name string `json:"name,omitempty"`
+	// Sandbox, with Type delivery.pacto.trianalab.io/provision, asks for a
+	// sandbox instance of an offering on the Stage, deleted once it expires.
+	Sandbox *SandboxParams `json:"sandbox,omitempty" doc:"provision: a sandbox instance of an offering, deleted once it expires"`
 }
 
 // MemberMode reports whether r is a member request: no Stage, and a

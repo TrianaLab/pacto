@@ -207,9 +207,8 @@ type Options struct {
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
 	Renderer Renderer
 	Applier  Applier
-	// Sandbox is 512-S7c's to fill, once a provision operation can carry a
-	// sandbox instance with no consumer revision behind it; until then no
-	// sandbox starts and the test says so.
+	// Sandbox starts a test's sandbox instance; internal/app proposes it as
+	// a provision operation carrying the sandbox (512-S7c).
 	Sandbox Sandbox
 	// Inventory lists the objects Pacto touches; nil answers a partial
 	// empty page (unknown, never "touches nothing").

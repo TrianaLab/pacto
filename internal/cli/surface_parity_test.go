@@ -244,6 +244,7 @@ func deliveryRows() []surfaceRow {
 
 func deliveryWriteRows() []surfaceRow {
 	const plan, propose = "POST /api/delivery/plan", "POST /api/delivery/operations"
+	const whySandbox = "a sandbox is started by pacto block test --sandbox --stage, which proposes it through this request; pacto_block_test.sandbox is 510-S10's"
 	return slices.Concat(
 		body("delivery plan", "pacto_delivery_operation_plan", plan, "", "from", "on-behalf-of", "reason", "stage", "to", "type", "undoes"),
 		body("delivery propose", "pacto_delivery_operation_propose", propose, "", "from", "intent-digest", "name", "on-behalf-of", "reason", "stage", "to", "type", "undoes"),
@@ -256,6 +257,8 @@ func deliveryWriteRows() []surfaceRow {
 			{"delivery propose --record", "", propose + " body.record", "acknowledge operations take a record id, which agents never propose"},
 			{"", "pacto_delivery_operation_plan.namespace", plan + " body.namespace", whyNamespace},
 			{"", "pacto_delivery_operation_propose.namespace", propose + " body.namespace", whyNamespace},
+			{"", "", plan + " body.sandbox", whySandbox},
+			{"", "", propose + " body.sandbox", whySandbox},
 			{"", "", plan + " body.intentDigest", "the plan body is the request propose sends; intentDigest and name matter only on propose"},
 			{"", "", plan + " body.name", "the plan body is the request propose sends; intentDigest and name matter only on propose"},
 			{"delivery cancel <operation>", "pacto_delivery_cancel.name", "DELETE /api/delivery/operations/{namespace}/{name}?name", ""},
@@ -528,7 +531,7 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", why, "output"),
 		alike("block test", "", "", why+"; pacto_block_test.intent_digest and sandbox test a reviewed plan's draft and start a sandbox", "start", "values",
 			"values-json", "environment-values", "registry", "namespace", "dir", "version", "owner", "offering", "detected", "contribution-trust",
-			"backstage-url", "from-draft", "plan", "intent", "sandbox", "signer", "issuer", "trust"),
+			"backstage-url", "from-draft", "plan", "intent", "sandbox", "stage", "class", "signer", "issuer", "trust"),
 		alike("block check", "", "", why, "readiness", "closure", "set", "values"),
 		alike("block check", "", "", whyProfile, "profile"),
 		alike("block plan", "", "", why, "values", "values-json", "environment-values", "output", "registry", "namespace", "dir", "offering", "from-draft"),

@@ -192,6 +192,46 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  sandbox:
+                    description: |-
+                      Sandbox, on a provision, asks for a sandbox instance of an offering
+                      instead of what the running revision asks for: From and To stay
+                      empty.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration names the instance: its resource is named from it as a
+                          consumer configuration's is (ResourceName).
+                        maxLength: 63
+                        type: string
+                      expires:
+                        description: |-
+                          Expires is when the adapter deletes the instance (RFC 3339), at most
+                          MaxSandboxTTL after the plan.
+                        type: string
+                      offering:
+                        description: |-
+                          Offering is the offering kind (service.offering of the offering
+                          contract).
+                        type: string
+                      offeringDigest:
+                        type: string
+                      offeringRepository:
+                        description: OfferingRepository and OfferingDigest pin the
+                          offering contract.
+                        type: string
+                      values:
+                        description: Values are the values the instance renders, its
+                          class among them.
+                        type: object
+                        x-kubernetes-preserve-unknown-fields: true
+                    required:
+                    - configuration
+                    - expires
+                    - offering
+                    - offeringDigest
+                    - offeringRepository
+                    type: object
                   stages:
                     description: |-
                       Stages are, on an autonomy ramp, the namespace/name of every Stage
@@ -1278,6 +1318,46 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  sandbox:
+                    description: |-
+                      Sandbox, on a provision, asks for a sandbox instance of an offering
+                      instead of what the running revision asks for: From and To stay
+                      empty.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration names the instance: its resource is named from it as a
+                          consumer configuration's is (ResourceName).
+                        maxLength: 63
+                        type: string
+                      expires:
+                        description: |-
+                          Expires is when the adapter deletes the instance (RFC 3339), at most
+                          MaxSandboxTTL after the plan.
+                        type: string
+                      offering:
+                        description: |-
+                          Offering is the offering kind (service.offering of the offering
+                          contract).
+                        type: string
+                      offeringDigest:
+                        type: string
+                      offeringRepository:
+                        description: OfferingRepository and OfferingDigest pin the
+                          offering contract.
+                        type: string
+                      values:
+                        description: Values are the values the instance renders, its
+                          class among them.
+                        type: object
+                        x-kubernetes-preserve-unknown-fields: true
+                    required:
+                    - configuration
+                    - expires
+                    - offering
+                    - offeringDigest
+                    - offeringRepository
+                    type: object
                   stages:
                     description: |-
                       Stages are, on an autonomy ramp, the namespace/name of every Stage

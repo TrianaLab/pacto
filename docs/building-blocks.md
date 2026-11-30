@@ -89,9 +89,14 @@ leads back to its block, service and environment:
 | `pacto.trianalab.io/source` (annotation) | the block as `<repository>@<digest>` |
 
 `pacto block test` renders the block and refuses an object that lacks one of
-these labels with `ObjectNotLabeled`. A sandbox instance that
-`pacto block test --sandbox` starts also carries `pacto.trianalab.io/expires`,
-and the Crossplane adapter deletes it once that time has passed.
+these labels with `ObjectNotLabeled`.
+
+`pacto block test <ref> --sandbox --stage <namespace>/<name>` starts a sandbox
+instance of a published offering on that Stage. It is a provision operation
+proposed with your identity, so the provision gates and the approval rules
+apply. A sandbox never runs in production (`SandboxInProduction`). Its
+resource carries `pacto.trianalab.io/expires`, and the Crossplane adapter
+deletes it once that time has passed.
 
 Objects Pacto adopts or wraps are labelled only when their ownership moves to
 Pacto. Objects Pacto only observes are never labelled.

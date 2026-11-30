@@ -82,10 +82,15 @@ type blockWorld struct {
 	refuse             error
 	sandbox            block.Sandbox
 	inventory          block.Inventory
+	// dyn, when set, is the cluster the delivery client reaches.
+	dyn dynamic.Interface
 }
 
 func (w *blockWorld) deps() deps {
 	d := defaultDeps()
+	if w.dyn != nil {
+		d.newDynamic = func() (dynamic.Interface, error) { return w.dyn, nil }
+	}
 	d.blockKernel = func(*app.Service) *block.Kernel {
 		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p},
@@ -648,6 +653,15 @@ func TestBlockTestSandboxCLI(t *testing.T) {
 	w.sandbox = fakeSandbox{}
 	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); err != nil || !strings.Contains(out, "sandbox: sandbox-1, expires 20") {
 		t.Fatalf("%v %q", err, out)
+	}
+	w.dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	if out, _, err = w.run(t, "test", fakeRef, "--sandbox", "--stage", "team-a/pg-dev"); err != nil || !strings.Contains(out, "sandbox: sandbox-1, expires 20") {
+		t.Fatalf("--stage: %v %q", err, out)
+	}
+	for _, args := range [][]string{{"--sandbox", "--stage", "pg-dev"}, {"--sandbox", "--stage", "team-a/"}, {"--stage", "team-a/pg-dev"}} {
+		if _, _, err := w.run(t, append([]string{"test", fakeRef}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%v: %v", args, err)
+		}
 	}
 	w.sandbox = fakeSandbox{err: refusal.New(refusal.ProvisionTooLarge, "sandbox", "too big")}
 	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); !isCode(err, refusal.ProvisionTooLarge) || !strings.Contains(out, "sandbox: ProvisionTooLarge: too big") {

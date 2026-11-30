@@ -101,6 +101,13 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.params.publisher.repository` | `string` | no |  |  |  |
 | `spec.params.publisher.subject` | `string` | yes |  |  |  |
 | `spec.params.record` | `string` | no |  |  | Record is the id of the upstream stand-in an acknowledge accepts. |
+| `spec.params.sandbox` | `object` | no |  |  | Sandbox, on a provision, asks for a sandbox instance of an offering instead of what the running revision asks for: From and To stay empty. |
+| `spec.params.sandbox.configuration` | `string` | yes |  |  | Configuration names the instance: its resource is named from it as a consumer configuration's is (ResourceName). |
+| `spec.params.sandbox.expires` | `string` | yes |  |  | Expires is when the adapter deletes the instance (RFC 3339), at most MaxSandboxTTL after the plan. |
+| `spec.params.sandbox.offering` | `string` | yes |  |  | Offering is the offering kind (service.offering of the offering contract). |
+| `spec.params.sandbox.offeringDigest` | `string` | yes |  |  |  |
+| `spec.params.sandbox.offeringRepository` | `string` | yes |  |  | OfferingRepository and OfferingDigest pin the offering contract. |
+| `spec.params.sandbox.values` | `object` | no |  |  | Values are the values the instance renders, its class among them. |
 | `spec.params.stages` | `[]string` | no |  |  | Stages are, on an autonomy ramp, the namespace/name of every Stage whose approval.always it lifts, sorted. Records that carry it need core release C to read. |
 | `spec.params.to` | `string` | no |  |  |  |
 | `spec.params.undoes` | `string` | no |  |  | Undoes is the uid of the operation a rollback undoes. |
