@@ -48,6 +48,8 @@ var planElsewhere = map[string]string{
 	"offering reference not pinned":            "TestUnpinnedRefSameCodeCheckAndGate",
 	"environment offering produces no cluster": "pending 515-S13 P4, the environment planner",
 	"cluster interface missing":                "internal/app TestDeclareClusterOfferingRefusedWithoutInterface, the offering acceptance plan",
+	"provider config missing":                  "pending 515-S13 P4, the environment planner",
+	"static credentials refused":               "pending 515-S13 P4, the environment planner",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

@@ -272,7 +272,7 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible)
 	hideClusterContributions(s, visible, hiddenSvc, offeringOnly)
 	if len(hiddenNS)+len(hiddenSvc)+len(offeringOnly)+len(hiddenTargets)+len(linkedNames)+len(s.extensionRecords)-len(extensionRecords) == 0 && keepsEveryName(s, restricted, workloadHidden(hiddenNS, workloadVisible)) &&
-		!offeringSourceHidden(s, visible) && !hidesResources(s, visible) {
+		!offeringSourceHidden(s, visible) && !hidesResources(s, visible) && !providerConfigsUnreadable(s, readable, visible) {
 		if !providersNarrowed(s, visible, workloadVisible, clusters) {
 			return q
 		}
@@ -328,6 +328,8 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	markTemplates(&out)
 	restrictExternals(&out, s, visible)
 	restrictOfferingDrift(&out, s, hiddenSvc, visible)
+	out.providerConfigs = slices.DeleteFunc(slices.Clone(s.providerConfigs), func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, readable, visible) })
+	out.providerConfigsHidden = len(out.providerConfigs) < len(s.providerConfigs)
 	out.targetsHidden = targetsHidden(&out, s.Services, offeringOnly)
 	out.hiddenProviders = hiddenProviders(&out, s.Services, hiddenSvc)
 	out.hiddenProviderMatch = hiddenProviderMatch(s, out.hiddenProviders, hiddenSvc)
@@ -1552,6 +1554,12 @@ func restrictOfferingDrift(out, s *FleetSnapshot, hiddenSvc map[ServiceKey]bool,
 			AcceptedDigest: svc.offeringDigest, Reason: "the inferred offering is outside your view"}
 		out.Services[k] = &cp
 	}
+}
+
+// providerConfigsUnreadable reports whether a ProviderConfig observation of
+// s comes from a cluster the caller may read nothing in.
+func providerConfigsUnreadable(s *FleetSnapshot, readable map[string]bool, visible func(cluster, namespace string) bool) bool {
+	return slices.ContainsFunc(s.providerConfigs, func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, readable, visible) })
 }
 
 // offeringFromHidden reports whether the caller may not see the producer's

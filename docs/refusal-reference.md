@@ -112,6 +112,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `EnvironmentNotDeclared` | Pacto checked the environments the contract declares and the one named is not among them | declare the environment in the contract | `pacto_edit` |
 | `WrapWouldChangeWorkload` | Pacto checked the wrapped workload's render against what runs and managing it would change the workload | align the wrap's values with what runs; the workload stays observe-only until then | `pacto_delivery_explain` |
 | `NamespaceNotOwned` | Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply | list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/&lt;name&gt; | `pacto_fleet_entities` |
+| `ProviderConfigMissing` | Pacto checked the ProviderConfig an environment target maps to and the installation does not have it | ask a platform admin to create ProviderConfig '&lt;name&gt;' with federated identity | `pacto_fleet_get` |
+| `StaticCredentialsRefused` | Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile idp refuses unless an admin allows them | switch ProviderConfig '&lt;name&gt;' to federated identity, or list it in idp.environments.allowStaticCredentials | `pacto_fleet_get` |
 
 ## Offering parameters
 

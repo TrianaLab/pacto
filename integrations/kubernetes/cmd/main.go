@@ -181,12 +181,16 @@ type options struct {
 	inventory    detection.InventoryConfig
 	chartVersion string
 	// allowed are the installation's lists (--allowed-*), nil when none was given.
-	allowed              *pvalidation.AllowedLists
-	crossplaneOfferings  bool
-	adapter              adapterOptions
-	idpInstalls          idpinstalls.Installer
-	registryPullSecret   string
-	registryPushPrefixes []string
+	allowed             *pvalidation.AllowedLists
+	crossplaneOfferings bool
+	// providerConfigResources and allowStaticCredentials are
+	// --provider-config-resources and --allow-static-credentials.
+	providerConfigResources []schema.GroupResource
+	allowStaticCredentials  []string
+	adapter                 adapterOptions
+	idpInstalls             idpinstalls.Installer
+	registryPullSecret      string
+	registryPushPrefixes    []string
 
 	memberRequests          bool
 	memberAllowServices     string
@@ -539,6 +543,28 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.BoolVar(&o.crossplaneOfferings, "crossplane-offerings", true,
 		"Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services. "+
 			"Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions.")
+	fs.Func("provider-config-resources",
+		"Comma-separated ProviderConfig resources, written <group>/<resource>, the operator reads to check the targets "+
+			"of environment offerings (idp.environments.providerConfigResources): only each one's name and "+
+			"spec.credentials.source, never a Secret. Empty reads none, so every target reads unknown.",
+		func(v string) error {
+			for _, r := range commaList(v) {
+				group, resource, ok := strings.Cut(strings.TrimSpace(r), "/")
+				if !ok || group == "" || resource == "" {
+					return fmt.Errorf("%q is not <group>/<resource>", r)
+				}
+				o.providerConfigResources = append(o.providerConfigResources,
+					schema.GroupResource{Group: group, Resource: resource})
+			}
+			return nil
+		})
+	fs.Func("allow-static-credentials",
+		"Comma-separated ProviderConfig names that may use static keys under profile idp "+
+			"(idp.environments.allowStaticCredentials); each reads as a risk.",
+		func(v string) error {
+			o.allowStaticCredentials = append(o.allowStaticCredentials, commaList(v)...)
+			return nil
+		})
 	bindAdapterFlags(fs, &o.adapter)
 	bindIdpInstallFlags(fs, &o.idpInstalls)
 	fs.BoolVar(&o.memberRequests, "member-requests", false,
@@ -1013,7 +1039,8 @@ func newDetector(mgr ctrl.Manager, o *options, namespace string, ident kubeclust
 		nil, lastPush.Load, detection.Readers{GatewayLogs: o.egressGatewayLogs, KernelEvidence: o.enableKernelEvidence,
 			ServiceEntries: servesServiceEntries(mgr), CiliumPolicies: servesCiliumPolicies(mgr),
 			Managed: detection.ManagedFor(mgr.GetConfig()), TerraformStates: o.terraformStates,
-			CloudInventory: o.cloudInventory, WorkloadIdentity: o.workloadIdentity})
+			CloudInventory: o.cloudInventory, WorkloadIdentity: o.workloadIdentity,
+			ProviderConfigResources: o.providerConfigResources, AllowStaticCredentials: o.allowStaticCredentials})
 	if d != nil {
 		lastDetected = d.Last
 	}

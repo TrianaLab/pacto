@@ -484,3 +484,22 @@ func TestMapCopiesStatusSchemaForClusterOffering(t *testing.T) {
 		t.Fatalf("%s %s", o.Files[envoffering.StatusSchemaFile], o.Files[envoffering.ConnectionKeysFile])
 	}
 }
+
+// TestSpecSchemaIsMapsSchemaWithoutClass: SpecSchema is the parameter
+// schema Map writes, before the class field, and the same error for an XRD
+// with no served and referenceable version.
+func TestSpecSchemaIsMapsSchemaWithoutClass(t *testing.T) {
+	x := object(t, "xrd-v1.yaml")
+	doc, err := SpecSchema(x)
+	want := params(t, mapped(t, "xrd-v1.yaml"))
+	delete(want["properties"].(map[string]any), "class")
+	want["required"] = slices.DeleteFunc(want["required"].([]any), func(v any) bool { return v == "class" })
+	got, _ := json.Marshal(doc)
+	if w, _ := json.Marshal(want); err != nil || string(got) != string(w) {
+		t.Fatalf("SpecSchema = %v, %v; want %v", doc, err, want)
+	}
+	_ = unstructured.SetNestedSlice(x.Object, nil, "spec", "versions")
+	if _, err := SpecSchema(x); err == nil {
+		t.Error("an XRD with no version has a schema")
+	}
+}

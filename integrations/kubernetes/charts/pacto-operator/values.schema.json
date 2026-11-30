@@ -516,6 +516,36 @@
             }
           }
         },
+        "environments": {
+          "description": "Environments built from offerings (profile idp only): the ProviderConfigs Pacto may read to check their targets and those allowed static keys.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "providerConfigResources": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["group", "resource"],
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "maxLength": 253,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
+                    "not": { "enum": ["secrets.crossplane.io", "kubernetes.crossplane.io", "kubernetes.m.crossplane.io"] }
+                  },
+                  "resource": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+                }
+              }
+            },
+            "allowStaticCredentials": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
+            }
+          }
+        },
         "member": {
           "description": "The operator chart a member environment installs inside itself (profile idp only).",
           "type": "object",

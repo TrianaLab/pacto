@@ -535,3 +535,23 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: provider config missing
+    kinds: [environment-offering]
+    input: "an environment on target prod-eu of an offering whose target parameter maps prod-eu to a ProviderConfig the installation does not have"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: 515-S13 P4"
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S13 P11"
+  - name: static credentials refused
+    kinds: [environment-offering]
+    input: "an environment on target prod-eu whose ProviderConfig holds a static key (spec.credentials.source Secret) under profile idp, not listed in idp.environments.allowStaticCredentials"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: "pending: 515-S13 P4"
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S13 P11"

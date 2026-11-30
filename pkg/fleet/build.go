@@ -163,6 +163,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			ext.add(src.ID(), r.col)
 			facts = append(facts, sourcedFacts(src.ID(), r.col)...)
 			ingestOfferingObservations(snap, r.col.Offerings)
+			snap.providerConfigs = append(snap.providerConfigs, r.col.ProviderConfigs...)
 			templates = append(templates, sourcedTemplates(snap, src.ID(), r.col)...)
 		}
 	}

@@ -42,6 +42,10 @@
 # Profile idp (idp/allowed.yaml) lets Crossplane's ServiceAccount get, by name,
 # the two ConfigMaps the reference compositions read and the client Secrets
 # idp.allowed.identityProviders lists, in the release namespace only.
+# Profile idp with idp.environments.providerConfigResources
+# (idp/provider-config-reader.yaml) lets the operator get, list and watch
+# exactly the listed ProviderConfig resources, through explicit rules and no
+# aggregation, to check environment targets: `idp provider-config reader`.
 # Profile idp (idp/installer.yaml) lets the operator get, create, patch and
 # delete OCIRepositories and HelmReleases in the release namespace, so turning
 # idp.gateway.install or idp.certManager.install off removes its HelmRelease.
@@ -77,6 +81,8 @@ templates:
   - templates/idp/crossplane.yaml
   - templates/idp/crossplane-adapter-rbac.yaml
   - templates/idp/allowed.yaml
+  # the ProviderConfig reader under idp.environments.providerConfigResources
+  - templates/idp/provider-config-reader.yaml
   # Envoy Gateway and cert-manager under idp.gateway.install and idp.certManager.install
   - templates/idp/installer.yaml
 release:
@@ -9040,6 +9046,38 @@ tests:
         value:
         - {kind: ServiceAccount, name: crossplane, namespace: pacto-operator-system}
       documentIndex: 3
+  - it: 'idp provider-config reader: every rule, roleRef and subject of idp/provider-config-reader.yaml is pinned'
+    template: templates/idp/provider-config-reader.yaml
+    set:
+      profile: idp
+      idp.environments.providerConfigResources:
+        - {group: aws.upbound.io, resource: providerconfigs}
+    asserts:
+    - hasDocuments: {count: 2}
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 0
+    - equal: {path: metadata.name, value: pacto-operator-provider-config-reader}
+      documentIndex: 0
+    - notExists: {path: aggregationRule}
+      documentIndex: 0
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [aws.upbound.io]
+          resources: [providerconfigs]
+          verbs: [get, list, watch]
+      documentIndex: 0
+    - equal: {path: kind, value: ClusterRoleBinding}
+      documentIndex: 1
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-provider-config-reader}
+      documentIndex: 1
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
+      documentIndex: 1
   - it: 'idp: every rule, roleRef and subject of idp/installer.yaml is pinned'
     template: templates/idp/installer.yaml
     set: {profile: idp}

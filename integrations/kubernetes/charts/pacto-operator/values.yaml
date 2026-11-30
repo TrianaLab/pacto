@@ -149,6 +149,18 @@ idp:
     # image mirror. The member baseline (profile idp with Flux, the gateway
     # and cert-manager) always wins.
     values: {}
+  environments:
+    # -- ProviderConfig resources Pacto may read to check environment targets,
+    # as `{group, resource}` (for example `{group: aws.upbound.io, resource:
+    # providerconfigs}`). Needs profile idp. The chart grants get, list and
+    # watch on exactly these, never a Secret, and the operator reads only each
+    # one's name and `spec.credentials.source`. Empty means every target reads
+    # unknown.
+    providerConfigResources: []
+    # -- ProviderConfig names that may use static keys under profile idp; each
+    # is shown as a risk. Any other ProviderConfig with static keys makes its
+    # target unavailable (`StaticCredentialsRefused`).
+    allowStaticCredentials: []
 
 crossplane:
   offerings:

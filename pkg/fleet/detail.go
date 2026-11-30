@@ -1264,6 +1264,10 @@ type OfferingDetailData struct {
 	// offering's requests, or whose newest report does where none is current,
 	// from the same statuses Consumers shows.
 	Adapters OfferingAdaptersPreview `json:"adapters"`
+	// Targets are the targets of an environment offering and the state of
+	// the ProviderConfig each maps to; absent for any other offering and for
+	// one whose targets need no ProviderConfig.
+	Targets *OfferingTargets `json:"targets,omitempty" doc:"The targets of an environment offering, each with the state of the ProviderConfig it maps to; absent when its targets need no ProviderConfig or it produces no cluster"`
 }
 
 // UnresolvedUses counts consumers' declared references that may name a
@@ -1794,7 +1798,8 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 	}
 	unresolved, unresolvedLims := q.offeringUnresolvedUses(key, providers)
 	meta := q.productMetaWith(slices.Concat(conflicts, successorLimitations(items), unresolvedLims))
-	if unresolved.Count > 0 {
+	targets := q.EnvironmentTargets(key)
+	if unresolved.Count > 0 || targets != nil && targets.Completeness == CompletenessPartial {
 		meta.Completeness = CompletenessPartial
 	}
 	return &EntityDetail{
@@ -1804,7 +1809,7 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 			Consumers: offeringUsesPreview(uses), HiddenConsumers: len(hidden),
 			Availability: x.offeringAvailability(key, records), HiddenProviders: q.snap.hiddenProviders[key],
 			ObservedConsumers: q.observedConsumers(records, declared), HiddenObservedConsumers: q.hiddenObservedConsumers(records),
-			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses),
+			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses), Targets: targets,
 		},
 		Actions: []string{"impact"},
 	}, nil

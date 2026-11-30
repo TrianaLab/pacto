@@ -1865,6 +1865,11 @@ type FleetSnapshot struct {
 	// any; offeringObs the inferred-offering observations by producer.
 	contributedHeads map[string]*ContractRevision
 	offeringObs      map[string]OfferingObservation
+	// providerConfigs are the ProviderConfig observations the sources
+	// advertised; providerConfigsHidden marks, in a restricted snapshot,
+	// that the view dropped one of a cluster it may not read.
+	providerConfigs       []ProviderConfigObservation
+	providerConfigsHidden bool
 	// declarationSigners is BuildOptions.DeclarationSigners.
 	declarationSigners *DeclarationSignerPolicy
 	// inferredLinkNotes are the limitations replaceByInferredFrom raised

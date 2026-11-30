@@ -129,6 +129,18 @@ func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructure
 	return o, nil
 }
 
+// SpecSchema is the closed copy of the spec schema of xrd's served and
+// referenceable version, as Map writes it before the class field: what
+// envoffering.TargetParameters reads the target list from.
+func SpecSchema(xrd *unstructured.Unstructured) (map[string]any, error) {
+	root, err := pickVersion(xrd)
+	if err != nil {
+		return nil, err
+	}
+	spec, _ := root["properties"].(map[string]any)
+	return mapSchema(spec["spec"]), nil
+}
+
 // At is o with its pacto.yaml at version.
 func (o Offering) At(version string) Offering {
 	files := maps.Clone(o.Files) // Map always sets Files

@@ -18,6 +18,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 
 | Flag | Type | Default | Via chart | Description |
 | --- | --- | --- | --- | --- |
+| `-allow-static-credentials` | `value` |  | chart value | Comma-separated ProviderConfig names that may use static keys under profile idp (idp.environments.allowStaticCredentials); each reads as a risk. |
 | `-allowed-domains` | `value` |  | chart value | Comma-separated installation list of DNS names a host must equal or sit under (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |
 | `-allowed-identity-providers` | `value` |  | chart value | Comma-separated installation list of identity provider names (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |
 | `-allowed-issuers` | `value` |  | chart value | Comma-separated installation list of certificate issuer names (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |
@@ -142,6 +143,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-node-agent-publish-interval` | `duration` | `30s` | chart value | How often each node agent publishes its node's NodeRuntimeObservation. |
 | `-owner-policy` | `string` |  | chart value | File holding the owner policy (policy.json from the chart's declare block): who may set a service owner. Published in the target snapshot; empty publishes none. |
 | `-profile` | `string` | `default` | chart value | Installation profile the chart rendered (default, hardened, idp or hardened,idp); advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway, cert-manager and external-dns installer. |
+| `-provider-config-resources` | `value` |  | chart value | Comma-separated ProviderConfig resources, written &lt;group&gt;/&lt;resource&gt;, the operator reads to check the targets of environment offerings (idp.environments.providerConfigResources): only each one's name and spec.credentials.source, never a Secret. Empty reads none, so every target reads unknown. |
 | `-publishers-default-branch` | `string` | `main` | chart value | The default branch whose CI the derived publisher rule accepts. |
 | `-publishers-policy` | `string` |  | chart value | The signed delivery policy's tag reference (delivery.publishers.policy): once verified, its publisher rules replace the derived rule and its signer class rules classify who signed an owner change, as the fleet does. |
 | `-publishers-policy-signers` | `string` |  | chart value | A trust config (YAML) whose role: policy keys sign the delivery policy. Required with --publishers-policy. |

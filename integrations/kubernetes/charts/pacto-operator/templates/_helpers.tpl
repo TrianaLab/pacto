@@ -200,6 +200,7 @@ Controller arguments derived from values
 {{- end }}
 - --chart-version={{ .Chart.Version }}
 {{- include "pacto-operator.allowedArgs" . }}
+{{- include "pacto-operator.providerConfigArgs" . }}
 {{- if include "pacto-operator.idpGateway" . }}
 - --idp-gateway-chart={{ include "pacto-operator.pinnedChart" (list . "envoy-gateway") }}
 - --idp-gateway-class=pacto
@@ -1099,6 +1100,23 @@ nothing; none elsewhere, so nothing is checked against a list nobody set.
 {{- end }}
 
 {{/*
+The ProviderConfigs the operator reads to check environment targets
+(idp.environments) as --provider-config-resources and
+--allow-static-credentials: under profile idp only, each when its list is set.
+*/}}
+{{- define "pacto-operator.providerConfigArgs" -}}
+{{- if include "pacto-operator.idp" . }}
+{{- $e := dig "environments" dict (.Values.idp | default dict) }}
+{{- with $e.providerConfigResources }}
+- --provider-config-resources={{ $rs := list }}{{ range . }}{{ $rs = append $rs (printf "%s/%s" .group .resource) }}{{ end }}{{ join "," $rs }}
+{{- end }}
+{{- with $e.allowStaticCredentials }}
+- --allow-static-credentials={{ join "," . }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 The managed dashboard: dashboard.enabled, off under hardened. Every template
 reads it here.
 */}}
@@ -1294,6 +1312,8 @@ The schema refuses an unknown name first: that fail backs up
 {{- end }}
 {{- $allowed := dig "allowed" dict (.Values.idp | default dict) }}
 {{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
+{{- $envs := dig "environments" dict (.Values.idp | default dict) }}
+{{- if and (or $envs.providerConfigResources $envs.allowStaticCredentials) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.environments needs profile idp" }}{{ end }}
 {{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" "externalDNS" "external-dns" }}
 {{- if dig $key "install" false ($.Values.idp | default dict) }}
 {{- if include "pacto-operator.hardened" $ }}{{ fail (printf "profile hardened renders no ClusterRole: leave idp.%s.install false" $key) }}{{ end }}

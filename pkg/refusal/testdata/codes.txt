@@ -87,6 +87,8 @@ ProvisionNotRunning
 EnvironmentNotDeclared
 WrapWouldChangeWorkload
 NamespaceNotOwned
+ProviderConfigMissing
+StaticCredentialsRefused
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive

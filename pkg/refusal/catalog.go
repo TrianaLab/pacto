@@ -104,6 +104,12 @@ const (
 	EnvironmentNotDeclared  Code = "EnvironmentNotDeclared"
 	WrapWouldChangeWorkload Code = "WrapWouldChangeWorkload"
 	NamespaceNotOwned       Code = "NamespaceNotOwned"
+	// ProviderConfigMissing and StaticCredentialsRefused: an environment
+	// target maps to a ProviderConfig that does not exist, or that holds
+	// static keys an installation under profile idp does not allow
+	// (515-S13).
+	ProviderConfigMissing    Code = "ProviderConfigMissing"
+	StaticCredentialsRefused Code = "StaticCredentialsRefused"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -369,6 +375,8 @@ var catalog = []Entry{
 	{Code: EnvironmentNotDeclared, Family: FamilyProvision, Meaning: "Pacto checked the environments the contract declares and the one named is not among them", Next: "declare the environment in the contract", MCP: "pacto_edit"},
 	{Code: WrapWouldChangeWorkload, Family: FamilyProvision, Meaning: "Pacto checked the wrapped workload's render against what runs and managing it would change the workload", Next: "align the wrap's values with what runs; the workload stays observe-only until then", MCP: explain},
 	{Code: NamespaceNotOwned, Family: FamilyProvision, Meaning: "Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply", Next: "list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>", MCP: "pacto_fleet_entities"},
+	{Code: ProviderConfigMissing, Family: FamilyProvision, Meaning: "Pacto checked the ProviderConfig an environment target maps to and the installation does not have it", Next: "ask a platform admin to create ProviderConfig '<name>' with federated identity", MCP: "pacto_fleet_get"},
+	{Code: StaticCredentialsRefused, Family: FamilyProvision, Meaning: "Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile idp refuses unless an admin allows them", Next: "switch ProviderConfig '<name>' to federated identity, or list it in idp.environments.allowStaticCredentials", MCP: "pacto_fleet_get"},
 
 	// parameters
 	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares", MCP: "pacto_check"},

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/lock"
@@ -213,6 +214,10 @@ type Collection struct {
 	// Offerings are the inferred-offering observations installations
 	// advertised; never a service.
 	Offerings []OfferingObservation
+	// ProviderConfigs are the ProviderConfigs installations advertised for
+	// the targets of environment offerings, one observation per
+	// installation; never a service.
+	ProviderConfigs []ProviderConfigObservation
 	// UnreadClusters counts clusters that publish to the hub's targets
 	// repository and are not members, read only from a
 	// [SourceKindClusterJoins] source.
@@ -527,6 +532,20 @@ type OfferingObservation struct {
 	// Partial is why the producer's newest run stopped short; Unread why
 	// its records could not all be read.
 	Partial, Unread string
+}
+
+// ProviderConfigObservation is what one installation advertised of the
+// ProviderConfigs environment targets map to: the cluster it runs in, when
+// it read them, whether it runs profile idp, the kinds it listed in full
+// (envoffering.KindOf) and the rows it read. Stale says its detection is
+// older than the freshness window, so nothing it read is current.
+type ProviderConfigObservation struct {
+	Cluster string
+	AsOf    time.Time
+	IDP     bool
+	Stale   bool
+	Kinds   []string
+	Rows    []envoffering.ProviderConfigRow
 }
 
 // OwnerView is raw as the owner rule reads it, before Build: its service,

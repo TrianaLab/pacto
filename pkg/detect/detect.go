@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -192,6 +193,10 @@ func Encode(res Result) ([]byte, error) {
 		if n := len(res.Installation.Profile); n > MaxProfiles {
 			return nil, fmt.Errorf("detection installation names %d profiles, more than %d", n, MaxProfiles)
 		}
+		if inst := res.Installation; len(inst.ProviderConfigs) > envoffering.MaxProviderConfigs || len(inst.ProviderConfigKinds) > envoffering.MaxProviderConfigs {
+			return nil, fmt.Errorf("detection installation names %d ProviderConfigs and %d kinds, more than %d",
+				len(inst.ProviderConfigs), len(inst.ProviderConfigKinds), envoffering.MaxProviderConfigs)
+		}
 		if o := res.Installation.Offerings; o != nil && len(o.Observed) > MaxObservedOfferings {
 			return nil, fmt.Errorf("detection installation advertises %d offerings, more than %d", len(o.Observed), MaxObservedOfferings)
 		}
@@ -211,6 +216,8 @@ func Encode(res Result) ([]byte, error) {
 func cloneInstallation(inst Installation) *Installation {
 	inst.Pushes = slices.Clone(inst.Pushes)
 	inst.Profile = slices.Clone(inst.Profile)
+	inst.ProviderConfigs = slices.Clone(inst.ProviderConfigs)
+	inst.ProviderConfigKinds = slices.Clone(inst.ProviderConfigKinds)
 	if inst.LastPush != nil {
 		lp := *inst.LastPush
 		inst.LastPush = &lp
