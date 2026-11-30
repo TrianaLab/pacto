@@ -41,4 +41,17 @@ describe('RenderView', () => {
     await settle();
     expect(document.querySelector('.empty[role=alert] b')?.textContent).toBe('This page could not load: forbidden');
   });
+
+  it('marks the page region busy while the page\'s data reads', async () => {
+    let done!: () => void;
+    AREAS.metrics = async () => ({ default: Probe, load: () => new Promise((r) => (done = () => r({ n: 1 }))) });
+    const page = Object.assign(document.createElement('div'), { id: 'app' });
+    document.body.append(page);
+    app = mount(RenderView, { target: page, props: { res: route('#/metrics') } });
+    await settle();
+    expect(page.getAttribute('aria-busy')).toBe('true');
+    done();
+    await settle();
+    expect(page.hasAttribute('aria-busy')).toBe(false);
+  });
 });

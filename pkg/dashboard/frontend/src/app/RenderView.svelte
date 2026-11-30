@@ -15,8 +15,12 @@
   let shown = $state('');
   let seq = 0;
 
+  // the page region says it is busy while its data reads (assistive technology and the suite's settle wait on it)
+  const busy = (on: boolean) => { const a = document.getElementById('app'); if (on) a?.setAttribute('aria-busy', 'true'); else a?.removeAttribute('aria-busy'); };
+
   async function read(r: Extract<Resolved, { kind: 'area' }>) {
     const my = ++seq;
+    busy(true);
     try {
       const a = await r.load();
       const p = a.load ? await a.load(r.route) : {};
@@ -29,6 +33,8 @@
       if (my !== seq) return;
       error = (e as Error).message || 'Pacto did not answer';
       shown = r.key;
+    } finally {
+      if (my === seq) busy(false);
     }
   }
 
