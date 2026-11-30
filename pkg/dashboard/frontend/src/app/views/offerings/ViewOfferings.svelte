@@ -12,13 +12,15 @@
   import Shape from './Shape.svelte';
   import PubChip from './PubChip.svelte';
   import BuiltBy from './BuiltBy.svelte';
+  import AudSection from './AudSection.svelte';
   import { fmt, plural, q, withQ, detailHref } from '../../kit/kit.ts';
   import { fleetGoldenPathsUrl } from '../../../lib/router.ts';
+  import type { AuditPage } from '../../../lib/api.ts';
   import { frame } from '../../data/frame.svelte.ts';
-  import type { Catalog, Gp } from '../../data/api/offerings.ts';
+  import { catalogObjects, type Catalog, type Gp } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
-  let { catalog, route }: { catalog: Catalog; route: Route } = $props();
+  let { catalog, audit = null, route }: { catalog: Catalog; audit?: AuditPage | null; route: Route } = $props();
   const tab = $derived(route.query.get('tab') || 'offerings');
   const gp = $derived(tab === 'golden-paths');
   const O = $derived(catalog.offerings);
@@ -57,3 +59,4 @@
   <Tv n="{O.length} rows"><Table label="Offerings" {page} rows={O} cols={[{ l: 'Offering', w: '25%', v: (o) => o.n }, { l: 'Publisher', w: '20%', v: (o) => o.pub || 'inferred' }, { l: 'Source', w: '35%', v: (o) => o.src }, { l: 'Consumers', w: '9rem', num: true, v: (o) => fmt(o.consumers) }]} /></Tv>
   <Cli s="pacto fleet entities --kind offering" mcp="pacto_fleet_entities" />
 {/if}
+<AudSection page={audit} objs={catalogObjects(catalog)} label="the catalog" ref="catalog/platform" />

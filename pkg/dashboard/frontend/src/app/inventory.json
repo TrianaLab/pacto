@@ -3072,24 +3072,24 @@
   "line": 4768,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
   "kind": "builder",
-  "phase": "M5",
-  "area": "entity",
-  "target": "src/app/views/entity/ViewOffering.svelte",
+  "phase": "M7",
+  "area": "offerings",
+  "target": "src/app/views/offerings/ViewOffering.svelte",
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewGoldenPath",
   "line": 4780,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
   "kind": "builder",
-  "phase": "M5",
-  "area": "entity",
-  "target": "src/app/views/entity/ViewGoldenPath.svelte",
+  "phase": "M7",
+  "area": "offerings",
+  "target": "src/app/views/offerings/ViewGoldenPath.svelte",
   "seed": true,
   "uses": 7,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewExternal",

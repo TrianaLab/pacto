@@ -3,7 +3,10 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 
 const plan = vi.fn();
 const accept = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b) } }));
+const declare = vi.fn();
+const declareAccept = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b) } }));
+const { ui } = await import('../../ui.svelte.ts');
 const { default: Area } = await import('./Area.svelte');
 const { route } = await import('../../router.ts');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
@@ -20,7 +23,7 @@ const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', 
 
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; plan.mockReset(); accept.mockReset(); });
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept]) f.mockReset(); });
   const show = (hash: string, props: Record<string, unknown>) => {
     location.hash = hash;
     const r = route(hash);
@@ -94,5 +97,76 @@ describe('the catalog pages', () => {
     await settle();
     expect(document.querySelector('.callout.warn b.mono')?.textContent).toBe('ServiceExists');
     expect(accept).not.toHaveBeenCalled();
+  });
+
+  const ev = (i: number) => ({ time: `2026-11-2${i}T10:00:00Z`, registry: 'registry.eu.acme.io', repository: 'platform/offerings/postgresql', digest: 'sha256:' + i, kind: 'application/vnd.pacto.block.offering.v1', action: 'published', actor: 'ci', object: 'postgresql', verdict: 'verified', tags: ['1.0.0'] });
+  const audit = { events: [1, 2, 3, 4, 5].map(ev), total: 12, hidden: 0, registries: [{ registry: 'harbor.labs.acme.io', state: 'unknown' }] };
+  const detail = { meta: { asOf: '2026-11-30T09:40:00Z' }, entity: { kind: 'offering', key: 'postgresql' }, offering: {
+    consumers: { total: 2, items: [{ compatibility: '^16.0.0', consumer: { label: 'billing', status: 'Compliant' } }, { consumer: { label: 'orders', status: 'NotEvaluated' } }] }, hiddenConsumers: 0,
+    availability: { state: 'available', asOf: '2026-11-30T09:40:00Z', byEnvironment: [{ environment: 'production', state: 'available', reporting: 1, targets: 1 }] },
+    providers: { items: [{ consume: { ref: 'oci://r/postgresql', yaml: 'dependencies: []\n' }, currentRevision: { version: '17.0.0' } }] } } };
+  const page = (o: Partial<Off> = {}, d: unknown = detail) => ({ o: off(o), d, engines: [{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }], audit, catalog: cat });
+
+  it('draws an offering page: its consumers and resources, what a consumer may set, cost and provider fields arriving, its Audit log and History', () => {
+    show('#/offerings/postgresql', { page: page() });
+    expect(document.querySelector('h1')?.textContent).toBe('postgresql');
+    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Use in a service');
+    expect([...document.querySelectorAll('.ovm-l .ovm-i')].map((x) => x.textContent)).toEqual(['Copy reference', 'Show in Audit log', 'Retire offering', 'Delete offering']);
+    expect(document.querySelector('[data-copyref]')?.getAttribute('data-copyref')).toBe('oci://r/postgresql:17.0.0');
+    expect([...document.querySelectorAll('main h2, h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days · from OpenCost · as of Nov/), 'Fields the next provider version drops', 'Audit log 12 events about postgresql, newest 5', 'History and what Pacto writes offering/postgresql']);
+    expect(document.querySelector('.cost-sec')?.getAttribute('data-arrives')).toBe('515-S14');
+    expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
+    expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');
+    expect(document.querySelectorAll('.aud-mrows li').length).toBe(5);
+    expect(document.querySelector('.aud-mini')?.textContent).toContain('harbor.labs.acme.io did not answer');
+    expect(document.querySelector('.off-who')?.textContent).toContain("Crossplane's provider");
+  });
+
+  it('opens Delete with what uses the offering and hands over the command: deleting from the page arrives with the platform builder', () => {
+    show('#/offerings/postgresql', { page: page() });
+    document.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
+    flushSync();
+    expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Delete offering postgresql' });
+  });
+
+  it('accepts an inferred offering through the server: the plan, then a draft where the host has no signing login; a refusal shows its code', async () => {
+    const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
+    declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
+    declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });
+    show('#/offerings/xbucket?accept=1', { page: page(inf, null) });
+    expect(document.querySelector('.ph-actions a.btn.primary')?.textContent).toBe('Review and accept');
+    expect(document.querySelector('.cost-sec')).toBeNull();
+    expect([...document.querySelectorAll('.drawer .actions .btn')].map((b) => b.textContent)).toEqual(['Accept and sign', 'Cancel']);
+    document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();
+    await settle();
+    expect(declare).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined } });
+    expect(declareAccept).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined }, intentDigest: 'sha256:i', mode: 'draft' });
+    expect(document.querySelector('.drawer .callout.ok')?.textContent).toContain('draft-1');
+    unmount(app!); app = undefined;
+    declare.mockResolvedValue({ refusal: { code: 'OwnerRequired', message: 'set the owner' }, signing: { mode: 'none' }, write: { available: true } });
+    show('#/offerings/xbucket?accept=1', { page: page(inf, null) });
+    document.querySelector<HTMLButtonElement>('.drawer .btn.primary')!.click();
+    await settle();
+    expect(document.querySelector('.drawer .callout.warn b')?.textContent).toBe('OwnerRequired');
+  });
+
+  it('draws a golden path page: what it starts from, what it created, how a developer uses it, Retire and Delete beside its actions', () => {
+    const t = { ...gp.d.service.template, createdServices: { total: 1, items: [{ label: 'gift-cards', status: 'Unknown' }] }, unresolvedRequirements: { items: [{ ref: 'database' }] } };
+    show('#/golden-paths/http-service', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: t } }, audit: { events: [], total: 0 } } });
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'What does http-service start from, and what did it create?', 'How a developer uses it', 'Audit log about http-service', 'History and what Pacto writes golden-path/http-service']);
+    expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['Use in a service', 'Retire golden path', 'Delete golden path', '{ } Code']);
+    expect(document.querySelector('.gp-use pre')?.textContent).toBe('pacto init <name> --from oci://r/http-service');
+    expect(document.querySelector('.fig2 .fa')?.textContent).toContain('1 service was created from it');
+  });
+
+  it('says the catalog\'s Audit log is unknown when Pacto could not read it', () => {
+    show('#/offerings', { catalog: cat, audit: null });
+    expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about the catalog');
+    expect(document.querySelector('.aud-mini p')?.textContent).toContain('unknown');
+    unmount(app!); app = undefined;
+    show('#/golden-paths/http-service/create', { gp });
+    expect([...document.querySelectorAll('.ph-del')].map((b) => b.textContent)).toEqual(['Retire golden path', 'Delete golden path']);
   });
 });

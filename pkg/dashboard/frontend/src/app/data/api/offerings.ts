@@ -3,7 +3,7 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
-import { api, type ProductEntityList, type ProductEntityRef, type ServiceEntityDetail } from '../../../lib/api.ts';
+import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 
@@ -74,6 +74,16 @@ export function goldenOf(list: ProductEntityList): Gp[] {
   return out;
 }
 
+// The Audit log about some objects (an offering, a golden path, the whole catalog): its newest five events and how many
+// there are, or null when Pacto could not read it, so the section says the events are unknown and never "none".
+export const AUD_NEWEST = 5;
+export function auditOf(objs: string[]): Promise<AuditPage | null> {
+  if (!objs.length) return Promise.resolve(null);
+  return cached(`offerings:audit:${objs.join(',')}`, () => api.audit({ object: objs, limit: AUD_NEWEST }).catch(() => null));
+}
+// The catalog's own history: the catalog artifact and every offering and golden path in it, by name.
+export const catalogObjects = (c: Catalog) => [...new Set(['platform-catalog', ...c.offerings.map((o) => o.n), ...c.golden.map((g) => g.n)])];
+
 // The catalog both tabs of Offerings read: one answer per snapshot.
 export function catalog(): Promise<Catalog> {
   return cached('offerings:catalog', async () => {
@@ -133,3 +143,43 @@ export function offering(name: string): Promise<Off | null> {
     return r ? offOf(r, (cons?.entities ?? []).find((x) => x.key === r.key)) : null;
   });
 }
+
+// What provisions an offering's resources: the provisioning engines the clusters run (Crossplane, a producer), as the
+// fleet's provider detection reports them. null when Pacto could not read them: the page then names no engine.
+export type Engine = { name: string; cluster: string; status: string; inferred: boolean };
+export function engines(): Promise<Engine[] | null> {
+  return cached('offerings:engines', async () => {
+    const r: ProvidersResult | null = await api.fleetProviders().catch(() => null);
+    if (!r) return null;
+    return (r.providers ?? []).filter((p) => (p.usedFor ?? []).some((u) => /^provisioning engine/.test(u))).map((p) => ({ name: p.name, cluster: p.cluster ?? '', status: p.status, inferred: p.provenance === 'inferred' }));
+  });
+}
+
+// An offering's own page: the catalog card it is (declared or inferred), its detail when it is declared (consumers,
+// where its resources run, its providers), the engines that provision it and its Audit log. null when no offering in the
+// catalog has the name. An inferred offering has no detail of its own: Pacto read it from a cluster and nobody accepted it.
+export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; engines: Engine[] | null; audit: AuditPage | null; catalog: Catalog };
+export function offeringPage(name: string): Promise<OfferingPage | null> {
+  return cached(`offerings:page:${name}`, async () => {
+    const c = await catalog();
+    const o = c.offerings.find((x) => x.n === name && x.prov === 'declared') ?? c.offerings.find((x) => x.n === name || x.key === name);
+    if (!o) return null;
+    const [d, en, audit] = await Promise.all([
+      o.prov === 'declared' ? api.fleetEntityDetail('offering', o.key).then((x) => (x.entity.kind === 'offering' ? (x as OfferingEntityDetail) : null)) : Promise.resolve(null),
+      engines(),
+      auditOf([o.n]),
+    ]);
+    return { o, d, engines: en, audit, catalog: c };
+  });
+}
+
+// A golden path's own page: its detail and contract (goldenPath) with its Audit log, or null when none has the name.
+export type GoldenPathPage = GoldenPath & { audit: AuditPage | null };
+export async function goldenPathPage(name: string): Promise<GoldenPathPage | null> {
+  const [g, audit] = await Promise.all([goldenPath(name), auditOf([name])]);
+  return g ? { ...g, audit } : null;
+}
+
+// A fleet answer's status as the mockup's state word: only Compliant is fine, a contradiction is a problem and anything
+// Pacto did not judge is unknown, never fine.
+export const toneOf = (status?: string) => (status === 'Compliant' ? 'ok' : status === 'NonCompliant' || status === 'Invalid' ? 'err' : 'unknown');

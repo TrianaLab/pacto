@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const entities = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p) } }));
-const { shapeOf, sigOf, catalog } = await import('./offerings.ts');
+const detail = vi.fn();
+const audit = vi.fn();
+const providers = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers() } }));
+const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -12,7 +15,7 @@ const param = (p: Record<string, unknown>) => ({ configuration: 'c', required: t
 const provider = { service: { label: 'postgresql' }, version: '17.0.0', publisher: 'ci@acme', digest: 'sha256:ab', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql' }, parameters: [param({ path: 'size', type: 'string', enum: ['small', 'large'], default: 'small' })] };
 
 describe('the catalog read', () => {
-  beforeEach(() => { resetCore(); entities.mockReset(); });
+  beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers]) f.mockReset(); });
 
   it('turns closed parameters into what a consumer may set, never into fixed parts', () => {
     expect(shapeOf([
@@ -59,5 +62,27 @@ describe('the catalog read', () => {
       return { ...list([]), meta: meta(p.template ? 'partial' : 'complete') };
     });
     expect((await catalog()).partial).toBe(true);
+  });
+
+  it('reads an offering page: its declared detail, the engine that provisions it and its own Audit log', async () => {
+    entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg])));
+    detail.mockResolvedValue({ entity: { kind: 'offering', key: 'postgresql' }, offering: { consumers: { items: [], total: 0 } } });
+    audit.mockResolvedValue({ events: [], total: 0 });
+    providers.mockResolvedValue({ providers: [{ name: 'Crossplane', cluster: 'production', status: 'available', provenance: 'inferred', usedFor: ['provisioning engine; profile idp offers it'] }, { name: 'Flux', status: 'available', usedFor: ['service-grouping'] }] });
+    const pgPage = await offeringPage('postgresql');
+    expect(detail).toHaveBeenCalledWith('offering', 'postgresql');
+    expect(audit).toHaveBeenCalledWith({ object: ['postgresql'], limit: 5 });
+    expect(pgPage?.engines).toEqual([{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }]);
+    expect(await offeringPage('nope')).toBeNull();
+  });
+
+  it('says the Audit log is unknown when Pacto could not read it, never empty', async () => {
+    audit.mockRejectedValue(new Error('down'));
+    expect(await auditOf(['postgresql'])).toBeNull();
+    expect(await auditOf([])).toBeNull();
+  });
+
+  it('counts only Compliant as fine', () => {
+    expect(['Compliant', 'NonCompliant', 'Invalid', 'Unknown', 'NotEvaluated', undefined].map(toneOf)).toEqual(['ok', 'err', 'err', 'unknown', 'unknown', 'unknown']);
   });
 });
