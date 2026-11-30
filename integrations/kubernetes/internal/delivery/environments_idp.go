@@ -307,11 +307,8 @@ func (r *EnvironmentReconciler) createOwned(ctx context.Context, s *managedState
 	case len(s.Objects) >= maxManagedObjects:
 		return fmt.Sprintf("Pacto keeps at most %d objects it created; it creates no more", maxManagedObjects)
 	}
-	labels := o.GetLabels()
-	if labels == nil {
-		labels = map[string]string{}
-	}
-	maps.Copy(labels, pactoLabels(svc, environment))
+	labels := pactoLabels(svc, environment)
+	maps.Copy(labels, o.GetLabels())
 	o.SetLabels(labels)
 	if err := r.Client.Create(ctx, o); err != nil {
 		return "the " + what + " could not be created: " + err.Error()
