@@ -4683,7 +4683,9 @@ export const ROUTES: Route[] = [
     open: async (page) => {
       await page.goto('/#/audit?show=chain&range=all');
       await page.getByTestId('audit-save').click();
-      await page.getByTestId('audit-chain-object').first().locator('.ch-blk').nth(1).click();
+      // The story's objects (payments-api, refunds-worker; long-value mode
+      // lengthens their names) come first, so zoom into a seeded object.
+      await page.locator('[data-testid="audit-chain-object"]:not([aria-label^="payments-api"]):not([aria-label^="refunds-worker"])').first().locator('.ch-blk').nth(1).click();
       await expect(page.getByTestId('audit-neighbours')).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0));
     },
