@@ -96,7 +96,7 @@ func (s *Service) InitFrom(ctx context.Context, opts InitOptions, from InitFrom)
 // until a person accepts it.
 func (s *Service) resolveTemplate(ctx context.Context, from, absTarget string, trust *delivery.TrustConfig) (*pactify.Template, error) {
 	if strings.HasPrefix(from, fleet.TemplateSubjectPrefix) {
-		return nil, fmt.Errorf("%s is an inferred golden path: open it in Backstage, or accept it first with pacto declare %s", from, from)
+		return nil, fmt.Errorf("%s is an inferred golden path: open it in Backstage, or accept it first with pacto block plan golden-path/<name> --start inferred:%s", from, strings.TrimPrefix(from, "template:"))
 	}
 	if strings.HasPrefix(from, contract.OCIScheme) {
 		return s.ociTemplate(ctx, from, trust)

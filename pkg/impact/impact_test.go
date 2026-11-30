@@ -804,7 +804,7 @@ func gateCases() []gateCase {
 		{name: "one consumer accepted", gate: GateUnverified, reason: "1 consumer depends on api", code: GateCodeConsumersUnchecked,
 			r: Result{Classification: "BREAKING", Service: "api", NewVersion: "2.0.0", Completeness: fleet.CompletenessComplete, Consumers: []AffectedConsumer{accepted, paper}}},
 		// An inferred contract never clears and never blocks, whatever else holds.
-		{name: "inferred provider", gate: GateUnverified, reason: "stripe 0.0.2 is an inferred contract, so no range against it can be verified: 0 of 1 consumer pins a range on it. Declare a contract for it with pacto declare", code: GateCodeInferredProvider,
+		{name: "inferred provider", gate: GateUnverified, reason: "stripe 0.0.2 is an inferred contract, so no range against it can be verified: 0 of 1 consumer pins a range on it. Declare a contract for it with pacto block plan service --start workload:<name>", code: GateCodeInferredProvider,
 			r: Result{Classification: "BREAKING", Service: "stripe", NewVersion: "0.0.2", Consumers: []AffectedConsumer{active},
 				Limitations: []fleet.Limitation{{Code: LimitationInferredProvider}}}},
 		{name: "inferred provider, not breaking", gate: GateUnverified, reason: "0 of 0 consumers pin", code: GateCodeInferredProvider,

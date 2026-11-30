@@ -138,7 +138,7 @@
         "template": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Marks this contract as a golden path (pactoVersion 2.4): an organization's starting point that pacto init --from and pacto_create copy into a new service. service.summary describes it.",
+          "description": "Marks this contract as a golden path (pactoVersion 2.4): an organization's starting point that pacto init --from and pacto_block_plan (kind golden-path, start golden_path) copy into a new service. service.summary describes it.",
           "properties": {
             "plugins": {
               "type": "array",

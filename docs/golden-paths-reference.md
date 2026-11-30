@@ -161,7 +161,7 @@ fleet holds. Each step is `done` only on its signal:
 | `provisioning` | every provider reports `Ready` | `failed` on any `Failed`; `unknown` without reports; `not-applicable` when nothing provisions |
 
 The `delivery` step appears only in the step list `pacto init --from
---delivery` and `pacto_create` with `delivery` return. It is `planned`, then
+--delivery` returns. It is `planned`, then
 `done`, when the Pacto resource and every Stage were planned. Otherwise it is
 `unknown` with the reason.
 
@@ -169,8 +169,9 @@ The `delivery` step appears only in the step list `pacto init --from
 
 `POST /api/fleet/services` plans a service created from a golden path, and
 `POST /api/fleet/services/accept` signs the plan or saves it as a draft.
-`pacto_create_service` takes the same inputs in snake case, plus
-`on_behalf_of`, `dry_run` and `intent_digest`.
+`pacto_block_plan` with kind `golden-path` and start `golden_path` plans the
+same service, its offering values under `values` and `environments`, and
+`pacto_block_publish` writes its draft.
 
 | Field | Meaning |
 |---|---|
@@ -191,7 +192,7 @@ SHA is fine. The plan answers both, and the write sends them back.
 
 Each refusal of an input carries `code`, `message` and `field`, plus
 `closest`, `allowed`, `cli` and `mcp` when they apply: `cli` and `mcp` are the
-`pacto init` command and the `pacto_create_service` fragment that set the fix. `field` is
+`pacto init` command and the `pacto_block_plan` fragment that set the fix. `field` is
 `configurations[<name>].values.<key>` for a value set once,
 `environments[<env>].<configuration>.<key>` for a value set per environment,
 `environments[<env>]` or `offerings[<offering>]`. A refused plan has no

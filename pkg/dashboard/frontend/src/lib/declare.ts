@@ -1,6 +1,6 @@
 /**
  * The words and links of the Declare panel (513-S6): one row per range a person may
- * accept, the drafts list line pacto declare prints, the signing login's URL and
+ * accept, the drafts list line pacto block plan service --start workload:prints, the signing login's URL and
  * what moved between two plans. Pure, so the panel only draws.
  */
 
@@ -41,7 +41,7 @@ export function draftAsker(d: Draft): string {
   return d.onBehalfOf ? `${by} for ${d.onBehalfOf}` : by;
 }
 
-/** draftLine is a draft as pacto declare's plan lists it. */
+/** draftLine is a draft as pacto block plan lists it. */
 export function draftLine(d: Draft): string {
   if (d.state === 'unreadable') return `${d.tag} is unreadable${d.reason ? `: ${d.reason}` : ''}`;
   const asks = d.requested?.length ? `, requests ${d.requested.join(', ')}` : '';

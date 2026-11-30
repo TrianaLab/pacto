@@ -39,7 +39,7 @@ func TestFleetGetHandoverProvenance(t *testing.T) {
 
 func TestFleetExplainHandoverProvenance(t *testing.T) {
 	var out fleet.ExplainResult
-	decode(t, callHandler(t, fleetExplainTool(), fleetExplainHandler(testutil.HandoverQuery(t)), map[string]any{"subject": "invoices"}), &out)
+	decode(t, callHandler(t, fleetExplainTool(), fleetExplainHandler(testutil.HandoverQuery(t), nil), map[string]any{"subject": "invoices"}), &out)
 	if len(out.Reasons) == 0 || out.Reasons[0].Code != fleet.ReasonReplacesInferred ||
 		out.Reasons[0].Message != "Declared by ana@acme.com from inferred k8s:billing/Deployment/invoices (revision invoices@sha256:invoices-0.1.0)" {
 		t.Errorf("reasons %+v", out.Reasons)

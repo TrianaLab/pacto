@@ -64,7 +64,7 @@ func TestMCPFleetEntityRepositoryRestricted(t *testing.T) {
 	}
 	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(groupedFleet(t)), Opts: FleetOptions{View: view}}})
 	for tool, args := range map[string]map[string]any{
-		"pacto_fleet_entity":   {"kind": "service", "key": string(fleet.NewServiceKey(groupedCart))},
+		"pacto_fleet_entity":   {"kind": "service", "key": string(fleet.NewServiceKey(groupedCart)), "detail": "full"},
 		"pacto_fleet_get":      {"service": groupedCart},
 		"pacto_fleet_entities": {"group": "argocd//cart"},
 	} {

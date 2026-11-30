@@ -215,7 +215,7 @@ For a real registry like GHCR, you need `pacto login` with a personal access tok
 | Put it in your repository | [Put it in your repository](ci.md) |
 | Understand every contract field | [Contract Reference](contract-reference/index.md) |
 | See contracts for real services | [Examples](examples/index.md) |
-| Explore contracts visually | Run `pacto dashboard` or [`pacto tui`](fleet-tools.md#the-terminal-ui) |
+| Explore contracts visually | Run `pacto dashboard` |
 | Check what a running service does on the network | [Runtime conformance](runtime-conformance.md) |
 | Check a service in CI or on your laptop | [`pacto run`](runtime-run.md) |
 | Check every service on a Docker host or server | [`pacto agent`](runtime-agent.md) |

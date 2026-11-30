@@ -20,7 +20,7 @@ const KEY = 'ghcr.io/acme/paths/go-http-postgres';
 const REF = `oci://${KEY}@sha256:${'4c1e'.repeat(16)}`;
 const ID = 'alice@acme.io';
 const CLI = `pacto init invoices --from ${REF} --owner billing --set 'configurations[0].values.storageGi=500'`;
-const MCP = '{"offerings":[{"offering":"postgresql","values":{"storageGi":500}}]}';
+const MCP = '{"values":{"postgresql":{"storageGi":500}}}';
 const PG = {
   offering: 'postgresql', version: '16.1.0', requested: true, classes: ['small', 'large'],
   parameters: [
@@ -175,7 +175,7 @@ describe('CreateServicePanel', () => {
     expect(r.getAttribute('data-code')).toBe('ParameterOutOfRange');
     expect(text(r)).toContain('storageGi 900 is above 500, closest 500');
     expect(text(r)).toContain(CLI);
-    expect(text(r)).toContain(`pacto_create_service ${MCP}`);
+    expect(text(r)).toContain(`pacto_block_plan ${MCP}`);
     expect(storage.querySelector('input')?.getAttribute('aria-invalid')).toBe('true');
     expect(text(pg.querySelector('[data-field="size"]'))).toContain('closest small (also large)');
     expect((tid('create-per-env') as HTMLDetailsElement).open).toBe(true);
@@ -184,7 +184,7 @@ describe('CreateServicePanel', () => {
     expect(tid('create-next')?.querySelector('.copyable')).toBeNull();
     expect(text(target)).toContain('OfferingNotAccepted');
     // A tool name is no replacement arguments: no MCP row to copy.
-    expect(text(target)).not.toContain('pacto_create_service pacto_check');
+    expect(text(target)).not.toContain('pacto_block_plan pacto_check');
     expect(tid('create-sign')).toBeNull();
     expect(tid('create-save-draft')).toBeNull();
   });
@@ -433,7 +433,7 @@ describe('CreateServicePanel', () => {
 
   it('opens Add an offering on a refusal there, and shows one input per field path', async () => {
     const dup = { ...REDIS, parameters: [...REDIS.parameters, { configuration: 'backup', path: 'memoryMi', type: 'integer', tier: 'contract', required: false, sensitive: false }], parametersTotal: 60 };
-    const refusals = [{ code: 'ParameterOutOfRange', message: 'memoryMi 10 is below 64', field: 'configurations[cache].values.memoryMi', closest: 64, mcp: '{"offerings":[{"offering":"redis","values":{"memoryMi":64}}]}' }];
+    const refusals = [{ code: 'ParameterOutOfRange', message: 'memoryMi 10 is below 64', field: 'configurations[cache].values.memoryMi', closest: 64, mcp: '{"values":{"redis":{"memoryMi":64}}}' }];
     planFn.mockResolvedValue(answer({ refusals, offerings: [PG, dup] }, { intentDigest: '' }));
     render();
     await fillAndReview();

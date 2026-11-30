@@ -65,7 +65,7 @@ func observedProducer(name, detection string) []byte {
 // names from the contribution its inferred start pins, at c's version and
 // owner.
 func offeringRequest(ctx context.Context, c block.Change) DeclareRequest {
-	req := blockCaller(ctx).Declare
+	req := BlockCallerOf(ctx).Declare
 	req.Service, req.From = fleet.OfferingSubjectPrefix+c.Name, contract.OCIScheme+c.Start.Inferred.String()
 	req.Registry, req.Version, req.Owner = cmp.Or(c.Registry, req.Registry), cmp.Or(c.Version, req.Version), cmp.Or(c.Owner, req.Owner)
 	req.OnBehalfOf = cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
@@ -93,20 +93,21 @@ func planWrap(c block.Change) (block.Plan, error) {
 		return p, &p.Refusals[0] // wrapgen drafts nothing only when it refused
 	}
 	p.Declarations, p.Files, p.Params = d.Files[DefaultContractPath], d.Files, schemaDoc(d.Files[wrapSchemaFile])
-	h := sha256.New()
-	names := make([]string, 0, len(d.Files))
-	for name := range d.Files {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		h.Write([]byte(name + "\x00"))
-		h.Write(d.Files[name])
-		h.Write([]byte{0})
-	}
-	p.IntentDigest = "sha256:" + hex.EncodeToString(h.Sum(nil))
+	p.IntentDigest = filesDigest(d.Files)
 	if len(p.Refusals) > 0 {
 		return p, &p.Refusals[0]
 	}
 	return p, nil
+}
+
+// filesDigest is the intent digest of a draft's files: every name and its
+// bytes, in name order.
+func filesDigest(files map[string][]byte) string {
+	h := sha256.New()
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		h.Write([]byte(name + "\x00"))
+		h.Write(files[name])
+		h.Write([]byte{0})
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }

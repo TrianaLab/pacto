@@ -43,7 +43,7 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			limit, _ := cmd.Flags().GetInt("limit")
 			offset, _ := cmd.Flags().GetInt("offset")
 			detected, _ := cmd.Flags().GetString("detected")
-			f := fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: consumable, Limit: limit, Offset: offset}
+			f := fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: consumable}
 			if consumable {
 				f.Installations = fleet.DeclaredInstallations(cmd.Context(), svc.InstallationConfig(detected))
 			}
@@ -54,11 +54,20 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			case consumable:
 				what = "consumable"
 			}
+			p, offset, limit, err := cliPage(cmd, q, f, offset, limit)
+			if err != nil {
+				return err
+			}
+			f.Offset, f.Limit = offset, limit
 			res, err := q.Entities(f)
 			if err != nil {
 				return err
 			}
-			return printFleetOfferings(cmd, offeringsAnswer(q.SnapshotForSerialization(), res), what, detected, v.GetString(outputFormatKey))
+			answer := offeringsAnswer(q.SnapshotForSerialization(), res)
+			if format := v.GetString(outputFormatKey); format != "json" {
+				return printFleetOfferings(cmd, answer, what, detected, format)
+			}
+			return printJSON(cmd, p.answer(answer, offset+res.Count, res.NextOffset != nil))
 		},
 	}
 	f := cmd.Flags()
@@ -68,6 +77,7 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("inferred", "consumable")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
+	addPageFlags(cmd)
 	return cmd
 }
 

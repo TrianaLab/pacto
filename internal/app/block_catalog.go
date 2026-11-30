@@ -108,7 +108,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	if err != nil {
 		return block.Plan{}, catalogDraft{}, err
 	}
-	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, blockCaller(ctx).Declare.Registry))
+	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry))
 	if registry == "" {
 		return block.Plan{}, catalogDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a catalog is copied into your registry: pass --registry <host/path>")
 	}
@@ -200,7 +200,7 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 // it: the keys of the caller's trust config, else the keyless identity
 // (default the Pacto release signer) under the caller's trusted root.
 func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, string, error) {
-	caller := blockCaller(ctx)
+	caller := BlockCallerOf(ctx)
 	src := caller.Catalog
 	if src.Trust != "" && (src.Signer != "" || src.Issuer != "") {
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "--trust", "--trust and --signer or --issuer each name who signs the catalog: pass one of them")
@@ -334,7 +334,7 @@ func (pl catalogPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 // signer is who signs the rewritten golden paths: the publish's signer,
 // refused (BlockSignatureUnverified) when there is none.
 func (pl catalogPlanner) signer(ctx context.Context, a block.Approval) (*signing.Signer, error) {
-	c, err := pl.s.declareSigner(ctx, blockCaller(ctx).Declare.Signing, a.Agent)
+	c, err := pl.s.declareSigner(ctx, BlockCallerOf(ctx).Declare.Signing, a.Agent)
 	if err != nil {
 		return nil, err
 	}
