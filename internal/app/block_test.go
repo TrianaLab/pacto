@@ -400,6 +400,11 @@ func TestBlockRegistryHead(t *testing.T) {
 	if _, err := g.Head(with(&faultyRegistry{Registry: real, head: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
 		t.Fatal("a failed head read as no version")
 	}
+	// A caller whose declare engine names its registry reads the block
+	// through it, the registry Head read.
+	if b, err := g.Resolve(with(real), block.Ref{Repo: e.host + "/acme/web", Digest: d}); err != nil || b.Name != "web" {
+		t.Fatalf("through the caller's registry: %+v %v", b, err)
+	}
 	// A digest the registry answers missing wraps block.ErrNotFound, so a
 	// producer there is missing, never unreadable.
 	if _, err := g.Resolve(t.Context(), block.Ref{Repo: e.host + "/acme/web", Digest: "sha256:" + strings.Repeat("0", 64)}); !errors.Is(err, block.ErrNotFound) {

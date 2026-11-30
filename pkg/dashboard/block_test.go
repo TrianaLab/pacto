@@ -216,8 +216,12 @@ type fakeBlockWriter struct {
 
 func (f *fakeBlockWriter) Plan(_ *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error) {
 	f.subjects = append(f.subjects, w)
-	return block.Plan{Kind: c.Kind, Name: c.Name, Declarations: []byte("start: " + c.Start.Name() + "\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.NotAllowed}, IntentDigest: "sha256:i"}, "ticket", f.err
+	p := block.Plan{Kind: c.Kind, Name: c.Name, Declarations: []byte("start: " + c.Start.Name() + "\n"), Files: map[string][]byte{"a.json": []byte("{}")},
+		NeedsPerson: []refusal.Code{refusal.NotAllowed}, IntentDigest: "sha256:i"}
+	if r, ok := refusal.As(f.err); ok {
+		p.Refusals = []refusal.Refusal{*r} // a refused plan holds its refusals
+	}
+	return p, "ticket", f.err
 }
 
 func (f *fakeBlockWriter) Publish(_ *http.Request, w *DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
