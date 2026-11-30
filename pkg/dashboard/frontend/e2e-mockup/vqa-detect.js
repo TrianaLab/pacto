@@ -1,0 +1,317 @@
+// In-page visual QA detectors. Returns [{cat, el, msg}].
+window.__vqa = function () {
+  const F = []; const seenKey = new Set();
+  const REP = []; window.__vqaReports = REP; // report-only categories (*-report) never fail a check; vqa.mjs lists them
+  const add = (cat, el, msg) => { const d = desc(el); const k = cat + '|' + d + '|' + msg.replace(/\d+/g, '#'); if (seenKey.has(k)) return; seenKey.add(k); (/-report$/.test(cat) ? REP : F).push({ cat, el: d, msg }); };
+  const desc = (el) => { if (!el || el.nodeType !== 1) return '?'; const c = (typeof el.className === 'string' ? el.className : el.getAttribute('class') || '').trim().split(/\s+/).filter(Boolean).slice(0, 3).join('.'); let host = el.parentElement; let hp = ''; for (let i = 0; host && i < 3; i++, host = host.parentElement) { const hc = (typeof host.className === 'string' ? host.className : host.getAttribute('class') || '').trim().split(/\s+/)[0]; if (host.id || hc) { hp = (host.id ? '#' + host.id : '.' + hc) + ' > '; break; } } const t = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40); return `${hp}${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${c ? '.' + c : ''} "${t}"`; };
+  const de = document.documentElement; const vw = de.clientWidth;
+  if (de.scrollWidth > vw + 1) add('hscroll', de, `page scrollWidth ${de.scrollWidth} > ${vw}`);
+  for (const sl of document.querySelectorAll('select')) if (!sl.classList.contains('dd-native') && sl.checkVisibility() && getComputedStyle(sl).colorScheme === 'normal') add('native-select', sl, 'native select with the OS popup');
+  // stretched-group: a control group (segmented, tabs, toggles, chip rows) whose box runs far past its buttons, or one button stretched next to its siblings.
+  for (const g of document.querySelectorAll('[role=tablist],[role=radiogroup],[role=group],[role=toolbar],.seg,.tabs,.btn-group,.segmented,.toggle-group')) {
+    if (!g.checkVisibility()) continue; const kids = [...g.children].filter((k) => k.checkVisibility() && /^(BUTTON|A|LABEL|INPUT)$/.test(k.tagName)); if (kids.length < 2) continue;
+    const gs = getComputedStyle(g); const boxed = parseFloat(gs.borderLeftWidth) > 0 || (gs.backgroundColor !== 'rgba(0, 0, 0, 0)' && gs.backgroundColor !== 'transparent');
+    const r = g.getBoundingClientRect(); const right = Math.max(...kids.map((k) => k.getBoundingClientRect().right)); const left = Math.min(...kids.map((k) => k.getBoundingClientRect().left));
+    if (boxed && r.width - (right - left) > 48) add('stretched-group', g, `group box ${Math.round(r.width)}px but its ${kids.length} controls span ${Math.round(right - left)}px`);
+    const ws = kids.map((k) => k.getBoundingClientRect().width).sort((a, b) => a - b); const med = ws[Math.floor(ws.length / 2)];
+    for (const k of kids) { const w = k.getBoundingClientRect().width; if (w > med * 2.5 && w - med > 80) add('stretched-group', k, `control ${Math.round(w)}px wide next to siblings of ${Math.round(med)}px`); }
+  }
+  // sibling-button-mismatch: within one action group, every non-primary button shares border, radius, height and font size;
+  // a text-looking button beside bordered ones fails (a real link styled as a link is fine).
+  { const groups = new Set(); for (const bt of document.querySelectorAll('button, a.btn, summary.btn')) { if (!bt.checkVisibility() || bt.closest('[data-vqa-overlay], .dd-lb, .lbx-pop, [role=menu], [role=listbox], svg, .mt-map, .tabs, .seg, .pager')) continue; const holder = bt.parentElement?.classList.contains('ap') ? bt.parentElement.parentElement : bt.parentElement; if (holder) groups.add(holder); }
+    for (const g of groups) { const items = [...g.children].map((c) => (c.classList.contains('ap') ? c.querySelector(':scope > button') : c)).filter((c) => c && c.checkVisibility() && (c.matches('button, a.btn, summary.btn')) && !c.matches('.primary, .linkb, .icon-btn, .apv, [role=tab], [role=option], .chip, .tk, .lm-g, .mt-gate, .ch-blk, .ch-ref, .src-c, .src-n, .sm-core'));
+      if (items.length < 2) continue;
+      // a joined control (buttons touching, with dividers and outer-only radius) only has to match height and font size; a selected toggle may change its border colour
+      const RS = items.map((el) => el.getBoundingClientRect()); const joined = RS.every((r, i) => !i || Math.min(Math.abs(r.left - RS[i - 1].right), Math.abs(r.top - RS[i - 1].bottom)) <= 1);
+      const sig = (el) => { const cs = getComputedStyle(el); const tx = el.textContent.trim(); const icon = cs.fontSize === '0px' || !tx || /^[^\p{L}\p{N}]$/u.test(tx); const selected = el.matches('[aria-pressed=true], [aria-current]:not([aria-current=false]), [aria-selected=true], [aria-checked=true], .on, .sel, .active, .cur');
+        return [joined ? '*' : cs.borderTopWidth, joined ? '*' : cs.borderTopStyle, joined || selected ? '*' : cs.borderTopColor, joined ? '*' : cs.borderTopLeftRadius, Math.round(el.getBoundingClientRect().height), icon ? '' : cs.fontSize].join('|'); }; // an icon-only button (or a one-glyph label like + or −) has no font size to match
+      const S = items.map(sig); const count = {}; S.forEach((x) => (count[x] = (count[x] || 0) + 1)); const major = Object.entries(count).sort((a, b) => b[1] - a[1])[0][0];
+      const same = (x, y) => { const A = x.split('|'), B = y.split('|'); return A.every((v, k) => v === B[k] || v === '*' || B[k] === '*' || (k === 5 && (!v || !B[k]))); }; const FN = ['border width', 'border style', 'border colour', 'radius', 'height', 'font size']; items.forEach((el, i) => { if (!same(S[i], major)) { const A = S[i].split('|'), B = major.split('|'); add('sibling-button-mismatch', el, `differs from its sibling buttons: ${A.map((v, k) => (v !== B[k] && v !== '*' && B[k] !== '*' && !(k === 5 && (!v || !B[k])) ? `${FN[k]} ${v} vs ${B[k]}` : '')).filter(Boolean).join(', ')}`); } }); } }
+  // unthemed-field: EVERY native form control (all input types, select, textarea, button, progress, meter, file selector) must not keep the browser's default look.
+  {
+    const TYPES = ['text','search','number','email','url','tel','password','date','datetime-local','time','month','week','color','range','file','checkbox','radio'];
+    const ua = window.__vqaUA2 || (() => { const f = document.createElement('iframe'); f.style.cssText = 'position:absolute;inset-inline-start:-9999px;inline-size:10px;block-size:10px'; document.body.appendChild(f);
+      const d = f.contentDocument; d.open(); d.write('<!doctype html><body>' + TYPES.map((t) => `<input type="${t}">`).join('') + '<select><option>a</option></select><textarea></textarea><button>b</button><progress value="1" max="2"></progress><meter value="1" max="2"></meter></body>'); d.close();
+      const w = f.contentWindow; const sig = (el, pseudo) => { const st = w.getComputedStyle(el, pseudo); return { bg: st.backgroundColor, bs: st.borderTopStyle, bc: st.borderTopColor, ff: st.fontFamily, ac: st.accentColor, ap: st.appearance }; };
+      const r = {}; d.querySelectorAll('input').forEach((i) => { r['input:' + i.type] = sig(i); if (i.type === 'file') r['file-btn'] = sig(i, '::file-selector-button'); });
+      for (const t of ['select', 'textarea', 'button', 'progress', 'meter']) r[t] = sig(d.querySelector(t)); f.remove(); return (window.__vqaUA2 = r); })();
+    const dark = document.documentElement.dataset.theme === 'dark'; const bodyFF = getComputedStyle(document.body).fontFamily;
+    const ctls = [...document.querySelectorAll('input:not([type=hidden]),select,textarea,button,progress,meter')].filter((el) => el.checkVisibility() && !el.closest('[data-vqa-overlay]') && !el.classList.contains('dd-native'));
+    for (const el of ctls) {
+      const tag = el.tagName.toLowerCase(); const key = tag === 'input' ? 'input:' + (el.type || 'text') : tag; const u = ua[key]; if (!u) { add('unthemed-field', el, `control type ${key} has no theme rule known to the detector`); continue; }
+      const st = getComputedStyle(el); const typ = el.type;
+      if (['checkbox', 'radio', 'range', 'progress', 'meter'].includes(typ) || tag === 'progress' || tag === 'meter') {
+        if (st.appearance !== 'none' && st.accentColor === u.ac) add('unthemed-field', el, `${key} keeps the browser accent (set accent-color to the theme or draw it)`); continue; }
+      if (typ === 'file') { const fb = getComputedStyle(el, '::file-selector-button'); if (fb.backgroundColor === ua['file-btn'].bg && fb.borderTopStyle === ua['file-btn'].bs) add('unthemed-field', el, 'file selector button keeps the browser look'); continue; }
+      if (st.backgroundColor === u.bg && st.borderTopStyle === u.bs && st.appearance !== 'none' && !(tag === 'button' && st.backgroundColor === 'rgba(0, 0, 0, 0)')) add('unthemed-field', el, `${key} keeps the browser look (background ${st.backgroundColor}, ${st.borderTopStyle} border)`);
+      else if (st.borderTopStyle === 'inset' || st.borderTopStyle === 'outset') add('unthemed-field', el, `${key} browser-default ${st.borderTopStyle} border`);
+      else if (st.fontFamily === u.ff && u.ff !== bodyFF) add('unthemed-field', el, `${key} browser-default font ${st.fontFamily}`);
+      else if (dark && /^(date|datetime-local|time|month|week|color|number|search|select)$/.test(typ || tag) && !/dark/.test(st.colorScheme)) add('unthemed-field', el, `${key} without color-scheme dark (native popup or spinner stays light)`);
+    }
+  }
+  const dlgOpen = document.querySelector('#dlg-root .dlg, #app .drawer');
+  const scope = dlgOpen ? [dlgOpen.closest('#dlg-root') || dlgOpen] : [document.body];
+  const vis = (el) => el.checkVisibility ? el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) : !!el.getClientRects().length;
+  const csCache = new Map(); const cs = (el) => { let s = csCache.get(el); if (!s) { s = getComputedStyle(el); csCache.set(el, s); } return s; };
+  const isScroller = (el, axis) => { const o = cs(el)[axis === 'x' ? 'overflowX' : 'overflowY']; return (o === 'auto' || o === 'scroll') && (axis === 'x' ? el.scrollWidth > el.clientWidth + 1 : el.scrollHeight > el.clientHeight + 1); };
+  const inScroller = (el, axis) => { for (let a = el; a && a !== document.body; a = a.parentElement) if (isScroller(a, axis)) return true; return false; };
+  const srOnly = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const r = a.getBoundingClientRect(); if (r.width <= 2 && r.height <= 2) return true; const s = cs(a); if (s.clip && s.clip !== 'auto' && s.position === 'absolute') return true; } return false; };
+  const atoms = [];
+  const isect = (a, b) => { const l = Math.max(a.left, b.left), t = Math.max(a.top, b.top), r = Math.min(a.right, b.right), bt = Math.min(a.bottom, b.bottom); return r - l > 0.5 && bt - t > 0.5 ? { left: l, top: t, right: r, bottom: bt, width: r - l, height: bt - t } : null; };
+  const clipRect = (el) => { let R = null; for (let a = el; a && a !== document.body; a = a.parentElement) { if (a instanceof SVGElement && a.tagName !== 'svg') continue; const s = cs(a); if (/hidden|clip|auto|scroll/.test(s.overflowX + s.overflowY)) { const r = a.getBoundingClientRect(); R = R ? isect(R, r) || { left: 0, top: 0, right: 0, bottom: 0 } : r; } if (s.position === 'fixed') break; } return R; };
+  // 1) text spill/clip/truncation
+  for (const root of scope) {
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.data.trim() ? 1 : 2) });
+    for (let n; (n = tw.nextNode());) {
+      const pe = n.parentElement; if (!pe || pe.closest('script,style,textarea,noscript,title,option,[hidden],template,[data-vqa-overlay]')) continue; // [data-vqa-overlay]: an aria-hidden highlight layer that mirrors a textarea's own text
+      if (!vis(pe)) continue; if (srOnly(pe)) continue;
+      const r = document.createRange(); r.selectNodeContents(n); const rects = [...r.getClientRects()].filter((x) => x.width > 0.5 && x.height > 0.5); if (!rects.length) continue;
+      const svgText = pe.closest('svg');
+      const clipR = clipRect(pe); for (const x0 of rects) { const x = clipR ? isect(x0, clipR) : x0; if (x) atoms.push({ r: x, el: pe, svg: !!svgText }); }
+      if (svgText) continue;
+      let c = pe; while (c && c !== document.body && /^(inline|contents)$/.test(cs(c).display)) c = c.parentElement;
+      if (!c) continue;
+      const cr = c.getBoundingClientRect(); const s = cs(c);
+      const L = cr.left + c.clientLeft - 1, R = cr.left + c.clientLeft + c.clientWidth + 1, T = cr.top + c.clientTop - 1, B = cr.top + c.clientTop + c.clientHeight + 1;
+      let over = 0, dir = '';
+      for (const x of rects) { if (x.right > R) { over = Math.max(over, x.right - R); dir = 'right'; } if (x.left < L) { over = Math.max(over, L - x.left); dir = 'left'; } if (x.bottom > B && c.clientHeight) { over = Math.max(over, x.bottom - B); dir = dir || 'bottom'; } }
+      if (over > 1) {
+        if (inScroller(c, dir === 'bottom' ? 'y' : 'x')) continue;
+        const hidden = /hidden|clip/.test(s.overflowX + s.overflowY);
+        if (hidden && s.textOverflow === 'ellipsis' || s.webkitLineClamp && s.webkitLineClamp !== 'none') { if (!c.closest('[title]') && !c.querySelector('[title]') && !pe.closest('[title]')) add('trunc-no-title', c, `ellipsis without title (${Math.round(over)}px hidden)`); }
+        else add(hidden ? 'clip' : 'spill', c, `text ${dir} by ${Math.round(over)}px`);
+      }
+    }
+    // controls as atoms
+    for (const el of root.querySelectorAll('button, input:not([type=hidden]), select, textarea, img, [role=button], .st, .chip, .badge, .prov')) { if (!vis(el) || srOnly(el)) continue; const r0 = el.getBoundingClientRect(); const cr0 = clipRect(el.parentElement); const r = cr0 ? isect(r0, cr0) : r0; if (r && r.width > 1 && r.height > 1) atoms.push({ r, el, ctl: true }); }
+    // ellipsis elements truncated without title
+    for (const el of root.querySelectorAll('*')) {
+      const s = cs(el); if (s.textOverflow !== 'ellipsis' && (!s.webkitLineClamp || s.webkitLineClamp === 'none')) continue; if (!vis(el)) continue;
+      if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) { if (!el.closest('[title]') && !el.querySelector('[title]') && !el.closest('a[aria-label],button[aria-label]')) add('trunc-no-title', el, `truncated ${el.scrollWidth}>${el.clientWidth}`); }
+    }
+  }
+  // 2) overlaps between atoms of different elements (same layer)
+  const layer = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) { const p = cs(a).position; if (p === 'fixed' || p === 'sticky') return a; } return document.body; };
+  const G = 64, grid = new Map();
+  atoms.forEach((a, i) => { a.i = i; a.L = layer(a.el); for (let gx = Math.floor(a.r.left / G); gx <= Math.floor(a.r.right / G); gx++) for (let gy = Math.floor(a.r.top / G); gy <= Math.floor(a.r.bottom / G); gy++) { const k = gx + ',' + gy; (grid.get(k) || grid.set(k, []).get(k)).push(a); } });
+  const done = new Set();
+  for (const cell of grid.values()) for (let i = 0; i < cell.length; i++) for (let j = i + 1; j < cell.length; j++) {
+    const a = cell[i], b = cell[j]; if (a.el === b.el || a.L !== b.L) continue; const k = a.i < b.i ? a.i + ':' + b.i : b.i + ':' + a.i; if (done.has(k)) continue; done.add(k);
+    if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+    const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+    if (ox > 2 && oy > 2) {
+      // visible at the centre? (ignore when something else covers it)
+      const cx = Math.max(a.r.left, b.r.left) + ox / 2, cy = Math.max(a.r.top, b.r.top) + oy / 2; if (cx < 0 || cy < 0 || cx > vw || cy > innerHeight) { /* offscreen: still layout */ } else { const top = document.elementFromPoint(cx, cy); if (top && !a.el.contains(top) && !b.el.contains(top) && !top.contains(a.el) && !top.contains(b.el)) continue; }
+      add('overlap', a.el, `overlaps ${desc(b.el)} by ${Math.round(ox)}x${Math.round(oy)}`);
+    }
+  }
+  // 2b) drawings: a label never sits on a line that is not its own, and a node's name is never cut (the vulnerability ring, 2026-11-29)
+  for (const root of scope) for (const svg of root.querySelectorAll('svg')) { if (!vis(svg) || svg.closest('[aria-hidden="true"], [inert], [data-vqa-overlay]')) continue;
+    for (const t of svg.querySelectorAll('text.fn-l, text.fc-l')) { const s0 = t.textContent.trim(); if (/…$/.test(s0) && vis(t)) add('degenerate-labels', t, `a name cut in a drawing: "${s0.slice(0, 40)}" (widen the box or wrap the name)`); }
+    const L = [...svg.querySelectorAll('line')].filter((l) => { const st = cs(l); return vis(l) && st.stroke !== 'none' && !/transparent|rgba\([^)]*,\s*0\)/.test(st.stroke) && +st.opacity > 0.05 && +st.strokeOpacity > 0.05 && parseFloat(st.strokeWidth) > 0.3; });
+    if (!L.length) continue; const own = (t, l) => { const g = t.parentElement; return g !== svg && g.contains(l); };
+    const segs = L.map((l) => { const m = l.getScreenCTM(); if (!m) return null; const p = (x, y) => new DOMPoint(x, y).matrixTransform(m); return { l, a: p(l.x1.baseVal.value, l.y1.baseVal.value), b: p(l.x2.baseVal.value, l.y2.baseVal.value) }; }).filter(Boolean);
+    const cross = (p, q, r, u) => { const d = (q.x - p.x) * (u.y - r.y) - (q.y - p.y) * (u.x - r.x); if (!d) return false; const s1 = ((r.x - p.x) * (u.y - r.y) - (r.y - p.y) * (u.x - r.x)) / d, s2 = ((r.x - p.x) * (q.y - p.y) - (r.y - p.y) * (q.x - p.x)) / d; return s1 >= 0 && s1 <= 1 && s2 >= 0 && s2 <= 1; };
+    for (const t of svg.querySelectorAll('text')) { if (!vis(t) || !t.textContent.trim()) continue; const r0 = t.getBoundingClientRect(); if (r0.width < 2) continue; const r = { l: r0.left + 1.5, t: r0.top + 1.5, r: r0.right - 1.5, b: r0.bottom - 1.5 };
+      const C = [{ x: r.l, y: r.t }, { x: r.r, y: r.t }, { x: r.r, y: r.b }, { x: r.l, y: r.b }]; const inR = (p) => p.x > r.l && p.x < r.r && p.y > r.t && p.y < r.b;
+      // the line shows under the label: at a point of the line inside the label, nothing opaque (a node box) is painted between them
+      const occ = [...svg.querySelectorAll('rect, ellipse, circle, polygon, path')].filter((e) => { const st = cs(e); return vis(e) && st.fill !== 'none' && !/rgba\([^)]*,\s*0\)|transparent/.test(st.fill) && +st.fillOpacity > 0.3 && +st.opacity > 0.3; });
+      const shows = ({ l, a, b }) => { const after = occ.filter((e) => l.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING && !e.contains(t)); // painted over the line (works off screen too)
+        for (let k = 1; k < 160; k++) { const p = { x: a.x + (b.x - a.x) * k / 160, y: a.y + (b.y - a.y) * k / 160 }; if (!inR(p)) continue;
+          if (!after.some((e) => { const m = e.getScreenCTM(); if (!m) return false; const q = new DOMPoint(p.x, p.y).matrixTransform(m.inverse()); return e.isPointInFill(q); })) return true; } return false; };
+      const hit = segs.find((g) => !own(t, g.l) && (inR(g.a) || inR(g.b) || C.some((c, k) => cross(g.a, g.b, c, C[(k + 1) % 4]))) && shows(g));
+      if (hit) add('overlap', t, `label "${t.textContent.trim().slice(0, 30)}" sits on a line (${desc(hit.l)}): move it clear of the line`); } }
+  // 3) misalignment
+  for (const root of scope) for (const par of root.querySelectorAll('*')) {
+    const kids = [...par.children].filter((k) => vis(k) && !/absolute|fixed/.test(cs(k).position)); if (kids.length < 2) continue;
+    const ps = cs(par); const flexRow = /flex/.test(ps.display) && !/column/.test(ps.flexDirection);
+    // buttons in one row with different heights
+    const btns = kids.filter((k) => k.matches('button, a.btn, .btn, select, input:not([type=checkbox]):not([type=radio])'));
+    if (btns.length > 1) { const rows = new Map(); for (const k of btns) { const r = k.getBoundingClientRect(); const key = Math.round((r.top + r.height / 2) / 8); (rows.get(key) || rows.set(key, []).get(key)).push([k, r]); } for (const row of rows.values()) if (row.length > 1) { const hs = row.map((x) => x[1].height); const d = Math.max(...hs) - Math.min(...hs); if (d > 1 && d <= 8) add('btn-height', par, `buttons in a row differ by ${d.toFixed(1)}px (${hs.map((h) => h.toFixed(0)).join('/')})`); } }
+    // same-class siblings: top misaligned in a row, left misaligned in a column
+    const byCls = new Map(); for (const k of kids) { const c = typeof k.className === 'string' ? k.className.trim() : ''; if (!c) continue; const key = k.tagName + '.' + c.split(/\s+/)[0]; (byCls.get(key) || byCls.set(key, []).get(key)).push(k); }
+    for (const grp of byCls.values()) { if (grp.length < 2) continue; const rs = grp.map((k) => k.getBoundingClientRect());
+      for (let i = 1; i < rs.length; i++) { const a = rs[i - 1], b = rs[i]; const dTop = Math.abs(a.top - b.top), dLeft = Math.abs(a.left - b.left);
+        if (b.left > a.right - 2 && dTop > 1 && dTop <= 6 && flexRow && ps.alignItems !== 'baseline' && Math.abs(a.height - b.height) < 1) add('misalign-top', grp[i], `top differs by ${dTop.toFixed(1)}px from previous sibling`);
+        if (b.top > a.bottom - 2 && dLeft > 1 && dLeft <= 6 && ps.textAlign !== 'center' && ps.alignItems !== 'center') add('misalign-left', grp[i], `left differs by ${dLeft.toFixed(1)}px from previous sibling`);
+      }
+      /* uneven heights are allowed when cards size to content; empty-bottom covers stretched cards */
+    }
+    // icon vs label vertical centring in flex rows
+    if (flexRow && ps.alignItems !== 'baseline') { for (let i = 0; i < kids.length - 1; i++) { const a = kids[i], b = kids[i + 1]; const isIco = (k) => k.tagName === 'svg' || k.matches('i, .ico, .icon, img') && (k.getBoundingClientRect().width <= 24); if (isIco(a) !== isIco(b) && (a.textContent.trim() || b.textContent.trim())) { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); if (ra.height > 40 || rb.height > 40) continue; const d = Math.abs((ra.top + ra.bottom) / 2 - (rb.top + rb.bottom) / 2); if (d > 1.5 && d <= 6) add('icon-center', par, `icon and label centres differ by ${d.toFixed(1)}px`); } } }
+  }
+
+  // 4) containers: card-like boxes (a visible border on all four sides)
+  const accRGB = (() => { const t = document.createElement('i'); t.style.color = getComputedStyle(document.documentElement).getPropertyValue('--c-accent').trim(); document.body.append(t); const c = getComputedStyle(t).color; t.remove(); return c; })();
+  const filled = (el) => getComputedStyle(el).backgroundColor === accRGB;
+  const cardLike = (el) => { const st = cs(el); if (el.closest('svg') || st.display === 'inline' || st.display === 'contents') return false; const w = ['Top', 'Right', 'Bottom', 'Left'].map((k) => parseFloat(st['border' + k + 'Width']) > 0 && st['border' + k + 'Style'] !== 'none' && !/rgba\(.*,\s*0\)$/.test(st['border' + k + 'Color'])); return w.every(Boolean); };
+  for (const root of scope) for (const card of root.querySelectorAll('*')) {
+    if (!vis(card) || !cardLike(card) || srOnly(card)) continue; const cr = card.getBoundingClientRect(); if (cr.width < 40 || cr.height < 24) continue; const st = cs(card);
+    if (card.matches('input, select, textarea, button, .btn, .dd-btn, .chip, .chipl, .tag, kbd, .pe-chip, .cell, .opt, .seg, .seg button, .fchip, .aggb, .st, .prov, .cpb, .apb, .icon-btn, .pill, .sq, .pn, .tki, .count, img')) continue;
+    const bt = parseFloat(st.borderTopWidth), bb = parseFloat(st.borderBottomWidth), bl = parseFloat(st.borderLeftWidth), br = parseFloat(st.borderRightWidth);
+    const clip = /hidden|clip|auto|scroll/.test(st.overflowX + st.overflowY);
+    // a) nothing inside sits outside the border box or on a border line
+    for (const a of atoms) { if (!card.contains(a.el) || a.el === card || a.svg) continue; const r = a.r;
+      if (!clip && (r.top < cr.top - 0.5 || r.left < cr.left - 1 || r.right > cr.right + 1 || r.bottom > cr.bottom + 1)) { if (!/absolute|fixed/.test(cs(a.el).position) || a.ctl) add('outside-card', a.el, `sticks out of ${desc(card)} by ${Math.round(Math.max(cr.top - r.top, cr.left - r.left, r.right - cr.right, r.bottom - cr.bottom))}px`); }
+      else if (!a.ctl && !/auto|scroll/.test(st.overflowX + st.overflowY) && ((r.top < cr.top + bt && r.bottom > cr.top) || (r.bottom > cr.bottom - bb && r.top < cr.bottom) || (r.left < cr.left + bl && r.right > cr.left) || (r.right > cr.right - br && r.left < cr.right))) add('on-border', a.el, `text touches the border of ${desc(card)}`);
+    }
+    // b) empty bottom in a stretched card
+    const par = card.parentElement; const ps = par ? cs(par) : null;
+    if (ps && (/grid|flex/.test(ps.display)) && !/column/.test(ps.flexDirection || '') && /stretch|normal/.test(st.alignSelf === 'auto' ? ps.alignItems : st.alignSelf)) {
+      const kids = [...card.children].filter((k) => vis(k) && !/absolute|fixed/.test(cs(k).position)); if (kids.length) { const last = Math.max(...kids.map((k) => k.getBoundingClientRect().bottom)); const gap = cr.bottom - bb - parseFloat(st.paddingBottom) - last; if (gap > 48) add('empty-bottom', card, `${Math.round(gap)}px empty at the bottom of a stretched card`); } }
+    // c) one alignment rule: controls and text in a card start at the content edge unless they share a line
+    if (!card.closest('[role=toolbar], .bar, .ph, table, .pipe, .seg, .empty, .stn, .flow, .tiles') && st.textAlign !== 'center') {
+      const cl = cr.left + bl + parseFloat(st.paddingLeft);
+      for (const el of card.querySelectorAll('.btn, .ap, .actions, .ovd-a, .r')) { if (!vis(el) || el.closest('.dd, table, .pe-range, .pe-add, .seg, [role=toolbar], .bar, .stn, .tiles, .pipe') || cs(el).position === 'absolute') continue; const nearestCard = (() => { for (let a = el.parentElement; a && a !== card; a = a.parentElement) if (cardLike(a)) return a; return card; })(); if (nearestCard !== card) continue;
+        const r = el.getBoundingClientRect(); if (r.left - cl <= 24 || el.closest('#toast')) continue; let shared = false;
+        for (let x = el; x && x !== card && !shared; x = x.parentElement) { const px = x.parentElement; if (!px) break; for (const sib of px.childNodes) { if (sib === x) break; const sr = sib.nodeType === 3 ? (() => { const rg = document.createRange(); rg.selectNodeContents(sib); return sib.data.trim() ? rg.getBoundingClientRect() : null; })() : sib.nodeType === 1 && vis(sib) ? sib.getBoundingClientRect() : null; if (sr && sr.width && Math.min(sr.bottom, r.bottom) - Math.max(sr.top, r.top) > 2 && sr.right <= r.left + 2) { shared = true; break; } } if (cs(px).textAlign === 'center' || cs(px).justifyContent === 'center') shared = true; }
+        if (!shared) { let above = null; for (const t of card.querySelectorAll('p, a, b, span, h2, h3, h4, li, dd, dt')) { if (t.contains(el) || el.contains(t) || !vis(t) || !t.textContent.trim()) continue; const tr = t.getBoundingClientRect(); if (tr.bottom <= r.top + 2 && tr.bottom > r.top - 80 && (!above || tr.bottom > above.bottom || (tr.bottom === above.bottom && tr.left < above.left))) above = tr; } if (above && Math.abs(r.left - above.left) <= 24) shared = true; }
+        if (!shared) add('zigzag', el, `starts ${Math.round(r.left - cl)}px right of the content edge of ${desc(card)}`); }
+    }
+  }
+  for (const lg of document.querySelectorAll('fieldset > legend')) { const fs = lg.parentElement; if (!vis(lg) || srOnly(lg) || lg.classList.contains('visually-hidden')) continue; if (cs(lg).float === 'none' && parseFloat(cs(fs).borderTopWidth) > 0 && cs(fs).borderTopStyle !== 'none') add('legend-on-border', lg, 'legend drawn on the fieldset border'); }
+  // 6) a sideways scroller that cuts text at its edge needs a visible cue (fade or scrollbar room)
+  for (const el of document.querySelectorAll('*')) { const st = cs(el); if (!/auto|scroll/.test(st.overflowX) || el.scrollWidth <= el.clientWidth + 1 || !vis(el) || el.matches('pre, textarea, .code, canvas') || el.closest('pre')) continue; if ((st.maskImage || st.webkitMaskImage || 'none') === 'none' && el.offsetHeight - el.clientHeight < 4) add('scroll-cut', el, 'content cut at the edge of a sideways scroller with no cue'); }
+  // 7) HARD: zero horizontal scroll. Any visible element whose x-axis scrolls (overflow-x auto/scroll and scrollWidth > clientWidth) fails, pre and tables included
+  for (const el of document.querySelectorAll('*')) { const st = cs(el); if (!/auto|scroll/.test(st.overflowX) || el.scrollWidth <= el.clientWidth + 1 || !vis(el) || el === de || el === document.body) continue; add('xscroll', el, `scrolls sideways ${el.scrollWidth} > ${el.clientWidth}`); }
+  if (document.body.scrollWidth > vw + 1) add('hscroll', document.body, `body scrollWidth ${document.body.scrollWidth} > ${vw}`);
+  // 5) equal options look equal: one filled button among same-class siblings
+  for (const root of scope) for (const par of root.querySelectorAll('*')) { const kids = [...par.children].filter((k) => vis(k) && typeof k.className === 'string' && k.className && (k.matches('article, li') || /card|tile|blk|start|opt/.test(k.className))); if (kids.length < 2) continue; const groups = new Map(); for (const k of kids) { const c = k.className.trim().split(/\s+/).filter((x) => !/^(err|warn|ok|muted|on|cur|done|unk|info|hrel|rel)$/.test(x)).sort().join('.'); (groups.get(c) || groups.set(c, []).get(c)).push(k); }
+    for (const [c, g] of groups) { if (g.length < 2 || !g.every((k) => k.querySelector('.btn, button'))) continue; const f = g.filter((k) => [...k.querySelectorAll('.btn, button')].some((b) => vis(b) && filled(b))); if (f.length === 1 && !f[0].matches('.mq-top')) add('primary-among-equals', f[0], `the only filled action among ${g.length} .${c}`); } }
+  // 9) code blocks (maintainer rule): never narrower than 20ch, and a YAML key is never broken mid-token
+  for (const el of document.querySelectorAll('pre.code, pre.codeview, .cv-hl, .fc-src, #cv-src')) {
+    if (!(el.checkVisibility ? el.checkVisibility() : el.getClientRects().length) || el.closest('[hidden]')) continue; const s2 = getComputedStyle(el);
+    const ctx = (window.__vqaC ||= document.createElement('canvas').getContext('2d')); ctx.font = `${s2.fontWeight} ${s2.fontSize} ${s2.fontFamily}`; const ch = ctx.measureText('0').width || 7;
+    const w = el.clientWidth - parseFloat(s2.paddingLeft) - parseFloat(s2.paddingRight); if (w > 0 && w < 20 * ch) add('code-narrow', el, `code line box ${Math.round(w)}px < 20ch (${Math.round(20 * ch)}px)`);
+    for (const k of el.querySelectorAll('.yk')) if (k.getClientRects().length > 1 && k.textContent.length * ch < w * 0.6) add('code-wrap', k, 'YAML key broken across lines'); // a key longer than the whole line has to wrap
+    if (/anywhere|break-all/.test(s2.wordBreak + s2.overflowWrap) && s2.wordBreak === 'break-all') add('code-wrap', el, 'code breaks words per character (word-break: break-all)');
+  }
+  // off-center-label: a single-line label inside a boxed button sits in the middle of its content box (±2px both ways)
+  for (const root of scope) for (const bt of root.querySelectorAll('button, a.btn, summary.btn, [role=button]')) { if (!bt.checkVisibility() || bt.closest('svg, [data-vqa-overlay]')) continue; const st = getComputedStyle(bt); const r = bt.getBoundingClientRect(); if (r.height >= 48 || r.width < 12) continue;
+    const boxed = (parseFloat(st.borderTopWidth) > 0 && st.borderTopStyle !== 'none') || !/rgba\(0, 0, 0, 0\)|transparent/.test(st.backgroundColor); if (!boxed) continue;
+    const centred = /flex/.test(st.display) ? /center/.test(st.justifyContent) : /grid/.test(st.display) ? /center/.test(st.justifyContent + st.justifyItems) || st.textAlign === 'center' : st.textAlign === 'center'; if (!centred) continue;
+    if (['::before', '::after'].some((ps) => { const p = getComputedStyle(bt, ps); return p.content !== 'none' && p.content !== 'normal' && !/absolute|fixed/.test(p.position) && p.display !== 'none'; })) continue; // an in-flow dot or caret pseudo is part of the label row
+    const rg = document.createRange(); rg.selectNodeContents(bt); const q = [...rg.getClientRects()].filter((x) => x.width > 0.5 && x.height > 0.5); if (!q.length) continue;
+    const tl = Math.min(...q.map((x) => x.left)), tr = Math.max(...q.map((x) => x.right)), tt = Math.min(...q.map((x) => x.top)), tb = Math.max(...q.map((x) => x.bottom)); if (tb - tt > 26 || tr - tl > r.width) continue;
+    const L = r.left + parseFloat(st.borderLeftWidth) + parseFloat(st.paddingLeft), R = r.right - parseFloat(st.borderRightWidth) - parseFloat(st.paddingRight), T = r.top + parseFloat(st.borderTopWidth) + parseFloat(st.paddingTop), B = r.bottom - parseFloat(st.borderBottomWidth) - parseFloat(st.paddingBottom);
+    const dx = (tl + tr) / 2 - (L + R) / 2, dy = (tt + tb) / 2 - (T + B) / 2; if (Math.abs(dx) > 2 || Math.abs(dy) > 2) add('off-center-label', bt, `label off centre by ${dx.toFixed(1)}px x, ${dy.toFixed(1)}px y`); }
+  // duplicate-action: the same action (same target: href or data-* action attributes) rendered twice on the page, e.g. the header
+  // "{ } Code" and the rail "{ } Code". label-inconsistency: one action shown with different labels on the same page.
+  { const ACT = window.__actions(scope); const byT = new Map(); for (const a of ACT) if (a.target) (byT.get(a.target) || byT.set(a.target, []).get(a.target)).push(a);
+    for (const [t, L] of byT) { if (L.length > 1 && !L.every((a) => a.list)) add('duplicate-action', L[1].el, `"${L[1].label}" duplicates "${L[0].label}" on the same page (${t})`);
+      const labels = [...new Set(L.map((a) => a.label))]; if (labels.length > 1 && !L.every((a) => a.list)) add('label-inconsistency', L[0].el, `one action, ${labels.length} labels: ${labels.map((x) => `"${x}"`).join(' vs ')}`); } }
+  // mobile-only / desktop-only controls: a sheet's Close (outside any dialog) or a full-width short button at desktop; key hints at phone width
+  { const desk = innerWidth >= 1024;
+    for (const root of scope) for (const el of root.querySelectorAll('button, a.btn, [role=button]')) { if (!el.checkVisibility() || el.closest('[role=dialog], .dlg, .drawer, .lbx-pop, .ovm-l, [role=menu], [role=listbox], #toast, .spal, [data-vqa-overlay]')) continue;
+      const tx = (el.textContent || '').trim(); const r = el.getBoundingClientRect(); const pr = el.parentElement.getBoundingClientRect();
+      if (desk && /^(Close|Done|Hide)$/i.test(tx) && el.closest('aside, .rail, .sheet, [class*=sheet], [class*=rail]')) add('mobile-only-at-desktop', el, `a sheet "${tx}" control is shown at ${innerWidth}px, where the panel is not a sheet`);
+      else if (desk && tx.length <= 24 && r.width > 320 && r.width > pr.width * 0.9 && !el.closest('form, fieldset, .fld')) add('mobile-only-at-desktop', el, `a ${Math.round(r.width)}px full-width "${tx}" button at ${innerWidth}px (a phone layout leaking to desktop)`); }
+    if (innerWidth < 700) for (const root of scope) for (const el of root.querySelectorAll('kbd')) if (el.checkVisibility() && !el.closest('[role=dialog] .keys, #dlg-root .keys, .dlg [data-keys]')) add('desktop-only-on-mobile', el, `keyboard hint "${el.textContent.trim()}" shown at ${innerWidth}px`); }
+  // grid-misalignment: cards side by side in one row: titles, meta lines and action rows line up (±4px) and the cards are equally tall
+  for (const root of scope) for (const par of root.querySelectorAll('*')) { const ps = getComputedStyle(par); if (!/grid|flex/.test(ps.display) || /column/.test(ps.flexDirection)) continue;
+    const kids = [...par.children].filter((k) => k.checkVisibility() && !/absolute|fixed/.test(getComputedStyle(k).position) && (k.matches('article, li, section') || /card|tile/.test(typeof k.className === 'string' ? k.className : ''))); if (kids.length < 2) continue;
+    const rows = new Map(); for (const k of kids) { const r = k.getBoundingClientRect(); if (r.width < 80 || r.height < 40) continue; const kind = k.tagName + '.' + (typeof k.className === 'string' ? k.className.trim().split(/\s+/).filter((c) => !/^(on|cur|sel|active|err|warn|ok|muted|unk|info|done)$/.test(c)).sort().join('.') : ''); const key = kind + '|' + Math.round(r.top / 4); (rows.get(key) || rows.set(key, []).get(key)).push([k, r]); } /* only cards of the same kind (class signature) are compared */
+    for (const row of rows.values()) { if (row.length < 2) continue; const hs = row.map(([, r]) => r.height); if (Math.max(...hs) - Math.min(...hs) > 4 && /stretch|normal/.test(ps.alignItems)) add('grid-misalignment', par, `cards in one row differ in height by ${Math.round(Math.max(...hs) - Math.min(...hs))}px`);
+      const part = (k, sel) => { const e = k.querySelector(sel); return e && e.checkVisibility() ? e.getBoundingClientRect().top - k.getBoundingClientRect().top : null; };
+      for (const [name, sel] of [['titles', 'h2, h3, h4, b, strong'], ['action rows', ':scope > .actions, :scope > .cf-card-a, :scope > .card-a, :scope > footer']]) { const v = row.map(([k]) => part(k, sel)).filter((x) => x !== null); if (v.length >= 2 && Math.max(...v) - Math.min(...v) > 4) add('grid-misalignment', par, `${name} of side-by-side cards are ${Math.round(Math.max(...v) - Math.min(...v))}px out of line`); } } }
+  // vague-button-label: a button that says only a verb and a pronoun ("Use it", "Open it", "Create one in Pacto") or a bare generic
+  // ("Go", "Submit", "Continue", "OK"); allowed in a confirm dialog whose title states the action
+  { const VAGUE = /^(use|open|create|add|start|do|try|get|run|apply|see|view|show|go|submit|continue|proceed|ok|okay|yes|confirm)( (it|this|that|one|them|here|now))?( in pacto)?[.!…]?$/i;
+    for (const root of scope) for (const el of root.querySelectorAll('button, a.btn, [role=button], input[type=submit], input[type=button]')) { if (!el.checkVisibility() || el.closest('svg, [data-vqa-overlay]')) continue;
+      const t = (el.value || el.textContent || '').replace(/\s+/g, ' ').trim(); if (!VAGUE.test(t)) continue;
+      const dlg = el.closest('[role=dialog], [role=alertdialog], .dlg'); const title = dlg?.querySelector('h1, h2, h3, [id$="-h"], .dlg-h')?.textContent.trim() || dlg?.getAttribute('aria-label') || '';
+      if (dlg && /^(confirm|ok|okay|yes|continue|proceed)$/i.test(t) && title.split(/\s+/).length >= 2) continue;
+      add('vague-button-label', el, `button says only "${t}"; name what it does (e.g. "Use postgresql", "Create the offering")`); } }
+  // jargon-outside-advanced: platform jargon in the create flow and the offering/claim pages only inside an Advanced disclosure or
+  // with an inline explanation (.term, abbr[title], dfn, a glossary link); on other pages report-only
+  { const JARGON = /(?<![\w.-])(Compositions?|XRDs?|providers?|functions?|schemas?|digests?|claims?|render(?:s|ed|ing)?|tiers?|bindings?)(?![\w-])/i; // a word, not part of a name like invoices-claim
+    const strict = /^#\/(build\/new|offerings\/[^/?]+(\/create)?|golden-paths\/[^/?]+\/create)/.test(location.hash); const seenJ = new Set();
+    for (const root of scope) { const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (JARGON.test(n.data) ? 1 : 2) });
+      for (let n; (n = tw.nextNode());) { const pe = n.parentElement; if (!pe || pe.closest('script, style, pre, code, kbd, textarea, input, select, option, .code, [data-vqa-overlay], [hidden], .visually-hidden, #dlg-root .codeview, .cv-hl, .yk, [aria-hidden=true]') || !pe.checkVisibility()) continue;
+        if (pe.closest('.term, abbr[title], dfn, [title], a[href*="glossary"], [data-gloss]')) continue;
+        const det = pe.closest('details'); if (det && /advanced/i.test(det.querySelector(':scope > summary')?.textContent || '')) continue;
+        const nx = pe.nextElementSibling; if (nx && nx.matches('.term, abbr[title], dfn, a[href*="glossary"], [data-gloss]')) continue;
+        const m = n.data.match(JARGON)[0]; const k = m.toLowerCase().replace(/s$/, '') + '|' + (pe.closest('section, .card, .cf, main')?.className || ''); if (seenJ.has(k)) continue; seenJ.add(k);
+        add(strict ? 'jargon-outside-advanced' : 'jargon-outside-advanced-report', pe, `"${m}" in "${n.data.trim().slice(0, 60)}" outside an Advanced section and without an explanation`); } } }
+  // copy: banned words and the serial (Oxford) comma in visible text; "building block" only in the glossary
+  { const seen = new Set(); const glossary = /^#\/glossary/.test(location.hash); const blocks = new Set();
+    for (const root of scope) { const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.data.trim() ? 1 : 2) });
+      for (let n; (n = tw.nextNode());) { let c = n.parentElement; if (!c || c.closest('script,style,noscript,template,[hidden],[data-vqa-overlay],pre,code,textarea,.code')) continue; while (c.parentElement && c !== root && /^(inline|contents)/.test(getComputedStyle(c).display)) c = c.parentElement; if (c.checkVisibility()) blocks.add(c); } }
+    const RULES = [[/\bbuilding[ -]blocks?\b/i, 'says "building block" (name the kind)', () => glossary], [/\bblockchains?\b/i, 'says "blockchain"'], [/\brungs?\b/i, 'says "rung" (say step or environment)'],
+      [/\b[A-Za-z][\w'’-]*(?: [\w'’-]+){0,2}, (?![\w-]+(?:ed|ing)\b)[\w'’-]+(?: [\w'’-]+){0,2}, (?:and|or) [\w'’]/, 'serial (Oxford) comma']];
+    // cost figures: Pacto's only cost source is OpenCost; an amount must say so and how fresh it is (same element or its container),
+    // and a cloud-managed resource's cost must read Unknown while the page says cloud costs are not connected
+    // an amount: a symbol, an ISO 4217 code before or after the number (the viewer's locale decides), or a per-month price
+    const CUR = Intl.supportedValuesOf('currency').join('|'); const MCODE = new RegExp(`\\b(?:${CUR})[ \\u00a0]?\\d[\\d.,]*|\\b\\d[\\d.,]*[ \\u00a0]?(?:${CUR})(?![\\w-])`); // same line only; CVE-2026 is an advisory, not Cape Verdean escudos
+    const MSYM = /(?:[€£¥₹]|\bUS\$|(?<![\w{])\$)[\s\u00a0]?\d[\d.,]*|\d[\d.,]*[\s\u00a0]?[€£¥₹]/; // a currency symbol: never in cost rendering (Amendment 2026-11-29 of 600: the source's code, never a symbol)
+    const MPER = /\b\d[\d.,]*\s*(?:\/\s*mo(?:nth)?\b|per month)/i;
+    const MONEY = { test: (t) => MSYM.test(t) || MCODE.test(t) || MPER.test(t) }; const mOf = (t) => t.match(MSYM) || t.match(MCODE) || t.match(MPER);
+    const cloudOff = /cloud costs? (?:are|is) not connected|cloud costs? (?:aren.t|isn.t) connected|no cloud cost/i.test(document.body.innerText);
+    for (const c of blocks) { const t = c.innerText || ''; const mm = mOf(t); if (mm) { if (MSYM.test(mm[0])) add('copy', c, `cost figure "${mm[0]}" with a hard-coded currency symbol (format with the source's ISO 4217 code and the viewer's locale)`); const pt = c.parentElement?.innerText || ''; /* the element or a small immediate container */ const ctx = t + ' ' + (pt.length < 300 ? pt : ''); const k = 'cost|' + mm[0] + '|' + t.slice(0, 40); if (!seen.has(k)) { seen.add(k);
+        if (!(/OpenCost/i.test(ctx) && /\bas of\b/i.test(ctx))) add('copy', c, `cost figure "${mm[0]}" without its source and freshness (say "from OpenCost, as of …")`);
+        else if (cloudOff && /\b(RDS|S3|GCS|ElastiCache|SQS|Cloud SQL|Azure|bucket|cloud-managed|managed (?:database|service))\b/i.test(ctx)) add('copy', c, `cost figure "${mm[0]}" for a cloud-managed resource while the page says cloud costs are not connected (it should read Unknown)`); } }
+      for (const [re, msg, skip] of RULES) { if (skip && skip()) continue; const m = t.match(re); if (!m) continue; const k = msg + '|' + m[0]; if (seen.has(k)) continue; seen.add(k); add('copy', c, `${msg}: "${t.slice(Math.max(0, m.index - 20), m.index + m[0].length + 10).replace(/\s+/g, ' ')}"`); } } }
+  // no-name: a visible button, link or [role=button] with no text and no accessible name (icon-only)
+  for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button], [role=tab], [role=menuitem], [role=option], summary')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
+    const lb = el.getAttribute('aria-labelledby'); const named = (el.textContent || '').trim() || (el.getAttribute('aria-label') || '').trim() || (el.getAttribute('title') || '').trim() || (lb && lb.split(/\s+/).some((id) => document.getElementById(id)?.textContent.trim())) || [...el.querySelectorAll('img[alt], svg title, svg[aria-label]')].some((x) => (x.getAttribute('alt') || x.getAttribute('aria-label') || x.textContent).trim());
+    if (!named) add('no-name', el, 'icon-only control without an accessible name'); }
+  // empty-error: an empty state never reads or looks like an error, and an error ([role=alert]) never reads like an empty list
+  for (const root of scope) { for (const el of root.querySelectorAll('.empty, [class*="-empty"], [class*="empty-"]')) { if (!el.checkVisibility()) continue; const t = (el.innerText || '').trim();
+      if (el.closest('[role=alert]') || /\b(failed|error|couldn.t|could not|unreachable|denied)\b/i.test(t)) add('empty-error', el, `empty state reads like an error: "${t.slice(0, 60)}"`); }
+    for (const el of root.querySelectorAll('[role=alert]')) { if (!el.checkVisibility()) continue; const t = (el.innerText || '').trim(); if (t && /^(no |nothing|none yet|empty)/i.test(t) && !/\b(failed|error|couldn.t|could not|unreachable|denied|refused)\b/i.test(t)) add('empty-error', el, `alert announces an empty state: "${t.slice(0, 60)}"`); } }
+  // degenerate-labels: within one group (a list, a fieldset of checkboxes or radios, a select), >=3 siblings that read the same, or a choice labelled by one character, means the label lost its data (e.g. a name indexed as a string: 22 tools all read "p"). Digits are real values (1, 2, 3 replicas) and stay allowed.
+  if (!window.__vqaLongOn) { const hid = (e) => !!e.closest('[aria-hidden=true], [role=presentation], [role=none]'); /* skipped in long mode: every name is swapped for one long value there; decorative items (aria-hidden, presentation) are not labels */
+    const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+    const groups = new Map(); const CHOICE = new Set(); const put = (g, el, t, choice) => { if (hid(el)) return; if (!groups.has(g)) groups.set(g, []); groups.get(g).push([el, t]); if (choice) CHOICE.add(g); };
+    for (const sl of document.querySelectorAll('select')) { const shown = sl.checkVisibility() || (sl.classList.contains('dd-native') && sl.nextElementSibling?.checkVisibility?.()); if (!shown) continue; for (const o of sl.options) put(sl, sl, (o.textContent || '').replace(/\s+/g, ' ').trim(), true); }
+    for (const inp of document.querySelectorAll('input[type=checkbox], input[type=radio]')) { const lab = inp.closest('label') || (inp.id && document.querySelector(`label[for="${CSS.escape(inp.id)}"]`)); if (!lab || !lab.checkVisibility()) continue; const g = inp.closest('fieldset, [role=group], [role=radiogroup], ul, ol') || lab.parentElement; put(g, lab, txt(lab), true); }
+    for (const ul of document.querySelectorAll('ul, ol, [role=listbox]:not([hidden])')) { if (!ul.checkVisibility() || ul.closest('svg, [data-vqa-overlay]')) continue; for (const li of ul.children) if ((li.tagName === 'LI' || li.getAttribute('role') === 'option') && li.checkVisibility() && !li.querySelector('input[type=checkbox], input[type=radio]')) put(ul, li, txt(li)); }
+    for (const [g, items] of groups) { const by = new Map(); for (const [el, t] of items) { if (!t) continue; by.set(t, (by.get(t) || 0) + 1); }
+      const anchor = g.nodeType === 1 ? g : items[0][0];
+      for (const [t, n] of by) if (n >= 3) add('degenerate-labels', anchor, `${n} items all read '${t.slice(0, 40)}'`);
+      const shortL = !CHOICE.has(g) ? [] : items.filter(([, t]) => t.length === 1 && !/^\d$/.test(t)); if (shortL.length) add('degenerate-labels', anchor, `${shortL.length} choice label(s) of one character: '${[...new Set(shortL.map(([, t]) => t))].join("', '")}'`); } }
+  return F;
+};
+// worst-case values injected into the rendered DOM
+window.__vqaLong = function () { window.__vqaLongOn = true;
+  const LONG = 'payments-reconciliation-ledger-synchronization-worker-eu-west-1';
+  const swaps = [
+    [/^[a-z][a-z0-9]*(-[a-z0-9]+){1,4}$/, LONG],
+    [/^[\w.+-]+@[\w.-]+$/, 'platform-reliability-engineering-oncall@payments-infrastructure.acme-corporation.io'],
+    [/^sha256:[0-9a-f]{4,}…?$/, 'sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08'],
+    [/^(oci:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(:\d+)?\/[\w./-]+(:[\w.-]+)?$/, 'oci://registry.internal.platform.acme-corporation.io:5000/platform-team/contracts/payments-reconciliation-ledger-synchronization-worker:4.12.0-rc.1'],
+  ];
+  const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n, c = 0;
+  while ((n = tw.nextNode())) { const pe = n.parentElement; if (!pe || pe.closest('script,style,svg,textarea,.side nav')) continue; const t = n.data.trim(); if (t.length < 4) continue; for (const [re, v] of swaps) if (re.test(t)) { n.data = n.data.replace(t, v); c++; break; } }
+  for (const pre of document.querySelectorAll('pre, code')) if (pre.textContent.length > 20) { pre.append(document.createTextNode('\n  image: oci://registry.internal.platform.acme-corporation.io:5000/platform-team/contracts/payments-reconciliation-ledger-synchronization-worker@sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08')); c++; }
+  // many chips
+  for (const ch of document.querySelectorAll('.chips, .chipl, .tags')) { const k = ch.firstElementChild; if (k) for (let i = 0; i < 12; i++) ch.append(k.cloneNode(true)); }
+  return c;
+};
+// what the last click opened (dialog, drawer, zoomed map or detail, popover, menu): is its heading on screen, under the
+// top bar, and does it hold focus? Call __openMark() before the click and __opened() after it.
+window.__OPEN_SEL = '.mt-card, [role=dialog], .dlg, .drawer, .mt-wrap.zoomed, .aud-zoom, .src-zoom, .zoomed, .lbx-pop:not([hidden]), .ovm-l, .create-l, [role=menu], [role=listbox], .panel.open, [data-zoom-open]';
+window.__openMark = function () { window.__pre = new Set([...document.querySelectorAll(window.__OPEN_SEL)].filter((x) => x.checkVisibility())); window.__preY = scrollY; };
+window.__opened = function () {
+  const all = [...document.querySelectorAll(window.__OPEN_SEL)].filter((x) => x.checkVisibility() && x.getBoundingClientRect().height > 4 && !(window.__pre || new Set()).has(x));
+  const outer = all.filter((x) => !all.some((y) => y !== x && y.contains(x))); const c = all.find((x) => x.matches('.mt-card')) || outer.pop(); if (!c) return null; // a zoom's detail card is what the user came for
+  const h = c.querySelector('#mtc-h, h1, h2, h3, h4, [role=heading], legend, .mt-bar, .dlg-h, header') || c; const r = h.getBoundingClientRect();
+  const tb = document.querySelector('header.topbar')?.getBoundingClientRect().bottom || 0; const a = document.activeElement;
+  const name = `${c.tagName.toLowerCase()}.${String(c.className?.baseVal ?? c.className).trim().split(/\s+/).slice(0, 2).join('.')}`;
+  return { name, heading: `${h.tagName.toLowerCase()} "${(h.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`, top: Math.round(r.top), bottom: Math.round(r.bottom), tb: Math.round(tb), vh: innerHeight, inView: r.bottom > tb + 4 && r.top < innerHeight - 4, focusIn: !!a && a !== document.body && (c.contains(a) || h.contains(a)), focusOnHeading: !!a && (a === h || h.contains(a)), y: Math.round(scrollY) };
+};
+// settle: resolve once the DOM has been quiet for `quiet` ms (or after `max` ms), then two frames. Replaces fixed sleeps.
+window.__settle = function (quiet = 120, max = 1500) { return new Promise((res) => { let t, done = false; const fin = () => { if (done) return; done = true; mo.disconnect(); clearTimeout(t); clearTimeout(cap); requestAnimationFrame(() => requestAnimationFrame(() => res(true))); };
+  const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(fin, quiet); }); mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }); t = setTimeout(fin, quiet); const cap = setTimeout(fin, max); }); };
+
+// visible actions on the page with a target signature (href, or data-* action attributes) and their visible label
+window.__actions = function (scope = [document.body]) { const out = []; const IGN = /^data-(ap-done|ap-row|dd|sweep|zt|vqa|tip|mup)/;
+  for (const root of scope) for (const el of root.querySelectorAll('button, a.btn, a[href].chipl, [role=button]')) { if (!el.checkVisibility() || el.closest('svg, [data-vqa-overlay], [role=dialog]:not(.cf-rail), .lbx-pop, .ovm-l, [role=menu], [role=listbox]')) continue;
+    if (!(el.textContent || '').trim()) continue;
+    // the label as drawn: text pieces joined with a space only where a visible gap (> 3px) separates them, so "{ }Code" and "{ } Code" differ
+    let label = '', last = null; const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let n; (n = tw.nextNode());) { const t = n.data.replace(/\s+/g, ' '); if (!t.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(n); const q = [...rg.getClientRects()].filter((x) => x.width > 0.5); if (!q.length) continue; const first = q[0]; label += last && first.left - last.right > 3 && Math.abs(first.top - last.top) < 8 ? ' ' + t : last && Math.abs(first.top - last.top) >= 8 ? ' ' + t : t; last = q[q.length - 1]; }
+    label = label.replace(/\s+/g, ' ').trim(); if (!label) continue;
+    const data = [...el.attributes].filter((a) => a.name.startsWith('data-') && !IGN.test(a.name)).map((a) => a.name + '=' + a.value).sort().join(' ');
+    const href = el.getAttribute('href'); const target = el.classList.contains('apb') ? '' : [href && href !== '#' ? 'href=' + href : '', data].filter(Boolean).join(' ');
+    out.push({ el, label, target, key: el.classList.contains('apb') ? 'agent-prompt' : el.matches('[data-code], .code-btn') ? 'code' : target, list: !!el.closest('li, tr, .cf-card, .card li') || [...el.parentElement.children].filter((x) => x.tagName === el.tagName && x.className === el.className).length >= 3 }); /* an item of a repeated list (chips, rows) */ }
+  return out; };

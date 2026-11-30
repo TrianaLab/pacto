@@ -1,0 +1,484 @@
+# The mockup suite's jobs, one row per job run.sh runs (81): the code-btn precheck and the 80 jobs of its list.
+# runall-par.sh had 81 list entries; linkcheck is dropped (see run.sh), code-btn ran before the list and is a row here.
+#   class      generic     page-agnostic detectors over the route list; pass on any build that draws the mockup's DOM
+#              data-bound  assert on named entities or figures; on the real build they open demo names (names.mjs)
+#              source      read the page source (SRC) or its in-page model; SRC points at src/ once the port lands
+#              mock-only   assert through mockup-only globals (its seed model); `real:` names the equivalent check
+#   file       the script; areas the route areas it opens (#/<area>); names the literal mockup names it still holds
+#   globals    the mockup globals it calls (each one needs a real equivalent before the job runs on the real build)
+jobs:
+  - job: code-btn
+    file: code-btn.mjs
+    class: data-bound
+    checks: 'fail-fast precheck: the Code button opens the drawer on every detail page and builder step (1440, 390)'
+    routes: [build, clusters, delivery, domains, externals, golden-paths, offerings, owners, people, services, settings, sources, stages, welcome]
+    names: [eu-prod, go-http-postgres, invoices, kafka-topic, legacy-billing, payments-edge, stripe, sven.T]
+  - job: vqa-large-delivery
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the delivery routes with the org=large fixture profile (demo engine only, M11)'
+    routes: 'R=delivery subset of ROUTES'
+  - job: vqa-large-environments
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the environments routes with the org=large fixture profile (demo engine only, M11)'
+    routes: 'R=environments subset of ROUTES'
+  - job: vqa-large-ladder
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the ladder routes with the org=large fixture profile (demo engine only, M11)'
+    routes: 'R=ladder subset of ROUTES'
+  - job: vqa-flat-delivery
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the delivery routes with the org=flat fixture profile (demo engine only, M11)'
+    routes: 'R=delivery subset of ROUTES'
+  - job: vqa-flat-environments
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the environments routes with the org=flat fixture profile (demo engine only, M11)'
+    routes: 'R=environments subset of ROUTES'
+  - job: vqa-flat-ladder
+    file: vqa.mjs
+    class: data-bound
+    checks: 'detector matrix on the ladder routes with the org=flat fixture profile (demo engine only, M11)'
+    routes: 'R=ladder subset of ROUTES'
+  - job: vqa-full-0
+    file: vqa.mjs
+    class: generic
+    checks: 'detector matrix, route half 0/2, every width and theme, overlays and long values'
+    routes: 'ROUTES (REAL_ROUTES when REAL=1), OVERLAYS'
+  - job: vqa-full-1
+    file: vqa.mjs
+    class: generic
+    checks: 'detector matrix, route half 1/2, every width and theme, overlays and long values'
+    routes: 'ROUTES (REAL_ROUTES when REAL=1), OVERLAYS'
+  - job: vqa-navc
+    file: vqa.mjs
+    class: generic
+    checks: 'detector matrix with the sidebar collapsed at 1024, 1280 and 1440'
+    routes: 'ROUTES'
+  - job: dlv-axe
+    file: dlv-axe.mjs
+    class: generic
+    checks: 'axe on Delivery routes and open states (default org)'
+    routes: [delivery]
+  - job: dlv-act
+    file: dlv-act.mjs
+    class: data-bound
+    checks: 'Delivery map acting: Approve, confirm, the chip moves to the next environment, Undo restores (default org)'
+    routes: [delivery]
+  - job: sweep-dlv
+    file: sweep-dlv.mjs
+    class: generic
+    checks: 'click sweep on Delivery and its neighbours (default org)'
+    routes: [delivery, owners, repositories]
+  - job: dlv-axelarge
+    file: dlv-axe.mjs
+    class: generic
+    checks: 'axe on Delivery routes and open states (org=large)'
+    routes: [delivery]
+  - job: dlv-actlarge
+    file: dlv-act.mjs
+    class: data-bound
+    checks: 'Delivery map acting: Approve, confirm, the chip moves to the next environment, Undo restores (org=large)'
+    routes: [delivery]
+  - job: sweep-dlvlarge
+    file: sweep-dlv.mjs
+    class: generic
+    checks: 'click sweep on Delivery and its neighbours (org=large)'
+    routes: [delivery, owners, repositories]
+  - job: dlv-axeflat
+    file: dlv-axe.mjs
+    class: generic
+    checks: 'axe on Delivery routes and open states (org=flat)'
+    routes: [delivery]
+  - job: dlv-actflat
+    file: dlv-act.mjs
+    class: data-bound
+    checks: 'Delivery map acting: Approve, confirm, the chip moves to the next environment, Undo restores (org=flat)'
+    routes: [delivery]
+  - job: sweep-dlvflat
+    file: sweep-dlv.mjs
+    class: generic
+    checks: 'click sweep on Delivery and its neighbours (org=flat)'
+    routes: [delivery, owners, repositories]
+  - job: parity-mock
+    file: parity-mock.mjs
+    class: data-bound
+    checks: 'parity-map.yaml: headings, order, fold, relations and actions per route; REAL=1 opens the dashboard: hash'
+    routes: 'parity-map.yaml (56 routes)'
+  - job: domain-model-test
+    file: domain-model-test.mjs
+    class: mock-only
+    checks: 'domain-model.yaml relation checks per kind, partly through the mockup model and its source'
+    routes: [build]
+    globals: [CFd, F, cfFields, cfItems, cfYaml, codeFor, gateBlocks, ladderOf, mGet, orgLadder, pathOf]
+    real: 'each check reads the API answer (fetch from the page through the facade paths) or the rendered DOM instead of mockup globals; enum-shape reads SRC=src/'
+  - job: dlv-large
+    file: dlv-large.mjs
+    class: data-bound
+    checks: 'Delivery at org=large: environments in order, grouped prod dots, wave progress, held and unknown targets, 60-target panel'
+    routes: [delivery]
+  - job: dlv-prov
+    file: dlv-prov.mjs
+    class: data-bound
+    checks: 'provenance and the ladder editor (Build, Environments): Why? panels, gate rules per edge, refusals at the field'
+    routes: [build, delivery]
+  - job: dlv-ladder
+    file: dlv-ladder.mjs
+    class: mock-only
+    checks: 'several ladders on the Delivery map: filter highlights one path, chips park on their ladder (orgLadder, lmModel)'
+    routes: [delivery, services]
+    names: [invoices]
+    globals: [lmModel, orgLadder]
+    real: 'the ladder read from the delivery read (P37d) through the page'
+  - job: axe-new
+    file: axe-new.mjs
+    class: generic
+    checks: 'axe on the rebuilt routes and map panels, both themes, 390 and 1440'
+    routes: [build, changes, delivery, externals, me, offerings, services]
+    names: [eu-prod, invoices, stripe]
+  - job: del-test
+    file: del-test.mjs
+    class: data-bound
+    checks: 'delete, retire, expire and withdraw: header menu, lifecycle dialog with impact, refusal code, second person, undo'
+    routes: [build, clusters, delivery, golden-paths, offerings, services, settings, sources]
+    names: [go-http-postgres, invoices, legacy-billing]
+  - job: state-keep
+    file: state-keep.mjs
+    class: generic
+    checks: 'changing a filter, grouping, tab or mode keeps scroll, focus and open folds; the URL reflects it'
+    routes: [build, delivery, metrics, offerings, sources]
+  - job: cat-test
+    file: cat-test.mjs
+    class: mock-only
+    checks: 'one shared catalog: a published block shows in Offerings, the Use an offering picker, the palette, Ctrl K and Home (F, mGet)'
+    routes: [build, offerings, services]
+    names: [invoices, kafka-topic, us-west]
+    globals: [F, mGet]
+    real: 'offerings and golden paths read from /api/fleet answers through the page'
+  - job: cv-test
+    file: cv-test.mjs
+    class: mock-only
+    checks: 'Build: the platform map as a metro map, inspector, drop refusals, ladders, Map and List, Visual and Code (mGet, mGraph)'
+    routes: [build]
+    names: [go-http-postgres, kafka-topic]
+    globals: [mGet, mGraph]
+    real: 'the platform map read from the block and delivery reads through the page'
+  - job: nav-test
+    file: nav-test.mjs
+    class: generic
+    checks: 'sidebar order, pinned bottom group, collapse to icons, drawer at 390, axe'
+    routes: [build]
+  - job: code-test
+    file: code-test.mjs
+    class: mock-only
+    checks: 'Code in every builder path: Form to Code and back, refusal code at its line (CFd, cfYaml)'
+    routes: [build, settings]
+    names: [kafka-topic]
+    globals: [CFd, cfYaml]
+    real: 'the Code view YAML read from the server for the item'
+  - job: claim-test
+    file: claim-test.mjs
+    class: mock-only
+    checks: 'one consumer path: Use in a service, Use an offering, Ctrl K and Home; metric figures agree (ladderOf)'
+    routes: [golden-paths, metrics, offerings, services]
+    names: [go-http-postgres, invoices]
+    globals: [ladderOf, mGet, orgLadder]
+    real: 'claims read from the fleet entity answers'
+  - job: src-test
+    file: src-test.mjs
+    class: data-bound
+    checks: 'Data sources and clusters: one Connect pattern; Add a cluster both ways with the join lifecycle'
+    routes: [sources]
+  - job: pe-test
+    file: pe-test.mjs
+    class: mock-only
+    checks: 'parameter editing on every create path: invalid values prevented or flagged with their code; the producer flow (CFd, cfYaml)'
+    routes: [build]
+    names: [eu-prod, kafka-topic, us-west]
+    globals: [CFd, cfYaml]
+    real: 'block reads and writes through /api/block/* (510-S10; arrives-with until then)'
+  - job: prod-vqa
+    file: prod-vqa.mjs
+    class: data-bound
+    checks: 'detectors and axe on every step of the producer-first create flow, every kind, 390, 1024 and 1440, both themes'
+    routes: [build]
+    names: [eu-prod, us-west]
+  - job: wizard-walk
+    file: wizard-walk.mjs
+    class: data-bound
+    checks: 'every wizard end to end: the primary action on each step advances'
+    routes: [build, golden-paths, offerings, sources]
+    names: [go-http-postgres, invoices, kafka-topic]
+  - job: deadclick-test
+    file: deadclick-test.mjs
+    class: generic
+    checks: 'every visible in-app link navigates to its href when clicked'
+    routes: [build, offerings, services, sources]
+    names: [invoices]
+  - job: labels-test
+    file: labels-test.mjs
+    class: data-bound
+    checks: 'starters, Pacto labels on every object, ObjectNotLabeled, Expose the UI composite, Touched by Pacto'
+    routes: [build, offerings, sources]
+    names: [invoices, kafka-topic]
+  - job: gpfed-test
+    file: gpfed-test.mjs
+    class: mock-only
+    checks: 'golden path zoom, upgrade page, federation sources and their refusals (goldenKids, gpRev)'
+    routes: [build, golden-paths, services, sources]
+    names: [go-http-postgres]
+    globals: [goldenKids, gpRev]
+    real: 'golden paths and their revisions read from /api/fleet answers'
+  - job: show-test
+    file: show-test.mjs
+    class: mock-only
+    checks: 'local Showing filters on Home, Delivery and Metrics; Waiting for you stays on top (groupRows, myTeams)'
+    routes: [build, delivery, metrics, offerings, services, settings, sources]
+    names: [invoices, payments-edge]
+    globals: [groupRows, myTeams]
+    real: 'grouping read from the fleet entity answers and the viewer identity'
+  - job: r8-test
+    file: r8-test.mjs
+    class: data-bound
+    checks: 'full screen as one surface, Showing listbox, live part in the first screen, one metro component, Data sources as one diagram'
+    routes: [build, delivery, graph, sources]
+    names: [eu-prod, us-west]
+  - job: audit-test
+    file: audit-test.mjs
+    class: mock-only
+    checks: 'Audit log: filters in the URL, digest search, real export of the filters, Unknown for an unreachable registry, chain zoom (audEvents)'
+    routes: [audit, delivery, metrics, sources]
+    globals: [audEvents]
+    real: 'audit events read from the audit API through the page; export compared with the API answer'
+  - job: gates-test
+    file: gates-test.mjs
+    class: mock-only
+    checks: 'gates: closed schema, drop on a ladder segment, reuse, BlockInUse on delete, verdicts in the Audit log (gatesAt, mGet)'
+    routes: [audit, build]
+    globals: [gatesAt, mGet]
+    real: 'gates read from the delivery read through the page'
+  - job: gate-on-line
+    file: gate-on-line.mjs
+    class: data-bound
+    checks: 'every gate marker on the metro maps sits on its own ladder line (within 2px) and no two overlap'
+    routes: [build, delivery]
+  - job: topbar-layer-test
+    file: topbar-layer-test.mjs
+    class: generic
+    checks: 'after scrolling nothing paints over the top bar, also after opening and closing the Agent prompt'
+    routes: []
+  - job: ops-test
+    file: ops-test.mjs
+    class: mock-only
+    checks: 'governed day-2 operations, break-glass, levels and scope, the model starter and agent-service (modelCheck, setImpact)'
+    routes: [audit, build, delivery, golden-paths, services, settings]
+    globals: [STARTER_SCHEMA, modelCheck, setImpact]
+    real: 'impact read from pacto_impact / the impact API through the page'
+  - job: schema-test
+    file: schema-test.mjs
+    class: data-bound
+    checks: 'schema-aware authoring on every kind: schema source note, parameters bound to fields, completion in Code, version-exact Reference'
+    routes: [build, settings]
+    names: [eu-prod]
+    globals: [cfDraft, cfItems]
+  - job: prod-test
+    file: prod-test.mjs
+    class: data-bound
+    checks: 'producers and cloud identity on Data sources, Crossplane; the offering page line; canonical codes'
+    routes: [offerings, sources]
+  - job: dialog-keys
+    file: dialog-keys.mjs
+    class: generic
+    checks: 'every script-opened dialog, drawer and panel keeps Tab inside, closes on Escape and returns focus'
+    routes: [audit, build, delivery, sources]
+  - job: create-flow-test
+    file: create-flow-test.mjs
+    class: mock-only
+    checks: 'the 20 create-flow acceptance checks (CFd, cfFields, cfYaml, hpParse, apText)'
+    routes: [build]
+    globals: [CF_GOALS, CFd, HP_CATALOG, SCRd, STARTER_SCHEMA, apText, cfDraft, cfFields, cfItems, cfYaml, hpParse, hpYaml, offConsumers]
+    real: 'create-flow fields and YAML from the server (block plan); arrives-with until /api/block/*'
+  - job: cost-test
+    file: cost-test.mjs
+    class: source
+    checks: 'OpenCost figures: sourced, currency per source, no hard-coded price; reads the page source'
+    routes: [build, metrics, offerings, services, settings, sources]
+    names: [eu-prod, invoices, us-west]
+    globals: [cfDraft, cfItems]
+    real: 'SRC=src/ for the cost code; figures from the cost answers'
+  - job: schema-mirror
+    file: schema-mirror.mjs
+    class: source
+    checks: 'a create step or detail page shows only fields of that item (reads the page model STARTER_SCHEMA, PROD_SCHEMA, OFFERINGS)'
+    routes: [build, offerings]
+    globals: [CF_GOALS, CF_RUNNING, PROD_SCHEMA, PROD_XRD, STARTER_SCHEMA, cfItems]
+    real: 'the item schema read from the server answer through the page'
+  - job: audit-src-test
+    file: audit-src-test.mjs
+    class: source
+    checks: 'Audit log and Data sources gaps; reads the page model (audEvents)'
+    routes: [audit, settings]
+    names: [eu-prod, us-west]
+    globals: [audEvents]
+    real: 'audit events from the audit API through the page'
+  - job: aud-section-test
+    file: aud-section-test.mjs
+    class: data-bound
+    checks: 'every entity view has one compact Audit log section about that object only, within the viewer view'
+    routes: [build, clusters, delivery, domains, golden-paths, offerings, owners, services, settings, sources, stages, vulnerabilities]
+    names: [CVE-2026-48213, eu-prod, go-http-postgres, legacy-billing, payments-edge]
+    globals: [F, OFFERINGS, audEvents, lmModel, mGraph]
+  - job: create-flow-1440
+    file: create-flow.mjs
+    class: data-bound
+    checks: 'every goal and step of the create flow at 1440, both themes, with the full detector set'
+    routes: [build]
+    globals: [CF_GOALS]
+  - job: create-flow-390
+    file: create-flow.mjs
+    class: data-bound
+    checks: 'every goal and step of the create flow at 390, both themes, with the full detector set'
+    routes: [build]
+    globals: [CF_GOALS]
+  - job: zoom-in-viewport-1440
+    file: zoom-in-viewport.mjs
+    class: generic
+    checks: 'a zoom or detail opened after scrolling opens on screen at 1440'
+    routes: [audit, build, delivery, graph, me, offerings, services, sources, targets]
+    names: [invoices, payments-reconciler-2]
+  - job: zoom-in-viewport-390
+    file: zoom-in-viewport.mjs
+    class: generic
+    checks: 'a zoom or detail opened after scrolling opens on screen at 390'
+    routes: [audit, build, delivery, graph, me, offerings, services, sources, targets]
+    names: [invoices, payments-reconciler-2]
+  - job: no-remount-on-live-tick
+    file: no-remount-on-live-tick.mjs
+    class: generic
+    checks: 'a live tick (window.__liveTick, changed and unchanged) never remounts, refocuses or moves an open element'
+    routes: [delivery]
+    real: 'kept as is: __liveTick(changed) is a product test hook (live store); the pre-fix self-check runs only where PRE exists'
+  - job: gate-overlap
+    file: gate-overlap.mjs
+    class: data-bound
+    checks: 'no two gate chips intersect on any Delivery route and ladder variant, at five widths'
+    routes: [delivery]
+  - job: gate-dup
+    file: gate-dup.mjs
+    class: mock-only
+    checks: 'one gate type per promotion step in the maps, the Build picker and the create flow'
+    routes: [build, delivery]
+    globals: [CFd, cfYaml, gateAttach, gatesAt, lmModel, mGraph]
+    real: 'step gates read from the delivery read (P37d) through the page, not gatesAt/gateAttach'
+  - job: dead-button-0
+    file: dead-button.mjs
+    class: generic
+    checks: 'every button on every representative route does something, shard 0/2'
+    routes: 'REPS'
+  - job: dead-button-1
+    file: dead-button.mjs
+    class: generic
+    checks: 'every button on every representative route does something, shard 1/2'
+    routes: 'REPS'
+  - job: open-states-0
+    file: open-states.mjs
+    class: generic
+    checks: 'every opened state (menus, drawers, dialogs) passes the detectors, shard 0/4'
+    routes: 'ROUTES'
+  - job: open-states-1
+    file: open-states.mjs
+    class: generic
+    checks: 'every opened state (menus, drawers, dialogs) passes the detectors, shard 1/4'
+    routes: 'ROUTES'
+  - job: open-states-2
+    file: open-states.mjs
+    class: generic
+    checks: 'every opened state (menus, drawers, dialogs) passes the detectors, shard 2/4'
+    routes: 'ROUTES'
+  - job: open-states-3
+    file: open-states.mjs
+    class: generic
+    checks: 'every opened state (menus, drawers, dialogs) passes the detectors, shard 3/4'
+    routes: 'ROUTES'
+  - job: route-rules-dark1440
+    file: route-rules.mjs
+    class: generic
+    checks: 'on every route at dark1440: axe with contrast, focus rings, motion and layout rules'
+    routes: 'ROUTES'
+  - job: route-rules-light390
+    file: route-rules.mjs
+    class: generic
+    checks: 'on every route at light390: axe with contrast, focus rings, motion and layout rules'
+    routes: 'ROUTES'
+  - job: route-rules-light1440
+    file: route-rules.mjs
+    class: generic
+    checks: 'on every route at light1440: axe with contrast, focus rings, motion and layout rules'
+    routes: 'ROUTES'
+  - job: dd-test-scan
+    file: dd-test.mjs
+    class: data-bound
+    checks: 'no native select: every dropdown is the themed one, opened, screenshotted, axe-checked and keyboard-driven'
+    routes: [build, changes, delivery, feed, golden-paths, offerings, services, sources]
+    names: [go-http-postgres, invoices, legacy-billing, shipping-quote-3]
+  - job: set-test-scan
+    file: set-test.mjs
+    class: data-bound
+    checks: 'Settings: guided controls, pending change, impact, apply (second approver when sensitive), Code view, reader and GitOps modes'
+    routes: [services, settings]
+  - job: v6-scan
+    file: v6.mjs
+    class: data-bound
+    checks: 'copy paths: one prompt button per item opens its prompt; Agents in the top bar is the one home for connecting'
+    routes: [build, delivery, glossary, me, offerings, services, sources]
+    names: [invoices]
+  - job: disc-scan
+    file: disc.mjs
+    class: data-bound
+    checks: 'discoverability: Create and Check a change reachable in 1 click from Home, 2 from any page and through Ctrl K'
+    routes: [build, changes, delivery, domains, glossary, me, metrics, offerings, owners, services, settings, sources]
+    names: [invoices]
+  - job: verify-scan
+    file: verify.mjs
+    class: data-bound
+    checks: 'detectors and axe on the create-flow steps (scratch, found, wrap) at 1440 and 390 in both themes'
+    routes: [build, clusters, delivery, externals, me, metrics, offerings, owners, services, settings, sources, stages, welcome]
+    names: [invoices, kafka-topic, legacy-billing, stripe]
+  - job: sweep
+    file: sweep.mjs
+    class: generic
+    checks: 'click sweep on every main page: the hash never becomes #undefined, #null or # and no click lands on Nothing at this address'
+    routes: [build, changes, clusters, delivery, domains, externals, feed, glossary, golden-paths, me, metrics, offerings, owners, repositories, services, settings, sources, stages, welcome]
+    names: [go-http-postgres, invoices, kafka-topic, legacy-billing, stripe, us-west]
+  - job: sweep-navc
+    file: sweep.mjs
+    class: generic
+    checks: 'the same sweep with the sidebar collapsed'
+    routes: [build, changes, clusters, delivery, domains, externals, feed, glossary, golden-paths, me, metrics, offerings, owners, repositories, services, settings, sources, stages, welcome]
+    names: [go-http-postgres, invoices, kafka-topic, legacy-billing, stripe, us-west]
+  - job: ax-names
+    file: axscan.py
+    class: source
+    checks: 'every pacto_* tool and pacto <cmd> literal is a planned tool or command; kubectl only as break-glass'
+    routes: []
+    real: 'SRC=src/ once the port lands; the allowlist is the committed ax-allow.json snapshot of the AX audits'
+  - job: ax-codes
+    file: ax-codes.py
+    class: source
+    checks: 'every refusal code shown is in the canonical list (A3 fold table applied)'
+    routes: []
+    real: 'SRC=src/; codes from the committed ax-allow.json snapshot'
+  - job: cohesion
+    file: cohesion-test.py
+    class: source
+    checks: 'CSS literals only in tokens, bounded type scale, no !important, layers, no "building block" copy'
+    routes: []
+    real: 'SRC=src/ (the stylesheet and components)'
+  - job: ovm
+    file: ovm-test.mjs
+    class: generic
+    checks: 'overflow menus open, close on an outside click and Escape, and one closes when another opens'
+    routes: [build]

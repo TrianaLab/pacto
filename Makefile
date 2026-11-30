@@ -17,7 +17,7 @@ endif
 
 IMAGE := ghcr.io/trianalab/pacto/dashboard
 
-.PHONY: build test test-integration test-fleet-budgets test-ociindex-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
+.PHONY: build test test-browser-mockup test-integration test-fleet-budgets test-ociindex-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
         test-acceptance-compose-selftest \
         test-browser test-browser-layout-full test-browser-live test-browser-compose docs-screenshots \
         e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs docker-build docker-run \
@@ -258,6 +258,14 @@ test-browser-layout-full:
 	$(MAKE) -C examples/demo doc-export
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium && PACTO_LAYOUT_FULL=1 npx playwright test e2e/layout-matrix.spec.ts --project=desktop$(if $(PW_SHARD), --shard=$(PW_SHARD))
 	$(if $(filter-out 1/%,$(PW_SHARD)),,cd pkg/dashboard/frontend && PACTO_LAYOUT_FULL=1 npx playwright test e2e/fleet-map-scale.spec.ts e2e/scale-views.spec.ts --project=desktop --workers=1)
+
+# The mockup detector suite (pkg/dashboard/frontend/e2e-mockup, #600) against the real
+# build: the demo's next.html, data-bound jobs on demo names (REAL=1). Not in CI yet.
+# ONLY="<jobs>" and FAST=1 pass through to run.sh; e2e-mockup/jobs.yaml lists the jobs.
+PW_MOCK_PORT ?= 4611
+test-browser-mockup:
+	$(MAKE) -C examples/demo build
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium && REAL=1 PW_MOCK_PORT=$(PW_MOCK_PORT) BASE="http://127.0.0.1:$(PW_MOCK_PORT)/next.html?live=0" SERVE=../../../examples/demo/dist bash e2e-mockup/run.sh
 
 # The dashboard screenshots in docs/assets/screenshots, captured from the built WASM
 # demo at 1600x1000 in both themes, so they are reproducible rather than hand-made.
