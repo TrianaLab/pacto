@@ -121,6 +121,33 @@ for (const width of [1440, 390]) {
   }
 }
 
+test('closing a drawer takes back the history entry opening it added', async ({ page, request }) => {
+  const path = (await interactivePages(request))[0];
+  for (const how of ['Escape', 'close button'] as const) {
+    await page.goto('./');
+    await page.goto(path);
+    await clickItem(page, openable(page).first());
+    await expect(page.locator('.pd-drawer')).toHaveClass(/is-open/);
+    if (how === 'Escape') await page.keyboard.press('Escape');
+    else await page.locator('.pd-drawer .pd-close').click();
+    await expect(page.locator('.pd-drawer')).not.toHaveClass(/is-open/);
+    await expect.poll(() => page.evaluate(() => location.hash), how).toBe('');
+    // Back now leaves the page: no closed drawer is left in the history.
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => location.pathname), how).not.toBe(new URL(path, page.url()).pathname);
+  }
+});
+
+test('only a drawer\'s list of onward links gets the onward-link look', async ({ page }) => {
+  // The registry box ends with two links; the extension box ends with two facts.
+  await page.goto('operational-graph/#registry');
+  await expect(page.locator('.pd-drawer')).toHaveClass(/is-open/);
+  await expect(page.locator('.pd-drawer .pd-body > ul:last-child')).toHaveClass(/pd-next/);
+  await page.goto('evidence/#ext');
+  await expect(page.locator('.pd-drawer')).toHaveClass(/is-open/);
+  await expect(page.locator('.pd-drawer .pd-body > ul:last-child')).not.toHaveClass(/pd-next/);
+});
+
 test('the page stays accessible with a drawer open', async ({ page, request }) => {
   // Every narrative page is diagram-first, so axe runs twice on each of them.
   test.setTimeout(600_000);
@@ -142,6 +169,9 @@ test.describe('without JavaScript', () => {
     for (const path of await interactivePages(request)) {
       await page.goto(path);
       await expect(page.locator('.pd-card svg.pd-svg:visible').first()).toBeVisible();
+      // The drawing replaces its source: no Mermaid text reaches the reader.
+      await expect(page.locator('pre.pd-mermaid')).toHaveCount(0);
+      await expect(page.getByText(/^\s*(flowchart|graph) (LR|TB|RL|BT)\b/)).toHaveCount(0);
       const sections = page.locator('.pd-details section');
       expect(await sections.count(), path).toBeGreaterThan(0);
       for (const section of await sections.all()) await expect(section).toBeVisible();

@@ -1,27 +1,38 @@
 """MkDocs hook: every diagram is drawn at build time and shipped as inline SVG.
 
-A ```mermaid fence renders as `<pre class="pd-mermaid">` (mkdocs.yml). This hook
-turns each one into `<figure class="pd-card">` holding the finished drawing and
-the one-line caption the fence names in a `%% caption: ...` comment. The reader's
-browser never downloads Mermaid: the page paints its diagrams with the text, and
+A ```mermaid fence renders as `<pre class="pd-mermaid">` (mkdocs.yml). On each
+page (on_page_content) this hook replaces it with `<figure class="pd-card">`: a
+placeholder for the drawing, the one-line caption the fence names in a
+`%% caption: ...` comment and, on a page with details, the "Select a box or arrow
+for details" hint. No Mermaid source is left in the page, so a reader without
+JavaScript sees the drawing and the caption, never the diagram's text.
+
+Drawing happens once per build. The first page written (on_post_page) draws every
+fence of the build that the cache does not hold, in one run of
+release/scripts/render_diagrams.mjs, and each later page reuses the result. The
+renderer runs the Mermaid that pkg/dashboard/frontend locks in the Chromium of
+the Playwright that package locks; a runner with no Chromium yet (`npm ci
+--ignore-scripts` installs none) gets it from `npx playwright install chromium`
+on first use. A flow written left to right comes back as two drawings, one that
+fits the desktop column and one that fits a phone, and CSS shows the one that
+fits. Light and dark come from CSS variables on the page, so one drawing serves
+both.
+
+Drawings are cached under .cache/diagrams/, keyed by the fence and the renderer
+(the Mermaid package file and render_diagrams.mjs), so a rebuild that changed no
+diagram starts no browser. The reader's browser never downloads Mermaid:
 javascripts/pacto-diagram.js only wires boxes, arrows and the details drawer on
-the static SVG. Light and dark come from CSS variables on the page.
+the static SVG.
 
-release/scripts/render_diagrams.mjs draws them with the Mermaid that
-pkg/dashboard/frontend pins, in the Chromium the same package pins, once per
-fence content and renderer version. Drawings are cached under .cache/diagrams/,
-so a rebuild that changed no diagram starts no browser. All the diagrams of a
-build are drawn in one browser, after every page's Markdown is converted and
-before the first page is written (on_post_page), so a cold build pays one launch.
-
-A missing renderer is a hard error, and so is a diagram with no caption: the
-caption is what tells the reader what to notice, and it stays in the HTML for
-search, print and readers without JavaScript.
+A missing Mermaid package is a hard error before any page converts, and so is a
+diagram with no caption: the caption tells the reader what to notice, and it
+stays in the HTML for search, print and readers without JavaScript.
 
 Details for boxes and arrows follow the fence as a `<div class="pd-details"
-markdown>` of `<section data-for="key" markdown>` blocks, each opening with an h2 (the drawer's title).
-Their headings keep their anchors, so an old deep link still lands, but they
-leave the page's table of contents: the drawer is where a reader meets them.
+markdown>` of `<section data-for="key" markdown>` blocks, each opening with an h2
+(the drawer's title). Their headings keep their anchors, so an old deep link
+still lands, but they leave the page's table of contents: the drawer is where a
+reader meets them.
 """
 from __future__ import annotations
 
