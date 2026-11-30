@@ -73,8 +73,8 @@ func problemLine(args map[string]string) string {
 }
 
 func fixProblemSteps(args map[string]string, s served) []string {
-	entry, catalogued := refusal.Lookup(refusal.Code(args["code"]))
-	if catalogued && entry.Person {
+	entry := catalogEntry(args["code"])
+	if entry.Person {
 		return prepareDecisionSteps(args, s)
 	}
 	subject := arg(args, "subject")
@@ -107,7 +107,7 @@ func fixAllSteps(args map[string]string, s served) []string {
 }
 
 func prepareDecisionSteps(args map[string]string, s served) []string {
-	entry, _ := refusal.Lookup(refusal.Code(args["code"]))
+	entry := catalogEntry(args["code"])
 	subject := arg(args, "subject")
 	ask := "The decision: " + problemLine(args)
 	if entry.Meaning != "" {
@@ -121,6 +121,14 @@ func prepareDecisionSteps(args map[string]string, s served) []string {
 			prefixed(": ", entry.Next) + ".",
 		"Stop there: the person decides in the dashboard inbox or with the command.",
 	}
+}
+
+// catalogEntry is the refusal catalog's entry for code, empty for a code
+// the catalog does not hold (an attention or finding code).
+func catalogEntry(code string) refusal.Entry {
+	c, _ := refusal.Parse(code)
+	e, _ := refusal.Lookup(c)
+	return e
 }
 
 // prefixed is p before s, or "" for an empty s.
