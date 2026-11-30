@@ -97,6 +97,8 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("source-health", "", "sources by health (available, partial, stale, unavailable, or incomplete for any of the last three)")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
+	f.String("repository", "", "a repository URL or key: that repository and the services and revisions it publishes or that name it")
+	addRepositoryFlags(cmd)
 	addStatsReadRegistryFlag(f)
 	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(fleet.EntityKinds()...))
@@ -168,8 +170,28 @@ func entityFilterFromCmd(cmd *cobra.Command, text string) fleet.EntityFilter {
 		Capability: get("capability"), Domain: get("domain"), Service: get("service"), Source: get("source"),
 		Scope: get("scope"), Readiness: get("readiness"), SourceHealth: get("source-health"), Class: get("class"), OutsideContract: outside,
 	}
+	repositoryFilterFromCmd(cmd, &f)
 	f.Kinds = fleet.ListKinds(get("kind"), f)
 	return f
+}
+
+// addRepositoryFlags adds the filters that keep repositories only.
+func addRepositoryFlags(cmd *cobra.Command) {
+	f := cmd.Flags()
+	f.String("caller", "", "repositories whose CI caller is this ("+strings.Join(fleet.RepositoryCallers(), ", ")+"; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)")
+	f.String("plan", "", "repositories whose last CI plan is in this state ("+strings.Join(fleet.RepositoryPlans(), ", ")+"; unknown when no run records were read for it; lists kind repository)")
+	f.Bool("no-ci", false, "repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)")
+	_ = cmd.RegisterFlagCompletionFunc("caller", staticCompletions(fleet.RepositoryCallers()...))
+	_ = cmd.RegisterFlagCompletionFunc("plan", staticCompletions(fleet.RepositoryPlans()...))
+}
+
+// repositoryFilterFromCmd sets f's repository filters from cmd's flags; a
+// command without a flag leaves its filter empty.
+func repositoryFilterFromCmd(cmd *cobra.Command, f *fleet.EntityFilter) {
+	f.Repository, _ = cmd.Flags().GetString("repository")
+	f.Caller, _ = cmd.Flags().GetString("caller")
+	f.Plan, _ = cmd.Flags().GetString("plan")
+	f.NoCI, _ = cmd.Flags().GetBool("no-ci")
 }
 
 // addStatsReadRegistryFlag adds --stats-read-registry, the stats repository

@@ -1969,6 +1969,7 @@ pacto fleet entities [text] [flags]
 
 ```
       --business-domain string           exact business domain, (none) for none or (unknown) for unknown
+      --caller string                    repositories whose CI caller is this (v2, v1, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
       --capability string                services whose revisions declare this capability key, such as health or acme.io/cost
       --class string                     with --kind external, external systems of this class (vendor-api, managed-cloud, legacy, unclassified, other-egress)
       --cluster string                   entities in this cluster, by its UID as meta.clusters lists it: targets, services with a target or an inferred workload there and revisions a target there runs; other kinds ignore it
@@ -1986,6 +1987,7 @@ pacto fleet entities [text] [flags]
       --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external, repository; empty lists services, owners, domains and offerings)
       --lifecycle string                 offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is deprecated or sunset
       --limit int                        maximum results (0 = 100, capped at 500)
+      --no-ci[=true|false]               repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)
       --offering string                  services that provide this platform offering, and the offering itself
       --offset int                       result offset for paging
       --outside-contract[=true|false]    external systems with a managed resource no offering produced (lists kind external)
@@ -1994,7 +1996,9 @@ pacto fleet entities [text] [flags]
       --ownership string                 how ownership is declared on a service (consistent, conflicting, unowned, unknown or unidentified; conflicting means owners disagree: targets run different owners, or one version declares two; unknown is a service whose contract Pacto cannot read, unidentified every service with no single canonical owner)
       --page-size int                    items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --phase string                     with --consumes: only the consumers with a provisioning status of that offering in this phase
+      --plan string                      repositories whose last CI plan is in this state (clear, blocked, unverified, none, unknown; unknown when no run records were read for it; lists kind repository)
       --readiness string                 revisions by declared readiness (passing, below-threshold, expired, not-declared)
+      --repository string                a repository URL or key: that repository and the services and revisions it publishes or that name it
       --scope string                     targets in this scope, such as a namespace
       --service string                   this service and its revisions and targets, by service key
       --sort string                      order: name, health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first)
@@ -2024,7 +2028,7 @@ pacto fleet entity <kind> <key> [flags]
 
 ### `pacto fleet explain`
 
-Explain the deterministic reasons for a service or target state, with everything related to it: owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it.
+Explain the deterministic reasons for a service or target state, with everything related to it: owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it, or --kind repository with a repository key to say what calls Pacto in its CI, its adoption gaps, services and owners.
 
 ```
 pacto fleet explain <subject> [flags]
@@ -2036,7 +2040,7 @@ pacto fleet explain <subject> [flags]
       --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --detail string       summary (the default) prints 5 items a list; full prints a page of --page-size items a list
   -h, --help[=true|false]   help for explain
-      --kind string         resolve the subject as this kind: service, target, owner, domain, offering or external
+      --kind string         resolve the subject as this kind: service, target, owner, domain, offering, external or repository
       --list string         page this one related list alone, with --page-size and --cursor
       --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```
@@ -2204,6 +2208,31 @@ pacto fleet reconcile [flags]
 ```
   -h, --help[=true|false]   help for reconcile
       --traces string       OTLP/JSON trace file supplying observed dependencies (required)
+```
+
+### `pacto fleet repositories`
+
+Lists the source repositories that publish contracts (attested by a verified CI certificate) or that a pacto.inferred.yaml names (inferred), each with what calls Pacto in its CI, its last CI plan with ref and time, and its services. The last plan comes from the unsigned run records of --stats-read-registry; without them every plan is unknown. A repository a declared service names with no verified CI publish is an adoption gap, listed under attention with the command that connects it. It is pacto fleet entities --kind repository.
+
+```
+pacto fleet repositories [flags]
+```
+
+**Flags:**
+
+```
+      --caller string                repositories whose CI caller is this (v2, v1, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
+      --cursor string                continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
+  -h, --help[=true|false]            help for repositories
+      --limit int                    maximum results (0 = 100, capped at 500)
+      --no-ci[=true|false]           repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)
+      --offset int                   result offset for paging
+      --owner string                 free-text owner search over the team, DRI and contacts of its services
+      --owner-key string             exact owner key of one of its services, such as team:platform or dri:alice
+      --page-size int                items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
+      --plan string                  repositories whose last CI plan is in this state (clear, blocked, unverified, none, unknown; unknown when no run records were read for it; lists kind repository)
+      --stats-read-registry string   the stats repository each repository's last CI plan is read from (unsigned statistics; default $PACTO_STATS_REGISTRY); it reads and never records. With none every plan is unknown
+      --text string                  substring over the repository key and its services
 ```
 
 ### `pacto fleet search`

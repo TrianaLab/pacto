@@ -1500,6 +1500,8 @@ func (q *Query) explainAs(subject string, kind EntityKind) (*ExplainResult, erro
 		return q.explainTarget(tv.Target), nil
 	case KindExternal:
 		return q.explainExternal(subject)
+	case KindRepository:
+		return q.explainRepository(subject)
 	}
 	return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "explain answers " + strings.Join(relatedKinds(), ", ")}
 }

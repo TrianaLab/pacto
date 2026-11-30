@@ -47,6 +47,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	cmd.AddCommand(newFleetExplainCommand(svc, v))
 	cmd.AddCommand(newFleetReconcileCommand(svc, v))
 	cmd.AddCommand(newFleetEntitiesCommand(svc, v))
+	cmd.AddCommand(newFleetRepositoriesCommand(svc, v))
 	cmd.AddCommand(newFleetOfferingsCommand(svc, v))
 	cmd.AddCommand(newFleetEntityCommand(svc, v, d))
 	cmd.AddCommand(newFleetAttentionCommand(svc, v))
@@ -703,7 +704,8 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		Long: "Explain the deterministic reasons for a service or target state, with everything related to it: " +
 			"owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, " +
 			"each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). " +
-			"Give external:<identity> to list the sources that declare an external system and the catalog entry that classified it.",
+			"Give external:<identity> to list the sources that declare an external system and the catalog entry that classified it, " +
+			"or --kind repository with a repository key to say what calls Pacto in its CI, its adoption gaps, services and owners.",
 		Args: cobra.ExactArgs(1),
 		// Same as `fleet get`: the subject resolves to a service or a target, both
 		// of which only a snapshot knows, and neither of which is ever a path.
@@ -736,11 +738,11 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.String("kind", "", "resolve the subject as this kind: service, target, owner, domain, offering or external")
+	f.String("kind", "", "resolve the subject as this kind: service, target, owner, domain, offering, external or repository")
 	f.String("list", "", "page this one related list alone, with --page-size and --cursor")
 	f.String("detail", "", "summary (the default) prints 5 items a list; full prints a page of --page-size items a list")
 	addPageFlags(cmd)
-	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external"))
+	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external", "repository"))
 	_ = cmd.RegisterFlagCompletionFunc("detail", staticCompletions("summary", "full"))
 	return cmd
 }

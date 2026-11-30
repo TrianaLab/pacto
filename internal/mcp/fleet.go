@@ -118,7 +118,15 @@ type FleetOptions struct {
 	// InstallationConfig reads what the operator was configured with, for
 	// pacto_capabilities' installation; nil reads none.
 	InstallationConfig func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)
+	// Runs reads the CI run records a repository listing joins, for the
+	// caller's view; nil reads none, so every last plan is unknown.
+	Runs RunsReader
 }
+
+// RunsReader reads the CI run records the caller may see: full is the
+// unrestricted query, view the caller's view of it (nil for an
+// unrestricted caller).
+type RunsReader func(ctx context.Context, full, view *fleet.Query) (*fleet.CIRuns, error)
 
 // ReachedReader attaches to h when each change of service svc reached its
 // Stages, read as the caller.
@@ -142,28 +150,52 @@ func viewed[A any](src FleetQuerySource, view FleetView, h func(*fleet.Query) mc
 			}
 			ctx = withPin(ctx, pin)
 		}
-		q, err := viewQuery(ctx, req, src, view)
+		full, q, err := viewPair(ctx, req, src, view)
 		if err != nil {
 			return nil, nil, err
 		}
 		if n := noteFrom(ctx); n != nil {
 			n.snapshotID = q.SnapshotID()
 		}
+		if q != full {
+			ctx = context.WithValue(ctx, fullKey{}, full)
+		}
 		return h(q)(ctx, req, a)
 	}
 }
 
+// fullKey carries, in a viewed call's context, the unrestricted query the
+// caller's view narrows.
+type fullKey struct{}
+
+// fullAndView are the unrestricted query and the caller's view of it (nil
+// when the caller sees everything) of a call that answers from q.
+func fullAndView(ctx context.Context, q *fleet.Query) (full, view *fleet.Query) {
+	if full, ok := ctx.Value(fullKey{}).(*fleet.Query); ok {
+		return full, q
+	}
+	return q, nil
+}
+
 // viewQuery is the current query from src, narrowed by view when one is set.
 func viewQuery(ctx context.Context, req *mcpsdk.CallToolRequest, src FleetQuerySource, view FleetView) (*fleet.Query, error) {
-	q, err := src(ctx)
+	_, q, err := viewPair(ctx, req, src, view)
+	return q, err
+}
+
+// viewPair is the current query from src and its narrowing by view when one
+// is set, else that query twice.
+func viewPair(ctx context.Context, req *mcpsdk.CallToolRequest, src FleetQuerySource, view FleetView) (full, q *fleet.Query, err error) {
+	full, err = src(ctx)
 	if err != nil || view == nil {
-		return q, err
+		return full, full, err
 	}
 	var caller *auth.TokenInfo
 	if req != nil && req.Extra != nil {
 		caller = req.Extra.TokenInfo
 	}
-	return view(ctx, caller, q)
+	q, err = view(ctx, caller, full)
+	return full, q, err
 }
 
 // addFleetTool registers one fleet tool: answered from the current (viewed)
@@ -198,7 +230,7 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 		return fleetExplainHandler(q, served)
 	})
 	addFleetTool(server, fleetEntitiesTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
-		return fleetEntitiesHandler(q, link, opts.InstallationConfig)
+		return fleetEntitiesHandler(q, link, opts.InstallationConfig, opts.Runs)
 	}, pagedSpec[fleetEntitiesArgs]())
 	addFleetTool(server, fleetEntityTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetEntityArgs, any] {
 		return fleetEntityHandler(q, link, opts.Reached, served)
@@ -557,7 +589,8 @@ func fleetExplainTool() *mcpsdk.Tool {
 			"it lists one reason per declaring source, the catalog match or the name-only fallback and the cap; its status is " +
 			"always unknown. For a service it adds one REPLACES_INFERRED reason per inferred service it replaced. " + fleetProvenanceNote + " " +
 			"'related' is the subject with everything related to it: owner, domain and the lists " + strings.Join(fleet.RelatedLists(fleet.KindService), ", ") +
-			" of a service (an owner, a domain or an offering lists its services, an offering and an external system their users, a target its service and environment), " +
+			" of a service (an owner, a domain or an offering lists its services, an offering and an external system their users, a target its service and environment, " +
+			"a repository its services, owners and adoption gaps, its reasons saying what calls Pacto in its CI and why), " +
 			"each item with its provenance, each list with total, hidden (counted, never named), completeness and, when it continues, nextOffset; " +
 			"a list over a partial snapshot says a missing relation is unknown. Each attention item and pending change carries drill.in (the revision, change or evidence source that raised it) " +
 			"and drill.out (the direct consumers it reaches, counted, and, when this server serves it, the pacto_impact call that expands it). " +
@@ -578,7 +611,7 @@ func fleetExplainTool() *mcpsdk.Tool {
 
 // explainKinds are the kinds pacto_fleet_explain resolves.
 func explainKinds() []string {
-	return []string{string(fleet.KindService), string(fleet.KindTarget), string(fleet.KindOwner), string(fleet.KindDomain), string(fleet.KindOffering), string(fleet.KindExternal)}
+	return []string{string(fleet.KindService), string(fleet.KindTarget), string(fleet.KindOwner), string(fleet.KindDomain), string(fleet.KindOffering), string(fleet.KindExternal), string(fleet.KindRepository)}
 }
 
 // relatedListNames are every related list name, sorted.
@@ -737,6 +770,9 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"managed services, legacy hosts), each keyed by its canonical identity; class keeps one class. consumable=true lists the " +
 			"offerings you may consume, each row's consumable naming per provider the version, digest, publisher, parameters, " +
 			"guarantees and a snippet to add to a contract; acceptance covers the listed digest; run pacto lock to pin it. " +
+			"kind=repository lists the source repositories that publish contracts or that a pacto.inferred.yaml names, each with repositoryFacts: its CI caller, its last CI plan " +
+			"(from unsigned run records; unknown without them, never clear), its services, owners and provenance (attested by a verified CI certificate, else inferred); " +
+			"caller, plan and no_ci filter them, no_ci keeping the adoption gaps, and summary leads with their count. " +
 			"Rows are ordered by sort (default: kind, then key); page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"text":              {Type: "string", Description: "Substring over name, key and owner"},
@@ -771,6 +807,10 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"consumable":        {Type: "boolean", Description: "Only the offerings you may consume (implies kind=offering): accepted, closed parameter schema, visible to you. Each row's consumable lists providers with version, digest, publisher, classes, parameters (tier contract: set once; tunable: may differ per environment; bounds; a field closed against an installation list carries allowedList, allowed with the values each installation allows and allowedUnknown when a list is not read), guarantees and a snippet to add to a contract. A partial answer means a missing offering is unknown"},
 			"class":             {Type: "string", Description: "External systems of this class (lists kind external when kind is empty)", Enum: fleet.ExternalClasses()},
 			"outside_contract":  {Type: "boolean", Description: "External systems with a managed resource no offering produced (lists kind external when kind is empty)"},
+			"repository":        {Type: "string", Description: "A repository URL or key: that repository and the services and revisions it publishes or that name it"},
+			"caller":            {Type: "string", Description: "Repositories whose CI caller is this; none is a checked absence, unknown when Pacto cannot tell (lists kind repository when kind is empty)", Enum: fleet.RepositoryCallers()},
+			"plan":              {Type: "string", Description: "Repositories whose last CI plan is in this state; unknown when no run records were read for it, never clear (lists kind repository when kind is empty)", Enum: fleet.RepositoryPlans()},
+			"no_ci":             {Type: "boolean", Description: "Repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository when kind is empty)"},
 			"limit":             {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
 			"offset":            {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
 		}), nil),
@@ -810,14 +850,19 @@ type fleetEntitiesArgs struct {
 	Consumable      bool   `json:"consumable"`
 	Class           string `json:"class"`
 	OutsideContract bool   `json:"outside_contract"`
+	Repository      string `json:"repository"`
+	Caller          string `json:"caller"`
+	Plan            string `json:"plan"`
+	NoCI            bool   `json:"no_ci"`
 	Limit           int    `json:"limit"`
 	Offset          int    `json:"offset"`
 	pageArgs
 }
 
 // fleetEntitiesHandler lists entities on q; a consumable list reads the
-// allowed values of the installation installation reads.
-func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
+// allowed values of the installation installation reads, and a repository
+// list the CI run records runs reads for the caller.
+func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState), runs RunsReader) mcpsdk.ToolHandlerFor[fleetEntitiesArgs, any] {
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetEntitiesArgs) (*mcpsdk.CallToolResult, any, error) {
 		if a.Environment != "" && a.Phase == "" && a.Kind != string(fleet.KindTarget) {
 			// ponytail: kind=target is the one listing where environment stands alone.
@@ -836,6 +881,7 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 			HasNonCompliant: a.HasNonCompliant, SourceKind: a.SourceKind, Lifecycle: a.Lifecycle, Failed: a.Failed,
 			Capability: a.Capability, Domain: a.Domain, Service: a.Service, Source: a.Source,
 			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract, Consumable: a.Consumable,
+			Repository: a.Repository, Caller: a.Caller, Plan: a.Plan, NoCI: a.NoCI,
 		}
 		if a.Consumable {
 			f.Installations = fleet.DeclaredInstallations(ctx, installation)
@@ -844,7 +890,16 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 			a.Kind = string(fleet.KindOffering) // ListKinds stays as is; validateConsumable refuses any other kind
 		}
 		f.Kinds = fleet.ListKinds(a.Kind, f)
-		res, err := q.Entities(f)
+		lq := q
+		if slices.Contains(f.Kinds, fleet.KindRepository) && runs != nil {
+			full, view := fullAndView(ctx, q)
+			r, err := runs(ctx, full, view)
+			if err != nil {
+				return nil, nil, err
+			}
+			lq = q.WithCIRuns(r)
+		}
+		res, err := lq.Entities(f)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -853,8 +908,22 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 			v = productview.ToEntityList(res)
 		}
 		r, err := jsonResult(withNextCursor(v, pg, nextOf(res.NextOffset), res.NextOffset != nil))
+		if err == nil && slices.Contains(f.Kinds, fleet.KindRepository) {
+			r = withKey(r, "summary", repositorySummary(res))
+		}
 		return r, nil, err
 	}
+}
+
+// repositorySummary is a repository list's summary line, the adoption
+// gaps first.
+func repositorySummary(res *fleet.EntityList) string {
+	t := res.Aggregate.Repositories
+	out := fmt.Sprintf("%d of %d matched repositories have no CI connected: a declared service names them as its source and no CI publish from them was verified", t.Gaps, res.Total)
+	if t.ServicesWithoutRepository > 0 {
+		out += fmt.Sprintf("; %d declared services have no known repository, so whether they have CI is unknown", t.ServicesWithoutRepository)
+	}
+	return out
 }
 
 func fleetEntityTool() *mcpsdk.Tool {

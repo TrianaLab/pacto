@@ -342,11 +342,11 @@ func (q *Query) repositoryMeta() ProductMeta {
 
 // repositoryDetail is the detail of the repository key names.
 func (q *Query) repositoryDetail(key string) (*EntityDetail, error) {
-	folded := foldRepositoryKey(RepositoryKey(key))
-	e := q.repositories()[folded]
-	if key == "" || e == nil {
-		return nil, &NotFoundError{Kind: string(KindRepository), ID: key}
+	e, err := q.repositoryEntryOf(key)
+	if err != nil {
+		return nil, err
 	}
+	folded := foldRepositoryKey(e.key)
 	ref := q.repositoryRef(e)
 	services := slices.Sorted(maps.Keys(e.services))
 	shown, total, _ := boundSlice(services, MaxDetailPreview)
@@ -501,15 +501,19 @@ func (q *Query) repositoryTally(refs []EntityRef) *RepositoryTally {
 	return t
 }
 
-// validCaller reports whether s is a caller filter value.
-func validCaller(s string) bool {
-	return s == CallerV2 || s == CallerV1 || s == CallerNone || s == CallerUnknown
+// RepositoryCallers are the caller filter values.
+func RepositoryCallers() []string { return []string{CallerV2, CallerV1, CallerNone, CallerUnknown} }
+
+// RepositoryPlans are the plan filter values.
+func RepositoryPlans() []string {
+	return []string{PlanClear, PlanBlocked, PlanUnverified, PlanNone, PlanUnknown}
 }
 
+// validCaller reports whether s is a caller filter value.
+func validCaller(s string) bool { return slices.Contains(RepositoryCallers(), s) }
+
 // validPlan reports whether s is a plan filter value.
-func validPlan(s string) bool {
-	return s == PlanClear || s == PlanBlocked || s == PlanUnverified || s == PlanNone || s == PlanUnknown
-}
+func validPlan(s string) bool { return slices.Contains(RepositoryPlans(), s) }
 
 // hiddenRepositories is, for a restricted out of base, how many services
 // each visible repository lost to the view (never named) and how many
@@ -730,4 +734,95 @@ func (q *Query) runLimitations() ([]Limitation, bool) {
 			Message: strconv.Itoa(n) + " CI run records name a repository or service Pacto cannot place on one repository; they are left out"})
 	}
 	return lims, q.runs.Completeness == CompletenessPartial || q.joined().unmatched > 0
+}
+
+// ReasonRepositoryCaller is the explain reason that says what calls Pacto in
+// a repository's CI and why.
+const ReasonRepositoryCaller = "REPOSITORY_CALLER"
+
+// repositoryEntryOf is the repository key names, or NotFound.
+func (q *Query) repositoryEntryOf(key string) (*repositoryEntry, error) {
+	if e := q.repositories()[foldRepositoryKey(RepositoryKey(key))]; key != "" && e != nil {
+		return e, nil
+	}
+	return nil, &NotFoundError{Kind: string(KindRepository), ID: key}
+}
+
+// repositoryGaps are the adoption items of repository e, severity first.
+func (q *Query) repositoryGaps(e *repositoryEntry) *AttentionList {
+	return q.attentionList(q.collectAttention(), AttentionFilter{Kind: string(KindRepository), Key: e.key, Limit: MaxAttentionLimit})
+}
+
+// explainRepository explains a repository: what calls Pacto in its CI and
+// why (from its newest attested revision when one is), each adoption gap
+// worded with how its service names it, and what the answer cannot tell.
+// Its status is its last plan's state.
+func (q *Query) explainRepository(key string) (*ExplainResult, error) {
+	e, err := q.repositoryEntryOf(key)
+	if err != nil {
+		return nil, err
+	}
+	ref := q.repositoryRef(e)
+	res := &ExplainResult{Meta: q.meta(), Subject: e.key, Kind: string(KindRepository), Status: ref.Status, Reasons: []Reason{}}
+	caller := Reason{Code: ReasonRepositoryCaller, Message: "caller " + e.caller + ": " + e.reason}
+	if e.newest != nil {
+		caller.Source = string(e.newest.Key)
+	}
+	res.Reasons = append(res.Reasons, caller)
+	for _, it := range q.repositoryGaps(e).Items {
+		res.Reasons = append(res.Reasons, Reason{Code: it.Code, Message: it.Reason, Source: it.Source})
+	}
+	lims, partial := q.repositoryLimitations()
+	for _, l := range lims {
+		res.Reasons = append(res.Reasons, Reason{Code: l.Code, Message: l.Message})
+	}
+	res.Meta.Limitations = append(res.Meta.Limitations, lims...)
+	if partial {
+		res.Meta.Completeness = partialOf(res.Meta.Completeness)
+	}
+	sortReasons(res.Reasons[1:])
+	return res, nil
+}
+
+// relatedRepository is a repository's services, their owners and its
+// adoption gaps, each gap drilling in to its newest attested revision (else
+// the rung that named it) and out to its service's consumers.
+func (q *Query) relatedRepository(key string) (*Related, map[string]relatedSource, error) {
+	e, err := q.repositoryEntryOf(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	d, _ := q.repositoryDetail(e.key) // e exists, so the detail does
+	r := d.Repository
+	in := Origin{}
+	if e.newest != nil {
+		rev := revisionEntityRef(e.newest)
+		in = Origin{Revision: &rev, Publisher: e.newest.Provenance.Signature.Signer, Signature: e.newest.Provenance.Signature.Status}
+	}
+	out := map[ServiceKey]Impact{}
+	l := q.repositoryGaps(e)
+	gaps := make([]RelatedItem, 0, len(l.Items))
+	for _, it := range l.Items {
+		sk := ServiceKey(it.Service)
+		if _, ok := out[sk]; !ok {
+			out[sk] = q.serviceImpact(sk)
+		}
+		drill := &Drill{In: in, Out: out[sk]}
+		drill.In.Source = it.Source
+		gaps = append(gaps, RelatedItem{Entity: it.Entity, Code: it.Code, Note: it.Summary, Drill: drill})
+	}
+	return &Related{Meta: d.Meta, Entity: d.Entity}, map[string]relatedSource{
+		RelatedServices:  {items: refItems(r.Services, r.Facts.Provenance), total: r.ServicesTotal, hidden: r.Facts.HiddenServices},
+		RelatedOwners:    {items: refItems(r.Owners, ProvenanceDeclared), total: len(r.Owners)},
+		RelatedAttention: {items: gaps, total: l.Total, sorted: true},
+	}, nil
+}
+
+// serviceImpact is who a change of service sk reaches: its direct
+// consumers, with no revision change to analyse.
+func (q *Query) serviceImpact(sk ServiceKey) Impact {
+	d, _ := q.serviceDetail(string(sk)) // a gap names a service of the snapshot
+	c := &serviceCtx{key: sk, self: d.Entity, detail: d.Service, meta: d.Meta.Completeness}
+	c.consumers = q.relatedConsumers(c)
+	return c.impact("", "")
 }

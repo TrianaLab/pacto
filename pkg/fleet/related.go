@@ -23,6 +23,7 @@ const (
 	RelatedAttention      = "attention"
 	RelatedServices       = "services"
 	RelatedUsers          = "users"
+	RelatedOwners         = "owners"
 )
 
 // relatedLists is the closed list of names per kind. A service answers who
@@ -30,14 +31,16 @@ const (
 // revisions not yet running everywhere, the sources that reported it and its
 // attention items. An owner and a domain list their services; an offering
 // lists its providers (services) and consumers (users); an external system
-// lists its users; a target lists its service and the revision it runs.
+// lists its users; a target lists its service and the revision it runs; a
+// repository lists its services, their owners and its adoption gaps.
 var relatedLists = map[EntityKind][]string{
-	KindService:  {RelatedConsumers, RelatedDependencies, RelatedOfferings, RelatedEnvironments, RelatedPendingChanges, RelatedSources, RelatedAttention},
-	KindOwner:    {RelatedServices},
-	KindDomain:   {RelatedServices},
-	KindOffering: {RelatedServices, RelatedUsers},
-	KindExternal: {RelatedUsers},
-	KindTarget:   {RelatedServices, RelatedEnvironments},
+	KindRepository: {RelatedServices, RelatedOwners, RelatedAttention},
+	KindService:    {RelatedConsumers, RelatedDependencies, RelatedOfferings, RelatedEnvironments, RelatedPendingChanges, RelatedSources, RelatedAttention},
+	KindOwner:      {RelatedServices},
+	KindDomain:     {RelatedServices},
+	KindOffering:   {RelatedServices, RelatedUsers},
+	KindExternal:   {RelatedUsers},
+	KindTarget:     {RelatedServices, RelatedEnvironments},
 }
 
 // RelatedLists is the closed list of related list names kind answers, nil for
@@ -211,6 +214,8 @@ func (q *Query) relatedOf(kind EntityKind, key string) (*Related, map[string]rel
 		return q.relatedOffering(key)
 	case KindExternal:
 		return q.relatedExternal(key)
+	case KindRepository:
+		return q.relatedRepository(key)
 	default:
 		return q.relatedTarget(key)
 	}

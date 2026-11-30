@@ -118,8 +118,14 @@ func fleetRows() []surfaceRow {
 	return slices.Concat(
 		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "created-from", "environment", "cluster",
 			"has-non-compliant", "limit", "offering", "offset", "owner", "owner-key", "ownership", "phase", "sort", "source-kind", "status", "template",
-			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract"),
-		alike("", "", "GET /api/fleet/entities", "the repository filters reach the CLI and MCP with pacto fleet repositories (508-S9 P5)", "repository", "caller", "plan", "no-ci"),
+			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract",
+			"repository", "caller", "plan", "no-ci"),
+		[]surfaceRow{
+			{"fleet repositories", "", "", "alias of pacto fleet entities --kind repository; agents and the dashboard use pacto_fleet_entities and GET /api/fleet/entities with kind repository; " +
+				"README badges are served at GET /badge/<service>/<metric>.svg outside the OpenAPI document"},
+		},
+		alike("fleet repositories", "", "", "pacto fleet repositories is pacto fleet entities --kind repository; MCP and the dashboard take the same filter on pacto_fleet_entities and GET /api/fleet/entities",
+			"text", "owner", "owner-key", "caller", "plan", "no-ci", "limit", "offset", "cursor", "page-size", "stats-read-registry"),
 		[]surfaceRow{
 			{"fleet entities --stats-read-registry", "", "", "the stats repository is a process setting: pacto mcp --stats-read-registry and pacto dashboard --stats-registry read the same run records for every repository answer"},
 			{"fleet entities --kind", "pacto_fleet_entities.kind", "GET /api/fleet/entities?kinds", "the route takes several kinds, the CLI and MCP one"},
@@ -1309,6 +1315,7 @@ var jsonRuns = map[string][]string{
 	"explain":                 {"does-not-exist"},
 	"fleet attention":         {},
 	"fleet entities":          {},
+	"fleet repositories":      {},
 	"fleet entity":            {"service", "payments"},
 	"fleet explain":           {"payments"},
 	"fleet get":               {"payments"},
