@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/sigstore/sigstore-go/pkg/bundle"
 	"github.com/sigstore/sigstore-go/pkg/root"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -100,6 +102,25 @@ func readSigners(ctx context.Context, reg Registry, root root.TrustedMaterial, t
 		return "", errSignerRead
 	}, repo, digest, accept)
 	return signers, commits, err
+}
+
+// KeyHint is the public-key hint (signing.Hint) the first key signature of
+// repo@digest names, or "" when none names one. It is unverified: a key
+// signature verifies only with its key, so the hint says who claims to have
+// signed, never who did. Only the 64 hex digits of a hint are returned, so
+// no other text a bundle carries reaches a label.
+func KeyHint(ctx context.Context, reg Registry, repo, digest string) string {
+	hint := ""
+	_ = verifyReferrers(ctx, reg, func(b, _ []byte) (string, error) {
+		var bb bundle.Bundle
+		if hint == "" && bb.UnmarshalJSON(b) == nil {
+			if h := string(bb.GetVerificationMaterial().GetPublicKey().GetHint()); len(h) == 64 && strings.Trim(h, "0123456789abcdef") == "" {
+				hint = h
+			}
+		}
+		return "", errSignerRead
+	}, repo, digest, isSignPredicate)
+	return hint
 }
 
 // CheckPublisher judges who signed repo@digest against rules and pins: it is

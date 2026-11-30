@@ -244,13 +244,23 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 	service.Domain = contract.OCIDomain(repo)
 	pins, why, cut := t.pinsOf(ctx, service)
 	v, signers, commit := publish.CheckPublisher(ctx, p.reg, tm, rekorURL != "", repo, digest, service, "", t.rules, t.source, pins, t.operator)
+	keyHint := ""
 	if len(signers) == 0 && v.Verdict == delivery.VerdictUnknown {
-		// No keyless signer verified: the operator's key may be the only one.
+		// No keyless signer verified: the operator's key may be the only one,
+		// else a key this installation does not hold may have signed.
 		if id, ok := p.operatorKeySigned(ctx, t.operator, repo, digest); ok {
 			v = delivery.OperatorRefusal(id)
+		} else {
+			keyHint = publish.KeyHint(ctx, p.reg, repo, digest)
 		}
 	}
 	sig = signatureOf(v, t.expect, commit, sig)
+	if keyHint != "" {
+		// Named so the publisher reads as the key, still unknown: without the
+		// key the signature cannot be checked, so nothing accepts it.
+		sig.Signer = keyHint
+		sig.Reason = capReason(fmt.Sprintf("Signed with the public key %s, which this installation does not hold, so the signature was not verified.", keyHint[:12]))
+	}
 	switch {
 	case v.Source == delivery.PublisherSourcePin:
 		sig.Reason = capReason(pinReason(v, service, pins, t.rules))
