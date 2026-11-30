@@ -36,13 +36,14 @@ func IntentDigest(spec OperationSpec, stage StageSpec) string {
 	b, _ := json.Marshal(struct {
 		Type                string     `json:"type"`
 		Stage               string     `json:"stage"`
+		Environment         string     `json:"environment,omitempty"`
 		Facet               string     `json:"facet"`
 		Params              Params     `json:"params"`
 		Reason              string     `json:"reason"`
 		OnBehalfOf          *Principal `json:"onBehalfOf"`
 		Cause               *Cause     `json:"cause,omitempty"`
 		StagePolicySnapshot StageSpec  `json:"stagePolicySnapshot"`
-	}{spec.Type, spec.Stage, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, stage})
+	}{spec.Type, spec.Stage, spec.Environment, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, stage})
 	return sha256Hex(b)
 }
 
@@ -199,6 +200,9 @@ type PlanInput struct {
 	// confirmed (EnvironmentsView.Rungs); nil when the ladder is unknown. An
 	// environment off the ladder is one Pacto cannot tell is not production.
 	Ladder []string
+	// Environment is what a Stage-less provision operation plans an
+	// environment from (Spec.Environment set); nil for every other plan.
+	Environment *EnvironmentInput
 	// Gates are the promoter's gate providers, like RequireOwnerTeam
 	// promoter configuration: the suites pre-gate reads which checks run on
 	// an eval provider. A client plans with ClassPolicy.PlanGates, the types
@@ -249,6 +253,10 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		rampGate(ctx, in, &p)
 		routeToServiceTeam(in, &p)
 	case TypeProvision:
+		if in.Environment != nil {
+			planEnvironmentOp(in, &p)
+			break
+		}
 		planProvisionOp(in, &p)
 		routeToServiceTeam(in, &p)
 	}
@@ -354,7 +362,7 @@ func planRefusal(in PlanInput) string {
 		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)
 	case in.Spec.Facet == FacetPointer && in.Spec.Params.From != in.Status.Pointer:
 		return fmt.Sprintf("PointerMoved: from is %q but the Stage runs %q", in.Spec.Params.From, in.Status.Pointer)
-	case in.Spec.Facet == FacetProvision && !sameRef(in.Spec.Params.From, in.LastProvisioned):
+	case in.Spec.Facet == FacetProvision && in.Spec.Environment == "" && !sameRef(in.Spec.Params.From, in.LastProvisioned):
 		return fmt.Sprintf("ProvisionFromMoved: from is %q but the last provision handed off %q", in.Spec.Params.From, in.LastProvisioned)
 	case in.Spec.Facet == FacetLevel && Level(in.Spec.Params.From) != CurrentLevel(in.Stage, in.Status):
 		return fmt.Sprintf("LevelMoved: from is %q but the Stage is on %q", in.Spec.Params.From, CurrentLevel(in.Stage, in.Status))

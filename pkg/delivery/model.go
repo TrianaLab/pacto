@@ -733,11 +733,19 @@ type Cause struct {
 }
 
 // OperationSpec is the intent. It is frozen at admission.
+// +kubebuilder:validation:XValidation:rule="has(self.stage) && size(self.stage) > 0 ? !has(self.environment) : (self.type == 'delivery.pacto.trianalab.io/provision' && has(self.environment))",message="set exactly one of stage and environment; an operation with environment and no Stage is of type delivery.pacto.trianalab.io/provision"
 type OperationSpec struct {
 	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision
 	Type string `json:"type"`
-	// Stage is the name of a Stage in the operation's namespace.
-	Stage string `json:"stage"`
+	// Stage is the name of a Stage in the operation's namespace; empty on
+	// an operation that provisions an environment, which has no Stage
+	// before its cluster exists.
+	// +optional
+	Stage string `json:"stage,omitempty"`
+	// Environment is the environment a Stage-less provision operation
+	// creates, updates or deletes, built from the offering it declares.
+	// +optional
+	Environment string `json:"environment,omitempty"`
 	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision
 	Facet string `json:"facet"`
 	// +optional

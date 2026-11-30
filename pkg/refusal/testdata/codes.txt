@@ -89,6 +89,7 @@ WrapWouldChangeWorkload
 NamespaceNotOwned
 ProviderConfigMissing
 StaticCredentialsRefused
+EnvironmentDeleteNeedsPerson
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive
@@ -111,6 +112,7 @@ PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned
 ENVIRONMENT_OFFERING_NOT_CLUSTER
+TargetNotAllowed
 NoPrincipal
 SelfPrincipal
 NotAPerson

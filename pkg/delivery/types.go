@@ -367,6 +367,21 @@ type ClassPolicy struct {
 	// delivery.environments.ladder. ProductionEnvironment reads them, so the
 	// promoter, every client and the provisioning floor agree.
 	ProductionEnvironments []string `json:"productionEnvironments,omitempty"`
+	// EnvironmentUnattendedTargets are the ProviderConfig names an
+	// environment may be created on with no person
+	// (idp.environments.unattendedTargets); empty means only targets with
+	// no ProviderConfig.
+	EnvironmentUnattendedTargets []string `json:"environmentUnattendedTargets,omitempty"`
+	// EnvironmentMaxUnattendedPerOwner is how many environments one owner
+	// may hold with no person (idp.environments.maxUnattendedPerOwner); 0
+	// sets no cap.
+	EnvironmentMaxUnattendedPerOwner int `json:"environmentMaxUnattendedPerOwner,omitempty"`
+}
+
+// EnvironmentFloor is the floor options of environments the policy p
+// publishes, with the open environments counted per owner.
+func (p ClassPolicy) EnvironmentFloor(open map[string]int) FloorOptions {
+	return FloorOptions{UnattendedTargets: p.EnvironmentUnattendedTargets, MaxUnattendedPerOwner: p.EnvironmentMaxUnattendedPerOwner, OpenUnattended: open}
 }
 
 // PersonSigner is one issuer whose keyless certificates may sign an

@@ -12,6 +12,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -226,11 +227,23 @@ func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding
 		r.Allowed = k.(*kind.Enum).Want
 		r.Closest = r.Allowed[0]
 		r.Message = r.Field + " names a class this offering does not offer: use one of " + joinValues(r.Allowed)
+	case targetList(c.doc, at, k):
+		r.Code, r.Allowed = finding.Code(refusal.TargetNotAllowed), k.(*kind.Enum).Want
+		r.Closest = r.Allowed[0]
+		r.Message = r.Field + " names a target this offering does not list: use one of " + joinValues(r.Allowed)
 	default:
 		r.Closest, r.Allowed = closest(schemaNode(c.doc, at), k)
 		r.Message = r.Field + " is outside this offering's parameters: use a value " + cmp.Or(schemaBound(c.doc, at), "the schema allows")
 	}
 	c.add(refused, at, r)
+}
+
+// targetList reports whether k is an enum violation of the parameter at at
+// marked envoffering.KeywordProviderConfig: its enum is the target list.
+func targetList(doc map[string]any, at []string, k jsonschema.ErrorKind) bool {
+	_, isEnum := k.(*kind.Enum)
+	_, marked := schemaNode(doc, at)[envoffering.KeywordProviderConfig]
+	return isEnum && marked
 }
 
 // add appends r, the refusal at path, unless that path already holds one,

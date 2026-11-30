@@ -46,10 +46,11 @@ var planElsewhere = map[string]string{
 	"privileged field tunable":                 "pkg/block TestPrivilegedTunableIsTierNotTunable",
 	"privileged field exposed":                 "pkg/block TestPrivilegedEnumNeedsPerson",
 	"offering reference not pinned":            "TestUnpinnedRefSameCodeCheckAndGate",
-	"environment offering produces no cluster": "pending 515-S13 P4, the environment planner",
+	"environment offering produces no cluster": "TestEnvironmentOfferingGate",
 	"cluster interface missing":                "internal/app TestDeclareClusterOfferingRefusedWithoutInterface, the offering acceptance plan",
-	"provider config missing":                  "pending 515-S13 P4, the environment planner",
-	"static credentials refused":               "pending 515-S13 P4, the environment planner",
+	"provider config missing":                  "TestProviderConfigMissingRefusesAtParameters",
+	"static credentials refused":               "TestProviderConfigMissingRefusesAtParameters",
+	"environment delete needs a person":        "TestEnvironmentDeleteNeedsPersonUnlessExpired",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

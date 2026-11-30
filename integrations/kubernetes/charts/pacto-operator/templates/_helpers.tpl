@@ -1313,7 +1313,7 @@ The schema refuses an unknown name first: that fail backs up
 {{- $allowed := dig "allowed" dict (.Values.idp | default dict) }}
 {{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
 {{- $envs := dig "environments" dict (.Values.idp | default dict) }}
-{{- if and (or $envs.providerConfigResources $envs.allowStaticCredentials) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.environments needs profile idp" }}{{ end }}
+{{- if and (or $envs.providerConfigResources $envs.allowStaticCredentials $envs.unattendedTargets) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.environments needs profile idp" }}{{ end }}
 {{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" "externalDNS" "external-dns" }}
 {{- if dig $key "install" false ($.Values.idp | default dict) }}
 {{- if include "pacto-operator.hardened" $ }}{{ fail (printf "profile hardened renders no ClusterRole: leave idp.%s.install false" $key) }}{{ end }}

@@ -105,3 +105,32 @@ var _ = Describe("Stage environment", func() {
 		}
 	})
 })
+
+// TestOperationEnvironmentXValidation, as envtest specs: an Operation names
+// exactly one of stage and environment, and one with environment and no
+// Stage provisions.
+var _ = Describe("Operation environment", func() {
+	op := func(name string, spec map[string]any) *unstructured.Unstructured {
+		spec["actor"] = map[string]any{"user": "bot"}
+		u := &unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{"namespace": "default", "name": name}, "spec": spec}}
+		u.SetGroupVersionKind(schema.GroupVersionKind{Group: "delivery.pacto.trianalab.io", Version: "v1", Kind: "Operation"})
+		return u
+	}
+	const provision = "delivery.pacto.trianalab.io/provision"
+
+	It("takes a Stage-less provision of an environment", func() {
+		Expect(k8sClient.Create(ctx, op("env-op-ok", map[string]any{"type": provision, "facet": "provision", "environment": "pr-482"}))).To(Succeed())
+	})
+
+	It("refuses both, neither, and an environment on another type", func() {
+		for name, spec := range map[string]map[string]any{
+			"env-op-both":    {"type": provision, "facet": "provision", "stage": "payments-prod", "environment": "pr-482"},
+			"env-op-neither": {"type": provision, "facet": "provision"},
+			"env-op-promote": {"type": "delivery.pacto.trianalab.io/promote", "facet": "pointer", "environment": "pr-482"},
+		} {
+			err := k8sClient.Create(ctx, op(name, spec))
+			Expect(err).To(HaveOccurred(), name)
+			Expect(err.Error()).To(ContainSubstring("set exactly one of stage and environment"), name)
+		}
+	})
+})

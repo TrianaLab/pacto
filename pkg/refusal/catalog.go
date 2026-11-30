@@ -110,6 +110,9 @@ const (
 	// (515-S13).
 	ProviderConfigMissing    Code = "ProviderConfigMissing"
 	StaticCredentialsRefused Code = "StaticCredentialsRefused"
+	// EnvironmentDeleteNeedsPerson: an environment delete other than the
+	// expiry of a temporary, non-production environment (515-S13).
+	EnvironmentDeleteNeedsPerson Code = "EnvironmentDeleteNeedsPerson"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -142,6 +145,9 @@ const (
 	// EnvironmentOfferingNotCluster: an environment names an offering that
 	// produces no cluster (515-S13).
 	EnvironmentOfferingNotCluster Code = "ENVIRONMENT_OFFERING_NOT_CLUSTER"
+	// TargetNotAllowed: a value outside the target list of a parameter
+	// marked x-pacto-provider-config (515-S13).
+	TargetNotAllowed Code = "TargetNotAllowed"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -377,6 +383,7 @@ var catalog = []Entry{
 	{Code: NamespaceNotOwned, Family: FamilyProvision, Meaning: "Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply", Next: "list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>", MCP: "pacto_fleet_entities"},
 	{Code: ProviderConfigMissing, Family: FamilyProvision, Meaning: "Pacto checked the ProviderConfig an environment target maps to and the installation does not have it", Next: "ask a platform admin to create ProviderConfig '<name>' with federated identity", MCP: "pacto_fleet_get"},
 	{Code: StaticCredentialsRefused, Family: FamilyProvision, Meaning: "Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile idp refuses unless an admin allows them", Next: "switch ProviderConfig '<name>' to federated identity, or list it in idp.environments.allowStaticCredentials", MCP: "pacto_fleet_get"},
+	{Code: EnvironmentDeleteNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary", Next: "approve the delete as a person", MCP: "pacto_delivery_inbox"},
 
 	// parameters
 	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares", MCP: "pacto_check"},
@@ -401,6 +408,7 @@ var catalog = []Entry{
 	{Code: SchemaTooLarge, Family: FamilyParameters, Meaning: "Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties", Next: "split the offering, or flatten its parameter schema within the bounds", MCP: "pacto_check"},
 	{Code: OfferingRefNotPinned, Family: FamilyParameters, Meaning: "Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere", Next: "pacto lock", MCP: "pacto_check"},
 	{Code: EnvironmentOfferingNotCluster, Family: FamilyParameters, Meaning: "Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster)", Next: "name an offering that produces a cluster: pacto fleet offerings --consumable lists them", MCP: "pacto_fleet_entities"},
+	{Code: TargetNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them", Next: "pick a target the offering lists: pacto block get <offering> --detail schema shows them", MCP: "pacto_block_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},

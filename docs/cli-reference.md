@@ -292,8 +292,15 @@ pacto block list [flags]
 
 Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering or
-golden-path; the name is the block's.
+digest pacto block publish binds to. The kind is service, offering,
+golden-path or environment-offering; the name is the block's.
+
+environment-offering/&lt;name&gt; plans the environment a service's newest
+accepted revision declares on an offering that produces a cluster (or a
+ladder rung declares): one provision operation with no Stage, its gates and
+who approves it. Values that differ from the declaration (--values) are a
+what-if with no intent digest; declare them first. publish proposes the
+operation on the hub of your kubeconfig.
 
 Starts: workload:&lt;name&gt; declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -351,6 +358,9 @@ pacto block plan <kind>[/<name>] [flags]
 
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
+
+  # Plan the preview environment pr-482 payments declares
+  pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml

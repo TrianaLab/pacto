@@ -29,7 +29,8 @@ func (s *Service) BlockKernel() *block.Kernel {
 // blockPlanners are the planners of the kinds this service plans, each a
 // thin caller of the engine that planned the kind before the kernel.
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
-	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s}}
+	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
+		block.KindEnvironmentOffering: environmentPlanner{s}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -41,6 +42,11 @@ type BlockCaller struct {
 	Accept  AcceptOptions
 	// Catalog is whose signature a catalog start's pack must carry.
 	Catalog CatalogSource
+	// Delivery is the caller's delivery client on the hub: an environment
+	// plan reads its policy and ladder, and its publish proposes there.
+	// Nil plans with the default policy and no ladder, and publishes
+	// nothing.
+	Delivery *Delivery
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
@@ -55,6 +61,8 @@ type BlockSeen struct {
 	Accepted    *AcceptResult
 	// Catalog is what a catalog publish did with each entry.
 	Catalog []CatalogPublished
+	// Environment is what an environment plan read and decided.
+	Environment *EnvironmentPlan
 }
 
 // seen is the caller's BlockSeen, a throwaway one when it set none.
@@ -121,6 +129,16 @@ type blockRegistry struct{ s *Service }
 // store when it has one and the caller's declare engine names no registry
 // of its own, else through the registry Head and Previous read.
 func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, error) {
+	b, err := g.pull(ctx, r)
+	if err != nil {
+		return block.Block{}, err
+	}
+	return blockOf(r, b), nil
+}
+
+// pull reads the bundle r names as Resolve does, an error wrapping
+// block.ErrNotFound when the registry answers it is missing.
+func (g blockRegistry) pull(ctx context.Context, r block.Ref) (*contract.Bundle, error) {
 	var b *contract.Bundle
 	var err error
 	if req := BlockCallerOf(ctx).Declare; req.Store == nil && g.s.BundleStore != nil {
@@ -129,12 +147,9 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 		b, err = g.s.store(req).Pull(ctx, r.String())
 	}
 	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
-		return block.Block{}, fmt.Errorf("%w: %w", block.ErrNotFound, err)
+		return nil, fmt.Errorf("%w: %w", block.ErrNotFound, err)
 	}
-	if err != nil {
-		return block.Block{}, err
-	}
-	return blockOf(r, b), nil
+	return b, err
 }
 
 // Head is the digest of repo's newest version, "" when the registry holds

@@ -543,7 +543,13 @@
               "type": "array",
               "maxItems": 50,
               "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
-            }
+            },
+            "unattendedTargets": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
+            },
+            "maxUnattendedPerOwner": { "type": "integer", "minimum": 0, "maximum": 1000 }
           }
         },
         "member": {

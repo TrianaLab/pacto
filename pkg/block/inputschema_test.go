@@ -3,8 +3,10 @@ package block
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -63,5 +65,22 @@ func TestKindsRegisterFourteen(t *testing.T) {
 		KindSettings, KindAdoption, KindSource, KindProducer, KindClusterMember, KindCatalog, KindPlacement}
 	if !reflect.DeepEqual(kinds, want) {
 		t.Fatalf("kinds %v", kinds)
+	}
+}
+
+// TestEnvironmentKindSpecRow: the environment-offering row is filled: its
+// document is the contract schema, Crossplane applies it, a delete or
+// retire needs a person with EnvironmentDeleteNeedsPerson and an edit
+// none (its plan decides), and its publish records the provision intent.
+func TestEnvironmentKindSpecRow(t *testing.T) {
+	i := slices.IndexFunc(Kinds(), func(s KindSpec) bool { return s.Kind == KindEnvironmentOffering })
+	s := Kinds()[i]
+	if s.Pending != "" || s.Adapter != "crossplane" || !s.Consumed || len(s.Document) == 0 || s.AuditPredicate != predicateProvision || s.InUseCode != refusal.EnvironmentInUse {
+		t.Fatalf("%+v", s)
+	}
+	for action, want := range map[Action][]refusal.Code{ActionDelete: {refusal.EnvironmentDeleteNeedsPerson}, ActionRetire: {refusal.EnvironmentDeleteNeedsPerson}, ActionEdit: nil} {
+		if got := s.Person(Change{Action: action}); !slices.Equal(got, want) {
+			t.Errorf("%s: %v", action, got)
+		}
 	}
 }

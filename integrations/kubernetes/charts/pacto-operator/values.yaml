@@ -161,6 +161,13 @@ idp:
     # is shown as a risk. Any other ProviderConfig with static keys makes its
     # target unavailable (`StaticCredentialsRefused`).
     allowStaticCredentials: []
+    # -- ProviderConfig names an environment may be created on with no person.
+    # Empty means only targets with no ProviderConfig (such as a vcluster
+    # in-cluster target); every other target waits for a person.
+    unattendedTargets: []
+    # -- How many temporary environments one owner may hold with no person;
+    # past it, a new one waits for a person. 0 sets no cap.
+    maxUnattendedPerOwner: 3
 
 crossplane:
   offerings:

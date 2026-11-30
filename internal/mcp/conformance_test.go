@@ -25,6 +25,7 @@ var conformancePaths = map[string][]string{
 	"out of range":                   {"environments[production].values.storageGi", "values.storageGi"},
 	"unknown key":                    {"values.storegeGi"},
 	"class not offered":              {"values.class"},
+	"target not allowed":             {"values.target"},
 	"contract field per environment": {"environments[production].values.engine"},
 	"sensitive value inline":         {"values.password"},
 	"required parameter missing":     {"values.region"},

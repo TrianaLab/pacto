@@ -57,6 +57,7 @@ type KindSpec struct {
 const (
 	predicateSigned     = "https://sigstore.dev/cosign/sign/v1"
 	predicateAcceptance = "delivery.pacto.trianalab.io/acceptance/v1"
+	predicateProvision  = "delivery.pacto.trianalab.io/provision-intent/v1"
 )
 
 // The reasons the kernel's rows record for fields their owners fill.
@@ -85,7 +86,11 @@ func Kinds() []KindSpec {
 			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.GoldenPathInUse, AuditPredicate: predicateSigned,
 			NA: map[string]string{"Suite": noOwnSuite, "InUse": "pending 515-S8",
 				"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
-		pending(KindEnvironmentOffering, SchemaProducerCRD, refusal.BlockInUse, "515-S13"),
+		{Kind: KindEnvironmentOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: environmentPerson, SchemaSource: SchemaProducerCRD,
+			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateProvision,
+			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
+				"InUse":  "an environment is deleted once no accepted revision or rung declares it, or its expiry passes; never by a delete of its own",
+				"Writes": "the composite kind comes from the offering's producer"}},
 		pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"),
 		pending(KindPolicy, SchemaGateType, refusal.BlockInUse, "511-S9"),
 		pending(KindAgentAccess, SchemaToolList, "", "511-S9"),
@@ -120,6 +125,16 @@ func contractSchema(_ context.Context, _ *Kernel, t Target) ([]byte, string, err
 		return nil, "", fmt.Errorf("pactoVersion %s has no schema in this Pacto: upgrade Pacto to read it", v)
 	}
 	return doc, v, nil
+}
+
+// environmentPerson is the person rule of an environment: deleting or
+// retiring one needs a person (its plan decides an expiry delete, which
+// needs none).
+func environmentPerson(c Change) []refusal.Code {
+	if c.Action == ActionDelete || c.Action == ActionRetire {
+		return []refusal.Code{refusal.EnvironmentDeleteNeedsPerson}
+	}
+	return nil
 }
 
 // destructive is the person rule every kind shares: deleting or retiring a

@@ -114,6 +114,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `NamespaceNotOwned` | Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply | list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/&lt;name&gt; | `pacto_fleet_entities` |
 | `ProviderConfigMissing` | Pacto checked the ProviderConfig an environment target maps to and the installation does not have it | ask a platform admin to create ProviderConfig '&lt;name&gt;' with federated identity | `pacto_fleet_get` |
 | `StaticCredentialsRefused` | Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile idp refuses unless an admin allows them | switch ProviderConfig '&lt;name&gt;' to federated identity, or list it in idp.environments.allowStaticCredentials | `pacto_fleet_get` |
+| `EnvironmentDeleteNeedsPerson` | Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary | approve the delete as a person | `pacto_delivery_inbox` |
 
 ## Offering parameters
 
@@ -141,6 +142,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
 | `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
 | `ENVIRONMENT_OFFERING_NOT_CLUSTER` | Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster) | name an offering that produces a cluster: pacto fleet offerings --consumable lists them | `pacto_fleet_entities` |
+| `TargetNotAllowed` | Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them | pick a target the offering lists: pacto block get &lt;offering&gt; --detail schema shows them | `pacto_block_check` |
 
 ## Delivery
 

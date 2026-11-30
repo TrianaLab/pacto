@@ -520,7 +520,7 @@ rows:
     form: n/a
     mcp: ENVIRONMENT_OFFERING_NOT_CLUSTER
     check: ENVIRONMENT_OFFERING_NOT_CLUSTER
-    plan: "pending: 515-S13"
+    plan: ENVIRONMENT_OFFERING_NOT_CLUSTER
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -541,7 +541,7 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S13 P4"
+    plan: ProviderConfigMissing
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S13 P11"
@@ -551,7 +551,28 @@ rows:
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S13 P4"
+    plan: StaticCredentialsRefused
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S13 P11"
+  - name: target not allowed
+    kinds: [service, environment-offering]
+    fixture: target-not-allowed
+    input: "target: prod-us against a target parameter whose enum, marked x-pacto-provider-config, lists in-cluster and prod-eu"
+    form: TargetNotAllowed
+    mcp: TargetNotAllowed
+    check: TargetNotAllowed
+    plan: TargetNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S13 P11"
+  - name: environment delete needs a person
+    kinds: [environment-offering]
+    input: "dropping a persistent environment from the newest accepted revision of its service, so its delete is no declared expiry"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: EnvironmentDeleteNeedsPerson
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S13 P11"
