@@ -26,7 +26,7 @@ const b = await chromium.launch(); const out = []; const errs = [];
 await Promise.all([[1440, 900], [390, 844]].map(async ([w, h]) => { /* both widths in parallel */
   const ctx = await b.newContext({ viewport: { width: w, height: h } }); await memServe(ctx); const p = await ctx.newPage(); p.setDefaultTimeout(4000); p.on('pageerror', (e) => errs.push(e.message));
   for (const [r, label, ctl, want, keep, prep, fold] of C) { try {
-    await p.goto(BASE + '&n=' + Math.random() + r); await p.evaluate(() => { localStorage.setItem('pacto-hint-scope', '1'); localStorage.setItem('pacto-scope', 'team'); }); await p.reload(); await p.waitForTimeout(900);
+    await p.goto(BASE + '&n=' + Math.random() + r); await p.evaluate(() => { localStorage.setItem('pacto-hint-scope', '1'); localStorage.setItem('pacto-scope', 'team'); }); await p.reload(); await ENV.booted(p); await p.waitForTimeout(900);
     if (prep) { const s = p.locator(prep).first(); if (await s.count()) { await s.scrollIntoViewIfNeeded(); await s.click(); await p.waitForTimeout(200); } }
     let el; if (typeof ctl === 'string') el = p.locator(ctl).first(); else if (ctl.fill) el = p.locator(ctl.fill).first(); else el = p.locator(ctl.link).filter({ hasText: ctl.text }).first();
     if (w < 700 && /#scope/.test(typeof ctl === 'string' ? ctl : '')) el = p.locator('.dd-for-scope-sel .dd-btn');

@@ -30,3 +30,6 @@ export const ART = process.env.ART || path.join(HERE, '.out');
 for (const d of ['', 'proof', 'consolidate', 'freemove', 'producer', 'vqa']) fs.mkdirSync(path.join(ART, d), { recursive: true }); // the subfolders jobs write into
 // every request that leaves the page's origin (the sweeps abort them)
 export const NOT_ORIGIN = new RegExp('^(?!' + ORIGIN.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + ')');
+// booted(page): the page has drawn its heading. The approved HTML draws at once; the real build boots its data first (the
+// demo's engine takes seconds under load), so a job's fixed settle sleep starts from here instead of from load.
+export const booted = (p, timeout = 20000) => p.waitForSelector('h1', { timeout }).catch(() => {});

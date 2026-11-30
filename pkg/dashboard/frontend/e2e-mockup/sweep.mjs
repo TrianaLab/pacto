@@ -27,7 +27,7 @@ async function check(p, where, what, before) {
 }
 const work = pages.map((pg, i) => [pg, pg ? null : pages[i - 1]]); let wi = 0;
 await Promise.all(Array.from({ length: +process.env.P || 8 }, async () => { const p = await mk(); while (wi < work.length) { let [pg, src0] = work[wi++];
-  if (!pg) { const src = src0; await p.goto(BASE + src); await p.waitForTimeout(700); pg = await p.$eval(`.view.on a[href^="${src.includes('repos') ? '#/repositories/' : '#/owners/'}"]`, (a) => a.getAttribute('href')); }
+  if (!pg) { const src = src0; await p.goto(BASE + src); await ENV.booted(p); await p.waitForTimeout(700); pg = await p.$eval(`.view.on a[href^="${src.includes('repos') ? '#/repositories/' : '#/owners/'}"]`, (a) => a.getAttribute('href')); }
   const url = BASE + pg; await p.goto(url); await p.evaluate(() => window.__settle(150, 2500));
   await p.evaluate(() => { window.__badHash = ''; addEventListener('hashchange', () => { if (location.hash === '' && location.href.endsWith('#') || /^#\/?(undefined|null)(\?|$)/.test(location.hash)) window.__badHash = location.href.split('#')[1] ?? '#'; }); });
   const n = await p.$$eval(SEL, (els) => els.filter((e) => e.closest('.view.on, #me-queue, #me-bar, .topbar, .side, #ctx') && e.getClientRects().length && !/^(https?:|mailto:|slack:)/.test(e.getAttribute('href') || '')).length);

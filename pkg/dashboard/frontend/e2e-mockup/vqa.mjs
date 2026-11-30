@@ -7,7 +7,7 @@ const DET = fs.readFileSync(ENV.DET, 'utf8');
 const BASE = (process.env.BASE || ENV.PAGE + '?live=0') + (process.env.ORG ? '&org=' + process.env.ORG : '');
 const WIDTHS = (process.env.W || '320,375,390,768,1024,1280,1440,1920').split(',').map(Number);
 const THEMES = (process.env.T || 'light,dark').split(',');
-const LONG = process.env.LONG !== '0';
+const LONG = process.env.LONG ? process.env.LONG !== '0' : !ENV.REAL; /* the long-value pass fills the mockup's seed (__vqaLong); the real build's long values are the taint job's */
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number); /* SHARD=k/n: every n-th route from k; the scripted overlays run in shard 0 */
 const PICK = process.env.ROUTES ? process.env.ROUTES.split(' ') : null; /* ROUTES="#/ #/graph": exactly these routes and their overlays */
 const ONLY = (PICK || (process.env.R ? ROUTES.filter((r) => r.includes(process.env.R)) : ROUTES)).filter((_, i) => i % SN === SH);
