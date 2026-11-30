@@ -95,7 +95,8 @@
   const consumerNode = (c) => ({ label: c.service?.label || c.service?.key || 'service', sub: consumerUse(c), tone: 'neutral',
     href: c.service?.key ? fleetEntityUrl('service', c.service.key) : '', edge: { style: c.provenance === 'observed' || c.provenance === 'inferred' ? 'proj' : 'obs' } });
   // How Pacto knows the system (#600 P37c): a catalog entry that classifies it, or the
-  // join that names it; the Provenance section below says the rest.
+  // join that names it; the Provenance section below says the rest. Its one node takes a
+  // consumer's place, so the figure stays inside the 20-mark density bound.
   const seenNodes = $derived(rec.class === 'other-egress' ? [] : catalog && rec.catalog
     ? [{ label: `Catalog entry ${rec.catalog.entry}`, sub: signatureWords(catalog), tone: catalog.signature === 'verified' ? 'ok' : 'neutral' }]
     : [{ label: externalJoinWords(rec.joinedBy).short, sub: 'no catalog entry', tone: 'unknown' }]);
@@ -161,7 +162,7 @@
     <p class="t-meta xe-caption">{plural(totalConsumers, 'service declares, calls or uses', 'services declare, call or use')} {rec.class === 'other-egress' ? 'the external systems this node folds' : `this ${externalClassNoun(rec.class)}`}{consumers.length < totalConsumers ? `; the first ${formatCount(consumers.length)} are listed` : ''}.{#if hidden}{' '}<span data-testid="external-hidden-consumers">{plural(hidden, 'more service', 'more services')} you cannot see {hidden === 1 ? 'declares, calls or uses' : 'declare, call or use'} it.</span>{/if}</p>
     <FocusFigure id="external-consumers-fig" question={`Who depends on ${rec.label || rec.key || 'it'}, and how does Pacto see it?`} summary={consumerSummary} key={CONSUMER_KEY}
       center={{ label: rec.label || rec.key || 'external system', sub: externalClassNoun(rec.class), tone: 'neutral', kind: 'external' }}
-      left={{ title: 'Declare, call or use it', nodes: consumers.map(consumerNode), total: totalConsumers }}
+      left={{ title: 'Declare, call or use it', nodes: consumers.slice(0, seenNodes.length ? 5 : 6).map(consumerNode), total: totalConsumers }}
       right={{ title: 'How Pacto sees it', nodes: seenNodes, total: seenNodes.length }} />
     {#if consumers.length}
       <TableToggle count={consumers.length} testid="external-consumers-table">
