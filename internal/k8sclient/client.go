@@ -172,7 +172,7 @@ func (b builders) config(context string) (config *rest.Config, inCluster bool, e
 	}
 	// Server deprecation warnings go to klog, which writes to stderr directly and
 	// so escapes every writer the caller controls. Nothing here reads them, and
-	// under a full-screen TUI they corrupt the frame. Suppress per config rather
+	// they interleave with the command's own output. Suppress per config rather
 	// than mutating the client-go process global.
 	config.WarningHandlerWithContext = rest.NoWarnings{}
 	return config, inCluster, nil

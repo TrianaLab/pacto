@@ -142,11 +142,11 @@ func TestFleetAttentionPrintsInferredCaller(t *testing.T) {
 	expect(t, strings.Contains(out, " (inferred service "+string(fleet.NewServiceKey(billingName))+")\n"), "attention lacks the caller:\n%s", out)
 }
 
-// TestInferredEnvNeverReachesCLIOrMCPOrTUI: no environment value, Secret,
+// TestInferredEnvNeverReachesCLIOrMCP: no environment value, Secret,
 // ConfigMap, header, exec, argument or annotation of the Decision 9 object,
 // and no terminal escape, reaches the CLI's text or JSON or the fleet MCP
-// tools. The TUI half is TestDetailRendersInferredWorkload.
-func TestInferredEnvNeverReachesCLIOrMCPOrTUI(t *testing.T) {
+// tools.
+func TestInferredEnvNeverReachesCLIOrMCP(t *testing.T) {
 	q := inferredQuery(t, true)
 	view, err := q.GetService(billingName)
 	expect(t, err == nil, "get: %v", err)

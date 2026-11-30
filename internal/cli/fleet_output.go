@@ -11,7 +11,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/trianalab/pacto/v4/internal/tui"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -89,11 +88,11 @@ func printFleetService(cmd *cobra.Command, sv *fleet.ServiceView, format string)
 // its own line, so it never reads as the owner.
 func printServiceOwner(w io.Writer, s *fleet.ServiceRecord) {
 	if s.OwnerProvenance != fleet.OwnerProvenanceInferred || s.InferredOwner == nil {
-		_, _ = fmt.Fprintf(w, "Owner: %s%s\n", orDash(s.Owner.DisplayString()), tui.OwnerProvenanceMark(s.OwnerProvenance, s.OwnerSource, nil))
+		_, _ = fmt.Fprintf(w, "Owner: %s%s\n", orDash(s.Owner.DisplayString()), ownerProvenanceMark(s.OwnerProvenance, s.OwnerSource))
 		return
 	}
 	_, _ = fmt.Fprintln(w, "Owner: unknown")
-	_, _ = fmt.Fprintln(w, inferredLine(tui.InferredOwnerLabel(s.InferredOwner.Value), s.InferredOwner))
+	_, _ = fmt.Fprintln(w, inferredLine(inferredOwnerLabel(s.InferredOwner.Value), s.InferredOwner))
 }
 
 // printInferredDomain prints the business domain a source reports for a
@@ -923,4 +922,26 @@ func seenBy(refs []finding.EvidenceRef) string {
 		return ""
 	}
 	return " (seen by " + strings.Join(cs, ", ") + ")"
+}
+
+// ownerProvenanceMark is the suffix after an owner line: nothing for a
+// declared owner, the attesting source for an attested one, the provenance
+// otherwise.
+func ownerProvenanceMark(p, source string) string {
+	switch {
+	case p == "" || p == fleet.OwnerProvenanceDeclared:
+		return ""
+	case p == fleet.OwnerProvenanceAttested && source != "":
+		return " (attested: " + source + ")"
+	}
+	return " (" + strings.ReplaceAll(p, "-", " ") + ")"
+}
+
+// inferredOwnerLabel is the name an inferred owner key carries, the key
+// itself when it is no owner key.
+func inferredOwnerLabel(key string) string {
+	if k, err := contract.ParseOwnerKey(key); err == nil {
+		return k.Value
+	}
+	return key
 }

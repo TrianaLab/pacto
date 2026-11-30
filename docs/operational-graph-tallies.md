@@ -10,7 +10,7 @@ tally counts only what your view sees.
 
 ## Entity list aggregate
 
-The dashboard's entity list and the TUI carry an aggregate over the complete
+The dashboard's entity list carries an aggregate over the complete
 matched population, computed before paging:
 
 | Tally | Partitions | Buckets |
@@ -241,7 +241,7 @@ none.
 
 ## Freshness
 
-`pacto fleet`, `pacto mcp`, `pacto tui` and `pacto impact` mark target
+`pacto fleet`, `pacto mcp` and `pacto impact` mark target
 evidence older than 24 hours as stale by default, like the dashboard.
 `--freshness 0` skips the check, and every answer then carries the
 `FRESHNESS_NOT_EVALUATED` limitation, so a stale count of zero never reads as

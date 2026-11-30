@@ -22,7 +22,6 @@ import (
 	"github.com/trianalab/pacto/v4/internal/runtimewatch"
 	"github.com/trianalab/pacto/v4/internal/runtimewatch/ebpf"
 	"github.com/trianalab/pacto/v4/internal/runtimewatch/evalsink"
-	"github.com/trianalab/pacto/v4/internal/tui"
 	"github.com/trianalab/pacto/v4/internal/update"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -42,8 +41,6 @@ const outputFormatKey = "output-format"
 type deps struct {
 	checkForUpdate    func(current string) *update.CheckResult
 	readPassword      func(fd int) ([]byte, error)
-	executable        func() (string, error)
-	runTUI            func(context.Context, tui.Options) error
 	buildStaticExport func(*dashboard.ServiceDetails, *dashboard.GlobalGraph) (map[string][]byte, error)
 	// The runtime commands: the collector and a session touch the kernel, the dynamic client a cluster,
 	// runAgent blocks until its context ends.
@@ -103,8 +100,6 @@ func defaultDeps() deps {
 	return deps{
 		checkForUpdate:      update.CheckForUpdate,
 		readPassword:        term.ReadPassword,
-		executable:          os.Executable,
-		runTUI:              tui.Run,
 		buildStaticExport:   doc.BuildStaticExport,
 		newCollector:        ebpf.New,
 		newDynamic:          k8sclient.NewDynamic,
@@ -301,7 +296,6 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newSkillsCommand(v))
 	root.AddCommand(newDeliveryCommand(svc, v, d))
 	root.AddCommand(newDashboardCommand(svc, v, info.Version, d))
-	root.AddCommand(newTUICommand(svc, v, d))
 	root.AddCommand(newStatsCommand(svc, v, d))
 
 	attachBanner(root)

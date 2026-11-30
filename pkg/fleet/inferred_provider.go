@@ -392,7 +392,7 @@ func surfaceLine(s *contract.InferredSurface) string {
 	return line + ": hosts " + strconv.Itoa(len(s.Hosts)) + ", ports " + strconv.Itoa(len(s.Ports)) + ", clients " + strconv.Itoa(len(s.Clients))
 }
 
-// Lines is how the CLI and the TUI describe p: the shown revision, who signed
+// Lines is how the CLI describes p: the shown revision, who signed
 // it (worded from its actual signature), that a range is never checked
 // against it and how much of the surface it holds.
 func (p *ExternalProvider) Lines() []string {

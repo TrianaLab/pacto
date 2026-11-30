@@ -703,7 +703,6 @@ var excludedFromSurfaces = map[string]string{
 	"push":                     "writes a bundle to a registry, a pipeline step the other surfaces never take",
 	"run":                      "wraps a local process and lives as long as it does",
 	"stats publish":            "writes unsigned run records to a registry, a pipeline step the other surfaces never take",
-	"tui":                      "starts the terminal UI, a surface of its own over the same fleet",
 	"update":                   "replaces the running binary",
 	"version":                  "reports the running binary's own version",
 }

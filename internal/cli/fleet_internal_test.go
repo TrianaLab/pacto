@@ -2,10 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"os"
-	"path/filepath"
-	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -64,8 +60,8 @@ func TestFleetOptionsCarriesTheCatalogRoots(t *testing.T) {
 	if got := fleetOptions(cmd).CatalogRoots; !slices.Equal(got, want) {
 		t.Errorf("CatalogRoots = %v, want %v", got, want)
 	}
-	// And it survives the round trip back to argv, so the command the TUI hands
-	// a reader resolves the same closure the screen is showing.
+	// And it survives the round trip back to argv, so the next-step command the
+	// overview prints resolves the same closure.
 	wantArgs := []string{"--root=./svc", "--root=oci://ghcr.io/acme/platform:1.4.0"}
 	if got := fleetSourceArgs(cmd); !slices.Equal(got, wantArgs) {
 		t.Errorf("fleetSourceArgs = %v, want %v", got, wantArgs)
@@ -83,7 +79,6 @@ func TestFleetOptionsReadersDeclareEverySharedFlag(t *testing.T) {
 	for _, cmd := range []*cobra.Command{
 		newImpactCommand(newTestService(t), viper.New(), defaultDeps(), newRunRecorder("dev", defaultDeps())),
 		newMCPCommand(newTestService(t), "test", defaultDeps()),
-		newTUICommand(newTestService(t), viper.New(), defaultDeps()),
 	} {
 		for _, name := range fleetFlagNames() {
 			if cmd.Flags().Lookup(name) == nil {
@@ -114,55 +109,6 @@ var divergentFleetFlagTypes = map[string]string{
 	// Not a source: the namespaces `pacto init --cluster` drafts workloads
 	// from, repeatable, read by init itself and never by fleetOptions.
 	"pacto init --namespace": "stringSlice",
-}
-
-// yankedFleetSubcommands returns the `pacto fleet` subcommands the TUI can put
-// in a yanked command line. It reads internal/tui/yank.go rather than importing
-// it: the list is a set of literals inside fleetLine calls, and exporting a seam
-// that exists only for this assertion would be a worse trade than a regexp.
-func yankedFleetSubcommands(t *testing.T) []string {
-	t.Helper()
-	_, self, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("cannot resolve caller path")
-	}
-	src, err := os.ReadFile(filepath.Join(filepath.Dir(self), "..", "tui", "yank.go"))
-	if err != nil {
-		t.Fatalf("read yank.go: %v", err)
-	}
-	var out []string
-	for _, m := range regexp.MustCompile(`fleetLine\("([a-z-]+)"`).FindAllStringSubmatch(string(src), -1) {
-		out = append(out, m[1])
-	}
-	return out
-}
-
-// TestYankedFleetSubcommandsTakeTheSharedFlagTypes closes the argv round trip.
-// The TUI renders SourceArgs from its OWN flag set, where every shared source
-// flag is repeatable, then pastes them after `pacto fleet <sub>`. A subcommand
-// that narrows one of those flags to a single value parses the repeated form
-// without complaint and keeps only the last, so a reader whose session loaded
-// two trace files would be handed a line that quietly uses one.
-//
-// divergentFleetFlagTypes above records every narrowing, and yank.go chooses
-// every subcommand. Nothing in the type system says those two lists must not
-// intersect, so this does.
-func TestYankedFleetSubcommandsTakeTheSharedFlagTypes(t *testing.T) {
-	subs := yankedFleetSubcommands(t)
-	if len(subs) == 0 {
-		t.Fatal("found no fleetLine subcommands in internal/tui/yank.go; the scan is broken, not the TUI")
-	}
-	for _, sub := range subs {
-		for _, flag := range fleetFlagNames() {
-			typ, narrowed := divergentFleetFlagTypes["pacto fleet "+sub+" --"+flag]
-			if !narrowed {
-				continue
-			}
-			t.Errorf("yank.go yanks `pacto fleet %s`, which narrows --%s to %s.\n"+
-				"SourceArgs renders --%s repeatably, so the pasted line keeps only its last value.\n"+
-				"Either drop the subcommand from yank.go or stop narrowing the flag there.", sub, flag, typ, flag)
-		}
-	}
 }
 
 // TestSharedFleetFlagTypesAreConsistent walks the command tree and fails any
@@ -207,11 +153,11 @@ func TestSharedFleetFlagTypesAreConsistent(t *testing.T) {
 }
 
 // TestMiraSourceFlagReachesFleetOptions pins --mira-source on every surface that
-// shares the fleet source flags: fleet, mcp, tui and impact declare it, and
+// shares the fleet source flags: fleet, mcp and impact declare it, and
 // fleetOptions hands each value to the Mira source.
 func TestMiraSourceFlagReachesFleetOptions(t *testing.T) {
 	root := NewRootCommand(newTestService(t), VersionInfo{Version: "test"})
-	for _, path := range [][]string{{"fleet", "search"}, {"mcp"}, {"tui"}, {"impact"}} {
+	for _, path := range [][]string{{"fleet", "search"}, {"mcp"}, {"impact"}} {
 		cmd, _, err := root.Find(path)
 		if err != nil {
 			t.Fatalf("find %v: %v", path, err)
@@ -233,7 +179,7 @@ func TestMiraSourceFlagReachesFleetOptions(t *testing.T) {
 // shares the fleet source flags, trimmed, deduplicated by name and in order.
 func TestContextFlagReachesFleetOptions(t *testing.T) {
 	root := NewRootCommand(newTestService(t), VersionInfo{Version: "test"})
-	for _, path := range [][]string{{"fleet", "search"}, {"mcp"}, {"tui"}, {"impact"}, {"stats"}} {
+	for _, path := range [][]string{{"fleet", "search"}, {"mcp"}, {"impact"}, {"stats"}} {
 		if cmd, _, err := root.Find(path); err != nil || cmd.Flag("context") == nil {
 			t.Errorf("pacto %v does not declare --context (%v)", path, err)
 		}
@@ -322,7 +268,6 @@ func TestFleetOptionsReadIndex(t *testing.T) {
 	const repo = "oci://r.example/acme/pacto-index"
 	commands := map[string]func() *cobra.Command{
 		"fleet": func() *cobra.Command { return newFleetCommand(newTestService(t), viper.New(), deps{}, &runRecorder{}) },
-		"tui":   func() *cobra.Command { return newTUICommand(newTestService(t), viper.New(), defaultDeps()) },
 		"mcp":   func() *cobra.Command { return newMCPCommand(newTestService(t), "v", defaultDeps()) },
 	}
 	for name, newCmd := range commands {
@@ -347,7 +292,7 @@ func TestFleetOptionsReadIndex(t *testing.T) {
 // Discover; pacto impact and pacto ci declare it and say they ignore it.
 func TestDiscoverFlagReachesFleetOptions(t *testing.T) {
 	root := NewRootCommand(newTestService(t), VersionInfo{Version: "test"})
-	for _, path := range [][]string{{"fleet", "entities"}, {"mcp"}, {"tui"}, {"stats"}, {"export", "backstage"}, {"impact"}, {"ci"}} {
+	for _, path := range [][]string{{"fleet", "entities"}, {"mcp"}, {"stats"}, {"export", "backstage"}, {"impact"}, {"ci"}} {
 		cmd, _, err := root.Find(path)
 		if err != nil || cmd.Flag("discover") == nil {
 			t.Errorf("pacto %v does not declare --discover (%v)", path, err)

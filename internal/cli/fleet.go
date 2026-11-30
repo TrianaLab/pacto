@@ -60,7 +60,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 
 // addFleetSourceFlags declares the shared fleet source flags on f. Callers pass
 // cmd.PersistentFlags() when subcommands must inherit them (pacto fleet) and
-// cmd.Flags() otherwise (pacto tui, pacto impact, pacto mcp).
+// cmd.Flags() otherwise (pacto impact, pacto mcp).
 //
 // A flag the caller already declared wins: AddFlagSet ignores a name that is
 // present, which is how a command keeps a deliberately narrowed spelling (`pacto
@@ -115,8 +115,8 @@ func fleetFlagNames() []string {
 // fleetSourceArgs renders the source flags the caller actually set back into
 // argv. Visit walks only flags with Changed set, so a default contributes
 // nothing and the line stays as short as what the reader typed. It exists so
-// the TUI can hand a reader a fleet query that resolves the same snapshot the
-// screen is showing, rather than one rebuilt from the defaults.
+// a printed next step resolves the same snapshot the answer came from, rather
+// than one rebuilt from the defaults.
 func fleetSourceArgs(cmd *cobra.Command) []string {
 	var out []string
 	cmd.Flags().Visit(func(f *pflag.Flag) {

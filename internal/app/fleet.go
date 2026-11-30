@@ -83,7 +83,7 @@ type FleetOptions struct {
 	// and adds one Registry row per host to the detected providers.
 	RegistryProbe fleetsrc.RegistryProbe
 	// LongRunning says the process builds again later (the dashboard, pacto
-	// mcp, the TUI), so a background check started now can report on a later
+	// mcp), so a background check started now can report on a later
 	// build. A one-shot command never starts the default catalog's check.
 	LongRunning bool
 	// ExternalCatalogRef is the organization external catalog merged over the

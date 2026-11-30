@@ -9,7 +9,7 @@ Backstage.
 ## Point Pacto at the catalog
 
 `--backstage-url` takes the catalog's base URL on `pacto fleet`, `pacto impact`,
-`pacto tui`, `pacto mcp --fleet` and `pacto export backstage`. The reader token
+`pacto mcp --fleet` and `pacto export backstage`. The reader token
 comes only from `PACTO_BACKSTAGE_TOKEN`, never from a flag, so it stays out of
 your shell history and process list:
 
@@ -109,7 +109,7 @@ Owner: unknown
   declared-via-target owner exists.
 - The dashboard service page shows the value muted next to No declared
   owner, Owner unknown or the domain, with one mark whose tooltip names the
-  source. `pacto tui` shows the inferred owner the same way.
+  source.
 - A dependency is an `inferred` edge whose source kind is `serviceFact`,
   muted and filterable like every inferred edge.
 - [`pacto export backstage`](backstage.md#annotations) writes the inferred owner and

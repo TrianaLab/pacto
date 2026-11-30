@@ -1,8 +1,7 @@
 # Fleet views
 
-Three ways to see all your services at once: the dashboard in a browser,
-`pacto fleet` in a terminal or CI job and `pacto tui` in an interactive
-terminal. All three read the same [operational graph](operational-graph.md),
+Two ways to see all your services at once: the dashboard in a browser and
+`pacto fleet` in a terminal or CI job. Both read the same [operational graph](operational-graph.md),
 the joined view of your contracts, their versions and where they run. An AI
 agent asks the same questions through the `pacto_fleet_*` tools of
 [`pacto mcp --fleet`](mcp-integration.md).
@@ -137,7 +136,7 @@ marked `(inferred)`, here and in `pacto fleet status`.
   a declared dependency.
 - The same flag adds the
   [workloads the operator linked](integrations/kubernetes/linked-workloads.md)
-  to a published contract with no Pacto. `pacto fleet get` and the TUI print
+  to a published contract with no Pacto. `pacto fleet get` prints
   each one's link, such as
   `observed: image digest sha256:ab12… since 3m ago; no Pacto`; JSON carries
   it as `link` on the target and as `signal` and `value` on the replacement.
@@ -186,7 +185,7 @@ each count, and the [tallies reference](operational-graph-tallies.md) lists
 every field. The CLI lists each incomplete source by name in the answer, and
 the dashboard's Incomplete sources entry point opens the same sources.
 
-`pacto fleet`, `pacto mcp --fleet` and `pacto tui` mark target evidence older
+`pacto fleet` and `pacto mcp --fleet` mark target evidence older
 than 24 hours as stale by default, the window the dashboard uses.
 `--freshness 0` skips the check; the answer then carries the
 `FRESHNESS_NOT_EVALUATED` limitation and the CLI prints it as a note.
@@ -270,72 +269,3 @@ the note says where that answer lives instead.
 For one fleet, the three surfaces return the same `asOf`, `completeness`,
 `limitations` and unknown counts. The dashboard, and MCP with `--dashboard-url`,
 also add `href` links to dashboard pages.
-
-## The terminal UI
-
-`pacto tui` is the dashboard's terminal equivalent, built over the snapshot
-`pacto fleet` builds and taking the same source flags. It loads that snapshot
-once and opens on the Services tab. From there you move through services,
-revisions, targets, owners and sources, with whatever row is highlighted standing
-in as the argument, so you never type a path. It needs an interactive terminal;
-in a pipeline, use the plain commands.
-
-One difference from the dashboard matters more than the rest: **the dashboard
-only reads and the TUI also writes.** Read verbs run in-process against the loaded
-snapshot. Write verbs shell out to this same binary so they own the terminal.
-Each one names what it is about to change before it waits for a `y`: the
-directory a pull will overwrite, the resolved plugin binary, the output directory
-a generate will write. Pass `--read-only` to remove the four write verbs from
-the in-TUI help screen.
-
-```bash
-# whatever bundles are under the current directory
-pacto tui
-
-# a populated screen from the committed demo fixture
-pacto tui --local examples/demo/bundles \
-  --target-state examples/demo/fleet-targets.yaml \
-  --traces examples/demo/traces.json
-
-# the same demo with no clone at all, straight out of the registry
-pacto tui --root oci://ghcr.io/trianalab/pacto/pacto-demo:1.0.0 --local ""
-```
-
-The second command needs a clone and a paste from the repository root; it opens
-on 38 services, a golden path and 4 operational targets. The third needs nothing on disk:
-`--root` follows the published contract's dependency declarations and pulls 12 of
-the demo's 39 services out of `ghcr.io`, and `--local ""` switches off the default
-directory scan. A registry has no record of where anything runs, so every
-service reads `NotEvaluated` until you add the `--target-state` fixture.
-
-![pacto tui on the demo fixture: the Services tab lists 38 services, with payments-service selected and compliant](assets/screenshots/tui-services.png)
-
-### Keys
-
-| Key | Action |
-|-----|--------|
-| `tab` / `shift+tab` | cycle the tabs: kinds on the list, categories under `a`, direction on a graph |
-| `/` | filter; `enter` applies it, `esc` discards what you typed |
-| `enter` | open the highlighted row |
-| `a` | what needs attention |
-| `+` / `-` | graph depth |
-| `?` | toggle the key table for the current screen |
-| `r` | reload the snapshot |
-| `q` | back, or quit from the root screen |
-| `esc` | clear an applied filter, otherwise the same as `q` |
-| `y` | copy the equivalent `pacto` command |
-| `v` | validate the selected bundle |
-| `E` / `e` | explain the bundle, or explain it from the fleet's point of view |
-| `l` | check the lock file |
-| `d` / `i` | diff or impact between two selections, pressed twice |
-| `g` | the selection's neighborhood graph |
-| `p` / `P` | push, or pull (writes; asks first) |
-| `L` | rewrite the lock file (writes; asks first) |
-| `G` | run a generate plugin (writes; asks first) |
-
-`y` copies the command you would have typed to the clipboard, so you can run
-anything the TUI has no key for. The line is shell-quoted, so a value
-carrying a space or a semicolon still pastes as one argument. With no clipboard, for example over
-`ssh` or on a headless box, the TUI prints the line and the reason it could not
-copy it. See the [`pacto tui`
-reference](cli-reference.md#pacto-tui) for every flag.

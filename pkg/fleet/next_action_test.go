@@ -579,7 +579,7 @@ func TestAttentionItemJSONKeepsFields(t *testing.T) {
 	}
 }
 
-// TestInferredLinesNameDeclare: the text the CLI and the TUI both render for
+// TestInferredLinesNameDeclare: the text the CLI renders for
 // an inferred service ends with the command that declares it.
 func TestInferredLinesNameDeclare(t *testing.T) {
 	d, err := goldenWith(t, true).EntityDetail(KindService, string(NewServiceKey(cartName)))
