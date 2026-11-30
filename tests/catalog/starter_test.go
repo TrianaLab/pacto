@@ -7,7 +7,9 @@
 package catalog
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -173,8 +175,9 @@ var (
 	imageRef  = regexp.MustCompile(`"([a-z0-9.-]+\.[a-z]+(?:/[a-z0-9._-]+)+:[\w.-]+[^"]*)"`)
 	pinned    = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 	digestPin = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	// A Flux GitRepository a composition composes is pinned by commit.
-	gitRef = regexp.MustCompile(`(?s)kind: GitRepository\n.*?\n\s*ref:\s*\{?\s*commit:\s*"?([0-9a-f]*)`)
+	// A mirrored upstream chart: an OCIRepository on the release's mirror,
+	// pinned by digest.
+	mirrorRef = regexp.MustCompile(`url: oci://ghcr\.io/trianalab/pacto/mirror/([a-z0-9-]+)\n\s*ref: \{digest: (sha256:[0-9a-f]{64})\}`)
 )
 
 func TestCatalogPinsByDigest(t *testing.T) {
@@ -196,10 +199,16 @@ func TestCatalogPinsByDigest(t *testing.T) {
 		// member operator chart, read from the host install's ConfigMap
 		// (pacto-operator-idp-member), so the inner operator matches the
 		// host and an operator release never changes a published entry.
-		if n := strings.Count(string(b), "kind: GitRepository\n"); n > 0 {
-			got := gitRef.FindAllStringSubmatch(string(b), -1)
-			if len(got) != n || slices.ContainsFunc(got, func(m []string) bool { return len(m[1]) != 40 }) {
-				t.Errorf("%s: a GitRepository is not pinned by commit", p)
+		// Every other upstream chart is pinned by OCI digest: a Git commit
+		// or a tag is not a pin, and a chart with no OCI release is
+		// mirrored byte for byte (release/mirror/<chart>).
+		if strings.Contains(string(b), "kind: GitRepository\n") {
+			t.Errorf("%s: an upstream chart comes from a GitRepository; pin it by OCI digest", p)
+		}
+		for _, m := range mirrorRef.FindAllStringSubmatch(string(b), -1) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "release", "mirror", m[1], "manifest.json"))
+			if err != nil || fmt.Sprintf("sha256:%x", sha256.Sum256(raw)) != m[2] {
+				t.Errorf("%s: mirror %s pins %s, release/mirror/%s/manifest.json is another digest (%v)", p, m[1], m[2], m[1], err)
 			}
 		}
 	})

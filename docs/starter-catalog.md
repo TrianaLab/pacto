@@ -36,6 +36,11 @@ for `http-route` and `oidc-auth`, cert-manager for `certificate`,
 external-dns for `dns-record` and Flux for `vcluster`. Every offering schema is closed and
 tiered and lists its classes as an enum, as the
 [offering parameter rules](offering-schema.md) require of any offering.
+Every image, function and upstream chart a Composition uses is pinned by
+digest. The vcluster chart has no upstream OCI release, so each Pacto
+release mirrors its upstream archive byte for byte to
+`ghcr.io/trianalab/pacto/mirror/vcluster-chart` and the Compositions pin
+that digest.
 
 ## Before you start
 
