@@ -51,7 +51,7 @@ test.describe('claim an external system', () => {
     const errors = watchConsole(page);
     await appReady(page);
     // A person signs a claim; the agent the demo starts as only drafts.
-    const err = await page.evaluate(() => (window as unknown as { __pactoTours: { setPersona: (n: string, f: boolean) => Promise<string> } }).__pactoTours.setPersona('alice', false));
+    const err = await page.evaluate(() => (window as unknown as { __pactoDemo: { setPersona: (n: string, f: boolean) => Promise<string> } }).__pactoDemo.setPersona('alice', false));
     expect(err).toBe('');
     await page.goto('/#/fleet/externals/stripe');
     const owner = page.getByTestId('external-owner');

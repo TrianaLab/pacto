@@ -50,7 +50,7 @@ async function walk(page: Page, info: TestInfo) {
   const at = (s: string) => `${info.project.name} ${page.viewportSize()?.width}px ${s}`;
 
   await test.step('the engine boots and the Overview renders', async () => {
-    await page.goto('/');
+    await page.goto('/#/fleet');
     await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
     await fits(page, at('Overview'));
   });
@@ -131,7 +131,7 @@ test('the demo engine boots at a desktop viewport in WebKit', async ({ browser }
   const ctx = await browser.newContext({ baseURL: info.project.use.baseURL, viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
   const errors = await watch(page);
-  await page.goto('/');
+  await page.goto('/#/fleet');
   await expect(page.getByTestId('overview-answer')).toBeVisible({ timeout: T });
   expect(engineFailures(errors)).toEqual([]);
   await ctx.close();

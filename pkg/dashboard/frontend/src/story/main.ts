@@ -3,7 +3,8 @@
 import { mount } from 'svelte';
 import { api } from '../lib/api.ts';
 import { parseDeepLink, resume } from './engine.ts';
-import type { Frame, StoryChanges } from './frames.types.ts';
+import type { StoryChanges } from './frames.types.ts';
+import { FRAMES, readFacts } from './frames.ts';
 import StoryApp from './StoryApp.svelte';
 
 declare global {
@@ -12,14 +13,13 @@ declare global {
     __pactoReady?: Promise<unknown>;
     // boot.js: runs the agent's requests 1..k in the engine (P4).
     __pactoStoryWorld?: (k: number) => unknown;
-    // boot.js: the engine's gzip size the demo build measured (version.json gzipBytes).
-    __pactoDemoGzipBytes?: number;
   }
 }
 
 const ROOT = 'pacto-story-root';
 const ready = window.__pactoReady ?? Promise.resolve();
-const world = (k: number) => ready.then(() => window.__pactoStoryWorld?.(k));
+// Each world step re-reads what the frames' routes name: a request adds what they open.
+const world = (k: number) => ready.then(() => window.__pactoStoryWorld?.(k)).then(() => readFacts());
 // Request 1 is stamped at boot minus 60 s; the ending reads everything after that.
 const since = new Date(Date.now() - 120_000).toISOString();
 
@@ -38,22 +38,12 @@ async function changes(): Promise<StoryChanges> {
   };
 }
 
-// The opening and the ending; the story frames between them land in frames.ts (P6).
-const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'> & { route: string }): Frame => ({
-  ...f, optional: false, detected: '', pace: 'button', route: () => f.route,
-  target: () => null, result: () => null, done: () => false, skip: async () => {},
-});
-const FRAMES: Frame[] = [
-  bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.',
-    narration: 'An agent changed this platform a minute ago. Follow its three changes in the dashboard and see what Pacto let through.' }),
-  bookend({ id: 'explore', act: 'end', world: 3, route: '#/fleet', action: 'Explore freely.',
-    narration: "You followed an agent's changes through Pacto. The whole dashboard is yours now, with the same data." }),
-];
-
 // A hash route with no story state is a deep link into the full dashboard: no chrome,
 // and the whole world, so every bookmark and docs link shows the complete fleet.
 const hash = location.hash;
-const story = parseDeepLink(location.search).frame !== null || resume(sessionStorage) !== null || !hash || hash === '#' || hash === '#/';
+// A generated fleet (?fleet=N) has no story world. boot.js decides the same way.
+const story = !new URLSearchParams(location.search).has('fleet')
+  && (parseDeepLink(location.search).frame !== null || resume(sessionStorage) !== null || !hash || hash === '#');
 if (story) {
   let target = document.getElementById(ROOT);
   if (!target) {
@@ -62,7 +52,9 @@ if (story) {
     const app = document.getElementById('app');
     app ? app.before(target) : document.body.prepend(target);
   }
-  mount(StoryApp, { target, props: { frames: FRAMES, world, ready, changes, downloadBytes: window.__pactoDemoGzipBytes ?? null } });
-} else {
-  void world(3);
+  // The engine's gzip size the demo build measured (version.json gzipBytes, Decision 17).
+  const root = target;
+  fetch(new URL('version.json', document.baseURI))
+    .then((r) => r.json()).then((v) => (typeof v?.gzipBytes === 'number' ? v.gzipBytes : null)).catch(() => null)
+    .then((downloadBytes) => mount(StoryApp, { target: root, props: { frames: FRAMES, world, ready, changes, downloadBytes } }));
 }

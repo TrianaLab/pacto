@@ -32,7 +32,6 @@ self.__pactoOnReady = function () {
   postMessage({
     type: "ready",
     deliveryKey: self.__pactoDeliveryKey,
-    pactifyPlan: self.__pactoPactifyPlan,
     persona: typeof self.__pactoPersona === "function",
   });
 };

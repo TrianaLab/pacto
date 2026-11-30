@@ -25,7 +25,7 @@ async function expectNoLegacyScreen(page: Page) {
 }
 
 async function boot(page: Page) {
-  await page.goto('/');
+  await page.goto('/#/fleet');
   await expect(page.getByRole('navigation', { name: 'Primary' }).first().getByRole('link', { name: /^Home/ })).toBeVisible({ timeout: T });
 }
 
@@ -44,7 +44,7 @@ test.describe('novice journey — a first-time user reads ONE product', () => {
   // groups every destination: state on top, then Organization, Change and delivery
   // (Delivery where it is served; the demo simulates it) and System.
   test('J1: the app opens on operational state with exactly the primary destinations', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#/fleet');
     await expect(page).toHaveURL(/#\/fleet$/, { timeout: T });
     await expect(page.getByRole('heading', { level: 1, name: 'Home', exact: true })).toBeVisible({ timeout: T });
     // The question in the title is answered in one line straight under it.

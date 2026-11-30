@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
-	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -1488,15 +1487,6 @@ func (d *demoDelivery) wire(opts *dashboard.Options) {
 	opts.Delivery = func(*http.Request) (dashboard.DeliveryAPI, error) { return d, nil }
 	opts.Auth = &dashboard.Auth{Login: true, State: d.State}
 }
-
-// pactifyPlan is what `pacto init --plan --owner risk` plans for the story's
-// plain fraud service (examples/story/plain/fraud), as JSON. It is recorded:
-// the planner reads the disk and is not in the wasm build, so
-// TestPactifyPlanIsCurrent runs it and fails when this copy drifts
-// (`make -C examples/demo pactify-plan` rewrites it).
-//
-//go:embed pactify-fraud.json
-var pactifyPlan string
 
 // WorkloadAccess answers a SelfSubjectAccessReview for the persona from
 // story.MayUpdate, the rights the kind demo binds.

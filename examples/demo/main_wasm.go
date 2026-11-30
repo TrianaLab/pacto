@@ -153,9 +153,8 @@ func main() {
 		panic(err)
 	}
 	js.Global().Set("__pactoDeliveryKey", d.KeyHint())
-	js.Global().Set("__pactoPactifyPlan", pactifyPlan)
 	// __pactoPersona(name, fresh) switches who the tab acts as: pay-agent,
-	// alice or carol; fresh is a simulated sign-in made now.
+	// alice, carol or the story's alice; fresh is a simulated sign-in made now.
 	js.Global().Set("__pactoPersona", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) < 1 {
 			return "name a persona"

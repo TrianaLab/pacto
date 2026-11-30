@@ -330,11 +330,6 @@ check("story payments changes carry reached times from records, partial over the
   reached.times === "partial" && (reached.timesUnreadable || []).some((u) => /^test\/payments: earlier moves may be missing/.test(u))
     && (reached.items || []).some((e) => (e.reached || []).some((r) => !!r.record)),
   `times=${reached.times} unreadable=${JSON.stringify(reached.timesUnreadable)}`);
-// The tour step says "2.3.0 reached prod and 3.0.0 reached test": keep it true.
-const reachedOn = (v, ns) => (reached.items || []).some((e) => e.revision?.version === v && (e.reached || []).some((r) => r.namespace === ns && !!r.record));
-check("story payments 2.3.0 reached prod and 3.0.0 reached test, as the tour says",
-  reachedOn("2.3.0", "prod") && reachedOn("3.0.0", "test"),
-  JSON.stringify((reached.items || []).map((e) => [e.revision?.version, (e.reached || []).map((r) => r.namespace + "/" + r.stage)])));
 check("without reached no delivery is read and the changes are the same",
   unread.times === "not-read" && unread.total === reached.total && !(unread.items || []).some((e) => e.reached), `times=${unread.times} total=${unread.total}/${reached.total}`);
 // What each Stage ran at a past time comes only from signed records (at): the
@@ -359,7 +354,6 @@ const notYet = storyMoves.filter((s) => moved && !s.moves.some((m) => m.at <= Da
 check("at T a Stage with no record before T is unknown",
   notYet.length > 0 && notYet.every((s) => atOf(s.key).state === "unknown" && !atOf(s.key).digest), notYet.map((s) => `${s.key}=${atOf(s.key).state}`).join(","));
 check("an at answer with an unknown Stage is partial", atAnswer.completeness === "partial", atAnswer.completeness);
-check("the pacto init plan is embedded", JSON.parse(globalThis.__pactoPactifyPlan).files.some((f) => f.path === "pacto.yaml"));
 
 // ── Metrics (#493): the story's run records, generated in the tab, no registry ──
 check("capabilities: stats enabled", caps.stats === true, JSON.stringify(caps.stats));

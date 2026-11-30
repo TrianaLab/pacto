@@ -25,7 +25,7 @@ async function audit(page: Page, what: string) {
 test('a person confirms a new signer from the inbox, and the Published view then says a pin accepts it', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('/#/delivery/inbox');
-  await expect(page.getByTestId('demo-delivery-start')).toBeVisible({ timeout: T });
+  await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
   // An agent is never asked to confirm a signer.
   await expect(page.locator('a.dl-decide', { hasText: 'Confirm identity' })).toHaveCount(0);
   await switchTo(page, 'alice');

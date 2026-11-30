@@ -18,7 +18,7 @@ async function switchTo(page: Page, who: 'pay-agent' | 'alice' | 'carol') {
 
 async function inbox(page: Page) {
   await page.goto('/#/delivery/inbox');
-  await expect(page.getByTestId('demo-delivery-start')).toBeVisible({ timeout: T });
+  await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
   await expect(page.getByTestId('metro-map')).toBeVisible({ timeout: T });
 }
 

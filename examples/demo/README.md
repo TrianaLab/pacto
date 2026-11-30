@@ -29,8 +29,8 @@ Compliant transition:
 
 ```
 index.html ─► assets/*          the dashboard's Svelte UI, rebuilt with base=./
-   ├─ tour.js, tours.js         the guided-tour runner and the two tours it runs
-   └─ boot.js                   starts the engine worker; routes /api,/health,/metrics to it
+   ├─ boot.js                   starts the engine worker; routes /api,/health,/metrics to it
+   └─ story/story.js            the demo story (built from pkg/dashboard/frontend/src/story)
                                      │
    app fetch('/api/services') ──────┘  (a fetch shim intercepts only those paths)
                                      ▼  postMessage
@@ -59,12 +59,13 @@ index.html ─► assets/*          the dashboard's Svelte UI, rebuilt with base
   answers never stall the page: the loading counter and the skeletons keep moving.
 - `boot.js` — starts the worker and shims `fetch` for `/api`, `/health`, `/metrics`,
   passing those calls to the worker. `__pactoServe` and `__pactoPersona` keep their
-  names on `window` and return promises. It also draws the demo strip that offers
-  the guided tours.
-- `tour.js` — the guided-tour runner: the spotlight overlay, the bubble and the gates
-  that move a tour from step to step.
-- `tours.js` — the fleet tour and the delivery story as data, plus the simulated
-  sign-in and person switch their gates read.
+  names on `window` and return promises. It decides story mode (a bare URL, a
+  `?frame` link or a story the tab started), draws the demo strip outside it and
+  holds the simulated sign-in and person switch (`window.__pactoDemo.setPersona`).
+- `story/story.js` — the demo story: one agent change in three acts over the real
+  dashboard, built by `vite.story.config.js` for the demo only.
+- `source_story.go` — the agent's three requests, run through the engine as the story
+  reaches them (`__pactoStory(k)`).
 
 The graph, dependents and cross-reference views derive from each contract's
 declared dependencies (every referenced service is embedded), so no OCI resolver
