@@ -28,6 +28,7 @@ jobs:
     outputs:
       contract: ${{ steps.filter.outputs.contract }}
       ci-step: ${{ steps.filter.outputs.ci-step }}
+      action: ${{ steps.filter.outputs.action }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -50,6 +51,12 @@ jobs:
               - 'pkg/publish/**'
               - 'pkg/signing/**'
               - '.github/workflows/pacto.yml'
+            action:
+              - 'action.yml'
+              - 'integrations/github-action/**'
+              - 'internal/ci/comment*.go'
+              - 'internal/ci/github*.go'
+              - 'tests/actione2e/**'
 
   bundle:
     needs: changes
@@ -149,6 +156,41 @@ jobs:
           pacto-artifact: pacto-bin
           command: plan
 
+  # The poster against a real pull request: tests/actione2e opens one in
+  # the sandbox repository TrianaLab/pacto-action-e2e with a GitHub App token
+  # scoped to it, posts twice and reads back one sticky comment, one inline
+  # suggestion and the Pacto check run, then closes it and deletes its
+  # branch. A fork's pull request has no secrets, so the job is skipped there.
+  action-e2e:
+    needs: changes
+    if: needs.changes.outputs.action == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: action-e2e
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          app-id: ${{ secrets.PACTO_E2E_APP_ID }}
+          private-key: ${{ secrets.PACTO_E2E_APP_KEY }}
+          owner: TrianaLab
+          repositories: pacto-action-e2e
+      - name: Post to a sandbox pull request
+        env:
+          CGO_ENABLED: "0"
+          PACTO_E2E_TOKEN: ${{ steps.app.outputs.token }}
+          PACTO_E2E_REPO: TrianaLab/pacto-action-e2e
+          PACTO_E2E_AUTHOR: ${{ steps.app.outputs.app-slug }}[bot]
+        run: go test -tags actione2e ./tests/actione2e -count=1 -v
+
   # Single required status for branch protection, mirroring ci.yml's `required`
   # and docs-check.yml's `docs-required`: green when the bundle validated AND
   # when it was correctly skipped, red only when it actually failed. Without it
@@ -163,6 +205,7 @@ jobs:
       - bundle
       - pacto-bin
       - ci-step
+      - action-e2e
     runs-on: ubuntu-latest
     steps:
       - name: Verify no contract leg failed
