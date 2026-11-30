@@ -151,6 +151,11 @@
   }
 
   function open(key, trigger, fromHash) {
+    // A hash event can arrive late, after the step that caused it was overtaken.
+    // The drawer it names is already open, or a step back is still landing and
+    // brings a hash event of its own: either way it changes nothing, and the box
+    // the reader opened keeps the focus to return to.
+    if (fromHash && (key === openKey || backing)) return;
     // Going back is asynchronous: a box opened before it lands opens after it,
     // so its new history entry never races the one being taken back.
     if (backing) { pending = () => open(key, trigger, fromHash); return; }
