@@ -22,7 +22,6 @@ import (
 	"github.com/trianalab/pacto/v4/internal/runtimewatch"
 	"github.com/trianalab/pacto/v4/internal/runtimewatch/ebpf"
 	"github.com/trianalab/pacto/v4/internal/runtimewatch/evalsink"
-	"github.com/trianalab/pacto/v4/internal/tui"
 	"github.com/trianalab/pacto/v4/internal/update"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -42,8 +41,6 @@ const outputFormatKey = "output-format"
 type deps struct {
 	checkForUpdate    func(current string) *update.CheckResult
 	readPassword      func(fd int) ([]byte, error)
-	executable        func() (string, error)
-	runTUI            func(context.Context, tui.Options) error
 	buildStaticExport func(*dashboard.ServiceDetails, *dashboard.GlobalGraph) (map[string][]byte, error)
 	// The runtime commands: the collector and a session touch the kernel, the dynamic client a cluster,
 	// runAgent blocks until its context ends.
@@ -78,10 +75,7 @@ type deps struct {
 	publish func(svc *app.Service, ctx context.Context, opts app.PublishOptions) (*publish.Result, error)
 	// ciPublish runs `pacto ci --publish`: it publishes every changed service of a repository.
 	ciPublish func(svc *app.Service, ctx context.Context, opts app.CIPublishOptions) (*ci.Plan, error)
-	// planDeclare plans `pacto declare`; declare carries it out: it logs the person in, signs and writes to a registry.
-	planDeclare func(svc *app.Service, ctx context.Context, req app.DeclareRequest) (*app.DeclarePlan, error)
-	declare     func(svc *app.Service, ctx context.Context, req app.DeclareRequest) (*app.DeclareResult, error)
-	// gitTransport carries `pacto declare --pr`'s requests to the Git host (nil is http.DefaultTransport);
+	// gitTransport carries `pacto block publish --pr`'s requests to the Git host (nil is http.DefaultTransport);
 	// gitCredentialFill asks git's credential helper for the person's token (nil runs git credential fill).
 	gitTransport      http.RoundTripper
 	gitCredentialFill func(ctx context.Context, stdin string) (string, error)
@@ -89,10 +83,6 @@ type deps struct {
 	blockKernel func(svc *app.Service) *block.Kernel
 	// blockSchema explains a published block's fields: `pacto block get --detail schema` and `pacto block plan --explain`.
 	blockSchema func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (app.BlockSchemaPage, error)
-	// planAccept plans `pacto accept`: it reads the registry and writes nothing.
-	planAccept func(svc *app.Service, ctx context.Context, opts app.AcceptOptions) (*app.AcceptPlan, error)
-	// accept carries out `pacto accept`: it signs as the person, or drafts, and writes to the service's bundle repository.
-	accept func(svc *app.Service, ctx context.Context, opts app.AcceptOptions) (*app.AcceptResult, error)
 	// publishRunRecord writes one unsigned run record to a stats repository and returns "<repo>@<digest>".
 	publishRunRecord func(ctx context.Context, repo string, r runrecord.Record) (string, error)
 	// selfProc is this process's own /proc, read for its network namespace.
@@ -112,8 +102,6 @@ func defaultDeps() deps {
 	return deps{
 		checkForUpdate:      update.CheckForUpdate,
 		readPassword:        term.ReadPassword,
-		executable:          os.Executable,
-		runTUI:              tui.Run,
 		buildStaticExport:   doc.BuildStaticExport,
 		newCollector:        ebpf.New,
 		newDynamic:          k8sclient.NewDynamic,
@@ -135,12 +123,8 @@ func defaultDeps() deps {
 		resolveBundle:       (*app.Service).ResolveBundle,
 		publish:             (*app.Service).Publish,
 		ciPublish:           (*app.Service).CIPublish,
-		planDeclare:         (*app.Service).KernelPlanDeclare,
-		declare:             (*app.Service).KernelDeclare,
 		blockKernel:         (*app.Service).BlockKernel,
 		blockSchema:         (*app.Service).BlockSchema,
-		planAccept:          (*app.Service).KernelPlanAccept,
-		accept:              (*app.Service).KernelAccept,
 		publishRunRecord:    defaultPublishRunRecord,
 		selfProc:            runtimewatch.OSProcFS{Root: "/proc"},
 		attachTimeout:       10 * time.Second,
@@ -245,6 +229,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 		// The running registries as pacto impact reads them (flag-less: env
 		// or config file), so pacto mcp reads the same list.
 		cmd.SetContext(context.WithValue(cmd.Context(), runningRegistriesKey{}, v.GetString("running-registries")))
+		markAgentRun(cmd)
 
 		// Start async update check
 		if info.Version != "dev" && !envFlag("PACTO_NO_UPDATE_CHECK") {
@@ -290,9 +275,6 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newPushCommand(svc, v))
 	root.AddCommand(newPublishCommand(svc, v, d, rec))
 	root.AddCommand(newBlockCommand(svc, v, d))
-	root.AddCommand(newDeclareCommand(svc, v, d))
-	root.AddCommand(newClaimCommand(svc, v, d))
-	root.AddCommand(newAcceptCommand(svc, v, d))
 	root.AddCommand(newPullCommand(svc, v))
 	root.AddCommand(newGraphCommand(svc, v))
 	root.AddCommand(newExportCommand(svc, v, d))
@@ -314,9 +296,9 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newVersionCommand(info, v))
 	root.AddCommand(newUpdateCommand(info.Version, update.New()))
 	root.AddCommand(newMCPCommand(svc, info.Version, d))
+	root.AddCommand(newSkillsCommand(v))
 	root.AddCommand(newDeliveryCommand(svc, v, d))
 	root.AddCommand(newDashboardCommand(svc, v, info.Version, d))
-	root.AddCommand(newTUICommand(svc, v, d))
 	root.AddCommand(newStatsCommand(svc, v, d))
 
 	attachBanner(root)

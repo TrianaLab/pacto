@@ -434,7 +434,7 @@ identity_mcp_composed() {
   local t
   for t in "$1" "$2"; do
     jq -e '[.result.tools[].name] as $n | ($n | index("pacto_capabilities") != null and index("pacto_fleet_entities") != null
-      and index("pacto_delivery_inbox") != null) and ([$n[] | select(. == "pacto_create" or . == "pacto_edit" or . == "pacto_check")] == [])' \
+      and index("pacto_delivery_inbox") != null) and ([$n[] | select(. == "pacto_block_publish" or . == "pacto_edit" or . == "pacto_check")] == [])' \
       <<<"$t" >/dev/null || fail "the composed server's tools over HTTP: $t"
     jq -e '[.result.tools[] | select(.annotations == null)] == []' <<<"$t" >/dev/null || fail "a tool has no annotations: $t"
   done

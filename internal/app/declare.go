@@ -1418,11 +1418,13 @@ func checkDeclarable(req DeclareRequest, p *DeclarePlan) error {
 	return nil
 }
 
-// Command is the pacto declare that replays req, as command builds it.
+// Command is the pacto block command that replays req, as command builds
+// it.
 func (req DeclareRequest) Command(intent string) string { return req.command(intent) }
 
-// command is the pacto declare that replays req: every argument the intent
-// digest binds, and intent when it is set. Without --yes it prints the plan.
+// command is the pacto block command that replays req: every argument the
+// intent digest binds; pacto block plan prints the plan, and with intent set
+// pacto block publish publishes the plan bound to it.
 func (req DeclareRequest) command(intent string) string {
 	if req.Create != nil {
 		return req.createCommand() // a create is replayed locally with pacto init
@@ -1430,81 +1432,61 @@ func (req DeclareRequest) command(intent string) string {
 	if _, ok := req.offered(); ok {
 		return req.offeringCommand(intent)
 	}
-	parts := []string{"pacto declare", req.Service}
-	add := func(flag, v string) {
-		if v != "" {
-			parts = append(parts, flag, v)
-		}
-	}
 	if req.TemplateSubject != "" {
 		return req.templateCommand(intent)
 	}
 	if k, ok := req.claimed(); ok {
-		parts = []string{"pacto claim", string(k)}
-		if req.FromDraft == "" {
-			add("--owner", cmp.Or(req.Owner, "<team>"))
+		subject, owner, offering := "service", "", ""
+		if req.Name != "" {
+			subject += "/" + req.Name
 		}
-		add("--name", req.Name)
 		if req.FromDraft == "" {
-			add("--offering", req.Offering)
+			owner, offering = cmp.Or(req.Owner, "<team>"), req.Offering
 		}
-		add("--registry", cmp.Or(req.Registry, "<registry>"))
-		add("--from-draft", req.FromDraft)
-		add("--intent", intent)
-		return strings.Join(parts, " ") // pacto claim defines no workload flag
+		return blockCommand(intent, subject, "external:"+string(k), "--owner", owner, "--offering", offering,
+			"--registry", cmp.Or(req.Registry, "<registry>"), "--from-draft", req.FromDraft)
 	}
-	add("--namespace", req.Namespace)
-	add("--dir", req.Dir)
-	add("--registry", cmp.Or(req.Registry, "<registry>"))
+	flags := []string{"--namespace", req.Namespace, "--dir", req.Dir, "--registry", cmp.Or(req.Registry, "<registry>")}
 	for _, n := range req.Accept {
-		add("--accept", n)
+		flags = append(flags, "--accept", n)
 	}
-	add("--from-draft", req.FromDraft)
-	if req.PR {
-		parts = append(parts, "--pr")
-	}
-	add("--repository", req.Repository)
-	add("--folder", req.Folder)
-	add("--repo-map", req.RepoMap)
-	add("--git-host", req.GitHost)
+	flags = append(flags, "--from-draft", req.FromDraft, "--repository", req.Repository, "--folder", req.Folder, "--repo-map", req.RepoMap,
+		"--git-host", req.GitHost)
 	if req.MaxItems != 0 {
-		add("--max-items", strconv.Itoa(req.MaxItems))
+		flags = append(flags, "--max-items", strconv.Itoa(req.MaxItems))
 	}
 	if req.CallWindow != 0 {
-		add("--call-window", req.CallWindow.String())
+		flags = append(flags, "--call-window", req.CallWindow.String())
 	}
-	add("--intent", intent)
-	return strings.Join(parts, " ")
+	cmd := blockCommand(intent, "service", "workload:"+req.Service, flags...)
+	if req.PR {
+		cmd += " --pr"
+	}
+	return cmd
 }
 
-// AcceptCLI is the command a person accepts the draft tag of service with:
-// pacto claim for a claim.
+// AcceptCLI is the command a person accepts the draft tag of service with.
 func (req DeclareRequest) AcceptCLI(service, tag string) string {
-	if req.Create != nil {
+	switch _, offer := req.offered(); {
+	case req.Create != nil:
 		return "" // a created draft is reviewed and signed in the dashboard's Create service
-	}
-	if req.TemplateSubject != "" {
+	case req.TemplateSubject != "":
 		req.FromDraft = tag
 		return req.templateCommand("")
+	case offer:
+		req.Dir, req.Owner, req.FromDraft = "", "", tag
+		return req.command("")
 	}
-	if k, ok := req.claimed(); ok {
-		cli := "pacto claim " + string(k)
-		if req.Name != "" {
-			cli += " --name " + req.Name
-		}
-		return cli + " --registry " + req.Registry + " --from-draft " + tag
-	}
-	if _, ok := req.offered(); ok {
-		sub := req
-		sub.Dir, sub.Owner, sub.FromDraft = "", "", tag
-		return sub.command("")
+	if _, ok := req.claimed(); ok {
+		req.FromDraft = tag
+		return req.command("")
 	}
 	return AcceptDraftCLI(service, req.Registry, tag)
 }
 
 // AcceptDraftCLI is the command a person accepts the draft tag of service with.
 func AcceptDraftCLI(service, registry, tag string) string {
-	return "pacto declare " + service + " --registry " + registry + " --from-draft " + tag
+	return blockCommand("", "service", "workload:"+service, "--registry", registry, "--from-draft", tag)
 }
 
 // draftPolicy is what a draft's own signature is checked against when it is
@@ -1637,7 +1619,7 @@ func readDraft(ctx context.Context, reg publish.Registry, repo string, req Decla
 	if err != nil {
 		return nil, refusal.New(refusal.RegistryUnreadable, ref, "reading "+ref+": "+err.Error())
 	}
-	cli := "pacto declare " + req.Service + " --registry " + req.Registry
+	cli := blockCommand("", "service", "workload:"+req.Service, "--registry", req.Registry)
 	_, offer := req.offered()
 	if _, ok := req.claimed(); ok || offer || req.TemplateSubject != "" || req.Create != nil {
 		sub := req

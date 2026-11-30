@@ -100,14 +100,14 @@ func TestFleetGetExternalProviderText(t *testing.T) {
 }
 
 // TestFleetAttentionPrintsDeclareNext: the INFERRED_PROVIDER item of an
-// unclaimed external says claim it, never pacto declare, which reads only
+// unclaimed external says claim it, never a workload start, which reads only
 // workloads.
 func TestFleetAttentionPrintsDeclareNext(t *testing.T) {
 	src, store := inferredProviderFixture(t)
 	out, _, err := execFleetStore(t, store, append([]string{"fleet", "attention", "--category", "knowledge"}, src...)...)
 	if err != nil || !strings.Contains(out, "1 service checks a range against stripe's inferred contract") ||
-		!strings.Contains(out, "(action: claim: pacto claim stripe --owner <team>)") || strings.Contains(out, "pacto declare") ||
-		!strings.Contains(out, "Claim stripe with pacto claim stripe --owner <team>") {
+		!strings.Contains(out, "(action: claim: pacto block plan service --start external:stripe --owner <team>)") || strings.Contains(out, "workload:") ||
+		!strings.Contains(out, "Claim stripe with pacto block plan service --start external:stripe --owner <team>") {
 		t.Errorf("attention = %v:\n%s", err, out)
 	}
 }

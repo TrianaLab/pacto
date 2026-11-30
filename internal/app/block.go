@@ -9,11 +9,9 @@ import (
 	"io/fs"
 	"maps"
 	"strconv"
-	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
-	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -61,7 +59,7 @@ type BlockSeen struct {
 
 // seen is the caller's BlockSeen, a throwaway one when it set none.
 func seen(ctx context.Context) *BlockSeen {
-	return cmp.Or(blockCaller(ctx).Seen, &BlockSeen{})
+	return cmp.Or(BlockCallerOf(ctx).Seen, &BlockSeen{})
 }
 
 type blockCallerKey struct{}
@@ -71,8 +69,8 @@ func WithBlockCaller(ctx context.Context, c BlockCaller) context.Context {
 	return context.WithValue(ctx, blockCallerKey{}, c)
 }
 
-// blockCaller is the caller ctx carries, zero when none.
-func blockCaller(ctx context.Context) BlockCaller {
+// BlockCallerOf is the caller ctx carries, zero when none.
+func BlockCallerOf(ctx context.Context) BlockCaller {
 	c, _ := ctx.Value(blockCallerKey{}).(BlockCaller)
 	return c
 }
@@ -89,6 +87,10 @@ func planDeclared(ctx context.Context, s *Service, req DeclareRequest) (block.Pl
 	files := maps.Clone(p.unchangedFiles)
 	if d != nil {
 		files = d.Files()
+	}
+	if p.Unchanged != "" {
+		// Nothing to publish: the engine's answer is the baseline as it stands.
+		seen(ctx).Declared = &DeclareResult{Plan: *p, Files: p.unchangedFiles}
 	}
 	return block.Plan{Name: p.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: p.IntentDigest}, nil
 }
@@ -131,7 +133,7 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 // no such repository or no version in it, read through the registry the
 // caller's declare engine writes to.
 func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
-	reg := g.s.store(blockCaller(ctx).Declare)
+	reg := g.s.store(BlockCallerOf(ctx).Declare)
 	tags, err := reg.Tags(ctx, repo)
 	if err != nil {
 		return "", err
@@ -154,7 +156,7 @@ func (g blockRegistry) Head(ctx context.Context, repo string) (string, error) {
 // below r's version, no digest when none is, read through the registry the
 // caller's declare engine writes to.
 func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, error) {
-	reg := g.s.store(blockCaller(ctx).Declare)
+	reg := g.s.store(BlockCallerOf(ctx).Declare)
 	tags, err := reg.Tags(ctx, r.Repo)
 	if err != nil {
 		return block.Ref{}, err
@@ -265,102 +267,4 @@ func schemaDoc(raw []byte) schemax.Doc {
 	var doc schemax.Doc
 	_ = json.Unmarshal(raw, &doc)
 	return doc
-}
-
-// serviceChange is the kernel change a declare request names: an external
-// system it claims (Service external:<identity>) or the workload it reads.
-func serviceChange(req DeclareRequest) block.Change {
-	c := block.Change{Kind: block.KindService, Registry: req.Registry, OnBehalfOf: req.OnBehalfOf}
-	if id, ok := strings.CutPrefix(req.Service, fleet.ExternalSubjectPrefix); ok {
-		c.Name, c.Owner, c.Start = req.Name, req.Owner, &block.Start{External: &block.ExternalRef{Identity: id, Offering: req.Offering}}
-		return c
-	}
-	w := req.Service
-	c.Start = &block.Start{Workload: &w}
-	return c
-}
-
-// KernelPlanDeclare is pacto declare's and pacto claim's plan, drafted
-// through the kernel's service planner: the declare plan it printed before,
-// with the declare engine's own intent digest, which binds the baseline
-// version, so the plan pacto declare, pacto_declare and the dashboard hand
-// out carries one digest whichever surface planned it.
-func (s *Service) KernelPlanDeclare(ctx context.Context, req DeclareRequest) (*DeclarePlan, error) {
-	got := &BlockSeen{}
-	_, err := s.BlockKernel().PlanChange(WithBlockCaller(ctx, BlockCaller{Declare: req, Seen: got}), serviceChange(req))
-	return got.DeclarePlan, err
-}
-
-// KernelDeclare plans req through the kernel and publishes that plan: the
-// declare engine's intent digest must still be the one the caller reviewed
-// (--intent, from any surface), else PlanStale, and the kernel's compare
-// and swap guards the head from this plan to the write.
-func (s *Service) KernelDeclare(ctx context.Context, req DeclareRequest) (*DeclareResult, error) {
-	got := &BlockSeen{}
-	ctx = WithBlockCaller(ctx, BlockCaller{Declare: req, Seen: got})
-	k := s.BlockKernel()
-	p, err := k.PlanChange(ctx, serviceChange(req))
-	if err != nil {
-		return &DeclareResult{Plan: derefPlan(got.DeclarePlan)}, err
-	}
-	dp := got.DeclarePlan
-	if req.IntentDigest != "" && req.IntentDigest != dp.IntentDigest {
-		return &DeclareResult{Plan: *dp}, refusal.StalePlan("--intent", req.IntentDigest, dp.IntentDigest).WithCLI(req.command(dp.IntentDigest))
-	}
-	if dp.Unchanged != "" { // nothing to publish: the baseline stands
-		return &DeclareResult{Plan: *dp, Files: dp.unchangedFiles}, nil
-	}
-	_, err = k.Publish(ctx, p, block.Approval{})
-	return got.Declared, err
-}
-
-// derefPlan is p's value, zero when nil.
-func derefPlan(p *DeclarePlan) DeclarePlan {
-	if p == nil {
-		return DeclarePlan{}
-	}
-	return *p
-}
-
-// acceptChange is the kernel's accept edit for opts: the accepting service
-// and each field, every proposed range when opts.Proposed.
-func acceptChange(opts AcceptOptions) (block.Change, AcceptOptions) {
-	ranges := []block.AcceptRange{}
-	if opts.Proposed {
-		ranges = append(ranges, block.AcceptRange{})
-	}
-	for _, f := range opts.Fields {
-		ranges = append(ranges, block.AcceptRange{Field: f})
-	}
-	c := block.Change{Kind: block.KindService, Name: opts.Ref, OnBehalfOf: opts.OnBehalfOf, Edit: &block.Edit{Accept: ranges}}
-	opts.Proposed, opts.Fields = false, nil
-	return c, opts
-}
-
-// KernelPlanAccept is pacto accept's plan, drafted through the kernel's
-// service planner.
-func (s *Service) KernelPlanAccept(ctx context.Context, opts AcceptOptions) (*AcceptPlan, error) {
-	got := &BlockSeen{}
-	c, base := acceptChange(opts)
-	_, err := s.BlockKernel().PlanChange(WithBlockCaller(ctx, BlockCaller{Accept: base, Seen: got}), c)
-	return got.AcceptPlan, err
-}
-
-// KernelAccept plans opts through the kernel and signs or drafts the
-// record: bound to the intent the caller reviewed, else to the plan just
-// drafted.
-func (s *Service) KernelAccept(ctx context.Context, opts AcceptOptions) (*AcceptResult, error) {
-	got := &BlockSeen{}
-	c, base := acceptChange(opts)
-	ctx = WithBlockCaller(ctx, BlockCaller{Accept: base, Seen: got})
-	k := s.BlockKernel()
-	p := block.Plan{Kind: c.Kind, Change: c, IntentDigest: opts.Intent}
-	if p.IntentDigest == "" {
-		var err error
-		if p, err = k.PlanChange(ctx, c); err != nil {
-			return &AcceptResult{Plan: got.AcceptPlan}, err
-		}
-	}
-	_, err := k.Publish(ctx, p, block.Approval{})
-	return got.Accepted, err
 }

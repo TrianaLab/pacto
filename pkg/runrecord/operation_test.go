@@ -377,7 +377,7 @@ func TestParseOperationRejectsCIFields(t *testing.T) {
 func TestParseCIRejectsOperationFields(t *testing.T) {
 	g := golden(t)
 	for _, kv := range []string{
-		`"type":"promote"`, `"verification":"Verified"`, `"reason":"VerifyFailed"`, `"actorClass":"human"`,
+		`"type":"promote"`, `"verification":"Verified"`, `"reason":"VerifyFailed"`,
 		`"heldFor":"1m0s"`, `"serviceDomain":"acme"`, `"stage":{"namespace":"n","name":"s","cluster":"c"}`,
 		`"to":"` + digestTo + `"`, `"from":"` + digestOld + `"`, `"contract":"` + digestCon + `"`,
 		`"gates":[{"gate":"g","phase":"pre","result":"Pass"}]`, `"startedAt":"2026-11-13T09:00:00Z"`, `"finishedAt":"2026-11-13T09:00:00Z"`,
@@ -405,4 +405,19 @@ func TestParseOperationIDIsUID(t *testing.T) {
 	mustReject(t, "sha256 id", strings.Replace(g, `"id":"`+testUID+`"`, `"id":"`+digestTo+`"`, 1), "id")
 	diff := strings.Replace(ci, `"kind":"impact"`, `"kind":"diff"`, 1)
 	mustReject(t, "uid id", strings.Replace(diff, `"id":"sha256:c1714d93c4049e5b8aad22a64ab1682e207731ffac9adef7711123b204194894"`, `"id":"`+testUID+`"`, 1), "id")
+}
+
+// TestRunRecordActorClassOnEveryKind: actorClass says who acted on every
+// kind, from the same closed set an operation record uses.
+func TestRunRecordActorClassOnEveryKind(t *testing.T) {
+	for name, g := range map[string]string{"ci": golden(t), "operation": operationGolden(t), "coverage": coverageGolden(t)} {
+		g = strings.Replace(g, `"actorClass":"human",`, ``, 1)
+		for _, class := range []string{"agent", "human", "controller", "break-glass"} {
+			r, err := Parse([]byte(strings.Replace(g, `"kind"`, `"actorClass":"`+class+`","kind"`, 1)))
+			if err != nil || r.ActorClass != class {
+				t.Errorf("%s with actorClass %s: %v %q", name, class, err, r.ActorClass)
+			}
+		}
+		mustReject(t, name+" unknown actorClass", strings.Replace(g, `"kind"`, `"actorClass":"robot","kind"`, 1), "actorClass")
+	}
 }

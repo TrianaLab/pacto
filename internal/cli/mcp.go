@@ -15,25 +15,24 @@ import (
 	"sync"
 	"time"
 
-	gcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/catalog"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/graph"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/logging"
-	"github.com/trianalab/pacto/v4/pkg/override"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
@@ -45,7 +44,9 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"When a bundle reference (local directory or oci:// ref) is given, the server also " +
 			"exposes one executable tool per OpenAPI operation in the bundle's openapi interfaces, " +
 			"plus a pacto_skill tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) " +
-			"operations are exposed by default; pass --allow-writes to expose mutating operations.\n\n" +
+			"operations are exposed by default; pass --allow-writes to expose mutating operations. A generated write calls the service with this " +
+			"server's credential (--auth), never the caller's identity, and is refused beyond loopback. Pacto's own bundle is refused: its API " +
+			"is served as curated tools (--fleet, --delivery), unless --allow-self-api.\n\n" +
 			"With --root, the server exposes a read-only contract catalog: the given roots " +
 			"plus their dependency closure, resolved once at startup and then frozen, so the session keeps " +
 			"its startup view even when a registry tag moves. Roots that fail to resolve stay visible " +
@@ -54,8 +55,8 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"over a fleet snapshot, rebuilt when a call arrives 30 seconds or more after the last rebuild attempt. " +
 			"With --dashboard-url their answers link each entity to its page on that dashboard. The shared fleet source flags (--local, --target-state, " +
 			"--evidence-url, --traces, --mira-source, --backstage-url, --oci, --cache, --k8s, --namespace and --freshness) compose " +
-			"that snapshot and are read in --fleet mode only, except --backstage-url: pacto_declare also reads it in any mode to accept a template:<namespace>/<name> " +
-			"subject, a software template that catalog lists, as a golden path.\n\n" +
+			"that snapshot and are read in --fleet mode only, except --backstage-url: pacto_block_plan also reads it in any mode to accept a software template that catalog lists " +
+			"as a golden path (kind golden-path, start inferred <namespace>/<name>).\n\n" +
 			"With --delivery, the server exposes the Pacto delivery tools (pacto_delivery_*) over the " +
 			"ambient cluster: operation types, plan, get, explain, history, blame, undo plans and record checks, the dashboard's delivery views " +
 			"(caller, inbox, environments, autonomy, published and refusals, scoped by --namespace like the dashboard's), plus propose and cancel only when the " +
@@ -71,10 +72,11 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"asks the apiserver who the caller is (a SelfSubjectReview) and asks Kubernetes RBAC what that user may read.\n\n" +
 			"With --publish, the authoring server also exposes pacto_publish_plan and pacto_publish, which publish " +
 			"a contract's version exactly as `pacto publish` does, with this process's registry credentials.\n\n" +
-			"Over HTTP the contract tools are pacto_schema and pacto_declare: pacto_create, pacto_edit and pacto_check read and write the server's folders and follow refs with its credentials, so they run beside the agent over stdio. " +
-			"pacto_declare plans declaring a running workload; over stdio it writes a draft-<n> tag a person accepts with pacto declare --from-draft, and over HTTP " +
-			"(with --auth-issuer and token exchange) it plans with the caller's own cluster credentials, only in the registries --oci names; with --registry and " +
-			"--declare-registry-config it also writes an unsigned draft into --registry on behalf of the caller, when the apiserver says the caller may update the workload.\n\n" +
+			"Every block an agent writes goes through the building-block tools (pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, " +
+			"pacto_block_publish and pacto_block_test). Over stdio pacto_block_plan plans any change (a new contract with start scratch, a running workload " +
+			"with start workload, a service from a golden path) and pacto_block_publish writes the plan's draft a person accepts. Over HTTP the contract tools " +
+			"are pacto_schema and the block reads, and pacto_block_plan drafts only a new contract from a name and an owner: pacto_edit, pacto_check and every " +
+			"other plan read and write the server's folders, cluster and registries with its credentials, so they run beside the agent over stdio.\n\n" +
 			"A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. " +
 			"Call pacto_capabilities to learn what a server serves.",
 		Example: `  # Start MCP server over stdio (default)
@@ -110,6 +112,9 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 				return err
 			}
 			if err := checkFleetOnlyFlags(cmd, fleetMode); err != nil {
+				return err
+			}
+			if err := checkFeedbackFlags(cmd, publishMode || cmd.Flags().Changed("root")); err != nil {
 				return err
 			}
 			if err := checkTransportOnly(cmd, svc, s.transport, publishMode); err != nil {
@@ -151,19 +156,21 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd.Flags().String("base-url", "", "base URL for live invocation (overrides the OpenAPI servers[] URL)")
 	cmd.Flags().StringArray("auth", nil, "credential for a security scheme as name=value (repeatable)")
 	cmd.Flags().Bool("allow-writes", false, "expose mutating operations (POST/PUT/PATCH/DELETE) as tools")
+	cmd.Flags().Bool("allow-self-api", false, "generate tools from Pacto's own bundle (pacto-dashboard), which pacto mcp refuses by default: its API is served as curated tools, and a generated write acts with this server's credential, never the caller's")
 	cmd.Flags().Bool("fleet", false, "expose read-only operational-graph (fleet) query tools")
-	cmd.Flags().String("dashboard-url", "", "with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there, and a pacto_create_service draft the page a person signs it at")
-	cmd.Flags().String("stats-read-registry", "", "with --fleet: the stats repository pacto_stats reads; it reads and never records. "+
+	cmd.Flags().String("dashboard-url", "", "with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there")
+	cmd.Flags().String("stats-read-registry", "", "with --fleet: the stats repository pacto_stats reads; it reads and never records, and pacto_feedback records only with --feedback-registry. "+
 		"Over stdio the default is $PACTO_STATS_REGISTRY; over HTTP only this flag enables pacto_stats")
+	cmd.Flags().String("feedback-registry", "", "publish each pacto_feedback report as an unsigned run record to this stats repository, holding the message's length and a keyed digest, never the message; "+
+		"no environment variable sets it. Without it or --feedback-file a report lands in the server's audit log only")
+	cmd.Flags().String("feedback-file", "", "write each pacto_feedback report as a run record to this file, for pacto stats publish, replacing the report it holds")
+	cmd.Flags().Bool("feedback-keep-message", false, "with --feedback-file and no --feedback-registry: keep the report's message in the record, with secrets replaced by [redacted]; the message is untrusted input")
 	cmd.Flags().Bool("delivery", false, "expose the Pacto delivery tools over the ambient cluster")
-	cmd.Flags().String("owner-policy", "", "over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in pacto_declare plans; "+
+	cmd.Flags().String("owner-policy", "", "over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in declaration plans; "+
 		"refused over stdio, which reads it from the signed target snapshots")
-	cmd.Flags().String("registry", "", "with --fleet or --delivery over HTTP with --auth-issuer: the registry (<host>/<path>) pacto_declare writes a caller's draft to, with --declare-registry-config")
-	cmd.Flags().String("declare-registry-config", "", "with --registry: a Docker config.json with push access to it, the only credential pacto_declare writes drafts with over HTTP; "+
-		"without the two pacto_declare only plans there")
 	cmd.Flags().Bool("publish", false, "expose pacto_publish_plan and pacto_publish beside the authoring tools")
 	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "in --delivery mode: "+"namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
-	cmd.Flags().String("delivery-trust", "", "the trust config delivery records (in --delivery mode), the golden paths pacto_create creates from and the target snapshots (the owner policy pacto_declare reads included) "+
+	cmd.Flags().String("delivery-trust", "", "the trust config delivery records (in --delivery mode), the golden paths pacto_block_plan creates from and the target snapshots (the owner policy declaration plans read included) "+
 		"pacto_impact and --target-snapshot read are verified with (a PEM public key or a YAML trust config: the recorder's key for records, the operator's advertised installation key "+
 		"for a target snapshot, which verifies only under a key scoped to its cluster: streams [\"<uid>/*/*\"]; default $"+app.TrustEnv+")")
 	// Declared before the shared set so this spelling wins: here --root selects a
@@ -226,7 +233,57 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 	if len(args) > 0 {
 		m.Bundle, err = buildBundleMode(cmd, svc, version, args[0])
 	}
+	m.Feedback = mcpFeedbackSink(cmd, d)
+	switch {
+	case transport == "stdio":
+		m.Blocks = mcpBlocks(cmd, svc, d)
+	case m.Fleet != nil && m.Fleet.Opts.View != nil:
+		m.Blocks = remoteBlocks(d.blockKernel(svc), m.Fleet)
+	}
 	return m, err
+}
+
+// mcpBlocks serves the block tools over the kernel on a stdio server: the
+// planners read this machine's cluster and folders, and every write is an
+// agent's draft signed only by an ambient OIDC token, as pacto block
+// publish --draft writes it. Over HTTP a caller would borrow those, so
+// there only the reads serve, narrowed by each caller's fleet view.
+func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode {
+	trust, _ := cmd.Flags().GetString("delivery-trust")
+	detected, _ := cmd.Flags().GetString("detected")
+	backstageURL, _ := cmd.Flags().GetString("backstage-url")
+	base := app.DeclareRequest{DeliveryTrust: trust, Detected: detected, BackstageURL: backstageURL}
+	base.Signing.FulcioURL, base.Signing.RekorURL = signing.PublicFulcio, signing.PublicRekor
+	accept := app.AcceptOptions{Trust: publisherTrust(cmd, fleetDeps(), ""), Getenv: os.Getenv, Agent: true}
+	accept.Signing = base.Signing
+	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
+		req := base
+		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
+		bc, err := blockCallerFor(ctx, svc, req, c)
+		bc.Accept = accept
+		return app.WithBlockCaller(ctx, bc), err
+	}}
+}
+
+// remoteBlocks serves the block tools over HTTP: the reads, narrowed by
+// each caller's fleet view, and pacto_block_plan for a new contract only
+// (remoteBlockPlan).
+func remoteBlocks(k *block.Kernel, f *pactomcp.FleetMode) *pactomcp.BlockMode {
+	b := pactomcp.ViewedBlocks(k, f)
+	b.Plans, b.Caller = true, remoteBlockPlan
+	return b
+}
+
+// remoteBlockPlan refuses over HTTP every block plan but a new contract
+// drafted from a name and an owner: every other start reads a cluster, a
+// folder or a registry with what this server holds, which a caller would
+// borrow.
+func remoteBlockPlan(ctx context.Context, c block.Change, _ block.Approval) (context.Context, error) {
+	if c.Kind == block.KindService && c.Start.Name() == "scratch" && c.Start.Scratch.Dir == "" && c.Edit == nil {
+		return ctx, nil
+	}
+	return ctx, refusal.New(refusal.ExecuteNeedsStdio, "start", "over HTTP pacto_block_plan drafts only a new contract (kind service, start scratch "+
+		"with no dir): plan any other change with pacto mcp --transport stdio beside you, or with pacto block plan on your machine")
 }
 
 // stdioReached reads delivery for reached as this process's own user, over
@@ -261,7 +318,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 	// view is nil for an HTTP server without --auth-issuer too, so only the
 	// transport says whether the caller is this process's own user.
 	transport, _ := cmd.Flags().GetString("transport")
-	return &pactomcp.FleetMode{Src: src, Opts: pactomcp.FleetOptions{
+	return &pactomcp.FleetMode{Src: src, Live: liveFleet(fopts), Refresh: fleetRefreshInterval, Opts: pactomcp.FleetOptions{
 		// Under a view the new revision is never added: the rebuild would read
 		// the unrestricted sources.
 		Impact: mcpImpactProvider(cmd, svc, d, view == nil, transport == "stdio"), View: view, DashboardURL: url,
@@ -271,6 +328,13 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 		Clusters:           mcpClusters(svc, d, fopts.ClusterJoins, view != nil),
 		Export:             mcpExport(svc, d, transport, fopts.ClusterJoins),
 	}}, nil
+}
+
+// liveFleet reports whether some source of fopts reads a system that changes
+// while the server runs: Kubernetes, an Evidence Server, Mira or a registry.
+// Local folders, trace files and state files change only when read again.
+func liveFleet(fopts app.FleetOptions) bool {
+	return fopts.IncludeK8s || len(fopts.K8sContexts)+len(fopts.EvidenceURLs)+len(fopts.MiraURLs)+len(fopts.OCIRefs) > 0
 }
 
 // errMCPTargetSnapshotHTTP refuses --target-snapshot on a server that answers
@@ -462,8 +526,6 @@ func checkTransportOnly(cmd *cobra.Command, svc *app.Service, transport string, 
 		return errPublishOverHTTP
 	case path != "" && transport == "stdio":
 		return errOwnerPolicyOverStdio
-	case transport == "stdio" && (cmd.Flags().Changed("registry") || cmd.Flags().Changed("declare-registry-config")):
-		return errDeclareWriterOverStdio
 	}
 	svc.OwnerPolicyPath = cmp.Or(path, svc.OwnerPolicyPath)
 	return nil
@@ -475,78 +537,17 @@ func checkTransportOnly(cmd *cobra.Command, svc *app.Service, transport string, 
 var errOwnerPolicyOverStdio = errors.New("--owner-policy serves HTTP only: over stdio the owner policy is read from the signed target snapshots, " +
 	"never from a file the agent's user writes")
 
-// errDeclareWriterOverStdio refuses the HTTP draft writer's flags beside the
-// agent: over stdio pacto_declare writes with the registry and credentials
-// its caller names.
-var errDeclareWriterOverStdio = errors.New("--registry and --declare-registry-config serve HTTP only: over stdio pacto_declare writes into the registry its caller names, " +
-	"with this process's own registry credentials")
-
-// declareWriter is where and with what pacto_declare writes a caller's draft
-// over HTTP: --registry with the push credential --declare-registry-config,
-// or neither.
-func declareWriter(cmd *cobra.Command) (string, gcrauthn.Keychain, error) {
-	registry, _ := cmd.Flags().GetString("registry")
-	path, _ := cmd.Flags().GetString("declare-registry-config")
-	switch {
-	case registry == "" && path == "":
-		return "", nil, nil
-	case registry == "" || path == "":
-		return "", nil, errors.New("--registry and --declare-registry-config go together: pacto_declare writes drafts over HTTP only with both")
-	}
-	kc, err := loadDockerConfig(path)
-	return registry, kc, err
-}
-
-// mcpAuthoring is what every server's authoring tools get. pacto_create,
-// pacto_edit, pacto_check and the drafting pacto_declare serve stdio only:
-// over HTTP every caller would read and write this process's folders, read
-// its kubeconfig and follow refs with its registry credentials, so Remote
-// leaves only pacto_schema there (remoteCallerFor adds the planning
-// pacto_declare when it reviews each caller).
+// mcpAuthoring is what every server's authoring tools get. pacto_edit and
+// pacto_check serve stdio only: over HTTP every caller would read and write
+// this process's folders and follow refs with its registry credentials, so
+// Remote leaves only pacto_schema there. Over stdio --external-catalog is
+// the catalog a new contract's external systems are classified with.
 func mcpAuthoring(cmd *cobra.Command, svc *app.Service) pactomcp.Authoring {
-	a := pactomcp.Authoring{Validate: svc.ValidationReport}
 	transport, _ := cmd.Flags().GetString("transport")
-	a.Remote = transport != "stdio"
-	if !a.Remote {
-		trust, _ := cmd.Flags().GetString("delivery-trust")
-		backstageURL, _ := cmd.Flags().GetString("backstage-url")
-		a.Init = mcpInit(svc, trust)
-		a.Catalog, a.CatalogUnavailable = mcpCatalog(cmd, svc)
-		detected, _ := cmd.Flags().GetString("detected")
-		a.Declare, a.Accept = newMCPDeclarer(svc, trust, detected, backstageURL), mcpAcceptor{svc: svc, trust: publisherTrust(cmd, fleetDeps(), "")}
-	}
-	return a
-}
-
-// mcpCatalog is the external catalog pacto_create with pactify classifies
-// with, assembled once for the server: the --external-catalog the server was
-// started with, else PACTO_EXTERNAL_CATALOG. A reference that is not pinned
-// by digest leaves the default to classify alone and says why.
-func mcpCatalog(cmd *cobra.Command, svc *app.Service) (*externalcatalog.Catalog, string) {
 	if ref, _ := cmd.Flags().GetString("external-catalog"); ref != "" {
 		svc.ExternalCatalogRef = ref
 	}
-	var opts app.InitOptions
-	if err := svc.InitCatalog(cmp.Or(cmd.Context(), context.Background()), &opts); err != nil {
-		return nil, err.Error()
-	}
-	return opts.Catalog, opts.CatalogUnavailable
-}
-
-// mcpInit adapts Service.InitFrom to pacto_create from. The trust config is
-// read on each call, so a broken one fails that call and not the server.
-func mcpInit(svc *app.Service, trustPath string) pactomcp.Initializer {
-	return func(ctx context.Context, opts app.InitOptions, req pactomcp.FromRequest) (*app.InitResult, error) {
-		trust, err := app.DeliveryTrust(trustPath)
-		if err != nil {
-			return nil, err
-		}
-		from := app.InitFrom{From: req.Ref, Trust: trust, RunPlugins: req.RunPlugins, Overrides: override.Overrides{SetValues: req.Set}}
-		if req.Values != nil {
-			from.Overrides.Values = []map[string]any{req.Values}
-		}
-		return svc.InitFrom(ctx, opts, from)
-	}
+	return pactomcp.Authoring{Validate: svc.ValidationReport, Remote: transport != "stdio"}
 }
 
 // mcpPublish adapts Service.Publish to the publish tools.
@@ -586,10 +587,18 @@ func buildCatalog(cmd *cobra.Command, svc *app.Service, roots []string) (*catalo
 }
 
 // buildBundleMode serves one bundle's OpenAPI operations and skills.
+// selfComponents are the services of Pacto's own contracts (pactos/): their
+// APIs reach agents as curated tools, never generated ones.
+var selfComponents = []string{"pacto-dashboard"}
+
 func buildBundleMode(cmd *cobra.Command, svc *app.Service, version, ref string) (*pactomcp.BundleMode, error) {
 	bundle, err := svc.ResolveBundle(cmd.Context(), ref)
 	if err != nil {
 		return nil, err
+	}
+	if self, _ := cmd.Flags().GetBool("allow-self-api"); !self && slices.Contains(selfComponents, bundle.Contract.Service.Name) {
+		return nil, refusal.New(refusal.ArgumentInvalid, "bundle-ref", "Pacto's own API is served as curated tools; use pacto mcp --fleet --delivery "+
+			"(--allow-self-api generates tools from "+bundle.Contract.Service.Name+"'s OpenAPI anyway, acting with this server's credential)")
 	}
 	authPairs, _ := cmd.Flags().GetStringArray("auth")
 	creds, err := parseAuthFlags(authPairs)
@@ -746,15 +755,9 @@ func viewerFleetView(v *authn.Viewer) pactomcp.FleetView {
 	}
 }
 
-// remoteAuthoring is the contract tools of an HTTP server whose callers the
-// apiserver names: pacto_schema, and pacto_declare planning only in the
-// registries ociRefs name, and accepting a golden path only for a caller who
-// may update pactos in installNS. Every HTTP authoring tool is set here, so both
-// remote servers (pacto mcp -t http and the dashboard's /mcp) register it.
-func remoteAuthoring(svc *app.Service, ociRefs []string, fleet *pactomcp.FleetMode, registry string, push gcrauthn.Keychain, detected, installNS string) pactomcp.Authoring {
-	rd := newRemoteDeclarer(svc, ociRefs, fleet)
-	rd.registry, rd.push, rd.detected, rd.installNS = registry, push, detected, installNS
-	return pactomcp.Authoring{Validate: svc.ValidationReport, Remote: true, Declare: rd}
+// remoteAuthoring is the contract tools of an HTTP server: pacto_schema.
+func remoteAuthoring(svc *app.Service) pactomcp.Authoring {
+	return pactomcp.Authoring{Validate: svc.ValidationReport, Remote: true}
 }
 
 // mcpSignInLine names the cluster an MCP server signs callers in against:
@@ -799,7 +802,7 @@ func runMCPServer(ctx context.Context, s mcpServe, stderr io.Writer) error {
 			_, _ = fmt.Fprintf(stderr, "MCP server listening on http://%s/mcp\n", addr)
 		}
 		if s.remoteAuthoring {
-			_, _ = fmt.Fprintln(stderr, "contract tools: pacto_schema only over HTTP; pacto_create, pacto_edit and pacto_check run beside the agent with pacto mcp over stdio")
+			_, _ = fmt.Fprintln(stderr, "contract tools: pacto_schema only over HTTP; pacto_edit and pacto_check run beside the agent with pacto mcp over stdio")
 		}
 		return serveHTTP(ctx, mcpHandler(s), listener)
 	case "stdio":
@@ -845,7 +848,7 @@ func mcpStatsProvider(cmd *cobra.Command, svc *app.Service, trusted bool, home f
 	if !trusted && flag == "" {
 		return nil
 	}
-	return func(ctx context.Context, _ *auth.TokenInfo, full, view *fleet.Query, req pactomcp.StatsRequest) (*stats.Stats, error) {
+	return func(ctx context.Context, _ *auth.TokenInfo, full, view *fleet.Query, req pactomcp.StatsRequest) (*pactomcp.StatsAnswer, error) {
 		now := statsNow()
 		if req.Registry != "" && !trusted {
 			return nil, refusal.New(refusal.ArgumentInvalid, "registry", errStatsRegistryOverHTTP.Error())
@@ -868,14 +871,31 @@ func mcpStatsProvider(cmd *cobra.Command, svc *app.Service, trusted bool, home f
 		if q.Service, err = statsService(q.Service, full); err != nil {
 			return nil, err
 		}
-		r := app.StatsRequest{Registry: repo, Query: q, Scope: scope, Now: now}
+		r := app.StatsRequest{Registry: repo, Query: q, Scope: scope, Now: now, Metric: req.Metric, Environment: req.Environment}
 		// A signed-in caller's own exchanged client reviews the operation
 		// records; without one there is no delivery, never the server's.
 		if act := reviewedFrom(ctx).own; scope.Restricted && act != nil {
 			r.Scope.NoDelivery, r.OperationAccess = "", operationAccess(act, full, home)
 		}
-		return svc.Stats(ctx, r)
+		return mcpStatsAnswer(ctx, svc, r)
 	}
+}
+
+// mcpStatsAnswer is the totals of r and, when r names a metric, the records
+// behind it, from one read.
+func mcpStatsAnswer(ctx context.Context, svc *app.Service, r app.StatsRequest) (*pactomcp.StatsAnswer, error) {
+	if r.Metric == "" {
+		st, err := svc.Stats(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		return &pactomcp.StatsAnswer{Stats: st}, nil
+	}
+	st, recs, err := svc.StatsRecords(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	return &pactomcp.StatsAnswer{Stats: st, Records: recs}, nil
 }
 
 // mcpStatsScope is what a caller sees: everything without a view; with one,

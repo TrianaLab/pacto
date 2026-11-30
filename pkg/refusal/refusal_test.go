@@ -158,11 +158,11 @@ func TestPersonCodesFlagged(t *testing.T) {
 }
 
 func TestRefusedJSONKeepsKeys(t *testing.T) {
-	blob, err := json.Marshal(&Refusal{Code: PlanStale, Message: "the plan changed", CLI: "pacto declare x --dry-run"})
+	blob, err := json.Marshal(&Refusal{Code: PlanStale, Message: "the plan changed", CLI: "pacto block plan service --start workload:x"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(blob), `{"code":"PlanStale","path":"","message":"the plan changed","cli":"pacto declare x --dry-run"}`; got != want {
+	if got, want := string(blob), `{"code":"PlanStale","path":"","message":"the plan changed","cli":"pacto block plan service --start workload:x"}`; got != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}
 }

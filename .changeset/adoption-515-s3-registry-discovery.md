@@ -5,7 +5,7 @@
 ---
 
 Pacto finds golden paths and offerings in the registry they are published to.
-`pacto fleet`, `pacto mcp`, `pacto tui`, `pacto export` and `pacto stats` take
+`pacto fleet`, `pacto mcp`, `pacto export` and `pacto stats` take
 `--discover <registry>[/<path>]` (repeatable), and `pacto dashboard --registry`
 and the operator-managed dashboard (the chart's `registry`) discover under the
 installation registry. Pacto lists `<registry>/pacto-index` first, then

@@ -1,0 +1,253 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	ggcrauthn "github.com/google/go-containerregistry/pkg/authn"
+	"github.com/spf13/viper"
+
+	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// seenPlanner records the change each plan and publish ran with and the
+// approval of each publish.
+type seenPlanner struct {
+	changes  []block.Change
+	approved []block.Approval
+}
+
+func (s *seenPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
+	s.changes = append(s.changes, c)
+	return block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: "sha256:i"}, nil
+}
+
+func (s *seenPlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	s.changes, s.approved = append(s.changes, p.Change), append(s.approved, a)
+	return block.Ref{Repo: p.Change.Registry + "/" + p.Name, Version: "draft-1"}, nil
+}
+
+// TestDashboardBlocks: only a dashboard that writes gets a block writer; a
+// local one plans and publishes in the dashboard's registry (or below
+// it) as a draft on the person's behalf, and refuses any other registry.
+func TestDashboardBlocks(t *testing.T) {
+	noKube(t)
+	v := viper.New()
+	v.Set("dashboard.registry", "reg.io/acme")
+	pl := &seenPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	expect(t, newDashboardBlocks(nil, k) == nil, "no declarer, no writer")
+	shared, _ := newDashboardDeclarer(v, nil, &dashboardIdentity{auth: authn.NewOpen()}, nil)
+	expect(t, newDashboardBlocks(shared, k) == nil, "a shared dashboard without a push credential serves no block write")
+	local, err := newDashboardDeclarer(v, nil, &dashboardIdentity{auth: authn.NewLocal(),
+		state: func(context.Context) authn.State { return authn.State{Person: authn.Person{User: "ana"}} }}, nil)
+	expect(t, err == nil, "local declarer: %v", err)
+	w := newDashboardBlocks(local, k)
+	expect(t, w != nil, "a local dashboard that writes serves the block writes")
+	r := httptest.NewRequest("POST", "/api/block/plan", nil)
+	p, ticket, err := w.Plan(r, nil, block.Change{Kind: block.KindService, Name: "pay"})
+	expect(t, err == nil && p.IntentDigest == "sha256:i" && ticket == "" && pl.changes[0].Registry == "reg.io/acme",
+		"plan in the dashboard's registry: %v %+v", err, pl.changes)
+	ref, draft, err := w.Publish(r, nil, block.Plan{Kind: block.KindService, Name: "pay", Change: block.Change{Kind: block.KindService, Name: "pay", Registry: "reg.io/acme/team"}, IntentDigest: "sha256:i"})
+	expect(t, err == nil && draft && ref.Repo == "reg.io/acme/team/pay" && pl.approved[0].Agent,
+		"a publish is a draft below the registry: %v %v %+v", err, ref, pl.approved)
+	_, _, err = w.Plan(r, nil, block.Change{Kind: block.KindService, Registry: "evil.io/x"})
+	rf, ok := refusal.As(err)
+	expect(t, ok && rf.Code == refusal.NotAllowed && rf.Path == "registry", "another registry is refused: %v", err)
+	_, _, err = w.Publish(r, nil, block.Plan{Kind: block.KindService, Change: block.Change{Kind: block.KindService, Registry: "reg.io/acmeX"}, IntentDigest: "sha256:i"})
+	expect(t, err != nil, "a sibling registry is refused")
+	_, _, err = w.Plan(r, nil, block.Change{Kind: block.KindService, Start: &block.Start{Workload: new(string)}})
+	expect(t, err != nil && !errors.Is(err, context.Canceled), "a workload with no cluster fails: %v", err)
+}
+
+// sharedBlocks is the block writer of a shared host that writes, with a
+// person who signs with a fresh login.
+func sharedBlocks(t *testing.T, h *declareHost) dashboard.BlockWriter {
+	t.Helper()
+	h.freshLogin(t, personToken())
+	w := newDashboardBlocks(h.d, h.d.svc.BlockKernel())
+	expect(t, w != nil, "a shared host with a push credential serves the block writes")
+	return w
+}
+
+// invoicesChange is the block change that declares wl.
+func invoicesChange() block.Change {
+	name := wl.Name
+	return block.Change{Kind: block.KindService, Start: &block.Start{Workload: &name}}
+}
+
+// refusalCode is err's refusal code, "" for none.
+func refusalCode(err error) refusal.Code {
+	if rf, ok := refusal.As(err); ok {
+		return rf.Code
+	}
+	return ""
+}
+
+// TestDashboardBlocksSharedSigns: on a shared host a block plan of a
+// workload reads the cluster with the person's token and hands a signing
+// ticket; the publish asks update on the workload, then signs the
+// version with the person's fresh login through the push credential.
+func TestDashboardBlocksSharedSigns(t *testing.T) {
+	h := newDeclareHost(t, false, true)
+	w := sharedBlocks(t, h)
+	subject := wl
+	p, ticket, err := w.Plan(h.req(), &subject, invoicesChange())
+	expect(t, err == nil && p.IntentDigest != "" && ticket == "ticket-"+p.IntentDigest && strings.Contains(string(p.Declarations), "invoices"),
+		"plan %v %q %+v", err, ticket, p)
+	expect(t, slices.Contains(h.bearers, "https:// person-token"), "the cluster is read as the person: %v", h.bearers)
+	ref, draft, err := w.Publish(h.req(), &subject, block.Plan{Kind: p.Kind, Change: invoicesChange(), IntentDigest: p.IntentDigest})
+	expect(t, err == nil && !draft && ref.Version == "0.1.0", "publish %v %v %v", err, ref, draft)
+	expect(t, slices.Equal(h.reviews, []string{"/billing/deployments/update/invoices"}), "reviews %v", h.reviews)
+	expect(t, strings.Contains(h.log.String(), "verb=block-publish") && strings.Contains(h.log.String(), "actor=ana@acme.com"), "audit %s", h.log)
+	got, err := publish.SignersOf(t.Context(), publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), h.w.host), h.ss.Root, false, ref.Repo, ref.Digest)
+	expect(t, err == nil && len(got) == 1 && got[0].Subject == "ana@acme.com", "signed by the person: %+v %v", got, err)
+}
+
+// TestDashboardBlocksSharedRefusals: a shared host refuses, before it
+// writes anything, a change with no subject or another subject's start, a
+// person who cannot sign, a person without update on the workload, a plan
+// that moved, a login already used, a registry outside its own and a
+// golden path the person may not accept.
+func TestDashboardBlocksSharedRefusals(t *testing.T) {
+	h := newDeclareHost(t, false, true)
+	w := sharedBlocks(t, h)
+	subject := wl
+	_, _, err := w.Plan(h.req(), nil, invoicesChange())
+	expect(t, refusalCode(err) == refusal.ArgumentInvalid, "no subject %v", err)
+	other := "orders"
+	_, _, err = w.Plan(h.req(), &subject, block.Change{Kind: block.KindService, Start: &block.Start{Workload: &other}})
+	expect(t, refusalCode(err) == refusal.ArgumentInvalid, "another workload %v", err)
+	c := invoicesChange()
+	c.Registry = "evil.io/x"
+	_, _, err = w.Plan(h.req(), &subject, c)
+	expect(t, refusalCode(err) == refusal.NotAllowed, "another registry %v", err)
+	_, _, err = w.Publish(h.req(), &subject, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:old"})
+	expect(t, refusalCode(err) == refusal.PlanStale, "a moved plan %v", err)
+	p, _, _ := w.Plan(h.req(), &subject, invoicesChange())
+	h.d.take = func(*http.Request, string) (string, bool) { return "", false }
+	_, _, err = w.Publish(h.req(), &subject, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: p.IntentDigest})
+	expect(t, refusalCode(err) == refusal.SignerNotAllowed, "a used login %v", err)
+	h.st.Method = "token"
+	_, _, err = w.Plan(h.req(), &subject, invoicesChange())
+	expect(t, refusalCode(err) == refusal.NotAllowed, "a token session cannot sign %v", err)
+	expect(t, len(h.tags(t)) == 0, "nothing was written: %v", h.tags(t))
+	h.st.Method = "oidc"
+	tw := springTemplate(true)
+	h.allow = func(_, verb string) (bool, error) { return verb != "update", nil }
+	_, _, err = w.Plan(h.req(), &tw, block.Change{Kind: block.KindGoldenPath, Start: &block.Start{Inferred: &block.Ref{Repo: "default/springboot-service"}}})
+	expect(t, forbidden(err, "NotAllowed"), "golden path without update pactos %v", err)
+	tw = springTemplate(false)
+	h = newDeclareHost(t, false, true)
+	w = sharedBlocks(t, h)
+	_, _, err = w.Plan(h.req(), &tw, block.Change{Kind: block.KindGoldenPath, Start: &block.Start{Inferred: &block.Ref{Repo: "default/springboot-service"}}})
+	expect(t, refusalCode(err) == refusal.TemplateSourceUnverified, "a detected catalog's template %v", err)
+	// A person without update on the workload writes nothing.
+	h = newDeclareHost(t, false, true)
+	w = sharedBlocks(t, h)
+	h.allow = func(_, verb string) (bool, error) { return verb != "update", nil }
+	_, _, err = w.Publish(h.req(), &subject, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:x"})
+	expect(t, refusalCode(err) == refusal.NotAllowed && len(h.tags(t)) == 0, "no update on the workload %v", err)
+}
+
+// TestDashboardBlocksSharedForeignRepo: dev/invoices plans past the
+// drafts billing/invoices left in the repository they share by name, and
+// its publish is refused before anything is written.
+func TestDashboardBlocksSharedForeignRepo(t *testing.T) {
+	h := newDeclareHost(t, false, true)
+	p := h.plan(t, dashboard.DeclareInput{})
+	h.accept(t, wl, dashboard.DeclareAcceptInput{IntentDigest: p.Plan.IntentDigest, Mode: "draft"})
+	w := sharedBlocks(t, h)
+	dev := h.addDevInvoices(t)
+	dp, _, err := w.Plan(h.req(), &dev, invoicesChange())
+	expect(t, err == nil, "dev plans: %v", err)
+	_, _, err = w.Publish(h.req(), &dev, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: dp.IntentDigest})
+	expect(t, refusalCode(err) == refusal.NotAllowed && slices.Equal(h.tags(t), []string{"draft-1"}), "another workload's repository %v %v", err, h.tags(t))
+}
+
+// TestSameSubject: each start the shared host plans names its subject,
+// takes the subject's name when it names none, and any other start or an
+// edit is planned in a terminal.
+func TestSameSubject(t *testing.T) {
+	ext := dashboard.DeclareWorkload{Key: fleet.ExternalSubjectPrefix + "stripe.com", Name: "stripe.com"}
+	off := dashboard.DeclareWorkload{Key: "pg", Name: "pg", Offering: "postgres", From: "reg.io/p/pg@sha256:d"}
+	tw := springTemplate(true)
+	inferred := func(s string) *block.Start { r := block.ParseRef(s); return &block.Start{Inferred: &r} }
+	for _, c := range []struct {
+		name string
+		w    dashboard.DeclareWorkload
+		c    block.Change
+		ok   bool
+		want string
+	}{
+		{"claim", ext, block.Change{Kind: block.KindService, Start: &block.Start{External: &block.ExternalRef{Identity: "stripe.com"}}}, true, ""},
+		{"claim of another", ext, block.Change{Kind: block.KindService, Start: &block.Start{External: &block.ExternalRef{Identity: "x.com"}}}, false, ""},
+		{"workload on a claim", ext, block.Change{Kind: block.KindService, Start: &block.Start{Workload: &ext.Name}}, false, ""},
+		{"offering", off, block.Change{Kind: block.KindOffering, Start: inferred("reg.io/p/pg@sha256:d")}, true, "postgres"},
+		{"offering of another record", off, block.Change{Kind: block.KindOffering, Start: inferred("reg.io/p/pg@sha256:e")}, false, "postgres"},
+		{"template", tw, block.Change{Kind: block.KindGoldenPath, Start: inferred("default/springboot-service")}, true, "springboot-service"},
+		{"template renamed", tw, block.Change{Kind: block.KindGoldenPath, Name: "other", Start: inferred("default/springboot-service")}, false, "other"},
+		{"template on a workload", wl, block.Change{Kind: block.KindGoldenPath, Start: inferred("default/springboot-service")}, false, ""},
+		{"wrap", wl, block.Change{Kind: block.KindOffering, Start: &block.Start{Wrap: &block.WrapSource{}}}, false, ""},
+		{"values", wl, block.Change{Kind: block.KindService, Edit: &block.Edit{}}, false, ""},
+	} {
+		err := sameSubject(c.w, &c.c)
+		expect(t, (err == nil) == c.ok && refusalCode(err) != "" == !c.ok && c.c.Name == c.want, "%s: %v %q", c.name, err, c.c.Name)
+	}
+}
+
+// TestDashboardBlocksSharedGoldenPath: a golden path the viewer's catalog
+// holds is planned and signed through the block writer after update
+// pactos was asked, and a second acceptance is refused naming nothing the
+// repository holds.
+func TestDashboardBlocksSharedGoldenPath(t *testing.T) {
+	h := newDeclareHost(t, false, true)
+	h.d.base.BackstageURL = "https://catalog.acme.io"
+	// The second plan reads the golden path the first published, as the
+	// dashboard's own registry client does.
+	h.d.svc.BundleStore = oci.NewClient(ggcrauthn.DefaultKeychain, oci.WithInsecureRegistries(h.w.host))
+	w := sharedBlocks(t, h)
+	tw := springTemplate(true)
+	c := block.Change{Kind: block.KindGoldenPath, Start: &block.Start{Inferred: &block.Ref{Repo: "default/springboot-service"}}}
+	p, ticket, err := w.Plan(h.req(), &tw, c)
+	expect(t, err == nil && ticket != "" && strings.Contains(string(p.Declarations), "template: {}"), "plan %v %+v", err, p)
+	ref, draft, err := w.Publish(h.req(), &tw, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest})
+	expect(t, err == nil && !draft && ref.Version == "0.1.0", "publish %v %v", err, ref)
+	expect(t, slices.Contains(h.reviews, "/pacto-delivery/pactos/update/"), "reviews %v", h.reviews)
+	_, _, err = w.Plan(h.req(), &tw, c)
+	rf, _ := refusal.As(err)
+	expect(t, rf != nil && rf.Code == refusal.NameTaken && strings.Contains(rf.Message, "hidden") && !strings.Contains(rf.Message, "0.1.0"), "again %v", err)
+}
+
+// TestDashboardBlocksSharedClaimAndErrors: a claim plans under the owner
+// the change names; a workload no cluster the dashboard reads runs, one
+// the cluster does not run and a publish with no subject are refused.
+func TestDashboardBlocksSharedClaimAndErrors(t *testing.T) {
+	h := newDeclareHost(t, false, true)
+	w := sharedBlocks(t, h)
+	ext := dashboard.DeclareWorkload{Key: fleet.ExternalSubjectPrefix + "api.stripe.com", Name: "api.stripe.com"}
+	c := block.Change{Kind: block.KindService, Owner: "team-pay", Start: &block.Start{External: &block.ExternalRef{Identity: "api.stripe.com"}}}
+	p, ticket, err := w.Plan(h.req(), &ext, c)
+	expect(t, err == nil && ticket != "" && strings.Contains(string(p.Declarations), "team-pay"), "claim %v %+v", err, p)
+	edge := wl
+	edge.Cluster = "uid-edge"
+	_, _, err = w.Plan(h.req(), &edge, invoicesChange())
+	expect(t, err != nil && strings.Contains(err.Error(), "reads no cluster"), "no cluster %v", err)
+	ghost, name := wl, "ghost"
+	ghost.Name = name
+	_, _, err = w.Plan(h.req(), &ghost, block.Change{Kind: block.KindService, Start: &block.Start{Workload: &name}})
+	expect(t, err != nil, "a workload the cluster does not run %v", err)
+	_, _, err = w.Publish(h.req(), nil, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:x"})
+	expect(t, refusalCode(err) == refusal.ArgumentInvalid, "no subject %v", err)
+}

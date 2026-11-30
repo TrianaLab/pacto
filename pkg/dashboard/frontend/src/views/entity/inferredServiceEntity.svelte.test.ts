@@ -210,9 +210,9 @@ describe('InferredServiceEntity', () => {
   });
 
   describe('Declare this service', () => {
-    const declare = { nextAction: { verb: 'declare', cli: 'pacto declare cart --namespace shop' } };
+    const declare = { nextAction: { verb: 'declare', cli: 'pacto block plan service --start workload:cart --namespace shop' } };
     const ANSWER = { plan: { version: '0.1.0', deploy: 'none', ranges: [], signer: { class: 'agent', source: 'none' }, intentDigest: 'sha256:i', contract: { text: '' }, record: { text: '' } },
-      signing: { mode: 'none', reason: 'r' }, write: { available: false, reason: 'w' }, command: 'pacto declare cart' };
+      signing: { mode: 'none', reason: 'r' }, write: { available: false, reason: 'w' }, command: 'pacto block plan service --start workload:cart' };
 
     it('draws the fold only with the capability and a declare action, after the identity', () => {
       planFn.mockReset();
@@ -233,7 +233,7 @@ describe('InferredServiceEntity', () => {
     it('says the declare command where the host plans no declaration', () => {
       planFn.mockReset();
       const t = render(inferredDetail(declare));
-      expect(t.querySelector('[data-testid="inferred-next-action"]')?.textContent).toBe('Fix: declare the workload with pacto declare cart --namespace shop');
+      expect(t.querySelector('[data-testid="inferred-next-action"]')?.textContent).toBe('Fix: declare the workload with pacto block plan service --start workload:cart --namespace shop');
       expect(planFn).not.toHaveBeenCalled();
       cleanup?.();
       expect(render(inferredDetail({ nextAction: { verb: 'edit-contract', cli: 'pacto ci' } })).querySelector('[data-testid="inferred-next-action"]')).toBeNull();

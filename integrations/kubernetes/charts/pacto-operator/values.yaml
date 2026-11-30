@@ -1173,7 +1173,7 @@ delivery:
   # -- Affinity for the promoter pod
   affinity: {}
 
-# Who may set a service owner with `pacto declare`, beside the owner's own
+# Who may set a service owner with `pacto block publish`, beside the owner's own
 # members. The chart renders it into an immutable, content-named ConfigMap the
 # operator mounts, so only a person who can upgrade the chart changes it; with
 # `registry` set the operator publishes it inside its signed target snapshot,

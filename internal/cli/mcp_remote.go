@@ -10,7 +10,6 @@ import (
 	"os"
 	"time"
 
-	gcrauthn "github.com/google/go-containerregistry/pkg/authn"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
@@ -47,9 +46,13 @@ type mcpServe struct {
 	// each request's caller).
 	server     *mcpsdk.Server
 	perRequest func(http.Handler) http.Handler
-	auth       mcpAuth
-	issuer     string
-	resource   string
+	// sessions, set over a live fleet, opens a stateful session for each
+	// initialize so its agent can subscribe to change topics; every other
+	// request stays on the stateless path.
+	sessions *sessionGuard
+	auth     mcpAuth
+	issuer   string
+	resource string
 	// remoteAuthoring: the server answers over HTTP and offers only
 	// pacto_schema from the contract tools (pactomcp.Authoring.Remote).
 	remoteAuthoring bool
@@ -89,6 +92,9 @@ func mcpHandler(s mcpServe) http.Handler {
 		}
 		return s.server
 	}, &mcpsdk.StreamableHTTPOptions{Stateless: s.perRequest != nil})
+	if s.sessions != nil {
+		h = s.sessions.handler(h)
+	}
 	if s.perRequest != nil {
 		h = s.perRequest(h)
 	}
@@ -348,17 +354,7 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 	}
 	// This path always answers over HTTP.
 	rm.modes.Transport = "http"
-	ociRefs, _ := cmd.Flags().GetStringArray("oci")
-	registry, push, err := declareWriter(cmd)
-	if err != nil {
-		return err
-	}
-	detected, _ := cmd.Flags().GetString("detected")
-	policyNS, _ := cmd.Flags().GetString("delivery-namespace")
-	rm.authoring = remoteAuthoring(svc, ociRefs, rm.modes.Fleet, registry, push, detected, policyNS)
-	if rm.authoring.CreateService, err = remoteCreatorFor(cmd, svc, rm.modes.Fleet, registry, push); err != nil {
-		return err
-	}
+	rm.authoring = remoteAuthoring(svc)
 	if rm.delivery != nil {
 		policy := rm.delivery(nil) // only its trust and policy namespace are read
 		id := remoteDeliveryIdentity(cmd, svc, d, cluster, policy)
@@ -371,28 +367,11 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 		rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)))
 		rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	}
-	if s.perRequest, err = rm.middleware(); err != nil {
+	if err = rm.serve(s); err != nil {
 		return err
 	}
 	s.remoteAuthoring = true
 	return nil
-}
-
-// remoteCreatorFor is pacto_create_service for pacto mcp --transport http
-// with registry, checking golden paths against the --delivery-trust template
-// keys loaded once here (an unreadable trust file fails startup); nil
-// without a registry or without the fleet view it resolves golden paths in,
-// which never reads the trust file for it.
-func remoteCreatorFor(cmd *cobra.Command, svc *app.Service, fleet *pactomcp.FleetMode, registry string, push gcrauthn.Keychain) (pactomcp.CreateServicer, error) {
-	if registry == "" || fleet == nil {
-		return nil, nil
-	}
-	path, _ := cmd.Flags().GetString("delivery-trust")
-	trust, err := app.DeliveryTrust(path)
-	if err != nil {
-		return nil, err
-	}
-	return newRemoteCreator(svc, fleet, registry, push, trust), nil
 }
 
 // remoteDeliveryIdentity is the identity a remote MCP server's delivery
@@ -430,19 +409,55 @@ type remoteMCP struct {
 	id *dashboardIdentity
 }
 
+// serve sets s's per-request middleware and, over a live fleet, the session
+// guard, both over one AgentState. The servers the stateless path picks
+// declare no subscription: shared and fleet-only servers answer many
+// callers, and a subscription on one would notify all of them through the
+// first caller's view. Only a session's own server is live.
+func (rm remoteMCP) serve(s *mcpServe) error {
+	rm = rm.withAgentState()
+	stateless := rm
+	if f := rm.modes.Fleet; f != nil && f.Live {
+		quiet := *f
+		quiet.Live = false
+		stateless.modes.Fleet = &quiet
+		s.sessions = newSessionGuard(rm.sessionServer(fleetOnlyModes(rm.modes, authn.APIAudience(rm.cluster))))
+	}
+	var err error
+	s.perRequest, err = stateless.middleware()
+	return err
+}
+
+// sessionServer builds the server of one session, for its caller alone:
+// never the shared or fleet-only server another session reaches, since the
+// hub notifies every subscriber of a server. fleetOnly is the modes of a
+// caller whose token reads the fleet only.
+func (rm remoteMCP) sessionServer(fleetOnly pactomcp.Modes) func(context.Context, string) *mcpsdk.Server {
+	return func(ctx context.Context, id string) *mcpsdk.Server {
+		m := rm.callerModes(ctx)
+		if reviewedFrom(ctx).fleetOnly {
+			m = fleetOnly
+		}
+		m.SessionID = id
+		srv, _ := pactomcp.New(rm.version, rm.authoring, m) // registered once at startup
+		return srv
+	}
+}
+
 // middleware names each request's caller and picks their server. The modes
 // register the same way on every request, so a bundle that cannot register
 // fails here, at startup, and reports what it skipped once. When auth can
 // answer authn.ErrNoCredential, a second server, built once here, answers the
 // callers whose token reads the fleet only.
 func (rm remoteMCP) middleware() (func(http.Handler) http.Handler, error) {
+	rm = rm.withAgentState()
 	cl, credless := rm.auth.(credentialless)
 	var fleetOnly *mcpsdk.Server
 	if credless {
 		var err error
 		// Built first so that a fleet-only server that cannot register fails
 		// at startup too, never as a nil server on a request.
-		if fleetOnly, err = pactomcp.New(rm.version, fleetOnlyAuthoring(rm.authoring), fleetOnlyModes(rm.modes, authn.APIAudience(rm.cluster))); err != nil {
+		if fleetOnly, err = pactomcp.New(rm.version, rm.authoring, fleetOnlyModes(rm.modes, authn.APIAudience(rm.cluster))); err != nil {
 			return nil, err
 		}
 	}
@@ -470,11 +485,15 @@ func (rm remoteMCP) middleware() (func(http.Handler) http.Handler, error) {
 	return rc.middleware, nil
 }
 
-// fleetOnlyAuthoring is the authoring a for a caller with no client: pacto_declare,
-// pacto_accept and pacto_create_service read the caller's own client, so none is registered.
-func fleetOnlyAuthoring(a pactomcp.Authoring) pactomcp.Authoring {
-	a.Declare, a.Accept, a.CreateService = nil, nil, nil
-	return a
+// withAgentState is rm with one AgentState every server it builds shares
+// (the snapshots cursors read), unless its modes carry one already: the
+// shared, fleet-only and per-request servers are separate servers of one
+// process.
+func (rm remoteMCP) withAgentState() remoteMCP {
+	if rm.modes.State == nil {
+		rm.modes.State = pactomcp.NewAgentState()
+	}
+	return rm
 }
 
 // fleetOnlyModes is m for a caller whose token reads the fleet only: no
@@ -506,17 +525,22 @@ func quietBundle(b *pactomcp.BundleMode) *pactomcp.BundleMode {
 // caller may see them, as the dashboard's own reads do. The bundle's notices
 // went out once at startup, so the per-request builds discard them.
 func (rm remoteMCP) perCallerBuild() func(context.Context) *mcpsdk.Server {
-	m := rm.modes
-	m.Bundle = quietBundle(m.Bundle)
 	return func(ctx context.Context) *mcpsdk.Server {
-		mm := m
-		if who := reviewedFrom(ctx); who.delivery != nil {
-			mm.Delivery = &pactomcp.DeliveryMode{API: rm.deliveryAPI(who.delivery), Writes: who.writes, Caller: who.caller,
-				Reads: rm.reads(who.delivery, remoteCallerKey(who.person)), CallerAt: time.Now(), Installed: rm.installed, InstalledAt: rm.installedAt}
-		}
-		srv, _ := pactomcp.New(rm.version, rm.authoring, mm) // registered once at startup
+		srv, _ := pactomcp.New(rm.version, rm.authoring, rm.callerModes(ctx)) // registered once at startup
 		return srv
 	}
+}
+
+// callerModes is rm's modes for the caller ctx names: with delivery, their
+// own delivery tools. The bundle's notices went out once at startup.
+func (rm remoteMCP) callerModes(ctx context.Context) pactomcp.Modes {
+	m := rm.modes
+	m.Bundle = quietBundle(m.Bundle)
+	if who := reviewedFrom(ctx); who.delivery != nil {
+		m.Delivery = &pactomcp.DeliveryMode{API: rm.deliveryAPI(who.delivery), Writes: who.writes, Caller: who.caller,
+			Reads: rm.reads(who.delivery, remoteCallerKey(who.person)), CallerAt: time.Now(), Installed: rm.installed, InstalledAt: rm.installedAt}
+	}
+	return m
 }
 
 // deliveryAPI is a caller's delivery tools over their client d: on the

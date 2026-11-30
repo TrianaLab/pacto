@@ -1,0 +1,246 @@
+{
+  "defaults": {
+    "answerBytes": 8192,
+    "fullAnswerBytes": 65536,
+    "answerBytesMeasures": "encoded CallToolResult: text plus structured content",
+    "pageSize": 50,
+    "maxPageSize": 500
+  },
+  "reads": [
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_search",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_get",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_graph",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_status",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_explain",
+      "bytes": 8192,
+      "ms3000": 200,
+      "ms10000": 450
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_entities",
+      "bytes": 8192,
+      "ms3000": 200,
+      "ms10000": 500
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_entity",
+      "bytes": 8192,
+      "ms3000": 200,
+      "ms10000": 450
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_attention",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 150
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_neighborhood",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_map",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 350
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_versions",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the generated fleet declares no offering: one offering's versions, bounded per provider"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_overview",
+      "bytes": 8192,
+      "ms3000": 300,
+      "ms10000": 500
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_revision_document",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the generated fleet publishes no document: one document a revision lists, as published"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_list",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_get",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_stats",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "with metric: one page of the records behind a number; the registry read is bounded apart"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_export",
+      "bytes": 262144,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the installation's chart, read from its clusters and not from the fleet: capped at 256 KiB, past it the file list and the command that writes the files"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet search",
+      "bytes": 53248,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet get",
+      "bytes": 20480,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet graph",
+      "bytes": 16384,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet status",
+      "bytes": 69632,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet explain",
+      "bytes": 24576,
+      "ms3000": 200,
+      "ms10000": 200,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet entities",
+      "bytes": 204800,
+      "ms3000": 150,
+      "ms10000": 550,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet entity",
+      "bytes": 376832,
+      "ms3000": 200,
+      "ms10000": 750,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet attention",
+      "bytes": 221184,
+      "ms3000": 100,
+      "ms10000": 150,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet neighborhood",
+      "bytes": 28672,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet map",
+      "bytes": 409600,
+      "ms3000": 100,
+      "ms10000": 600,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet overview",
+      "bytes": 32768,
+      "ms3000": 200,
+      "ms10000": 600,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet offerings",
+      "bytes": 4096,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "cli",
+      "read": "fleet providers",
+      "bytes": 4096,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "--output-format json prints the whole answer; --page-size pages a list"
+    },
+    {
+      "surface": "http",
+      "read": "fleet-related",
+      "bytes": 12288,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the dashboard reads the whole answer; detail full a page per list"
+    }
+  ]
+}

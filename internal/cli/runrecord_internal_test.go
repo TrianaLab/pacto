@@ -22,6 +22,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 )
@@ -658,5 +659,55 @@ func TestRunRecordDigestErrorRecordsNothing(t *testing.T) {
 	if _, ferr := os.Stat(file); err != nil || ferr == nil || len(calls) != 0 ||
 		strings.Count(stderr, "pacto: warning: run record not written: could not compute the bundle digest") != 1 {
 		t.Fatalf("err %v, file %v, calls %d, stderr %s", err, ferr, len(calls), stderr)
+	}
+}
+
+// agentRun runs a recorded diff with PACTO_AGENT set to agent and returns
+// the record, the User-Agent the run's registry requests carry and stderr.
+func agentRun(t *testing.T, agent string) (runrecord.Record, string, string) {
+	t.Helper()
+	statsOff(t)
+	t.Setenv("PACTO_AGENT", agent)
+	old, new := diffDirs(t, false)
+	var calls []statsCall
+	var ua string
+	d := recDeps(defaultDeps(), &calls, nil)
+	publish := d.publishRunRecord
+	d.publishRunRecord = func(ctx context.Context, repo string, r runrecord.Record) (string, error) {
+		ua = oci.UserAgentFrom(ctx)
+		return publish(ctx, repo, r)
+	}
+	_, stderr, err := runRoot(t, d, nil, "diff", old, new, "--stats-registry", "reg/x")
+	if err != nil || len(calls) != 1 {
+		t.Fatalf("err %v, calls %d, stderr %s", err, len(calls), stderr)
+	}
+	return calls[0].rec, ua, stderr
+}
+
+func TestPactoAgentMarksRunRecord(t *testing.T) {
+	r, ua, _ := agentRun(t, "claude-code")
+	if r.ActorClass != "agent" || ua != "agent-claude-code" {
+		t.Fatalf("actorClass %q, User-Agent %q", r.ActorClass, ua)
+	}
+}
+
+// TestUnmarkedCLIRunIsUnknown: a run without PACTO_AGENT says nothing about
+// who ran it, which stats reads as unknown, never a person.
+func TestUnmarkedCLIRunIsUnknown(t *testing.T) {
+	r, ua, _ := agentRun(t, "")
+	if r.ActorClass != "" || ua != "" {
+		t.Fatalf("actorClass %q, User-Agent %q", r.ActorClass, ua)
+	}
+}
+
+func TestPactoAgentSanitized(t *testing.T) {
+	for _, bad := range []string{"claude\ncode", "claude code", "x\x1b[31m", strings.Repeat("a", 65)} {
+		r, ua, stderr := agentRun(t, bad)
+		if r.ActorClass != "" || ua != "" || strings.Contains(stderr, bad) || !strings.Contains(stderr, "PACTO_AGENT ignored") {
+			t.Errorf("%q: actorClass %q, User-Agent %q, stderr %s", bad, r.ActorClass, ua, stderr)
+		}
+	}
+	if r, ua, _ := agentRun(t, strings.Repeat("a", 64)); r.ActorClass != "agent" || ua != "agent-"+strings.Repeat("a", 64) {
+		t.Fatalf("64 bytes: %q %q", r.ActorClass, ua)
 	}
 }

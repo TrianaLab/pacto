@@ -102,15 +102,33 @@ func NewClient(keychain authn.Keychain, opts ...ClientOption) *Client {
 
 // remoteOptions builds the remote.Option slice for all OCI operations.
 func (c *Client) remoteOptions(ctx context.Context) []remote.Option {
-	return c.withTransport(remote.WithAuthFromKeychain(c.keychain), remote.WithContext(ctx))
+	return c.withTransport(ctx, remote.WithAuthFromKeychain(c.keychain), remote.WithContext(ctx))
 }
 
-// withTransport appends the client's transport, when it has one, to opts.
-func (c *Client) withTransport(opts ...remote.Option) []remote.Option {
+// withTransport appends the client's transport, when it has one, and the
+// User-Agent ctx names, when it names one, to opts.
+func (c *Client) withTransport(ctx context.Context, opts ...remote.Option) []remote.Option {
 	if c.transport != nil {
 		opts = append(opts, remote.WithTransport(c.transport))
 	}
+	if ua := UserAgentFrom(ctx); ua != "" {
+		opts = append(opts, remote.WithUserAgent(ua))
+	}
 	return opts
+}
+
+type userAgentKey struct{}
+
+// WithUserAgent returns ctx asking every registry request made with it to
+// start its User-Agent with ua, such as agent-<tool> for a run an agent drives.
+func WithUserAgent(ctx context.Context, ua string) context.Context {
+	return context.WithValue(ctx, userAgentKey{}, ua)
+}
+
+// UserAgentFrom is the User-Agent WithUserAgent stored, empty when none.
+func UserAgentFrom(ctx context.Context) string {
+	ua, _ := ctx.Value(userAgentKey{}).(string)
+	return ua
 }
 
 // candidateProvider is implemented by keychains that can enumerate all
@@ -149,7 +167,7 @@ func (c *Client) doWithAuth(ctx context.Context, res authn.Resource, ref string,
 	var lastErr error
 	for _, cand := range cands {
 		tried = append(tried, cand.Name)
-		err := op(c.withTransport(remote.WithAuth(cand.Authenticator), remote.WithContext(ctx)))
+		err := op(c.withTransport(ctx, remote.WithAuth(cand.Authenticator), remote.WithContext(ctx)))
 		switch {
 		case err == nil:
 			return nil

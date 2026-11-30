@@ -480,7 +480,7 @@ func (q *Query) inferredServiceDetail(s *ServiceRecord) *EntityDetail {
 	return &EntityDetail{Meta: q.productMeta(), Entity: self, Service: data, Actions: []string{}}
 }
 
-// Lines renders an inferred workload as text for the CLI and the TUI: where
+// Lines renders an inferred workload as text for the CLI: where
 // it runs, then its image, ports and probes, each with where Pacto read it.
 func (w *InferredWorkload) Lines() []string {
 	where := w.Namespace + "/" + w.Name
@@ -534,7 +534,7 @@ func (w *InferredWorkload) groupLines(from func(string) string) []string {
 }
 
 // InferredLines renders the detail of an inferred service as text for the
-// CLI and the TUI: its workload, the declared services it was seen calling,
+// CLI: its workload, the declared services it was seen calling,
 // or whether none were seen or calls are unknown, and its limitations.
 func (d *ServiceDetailData) InferredLines(asOf time.Time) []string {
 	out := d.Workload.Lines()

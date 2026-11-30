@@ -11,11 +11,11 @@ show as muted rows on the dashboard's Golden paths page, under
 each with where and when it was read, an "Open in Backstage" link for a
 configured catalog and the block's completeness. `--declaration inferred`
 keeps only those. An inferred golden path is never signed, never counted and
-never offered by `pacto init --from`, `pacto_create` or Create service, which
+never offered by `pacto init --from`, a `golden_path` start of `pacto_block_plan` or Create service, which
 refuse a `template:` reference with the command that accepts it.
 
-`pacto declare template:<namespace>/<name>` with `--backstage-url`,
-`pacto_declare` with that `service` and the dashboard's Accept as golden path
+`pacto block plan golden-path --start inferred:<namespace>/<name>` with
+`--backstage-url`, `pacto_block_plan` with that start and the dashboard's Accept as golden path
 button plan a contract-only golden path at `<registry>/<name>` that declares
 `service.template`. Only a template from the configured catalog is accepted,
 only into a repository with no version yet, and on a shared dashboard only by

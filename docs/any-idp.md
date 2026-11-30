@@ -79,7 +79,7 @@ and an IDP that mirrors the route would drop the rest
 - The contributed `legacy-billing` reads `inferred` and `contributed-by:
   acme-portal`. Its calls never satisfy a range and never clear a gate. A
   person turns it into a contract with
-  [`pacto declare`](publishing.md#declare-a-running-service), under their own
+  [`pacto block publish service --start workload:<name>`](publishing.md#declare-a-running-service), under their own
   identity.
 - `checkout`'s database reads `Ready`, checked against the signed report. A
   consumer of the same offering that no producer reports on reads `Unknown`.

@@ -116,18 +116,18 @@ func TestErrorText(t *testing.T) {
 	}
 }
 
-// TestRefusalPrintsNextLine: a refused pacto declare prints its text with
+// TestRefusalPrintsNextLine: a refused pacto block plan prints its text with
 // the next command last.
 func TestRefusalPrintsNextLine(t *testing.T) {
 	origArgs := os.Args
 	defer func() { os.Args = origArgs }()
-	os.Args = []string{"pacto", "declare", "invoices", "--dir", t.TempDir()}
+	os.Args = []string{"pacto", "block", "plan", "service", "--start", "workload:invoices", "--dir", t.TempDir()}
 	err := run()
 	if err == nil {
 		t.Fatal("a declare with no registry ran")
 	}
 	lines := strings.Split(errorText(err), "\n")
-	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "  Next: pacto declare invoices") || lines[0] != "refused: NoRegistry" {
+	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "  Next: pacto block plan service --start workload:invoices") || lines[0] != "refused: NoRegistry" {
 		t.Fatalf("%q", lines)
 	}
 }

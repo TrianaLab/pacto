@@ -184,9 +184,10 @@ jobs:
               - 'internal/mcp/**'
               - 'internal/cli/mcp*.go'
               - 'internal/cli/dashboard_identity.go'
-              # pacto declare --pr and the Git host APIs it opens the pull
+              # pacto block publish --pr and the Git host APIs it opens the pull
               # request through: the Gitea acceptance step drives them.
               - 'internal/cli/declare*.go'
+              - 'internal/cli/block_plan.go'
               - 'internal/gitexport/**'
               - 'internal/authn/**'
               # pacto impact --running and its in-cluster reader: the gitops-kargo
@@ -561,7 +562,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [delivery-environments, crossplane-provisioning, idp-starter, idp-starter-extend, idp-starter-vcluster, day-one, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence export-helm]
+        scenario: [delivery-environments, crossplane-provisioning, idp-starter, idp-starter-extend, idp-starter-vcluster, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence export-helm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -794,7 +795,7 @@ jobs:
         with:
           version: v5.5.0
       - run: make ci-e2e-compose
-      # pacto declare --pr against a throwaway Gitea: one real pull request
+      # pacto block publish --pr against a throwaway Gitea: one real pull request
       # holding both files, opened with the person's own token (see ci.mk).
       - run: make test-acceptance-declare-pr
       # Portable runtime evidence on this runner's kernel: the host agent over

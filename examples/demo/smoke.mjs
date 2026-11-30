@@ -96,6 +96,11 @@ check("fleet search hit carries a domain-qualified key", hit && typeof hit.key =
 const detail = json(call("GET", "/api/fleet/service?key=payments-service"));
 check("fleet service detail has revisions + targets", detail.service && (detail.revisions || []).length >= 1 && (detail.targets || []).length >= 1);
 
+const related = json(call("GET", "/api/fleet/related?kind=service&key=payments-service"));
+check("fleet related answers payments-service with its owner, consumers and completeness",
+  related.owner && related.lists && related.lists.consumers && related.meta && related.meta.completeness,
+  JSON.stringify(related).slice(0, 200));
+
 const fgraph = json(call("GET", "/api/fleet/services/payments-service/graph?direction=dependents&transitive=true"));
 check("fleet graph traverses from payments-service", fgraph.root === "payments-service");
 

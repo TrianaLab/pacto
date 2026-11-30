@@ -234,7 +234,7 @@ service**, a fold closed by default.
 ![The Declare this service panel of legacy-billing](assets/screenshots/dashboard-declare-panel-dark.png#only-dark)
 
 - **What it shows.** Opening it plans what
-  [`pacto declare`](publishing.md#declare-a-running-service) would publish,
+  [`pacto block publish service --start workload:<name>`](publishing.md#declare-a-running-service) would publish,
   reading the cluster with your own credentials: the version, the signer, one
   row per proposed range with an accept box and a mark for where it comes
   from, then `pacto.yaml`, `pacto.inferred.yaml` and the drafts, collapsed.
@@ -244,7 +244,7 @@ service**, a fold closed by default.
   cluster, the rule delivery applies to approvals. A sign-in link or a
   dashboard without sign-in plans nothing. The panel shows only on a
   dashboard with a registry to publish to (`--registry`, the chart's
-  `registry` value). Elsewhere the page names the `pacto declare` command
+  `registry` value). Elsewhere the page names the `pacto block publish service --start workload:<name>` command
   to run instead.
 - **Sign.** With a signing client Fulcio trusts
   ([signing in the dashboard](integrations/kubernetes/dashboard-authentication.md#sign-declarations)),
@@ -255,13 +255,13 @@ service**, a fold closed by default.
   dashboard, **Save draft** writes an unsigned, write-once `draft-<n>` tag on
   your behalf. A shared dashboard saves drafts only with its own push
   credential; without one the panel shows the reason and the command.
-- **Accept a draft.** **Accept** on a draft written by `pacto declare --draft`,
-  an agent through `pacto_declare` or this panel first shows that draft's own
+- **Accept a draft.** **Accept** on a draft written by `pacto block publish service --start workload:<workload> --draft`,
+  an agent through `pacto_block_publish` or this panel first shows that draft's own
   plan, with every change nothing backs, and then signs it. A draft that
   changed since you read it is refused as stale. Drafts never become versions.
 - **The command.** The panel always shows the CLI command that does the same
   in a terminal, such as
-  `pacto declare <workload> --registry <registry> --from-draft draft-<n>`.
+  `pacto block publish service --start workload:<workload> --registry <registry> --from-draft draft-<n>`.
   A second line gives the same command with `--pr`, which opens the pull
   request into the service's repository with your own Git token from your
   machine ([Open a pull request](publishing.md#open-a-pull-request)); the

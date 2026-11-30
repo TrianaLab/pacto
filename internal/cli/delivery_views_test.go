@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -91,4 +92,30 @@ func TestDeliveryTrustPositionalService(t *testing.T) {
 	sameAnswer(t, "trust payments --service payments", out, routeBody(t, h, context.Background(), "/api/delivery/trust?service=payments"), "asOf")
 	_, err = runDelivery(t, d, "json", "published", "payments")
 	wantErr(t, err, "unknown command")
+}
+
+// TestDeliveryViewPagesWithCursor: a paged view takes --cursor and
+// --page-size as pacto_delivery_<route> does: the answer says pinned false
+// and its nextCursor reads the next page; the inbox keeps its section
+// offsets.
+func TestDeliveryViewPagesWithCursor(t *testing.T) {
+	d := readDeps(nil)
+	out, err := runDelivery(t, d, "json", "environments", "--page-size", "1")
+	var p1 struct {
+		Pinned     *bool  `json:"pinned"`
+		NextCursor string `json:"nextCursor"`
+		Page       struct {
+			Total, Offset int
+		} `json:"page"`
+	}
+	expect(t, err == nil && json.Unmarshal([]byte(out), &p1) == nil && p1.Pinned != nil && !*p1.Pinned && p1.NextCursor != "" && p1.Page.Total > 1,
+		"page 1: %v %s", err, out)
+	out, err = runDelivery(t, d, "json", "environments", "--page-size", "1", "--cursor", p1.NextCursor)
+	var p2 struct {
+		Page struct{ Offset int } `json:"page"`
+	}
+	expect(t, err == nil && json.Unmarshal([]byte(out), &p2) == nil && p2.Page.Offset == 1, "page 2: %v %s", err, out)
+	_, err = runDelivery(t, d, "json", "environments", "--cursor", p1.NextCursor, "--tier", "prod")
+	expect(t, err != nil, "a cursor for other flags is refused")
+	expect(t, newDeliveryViewCommand(nil, d, "inbox", "").Flags().Lookup("cursor") == nil, "the inbox takes no cursor")
 }

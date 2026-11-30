@@ -85,6 +85,9 @@ func shift(r runrecord.Record, d time.Duration) runrecord.Record {
 			*s = t.Add(d).Format(time.RFC3339)
 		}
 	}
+	if r.Kind == runrecord.KindFeedback { // a report's id is over its time
+		r.ID = runrecord.ExpectedID(r)
+	}
 	return r
 }
 
@@ -122,7 +125,7 @@ func TestRunRecordsHaveHonestUnknowns(t *testing.T) {
 		if r.Kind == runrecord.KindPublish && r.DeployDigest != "" {
 			deploys[r.Service+" "+r.DeployDigest] = true
 		}
-		if !slices.Contains([]string{runrecord.KindDiff, runrecord.KindImpact, runrecord.KindPublish, runrecord.KindOperation}, r.Kind) {
+		if !slices.Contains([]string{runrecord.KindDiff, runrecord.KindImpact, runrecord.KindPublish, runrecord.KindOperation, runrecord.KindFeedback}, r.Kind) {
 			t.Errorf("kind %q is outside the closed list", r.Kind)
 		}
 	}

@@ -116,7 +116,7 @@ type sysDeps struct {
 	refusalRepo func(path string) (*remote.Repository, error)
 	// statsRepo opens the stats repository run records are read from.
 	statsRepo func(path string) (*remote.Repository, error)
-	// login is the person's interactive Sigstore login `pacto declare` signs with.
+	// login is the person's interactive Sigstore login `pacto block publish` signs with.
 	login func(context.Context, declareLogin) (string, error)
 }
 

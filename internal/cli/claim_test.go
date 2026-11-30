@@ -36,9 +36,9 @@ intent: ` + declareIntent + "\n"
 func TestClaimCommandPlanText(t *testing.T) {
 	calls := noKube(t)
 	var got app.DeclareRequest
-	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "claim", "stripe", "--owner", "team-platform",
-		"--name", "payments-stripe", "--registry", "ghcr.io/acme")
-	want := claimPlanText + "nothing was written: run again with --yes --intent " + declareIntent + " to carry out this plan\n"
+	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "block", "plan", "service/payments-stripe", "--start", "external:stripe", "--owner", "team-platform",
+		"--registry", "ghcr.io/acme")
+	want := claimPlanText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -53,13 +53,10 @@ func TestClaimCommandPublishedText(t *testing.T) {
 	var got app.DeclareRequest
 	run := func(req app.DeclareRequest) (*app.DeclareResult, error) {
 		p := *claimPlanFixture()
-		if err := req.OnPlan(&p); err != nil {
-			return nil, err
-		}
 		p.Signer.Subject, p.Signer.Issuer = "alice@acme.com", "https://accounts.google.com"
 		return &app.DeclareResult{Plan: p, Executed: true, Signed: true, Tag: "0.1.0", Published: "ghcr.io/acme/stripe@sha256:7c1d"}, nil
 	}
-	out, _, err := runRoot(t, declareDeps(t, &got, nil, nil, run), nil, "claim", "stripe", "--owner", "team-platform", "--registry", "ghcr.io/acme", "--yes")
+	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "external:stripe", "--owner", "team-platform", "--registry", "ghcr.io/acme")
 	want := claimPlanText + "claimed external:stripe -> oci://ghcr.io/acme/stripe:0.1.0\n" +
 		"  signed by alice@acme.com (person), inferredFrom: stripe, no Git write\n"
 	if err != nil || out != want {
@@ -72,22 +69,20 @@ func TestClaimCommandDraftText(t *testing.T) {
 	var got app.DeclareRequest
 	run := func(req app.DeclareRequest) (*app.DeclareResult, error) {
 		p := *claimPlanFixture()
-		p.State, p.AcceptCLI = contract.DeclarationDraft, "pacto claim stripe --registry ghcr.io/acme --from-draft draft-1"
+		p.State, p.AcceptCLI = contract.DeclarationDraft, "pacto block plan service --start external:stripe --registry ghcr.io/acme --from-draft draft-1"
 		return &app.DeclareResult{Plan: p, Executed: true, Draft: true, Tag: "draft-1", Published: "ghcr.io/acme/stripe@sha256:dd"}, nil
 	}
-	out, _, err := runRoot(t, declareDeps(t, &got, nil, nil, run), nil, "claim", "stripe", "--owner", "team-platform", "--draft", "--yes")
+	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "external:stripe", "--owner", "team-platform", "--draft")
 	want := "wrote draft-1 of external:stripe (ghcr.io/acme/stripe@sha256:dd): a person accepts it with " +
-		"pacto claim stripe --registry ghcr.io/acme --from-draft draft-1 --yes\n"
+		"pacto block plan service --start external:stripe --registry ghcr.io/acme --from-draft draft-1\n"
 	if !strings.HasSuffix(out, want) || err != nil || !got.Draft {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	// An unchanged claim prints its plan and nothing it wrote.
-	unchanged := func(req app.DeclareRequest) (*app.DeclareResult, error) {
-		p := *claimPlanFixture()
-		p.Unchanged = "0.1.0"
-		return &app.DeclareResult{Plan: p}, nil
-	}
-	out, _, err = runRoot(t, declareDeps(t, &got, nil, nil, unchanged), nil, "claim", "stripe", "--owner", "team-platform", "--yes")
+	same := claimPlanFixture()
+	same.Unchanged = "0.1.0"
+	unchanged := func(req app.DeclareRequest) (*app.DeclareResult, error) { return &app.DeclareResult{Plan: *same}, nil }
+	out, _, err = runRoot(t, declareDeps(t, &got, same, nil, unchanged), nil, "block", "publish", "service", "--start", "external:stripe", "--owner", "team-platform")
 	if err != nil || out != "plan: stripe unchanged since 0.1.0: nothing to publish\n" {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -96,9 +91,9 @@ func TestClaimCommandDraftText(t *testing.T) {
 func TestClaimCommandJSON(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
-	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "claim", "stripe", "--owner", "team-platform", "--output-format", "json")
-	var plan app.DeclarePlan
-	if err != nil || json.Unmarshal([]byte(out), &plan) != nil || plan.InferredFrom != "external:stripe" || plan.Owner != "team:team-platform" {
+	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "external:stripe", "--owner", "team-platform", "--output-format", "json")
+	var view struct{ Declare app.DeclarePlan }
+	if err != nil || json.Unmarshal([]byte(out), &view) != nil || view.Declare.InferredFrom != "external:stripe" || view.Declare.Owner != "team:team-platform" {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	run := func(req app.DeclareRequest) (*app.DeclareResult, error) {
@@ -107,21 +102,18 @@ func TestClaimCommandJSON(t *testing.T) {
 		}
 		return &app.DeclareResult{Plan: *claimPlanFixture(), Executed: true, Tag: "0.1.0"}, nil
 	}
-	out, _, err = runRoot(t, declareDeps(t, &got, nil, nil, run), nil, "claim", "stripe", "--owner", "team-platform", "--yes", "--output-format", "json")
-	var res app.DeclareResult
-	if err != nil || json.Unmarshal([]byte(out), &res) != nil || res.Tag != "0.1.0" || res.Plan.Service != "stripe" {
+	out, _, err = runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "external:stripe", "--owner", "team-platform", "--output-format", "json")
+	var res struct{ Result app.DeclareResult }
+	if err != nil || json.Unmarshal([]byte(out), &res) != nil || res.Result.Tag != "0.1.0" || res.Result.Plan.Service != "stripe" {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
 
-func TestClaimCommandRequiresOwner(t *testing.T) {
+func TestClaimDraftAndFromDraftRefused(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
 	d := declareDeps(t, &got, claimPlanFixture(), nil, nil)
-	if _, _, err := runRoot(t, d, nil, "claim", "stripe"); err == nil || err.Error() != "claiming stripe names its owner: pass --owner <team>" {
-		t.Fatal(err)
-	}
-	if _, _, err := runRoot(t, d, nil, "claim", "stripe", "--owner", "x", "--draft", "--from-draft", "draft-1"); err == nil || err != errDraftAndFromDraft {
+	if _, _, err := runRoot(t, d, nil, "block", "publish", "service", "--start", "external:stripe", "--owner", "x", "--draft", "--from-draft", "draft-1"); err == nil || err != errDraftAndFromDraft {
 		t.Fatal(err)
 	}
 }
@@ -131,30 +123,9 @@ func TestClaimCommandRequiresOwner(t *testing.T) {
 func TestClaimCommandFromDraftNeedsNoOwner(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
-	_, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "claim", "stripe", "--registry", "ghcr.io/acme", "--from-draft", "draft-1")
+	_, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "external:stripe", "--registry", "ghcr.io/acme", "--from-draft", "draft-1")
 	if err != nil || got.FromDraft != "draft-1" || got.Owner != "" || got.Service != "external:stripe" {
 		t.Fatalf("%v %+v", err, got)
-	}
-}
-
-func TestClaimCommandFlags(t *testing.T) {
-	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "dev"}, defaultDeps())
-	cmd, _, err := root.Find([]string{"claim"})
-	if err != nil || cmd.Name() != "claim" {
-		t.Fatal(err)
-	}
-	for _, workloadOnly := range []string{"namespace", "dir", "accept", "max-items", "call-window"} {
-		if cmd.Flags().Lookup(workloadOnly) != nil {
-			t.Errorf("claim registers --%s", workloadOnly)
-		}
-	}
-	for _, shared := range []string{"owner", "name", "registry", "yes", "intent", "draft", "from-draft", "sign-key", "delivery-trust", "trusted-root"} {
-		if cmd.Flags().Lookup(shared) == nil {
-			t.Errorf("claim lacks --%s", shared)
-		}
-	}
-	if cmd.Flags().Lookup("owner").Annotations != nil {
-		t.Error("--owner is no required flag: an accepted draft names the owner")
 	}
 }
 
@@ -164,15 +135,15 @@ func TestClaimCommandNoKubeconfigStillPlans(t *testing.T) {
 	calls := noKube(t)
 	var got app.DeclareRequest
 	d := declareDeps(t, &got, claimPlanFixture(), nil, nil)
-	if _, _, err := runRoot(t, d, nil, "claim", "stripe", "--owner", "team-platform"); err != nil || *calls != 0 {
+	if _, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "external:stripe", "--owner", "team-platform"); err != nil || *calls != 0 {
 		t.Fatalf("a run without a registry built %d clients", *calls)
 	}
-	if _, _, err := runRoot(t, d, nil, "claim", "stripe", "--owner", "team-platform", "--registry", "ghcr.io/acme"); err != nil || got.Dynamic != nil {
+	if _, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "external:stripe", "--owner", "team-platform", "--registry", "ghcr.io/acme"); err != nil || got.Dynamic != nil {
 		t.Fatalf("%v %+v", err, got)
 	}
 	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
 	initDynamic = func() (dynamic.Interface, error) { return dyn, nil }
-	if _, _, err := runRoot(t, d, nil, "claim", "stripe", "--owner", "team-platform", "--registry", "ghcr.io/acme"); err != nil || got.Dynamic != dyn {
+	if _, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "external:stripe", "--owner", "team-platform", "--registry", "ghcr.io/acme"); err != nil || got.Dynamic != dyn {
 		t.Fatalf("%v %+v", err, got)
 	}
 }
@@ -212,12 +183,12 @@ func TestFleetAttentionUnownedExternalRow(t *testing.T) {
 	res := &fleet.AttentionList{Count: 1, Total: 1, Items: []fleet.AttentionItem{{
 		Entity: fleet.EntityRef{Kind: fleet.KindExternal, Key: "twilio"}, Severity: "info", Code: "UNOWNED_EXTERNAL", Category: "unowned",
 		Label: "twilio: 4 services use it", Summary: "Twilio has no owner", NextStep: "Claim twilio for a team",
-		NextAction: &fleet.NextAction{Verb: "claim", Tool: "pacto_declare", CLI: "pacto claim twilio --owner <team>"},
+		NextAction: &fleet.NextAction{Verb: "claim", Tool: "pacto_block_plan", CLI: "pacto block plan service --start external:twilio --owner <team>"},
 	}}}
 	if err := printFleetAttention(cmd, res, "text"); err != nil {
 		t.Fatal(err)
 	}
-	want := "  [info] unowned twilio: 4 services use it: Twilio has no owner (next: Claim twilio for a team) (action: claim: pacto claim twilio --owner <team>)\n"
+	want := "  [info] unowned twilio: 4 services use it: Twilio has no owner (next: Claim twilio for a team) (action: claim: pacto block plan service --start external:twilio --owner <team>)\n"
 	if !strings.Contains(buf.String(), want) {
 		t.Fatalf("%s", buf.String())
 	}
@@ -226,8 +197,8 @@ func TestFleetAttentionUnownedExternalRow(t *testing.T) {
 func TestExplainDeclarationExternalFrom(t *testing.T) {
 	for _, tc := range []struct{ name, state, want string }{
 		{"stripe", contract.DeclarationDeclared, " from external stripe; signer"},
-		{"stripe", contract.DeclarationDraft, " from external stripe, awaiting a person: accept it with pacto claim stripe --from-draft <tag>;"},
-		{"payments-stripe", contract.DeclarationDraft, "accept it with pacto claim stripe --name payments-stripe --from-draft <tag>;"},
+		{"stripe", contract.DeclarationDraft, " from external stripe, awaiting a person: accept it with pacto block plan service --start external:stripe --from-draft <tag>;"},
+		{"payments-stripe", contract.DeclarationDraft, "accept it with pacto block plan service/payments-stripe --start external:stripe --from-draft <tag>;"},
 	} {
 		cmd, buf := testCmd()
 		result := &app.ExplainResult{Name: tc.name, Declaration: &contract.InferredDeclaration{State: tc.state, InferredFrom: "external:stripe",
@@ -241,7 +212,7 @@ func TestExplainDeclarationExternalFrom(t *testing.T) {
 func TestClaimCommandOffering(t *testing.T) {
 	noKube(t)
 	var got app.DeclareRequest
-	if _, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "claim", "stripe", "--owner", "team-platform",
+	if _, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "block", "plan", "service", "--start", "external:stripe", "--owner", "team-platform",
 		"--offering", "postgresql", "--registry", "ghcr.io/acme"); err != nil || got.Offering != "postgresql" {
 		t.Fatalf("%v %+v", err, got)
 	}

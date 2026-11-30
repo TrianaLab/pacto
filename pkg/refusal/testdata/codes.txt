@@ -202,6 +202,9 @@ IdentityRequired
 ArgumentInvalid
 InterfaceUnavailable
 CallFailed
+CursorExpired
+CursorInvalid
+FeedbackRateLimited
 ALLOWED_LIST_UNCHECKED
 DEPENDENCY_OFFERING_UNCHECKED
 SECRET_VALUE_UNCHECKED

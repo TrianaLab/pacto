@@ -1,8 +1,7 @@
 # Fleet views
 
-Three ways to see all your services at once: the dashboard in a browser,
-`pacto fleet` in a terminal or CI job and `pacto tui` in an interactive
-terminal. All three read the same [operational graph](operational-graph.md),
+Two ways to see all your services at once: the dashboard in a browser and
+`pacto fleet` in a terminal or CI job. Both read the same [operational graph](operational-graph.md),
 the joined view of your contracts, their versions and where they run. An AI
 agent asks the same questions through the `pacto_fleet_*` tools of
 [`pacto mcp --fleet`](mcp-integration.md).
@@ -137,7 +136,7 @@ marked `(inferred)`, here and in `pacto fleet status`.
   a declared dependency.
 - The same flag adds the
   [workloads the operator linked](integrations/kubernetes/linked-workloads.md)
-  to a published contract with no Pacto. `pacto fleet get` and the TUI print
+  to a published contract with no Pacto. `pacto fleet get` prints
   each one's link, such as
   `observed: image digest sha256:ab12… since 3m ago; no Pacto`; JSON carries
   it as `link` on the target and as `signal` and `value` on the replacement.
@@ -186,7 +185,7 @@ each count, and the [tallies reference](operational-graph-tallies.md) lists
 every field. The CLI lists each incomplete source by name in the answer, and
 the dashboard's Incomplete sources entry point opens the same sources.
 
-`pacto fleet`, `pacto mcp --fleet` and `pacto tui` mark target evidence older
+`pacto fleet` and `pacto mcp --fleet` mark target evidence older
 than 24 hours as stale by default, the window the dashboard uses.
 `--freshness 0` skips the check; the answer then carries the
 `FRESHNESS_NOT_EVALUATED` limitation and the CLI prints it as a note.
@@ -213,17 +212,28 @@ the note says where that answer lives instead.
 | What did Pacto detect in my cluster, and what does it use each for? | `pacto fleet providers` | `pacto_fleet_status` (`providers`) | `GET /api/fleet/providers` | No separate tool; the status answer carries the rows |
 | What is this service or target? | `pacto fleet get` | `pacto_fleet_get` | `GET /api/fleet/service`, `GET /api/fleet/target` | |
 | What is this service's dependency tree? | `pacto fleet graph` | `pacto_fleet_graph` | `GET /api/fleet/services/{name}/graph` | |
-| Why does Pacto say this? | `pacto fleet explain` | `pacto_fleet_explain` | - | The dashboard explains on its entity pages |
+| Why does Pacto say this, and what is related to it? | `pacto fleet explain` | `pacto_fleet_explain` | `GET /api/fleet/related` | The route answers the related entities with their drills; the dashboard explains the reasons on its entity pages |
+| What changed since I last read? | - | `pacto://changes/fleet`, `pacto://changes/attention`, `pacto://changes/delivery`, `pacto://changes/clusters`; `pacto://changes/{topic}{?since}` | - | MCP resources on a server with a live source: subscribe to be notified, read with `since` after a reconnect. The dashboard refreshes its views on its own interval; the CLI reads the fleet again |
+| How do I create infrastructure from an offering, promote through a Stage or investigate a problem? | - | prompts `pacto_create_infrastructure`, `pacto_promote` and `pacto_investigate` | - | MCP prompts that name only the tools the server serves, or say where a step runs. A person follows the same flows on the offerings view and declare panel, the delivery environments board, and the attention list and service page |
+| Where does each flow start? | `pacto fleet attention`, `pacto delivery environments`, `pacto fleet entities --consumable` | `pacto://flows/attention`, `pacto://flows/stages`, `pacto://flows/offerings` | `GET /api/fleet/attention`, `GET /api/delivery/environments`, `GET /api/fleet/entities` | MCP resources: the first page that fits the answer cap, with `rest` naming the call that pages the whole list. `pacto://flows/stages` needs the delivery reads |
+| What does an agent need to know to work with Pacto? | `pacto skills` | `pacto://agent-context` | - | The docs site hosts the same text as [llms.txt](llms.txt); the resource lists only the tools its own server serves |
 | Which versions of this offering exist? | `pacto fleet versions` | `pacto_fleet_versions` | `GET /api/fleet/versions` | |
 | What does a document in this revision say? | `pacto doc` | `pacto_fleet_revision_document` | `GET /api/fleet/revisions/document` | The CLI reads the bundle itself |
 | What is the whole read model? | `pacto fleet snapshot` | - | `GET /api/fleet/snapshot` | MCP answers through the fleet tools |
 | Which services should Backstage show? | `pacto export backstage` | - | `GET /api/backstage/entities` | YAML for a Backstage catalog location, outside the OpenAPI document; agents read the same services through the fleet tools |
 | Which consumers does this change affect? | `pacto impact` | `pacto_impact` | `GET /api/fleet/impact`, `POST /api/fleet/impact` | Over HTTP and on a shared dashboard, only revisions in your view |
 | What did Pacto catch and deliver? | `pacto stats` | `pacto_stats` | `GET /api/stats` | Unsigned statistics; the dashboard reads the repository `pacto dashboard --stats-registry` names |
+| Which building blocks does a registry offer? | `pacto block list` | `pacto_block_list` | `GET /api/block/list` | A shared dashboard lists the blocks your view of the fleet holds |
+| What does this block take and produce? | `pacto block get` | `pacto_block_get` | `GET /api/block/get` | One view per call on MCP and the dashboard: `schema`, `input_schema`, `setup`, `code`, `graph` or `suite`; over HTTP only the blocks your view of the fleet holds |
+| Do these values fit the block? | `pacto block check` | `pacto_block_check` | `POST /api/block/check` | One code per mistake at its field |
+| What would this block change publish? | `pacto block plan` | `pacto_block_plan` | `POST /api/block/plan` | Writes nothing; MCP plans over stdio; a shared dashboard plans only from a `serviceKey` in your view |
+| Publish the plan a person reviewed | `pacto block publish` | `pacto_block_publish` | `POST /api/block/publish` | A local dashboard and MCP over stdio write a draft a person accepts; a shared dashboard signs with your fresh login |
+| Does this block pass its conformance suite? | `pacto block test` | `pacto_block_test` | `POST /api/block/test` | A check that does not run keeps the verdict incomplete |
+| A tool or prompt failed or confused me: how do I say so? | - | `pacto_feedback` | - | Agents only: a person reports through the issue tracker; the Metrics page counts agent reports |
 | Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |
 | What did Pacto install and govern, as a chart I can reinstall? | `pacto export helm` | `pacto_export` with `format: helm` | - | The tool returns the chart's files and writes nothing; `--push` (CLI only) pushes and signs it. The dashboard hands off the command |
-| Which member clusters joined this hub, and which wait for approval? | `pacto cluster list` | `pacto_cluster_list` | `GET /api/fleet/clusters` | Approved members always; pending and removed rows only for people who may approve `clusterjoins` |
-| How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_cluster_list`. The dashboard download never sets `hub.url` |
+| Which member clusters joined this hub, and which wait for approval? | `pacto cluster list` | `pacto_fleet_clusters` | `GET /api/fleet/clusters` | Approved members always; pending and removed rows only for people who may approve `clusterjoins` |
+| How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_fleet_clusters`. The dashboard download never sets `hub.url` |
 | What does this server serve? | - | `pacto_capabilities` | `GET /api/capabilities` | The CLI runs every command as the local user |
 | Who am I to delivery? | `pacto delivery caller` | `pacto_delivery_caller` | `GET /api/delivery/caller` | |
 | What waits on me? | `pacto delivery inbox` | `pacto_delivery_inbox` | `GET /api/delivery/inbox` | |
@@ -249,83 +259,14 @@ the note says where that answer lives instead.
 | Propose this operation | `pacto delivery propose` | `pacto_delivery_operation_propose` | `POST /api/delivery/operations` | |
 | Cancel this operation | `pacto delivery cancel` | `pacto_delivery_cancel` | `DELETE /api/delivery/operations/{namespace}/{name}` | |
 | Answer this operation | `pacto delivery approve` | - | `POST /api/delivery/operations/{namespace}/{name}/decision` | People answer; MCP has no approve tool |
-| Create a contract | `pacto init` | `pacto_create` | - | The dashboard writes no contract files |
+| Create a contract | `pacto init` | `pacto_block_plan` with kind `service` and start `scratch` | - | The tool writes nothing and returns the files; the dashboard writes no contract files |
 | Edit a contract | - | `pacto_edit` | - | People edit `pacto.yaml` and run `pacto validate` |
 | Is this contract valid? | `pacto validate` | `pacto_check` | - | The dashboard validates nothing |
 | What may a contract say? | - | `pacto_schema` | - | The JSON Schema is published with the docs |
-| Declare a running service | `pacto declare`, `pacto declare --draft` | `pacto_declare`, with `draft` over stdio | `POST /api/fleet/declare`, `POST /api/fleet/declare/accept` | An agent writes a draft a person accepts with `pacto declare --from-draft`; `--draft` writes a person's own draft unsigned; over HTTP the tool writes a draft only with a registry and a push credential of its own, else it plans; the dashboard plans for the signed-in person, signs with their fresh login or saves a draft |
-| Accept proposed ranges or a break | `pacto accept` | `pacto_accept` | `POST /api/fleet/accept`, `POST /api/fleet/accept/execute` | An agent writes an acceptance draft a person signs with `pacto accept --draft`; the tool is served over stdio only; the dashboard accepts every proposed range: it plans for the signed-in person, signs with their fresh login or saves an acceptance draft, and lists the drafts waiting |
-| Create a service from a golden path | `pacto init --from`, then `pacto publish` | `pacto_create_service`, over HTTP with a registry | `POST /api/fleet/services`, `POST /api/fleet/services/accept` | Infrastructure only through offerings, every value planned and checked against the offering's closed parameter space before it applies; an agent writes a draft a person reviews and signs in the dashboard, and the dashboard signs `0.1.0` with the person's fresh login after a review of `create` on `services.pacto.trianalab.io` |
+| Declare a running service | `pacto block publish service --start workload:<name>`, `pacto block publish service --start workload:<workload> --draft` | `pacto_block_plan` with start `workload`, then `pacto_block_publish`, over stdio | `POST /api/fleet/declare`, `POST /api/fleet/declare/accept` | An agent writes a draft a person accepts with `pacto block publish service --start workload:<workload> --from-draft`; `--draft` writes a person's own draft unsigned; the dashboard plans for the signed-in person, signs with their fresh login or saves a draft |
+| Accept proposed ranges or a break | `pacto block publish service/<ref>` | `pacto_block_plan` with `accept`, then `pacto_block_publish`, over stdio | `POST /api/fleet/accept`, `POST /api/fleet/accept/execute` | An agent writes an acceptance draft a person signs with `pacto block publish service/<ref> --from-draft`; the dashboard accepts every proposed range: it plans for the signed-in person, signs with their fresh login or saves an acceptance draft, and lists the drafts waiting |
+| Create a service from a golden path | `pacto init --from`, then `pacto publish` | `pacto_block_plan` with kind `golden-path` and start `golden_path`, then `pacto_block_publish`, over stdio | `POST /api/fleet/services`, `POST /api/fleet/services/accept` | Infrastructure only through offerings, every value planned and checked against the offering's closed parameter space before it applies; an agent writes a draft a person reviews and signs, and the dashboard signs `0.1.0` with the person's fresh login after a review of `create` on `services.pacto.trianalab.io` |
 
 For one fleet, the three surfaces return the same `asOf`, `completeness`,
 `limitations` and unknown counts. The dashboard, and MCP with `--dashboard-url`,
 also add `href` links to dashboard pages.
-
-## The terminal UI
-
-`pacto tui` is the dashboard's terminal equivalent, built over the snapshot
-`pacto fleet` builds and taking the same source flags. It loads that snapshot
-once and opens on the Services tab. From there you move through services,
-revisions, targets, owners and sources, with whatever row is highlighted standing
-in as the argument, so you never type a path. It needs an interactive terminal;
-in a pipeline, use the plain commands.
-
-One difference from the dashboard matters more than the rest: **the dashboard
-only reads and the TUI also writes.** Read verbs run in-process against the loaded
-snapshot. Write verbs shell out to this same binary so they own the terminal.
-Each one names what it is about to change before it waits for a `y`: the
-directory a pull will overwrite, the resolved plugin binary, the output directory
-a generate will write. Pass `--read-only` to remove the four write verbs from
-the in-TUI help screen.
-
-```bash
-# whatever bundles are under the current directory
-pacto tui
-
-# a populated screen from the committed demo fixture
-pacto tui --local examples/demo/bundles \
-  --target-state examples/demo/fleet-targets.yaml \
-  --traces examples/demo/traces.json
-
-# the same demo with no clone at all, straight out of the registry
-pacto tui --root oci://ghcr.io/trianalab/pacto/pacto-demo:1.0.0 --local ""
-```
-
-The second command needs a clone and a paste from the repository root; it opens
-on 38 services, a golden path and 4 operational targets. The third needs nothing on disk:
-`--root` follows the published contract's dependency declarations and pulls 12 of
-the demo's 39 services out of `ghcr.io`, and `--local ""` switches off the default
-directory scan. A registry has no record of where anything runs, so every
-service reads `NotEvaluated` until you add the `--target-state` fixture.
-
-![pacto tui on the demo fixture: the Services tab lists 38 services, with payments-service selected and compliant](assets/screenshots/tui-services.png)
-
-### Keys
-
-| Key | Action |
-|-----|--------|
-| `tab` / `shift+tab` | cycle the tabs: kinds on the list, categories under `a`, direction on a graph |
-| `/` | filter; `enter` applies it, `esc` discards what you typed |
-| `enter` | open the highlighted row |
-| `a` | what needs attention |
-| `+` / `-` | graph depth |
-| `?` | toggle the key table for the current screen |
-| `r` | reload the snapshot |
-| `q` | back, or quit from the root screen |
-| `esc` | clear an applied filter, otherwise the same as `q` |
-| `y` | copy the equivalent `pacto` command |
-| `v` | validate the selected bundle |
-| `E` / `e` | explain the bundle, or explain it from the fleet's point of view |
-| `l` | check the lock file |
-| `d` / `i` | diff or impact between two selections, pressed twice |
-| `g` | the selection's neighborhood graph |
-| `p` / `P` | push, or pull (writes; asks first) |
-| `L` | rewrite the lock file (writes; asks first) |
-| `G` | run a generate plugin (writes; asks first) |
-
-`y` copies the command you would have typed to the clipboard, so you can run
-anything the TUI has no key for. The line is shell-quoted, so a value
-carrying a space or a semicolon still pastes as one argument. With no clipboard, for example over
-`ssh` or on a headless box, the TUI prints the line and the reason it could not
-copy it. See the [`pacto tui`
-reference](cli-reference.md#pacto-tui) for every flag.
