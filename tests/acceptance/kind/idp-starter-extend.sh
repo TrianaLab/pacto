@@ -27,7 +27,7 @@
 #   3. extend: the catalog is copied; pacto validate refuses an open
 #      offering schema (OfferingSchemaOpen) and a default outside its range
 #      (DefaultOutOfRange) and passes the closed one; the inferred redis-cache
-#      is accepted and the user-authored ledger-db pushed signed with the
+#      is accepted as a draft, which its CI publishes as 1.0.0, and the user-authored ledger-db pushed signed with the
 #      organization's key, both listed with the organization as publisher
 #      beside the starter offerings; orders consumes redis-cache and staging
 #      provisions it Ready;
@@ -220,8 +220,16 @@ out="$(reg "$PACTO" block publish "${DECL[@]:2}" --intent "$INTENT" --sign-key "
   || fail "pacto block publish offering/redis-cache --intent $INTENT failed: $out"
 DRAFT="$(repo_tags acme/offerings/redis-cache | jq -r '[.[] | select(startswith("draft-"))] | last // empty')"
 [ -n "$DRAFT" ] || fail "the publish signed with a key wrote no draft: $(repo_tags acme/offerings/redis-cache)"
-oras tag --plain-http "$LREG/acme/offerings/redis-cache:$DRAFT" 1.0.0 >/dev/null || fail "tagging the reviewed draft $DRAFT 1.0.0 failed"
-pass "redis-cache: planned with intent $INTENT, published as $DRAFT signed with the organization's key, tagged 1.0.0 by its CI"
+# A key names no person, so the publish wrote a draft, and a draft is never a
+# version: its record still says draft under any tag. No person can log in
+# here, so the organization's CI publishes the reviewed draft as its own
+# offering, as ledger-db is published: the draft's files without its record,
+# pushed as 1.0.0 and signed below as the CI identity a publisher rule covers.
+reg "$PACTO" pull "oci://$REG_HOST/acme/offerings/redis-cache:$DRAFT" -o "$WORK/redis-cache" >/dev/null 2>&1 || fail "pulling the draft $DRAFT failed"
+[ -f "$WORK/redis-cache/pacto.inferred.yaml" ] || fail "the draft $DRAFT carries no declaration record: $(ls "$WORK/redis-cache")"
+rm "$WORK/redis-cache/pacto.inferred.yaml"
+reg "$PACTO" push "oci://$REG_HOST/acme/offerings/redis-cache:1.0.0" -p "$WORK/redis-cache" >/dev/null 2>&1 || fail "pushing the reviewed redis-cache 1.0.0 failed"
+pass "redis-cache: planned with intent $INTENT, published as $DRAFT signed with the organization's key, reviewed and pushed as 1.0.0 by its CI"
 # ref NAME — the copied offering NAME, pinned by digest (idp-catalog-lib.sh);
 # own REPO VERSION — an offering under acme/offerings, pinned by digest.
 own() { echo "oci://$REG_HOST/acme/offerings/$1:$2@$(digest_at "acme/offerings/$1" "$2")"; }
