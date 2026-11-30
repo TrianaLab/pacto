@@ -599,7 +599,7 @@ pass "the intent forged at seq $FORGED on provisions/$CLUSTER_UID wrote no XR, a
 
 section "STEP 9 (namespace_guard): in team-billing infrastructure comes only through an offering"
 # The catalog's next step for NamespaceNotOwned, from the generated reference.
-NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md")"
+NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md" | sed 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g')"
 [ -n "$NEXT" ] || fail "docs/refusal-reference.md holds no NamespaceNotOwned entry"
 guard_row() { kubectl -n "$NS" get configmap "$DETECTED" -o jsonpath='{.data.detected\.json}' 2>/dev/null | jq -r '.entries[]? | select(.kind == "namespace-guard") | .value'; }
 guard_is() { [ "$(guard_row)" = "$1" ]; }
