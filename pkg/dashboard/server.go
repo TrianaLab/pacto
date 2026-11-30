@@ -153,6 +153,10 @@ type Options struct {
 	Stats func(ctx context.Context, services []string) (stats.RecordSet, error)
 	// StatsRegistry is the stats repository Stats reads, shown on the page.
 	StatsRegistry string
+	// Badges are the owners and services whose badges /badge/ serves: entries
+	// team:<name>, dri:<name> or service:<name> (see [ParseBadgeOptIn]). Empty
+	// serves no badge route.
+	Badges []string
 	// ClusterJoins lists the member clusters of this hub as the request's
 	// reader may see them; it also counts the pending ones in
 	// capabilities.installation. Nil serves no /api/fleet/clusters.

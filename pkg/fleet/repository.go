@@ -100,8 +100,8 @@ type repositoryEntry struct {
 	rungs    map[string]bool
 	services map[ServiceKey]bool
 	// gapServices are the declared services that name it through an inferred
-	// rung a gap may come from.
-	gapServices map[ServiceKey]bool
+	// rung a gap may come from, each with that rung.
+	gapServices map[ServiceKey]string
 	newest      *ContractRevision // the newest attesting revision
 	caller      string
 	reason      string
@@ -157,7 +157,7 @@ func buildRepositoryIndex(snap *FleetSnapshot) map[string]*repositoryEntry {
 		k := foldRepositoryKey(key)
 		e := idx[k]
 		if e == nil {
-			e = &repositoryEntry{key: key, rungs: map[string]bool{}, services: map[ServiceKey]bool{}, gapServices: map[ServiceKey]bool{}}
+			e = &repositoryEntry{key: key, rungs: map[string]bool{}, services: map[ServiceKey]bool{}, gapServices: map[ServiceKey]string{}}
 			idx[k] = e
 		}
 		return e
@@ -182,8 +182,8 @@ func buildRepositoryIndex(snap *FleetSnapshot) map[string]*repositoryEntry {
 			e := entry(RepositoryKey(r.URL))
 			e.rungs[r.Rung] = true
 			e.services[s.Key] = true
-			if gapRungs[r.Rung] && !s.Inferred() && !s.Template {
-				e.gapServices[s.Key] = true
+			if old, ok := e.gapServices[s.Key]; gapRungs[r.Rung] && !s.Inferred() && !s.Template && (!ok || r.Rung < old) {
+				e.gapServices[s.Key] = r.Rung
 			}
 		}
 	}
@@ -229,15 +229,22 @@ func repositoryCaller(snap *FleetSnapshot, e *repositoryEntry) (string, string) 
 // repositories is the repository index of q's snapshot, built once.
 func (q *Query) repositories() map[string]*repositoryEntry { return q.repos() }
 
+// repositoryEntityRef is the bare reference of the repository key: its last
+// segment as the label and the rest as the secondary line.
+func repositoryEntityRef(key string) EntityRef {
+	r := EntityRef{Kind: KindRepository, Key: key, Label: key}
+	if i := strings.LastIndexByte(key, '/'); i >= 0 {
+		r.Label, r.Secondary = key[i+1:], key[:i]
+	}
+	return r
+}
+
 // repositoryRef is e's list row.
 func (q *Query) repositoryRef(e *repositoryEntry) EntityRef {
 	keys := slices.Sorted(maps.Keys(e.services))
-	prov, label, secondary := ProvenanceInferred, e.key, ""
+	prov := ProvenanceInferred
 	if e.attested {
 		prov = ProvenanceAttested
-	}
-	if i := strings.LastIndexByte(e.key, '/'); i >= 0 {
-		label, secondary = e.key[i+1:], e.key[:i]
 	}
 	shown, _, _ := boundSlice(keys, maxRepositoryPreview)
 	ownerKeys, _, _ := boundSlice(q.repositoryOwners(keys), maxRepositoryPreview)
@@ -247,8 +254,37 @@ func (q *Query) repositoryRef(e *repositoryEntry) EntityRef {
 		Services: shown, ServicesTotal: len(keys), HiddenServices: q.snap.hiddenRepositoryServices[foldRepositoryKey(e.key)],
 		Owners: ownerKeys, Provenance: prov, Rungs: slices.Sorted(maps.Keys(e.rungs)), Gap: e.gap(),
 	}
-	return EntityRef{Kind: KindRepository, Key: e.key, Label: label, Secondary: secondary, Status: plan.State,
-		Services: len(keys), RepositoryFacts: facts}
+	r := repositoryEntityRef(e.key)
+	r.Status, r.Services, r.RepositoryFacts = plan.State, len(keys), facts
+	return r
+}
+
+// CodeRepositoryNoCI is the attention code of an adoption gap: a declared
+// service names a repository as its source and no CI publish from it was
+// verified.
+const CodeRepositoryNoCI = "REPOSITORY_NO_CI"
+
+// repositoryAttention is one adoption item per gap repository and declared
+// visible service that names it, worded with how the service names it. It
+// reads no run records and claims no CI state it cannot see.
+func (q *Query) repositoryAttention() []AttentionItem {
+	var out []AttentionItem
+	for _, e := range q.repositories() {
+		if !e.gap() {
+			continue
+		}
+		for _, sk := range slices.Sorted(maps.Keys(e.gapServices)) {
+			rung, name, ref := e.gapServices[sk], q.snap.Services[sk].Name, repositoryEntityRef(e.key)
+			out = append(out, AttentionItem{
+				Entity: ref, Service: string(sk), Label: name + " in " + ref.Label,
+				Severity: severityWarning, Code: CodeRepositoryNoCI, Category: categoryAdoption, Source: rung,
+				Summary:  "Repository with no CI connected",
+				Reason:   e.key + " is named as the source of " + name + " (from " + rung + ") and no CI publish from it was verified",
+				NextStep: "Run pacto ci init in " + e.key + " to connect its CI, then publish " + name + " from CI",
+			})
+		}
+	}
+	return out
 }
 
 // repositoryListRefs is one row per visible repository.

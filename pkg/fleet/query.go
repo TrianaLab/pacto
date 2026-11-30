@@ -1360,6 +1360,7 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 		// Nor cross-environment calls.
 		categoryCrossEnvironment: false,
 		categoryCluster:          false,
+		categoryAdoption:         false,
 	}
 	// No category selected means every category: an empty query from the CLI, an
 	// MCP client or the dashboard asks "what needs attention", never "nothing".

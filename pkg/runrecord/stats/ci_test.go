@@ -1,10 +1,14 @@
 package stats
 
 import (
+	"context"
 	"fmt"
+	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 )
@@ -88,5 +92,26 @@ func TestCIRunsOfStates(t *testing.T) {
 	want := "[impact:clear publish: publish:blocked impact:unverified impact:blocked impact:blocked impact:unverified]"
 	if fmt.Sprint(got) != want {
 		t.Fatalf("states = %v\nwant     %s", got, want)
+	}
+}
+
+// A future-dated clear run never reaches the ci-plan badge: the older
+// blocked run speaks.
+func TestBadgeFutureDatedRunIsNotChecked(t *testing.T) {
+	c := &contract.Contract{PactoVersion: "2.5", Service: contract.Service{Name: "catalog", Version: "1.0.0", Owner: contract.Owner{Team: "shop"}}}
+	repo := "https://github.com/acme/catalog"
+	prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule",
+		Signer: repo + "/.github/workflows/ci.yml@refs/heads/main", SignerRepository: repo}}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return aggNow }},
+		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{{
+			Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Digest: "sha256:" + strings.Repeat("a", 64), Provenance: prov}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := ciRuns(set(ciRec("catalog", "sha256:f", runrecord.VerdictClear, time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)),
+		ciRec("catalog", "sha256:b", runrecord.VerdictBlocked, hoursAgo(2))), Scope{})
+	v, ok := fleet.NewQuery(snap).WithCIRuns(runs).Badge("catalog", fleet.BadgeCIPlan, func(_, service string) bool { return service == "catalog" })
+	if !ok || v.Word != "blocked" || v.Tone != fleet.BadgeToneErr {
+		t.Fatalf("badge = %+v %v", v, ok)
 	}
 }
