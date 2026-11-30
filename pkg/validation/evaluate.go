@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 )
@@ -113,6 +114,9 @@ func (e *evaluator) interfaces(ifaces []contract.Interface) {
 func (e *evaluator) capabilities(caps []contract.Capability) {
 	for _, cap := range caps {
 		key := cap.AssertionKey() // "health"/"metrics" for standard, the namespaced ref for extension
+		if key == envoffering.Capability {
+			continue // a marker of what the offering produces, no assertion (515-S13 Decision 2)
+		}
 		if cap.Type == contract.CapabilityExtension {
 			e.extension(key)
 			continue

@@ -30,6 +30,7 @@ in the operator profiles for the flag, the chart value and the read-only rule.
 | `service.summary` | The first line of the schema description, else `Inferred from XRD <name>` |
 | `provisioning` configuration | `openAPIV3Schema.properties.spec` of the served, referenceable version |
 | `class` | An enum of the names of the Compositions that select the XRD, required |
+| Produces a cluster | The annotation `pacto.trianalab.io/produces: cluster`: the record infers `capabilities[pacto.trianalab.io/cluster]`, and acceptance declares that capability once the bundle exposes the cluster's identity |
 
 The mapper keeps every bound and enum, drops the `x-kubernetes-*` keywords
 and sets `additionalProperties: false` on every typed object. A field that
@@ -57,6 +58,8 @@ contribution.
 | `configuration/provisioning.schema.json` | The JSON Schema of the parameters a consumer sends |
 | `source/object.yaml` | The object it was read from: `apiVersion`, `kind`, `metadata.name`, `metadata.generation` and its spec |
 | `source/classes.yaml` | The objects each class names, such as the Compositions |
+| `cluster/status.schema.json` | For an offering that produces a cluster: the XRD's status schema, which must type `cluster.uid`, `cluster.oidcIssuer` and `cluster.memberKeyID` as strings |
+| `cluster/connection-keys.json` | For an offering that produces a cluster: the XRD's `spec.connectionSecretKeys`, which must hold `kubeconfig` |
 | `pacto.inferred.yaml` | The [inferred record](contract-reference/inferred-record.md), citing the `source/` files with their digests |
 
 ```yaml

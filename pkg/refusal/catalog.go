@@ -67,6 +67,9 @@ const (
 	BlockInUse                 Code = "BlockInUse"
 	NameInvalid                Code = "NameInvalid"
 	NameTaken                  Code = "NameTaken"
+	// ClusterInterfaceMissing: an offering declares it produces a cluster
+	// and lacks the identity fields Pacto reads (515-S13).
+	ClusterInterfaceMissing Code = "ClusterInterfaceMissing"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -333,6 +336,7 @@ var catalog = []Entry{
 	{Code: BlockInUse, Family: FamilyWrite, Meaning: "Pacto checked what uses the block and something still does", Next: nextInUse, MCP: "pacto_block_get"},
 	{Code: NameInvalid, Family: FamilyWrite, Meaning: "Pacto checked the name of the block, service or golden path and no contract can carry it", Next: "pick a lower-case name of letters, digits and dashes, at most 63 characters", MCP: declareDryRun},
 	{Code: NameTaken, Family: FamilyWrite, Meaning: "Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name", Next: "pick another name or plan a new version of the block that holds it: pacto block plan <kind>/<name>", MCP: declareDryRun},
+	{Code: ClusterInterfaceMissing, Family: FamilyWrite, Meaning: "Pacto checked that an offering that produces a cluster exposes the identity Pacto reads (status.cluster.uid, status.cluster.oidcIssuer, status.cluster.memberKeyID and the kubeconfig connection key) and a field is missing", Next: "add the fields to the composite status schema and the kubeconfig connection key, annotate the definition pacto.trianalab.io/produces: cluster, then accept the offering again", MCP: "pacto_check"},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},

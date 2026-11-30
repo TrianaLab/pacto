@@ -432,7 +432,10 @@ type declarePlanner struct {
 	// offer is the offering an acceptance names, offering whether the plan
 	// is one, and offeringFrom the inferredFrom it records.
 	offer, offeringFrom string
-	offering            bool
+	// clusterInferred: the contribution's record infers that the offering
+	// produces a cluster, which the accepted pacto.yaml then declares.
+	clusterInferred bool
+	offering        bool
 }
 
 func (pl *declarePlanner) run(ctx context.Context) (*declaration, error) {

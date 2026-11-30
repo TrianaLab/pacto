@@ -47,6 +47,7 @@ var planElsewhere = map[string]string{
 	"privileged field exposed":                 "pkg/block TestPrivilegedEnumNeedsPerson",
 	"offering reference not pinned":            "TestUnpinnedRefSameCodeCheckAndGate",
 	"environment offering produces no cluster": "pending 515-S13 P4, the environment planner",
+	"cluster interface missing":                "internal/app TestDeclareClusterOfferingRefusedWithoutInterface, the offering acceptance plan",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

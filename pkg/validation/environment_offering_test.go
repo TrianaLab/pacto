@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 )
 
 const vclusterRef = "oci://r/environment-vcluster:1.0.0"
@@ -18,7 +19,7 @@ func vclusterBundle(version string, plain bool) *contract.Bundle {
 	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "environment-vcluster", Version: version, Offering: "environment-vcluster"},
 		Configurations: []contract.Configuration{{Name: "environment", Schema: "env.json"}}}
 	if !plain {
-		c.Capabilities = []contract.Capability{{Type: contract.CapabilityExtension, Ref: clusterCapability}}
+		c.Capabilities = []contract.Capability{{Type: contract.CapabilityExtension, Ref: envoffering.Capability}}
 	}
 	return &contract.Bundle{Contract: c, FS: fstest.MapFS{"env.json": {Data: []byte(
 		`{"type":"object","additionalProperties":false,"properties":{"target":{"type":"string","enum":["in-cluster"]},"size":{"type":"integer","maximum":4}}}`)}}}

@@ -18,6 +18,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 )
 
@@ -94,10 +95,6 @@ func ExpiredEnvironmentWarnings(c *contract.Contract, now time.Time) []contract.
 	return out
 }
 
-// clusterCapability is the extension capability an offering declares when
-// it produces a cluster.
-const clusterCapability = "pacto.trianalab.io/cluster"
-
 // checkEnvironmentOffering checks the offering environment i names, as
 // refs resolved it (the configuration-refs stage reports one that did not):
 // it must produce a cluster (ENVIRONMENT_OFFERING_NOT_CLUSTER), and the
@@ -111,10 +108,10 @@ func checkEnvironmentOffering(i int, env contract.Environment, refs ConfigRefs, 
 	if resolved.Provider == nil {
 		return
 	}
-	if !slices.ContainsFunc(resolved.Provider.Capabilities, func(c contract.Capability) bool { return c.AssertionKey() == clusterCapability }) {
+	if !envoffering.Produces(resolved.Provider) {
 		r.AddError(fmt.Sprintf("environments[%d].offering.ref", i), string(finding.CodeEnvironmentOfferingNotCluster),
 			fmt.Sprintf("environment %s: offering %s@%s does not declare capability %s, so it produces no cluster", env.Name,
-				resolved.Provider.Service.Name, resolved.Provider.Service.Version, clusterCapability))
+				resolved.Provider.Service.Name, resolved.Provider.Service.Version, envoffering.Capability))
 		return
 	}
 	if resolved.Schema == nil || offeringsApart {

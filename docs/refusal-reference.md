@@ -70,6 +70,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `BlockInUse` | Pacto checked what uses the block and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
 | `NameInvalid` | Pacto checked the name of the block, service or golden path and no contract can carry it | pick a lower-case name of letters, digits and dashes, at most 63 characters | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `NameTaken` | Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name | pick another name or plan a new version of the block that holds it: pacto block plan &lt;kind&gt;/&lt;name&gt; | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `ClusterInterfaceMissing` | Pacto checked that an offering that produces a cluster exposes the identity Pacto reads (status.cluster.uid, status.cluster.oidcIssuer, status.cluster.memberKeyID and the kubeconfig connection key) and a field is missing | add the fields to the composite status schema and the kubeconfig connection key, annotate the definition pacto.trianalab.io/produces: cluster, then accept the offering again | `pacto_check` |
 
 ## Publish
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 )
 
 // categoryKnowledge is the attention category of a gap in what a service's
@@ -317,15 +318,17 @@ func (q *Query) knowledgeFacts(s *ServiceRecord, cur *ContractRevision) map[stri
 		causeInterfaceDocsUnread: slices.ContainsFunc(cur.Contract.Interfaces, func(i contract.Interface) bool {
 			return i.Type == contract.InterfaceTypeOpenAPI && i.Ref != "" && !slices.Contains(cur.SpecsRead, i.Name)
 		}),
-		causeSummaryUnknown:     s.SummaryUnknown,
-		causeDomainUnknown:      s.BusinessDomainUnknown,
-		causePlacementUnknown:   !known,
-		GapNoSummary:            s.Summary == "",
-		GapNoDomain:             s.BusinessDomain == "" && !s.BusinessDomainUnknown,
-		GapNoInterfaceDocs:      slices.ContainsFunc(cur.Contract.Interfaces, func(i contract.Interface) bool { return i.Ref == "" }),
-		GapNoReadiness:          cur.Readiness == nil,
-		GapNotDeployed:          runsNowhere,
-		GapUnverifiedCapability: slices.ContainsFunc(cur.Contract.Capabilities, func(c contract.Capability) bool { return c.Type == contract.CapabilityExtension && !cur.checked(c.Ref) }),
+		causeSummaryUnknown:   s.SummaryUnknown,
+		causeDomainUnknown:    s.BusinessDomainUnknown,
+		causePlacementUnknown: !known,
+		GapNoSummary:          s.Summary == "",
+		GapNoDomain:           s.BusinessDomain == "" && !s.BusinessDomainUnknown,
+		GapNoInterfaceDocs:    slices.ContainsFunc(cur.Contract.Interfaces, func(i contract.Interface) bool { return i.Ref == "" }),
+		GapNoReadiness:        cur.Readiness == nil,
+		GapNotDeployed:        runsNowhere,
+		GapUnverifiedCapability: slices.ContainsFunc(cur.Contract.Capabilities, func(c contract.Capability) bool {
+			return c.Type == contract.CapabilityExtension && c.Ref != envoffering.Capability && !cur.checked(c.Ref)
+		}),
 	}
 }
 

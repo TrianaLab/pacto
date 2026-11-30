@@ -60,6 +60,7 @@ CatalogInUse
 BlockInUse
 NameInvalid
 NameTaken
+ClusterInterfaceMissing
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog

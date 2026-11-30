@@ -524,3 +524,14 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: cluster interface missing
+    kinds: [offering]
+    fixture: cluster-interface-missing
+    input: "an offering that declares capability pacto.trianalab.io/cluster with no cluster/status.schema.json or cluster/connection-keys.json in its bundle"
+    form: n/a
+    mcp: n/a
+    check: ClusterInterfaceMissing
+    plan: ClusterInterfaceMissing
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
