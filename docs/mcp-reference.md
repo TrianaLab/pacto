@@ -195,6 +195,93 @@ nothing.
 | `cli` | The command a person runs next |
 | `mcp` | The tool to call next |
 
+## Tool names, aliases and removed tools
+
+Every name is `pacto_`, an area, then an optional object and verb; the
+[MCP tool review](maintainers/mcp-tool-review.md) records each one.
+
+| Old name | Now | Status |
+|---|---|---|
+| `pacto_cluster_list` | `pacto_fleet_clusters` | Deprecated alias until the next minor release; its description says so |
+| `pacto_create` | `pacto_block_plan` with kind `service` and start `scratch` | Removed, no alias |
+| `pacto_declare` | `pacto_block_plan` with start `workload`, `external` or `inferred`, then `pacto_block_publish` | Removed, no alias |
+| `pacto_accept` | `pacto_block_plan` with `accept`, then `pacto_block_publish` | Removed, no alias |
+| `pacto_create_service` | `pacto_block_plan` with kind `golden-path` and start `golden_path`, then `pacto_block_publish` | Removed, no alias |
+
+- The `pacto_block_*` family writes every block; see
+  [Plan and publish a block](#plan-and-publish-a-block).
+- The dashboard serves the same reads and plans over `/api/block/*`.
+
+## Explain an entity with what is related to it
+
+`pacto_fleet_explain` takes:
+
+| Input | Holds |
+|---|---|
+| `subject` | A service name, a target key or name or `external:<identity>`; with `kind`, the entity's key |
+| `kind` | `service`, `target`, `owner`, `domain`, `offering` or `external`; absent resolves a service, then a target |
+| `detail` | `summary` (the default) or `full` |
+| `list` | One related list to page alone, with `cursor` and `page_size` |
+| `cursor`, `page_size` | The page of `list` |
+
+- `related` holds the entity, its owner and domain and one list per
+  relation.
+- Each list carries `items` with their `provenance`, `total`, `hidden`
+  (counted, never named), `completeness` and `nextOffset` while it continues.
+- Each attention item and pending change carries `drill.in` and `drill.out`;
+  `drill.out` names the `pacto_impact` call where this server serves it.
+- A summary carries 5 items per list, or 3 or 1 when 5 do not fit its cap.
+- See [Ask for an entity and everything related to it](mcp-agent-flows.md#ask-for-an-entity-and-everything-related-to-it).
+
+## Resources, prompts and change notices
+
+| Resource | Holds | Served by |
+|---|---|---|
+| `pacto://agent-context` | The [agent context](glossary.md#agent-context) for this server's tools, the text of [llms.txt](llms.txt) and `pacto skills` | Every server |
+| `pacto://refusals` | Every refusal code with its next step and MCP tool | Every server |
+| `pacto://flows/attention` | The first page of `pacto_fleet_attention` | `--fleet` |
+| `pacto://flows/offerings` | The first page of the offerings you may consume | `--fleet` |
+| `pacto://flows/stages` | The first page of `pacto_delivery_environments` | `--delivery` |
+| `pacto://changes/fleet`, `attention`, `delivery`, `clusters` | The changes of one topic you may read, subscribable | A server with a live source |
+| `pacto://changes/{topic}{?since}` | The changes of one topic after `since`, an RFC 3339 time percent-encoded in the URI | A server with a live source |
+
+- A flow resource answers `flow`, `limit` and `rest`, the call that pages
+  the whole list.
+- A topic read answers `since`, `complete` and `changes`; `complete: false`
+  means the log no longer reaches `since`.
+- A notification carries `_meta["pacto/changes"]` with `topic`, `count`,
+  `asOf`, `snapshotId`, at most 20 `changes` within 2048 bytes and `more`
+  when the resource holds the rest.
+- A delivery change names the operation, its Stage, its outcome and the
+  `correlationId` the agent proposed it with.
+
+| Prompt | Arguments |
+|---|---|
+| `pacto_create_infrastructure` | `service` (required), `offering` |
+| `pacto_promote` | `service`, `stage` (both required) |
+| `pacto_investigate` | `service`, `attention_code` |
+
+- Each prompt answers numbered steps over this server's tools; a step it
+  cannot serve says where it runs.
+- See [Get told when something changes](mcp-agent-flows.md#get-told-when-something-changes)
+  and [Follow a flow](mcp-agent-flows.md#follow-a-flow).
+
+## Report a tool that failed you
+
+`pacto_feedback` takes `tool` and `outcome` (both required), `code`,
+`message` and `correlation_id`.
+
+- Each report lands in the server's audit log.
+- With `--feedback-registry` it is published as an unsigned run record
+  holding the message's length and a keyed digest; with `--feedback-file` it
+  is written as one, and `--feedback-keep-message` keeps the message there
+  with secrets redacted ([run record reference](run-record-reference.md)).
+- Each caller sends at most 20 reports an hour, then gets
+  `FeedbackRateLimited`.
+- The dashboard's `/mcp` records reports in its audit log only.
+- `CursorExpired`, `CursorInvalid`, `FeedbackRateLimited` and every other
+  code are in the [refusal reference](refusal-reference.md).
+
 ## The authoring tools
 
 Every mode except `--root` carries the contract-file tools below over stdio,

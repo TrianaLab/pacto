@@ -3,7 +3,9 @@
 This page is for an engineer who wants an AI agent, such as Claude, Cursor
 or Copilot, to use Pacto. It covers how to connect the agent, what it can do
 and the limits that keep it safe. Every tool and input is listed
-in the [MCP reference](mcp-reference.md).
+in the [MCP reference](mcp-reference.md). Once it is connected,
+[Related context, change notices and flows](mcp-agent-flows.md) shows how
+the agent works with few calls and small answers.
 
 Words in links are defined in the [glossary](glossary.md): [MCP](glossary.md#mcp),
 [contract](glossary.md#contract), [bundle](glossary.md#bundle),

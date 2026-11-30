@@ -207,7 +207,9 @@ nav:
           - Pactify a service: pactify.md
       - Approve or unblock a change: pactify-decide.md
       - Verify a record: verify-a-record.md
-      - Drive Pacto from an agent: mcp-integration.md
+      - Drive Pacto from an agent:
+          - Drive Pacto from an agent: mcp-integration.md
+          - Related context, change notices and flows: mcp-agent-flows.md
   - Guides:
       - For developers: developers.md
       - For platform engineers: platform-engineers.md
