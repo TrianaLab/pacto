@@ -97,7 +97,7 @@
         <li class="sa-row" data-testid="service-attention-item" data-code={it.code}>
           <ProblemGlyph state={GLYPH_STATE[it.severity] ?? 'unknown'} subject={it.entity?.label || it.entity?.key} reason={it.reason || it.summary} href={drillHref(it)} />
           <div class="sa-body">
-            <p class="sa-sum" title={it.summary}><bdi>{plainIds(it.summary)}</bdi> <span class="sa-tail"><code class="sa-code">{it.code}</code>{#if why}{' '}<HelpTip label={`why ${it.code}`} glyph="i" text={plainIds(why)} />{/if}</span></p>
+            <p class="sa-sum" title={it.summary}><bdi>{plainIds(it.summary)}</bdi> <code class="sa-code">{it.code}</code>{#if why}{' '}<HelpTip label={`why ${it.code}`} glyph="i" text={plainIds(why)} />{/if}</p>
             <p class="sa-meta t-meta">
               <span>{attentionCategoryLabel(it.category)}</span>
               {#if it.entity?.kind !== 'service'}<span title={it.entity?.key}><bdi data-format>{plainIds(it.entity?.label || it.entity?.key)}</bdi></span>{/if}
@@ -129,11 +129,11 @@
   .sa-head h2, .sa-sub { margin: 0; }
   .sa-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
   .sa-row { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); align-items: center; padding: var(--sp-2); border-block-end: 1px solid var(--c-border); min-inline-size: 0; }
-  .sa-body { flex: 1 1 18rem; display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; overflow-wrap: anywhere; }
+  .sa-body { flex: 1 1 18rem; display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; padding-inline-start: var(--sp-2); overflow-wrap: anywhere; }
   /* The next action's link keeps a 24px target in a dense row (WCAG 2.5.8). */
   .sa-meta :global(.nal) { display: inline-flex; align-items: center; min-block-size: var(--sp-5); }
-  /* The why tip never starts a line: its wide target would reach over the glyph beside the row. */
-  .sa-tail { white-space: nowrap; }
+  /* The why tip's 40px target reaches 11px past its dot: when it starts a line, the body's
+     inset keeps it off the glyph beside the row (axe target-size). */
   .sa-code { font-size: var(--text-xs); color: var(--c-text-3); }
   .sa-acts { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); justify-content: flex-end; }
   .sa-sum, .sa-next { margin: 0; }

@@ -990,8 +990,9 @@ entries:
     page: App frame
     question: What is further down this page?
     users: [any]
-    decision: keep
-    destination: in-page anchors of the page anatomy (P10)
+    decision: remove
+    into: block.frame.entity-page
+    destination: the approved mockup's entity anatomy (P37c) has no contents rail; the essentials lead and the rest are titled folds
     reason: dashboard navigation inside one page
     withPortal: keep
     mockup: '#/services/invoices'

@@ -1,5 +1,5 @@
 /**
- * Geometry for the "On this page" rail (PageToc.svelte) when it holds more entries
+ * Geometry for an "On this page" rail (the offline export's ServiceDetailView) when it holds more entries
  * than the viewport has room for: the list scrolls within itself, from wherever the
  * rail starts down to the fold, and keeps the current entry in view.
  */

@@ -3035,11 +3035,19 @@ export async function sweepOverflow(page: Page): Promise<string[]> {
           }
           return false;
         };
+        // A closed fold's content is not laid out (content-visibility), so Chrome keeps the
+        // boxes it had at the last width it was open or measured: never a spill a reader sees.
+        const folded = (el: Element) => {
+          for (let c: Element = el, p = el.parentElement; p && p !== main; c = p, p = p.parentElement) {
+            if (p instanceof HTMLDetailsElement && !p.open && c.tagName !== 'SUMMARY') return true;
+          }
+          return false;
+        };
         for (const el of main.querySelectorAll('*')) {
           const r = el.getBoundingClientRect();
           if (!r.width || r.right <= edge + 1) continue;
           const cs = getComputedStyle(el);
-          if (cs.position === 'fixed' || cs.visibility === 'hidden' || cs.display === 'none' || contained(el)) continue;
+          if (cs.position === 'fixed' || cs.visibility === 'hidden' || cs.display === 'none' || contained(el) || folded(el)) continue;
           const t = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 32);
           msgs.push(`<${el.tagName.toLowerCase()}> "${t}" runs ${Math.round(r.right - edge)}px past the main column`);
           break;
