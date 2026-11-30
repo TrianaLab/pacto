@@ -92,6 +92,7 @@ const REPLACED = {
   anchorTake: 'native CSS scroll anchoring', anchorKeep: 'native CSS scroll anchoring',
   selHref: 'detailHref (the primary click opens the detail page)',
   renderFoci: 'each Focus draws itself when mounted and when its width changes',
+  runsOf: 'the server lists the run records behind a figure (get-stats-records, readRuns in data/api/ops.ts)',
   mKey: 'keyed {#each} blocks', mSame: 'keyed {#each} blocks', mAttrs: 'keyed {#each} blocks', mKids: 'keyed {#each} blocks', morph: 'keyed {#each} blocks: a live update patches in place',
 };
 // The Code view's declarations come from the server (fleet-revision-document, 510-S10 block get), never built in the client.

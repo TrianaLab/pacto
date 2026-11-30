@@ -2616,7 +2616,7 @@
   "target": "src/app/views/ops/LineChart.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "costLens",
@@ -2628,7 +2628,7 @@
   "target": "src/app/views/ops/CostLens.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewMetrics",
@@ -2640,7 +2640,7 @@
   "target": "src/app/views/ops/ViewMetrics.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewAbout",
@@ -3612,13 +3612,14 @@
   "name": "runsOf",
   "line": 5386,
   "section": "Run records (runrecord.Record) with a drill from Metrics",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "by": "the server lists the run records behind a figure (get-stats-records, readRuns in data/api/ops.ts)",
+  "status": "replaced"
  },
  {
   "name": "allRuns",
@@ -3642,7 +3643,7 @@
   "target": "src/app/views/ops/ViewRuns.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewStage",
@@ -9748,7 +9749,7 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 19,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcInst",

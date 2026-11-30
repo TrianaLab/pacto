@@ -1,0 +1,32 @@
+// The ops area (#600, phase M9): Metrics with its run records, the Audit log and Data sources. load() reads what the
+// address's page shows before it renders; OpsPage picks the page.
+import OpsPage from './OpsPage.svelte';
+import type { Route } from '../../router.ts';
+import { readStats, readRuns, windowOf, METRICS, type Metric } from '../../data/api/ops.ts';
+import { frame } from '../../data/frame.svelte.ts';
+import { bucketLabels } from './ops.ts';
+
+export default OpsPage;
+
+// A host without a run records repository answers no Metrics: the page says so instead of asking.
+const statsOn = () => frame.caps?.stats !== false;
+
+export async function load(r: Route): Promise<Record<string, unknown>> {
+  const [seg0, seg1] = r.seg;
+  const p = r.query;
+  if (seg0 === 'metrics' && seg1 === 'runs') {
+    const window = windowOf(p.get('window'));
+    const v = p.get('verdict') || p.get('metric') || 'clear';
+    const metric = (METRICS.includes(v as Metric) ? v : 'clear') as Metric;
+    const wk = p.get('week');
+    const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
+    if (!statsOn()) return { runs: null, metric, weekLabel: '' };
+    const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: +(p.get('rrp') || 1) || 1 }), week != null ? readStats(window) : null]);
+    return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
+  }
+  if (seg0 === 'metrics') {
+    if (p.get('lens') === 'cost' || !statsOn()) return { stats: null };
+    return { stats: await readStats(windowOf(p.get('window'))) };
+  }
+  return {};
+}
