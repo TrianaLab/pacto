@@ -813,6 +813,22 @@ func TestRunnerPostsInOrderAndRetries(t *testing.T) {
 	if len(e.runner.pending) != 0 {
 		t.Fatal("a conflict was retried")
 	}
+	// A report the server refuses for what it says is dropped, so it never
+	// holds the reports behind it; an authorization refusal is retried, since
+	// the server's trust in the key may still come.
+	e.status = http.StatusUnprocessableEntity
+	e.runner.pending = []evidenceenvelope.Envelope{{ID: "x"}, {ID: "y"}}
+	e.tick()
+	if len(e.runner.pending) != 0 || !e.logged("report refused for good") {
+		t.Fatal("a refused report held the queue")
+	}
+	e.status = http.StatusUnauthorized
+	e.runner.pending = []evidenceenvelope.Envelope{{ID: "x"}}
+	e.tick()
+	if len(e.runner.pending) != 1 {
+		t.Fatal("an unauthorized report was dropped")
+	}
+	e.status = http.StatusConflict
 	// An unreachable server, and a URL no request can be made of.
 	e.runner.EvidenceURL = "http://127.0.0.1:1"
 	e.runner.pending = []evidenceenvelope.Envelope{{ID: "x"}}

@@ -477,12 +477,28 @@ func provider(c delivery.ProvisionIntentChange) string {
 // that fails for the next tick.
 func (r *Runner) flush(ctx context.Context) {
 	for len(r.pending) > 0 {
-		if err := r.post(ctx, r.pending[0]); err != nil {
+		err := r.post(ctx, r.pending[0])
+		var refused refusedReport
+		switch {
+		case errors.As(err, &refused):
+			// The server refuses this report for what it says and would again:
+			// kept, it would hold every later report behind it for good.
+			r.Log.Error(err, "report refused for good; dropped", "waiting", len(r.pending)-1)
+		case err != nil:
 			r.Log.Error(err, "report not posted; retrying on the next tick", "waiting", len(r.pending))
 			return
 		}
 		r.pending = r.pending[1:]
 	}
+}
+
+// refusedReport is a report the Evidence Server refused for its content (400
+// or 422): sending it again gets the same answer. An authorization refusal
+// (401, 403) is retried, since the server's trust in the key may still come.
+type refusedReport struct{ status int }
+
+func (e refusedReport) Error() string {
+	return fmt.Sprintf("the Evidence Server refused it (%d)", e.status)
 }
 
 // post sends one signed report. A conflict is a report the server already
@@ -503,7 +519,11 @@ func (r *Runner) post(ctx context.Context, env evidenceenvelope.Envelope) error 
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 && resp.StatusCode != http.StatusConflict {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("the Evidence Server answered %d: %s", resp.StatusCode, bytes.TrimSpace(msg))
+		err := fmt.Errorf("the Evidence Server answered %d: %s", resp.StatusCode, bytes.TrimSpace(msg))
+		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity {
+			err = errors.Join(refusedReport{resp.StatusCode}, err)
+		}
+		return err
 	}
 	return nil
 }
