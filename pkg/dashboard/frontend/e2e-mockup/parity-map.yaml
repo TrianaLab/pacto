@@ -684,7 +684,7 @@ routes:
       - Next page
   - id: person
     mock: '#/people/sven.T'
-    dashboard: '#/people/ana'
+    dashboard: '#/people/james.wilson'
     view: fleet-person
     landmarks:
       - id: title

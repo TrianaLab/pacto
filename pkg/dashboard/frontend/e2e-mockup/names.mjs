@@ -20,7 +20,7 @@ export const N = {
   'github.com/acme/analytics-batch': 'github.com/trianalab/payments-service',
   // owners, people, domains
   'payments-edge': 'payments-team',
-  'sven.T': 'ana',
+  'sven.T': 'james.wilson', // the demo's one named person: payments-team's DRI
   'shipping': 'payments',
   // clusters and targets
   'eu-prod': 'eu-prod',
