@@ -3,7 +3,8 @@
 // requirements, suite and provenance), the facts of the installation it is
 // checked against and the one validator, Check. It is Kubernetes-free and
 // never imports pkg/delivery, internal/* or an adapter: the delivery gate,
-// the CLI and the create path call it, never the reverse.
+// the CLI, the MCP block tools and the /api/block routes call it, never the
+// reverse.
 package block
 
 import (
