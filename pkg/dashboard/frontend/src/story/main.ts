@@ -57,5 +57,9 @@ if (story) {
   const root = target;
   fetch(new URL('version.json', document.baseURI))
     .then((r) => r.json()).then((v) => (typeof v?.gzipBytes === 'number' ? v.gzipBytes : null)).catch(() => null)
-    .then((downloadBytes) => mount(StoryApp, { target: root, props: { frames: FRAMES, world, ready, changes, downloadBytes } }));
+    .then((downloadBytes) => {
+      mount(StoryApp, { target: root, props: { frames: FRAMES, world, ready, changes, downloadBytes } });
+      // The chrome is interactive, with no engine needed (e2e/story-timing.spec.ts).
+      performance.mark('pacto:open-ready');
+    });
 }

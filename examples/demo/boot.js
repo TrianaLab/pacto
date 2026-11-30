@@ -281,6 +281,8 @@
       // __pactoStoryWorld(k) runs the agent's requests 1..k the engine has not run
       // (story.js calls it as the story reaches them); it resolves to "" or an error.
       window.__pactoStoryWorld = function (k) { return call("story", [k]); };
+      // The story's timing budget (e2e/story-timing.spec.ts) reads this mark.
+      if (window.performance && performance.mark) { performance.mark("pacto:engine-ready"); }
       resolveReady();
     } else if (m.type === "failed") {
       failed();

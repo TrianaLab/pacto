@@ -17,12 +17,14 @@ const DOC_DIST = '../../../examples/demo/.doc-export';
 // PW_LEG splits the suite by weight for CI (make test-browser PW_LEG=...): the layout
 // matrix (with the G1 gate it carries) is about 80% of the browser minutes, so sharding
 // by test count put slow layout tests next to fast ones and left the shards unbalanced.
-// `layout` runs only the layout matrix, `scale` only the fleet map at real sizes with its time
-// budgets asserted, alone on one worker (wall-clock budgets do not survive a neighbour), and
-// `rest` runs everything else; unset runs the whole suite.
+// `layout` runs only the layout matrix, `scale` only the fleet map at real sizes and the demo
+// story's timing (desktop and iPhone WebKit) with their time budgets asserted, alone on one
+// worker (wall-clock budgets do not survive a neighbour), and `rest` runs everything else;
+// unset runs the whole suite (the story's timing on desktop only).
 // The three legs partition the suite, so every spec runs exactly once.
 const LAYOUT = /[\\/]layout-matrix\.spec\.ts$/;
-const SCALE = /[\\/](fleet-map-scale|scale-views)\.spec\.ts$/;
+const SCALE = /[\\/](fleet-map-scale|scale-views|story-timing)\.spec\.ts$/;
+const TIMING = /[\\/]story-timing\.spec\.ts$/;
 const MOBILE = /mobile\.spec\.ts/;
 // The WebKit demo run: the engine has to boot in Safari's smaller worker stack and the
 // main pages have to work by touch, on a phone (webkit) and a tablet (webkit-tablet, which
@@ -66,9 +68,11 @@ export default defineConfig({
           ? { testMatch: SCALE }
           : { testIgnore: leg === 'rest' ? [MOBILE, LAYOUT, WEBKIT, SCALE] : [MOBILE, WEBKIT] }),
     },
-    ...(desktopOnly
-      ? []
-      : [
+    ...(leg === 'scale'
+      ? [{ name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: TIMING }]
+      : leg === 'layout'
+        ? []
+        : [
           { name: 'mobile', use: { ...devices['Pixel 5'] }, testMatch: MOBILE },
           { name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: [WEBKIT, STORY] },
           { name: 'webkit-tablet', use: { ...devices['iPad (gen 7)'] }, testMatch: [WEBKIT, STORY] },

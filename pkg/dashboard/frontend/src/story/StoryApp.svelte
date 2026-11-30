@@ -52,6 +52,7 @@
   let lastY = -1;
   let still = 0;
   let nudges = 0;
+  const FIRST_READY = 'pacto:frame1-ready';
   const frameOf = (id: string) => frames.find((f) => f.id === id)!;
   let story = $state.raw(boot());
   const frame = $derived(view ? frameOf(view.frame) : null);
@@ -141,6 +142,8 @@
     const f = frame;
     const el = !view || !f || f.act === 'open' || f.act === 'end' || view.phase === 'done' ? null : ((view.detected ? f.result() : null) ?? f.target());
     if (coachHost) place(coachHost, phone?.matches ? el : null);
+    // The first frame's control is on screen and its detector armed (the timing budget).
+    if (el && f === story.frames.find((x) => x.act !== 'open') && !view!.detected && !performance.getEntriesByName(FIRST_READY).length) performance.mark(FIRST_READY);
     if (el && view) keep(el, `${view.frame}:${view.detected}:${innerWidth}x${innerHeight}`);
     const r = el?.getBoundingClientRect();
     if (!r) { rect = null; return; }
