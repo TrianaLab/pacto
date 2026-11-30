@@ -9,6 +9,7 @@
   import Fold from './Fold.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
+  import OpsGroup from './OpsGroup.svelte';
   import { detailHref, q } from '../../kit/kit.ts';
   import { toast } from '../../ui.svelte.ts';
   import { api, ApiError } from '../../../lib/api.ts';
@@ -56,3 +57,4 @@
   {:else}<p class="calm">{m.declare?.noDraft || 'No draft waits for this service.'}</p>{/if}
 </Fold>
 <Cli s={m.declare?.command || `pacto declare ${m.name}`} mcp="pacto_fleet_explain" />
+<OpsGroup svc={m.name} />

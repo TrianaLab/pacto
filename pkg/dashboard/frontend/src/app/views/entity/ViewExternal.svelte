@@ -23,6 +23,6 @@
 
 <Crumb parts={[['External systems', '#/?fold=externals'], [m.label]]} />
 <div class="ph"><h1><bdi>{m.label}</bdi></h1>{#if m.cls}<span class="tag">{m.cls}</span>{/if}<span class="asof mono">{m.name}<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions">{#if m.owner}<a class="chipl" href={detailHref('team', m.owner)}>{m.owner}</a>{:else}<span class="tag dash">Unclaimed</span>{/if}{#if m.cls !== 'legacy'}<a class="btn" href="#/externals/{encodeURIComponent(m.name)}/changes">What if it changes?</a>{/if}<CodeBtn code={m.code} /></span></div>
-<Fig question="Who depends on {m.label}, and how does Pacto see it?" answer="{plural(m.consumers.length, 'service')} call it. {m.owner ? `Owned by ${m.owner}.` : 'Nobody has claimed it, so changes to it reach no reviewer.'}"><Focus {spec} /></Fig>
+<Fig question="Who depends on {m.name}, and how does Pacto see it?" answer="{plural(m.consumers.length, 'service')} call it. {m.owner ? `Owned by ${m.owner}.` : 'Nobody has claimed it, so changes to it reach no reviewer.'}"><Focus {spec} /></Fig>
 <div class="folds">{#if m.change}<Fold title="Inferred contract" summary="changed {m.change.from} → {m.change.to}, {m.change.checked ? 'checked' : 'unchecked'}"><p class="more">{m.change.checked ? 'A source checked these revisions.' : 'The OpenAPI document moved; no source checked these revisions.'}</p></Fold>{/if}</div>
 <Tv n="{m.consumers.length} rows"><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'Seen as', w: '50%', v: (c) => c.prov }]} rows={m.consumers} label="Consumers" /></Tv>

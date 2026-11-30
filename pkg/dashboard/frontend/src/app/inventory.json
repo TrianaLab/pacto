@@ -2096,7 +2096,7 @@
   "target": "src/app/views/entity/ViewContributed.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewExternal",
@@ -10357,10 +10357,10 @@
   "kind": "builder",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/OpSpec.svelte",
+  "target": "src/app/views/entity/OpsGroup.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "opsGroup",
@@ -10372,7 +10372,7 @@
   "target": "src/app/views/entity/OpsGroup.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "opDialog",
@@ -10381,10 +10381,10 @@
   "kind": "builder",
   "phase": "M5",
   "area": "entity",
-  "target": "src/app/views/entity/OpDialog.svelte",
+  "target": "src/app/views/entity/OpsGroup.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "opsSave",
@@ -10480,7 +10480,7 @@
   "target": "src/app/views/entity/CostSection.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "kindSchema",

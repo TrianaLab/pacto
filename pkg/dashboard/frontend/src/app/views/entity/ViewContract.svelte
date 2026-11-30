@@ -22,7 +22,9 @@
   import Pmk from './Pmk.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
-  import { plural, fmt, detailHref, q, withQ, pathOf, G } from '../../kit/kit.ts';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import { plural, fmt, detailHref, q, withQ, pathOf, G, asOfText } from '../../kit/kit.ts';
+  import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
   import type { ContractModel } from '../../data/api/entity.ts';
   let { m }: { m: ContractModel } = $props();
 
@@ -47,6 +49,17 @@
   const steps = $derived((m.history?.groups ?? []).flatMap((g) => g.steps ?? []));
   const TONE: Record<string, string> = { breaking: 'err', unknown: 'unknown', potential: 'unknown', held: 'warn' };
   const SEC: Record<string, string> = { readiness: 'c-readiness', interfaces: 'c-ifaces', dependencies: 'c-deps', configuration: 'c-config' };
+  const envf = $derived(p.get('envf') || '');
+  const envsF = $derived(m.envs.filter((e) => !envf || (envf === 'expired' ? e.expired : e.lifetime === envf)));
+  const mk = $derived(Math.max(1, +(p.get('mkp') || 1))), me = $derived(Math.max(1, +(p.get('mep') || 1)));
+  const keys20 = $derived(m.keys.slice((mk - 1) * 20, mk * 20)), env10 = $derived(m.envs.slice((me - 1) * 10, me * 10));
+  const P = $derived(m.prov);
+  const lic8 = $derived(P.sbom?.licenses.slice(0, 8) ?? []), licMax = $derived(Math.max(1, ...lic8.map((l) => l.n)));
+  const PROVS = ['declared', 'accepted', 'attested', 'inferred'] as const;
+  const fpv = $derived(p.get('fpv') || '');
+  const srcFile = $derived(m.code.files.find((f) => f.kind === 'contract'));
+  const lines = $derived((srcFile?.text ?? '').replace(/\n$/, '').split('\n'));
+  const slp = $derived(Math.max(1, +(p.get('slp') || 1))), SL = 120;
 </script>
 
 <Crumb parts={[[m.name, detailHref('svc', m.name)], [`contract ${m.version}`]]} />
@@ -73,16 +86,49 @@
   <Sec id="c-config" title="Configuration and policies" summary="{m.configs.length} blocks">
     <div class="cards">{#each m.configs as c (c.name)}<div class="dcard"><h3>{c.name} <Pmk prov="declared" /></h3><dl class="kvg"><dt>required</dt><dd>{c.required ? 'required' : 'optional'}</dd>{#if c.schema}<dt>schema</dt><dd><Copyable full={c.schema} /></dd>{/if}{#if c.ref}<dt>ref</dt><dd><Copyable full={c.ref} /></dd>{/if}</dl></div>{/each}</div>
   </Sec>
+  <Sec id="c-envs" title="Environments and values" summary="{m.envTotal} environments · {m.envs.filter((e) => e.lifetime === 'temporary').length} temporary · {m.envs.filter((e) => e.expired).length} expired" open={anyQ('envp', 'envf', 'mkp', 'mep')}>
+    <Fsegs key="envf" opts={[['persistent', 'persistent', m.envs.filter((e) => e.lifetime === 'persistent').length], ['temporary', 'temporary', m.envs.filter((e) => e.lifetime === 'temporary').length], ['expired', '▲ expired', m.envs.filter((e) => e.expired).length]]} />
+    <PagedList items={envsF} key="envp" per={20} label="environments">{#snippet row(e)}<li><span class="k" title={e.name}><a href={withQ(pathOf(), { env: e.name })}>{e.name}</a></span><span>{#if e.file}<Copyable full={e.file} />{:else}no values file{/if}</span><span>{e.lifetime}{#if e.expires} · {#if e.expired}<span class="g g-warn">▲</span> expired {:else}expires {/if}{e.expires}{/if}{#if e.expired} <AgentPrompt spec={promptOf(envSpec({ name: m.name, team: m.team }, e))} />{/if}</span><span><Sw status={e.status} word={e.status === 'ok' ? 'valid' : e.status === 'err' ? plural(e.findings, 'finding') : e.status === 'warn' ? 'unverified' : 'skipped'} /></span><span class="sub">owner {#if e.owner.team}<a href={detailHref('team', e.owner.team)}>{e.owner.team}</a>{:else}none{/if}{e.owner.dri ? ` · dri ${e.owner.dri}` : ''}</span></li>{/snippet}</PagedList>
+    {#if m.envTotal > m.envs.length}<p class="more">{m.envTotal - m.envs.length} more environments are not in this answer.</p>{/if}
+    <h3 class="h4">Values by key and environment</h3>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scroll region takes focus so the keyboard can scroll it) -->
+    <div class="mtx" tabindex="0" role="region" aria-label="Values by key and environment"><table><thead><tr><th>key</th>{#each env10 as e (e.name)}<th title={e.name}>{e.name.length > 18 ? e.name.slice(0, 16) + '…' : e.name}</th>{/each}</tr></thead><tbody>{#each keys20 as k (k.block + '/' + k.key)}<tr><th title={k.key}>{k.key.length > 30 ? k.key.slice(0, 28) + '…' : k.key}</th>{#each env10 as e (e.name)}{@const set = e.sets.includes(`${k.block}/${k.key}`)}<td title={k.secretRef ? 'secret ref: the value is never shown' : !e.file ? 'no values file: default' : set ? 'set by ' + e.file : 'default'}>{#if k.secretRef}🔒 ref{:else if set}F set{:else}<span class="more">default</span>{/if}</td>{/each}</tr>{/each}</tbody></table></div>
+    <div class="pager"><span>keys {(mk - 1) * 20 + 1}–{Math.min(m.keys.length, mk * 20)} of {m.keys.length} · environments {(me - 1) * 10 + 1}–{Math.min(m.envs.length, me * 10)} of {m.envs.length}</span><span class="sp"><a class="btn" href={withQ(pathOf(), { mkp: Math.max(1, mk - 1) })}>‹ keys</a><a class="btn" href={withQ(pathOf(), { mkp: Math.min(Math.max(1, Math.ceil(m.keys.length / 20)), mk + 1) })}>keys ›</a><a class="btn" href={withQ(pathOf(), { mep: Math.max(1, me - 1) })}>‹ environments</a><a class="btn" href={withQ(pathOf(), { mep: Math.min(Math.max(1, Math.ceil(m.envs.length / 10)), me + 1) })}>environments ›</a></span></div><p class="more">F: value set by the environment's file · default: the schema default · 🔒 ref: a secret reference; its value is never read or shown.</p>
+  </Sec>
   <Sec id="c-readiness" title="Readiness" summary={m.readiness ? `score ${m.readiness.score} of min ${m.readiness.minScore} · ${m.readiness.score >= m.readiness.minScore ? 'passing' : 'below minimum'}` : 'not declared'}>
-    {#if m.readiness}{@const R = m.readiness}<div class="rbar"><div class="meter" role="img" aria-label="Score {R.score} against minimum {R.minScore}"><i class={R.score >= R.minScore ? '' : 'low'} style="inline-size:{R.score}%"></i><b style="left:{R.minScore}%" data-l="min {R.minScore}"></b></div><span><Sw status={R.score >= R.minScore ? 'ok' : 'err'} word={R.score >= R.minScore ? 'passing' : 'below minimum'} /> score <b>{R.score}</b> of 100 · min {R.minScore} · {#if R.expired}<span class="g g-warn">▲</span> expired {R.expires}{:else}expires {R.expires}{/if}</span></div>
-    {:else}<p><Sw status="warn" word="not declared" /> <a href={withQ(pathOf(), { drill: 'gap:' + m.name })}>See what it blocks</a></p>{/if}
+    {#if m.readiness}{@const R = m.readiness}<div class="rbar"><div class="meter" role="img" aria-label="Score {R.score} against minimum {R.minScore}"><i class={R.score >= R.minScore ? '' : 'low'} style="inline-size:{R.score}%"></i><b style="left:{R.minScore}%" data-l="min {R.minScore}"></b></div><span><Sw status={R.score >= R.minScore ? 'ok' : 'err'} word={R.score >= R.minScore ? 'passing' : 'below minimum'} /> score <b>{R.score}</b> of 100 · min {R.minScore} · {#if R.expired}<span class="g g-warn">▲</span> expired {R.expires}{:else}expires {R.expires}{/if}</span>{#if R.score < R.minScore || R.expired}<AgentPrompt spec={promptOf(readinessSpec({ name: m.name, team: m.team }, R))} />{/if}</div>
+    {:else}<p><Sw status="warn" word="not declared" /> <a href={withQ(pathOf(), { drill: 'gap:' + m.name })}>See what it blocks</a> <AgentPrompt spec={promptOf(readinessSpec({ name: m.name, team: m.team }, null))} /></p>{/if}
+  </Sec>
+  <Sec id="c-prov" title="Provenance, signature and software inventory" summary="{P.sig?.status ?? 'unknown'} · {P.referrers ? P.referrers.length + ' referrers' : 'referrers unavailable'} · {P.sbom ? fmt(P.sbom.packages) + ' packages' : 'no software inventory'}" open={anyQ('lcp')}>
+    <div class="flow"><Station name="signature" sub="{P.sig?.status ?? 'unknown'}{P.sig?.source ? ' · source ' + P.sig.source : ''}" state={P.sig?.status === 'verified' ? 'ok' : P.sig?.status === 'unverified' ? 'err' : 'unknown'} /><span class="arrow"></span><Station name="owner right" sub={P.ownerRight ? (P.ownerRight.allowed ? 'the signer may publish for this owner' : P.ownerRight.message || 'signer lacks the owner right') : 'not checked'} state={P.ownerRight ? (P.ownerRight.allowed ? 'ok' : 'err') : 'unknown'} /></div>
+    <dl class="kvg">{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}<dt>status</dt><dd><Sw status={P.sig?.status ?? 'unknown'} /></dd>{#if P.sig?.signer}<dt>signer</dt><dd><Copyable full={P.sig.signer} /></dd>{/if}{#if P.sig?.issuer}<dt>issuer</dt><dd><Copyable full={P.sig.issuer} /></dd>{/if}{#if P.sig?.signerRepository}<dt>repository</dt><dd>{P.sig.signerRepository}</dd>{/if}{#if P.sig?.signerCommit}<dt>commit</dt><dd><Copyable full={P.sig.signerCommit} shown={P.sig.signerCommit.slice(0, 12)} /></dd>{/if}{#if P.sig?.expectedSigner}<dt>expected signer</dt><dd><Sw status="err" word="mismatch" /> <Copyable full={P.sig.expectedSigner} /></dd>{/if}{#if P.sig?.reason}<dt>reason</dt><dd>{P.sig.reason}</dd>{/if}<dt>read from</dt><dd>{P.source || 'unknown'}{P.checkedAt ? ' · checked ' + asOfText(P.checkedAt) : ''}</dd></dl>
+    <h3 class="h4">OCI referrers</h3>{#if P.referrers}{#if P.referrers.length}<ul class="rows">{#each P.referrers as x (x.digest)}<li><span class="t1 mono">{x.type}</span><span class="r"><Copyable full={x.digest} /></span></li>{/each}</ul>{:else}<p class="more">No referrer is attached.</p>{/if}{:else}<p><Sw status="unknown" word="referrers unavailable" /> <span class="more">{P.referrersWhy}</span></p>{/if}
+    <h3 class="h4">Software inventory {#if P.sbom}<span class="more">{P.sbom.format} · {fmt(P.sbom.packages)} packages · {P.sbom.licenses.length} licences</span>{/if}</h3>
+    {#if P.sbom}<ol class="bars hb">{#each lic8 as l (l.id)}<li><span>{l.id}</span><span class="bar"><i style="inline-size:{(l.n / licMax) * 100}%"></i></span><span class="v">{l.n}</span></li>{/each}{#if P.sbom.other}<li><span>other licences</span><span class="bar"><i style="inline-size:{Math.min(100, (P.sbom.other / licMax) * 100)}%;--bg:var(--c-text-3)"></i></span><span class="v">{P.sbom.other}</span></li>{/if}</ol>
+      {#if P.sbom.licenses.length > 8}<PagedList items={P.sbom.licenses.slice(8)} key="lcp" per={16} label="other licences">{#snippet row(l)}<li><span class="k" title={l.id}>{l.id}</span><span>{l.n} packages</span><span></span><span></span></li>{/snippet}</PagedList>{/if}
+    {:else}<p class="more">The bundle carries no software inventory Pacto can read.</p>{/if}
+  </Sec>
+  <Sec id="c-breaks" title="Announced breaks" summary={String(m.breaks.length)}>
+    {#if m.breaks.length}<PagedList items={m.breaks} key="bkp" per={20} label="announced breaks">{#snippet row(b)}<li><span class="k" title={b.reason}>{b.reason}</span><span><a href={detailHref('svc', b.consumer)}>{b.consumer}</a></span><span>{b.expires ? 'expires ' + b.expires : 'no expiry'}</span><span></span></li>{/snippet}</PagedList>{:else}<p class="more">No break is announced.</p>{/if}
+    {#if m.breaksHidden}<p class="more">{m.breaksHidden} more breaks are hidden by your permissions.</p>{/if}
+  </Sec>
+  <Sec id="c-acc" title="Accepted ranges and breaks" summary="{m.accepted.length} accepted fields" open={anyQ('acp')}>
+    {#if m.accepted.length}<PagedList items={m.accepted} key="acp" per={20} label="accepted fields">{#snippet row(a)}<li><span class="k" title={a.field}>{a.field}</span><span><Pmk prov="accepted" tip="Accepted by {a.signer}" worded={false} />{a.signer}</span><span><Sw status={a.state === 'verified' ? 'ok' : 'err'} word={a.state} /></span><span></span></li>{/snippet}</PagedList>{:else}<p class="more">Nobody accepted an inferred field into this revision.</p>{/if}
   </Sec>
   <Sec id="c-validation" title="Validation and checks" summary="{m.valid ? 'valid' : 'invalid'} · {m.findings.length} findings" open={anyQ('vfp') || !m.valid}>
     <div class="flow">{#each m.stages as s, i (s.name)}{#if i}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.status === 'pass' ? 'passed' : s.status === 'skip' ? 'skipped' : 'failed'} state={s.status === 'pass' ? 'ok' : s.status === 'skip' ? 'unknown' : 'err'} />{/each}</div>
     <h3 class="h4">Findings <span class="more">{m.findings.length}</span></h3>{#if m.findings.length}<PagedList items={m.findings} key="vfp" per={10} label="findings">{#snippet row(f, k)}<li id="vf-{k}"><span class="k"><Sw status={f.severity} word={f.severity} /> {f.code}</span><span title={f.path}>{f.path}</span><span></span><span></span><span class="sub">{f.message}</span></li>{/snippet}</PagedList>{:else}<p class="more">No finding.</p>{/if}
   </Sec>
+  <Sec id="c-fields" title="Field provenance" summary={m.fields ? `${m.fields.length} fields · ${PROVS.map((k) => `${m.fields!.filter((f) => f.prov === k).length} ${k}`).join(' · ')}` : 'unknown for this revision'} open={anyQ('fpv', 'fdp')}>
+    {#if m.fields}<Fsegs key="fpv" opts={PROVS.map((k): [string, string, number] => [k, k, m.fields!.filter((f) => f.prov === k).length])} />{#if m.fieldsHidden}<p class="more">{m.fieldsHidden} fields are hidden by your permissions.</p>{/if}
+      <PagedList items={m.fields.filter((f) => !fpv || f.prov === fpv)} key="fdp" per={50} label="fields">{#snippet row(f)}<li><span class="k" title={f.path}>{f.path}</span><span><Pmk prov={f.prov} />{f.prov}</span><span title={f.by}>{f.by}</span><span>{f.asOf ? asOfText(f.asOf) : ''}</span></li>{/snippet}</PagedList>
+    {:else}<p class="more">Pacto reports where each field comes from for a service's current revision only.</p>{/if}
+  </Sec>
   <Sec id="c-meta" title="Metadata and extensions" summary="{m.metadata.length} keys" open={anyQ('mdq', 'mdp')}>
     <div class="bar"><Filt key="mdq" ph="Search {m.metadata.length} keys" /></div><PagedList items={m.metadata.filter((x) => !mq || (x.key + x.value).toLowerCase().includes(mq))} key="mdp" per={50} label="metadata keys">{#snippet row(x)}<li><span class="k" title={x.key}>{x.key}</span><span style="grid-column:span 3"><Copyable full={x.value || '""'} shown={(x.value || '""').length > 64 ? x.value.slice(0, 62) + '…' : x.value || '""'} /></span></li>{/snippet}</PagedList>
+  </Sec>
+  <Sec id="c-src" title="Source" summary="{srcFile?.name ?? 'pacto.yaml'} · {lines.length} lines" open={anyQ('slp')}>
+    <pre class="code srcv">{#each lines.slice((slp - 1) * SL, slp * SL) as l, i (i)}{#if i}{'\n'}{/if}<span class="ln">{(slp - 1) * SL + i + 1}</span>{l}{/each}</pre>{#if lines.length > SL}<div class="pager" data-key="slp"><span>lines {(slp - 1) * SL + 1}–{Math.min(lines.length, slp * SL)} of {lines.length}</span><span class="sp"><button type="button" data-page={slp - 1} disabled={slp === 1} aria-label="Previous lines" onclick={() => (location.hash = withQ(pathOf(), { slp: slp - 1 }))}>‹</button><button type="button" data-page={slp + 1} disabled={slp * SL >= lines.length} aria-label="Next lines" onclick={() => (location.hash = withQ(pathOf(), { slp: slp + 1 }))}>›</button></span></div>{/if}<p class="more">The {srcFile?.name ?? 'pacto.yaml'} of this revision, read from the bundle ({lines.length} lines).</p>
   </Sec>
 </div>
 <Tv n="{m.ifaces.length + m.deps.length} rows"><Table cols={[{ l: 'Interface', w: '30%', v: (i) => i.name }, { l: 'Type', w: '20%', v: (i) => i.type }, { l: 'Visibility', w: '20%', v: (i) => i.visibility }, { l: 'Operations', w: '30%', num: true, v: (i) => (i.ops == null ? 'unknown' : i.ops) }]} rows={m.ifaces} label="Interfaces" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Dependency', w: '30%', v: (d) => d.name }, { l: 'Accepts', w: '20%', v: (d) => d.compatibility }, { l: 'Status', w: '25%', v: (d) => d.rangeStatus }, { l: 'Required', w: '25%', v: (d) => (d.required ? 'required' : 'optional') }]} rows={m.deps} label="Dependencies" pageKey="dpage" page={+(p.get('dpage') || 1)} /></Tv>

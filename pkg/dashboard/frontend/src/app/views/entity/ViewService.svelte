@@ -20,7 +20,9 @@
   import Copyable from './Copyable.svelte';
   import CodeBtn from './CodeBtn.svelte';
   import AsOf from './AsOf.svelte';
-  import { G, STL, plural, detailHref, q } from '../../kit/kit.ts';
+  import CostSection from './CostSection.svelte';
+  import OpsGroup from './OpsGroup.svelte';
+  import { G, STL, plural, detailHref, q, withQ } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import { STATE_WORD, type ServiceModel } from '../../data/api/entity.ts';
   let { m }: { m: ServiceModel } = $props();
@@ -64,6 +66,9 @@
     <p class="rowlab">By cluster</p><Fsegs key="tgc" opts={clusters.map((c): [string, string, number] => [c, c, m.targets.filter((t) => t.cluster === c).length])} />
     <PagedList items={Ts} key="tgp" per={12} label="targets">{#snippet row(t)}<li><span class="k"><a href="#/targets/{t.key.split('/').map(encodeURIComponent).join('/')}" title={t.key}>{t.name}</a></span><span>{t.ns} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={STATE_WORD[t.comp] ?? 'unknown'} /></span><span></span><span class="sub"></span></li>{/snippet}</PagedList>
   </Sec>
+  {#if m.envs}{@const E = m.envs}<Sec id="s-envs" title="Environments" summary="{m.envTotal} · {E.filter((e) => e.expired).length} expired">
+    <div class="agg"><span class="aggb">persistent <b>{E.filter((e) => e.lifetime === 'persistent').length}</b></span><span class="aggb">temporary <b>{E.filter((e) => e.lifetime === 'temporary').length}</b></span><span class="aggb"><span class="g g-warn">▲</span> expired <b>{E.filter((e) => e.expired).length}</b></span></div><div class="chips">{#each E.slice(0, 8) as e (e.name)}<a class="chipl" href={withQ(`#/services/${encodeURIComponent(m.name)}/contract`, { env: e.name, envf: '', envp: '' })} title="{e.name} · {e.lifetime}{e.expires ? ' · expires ' + e.expires : ''} · owner {e.owner.team || 'none'}"><Sw status={e.expired ? 'warn' : e.status} word={e.name.length > 26 ? e.name.slice(0, 24) + '…' : e.name} /></a>{/each}{#if m.envTotal > 8}<a class="chipl" href="#/services/{encodeURIComponent(m.name)}/contract?envp=1">{m.envTotal - 8} more environments</a>{/if}</div>{#if !E.length}<p class="more">The current contract declares no environment.</p>{/if}
+  </Sec>{/if}
   <Sec id="s-comp" title="Contract completeness" summary="{declared} of {m.completeness.length} sections declared">
     <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><Ring parts={m.completeness} /><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
   </Sec>
@@ -76,3 +81,5 @@
 </div>
 <Tv n="{m.targets.length + m.consumers.length} rows"><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
 <Cli s="pacto fleet get service:{m.name}" mcp="pacto_fleet_get" />
+<CostSection scope={m.name} asOf={m.meta.asOf} rows={[[`Workloads of ${m.name}`, null, 'pods labelled pacto.trianalab.io/service=' + m.name]]} unknownWhy="Cost arrives with the OpenCost read: until then every figure is Unknown, and Pacto never estimates one." />
+<OpsGroup svc={m.name} />

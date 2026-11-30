@@ -3,6 +3,7 @@
   // entity, or the mockup's not-found state.
   import ViewService from './ViewService.svelte';
   import ViewInferred from './ViewInferred.svelte';
+  import ViewContributed from './ViewContributed.svelte';
   import ViewContract from './ViewContract.svelte';
   import ViewTarget from './ViewTarget.svelte';
   import ViewExternal from './ViewExternal.svelte';
@@ -20,6 +21,7 @@
 {#if notyet}<div class="empty" data-port="pending"><b>This page is not on the new dashboard yet</b><a href={notyet}>Open it on the current dashboard</a></div>
 {:else if model?.kind === 'service'}<ViewService m={model as never} />
 {:else if model?.kind === 'inferred'}<ViewInferred m={model as never} />
+{:else if model?.kind === 'contributed'}<ViewContributed m={model as never} />
 {:else if model?.kind === 'contract'}<ViewContract m={model as never} />
 {:else if model?.kind === 'target'}<ViewTarget m={model as never} />
 {:else if model?.kind === 'external'}<ViewExternal m={model as never} />

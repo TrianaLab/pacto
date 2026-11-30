@@ -35,6 +35,8 @@
   };
   const spec = $derived({ center: { label: m.name, sub: `${m.servicesTotal} services · ✕ ${m.err} ▲ ${m.warn}`, tone: m.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: (rel?.callers ?? []).slice(0, 6).map(tn), right: (rel?.callees ?? []).slice(0, 6).map(tn) });
   const pending = $derived(m.team?.pending ?? []);
+  const SEVR: Record<string, number> = { err: 3, warn: 2, unknown: 1 };
+  const att = $derived(m.problems.slice().sort((a, b) => (SEVR[b.sev] ?? 0) - (SEVR[a.sev] ?? 0)).slice(0, 8));
 </script>
 
 <Crumb parts={[[m.name]]} />
@@ -51,6 +53,9 @@
   {#if pages > 1}<div class="pager" data-key="wpage"><span>{(page - 1) * per + 1}–{Math.min(list.length, page * per)} of {list.length}</span><span class="sp"><button type="button" data-page={page - 1} disabled={page === 1} aria-label="Previous page" onclick={() => (location.hash = withQ(pathOf(), { wpage: page - 1 }))}>‹</button><span>{page} of {pages}</span><button type="button" data-page={page + 1} disabled={page === pages} aria-label="Next page" onclick={() => (location.hash = withQ(pathOf(), { wpage: page + 1 }))}>›</button></span></div>{/if}
   {#if m.servicesTotal > m.services.length}<p class="more">{m.servicesTotal - m.services.length} more services are not on this page of the answer.</p>{/if}</section>
 <div class="folds">
+  <Fold title="Attention" summary="{att.length} items, worst first" open><ul class="rows">{#each att as it, i (i)}<li data-ent="svc:{it.v.name}"><span class="g g-{it.sev === 'err' ? 'err' : it.sev === 'warn' ? 'warn' : 'unknown'}" data-drill={it.pk}>{it.sev === 'err' ? '✕' : it.sev === 'warn' ? '▲' : '?'}</span><a class="t1" href={detailHref('svc', it.v.name)}>{it.v.name}</a><span class="s">{it.text}</span></li>{:else}<li class="more">Nothing this team owns needs attention.</li>{/each}</ul></Fold>
+  <Fold title="Repositories" summary="unknown"><p class="more">Pacto does not read repositories yet: they arrive with the repository kind. A contract's repo metadata shows on its contract page.</p></Fold>
   <Fold title="Offerings it uses" summary={(rel?.offerings ?? []).map((o) => `${o.offering} ${o.services}`).join(' · ') || 'none'}><div class="chips">{#each rel?.offerings ?? [] as o (o.offering)}<a class="chipl" href={detailHref('off', o.offering ?? '')} data-ent="off:{o.offering}">{o.offering} · {o.services} services</a>{/each}</div></Fold>
+  <Fold title="Delivery" summary="{pending.length} held"><div class="chips">{#each pending as x, i (i)}<a class="chipl" href="#/delivery/stages" title="Stage {x.stage} in namespace {x.namespace}"><span class="g g-err">✕</span>{x.name} · {x.stage}</a>{:else}<span class="more">No change on a Stage you may read waits on this team.</span>{/each}</div></Fold>
 </div>
 <Tv n="{m.services.length} rows"><Table cols={[{ l: 'Service', w: '40%', v: (v) => v.name }, { l: 'State', w: '30%', v: (v) => STL[v.state] ?? 'Unknown' }, { l: 'Domain', w: '30%', v: (v) => v.domain }]} rows={m.services} label="Services of {m.name}" page={+(p.get('page') || 1)} /></Tv>
