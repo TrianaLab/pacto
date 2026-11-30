@@ -107,3 +107,20 @@ export const srcConnected = (K: SrcKind[]) => K.filter((k) => k.I.some((x) => x.
 export const srcTitle = (k: SrcKind) => (k.I.length > 1 ? `${k.t} · ${k.I.length}` : k.t);
 // The mockup's srcSt(): one instance's state in words.
 export const srcSt = (s: SrcInst['st'], miss?: string): [string, string] => (s === 'ok' ? ['ok', 'connected'] : s === 'partial' ? ['warn', `partial${miss ? ': ' + miss : ''}`] : s === 'found' ? ['unknown', 'found, not connected'] : s === 'unknown' ? ['unknown', `Unknown: unreachable, as of its last read${miss ? ' (' + miss + ')' : ''}`] : ['unknown', 'not connected']);
+// One source of the snapshot by id (the meta's list, else the Kubernetes sources Pacto could not read), the detected
+// providers it reported and every limitation it carries.
+type SourceState = import('../../data/api/ops.ts').SourceState;
+export function sourceOf(d: SrcData, id: string) {
+  const P = d.providers;
+  const s = (P.meta.sources ?? []).find((x) => x.id === id) ?? (P.notRead ?? []).find((x) => x.id === id);
+  if (!s) return null;
+  const rows = (P.providers ?? []).filter((r) => r.source === id);
+  const lims = [...(P.meta.limitations ?? []), ...rows.flatMap((r) => r.limitations ?? [])].filter((l, i, A) => l.source === id && A.findIndex((x) => x.code === l.code && x.source === l.source && x.message === l.message) === i);
+  return { s, rows, lims };
+}
+// The Code view of a source: its SourceState as the server answered it, read-only. JSON values are valid YAML scalars.
+export function sourceCode(s: SourceState) {
+  const text = Object.entries(s).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
+  return { title: `source ${s.id}`, ref: `read-only fleet source ${s.id}`, cmd: 'pacto fleet status --output-format json', mcp: 'pacto_fleet_status', files: [{ name: `${s.id}.yaml`, kind: 'fleet source, read-only', text }] };
+}
+

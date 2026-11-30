@@ -17,7 +17,7 @@
   let { src, route }: { src: Awaited<ReturnType<typeof readSources>>; route: Route } = $props();
   const wq = $derived.by(() => { void route; return (b: string, o: Record<string, string>) => withQ(b, o); });
   const p = $derived(route.query);
-  const lens = $derived(p.get('lens') === 'touched' ? 'touched' : 'sources');
+  const lens = $derived(p.get('lens') === 'touched' || route.seg[1] === 'touched' ? 'touched' : 'sources');
   const f = $derived((p.get('focus') || '').startsWith('src:') ? p.get('focus')!.slice(4) : '');
   const K = $derived(srcModel(src));
   const byId = $derived(Object.fromEntries(K.map((k) => [k.id, k])));
@@ -81,7 +81,7 @@
 {#if lens === 'sources'}{#each cands as c (c.source + c.name)}<p class="callout info src-sug"><span>Pacto found cluster {c.displayName || c.name} in {c.source}{c.reason ? `: ${c.reason}` : ''}.</span> <a class="btn sm" href="#/sources/add-cluster">Connect it</a></p>{/each}{/if}
 {#if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
 {#if lens === 'touched'}<div class="empty" role="status" data-arrives="511-S9"><b>Touched by Pacto arrives with blocks</b>When Pacto manages, adopts or wraps objects through blocks, this lens lists each object and how Pacto relates to it.</div>{/if}
-<Cli s="pacto fleet status --sources" mcp="pacto_fleet_status" />
+<Cli s="pacto fleet status" mcp="pacto_fleet_status" />
 {#if approving}
   <div class="drawer-bg" data-close={close}></div><div class="drawer" role="dialog" aria-modal="true" aria-label="Approve {clName(approving)}"><header><h2>Approve {clName(approving)}</h2><a class="icon-btn" href={close} aria-label="Close">✕</a></header><div class="body"><p class="lede">Approving signs a record as you. Before you run it, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{approving.keyID}</dd><dt>Command</dt><dd><Copyable full={approveCommand(approving.uid, '', approving.keyID || '', CL?.repository || '')} /></dd></dl></div><footer><a class="btn" href={close}>Cancel</a></footer></div>
 {/if}

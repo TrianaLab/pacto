@@ -95,3 +95,29 @@ describe('Data sources model', () => {
     expect(srcConnected(K)).toBe(0);
   });
 });
+
+describe('Source page', async () => {
+  const { default: ViewSource } = await import('./ViewSource.svelte');
+  const { sourceOf } = await import('./ops.ts');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const s = { id: 'mesh-a', kind: 'mesh', status: 'partial', revisionCount: 4, targetCount: 0, namespaces: ['a', 'b'], namespacesTotal: 5 };
+  const src = { providers: { meta: { sources: [s], limitations: [{ code: 'MESH_COVERAGE_PARTIAL', source: 'mesh-a', message: 'no sidecars' }, { code: 'OTHER', source: 'k8s', message: 'x' }] }, providers: [{ id: 'istio', source: 'mesh-a', name: 'Istio', status: 'available', evidence: '', usedFor: [] }] }, sources: [], clusters: null, caps: null } as never;
+
+  it('finds a source with its own limitations and detected systems only', () => {
+    const S = sourceOf(src, 'mesh-a')!;
+    expect(S.lims.map((l) => l.code)).toEqual(['MESH_COVERAGE_PARTIAL']);
+    expect(S.rows.map((r) => r.name)).toEqual(['Istio']);
+    expect(sourceOf(src, 'nope')).toBeNull();
+  });
+  it('asks what the source tells Pacto, says partial means unknown and counts hidden namespaces', () => {
+    app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
+    flushSync();
+    expect(document.querySelector('.fq')?.textContent).toBe('What does mesh-a tell Pacto?');
+    expect(document.querySelector('.fa')?.textContent ?? document.querySelector('.howto .fa')?.textContent).toContain('a missing result from it means unknown');
+    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('3 namespaces outside your view');
+    // an unreadable Audit log is unknown, never "no event"
+    expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about mesh-a');
+    expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');
+  });
+});
