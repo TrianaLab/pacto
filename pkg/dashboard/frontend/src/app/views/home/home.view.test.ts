@@ -92,4 +92,18 @@ describe('Home', () => {
     show(mapAnswer(), attention(), '#/?drill=nonsense', full);
     expect(document.querySelector('.drill .dq')?.textContent).toBe('Pacto cannot read this drill');
   });
+
+  it('suggests services, teams and domains from the server as you type in Find', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { vi } = await import('vitest');
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 2, entities: [{ key: 'domain:commerce', kind: 'domain', label: 'commerce', href: '', services: 4 }, { key: 'service:orders', kind: 'service', label: 'orders', href: '', domain: 'commerce' }] } as never);
+    show(mapAnswer(), attention(), '#/', full);
+    const q = document.querySelector('#q') as HTMLInputElement;
+    q.value = 'o'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 250)); flushSync();
+    expect([...document.querySelectorAll('#q-list [role=option] .nm')].map((x) => x.textContent)).toEqual(['commerce', 'orders']);
+    q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(location.hash).toBe('#/?group=domain&domain=commerce');
+    vi.restoreAllMocks();
+  });
 });

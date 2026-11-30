@@ -140,9 +140,12 @@
     ro = new ResizeObserver(() => { resize(); request(); });
     ro.observe(wrap);
   });
+  // f toggles full screen, as the button's aria-keyshortcuts says, unless the reader is typing
+  const fKey = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (e.key !== 'f' || e.metaKey || e.ctrlKey || e.altKey || el.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('.drill, [role=dialog][aria-modal=true]')) return; e.preventDefault(); location.hash = fs ? '#/' : '#/graph'; };
   onDestroy(() => { ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
 </script>
 
+<svelte:window onkeydown={fKey} />
 <div class="mapwrap" class:rail-open={railOpen} class:has-q={!!queue} id="mapwrap" bind:this={wrap}>
   {@render queue?.()}
   <div class="graph">

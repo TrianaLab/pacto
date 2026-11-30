@@ -916,10 +916,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": "src/app/map/QSuggest.svelte",
   "seed": false,
   "uses": 6,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "qGlyph",
@@ -928,10 +928,10 @@
   "kind": "builder",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/QGlyph.svelte",
+  "target": "src/app/map/QSuggest.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "qSuggest",
@@ -943,7 +943,7 @@
   "target": "src/app/map/QSuggest.svelte",
   "seed": true,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "qMark",
@@ -952,10 +952,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": "src/app/map/QSuggest.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "qPick",
@@ -964,10 +964,10 @@
   "kind": "logic",
   "phase": "M4",
   "area": "map",
-  "target": "src/app/map/map.ts",
+  "target": "src/app/map/QSuggest.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "find",
@@ -976,7 +976,7 @@
   "kind": "logic",
   "phase": "M4",
   "area": "home",
-  "target": "src/app/map/FleetMap.svelte",
+  "target": "src/app/map/QSuggest.svelte",
   "seed": false,
   "uses": 6,
   "status": "ported"

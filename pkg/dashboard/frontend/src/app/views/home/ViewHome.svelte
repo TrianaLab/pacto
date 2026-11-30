@@ -5,6 +5,7 @@
   // figure the server cannot answer says unknown, never zero. Controls write the address (the mockup's ovGo), so reload,
   // back and share keep the view.
   import FleetMap from '../../map/FleetMap.svelte';
+  import QSuggest from '../../map/QSuggest.svelte';
   import ShowChip from './ShowChip.svelte';
   import HomeNow from './HomeNow.svelte';
   import WfyMount from './WfyMount.svelte';
@@ -109,14 +110,7 @@
   {:else}{@render answerTiles()}<div id="me-bar" class="mebar" aria-label="What needs you" role="region">{#if !fleet && !fs}<WinsCard wins={extra.wins} id="me" compact /><MeLine n={probs.length + (extra.inflight?.decisions ?? []).filter((d) => d.mayDecide).length} services={T?.services ?? 0} asOf={map.meta?.asOf || live.asOf} />{/if}</div>{@render tilesBlock()}{/if}
 
   <div class="bar" role="toolbar" aria-label="Map controls">
-    <form class="find" id="find" role="search" onsubmit={(e) => { e.preventDefault(); const v = (e.currentTarget.querySelector('#q') as HTMLInputElement).value.trim(); if (v) location.hash = '#/services/' + encodeURIComponent(v); }}>
-      <label class="k" for="q">Search</label>
-      <span class="combo">
-        <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="q-list" placeholder="Service, team or domain" autocomplete="off" spellcheck="false" aria-describedby="find-msg">
-        <ul id="q-list" class="combo-list" role="listbox" aria-label="Matching services, teams and domains" hidden></ul>
-      </span>
-      <span id="find-msg" class="find-msg" aria-live="polite"></span>
-    </form>
+    <QSuggest />
     <span class="grp"><span class="k" id="grp-k">Group by</span>
       <span class="seg" role="group" aria-labelledby="grp-k" id="seg-group">
         {#each [['domain', 'Domain'], ['team', 'Team'], ['cluster', 'Cluster'], ['env', 'Environment']] as [v, l] (v)}<button type="button" data-v={v} aria-pressed={group === v} onclick={() => ovGo({ group: v, page: '' })}>{l}</button>{/each}
