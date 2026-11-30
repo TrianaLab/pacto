@@ -641,8 +641,7 @@ func (f fakeSandbox) Start(context.Context, block.Block, map[string]any, time.Ti
 }
 
 // TestBlockTestSandboxCLI: --sandbox starts a test instance that expires,
-// says why none started, and exits 1 when it was refused; with --intent the
-// draft of the reviewed plan is tested, and a plan that moved is refused.
+// says why none started, and exits 1 when it was refused.
 func TestBlockTestSandboxCLI(t *testing.T) {
 	noKube(t)
 	w := &blockWorld{}
@@ -654,8 +653,18 @@ func TestBlockTestSandboxCLI(t *testing.T) {
 	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); err != nil || !strings.Contains(out, "sandbox: sandbox-1, expires 20") {
 		t.Fatalf("%v %q", err, out)
 	}
-	w.dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	if out, _, err = w.run(t, "test", fakeRef, "--sandbox", "--stage", "team-a/pg-dev"); err != nil || !strings.Contains(out, "sandbox: sandbox-1, expires 20") {
+	w.sandbox = fakeSandbox{err: refusal.New(refusal.ProvisionTooLarge, "sandbox", "too big")}
+	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); !isCode(err, refusal.ProvisionTooLarge) || !strings.Contains(out, "sandbox: ProvisionTooLarge: too big") {
+		t.Fatalf("%v %q", err, out)
+	}
+}
+
+// TestBlockTestSandboxStageCLI: --stage names the Stage the sandbox is
+// proposed on, as namespace/name, and only with --sandbox.
+func TestBlockTestSandboxStageCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{sandbox: fakeSandbox{}, dyn: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
+	if out, _, err := w.run(t, "test", fakeRef, "--sandbox", "--stage", "team-a/pg-dev"); err != nil || !strings.Contains(out, "sandbox: sandbox-1, expires 20") {
 		t.Fatalf("--stage: %v %q", err, out)
 	}
 	for _, args := range [][]string{{"--sandbox", "--stage", "pg-dev"}, {"--sandbox", "--stage", "team-a/"}, {"--stage", "team-a/pg-dev"}} {
@@ -663,14 +672,17 @@ func TestBlockTestSandboxCLI(t *testing.T) {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
-	w.sandbox = fakeSandbox{err: refusal.New(refusal.ProvisionTooLarge, "sandbox", "too big")}
-	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); !isCode(err, refusal.ProvisionTooLarge) || !strings.Contains(out, "sandbox: ProvisionTooLarge: too big") {
+}
+
+// TestBlockTestIntentCLI: with --intent the draft of the reviewed plan is
+// tested, and a plan that moved is refused.
+func TestBlockTestIntentCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	if out, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--registry", "r/acme", "--version", "1.1.0", "--intent", "sha256:i"); err != nil || !strings.HasPrefix(out, "r/acme/pg:1.1.0: incomplete\n") || w.planned.Name != "pg" {
 		t.Fatalf("%v %q", err, out)
 	}
-	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--registry", "r/acme", "--version", "1.1.0", "--intent", "sha256:i"); err != nil || !strings.HasPrefix(out, "r/acme/pg:1.1.0: incomplete\n") || w.planned.Name != "pg" {
-		t.Fatalf("%v %q", err, out)
-	}
-	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:old"); !isCode(err, refusal.PlanStale) {
+	if out, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:old"); !isCode(err, refusal.PlanStale) {
 		t.Fatalf("%v %q", err, out)
 	}
 	for _, args := range [][]string{{"test"}, {"test", "--intent", "sha256:i"}, {"test", "service", "--start", "workload:billing/invoices", "--registry", "r/acme", "--intent", "sha256:i"}} {
