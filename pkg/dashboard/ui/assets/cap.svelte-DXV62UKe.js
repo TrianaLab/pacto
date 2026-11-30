@@ -1,0 +1,1 @@
+import{Ct as e,Tt as t,lt as n}from"./preload-helper-DJYrGRff.js";function r(r=25){let i=t(!1);return{get all(){return n(i)},max:r,toggle(){e(i,!n(i))},slice(e){let t=e??[];return n(i)?t:t.slice(0,r)}}}export{r as t};
