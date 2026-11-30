@@ -13,8 +13,15 @@ entries:
   - {name: oidc-auth, kind: offering, path: offerings/oidc-auth, version: 1.0.0}
   - {name: dns-record, kind: offering, path: offerings/dns-record, version: 1.0.0}
   - {name: vcluster, kind: offering, path: offerings/vcluster, version: 1.0.0}
+  - {name: secrets-store, kind: offering, path: offerings/secrets-store, version: 1.0.0}
+  - {name: agent-sandbox, kind: offering, path: offerings/agent-sandbox, version: 1.0.0}
+  - {name: cache, kind: offering, path: offerings/cache, version: 1.0.0}
+  - {name: observability, kind: offering, path: offerings/observability, version: 1.0.0}
+  - {name: backup, kind: offering, path: offerings/backup, version: 1.0.0}
+  - {name: model, kind: offering, path: offerings/model, version: 1.0.0}
   - {name: http-postgres, kind: template, path: templates/http-postgres, version: 1.0.0}
   - {name: worker-queue, kind: template, path: templates/worker-queue, version: 1.0.0}
+  - {name: agent-service, kind: template, path: templates/agent-service, version: 1.0.0}
   - {name: postgresql, kind: package, path: crossplane/postgresql, version: 1.0.0}
   - {name: bucket, kind: package, path: crossplane/bucket, version: 1.0.0}
   - {name: queue, kind: package, path: crossplane/queue, version: 1.0.0}
@@ -23,3 +30,9 @@ entries:
   - {name: oidc-auth, kind: package, path: crossplane/oidc-auth, version: 1.0.0}
   - {name: dns-record, kind: package, path: crossplane/dns-record, version: 1.0.0}
   - {name: vcluster, kind: package, path: crossplane/vcluster, version: 1.0.0}
+  - {name: secrets-store, kind: package, path: crossplane/secrets-store, version: 1.0.0}
+  - {name: agent-sandbox, kind: package, path: crossplane/agent-sandbox, version: 1.0.0}
+  - {name: cache, kind: package, path: crossplane/cache, version: 1.0.0}
+  - {name: observability, kind: package, path: crossplane/observability, version: 1.0.0}
+  - {name: backup, kind: package, path: crossplane/backup, version: 1.0.0}
+  - {name: model, kind: package, path: crossplane/model, version: 1.0.0}

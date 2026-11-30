@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Secrets store",
+  "description": "The keys one service reads from a secret backend, synced into one Secret in its namespace.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "class",
+    "serviceAccountName",
+    "entries"
+  ],
+  "properties": {
+    "class": {
+      "type": "string",
+      "description": "The backend: openbao (in the cluster, the default), aws-secrets-manager, gcp-secret-manager or azure-key-vault.",
+      "enum": [
+        "aws-secrets-manager",
+        "azure-key-vault",
+        "gcp-secret-manager",
+        "openbao"
+      ],
+      "x-pacto-tier": "contract"
+    },
+    "serviceAccountName": {
+      "type": "string",
+      "description": "The service account the store authenticates as, set once.",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "maxLength": 63,
+      "x-pacto-tier": "contract"
+    },
+    "region": {
+      "type": "string",
+      "description": "The cloud region, Google project or Azure vault name of the backend; unused by openbao.",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "maxLength": 63,
+      "default": "local",
+      "x-pacto-tier": "contract"
+    },
+    "entries": {
+      "type": "array",
+      "description": "The keys the Secret holds: each a name in the Secret and the key it reads in the backend.",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "remoteRef"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+$",
+            "maxLength": 253,
+            "x-pacto-tier": "tunable"
+          },
+          "remoteRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_./-]+$",
+            "maxLength": 512,
+            "x-pacto-tier": "tunable"
+          }
+        }
+      },
+      "x-pacto-tier": "tunable"
+    },
+    "refreshMinutes": {
+      "type": "integer",
+      "description": "How often the Secret is synced from the backend, in minutes.",
+      "minimum": 1,
+      "maximum": 1440,
+      "default": 60,
+      "x-pacto-tier": "tunable"
+    }
+  }
+}

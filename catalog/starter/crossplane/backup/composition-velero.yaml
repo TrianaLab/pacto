@@ -1,0 +1,70 @@
+# Class velero of Backup: a Velero Schedule in the velero namespace that
+# backs up the XR's namespace into the claim's storage location, by CSI
+# snapshot, file copy or (databaseNative) the namespace's objects only,
+# keeping each backup for retentionDays.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: velero
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Backup}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $ready := dict }}
+            {{- range $k, $r := $observed }}
+            {{- $ok := "False" }}
+            {{- range (dig "resource" "status" "conditions" list $r) }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $ok = "True" }}{{ end }}
+            {{- end }}
+            {{- $_ := set $ready $k $ok }}
+            {{- end }}
+            {{- $phase := "" }}
+            {{- with index $observed "schedule" }}{{ $phase = default "" .resource.status.phase }}{{ end }}
+            ---
+            apiVersion: velero.io/v1
+            kind: Schedule
+            metadata:
+              name: {{ printf "%s-%s" $ns $name }}
+              namespace: velero
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: schedule
+                gotemplating.fn.crossplane.io/ready: {{ if eq $phase "Enabled" }}"True"{{ else }}"False"{{ end }}
+            spec:
+              schedule: {{ $spec.schedule | quote }}
+              useOwnerReferencesInBackup: false
+              template:
+                includedNamespaces: [{{ $ns }}]
+                storageLocation: {{ $spec.storageLocation }}
+                ttl: {{ printf "%dh0m0s" (mul (int $spec.retentionDays) 24) }}
+                {{- if eq $spec.method "csiSnapshot" }}
+                snapshotVolumes: true
+                snapshotMoveData: false
+                csiSnapshotTimeout: 10m0s
+                {{- else if eq $spec.method "fileCopy" }}
+                snapshotVolumes: false
+                defaultVolumesToFsBackup: true
+                {{- else }}
+                snapshotVolumes: false
+                # databaseNative: the claimed database offering backs itself up; this
+                # schedule keeps its objects so a restore can recreate them.
+                excludedResources: [persistentvolumeclaims, persistentvolumes]
+                {{- end }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Backup
+            status:
+              schedule: {{ printf "velero/%s-%s" $ns $name }}
+              phase: {{ $phase | quote }}

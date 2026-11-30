@@ -1,0 +1,33 @@
+# The cache offering: a Valkey cache per service, served from its
+# namespace (the cache package in the same catalog). Outputs are the host,
+# the port and the Secret that holds the password, never the password.
+pactoVersion: "2.6"
+service:
+  name: cache
+  version: 1.0.0
+  offering: cache
+  summary: Valkey caches served from the service's namespace, with an eviction policy and optional persistence
+  owner:
+    team: platform
+workload: service
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: ephemeral
+  dataCriticality: low
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets, the host, port and password Secret it reads and what is evicted

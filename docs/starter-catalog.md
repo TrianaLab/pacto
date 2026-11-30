@@ -24,8 +24,15 @@ list.
 | `oidc-auth` | offering | An OpenID Connect login in front of a route |
 | `dns-record` | offering | A DNS record published by external-dns |
 | `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
+| `secrets-store` | offering | Secrets from OpenBao or a cloud secret manager, synced by External Secrets Operator |
+| `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
+| `cache` | offering | A Valkey cache |
+| `observability` | offering | An OTLP endpoint and auto-instrumentation through the OpenTelemetry Operator |
+| `backup` | offering | Scheduled Velero backups as CSI snapshots, file copies or database-native backups |
+| `model` | offering | An OpenAI-compatible model endpoint, self-hosted on KServe or from a provider, with a quota per calling workload |
 | `http-postgres` | golden path | An HTTP API with a database and its backups, in Go, Python, Java, Node or .NET |
 | `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
+| `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
 
 Each offering comes with a Crossplane Configuration package: an XRD and
 Compositions that compose Kubernetes objects in the consumer's namespace
@@ -33,7 +40,11 @@ through provider-agnostic Crossplane functions, with no Crossplane provider
 and no credential. Some compose another project's objects, so that project
 must run: CloudNativePG for `postgresql`, the Gateway API and Envoy Gateway
 for `http-route` and `oidc-auth`, cert-manager for `certificate`,
-external-dns for `dns-record` and Flux for `vcluster`. Every offering schema is closed and
+external-dns for `dns-record`, Flux for `vcluster`, External Secrets
+Operator for `secrets-store`, agent-sandbox for `agent-sandbox`, the
+OpenTelemetry Operator for `observability`, Velero for `backup` and Envoy
+AI Gateway (plus KServe for self-hosted models) for `model`. Each of these
+ships setup steps: `pacto block get offering/<name> --setup generic`. Every offering schema is closed and
 tiered and lists its classes as an enum, as the
 [offering parameter rules](offering-schema.md) require of any offering.
 Every image, function and upstream chart a Composition uses is pinned by
