@@ -19,6 +19,7 @@ const refusalMessagesPath = "integrations/kubernetes/charts/pacto-operator/templ
 var admissionPaths = []string{
 	"integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml",
 	"integrations/kubernetes/charts/pacto-operator/templates/delivery/namespace-guard.yaml",
+	"integrations/kubernetes/charts/pacto-operator/templates/idp/producer-installer-admission.yaml",
 }
 
 // readAdmission is every file of admissionPaths under root, concatenated.

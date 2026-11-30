@@ -1,0 +1,167 @@
+# The producer installer (KB-S5-2, KB-S5-3): only at the platform level
+# (profile idp), exactly six resources, bounded by two admission policies.
+suite: producer installer
+templates:
+  - templates/idp/producer-installer.yaml
+  - templates/idp/producer-installer-admission.yaml
+  - templates/deployment.yaml
+  - templates/role.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  majorVersion: 1
+  minorVersion: 30
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+set:
+  profile: idp
+  registry: ghcr.io/acme
+tests:
+  - it: installer only at platform
+    template: templates/idp/producer-installer.yaml
+    asserts:
+      - hasDocuments:
+          count: 6
+      - equal:
+          path: metadata.name
+          value: pacto-operator-producer-installer
+        documentIndex: 0
+
+  - it: no installer under hardened or default
+    template: templates/idp/producer-installer.yaml
+    set:
+      profile: default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: no installer under hardened even with idp
+    template: templates/idp/producer-installer-admission.yaml
+    set:
+      profile: [hardened, idp]
+      controller.watchNamespaces: [team-a]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: no installer without a registry or when turned off
+    template: templates/idp/producer-installer.yaml
+    set:
+      producers.installer.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: installer verbs are exactly the listed set
+    template: templates/idp/producer-installer.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [pkg.crossplane.io]
+              resources: [providers, functions, configurations, deploymentruntimeconfigs]
+              verbs: [get, list, watch, create, update, patch, delete]
+            - apiGroups: [apiextensions.crossplane.io]
+              resources: [compositeresourcedefinitions, compositions]
+              verbs: [get, list, watch, create, update, patch, delete]
+
+  - it: the installer only reads the accepted ConfigMap
+    template: templates/idp/producer-installer.yaml
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [configmaps]
+              verbs: [get]
+              resourceNames: [pacto-operator-producer-installer-accepted]
+
+  - it: the trusted publishers render for the installer to mount
+    template: templates/idp/producer-installer.yaml
+    documentIndex: 5
+    set:
+      producers.installer.publishers:
+        - {issuer: https://accounts.google.com, subject: '^ana@acme\.io$'}
+    asserts:
+      - matchRegex:
+          path: data["publishers.yaml"]
+          pattern: "subject: \\^ana@acme"
+
+  - it: policies reference the parameter ConfigMaps
+    template: templates/idp/producer-installer-admission.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.paramRef
+          value:
+            name: pacto-operator-producer-installer-accepted
+            namespace: pacto-operator-system
+            parameterNotFoundAction: Deny
+
+  - it: the accepted policy holds the installer to pinned, labelled packages
+    template: templates/idp/producer-installer-admission.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.matchConditions[0].expression
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-operator-system:pacto-operator-producer-installer'"
+      - matchRegex:
+          path: spec.validations[1].expression
+          pattern: skipDependencyResolution == true
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: params.data.packages
+
+  - it: messages start with the catalog code
+    template: templates/idp/producer-installer-admission.yaml
+    asserts:
+      - matchRegex:
+          path: spec.validations[0].messageExpression
+          pattern: "^'ObjectNotLabeled: "
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[2].messageExpression
+          pattern: "^'BlockSignatureUnverified: "
+        documentIndex: 0
+      - matchRegex:
+          path: spec.validations[0].messageExpression
+          pattern: "^'ProducerResourceNotAllowed: "
+        documentIndex: 2
+
+  - it: composed objects and guarded providers never write access kinds
+    template: templates/idp/producer-installer-admission.yaml
+    documentIndex: 2
+    set:
+      idp.crossplane.install: true
+    asserts:
+      - contains:
+          path: spec.matchConstraints.resourceRules[0].apiGroups
+          content: rbac.authorization.k8s.io
+      - matchRegex:
+          path: spec.matchConditions[0].expression
+          pattern: "crossplane.io/composite.*system:serviceaccount:pacto-operator-system:pacto-"
+
+  - it: the operator runs the installer
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --producer-installer-auto
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --producer-installer-publishers=pacto-operator-producer-installer-publishers
+
+  - it: the operator writes the accepted ConfigMap and never a Crossplane package
+    template: templates/role.yaml
+    documentIndex: 0
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: [configmaps]
+            verbs: [get, patch]
+            resourceNames: [pacto-operator-producer-installer-accepted, pacto-operator-producer-installer-publishers]

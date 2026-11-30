@@ -1,0 +1,113 @@
+{{- /*
+What the producer installer's rights can write, and what a composed object
+can be (KB-S5-2, KB-S5-3). Both policies render with the installer.
+
+installer-accepted: every write by the installer carries the label
+pacto.trianalab.io/block, and every package it writes has dependency
+resolution off and is one the operator wrote to the accepted ConfigMap from
+a verified producer naming this cluster. A stolen installer token can
+install nothing the operator did not see verified.
+
+composed-access: an object Crossplane composed (label crossplane.io/composite),
+or one a provider Pacto installed writes (its ServiceAccount pacto-<provider>
+in the Crossplane namespace), is never an RBAC, admission, CRD, certificate
+signing, Namespace or ServiceAccount object: a ClusterRole inside an Object
+composes nothing. Providers installed outside Pacto run under generated names
+and are not guarded.
+*/}}
+{{- if include "pacto-operator.producerInstaller" . }}
+{{- $name := include "pacto-operator.producerInstaller.serviceAccountName" . }}
+{{- $labels := include "pacto-operator.labels" . }}
+{{- $crossplane := include "pacto-operator.namespaceGuard.crossplaneNamespace" . }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}-accepted
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [pkg.crossplane.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [providers, functions, configurations, deploymentruntimeconfigs]
+      - apiGroups: [apiextensions.crossplane.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [compositeresourcedefinitions, compositions]
+  matchConditions:
+    - name: installer
+      expression: "request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ $name }}'"
+  variables:
+    - name: package
+      expression: "request.resource.resource in ['providers', 'functions', 'configurations']"
+  validations:
+    - expression: "has(object.metadata.labels) && 'pacto.trianalab.io/block' in object.metadata.labels"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.ObjectNotLabeled" "the producer installer writes only objects labelled pacto.trianalab.io/block" | printf "'%s'" | quote }}
+    - expression: "!variables.package || (has(object.spec.skipDependencyResolution) && object.spec.skipDependencyResolution == true)"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.BlockRefNotPinned" "' + request.kind.kind + ' resolves its dependencies; every dependency is pinned and installed by Pacto" | printf "'%s'" | quote }}
+    - expression: "!variables.package || (has(params.data) && 'packages' in params.data && object.spec.package in params.data.packages.split('\\n'))"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.BlockSignatureUnverified" "' + object.spec.package + ' is no package of a verified producer naming this cluster" | printf "'%s'" | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}-accepted
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  policyName: {{ $name }}-accepted
+  validationActions: [Deny]
+  paramRef:
+    name: {{ $name }}-accepted
+    namespace: {{ .Release.Namespace }}
+    parameterNotFoundAction: Deny
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}-composed-access
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [rbac.authorization.k8s.io, admissionregistration.k8s.io, apiextensions.k8s.io, certificates.k8s.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: ["*"]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [namespaces, serviceaccounts]
+  matchConditions:
+    - name: composed-or-guarded-provider
+      expression: >-
+        (has(object.metadata.labels) && 'crossplane.io/composite' in object.metadata.labels)
+        {{- if $crossplane }} ||
+        request.userInfo.username.startsWith('system:serviceaccount:{{ $crossplane }}:pacto-')
+        {{- end }}
+  validations:
+    - expression: "false"
+      reason: Forbidden
+      messageExpression: {{ include "pacto-operator.refusal.ProducerResourceNotAllowed" "' + request.kind.kind + ' grants access, which no offering may create" | printf "'%s'" | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}-composed-access
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  policyName: {{ $name }}-composed-access
+  validationActions: [Deny]
+{{- end }}

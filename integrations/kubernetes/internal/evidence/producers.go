@@ -1,0 +1,202 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package evidence
+
+import (
+	"context"
+	"crypto/ed25519"
+	"strings"
+	"time"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/runtime"
+	appsv1ac "k8s.io/client-go/applyconfigurations/apps/v1"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/loader"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
+	"github.com/trianalab/pacto/v4/pkg/signing"
+)
+
+const (
+	// InstallerComponent tags every resource the producer installer gate owns.
+	InstallerComponent = "producer-installer"
+
+	// PackagesAPI is the API whose presence turns the producer installer on.
+	PackagesAPI = "pkg.crossplane.io/v1"
+
+	// AcceptedPackagesKey is the key of the accepted ConfigMap listing, one
+	// per line, every package a verified producer naming this cluster
+	// installs; the installer admission policy reads it.
+	AcceptedPackagesKey = "packages"
+
+	// PublishersMountPath is where the installer reads the signers trusted
+	// for producer, from the ConfigMap the chart renders.
+	PublishersMountPath = "/etc/pacto/producer-publishers"
+
+	// PublishersFile is that ConfigMap's key.
+	PublishersFile = "publishers.yaml"
+
+	volumePublishers = "producer-publishers"
+)
+
+// Installer is the producer installer the operator runs under profile idp
+// (--producer-installer-auto): the producer-installer Deployment, only
+// while Crossplane's package API is served. The operator, never the
+// installer, writes the accepted ConfigMap: this cluster's installation
+// identity and the packages the verified producers naming it install, so a
+// stolen installer token can install nothing the operator did not see
+// verified. Off removes the Deployment and nothing else: every package
+// stays installed.
+type Installer struct {
+	// Reader reads uncached; Client applies and deletes.
+	Reader client.Reader
+	Client client.Client
+	Config Config
+	// Fullname is the operator's fullname every installer object is named after.
+	Fullname string
+	// Image is the delivery image, which ships /producer-installer.
+	Image string
+	// Registry is the installation registry producers are published under.
+	Registry string
+	// Key is the installation key; its hint is this cluster's identity.
+	Key ed25519.PrivateKey
+	// Packages reads the packages the verified producers naming an identity
+	// install (producerinstaller.Runner.Packages).
+	Packages func(ctx context.Context, id string) ([]string, error)
+	// Served reports whether the cluster serves a group/version.
+	Served    func(gv string) (bool, error)
+	Resources ResourcesConfig
+	Interval  time.Duration
+	// Off is an installer this installation does not turn on: a Deployment
+	// an earlier configuration applied is removed.
+	Off bool
+}
+
+// Name is the installer's Deployment and ServiceAccount name.
+func (i *Installer) Name() string { return i.Fullname + "-" + InstallerComponent }
+
+// AcceptedConfigMap is the ConfigMap the operator writes for the installer.
+func (i *Installer) AcceptedConfigMap() string { return i.Name() + "-accepted" }
+
+// PublishersConfigMap is the ConfigMap the chart renders with the signers
+// trusted for producer.
+func (i *Installer) PublishersConfigMap() string { return i.Name() + "-publishers" }
+
+// Start implements manager.Runnable.
+func (i *Installer) Start(ctx context.Context) error {
+	return component.Run(ctx, InstallerComponent, !i.Off, i.Interval, i.Sync)
+}
+
+// Sync runs the gate once. It never fails, so a registry that cannot be
+// read at start does not stop the operator: what it cannot tell keeps the
+// last state and is logged.
+func (i *Installer) Sync(ctx context.Context) error {
+	log := logf.FromContext(ctx).WithName(InstallerComponent)
+	on := !i.Off
+	if on {
+		served, err := i.Served(PackagesAPI)
+		if err != nil {
+			log.Error(err, "asking whether the package API is served failed; keeping the current state", "api", PackagesAPI)
+			return nil
+		}
+		on = served
+	}
+	if !on {
+		// Only the Deployment: never a package, a runtime config or a composition.
+		if err := component.Prune(ctx, InstallerComponent, i.Reader, i.Client, component.Owned(InstallerComponent),
+			[]component.Resource{{Kind: "Deployment", Obj: &appsv1.Deployment{}, Key: client.ObjectKey{Namespace: i.Config.Namespace, Name: i.Name()}}}); err != nil {
+			log.Error(err, "removing the producer installer failed")
+		}
+		return nil
+	}
+	if err := i.ensure(ctx); err != nil {
+		log.Error(err, "the producer installer was not reconciled; retrying on the next tick")
+	}
+	return nil
+}
+
+// ensure writes the accepted ConfigMap, then applies the Deployment. A
+// package list that cannot be read writes neither, so a partial list never
+// narrows or widens what the installer may write.
+func (i *Installer) ensure(ctx context.Context) error {
+	id := signing.Hint(i.Key.Public())
+	pkgs, err := i.Packages(ctx, id)
+	if err != nil {
+		return err
+	}
+	labels := component.Labels(InstallerComponent, i.Name())
+	cm := corev1ac.ConfigMap(i.AcceptedConfigMap(), i.Config.Namespace).WithLabels(labels).
+		WithData(map[string]string{producerinstaller.IdentityKey: id, AcceptedPackagesKey: strings.Join(pkgs, "\n")})
+	if err := i.apply(ctx, cm); err != nil {
+		return err
+	}
+	return i.apply(ctx, i.deploymentAC())
+}
+
+func (i *Installer) apply(ctx context.Context, ac runtime.ApplyConfiguration) error {
+	return i.Client.Apply(ctx, ac, client.FieldOwner(FieldManager), client.ForceOwnership)
+}
+
+// defaultInstallerResources are the installer container's built-in requirements.
+func defaultInstallerResources() corev1.ResourceRequirements {
+	return corev1.ResourceRequirements{
+		Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("64Mi")},
+		Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")},
+	}
+}
+
+// deploymentAC is the installer Deployment: one replica, the delivery
+// image's /producer-installer under the installer's own ServiceAccount, the
+// trusted publishers at --publishers and, when set, the registry
+// credentials.
+func (i *Installer) deploymentAC() *appsv1ac.DeploymentApplyConfiguration {
+	cfg := i.Config
+	labels := component.Labels(InstallerComponent, i.Name())
+	args := []string{"--registry=" + i.Registry, "--publishers=" + PublishersMountPath + "/" + PublishersFile,
+		"--accepted-configmap=" + i.AcceptedConfigMap(), "--namespace=" + cfg.Namespace}
+	mounts := []*corev1ac.VolumeMountApplyConfiguration{
+		corev1ac.VolumeMount().WithName(volumePublishers).WithMountPath(PublishersMountPath).WithReadOnly(true),
+	}
+	volumes := []*corev1ac.VolumeApplyConfiguration{
+		corev1ac.Volume().WithName(volumePublishers).WithConfigMap(corev1ac.ConfigMapVolumeSource().WithName(i.PublishersConfigMap())),
+	}
+	var env []*corev1ac.EnvVarApplyConfiguration
+	if cfg.InsecureRegistries != "" {
+		env = append(env, corev1ac.EnvVar().WithName(loader.InsecureRegistriesEnvVar).WithValue(cfg.InsecureRegistries))
+	}
+	if cfg.CredentialsSecret != "" {
+		mounts = append(mounts, corev1ac.VolumeMount().WithName(volumeRegistry).WithMountPath(RegistryMountPath).WithReadOnly(true))
+		volumes = append(volumes, registryVolume(cfg.CredentialsSecret))
+		env = append(env, corev1ac.EnvVar().WithName(DockerConfigEnvVar).WithValue(RegistryMountPath))
+	}
+	res := i.Resources.Build(defaultInstallerResources())
+	container := corev1ac.Container().WithName(InstallerComponent).WithImage(i.Image).
+		WithCommand("/producer-installer").WithArgs(args...).WithEnv(env...).WithVolumeMounts(mounts...).
+		WithSecurityContext(component.RestrictedContainerSecurityContext()).
+		WithResources(corev1ac.ResourceRequirements().WithRequests(res.Requests).WithLimits(res.Limits))
+	deploy := appsv1ac.Deployment(i.Name(), cfg.Namespace).WithLabels(labels).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1).
+			WithStrategy(appsv1ac.DeploymentStrategy().WithType(appsv1.RecreateDeploymentStrategyType)).
+			WithSelector(metav1ac.LabelSelector().WithMatchLabels(component.SelectorLabels(InstallerComponent, i.Name()))).
+			WithTemplate(corev1ac.PodTemplateSpec().WithLabels(labels).
+				WithSpec(corev1ac.PodSpec().WithServiceAccountName(i.Name()).
+					WithSecurityContext(corev1ac.PodSecurityContext().WithRunAsNonRoot(true).WithRunAsUser(65532).
+						WithSeccompProfile(corev1ac.SeccompProfile().WithType(corev1.SeccompProfileTypeRuntimeDefault))).
+					WithContainers(container).WithVolumes(volumes...))))
+	if cfg.OwnerRef != nil {
+		deploy.WithOwnerReferences(cfg.OwnerRef)
+	}
+	return deploy
+}

@@ -458,6 +458,40 @@
         }
       }
     },
+    "producers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "installer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run Pacto's producer installer under profile idp while pkg.crossplane.io/v1 is served; needs registry."
+            },
+            "publishers": {
+              "type": "array",
+              "description": "The signers trusted for the kind producer; empty trusts none.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["issuer", "subject"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "issuer": { "type": "string", "minLength": 1 },
+                  "subject": { "type": "string", "pattern": "^\\^.*\\$$" }
+                }
+              }
+            },
+            "resources": {
+              "allOf": [{ "$ref": "#/$defs/cpuMemory" }],
+              "description": "Resource requests and limits for the producer installer container"
+            }
+          }
+        }
+      }
+    },
     "registryPullSecret": {
       "type": "string",
       "description": "namespace/name of an existing Secret that authenticates to registry; the chart grants get on that Secret only.",

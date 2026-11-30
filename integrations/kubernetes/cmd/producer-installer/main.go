@@ -14,7 +14,6 @@ See LICENSE file in the project root for full license text.
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -31,21 +30,14 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
-	"sigs.k8s.io/yaml"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
-	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
-	"github.com/trianalab/pacto/v4/pkg/producer"
-	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 var version = "dev"
-
-// maxProducers bounds one listing of the producer repositories.
-const maxProducers = 1000
 
 func main() {
 	if err := run(os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
@@ -56,10 +48,14 @@ func main() {
 
 func run(args []string) error {
 	fs := flag.NewFlagSet("producer-installer", flag.ContinueOnError)
-	registry := fs.String("registry", "", "The installation registry (host/org) producers are published under, at platform/producers/<name>.")
-	publishers := fs.String("publishers", "", "A YAML file listing the signers trusted for the kind producer ([{issuer, subject}]). Empty trusts none, so nothing installs.")
-	trustedRoot := fs.String("trusted-root", "", "A Sigstore trusted root (trusted_root.json) producer signatures chain to. Empty uses public-good Sigstore.")
-	accepted := fs.String("accepted-configmap", "", "The ConfigMap the operator writes this cluster's installation identity to.")
+	registry := fs.String("registry", "",
+		"The installation registry (host/org) producers are published under, at platform/producers/<name>.")
+	publishers := fs.String("publishers", "",
+		"A YAML file listing the signers trusted for the kind producer ([{issuer, subject}]). Empty trusts none.")
+	trustedRoot := fs.String("trusted-root", "",
+		"A Sigstore trusted root (trusted_root.json) producer signatures chain to. Empty uses public-good Sigstore.")
+	accepted := fs.String("accepted-configmap", "",
+		"The ConfigMap the operator writes this cluster's installation identity to.")
 	namespace := fs.String("namespace", os.Getenv("POD_NAMESPACE"), "The namespace of the accepted ConfigMap.")
 	interval := fs.Duration("interval", producerinstaller.DefaultInterval, "How often the installer reads the producers.")
 	insecure := fs.String("insecure-registries", "", "Comma-separated registry hosts reached over plain HTTP.")
@@ -93,28 +89,15 @@ func run(args []string) error {
 		return err
 	}
 	// The registry credentials are the mounted Docker config (DOCKER_CONFIG).
-	hosts := slices.Concat(oci.EnvInsecureRegistries(), strings.FieldsFunc(*insecure, func(r rune) bool { return r == ',' }))
-	reg := publish.NewClient(authn.DefaultKeychain, hosts...)
-	prefix := producer.Repository(*registry, "")
-	listing, err := ocireferrer.Open(prefix, ocireferrer.Options{Keychain: authn.DefaultKeychain, Insecure: hosts})
-	if err != nil {
-		return err
-	}
-	host, path, _ := strings.Cut(prefix, "/")
+	extra := strings.FieldsFunc(*insecure, func(r rune) bool { return r == ',' })
+	hosts := slices.Concat(oci.EnvInsecureRegistries(), extra)
 	log := ctrl.Log.WithName("producer-installer")
 	log.Info("starting the Pacto producer installer", "version", version, "registry", *registry, "publishers", len(rules))
-	r := &producerinstaller.Runner{Registry: reg,
-		List: func(ctx context.Context) ([]string, error) {
-			names, err := ocireferrer.Catalog(ctx, listing, path, maxProducers)
-			for i := range names {
-				names[i] = host + "/" + names[i]
-			}
-			return names, err
-		},
-		Signers: func(ctx context.Context, repo, digest string) ([]delivery.PublisherIdentity, error) {
-			return publish.SignersOf(ctx, reg, tm, len(tm.RekorLogs()) > 0, repo, digest)
-		},
-		Publishers: rules, Client: kube, Namespace: *namespace, Accepted: *accepted, Dynamic: dyn, Interval: *interval, Log: log}
+	r := &producerinstaller.Runner{Publishers: rules, Client: kube, Namespace: *namespace, Accepted: *accepted,
+		Dynamic: dyn, Interval: *interval, Log: log}
+	if err := r.UseRegistry(*registry, authn.DefaultKeychain, hosts, tm); err != nil {
+		return err
+	}
 	return r.Start(ctrl.SetupSignalHandler())
 }
 
@@ -127,11 +110,7 @@ func readPublishers(file string) ([]delivery.SignerRule, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rules []delivery.SignerRule
-	if err := yaml.UnmarshalStrict(raw, &rules); err != nil {
-		return nil, fmt.Errorf("--publishers: %w", err)
-	}
-	return rules, nil
+	return producerinstaller.ParsePublishers(raw)
 }
 
 // trusted is the Sigstore root producer signatures chain to.

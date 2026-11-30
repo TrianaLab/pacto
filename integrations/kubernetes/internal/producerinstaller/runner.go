@@ -271,3 +271,32 @@ func (r *Runner) remove(ctx context.Context, name string) error {
 	}
 	return nil
 }
+
+// Packages is every package the verified producers naming the identity id
+// install, sorted: what the operator writes to the accepted ConfigMap the
+// installer's admission policy reads. A producer that cannot be read is an
+// error, so a partial list is never written; a held one adds nothing.
+func (r *Runner) Packages(ctx context.Context, id string) ([]string, error) {
+	repos, err := r.List(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list the producers: %w", err)
+	}
+	var out []string
+	for _, repo := range repos {
+		d, held, err := r.Read(ctx, repo)
+		switch {
+		case err != nil:
+			return nil, err
+		case held != nil || !Names(d.Doc, id) || d.Removal != "":
+			continue
+		}
+		if d.Doc.Spec.Package != "" {
+			out = append(out, d.Doc.Spec.Package)
+		}
+		for _, dep := range d.Doc.Spec.Dependencies {
+			out = append(out, dep.Package)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}

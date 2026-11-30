@@ -11,11 +11,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"log"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-logr/logr/funcr"
+	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/sigstore/sigstore-go/pkg/root"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -465,7 +470,7 @@ func TestRenderChartInstallsNothing(t *testing.T) {
 }
 
 func TestResourcesAreTheSixTheChartGrants(t *testing.T) {
-	var got []string
+	got := make([]string, 0, len(resources))
 	for _, r := range Resources() {
 		got = append(got, r.Group+"/"+r.Resource)
 	}
@@ -485,4 +490,90 @@ func TestStartTicksUntilDone(t *testing.T) {
 	if err := e.r.Start(ctx); err != nil || !e.logged("retrying on the next tick") {
 		t.Fatalf("start %v; logs %v", err, e.logs)
 	}
+}
+
+func TestPackagesFromVerifiedDeclarations(t *testing.T) {
+	e := newEnv(t, providerYAML)
+	got, err := e.r.Packages(t.Context(), ourID)
+	if err != nil || strings.Join(got, " ") != pkgFn+" "+pkgAWS+" "+pkgFam {
+		t.Fatalf("packages %v, %v", got, err)
+	}
+	if got, _ := e.r.Packages(t.Context(), "key-eu-prod"); len(got) != 0 {
+		t.Fatalf("another cluster's identity accepts %v", got)
+	}
+	e.r.Signers = func(context.Context, string, string) ([]delivery.PublisherIdentity, error) { return nil, nil }
+	if got, _ := e.r.Packages(t.Context(), ourID); len(got) != 0 {
+		t.Fatalf("an unsigned declaration accepts %v", got)
+	}
+	e = newEnv(t, providerYAML)
+	e.reg.files[producer.RemovalFile] = producer.RemovalYAML("delete")
+	if got, _ := e.r.Packages(t.Context(), ourID); len(got) != 0 {
+		t.Fatalf("a published delete accepts %v", got)
+	}
+	hosted := newEnv(t, "kind: Producer\nname: q\nversion: 0.1.0\nspec:\n  type: hosted\n  hosted: {base: composition, files: [x.yaml]}\n  install: [{member: hub, identity: "+ourID+"}]\n")
+	if got, err := hosted.r.Packages(t.Context(), ourID); err != nil || len(got) != 0 {
+		t.Fatalf("a hosted producer accepts %v, %v", got, err)
+	}
+	for name, mutate := range map[string]func(*env){
+		"list": func(e *env) { e.r.List = func(context.Context) ([]string, error) { return nil, errors.New("boom") } },
+		"read": func(e *env) { e.reg.tagsErr = errors.New("boom") },
+	} {
+		e := newEnv(t, providerYAML)
+		mutate(e)
+		if got, err := e.r.Packages(t.Context(), ourID); err == nil {
+			t.Fatalf("%s: an unreadable registry accepts %v", name, got)
+		}
+	}
+}
+
+func TestUseRegistryReadsPublishedProducers(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	reg := publish.NewClient(nil, host)
+	repo := producer.Repository(host+"/acme", "provider-aws")
+	img := publish.FilesArtifact(producer.MediaType, map[string][]byte{producer.File: []byte(providerYAML)}, func(string) string { return producer.MediaType })
+	digest, err := reg.Write(t.Context(), repo, img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Tag(t.Context(), repo, digest, "1.14.0"); err != nil {
+		t.Fatal(err)
+	}
+	r := &Runner{Log: funcr.New(func(string, string) {}, funcr.Options{})}
+	if err := r.UseRegistry(host+"/acme", nil, []string{host}, root.TrustedMaterialCollection{}); err != nil {
+		t.Fatal(err)
+	}
+	repos, err := r.List(t.Context())
+	if err != nil || len(repos) != 1 || repos[0] != repo {
+		t.Fatalf("listed %v, %v", repos, err)
+	}
+	d, held, err := r.Read(t.Context(), repo)
+	if err != nil || held == nil || held.Code != refusal.BlockSignatureUnverified || d.Repo != "" {
+		t.Fatalf("an unsigned published producer read %+v held %+v, %v", d, held, err)
+	}
+	if err := r.UseRegistry("bad registry/acme", nil, nil, root.TrustedMaterialCollection{}); err == nil {
+		t.Fatal("a malformed registry was accepted")
+	}
+}
+
+func TestParsePublishers(t *testing.T) {
+	rules, err := ParsePublishers([]byte("- {issuer: https://accounts.google.com, subject: '^ana@acme\\.io$'}\n"))
+	if err != nil || len(rules) != 1 || !rules[0].Matches(person) {
+		t.Fatalf("rules %+v, %v", rules, err)
+	}
+	if rules, err := ParsePublishers(nil); err != nil || len(rules) != 0 {
+		t.Fatalf("no bytes trust %+v, %v", rules, err)
+	}
+	if _, err := ParsePublishers([]byte("- {issuer: x, subjekt: y}\n")); err == nil {
+		t.Fatal("an unknown field was accepted")
+	}
+}
+
+// object is a cluster-scoped object of kind named name with spec.
+func object(kind, name string, spec map[string]any) *unstructured.Unstructured {
+	gvr := resources[kind]
+	return &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": gvr.GroupVersion().String(), "kind": kind,
+		"metadata": map[string]any{"name": name}, "spec": spec}}
 }
