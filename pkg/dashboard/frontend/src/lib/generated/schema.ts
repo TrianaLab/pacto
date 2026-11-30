@@ -1851,6 +1851,8 @@ export interface components {
             fromDraft?: components["schemas"]["DraftRef"];
             /** @description The intent a signing login was started for */
             intentDigest?: string;
+            /** @description The skeleton the service starts from, one of the golden path's skeletons; empty picks its only one */
+            language?: string;
             /**
              * @description sign: publish 0.1.0 signed by your fresh login; draft: save a draft-<n> a person signs later
              * @enum {string}
@@ -1904,6 +1906,8 @@ export interface components {
             fromDraft?: components["schemas"]["DraftRef"];
             /** @description The intent a signing login was started for */
             intentDigest?: string;
+            /** @description The skeleton the service starts from, one of the golden path's skeletons; empty picks its only one */
+            language?: string;
             /** @description The new service's name */
             name: string;
             /** @description The namespace you are reviewed in: create services.pacto.trianalab.io there, named by the service */

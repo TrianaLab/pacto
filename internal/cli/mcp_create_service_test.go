@@ -325,3 +325,26 @@ func TestCreateServiceExecuteWriteFails(t *testing.T) {
 	expect(t, refused == nil && err != nil && strings.Contains(err.Error(), "keychain down"), "%s %+v %v", raw, refused, err)
 	expect(t, len(h.repoTags(t, "invoices")) == 0, "a draft was written")
 }
+
+// TestCreateServiceLanguageReachesTheCreate: language is the create's
+// skeleton, so a path that offers none refuses it at language.
+func TestCreateServiceLanguageReachesTheCreate(t *testing.T) {
+	h := newCreateHost(t, false, true)
+	a := h.createArgs()
+	a.Language = "go"
+	raw, refused, err := h.creator(t, true).Plan(callerCtx("alice@acme.com", newSelfReviewed(true), &bytes.Buffer{}), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(raw) + refusedText(refused); !strings.Contains(got, "takes no language") {
+		t.Fatalf("plan with language on a path without skeletons = %s", got)
+	}
+}
+
+func refusedText(r *pactomcp.Refused) string {
+	if r == nil {
+		return ""
+	}
+	data, _ := json.Marshal(r)
+	return string(data)
+}

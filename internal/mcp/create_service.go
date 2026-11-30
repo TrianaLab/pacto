@@ -33,6 +33,7 @@ type CreateServiceArgs struct {
 	Namespace    string                  `json:"namespace"`
 	Repository   string                  `json:"repository,omitempty"`
 	Revision     string                  `json:"revision,omitempty"`
+	Language     string                  `json:"language,omitempty"`
 	Offerings    []CreateServiceOffering `json:"offerings,omitempty"`
 	OnBehalfOf   string                  `json:"on_behalf_of,omitempty"`
 	DryRun       *bool                   `json:"dry_run,omitempty"`
@@ -84,6 +85,7 @@ func registerCreateService(server *mcpsdk.Server, c CreateServicer) {
 			"namespace":  {Type: "string", Description: "The namespace you are reviewed in: create services.pacto.trianalab.io there, named by the service", Pattern: serviceNamePattern},
 			"repository": {Type: "string", Description: "Where the first version goes: under the server's registry and ending in the service name (default <registry>/<name>)"},
 			"revision":   {Type: "string", Description: "The publish revision (default pacto-create:<you>:<time>, which the plan answers as create.revision); a write sends the plan's back"},
+			"language":   {Type: "string", Description: "The skeleton the service starts from, one of the ids the golden path's skeletons list (pacto_fleet_get answers them); default its only one", Pattern: serviceNamePattern},
 			"offerings": {Type: "array", Items: "object", Description: "The values set on each offering the service consumes, as [{offering, values: {field: value}, " +
 				"environments: {env: {field: value}}}]; an offering the golden path does not request is added; per-environment values only on tunable fields"},
 			"on_behalf_of":  {Type: "string", Description: "Over HTTP the caller this server reviewed; naming anyone else is refused"},

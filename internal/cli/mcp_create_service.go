@@ -129,7 +129,7 @@ func (r remoteCreator) request(ctx context.Context, a pactomcp.CreateServiceArgs
 	ins := fleet.DeclaredInstallations(ctx, r.fleet.Opts.InstallationConfig) // a view means a fleet
 	consumable, partial, asOf := consumableOfferings(q, ins)
 	req := app.DeclareRequest{Service: a.Name, Registry: r.registry, Dynamic: who.own.Dynamic, Draft: true, Agent: true}
-	req.Create = &app.CreateFrom{Path: p.Ref, Owner: a.Owner, Namespace: a.Namespace, Repository: a.Repository, Revision: a.Revision,
+	req.Create = &app.CreateFrom{Path: p.Ref, Owner: a.Owner, Namespace: a.Namespace, Repository: a.Repository, Revision: a.Revision, Skeleton: a.Language,
 		Caller: who.person.User, Offerings: mcpPicks(a.Offerings), Consumable: consumable, ConsumablePartial: partial, ConsumableAsOf: asOf,
 		Trust: r.trust, ReviewURL: r.reviewURL(p.Key), AllowedFor: allowedFor(q, ins)}
 	return req, nil, nil
