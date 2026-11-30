@@ -420,7 +420,8 @@ deliver() {
   [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] || fail "the promote of invoices $1 concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" reason)"
   runs "$APP_NS" invoices-staging "$digest" || fail "invoices-staging points at $(pointer "$APP_NS" invoices-staging), want $digest"
 }
-xr() { kubectl -n "$APP_NS" get "$XR" "$1" -o json 2>/dev/null; }
+# --show-managed-fields: kubectl hides managedFields, which the field-manager checks read.
+xr() { kubectl -n "$APP_NS" get "$XR" "$1" -o json --show-managed-fields 2>/dev/null; }
 xr_ready() { xr "$1" | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"' >/dev/null 2>&1; }
 storage_is() { [ "$(xr "$1" | jq -r .spec.storageGi)" = "$2" ]; }
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
