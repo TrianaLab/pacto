@@ -22,6 +22,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/cmd/gencatalogpack/catalogsrc"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -238,6 +239,9 @@ func TestCatalogHasNoCredentials(t *testing.T) {
 	}
 }
 
+// TestGoldenPathsDeclareReadiness: every golden path declares readiness
+// with a tls-certificate claim and a closed template variables schema
+// (KB-S8-1), which the block suite renders at each variable's bounds.
 func TestGoldenPathsDeclareReadiness(t *testing.T) {
 	s := source(t)
 	paths := entries(s, catalogpack.KindTemplate)
@@ -248,6 +252,10 @@ func TestGoldenPathsDeclareReadiness(t *testing.T) {
 		b, err := s.Bundle(t.Context(), e)
 		if err != nil {
 			t.Fatal(err)
+		}
+		var vars map[string]any
+		if data, err := fs.ReadFile(b.FS, block.VariablesFile); err != nil || json.Unmarshal(data, &vars) != nil || vars["additionalProperties"] != false {
+			t.Errorf("%s: no closed %s (%v)", e.Name, block.VariablesFile, err)
 		}
 		r := b.Contract.Readiness
 		if r == nil || r.MinScore == nil || len(r.Claims) == 0 {
