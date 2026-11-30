@@ -240,6 +240,9 @@
         {#if origin.goldenPath}
           <EntityLink ref={origin.goldenPath} showStatus={false} showKind={false} />
           {#if origin.revision}<EntityLink ref={origin.revision} showStatus={false} showKind={false} />{/if}
+          {#if origin.behind}
+            <span class="se-note" data-testid="service-origin-behind" title={`On ${origin.behind.version}, newest ${origin.behind.newest}. Plan the upgrade: ${origin.behind.upgrade}`}>Behind its golden path ({origin.behind.newest} available)</span>
+          {/if}
         {:else}
           <code class="se-code">{origin.ref}</code>
           {#if origin.reason}<span class="se-note">{origin.reason}</span>{/if}
@@ -420,6 +423,9 @@
       </PreviewSection>
       <!-- Outside the section so the hidden count shows when every created service is
            hidden; the section links to the full list itself only when it is truncated. -->
+      {#if gp.byRevision?.length}
+        <p class="se-hidden t-body-2" data-testid="golden-path-by-revision">{gp.byRevision.map((u) => `${u.services} on ${u.version}`).join(', ')}</p>
+      {/if}
       {#if hiddenCreated || ((gp.createdServices?.count ?? 0) > 0 && !gp.createdServices?.truncated)}
         <p class="se-hidden t-body-2">
           {#if hiddenCreated}{hiddenCreated === 1 ? '1 service' : `${hiddenCreated} services`} you may not see.{/if}
