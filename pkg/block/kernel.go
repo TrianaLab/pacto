@@ -150,6 +150,11 @@ type Plan struct {
 	// BaseDigest is the head digest of the block's repository at plan time
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
 	BaseDigest string
+	// FactsDigest is the digest of the facts the plan was decided from
+	// (what uses a removed block, the installation facts an edit's values
+	// were checked against), "" when it read none; IntentDigest binds it,
+	// and publish compares it.
+	FactsDigest string
 	// Render is the objects the draft writes at its defaults, every secret
 	// value scrubbed; nil with no renderer.
 	Render   []Object
@@ -329,7 +334,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 			return planned, &planned.Refusals[0]
 		}
 	}
-	return planned, k.seal(ctx, &planned)
+	return planned, k.seal(ctx, spec, &planned)
 }
 
 // nameTaken refuses a new block whose repository already holds a block of
@@ -449,7 +454,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 			return Ref{}, r
 		}
 	}
-	if p, err = k.swap(ctx, pl, p); err != nil {
+	if p, err = k.swap(ctx, pl, spec, p); err != nil {
 		return Ref{}, err
 	}
 	return pl.Publish(ctx, p, a)

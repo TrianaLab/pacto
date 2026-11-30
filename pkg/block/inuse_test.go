@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // usesPort answers uses, or err, and records what it was asked.
@@ -111,7 +112,7 @@ func TestDeleteFreeBlockReachesPlanner(t *testing.T) {
 	pl := &fakePlanner{}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: (&usesPort{uses: []Use{}}).read})
 	p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
-	if err != nil || len(pl.changes) != 1 || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || p.IntentDigest != "sha256:intent" {
+	if err != nil || len(pl.changes) != 1 || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || p.IntentDigest != folded("sha256:intent", "", p.FactsDigest) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if _, err := k.Publish(t.Context(), p, Approval{}); err != nil || len(pl.approvals) != 1 {
@@ -158,13 +159,13 @@ func TestPublishRefusesStaleBase(t *testing.T) {
 
 // TestPublishRefusesStaleFacts: what uses a block is read again at
 // publish, so a delete planned while nothing used it is refused with the
-// in-use code once something does, and nothing is written. A plan that got
-// past the in-use check read no uses, so no facts digest is folded in.
+// in-use code once something does, and nothing is written. The uses the
+// plan read are folded into its digest.
 func TestPublishRefusesStaleFacts(t *testing.T) {
 	pl, port := &fakePlanner{}, &usesPort{}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: port.read})
 	p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
-	if err != nil || p.IntentDigest != "sha256:intent" {
+	if err != nil || p.FactsDigest == "" || p.IntentDigest == "sha256:intent" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	port.uses = []Use{{Service: "checkout", Environment: "prod"}}
@@ -190,11 +191,12 @@ func TestDeleteRechecksInUseAtPublish(t *testing.T) {
 // bound to the head; the planner's alone for a new block, and a digest
 // that names another plan is PlanStale.
 func TestIntentDigestCoversBase(t *testing.T) {
-	if folded("sha256:i", "") != "sha256:i" || folded("", "sha256:1") != "" || folded("sha256:i", "sha256:1") == folded("sha256:i", "sha256:2") {
+	if folded("sha256:i", "", "") != "sha256:i" || folded("", "sha256:1", "") != "" || folded("sha256:i", "sha256:1", "") == folded("sha256:i", "sha256:2", "") ||
+		folded("sha256:i", "", "sha256:f") == folded("sha256:i", "", "sha256:g") {
 		t.Fatal("folded binds the head")
 	}
 	k, _, pl, p := servicePlanAt(t)
-	if p.IntentDigest != folded("sha256:intent", "sha256:1") || p.plannerIntent != "sha256:intent" {
+	if p.IntentDigest != folded("sha256:intent", "sha256:1", "") || p.plannerIntent != "sha256:intent" {
 		t.Fatalf("%+v", p)
 	}
 	other := Plan{Kind: p.Kind, Change: p.Change, IntentDigest: "sha256:intent"}
@@ -209,5 +211,71 @@ func TestIntentDigestCoversBase(t *testing.T) {
 	fresh := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}})
 	if _, err := fresh.Publish(t.Context(), Plan{Kind: KindService, IntentDigest: "sha256:intent"}, Approval{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// flakyUses answers uses on its first reads and err from read fail on.
+type flakyUses struct {
+	reads, fail int
+	err         error
+}
+
+func (u *flakyUses) read(context.Context, Kind, Ref) ([]Use, error) {
+	u.reads++
+	if u.reads >= u.fail {
+		return nil, u.err
+	}
+	return []Use{}, nil
+}
+
+// TestPublishRefusesStaleFactsDigest: the facts an edit's values were
+// checked against are bound into the plan; once they move, publishing the
+// plan, carried whole or named by its digest, is PlanStale and writes
+// nothing.
+func TestPublishRefusesStaleFactsDigest(t *testing.T) {
+	facts := Facts{Consumable: []string{"pg"}, Read: true}
+	reg := (&fakeRegistry{}).add(Block{Kind: KindOffering, Name: "pg", Ref: Ref{Repo: "reg.io/acme/pg", Digest: "sha256:pg"},
+		Params: schemax.Doc{"type": "object", "additionalProperties": false}})
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Registry: reg, Facts: func(context.Context) Facts { return facts }})
+	c := Change{Kind: KindService, Edit: &Edit{Block: &Ref{Repo: "reg.io/acme/pg", Digest: "sha256:pg"}}}
+	p, err := k.PlanChange(t.Context(), c)
+	if err != nil || p.FactsDigest == "" || p.IntentDigest != folded("sha256:intent", "", p.FactsDigest) {
+		t.Fatalf("%+v %v", p, err)
+	}
+	byDigest := Plan{Kind: p.Kind, Change: c, IntentDigest: p.IntentDigest}
+	facts.Consumable = nil
+	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.PlanStale || !strings.Contains(err.Error(), "facts the plan was decided from") {
+		t.Fatal(err)
+	}
+	if _, err := k.Publish(t.Context(), byDigest, Approval{}); codeOf(err) != refusal.PlanStale || len(pl.approvals) != 0 {
+		t.Fatal(err)
+	}
+	facts.Consumable = []string{"pg"}
+	if _, err := k.Publish(t.Context(), byDigest, Approval{}); err != nil || len(pl.approvals) != 1 {
+		t.Fatal(err)
+	}
+}
+
+// TestFactsUnreadIsRefused: a uses answer read once and not again, when
+// the plan or the publish binds its facts, is the in-use refusal.
+func TestFactsUnreadIsRefused(t *testing.T) {
+	for _, fail := range []int{2, 4} {
+		port := &flakyUses{fail: fail, err: errors.New("fleet down")}
+		pl := &fakePlanner{}
+		k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: port.read})
+		p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
+		if fail == 2 {
+			if codeOf(err) != refusal.OfferingInUse || !strings.Contains(err.Error(), "could not be read") {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.OfferingInUse || len(pl.approvals) != 0 {
+			t.Fatal(err)
+		}
 	}
 }
