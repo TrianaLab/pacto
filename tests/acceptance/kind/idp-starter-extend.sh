@@ -163,7 +163,9 @@ YAML
 reg "$PACTO" push "oci://$REG_HOST/acme/inventory:0.1.0" -p "$WORK/inventory" >/dev/null 2>&1 || fail "pushing the service inventory failed"
 blocks="$(reg "$PACTO" block list --registry "$REG_HOST/acme" --kind offering -o json 2>&1)" || fail "pacto block list failed: $blocks"
 jq -e '.blocks == [] and (.partial // "") == ""' <<<"$blocks" >/dev/null || fail "pacto block list --kind offering is not empty and complete with no catalog: $blocks"
-no_offerings() { offerings | jq -e '.count == 0 and .completeness == "complete"' >/dev/null; }
+# A fleet with no service and no target reads completeness "empty" (no source
+# produced a record), never "partial": nothing was missed.
+no_offerings() { offerings | jq -e '.count == 0 and (.completeness == "complete" or .completeness == "empty") and (.limitations // [] | length == 0)' >/dev/null; }
 eventually 30 no_offerings || fail "pacto fleet offerings is not empty and complete with no catalog: $(offerings | jq -c '{count, completeness, limitations}')"
 pass "with no catalog pacto block list --kind offering and pacto fleet offerings are empty and complete"
 kubectl apply -f "$FIX/redis-cache/composition.yaml" >/dev/null || fail "the redis-small Composition was refused"
