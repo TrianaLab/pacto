@@ -1,7 +1,7 @@
 <script lang="ts">
   // The mockup's viewRegistry() (#600, M10): where your platform lives, read-only from the Audit log's registry index:
   // each connected registry, whether Pacto read all of it, and the kinds of artifact it holds. A registry Pacto could not
-  // read is unknown, never empty. Removing a catalog and the signed block history arrive with the building-block system.
+  // read is unknown, never empty. Removing a catalog and the signed block history arrive with the platform builder.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';

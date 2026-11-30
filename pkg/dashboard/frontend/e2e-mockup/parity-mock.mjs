@@ -48,10 +48,11 @@ const lmId = (x) => (typeof x === 'string' ? x : x.id);
 for (const r0 of map.routes) {
   if (only && !only.includes(r0.id)) continue;
   const w = waived(r0.id); const wl = new Map((w.landmarks ?? []).map((x) => [lmId(x), x]));
-  const r = { ...r0, landmarks: r0.landmarks.flatMap((l) => (!wl.has(l.id) ? [l] : wl.get(l.id).real ? [{ ...l, mock: wl.get(l.id).real }] : [])),
+  const r = { ...r0, landmarks: r0.landmarks.flatMap((l) => { const x = wl.get(l.id); if (!x) return [l]; if (typeof x === 'string' || !(x.real || x.anyFold)) return []; return [{ ...l, mock: x.real || l.mock, anyFold: !!x.anyFold }]; }),
     relations: (r0.relations ?? []).filter((x) => !(w.relations ?? []).includes(x)), actions: (r0.actions ?? []).filter((x) => !(w.actions ?? []).includes(x)) };
   const c = await ctx(); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(BASE + r[HASH]); await p.waitForTimeout(1000);
+  if (ENV.REAL) await p.locator('main h1').first().waitFor({ timeout: 15000 }).catch(() => {}); // the real build boots its engine and reads before it draws
   const s = await p.evaluate(probe, map.viewport.width);
   const keys = [...new Set(s.hs.map((h) => h.key))];
   const want = r.landmarks.map((l) => l.mock);
@@ -60,7 +61,7 @@ for (const r0 of map.routes) {
   for (const l of r.landmarks) {
     const hits = s.hs.filter((h) => h.key === l.mock);
     ok(hits.length === (l.count ?? 1), `${r.id} ${l.id}: count ${hits.length}`);
-    if (hits.length) ok((hits[0].top < s.H) === l.aboveFold, `${r.id} ${l.id}: aboveFold ${l.aboveFold} (top ${Math.round(hits[0].top)})`);
+    if (hits.length && !l.anyFold) ok((hits[0].top < s.H) === l.aboveFold, `${r.id} ${l.id}: aboveFold ${l.aboveFold} (top ${Math.round(hits[0].top)})`);
   }
   for (const rel of r.relations ?? []) {
     const [a, , z] = rel.split(' '); const A = at(a), Z = at(z);

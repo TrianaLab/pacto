@@ -1,7 +1,7 @@
 <script lang="ts">
   // #/build/environments (#600, M10): the environments in the promotion order your Stages declare, read-only from the
   // delivery read, each with the tier its name says. Editing ladders, grouping on Delivery and the signed history of what
-  // Pacto writes arrive with the building-block system.
+  // Pacto writes arrive with the platform builder.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';

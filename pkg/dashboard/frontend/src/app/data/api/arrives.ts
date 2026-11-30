@@ -12,11 +12,11 @@ export type Arrival = { story: string; text: string; hint: string };
 // One arrives-with state per capability. story is the owning story's plan id, kept in data-arrives for the suite and the
 // waivers; the reader sees the product words.
 export const ARRIVES = {
-  blocks: { story: '510-S10', text: 'Blocks arrive with the building-block system', hint: 'Until then, you compose your platform in your contracts and Pacto reads it here.' },
-  draft: { story: '510-S10', text: 'Editing the platform map arrives with the building-block system', hint: 'Until then, the map is read-only: you change it in your contracts.' },
-  create: { story: '510-S10', text: 'Creating blocks arrives with the building-block system', hint: 'Until then, you add offerings, environments and gates in your contracts and Pacto reads them.' },
-  ladders: { story: '510-S10', text: 'Editing ladders arrives with the building-block system', hint: 'Until then, your Stages declare the promotion order and Pacto reads it.' },
-  history: { story: '510-S10', text: 'Signed block history arrives with the building-block system', hint: 'Until then, the Audit log lists every artifact Pacto stored.' },
+  blocks: { story: '510-S10', text: 'Blocks arrive with the platform builder', hint: 'Until then, you compose your platform in your contracts and Pacto reads it here.' },
+  draft: { story: '510-S10', text: 'Editing the platform map arrives with the platform builder', hint: 'Until then, the map is read-only: you change it in your contracts.' },
+  create: { story: '510-S10', text: 'Creating blocks arrives with the platform builder', hint: 'Until then, you add offerings, environments and gates in your contracts and Pacto reads them.' },
+  ladders: { story: '510-S10', text: 'Editing ladders arrives with the platform builder', hint: 'Until then, your Stages declare the promotion order and Pacto reads it.' },
+  history: { story: '510-S10', text: 'Signed block history arrives with the platform builder', hint: 'Until then, the Audit log lists every artifact Pacto stored.' },
   adoption: { story: '511-S9', text: 'Moving Argo CD and Flux objects to OCI arrives with the declarative platform update', hint: 'Until then, your GitOps tools keep reading from Git.' },
   settings: { story: '511-S9', text: 'Settings arrive with the declarative platform update', hint: 'Until then, you change the chart values of your Pacto installation with Helm.' },
   agents: { story: '511-S9', text: 'Agent access documents arrive with the declarative platform update', hint: 'Until then, agents use the scope of the token they connect with.' },

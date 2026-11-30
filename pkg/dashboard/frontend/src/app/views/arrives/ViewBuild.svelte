@@ -1,7 +1,7 @@
 <script lang="ts">
   // The mockup's viewBuild() (#600, M10): Your platform, the builder. Visual draws the platform map read-only from what the
   // API answers (the environments in promotion order and the offerings teams request); Code mode shows the draft
-  // declarations. The block palette, drag and publish are writes and arrive with the building-block system.
+  // declarations. The block palette, drag and publish are writes and arrive with the platform builder.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Station from '../../kit/Station.svelte';

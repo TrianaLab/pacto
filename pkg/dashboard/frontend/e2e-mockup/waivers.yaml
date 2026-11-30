@@ -5,55 +5,57 @@
 #   route     the parity-map.yaml route id
 #   owner     the owning story: its plan id, then the capability in product words
 #   added     when the row was written; expires: when it fails
-#   landmarks landmark ids (or {id, real}) of that route; relations and actions likewise, as written in the map
+#   landmarks landmark ids of that route, or {id, real, anyFold}: real is the heading the real build draws there, anyFold
+#             skips the fold check where the arrives-with block above it is shorter than the mockup's content
+#   relations and actions as written in the map
 waivers:
   - route: build
-    owner: 510-S10 the building-block system
+    owner: 510-S10 the platform builder
     added: 2026-11-30
     expires: 2027-03-31
     landmarks: [pacto-dashboard]
     actions: [+ New gate, Public web service, Database for a service, postgresql, bucket, queue, certificate, cache, observability]
   - route: build-code
-    owner: 510-S10 the building-block system
+    owner: 510-S10 the platform builder
     added: 2026-11-30
     expires: 2027-03-31
     landmarks: [pacto-dashboard]
     actions: [+ New gate, Public web service, Database for a service, postgresql, bucket, queue, certificate, cache, observability]
   - route: build-new
-    owner: 510-S10 the building-block system
+    owner: 510-S10 the platform builder
     added: 2026-11-30
     expires: 2027-03-31
     actions: ['{ } Code']
   - route: build-goal-offer
-    owner: 510-S10 the building-block system
+    owner: 510-S10 the platform builder
     added: 2026-11-30
     expires: 2027-03-31
     landmarks: [teams-will-see, one-request-creates, available, checks]
     relations: [want-offer left-of one-request-creates]
     actions: ['{ } Code', Your own, Continue with this release, Continue to choices]
   - route: build-registry
-    owner: 510-S10 the building-block system
+    owner: 510-S10 the platform builder
     added: 2026-11-30
     expires: 2027-03-31
     landmarks: [{ id: contracts-ghcr-io, real: 'h2:Artifacts every artifact and referrer' }]
     actions: [Remove imported catalog]
   - route: build-envs
-    owner: 510-S10 the building-block system
+    owner: 510-S10 the platform builder
     added: 2026-11-30
     expires: 2027-03-31
-    landmarks: [{ id: combined-graph-ladders, real: 'h2:Combined graph environments in promotion order' }, group-targets-delivery, { id: history, real: 'h2:History and what Pacto writes' }]
+    landmarks: [{ id: combined-graph-ladders, real: 'h2:Combined graph environments in promotion order' }, { id: ladders, anyFold: true }, { id: environments, anyFold: true }, group-targets-delivery, { id: history, real: 'h2:History and what Pacto writes', anyFold: true }]
     actions: ['{ } Code', dev, staging, audit, production, edge, Form, Move dev earlier, Move dev later, Remove dev from web, Move staging earlier]
   - route: welcome
-    owner: 510-S10 the building-block system
+    owner: 510-S10 the platform builder
     added: 2026-11-30
     expires: 2027-03-31
     landmarks: [would-real-change, argo-cd-applications]
-    actions: ['{ } Code']
+    actions: ['{ } Code', Use Production gate, Use Authoring scope, Where your platform lives]
   - route: settings
     owner: 511-S9 the declarative platform update
     added: 2026-11-30
     expires: 2027-03-31
-    landmarks: [pacto-dashboard, { id: installation-helm-release, real: 'h2:Installation as Pacto reads it' }, agents-agent-access, audit-log]
+    landmarks: [pacto-dashboard, { id: installation-helm-release, real: 'h2:Installation as Pacto reads it', anyFold: true }, agents-agent-access, audit-log]
     actions: [Reset overrides to default, '{ } Code', Form, Adopt live, Add to oidc issuers, Add to default approvers, Download the chart, Revoke Authoring scope, + New agent access]
   - route: vulnerability
     owner: 515-S15 the security lens

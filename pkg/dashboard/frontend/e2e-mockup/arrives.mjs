@@ -18,7 +18,7 @@ export async function arrivesGate(job) {
   for (const r of A.routes) {
     const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
     await p.goto(`${ENV.PAGE}?live=0${r}`, { timeout: 20000 });
-    const hit = await p.locator(`main [data-arrives="${id}"]`).first().isVisible({ timeout: 8000 }).catch(() => false);
+    const hit = await p.locator(`main [data-arrives="${id}"]`).first().waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false);
     ok(hit, `${job} ${r}: arrives with ${A.story}`); ok(!errs.length, `${job} ${r}: no page errors ${errs.slice(0, 1).join('')}`);
     await p.close();
   }

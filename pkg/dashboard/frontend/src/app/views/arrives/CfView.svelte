@@ -1,7 +1,7 @@
 <script lang="ts">
   // The mockup's cfView() (#600, M10): one create goal, its four steps and the rail of what the request creates. Step 1 of
   // an offering lists what the API answers today; every choice the API cannot list and every write arrive with the
-  // building-block system.
+  // platform builder.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
