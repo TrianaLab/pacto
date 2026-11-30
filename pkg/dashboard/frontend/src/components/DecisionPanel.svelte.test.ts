@@ -6,11 +6,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
-const fns = vi.hoisted(() => ({ session: vi.fn(), decide: vi.fn() }));
+const fns = vi.hoisted(() => ({ session: vi.fn(), decide: vi.fn(), audit: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/api.ts')>();
   const { sessionApi } = await import('../testkit.svelte.ts');
-  return { ...actual, api: { ...sessionApi(() => fns.session(), actual.ApiError), deliveryDecide: (...a: unknown[]) => fns.decide(...a) } };
+  return { ...actual, api: { ...sessionApi(() => fns.session(), actual.ApiError), deliveryDecide: (...a: unknown[]) => fns.decide(...a), audit: (...a: unknown[]) => fns.audit(...a) } };
 });
 
 // No undo window here: ConfirmAction's own test holds the ten seconds.
@@ -56,7 +56,7 @@ async function approve(v: { target: HTMLElement }) {
 const shared = { mode: 'shared', login: true, signedIn: true, caller: { user: 'erin', groups: [] } };
 
 describe('DecisionPanel', () => {
-  beforeEach(() => { fns.session.mockReset(); fns.decide.mockReset(); sessionStorage.clear(); });
+  beforeEach(() => { fns.session.mockReset(); fns.decide.mockReset(); fns.audit.mockReset(); fns.audit.mockResolvedValue({ events: [] }); sessionStorage.clear(); });
 
   it('says the recorder signs the decision when the server says so', async () => {
     fns.session.mockResolvedValue(shared);
@@ -103,5 +103,22 @@ describe('DecisionPanel', () => {
     expect(q(v, 'confirm-receipt').textContent).toContain('op1-a1');
     expect(v.decided).not.toHaveBeenCalled();
     v.destroy();
+  });
+
+  it('says an agent tried to approve and was refused, from the Audit log', async () => {
+    fns.session.mockResolvedValue(shared);
+    const refused = { action: 'refused', code: 'AgentsMayNotApprove', subject: 'sha256:w2', actor: 'agent:refunds-agent on behalf of alice@acme.io', digest: 'sha256:r', time: '2026-11-29T09:43:00Z' };
+    fns.audit.mockResolvedValue({ events: [refused] });
+    const held = { ...op(), metadata: { namespace: 'production', name: 'op1' }, spec: { stage: 'refunds-worker', params: { to: 'oci://demo.pacto.local/refunds-worker@sha256:w2' } } };
+    const v = await render({ op: held, stage: { service: { name: 'refunds-worker' } } });
+    expect(fns.audit).toHaveBeenCalledWith({ object: ['refunds-worker'], action: ['refused'], limit: 10 });
+    const line = document.querySelector('[data-testid="decision-agent-refused"]')!;
+    expect(line.textContent).toBe('An agent tried to approve: refused with AgentsMayNotApprove; a person approves production.');
+    expect(line.querySelector('span')!.getAttribute('title')).toBe('refunds-agent');
+    v.destroy();
+    fns.audit.mockResolvedValue({ events: [{ ...refused, subject: 'sha256:other' }] });
+    const w = await render({ op: held, stage: { service: { name: 'refunds-worker' } } });
+    expect(document.querySelector('[data-testid="decision-agent-refused"]')).toBeNull();
+    w.destroy();
   });
 });

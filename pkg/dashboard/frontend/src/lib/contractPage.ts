@@ -178,3 +178,12 @@ export function dependencyPanelRows(e: PanelEdge, key: string): { facts: PanelRo
   }));
   return { facts, requirements, deprecated };
 }
+
+/**
+ * The operations an impact diff removes, as "METHOD /path" and, for a path removed
+ * whole, "/path" (pkg/diff's OpenAPI changes). isRemoved asks it about one operation.
+ */
+export function removedOperations(changes: { path: string; type: string; oldValue?: unknown }[]): Set<string> {
+  return new Set(changes.filter((c) => c.type === 'removed' && /openapi\.paths\[/.test(c.path) && typeof c.oldValue === 'string').map((c) => c.oldValue as string));
+}
+export const isRemoved = (removed: Set<string>, method: string, path: string): boolean => removed.has(`${method.toUpperCase()} ${path}`) || removed.has(path);

@@ -89,6 +89,8 @@ const (
 	AnnAction = "io.pacto.action"
 	AnnActor  = "io.pacto.actor"
 	AnnObject = "io.pacto.object"
+	// AnnCode is the refusal code a refused record cites.
+	AnnCode = "io.pacto.code"
 	// AnnName is the object of a record written before AnnObject existed.
 	AnnName    = "io.pacto.name"
 	AnnCreated = "org.opencontainers.image.created"
@@ -127,6 +129,8 @@ type Fields struct {
 	Actor   string
 	Object  string
 	Verdict string
+	// Code is the refusal code a refused record cites (AnnCode).
+	Code string
 }
 
 // Options configures an [Index]. The zero value is usable.
@@ -142,8 +146,8 @@ type Options struct {
 	PerRegistry int
 	// Classify reads the filter fields of a descriptor. The default reads the
 	// kind from the artifact type (or media type), the time from AnnCreated,
-	// and action, actor and object from AnnAction, AnnActor and AnnObject
-	// (AnnName when AnnObject is absent).
+	// action, actor and object from AnnAction, AnnActor and AnnObject
+	// (AnnName when AnnObject is absent), and the refusal code from AnnCode.
 	Classify func(Descriptor) Fields
 	// Verdict, when set, is the signature verdict of an entry inside the
 	// window: the caller's verifier, which may read the registry. It replaces
@@ -219,7 +223,7 @@ func New(reg Registry, opts Options) *Index {
 
 func defaultFields(d Descriptor) Fields {
 	a := d.Annotations
-	f := Fields{Kind: cmp.Or(d.ArtifactType, d.MediaType), Action: a[AnnAction], Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName])}
+	f := Fields{Kind: cmp.Or(d.ArtifactType, d.MediaType), Action: a[AnnAction], Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Code: a[AnnCode]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }

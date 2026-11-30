@@ -263,6 +263,13 @@ describe('product endpoint serialization + schema validation', () => {
     expect(await req.clone().json()).toEqual({ snapshotId: 'snap-1', fromRevisionKey: 'svc@a', toRevisionKey: 'svc@b', includeObserved: true });
   });
 
+  it('fleetImpactRefs GETs the impact of two references', async () => {
+    mockFetch.mockImplementation(() => Promise.resolve(productResponse({ classification: 'BREAKING' })));
+    await api.fleetImpactRefs('oci://r/a@sha256:1', 'oci://r/a@sha256:2');
+    expect(urlFor(last()).pathname).toBe('/api/fleet/impact');
+    expect(urlFor(last()).searchParams.get('new')).toBe('oci://r/a@sha256:2');
+  });
+
   it('fleetProviders GET /api/fleet/providers resolves the rows with a product meta', async () => {
     const body = {
       meta: { schemaVersion: PRODUCT_SCHEMA_VERSION, asOf: '2026-11-17T00:00:00Z', completeness: 'complete', snapshotId: 's', sourceCounts: { total: 1 }, sources: [{ id: 'k8s', kind: 'kubernetes', status: 'available', revisionCount: 0, targetCount: 2 }] },

@@ -5,10 +5,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 
-const { detailFn, versionsFn } = vi.hoisted(() => ({ detailFn: vi.fn(), versionsFn: vi.fn() }));
+const { detailFn, versionsFn, auditFn } = vi.hoisted(() => ({ detailFn: vi.fn(), versionsFn: vi.fn(), auditFn: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api.ts')>();
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetVersions: (...a: unknown[]) => versionsFn(...a) } };
+  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetVersions: (...a: unknown[]) => versionsFn(...a), audit: (...a: unknown[]) => auditFn(...a) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file
@@ -273,6 +273,42 @@ describe('offering page', () => {
     expect(text(orders.querySelector('[data-testid="provisioning-badge"] .tag'))).toBe('Unknown');
     expect(orders.querySelector('[data-testid="provisioning-badge"] .tag')?.getAttribute('title')).toBe('Unknown: no provider has reported provisioning for this use');
     done();
+  });
+
+  it('opens a request from the URL: who asked, what it chose, where it runs and its Audit log', async () => {
+    const pa = provider('postgresql').service;
+    const reported = (environment: string) => ({ environment, phase: 'Ready', reportedPhase: 'Ready', provenance: 'observed', verified: true, asOf: '2026-11-04T09:00:00Z' });
+    const d = detail({ consumers: preview([
+      { offering: 'shared-config', consumer: ref('service', 'refunds-worker'), provider: pa, via: 'dependency' },
+      { offering: 'shared-config', consumer: ref('service', 'refunds-worker'), provider: pa, via: 'configuration_reference', provisioning: [reported('dev'), reported('staging')] },
+    ]) });
+    detailFn.mockImplementation((kind: string) => Promise.resolve(kind === 'service'
+      ? { service: { consumedOfferings: preview([{ offering: 'shared-config', requested: [{ entry: 'db', values: preview([{ key: 'size', value: 'small' }]) }] }]) } }
+      : d));
+    auditFn.mockResolvedValue({ completeness: 'complete', events: [{ digest: 'sha256:q', action: 'requested', actor: 'agent:refunds-agent on behalf of alice@acme.io', object: 'refunds-worker', registry: 'r', repository: 'refunds-worker', kind: 'k', verdict: 'verified', time: '2026-11-29T09:43:00Z', tags: [] }] });
+    location.hash = '#/fleet/offerings/shared-config?request=refunds-worker';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const component = mount(FleetEntityView, { target, props: { kind: 'offering', entityKey: 'shared-config', refreshTick: 0 } });
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="offering-request-values"] dl')).toBeTruthy());
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="offering-request"] [data-testid="actor-line"]')).toBeTruthy());
+    const req = target.querySelector('[data-testid="offering-request"]')!;
+    expect(text(req.querySelector('h2'))).toBe('Request: shared-config for refunds-worker');
+    expect(text(req.querySelector('[data-testid="actor-line"]'))).toMatch(/^Requested by an agent for alice@acme\.io at \d{2}:\d{2}\.$/);
+    expect(text(req.querySelector('dl'))).toBe('sizesmall');
+    expect(text(req.querySelector('[data-testid="offering-request-environments"]'))).toBe('Environments: dev and staging (observed).');
+    expect(req.querySelector('[data-testid="offering-use-figure"]')).toBeTruthy();
+    // The second row of the consumer is the one with a status, so its first badge is pressed.
+    const rows = target.querySelectorAll('[data-testid="offering-consumer"]');
+    expect(rows[1].querySelector('[data-testid="provisioning-badge"]')!.getAttribute('aria-pressed')).toBe('true');
+    (rows[1].querySelector('[data-testid="provisioning-badge"]') as HTMLButtonElement).click();
+    flushSync();
+    await vi.waitFor(() => expect(target.querySelector('[data-testid="offering-request"]')).toBeNull());
+    expect(location.hash).toBe('#/fleet/offerings/shared-config');
+    unmount(component);
+    target.remove();
+    location.hash = '';
   });
 
   it('counts the consumers it hides and links every consumer', async () => {

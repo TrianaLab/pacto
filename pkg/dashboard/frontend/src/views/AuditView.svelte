@@ -13,7 +13,7 @@
   import { customRange, timeBounds } from '../lib/timeRange.ts';
   import { saveFile } from '../lib/saveFile.ts';
   import {
-    AUDIT_FILTERS, FACET_OF, VERDICT, VERDICT_OPTION, listOf, auditQuery, kindLabel, versionOf, actorParts, isProblem,
+    AUDIT_FILTERS, FACET_OF, VERDICT, VERDICT_OPTION, listOf, auditQuery, kindLabel, versionOf, actorParts, actorLabel, isProblem,
     chains, exportName, auditCommand, stripDays, shortDigest, ACTION_GROUPS, neighbours, viewName, readSavedViews, saveView,
   } from '../lib/audit.ts';
   import PageHeader from '../components/PageHeader.svelte';
@@ -215,6 +215,7 @@
           {#if focused.subject}<dt>refers to</dt><dd><Copyable value={focused.subject} label="subject digest" />{#if focused.dangling} <span class="t-err">missing: not in this repository</span>{/if}</dd>{/if}
           <dt>type</dt><dd><code>{focused.kind}</code></dd>
           <dt>actor</dt><dd>{focused.actor || 'unknown actor'}</dd>
+          {#if focused.code}<dt>code</dt><dd><code>{focused.code}</code></dd>{/if}
           <dt>repository</dt><dd><bdi>{focused.registry}/{focused.repository}</bdi></dd>
         </dl>
         {#if !focused.subject}
@@ -291,14 +292,15 @@
         <h2 id="aud-h" class="t-subsection-title">{countOf(page.total, 'event')} <span class="more">newest first{unknownRegs.length ? ` · ${unknownRegs.map((r) => r.registry).join(', ')} Unknown` : ''}</span></h2>
         <ul class="aud-list">
           {#each page.events as e (e.digest)}
-            {@const a = actorParts(e.actor)}
+            {@const a = actorLabel(e.actor)}
             {@const v = verdictOf(e)}
             <li class="aud-e" data-testid="audit-event">
               <span class="mono more">{formatDateTime(e.time)}</span>
-              <span><b>{a.who}</b>{#if a.onBehalfOf} <span class="more">on behalf of {a.onBehalfOf}</span>{/if}
+              <span><b title={a.title}>{a.who}</b>{#if a.onBehalfOf}{' '}<span class="more">on behalf of {a.onBehalfOf}</span>{/if}
                 <span class="tag">{e.action || kindLabel(e.kind)}</span>
                 <a href={href(e)}><bdi>{e.object || e.repository}@{versionOf(e)}</bdi></a>
-                <span class="more">{kindLabel(e.kind)} · <bdi>{e.registry}</bdi></span></span>
+                <span class="more">{kindLabel(e.kind)} · <bdi>{e.registry}</bdi></span>
+                {#if e.action === 'refused' && e.code}<code class="aud-rcode" data-testid="audit-event-code">{e.code}</code>{/if}</span>
               <span class="aud-dig"><DigestText text={e.digest} /></span>
               <span class="t-{v.tone}"><span aria-hidden="true">{v.glyph}</span> {v.label}</span>
               <Button size="sm" href={auditUrl({ ...params, focus: e.digest })} aria-label="Details and referrers of {e.object || e.repository}@{versionOf(e)}">Details</Button>
@@ -333,6 +335,7 @@
   .aud-e { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); padding-block: var(--sp-2, 8px); border-bottom: 1px solid var(--c-border); }
   .aud-e > :nth-child(n + 3) { grid-column: 2; }
   .aud-dig { overflow-wrap: anywhere; min-width: 0; }
+  .aud-rcode { display: block; font-size: var(--text-xs); color: var(--c-err); overflow-wrap: anywhere; }
   .aud-e > *, .aud-e bdi, .aud-e b, .aud-comp li > *, .ch-refs li, .ch-dangling li, .ch-blk > *, .aud-card dd, .aud-card dd bdi, .aud-refs li, .aud-refs li > * { overflow-wrap: anywhere; min-width: 0; }
   .aud-card { border: 1px solid var(--c-border); border-radius: var(--radius); padding: var(--sp-3, 12px); margin-block: var(--sp-3, 12px); }
   .ch-row { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2, 8px); }

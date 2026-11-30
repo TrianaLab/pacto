@@ -50,9 +50,6 @@ const (
 	storyAgentActor = "agent:refunds-agent on behalf of " + storyPerson
 )
 
-// storyAnnCode is the annotation a refused record cites its refusal code in.
-const storyAnnCode = "io.pacto.code"
-
 // storyAuditRegistry is the registry host the Audit log reads the story's
 // records under: the demo registry the fleet refs name, so a record's
 // repository and digest are the revision ref the impact provider knows.
@@ -128,7 +125,7 @@ func (w *storyWorld) ref(service, version string) string {
 func (w *storyWorld) record(service, tag, kind, action, subject, code string, at time.Time, verdict string) (ociindex.Descriptor, error) {
 	d := auditDemoDesc(storyAuditRegistry+service, tag, kind, action, storyAgentActor, service, subject, at)
 	if code != "" {
-		d.Annotations[storyAnnCode] = code
+		d.Annotations[ociindex.AnnCode] = code
 	}
 	return d, w.audit.append(storyAuditRegistry+service, tag, d, verdict)
 }

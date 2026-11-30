@@ -49,6 +49,8 @@
   import { contributionChain, dependentGroup } from '../../lib/serviceFolds.ts';
   import FocusFigure from '../../components/figure/FocusFigure.svelte';
   import CardList from '../../components/CardList.svelte';
+  import ProposalLine from '../../components/ProposalLine.svelte';
+  import AuditCard from '../../components/AuditCard.svelte';
 
   // The principal operational service page. It renders ONLY the
   // product entity-detail payload (never the snapshot): owner + ownership conflicts,
@@ -331,6 +333,11 @@
     </p>
   {/if}
 
+  {#if !contributed}
+    <!-- A change proposed and not published yet, and who proposed it (#640), from the Audit log. -->
+    <ProposalLine object={serviceKeyName(key)} serviceKey={key} currentKey={d.currentRevision?.key ?? ''} {refreshTick} />
+  {/if}
+
   {#if es}
     <div data-field={STATUS_FIELDS}>
       <StatusStrip status={es} />
@@ -349,6 +356,8 @@
   {/if}
 
   <ServiceNeighbourhood service={d} self={key} name={self} version={d.currentRevision?.version ?? ''} tone={worst} moreHref={graphHref} />
+
+  {#if !contributed}<AuditCard object={serviceKeyName(key)} serviceKey={key} revisions={d.revisions?.items ?? []} {refreshTick} />{/if}
 
   <WhereItRuns service={key} deployments={d.deployments} stageRows={deliveryRows} stagesState={deliveryListing}>
     <!-- Each target by name, for the one a reader wants to open; the rows above are the summary. -->

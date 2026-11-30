@@ -600,6 +600,10 @@ export const api = {
     productGet(client.GET('/api/fleet/versions', { params: { query: params } })),
   fleetImpactByIdentity: (body: FleetImpactInput): Promise<ProductImpact> =>
     productGet(client.POST('/api/fleet/impact', { body })),
+  /** The impact of a change between two contract references, either of which may be
+   *  a revision no fleet source names yet (a proposal). */
+  fleetImpactRefs: (old: string, next: string): Promise<JSON200<'fleet-impact'>> =>
+    unwrap(client.GET('/api/fleet/impact', { params: { query: { old, new: next } } })),
   /** Plans "Accept all proposed ranges" for a service, or accepting one of its
    *  acceptance drafts: the plan, the exact pacto accept command a person runs and
    *  what they can do with it here. The plan never signs and never writes. */

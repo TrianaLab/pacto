@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -216,7 +217,7 @@ func lastCode(t *testing.T, w *storyWorld) (auditlog.Event, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return last, m.Annotations[storyAnnCode]
+	return last, m.Annotations[ociindex.AnnCode]
 }
 
 // TestStoryRequest3AgentApproveRefused: refunds-worker 0.2.0 asks for a

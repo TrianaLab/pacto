@@ -349,3 +349,23 @@ func TestVerifyReportsRowsThatNoLongerHold(t *testing.T) {
 		t.Fatalf("findings = %+v", got)
 	}
 }
+
+func TestEventCodeFromAnnotation(t *testing.T) {
+	refused := desc("x1", "decision", "refused", "agent:refunds-agent on behalf of alice@acme.io", "payments", "", now.Add(-time.Hour))
+	refused.Annotations[ociindex.AnnCode] = "AgentsMayNotApprove"
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/payments": {
+		"refused":   refused,
+		"published": desc("x2", "contract", "published", "ci", "payments", "", now.Add(-2*time.Hour)),
+	}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	if err := ix.Sync(t.Context(), "ghcr.io/acme/payments"); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}.Read(Filter{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Events) != 2 || p.Events[0].Code != "AgentsMayNotApprove" || p.Events[1].Code != "" {
+		t.Fatalf("events = %+v", p.Events)
+	}
+}

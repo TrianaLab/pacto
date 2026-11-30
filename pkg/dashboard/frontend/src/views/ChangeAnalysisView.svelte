@@ -3,7 +3,7 @@
   import { api, ApiError } from '../lib/api.ts';
   import { boundedMatches, NAME_LOOKUP_LIMIT } from '../lib/entityResolve.ts';
   import { shortDigest, formatCount, countOf } from '../lib/format.ts';
-  import { RANGE_NOT_DECLARED } from '../lib/entityLabels.ts';
+  import { RANGE_NOT_DECLARED, serviceKeyName } from '../lib/entityLabels.ts';
   import SearchPick from '../components/SearchPick.svelte';
   import Listbox from '../lib/primitives/Listbox.svelte';
   import Button from '../lib/primitives/Button.svelte';
@@ -31,6 +31,7 @@
   import { OUTCOMES, EFFECTS, EFFECT_META, effectOf } from '../lib/impactFigure.ts';
   import { formatRelative } from '../lib/dateFormat.ts';
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
+  import AuditCard from '../components/AuditCard.svelte';
   import Copyable from '../components/Copyable.svelte';
   import { advisoryText, breakText, rangesLine, unknownRanges } from '../lib/acceptance.ts';
 
@@ -735,6 +736,10 @@
     {#if planOffers}
       <!-- What the caller may already do about this answer: each button plans, nothing is proposed until the panel's second press. -->
       <div class="ca-plan" data-testid="changes-plan"><StageOffers rows={planOffers.rows} service={planOffers.service} match={planOffers.match} onlyAvailable labelPrefix="Plan" correlation={params.correlationID ?? ''} /></div>
+    {/if}
+    {#if !isEvent && serviceKey}
+      <!-- What the Audit log recorded about this service beside the change (#640): a published revision opens its own analysis. -->
+      <AuditCard object={serviceKeyName(serviceKey)} {serviceKey} {revisions} {refreshTick} />
     {/if}
 
     <div class="ca-stack">

@@ -229,3 +229,57 @@ export function saveView(view: SavedView, store: Pick<Storage, 'getItem' | 'setI
   try { store?.setItem(SAVED_KEY, JSON.stringify(out)); } catch { /* a private window: the view lasts this page only */ }
   return out;
 }
+
+/**
+ * An actor as the dashboard names it (Decision 12 of #640): an agent reads "an agent",
+ * its name in the title, followed by the person it acted for.
+ */
+export function actorLabel(actor: string): { who: string; title: string; onBehalfOf: string } {
+  const { who, onBehalfOf } = actorParts(actor);
+  const agent = who.match(/^agent:(.+)$/);
+  return agent ? { who: 'an agent', title: agent[1], onBehalfOf } : { who, title: who, onBehalfOf };
+}
+
+/** The time of day of an event, 24-hour: "09:41". */
+export function clockOf(iso: string): string {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? '' : new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
+
+/** The verb an actor line starts with: the event's action, capitalized ("Proposed"). */
+export const actionVerb = (e: AuditEvent): string => {
+  const a = e.action || kindLabel(e.kind);
+  return a.charAt(0).toUpperCase() + a.slice(1);
+};
+
+/**
+ * The proposed versions of an object that nothing published since, newest first
+ * (Decision 9): a proposal whose version a published event names is no longer pending.
+ */
+export function pendingProposals(events: AuditEvent[]): AuditEvent[] {
+  const published = new Set(events.filter((e) => e.action === 'published').map(versionOf));
+  return events.filter((e) => e.action === 'proposed' && !e.subject && !published.has(versionOf(e)))
+    .sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+}
+
+/** The OCI reference of an artifact event, the form the impact read takes. */
+export const refOf = (e: AuditEvent): string => `oci://${e.registry}/${e.repository}@${e.digest}`;
+
+/**
+ * The revision a published event's revision changed from: the one just below it among
+ * the service's revisions ({key, label}, label a version). Empty when the list does
+ * not hold it or it is the first.
+ */
+export function changedFrom(revisions: { key: string; label?: string }[], key: string): string {
+  const sorted = [...revisions].sort((a, b) => String(b.label ?? '').localeCompare(String(a.label ?? ''), undefined, { numeric: true }));
+  const i = sorted.findIndex((r) => r.key === key);
+  return i < 0 ? '' : sorted[i + 1]?.key ?? '';
+}
+
+/**
+ * The refused approval an agent made on a change that delivers the artifact `to` names:
+ * the newest refused event citing AgentsMayNotApprove whose subject is that digest.
+ */
+export function agentRefusal(events: AuditEvent[], to: string): AuditEvent | null {
+  return events.find((e) => e.action === 'refused' && e.code === 'AgentsMayNotApprove' && !!e.subject && to.endsWith(e.subject)) ?? null;
+}

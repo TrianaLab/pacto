@@ -347,11 +347,13 @@ function parseFleet(path: string, query: string): Route {
     const qs = new URLSearchParams(query);
     // A contract (revision) page keeps its open dependency panel (dep), its interface
     // filter (iface), its operations' method filter and page (opm, opp) and the fold
-    // it opens (section).
+    // it opens (section), the operation selected (op) and the proposal its operations
+    // are read against (against); an offering page keeps the request it opens (request).
     const OWN: Record<string, string[]> = {
       services: ['changesKind', 'changesOffset', 'changesLimit', 'section', 'declare', 'create', 'signed', 'draft', 'repository'],
       externals: ['declare', 'signed'],
-      revisions: ['dep', 'iface', 'opm', 'opp', 'section'],
+      revisions: ['dep', 'iface', 'opm', 'opp', 'section', 'op', 'against'],
+      offerings: ['request'],
     };
     const own = OWN[ent[1]] ?? [];
     for (const k of ['correlationID', ...own]) {
@@ -744,9 +746,9 @@ export function serviceChangesUrl(key: string, opts: { changesKind?: string; cha
 // contractUrl is a contract (revision) page with its state: the dependency panel it
 // opens (dep, a service key), the interface its operations are filtered to (iface),
 // their method filter and page (opm, opp) and the fold it opens (section).
-export interface ContractQuery { dep?: string; iface?: string; opm?: string; opp?: number; section?: string }
+export interface ContractQuery { dep?: string; iface?: string; opm?: string; opp?: number; section?: string; against?: string }
 export function contractUrl(key: string, q: ContractQuery = {}): string {
-  return pagedHash(fleetEntityUrl('revision', key), { dep: q.dep, iface: q.iface, opm: q.opm, opp: q.opp, section: q.section });
+  return pagedHash(fleetEntityUrl('revision', key), { dep: q.dep, iface: q.iface, opm: q.opm, opp: q.opp, section: q.section, against: q.against });
 }
 
 // serviceDeclareUrl is an inferred service page with its Declare panel open; signed is

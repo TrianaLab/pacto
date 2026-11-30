@@ -3826,6 +3826,22 @@ export const ROUTES: Route[] = [
   { name: 'change analysis event clear', hash: '#/fleet/changes/storefront-web?event=unavailable' },
   { name: 'change analysis event regressed clean', hash: `#/fleet/changes/redis?event=regressed&rev=sha256:${'c1ea'.repeat(16)}` },
   { name: 'service entity', hash: '#/fleet/services/payments-service' },
+  // What the dashboard says an agent did (#640 P5): the proposal line and the Audit card
+  // on the story's service, the Audit card beside Change analysis and an offering request
+  // opened from the URL.
+  { name: 'proposal line', hash: '#/fleet/services/payments-api' },
+  {
+    name: 'audit card',
+    open: async (page) => {
+      await page.goto('/#/fleet/services/payments-api');
+      const row = page.getByTestId('audit-card').getByTestId('audit-card-row').filter({ hasText: 'published' }).first();
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      await row.locator('a.ac-obj').click();
+      await expect(page.getByTestId('audit-card').getByTestId('audit-card-row').first()).toBeVisible({ timeout: 30_000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  { name: 'request detail', hash: '#/fleet/offerings/postgresql?request=refunds-worker' },
   { name: 'service inferred accept plan', open: acceptPlanRoute('plan') },
   { name: 'service inferred accept refused', open: acceptPlanRoute('refused') },
   { name: 'service inferred accept execute', open: acceptPlanRoute('execute') },

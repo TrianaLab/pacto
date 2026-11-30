@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditQuery, chains, exportName, auditCommand, kindLabel, versionOf, actorParts, isProblem, stripDays, listOf, groupOf, neighbours, viewName, readSavedViews, saveView, ACTION_GROUPS, type AuditEvent } from './audit.ts';
+import { auditQuery, chains, exportName, auditCommand, kindLabel, versionOf, actorParts, actorLabel, actionVerb, clockOf, pendingProposals, refOf, changedFrom, agentRefusal, isProblem, stripDays, listOf, groupOf, neighbours, viewName, readSavedViews, saveView, ACTION_GROUPS, type AuditEvent } from './audit.ts';
 
 const NOW = Date.parse('2026-11-22T09:40:00Z');
 const ev = (o: Partial<AuditEvent>): AuditEvent => ({
@@ -126,5 +126,42 @@ describe('saved views', () => {
     expect(readSavedViews({ getItem: () => '{}' })).toEqual([]);
     expect(saveView({ name: 'a', hash: '#/audit' }, { getItem: () => null, setItem: () => { throw new Error('quota'); } })).toEqual([{ name: 'a', hash: '#/audit' }]);
     expect(readSavedViews(null)).toEqual([]);
+  });
+});
+
+describe('what an agent did (#640)', () => {
+  it('names an agent as an agent, its name in the title, and the person it acted for', () => {
+    expect(actorLabel('agent:refunds-agent on behalf of alice@acme.io')).toEqual({ who: 'an agent', title: 'refunds-agent', onBehalfOf: 'alice@acme.io' });
+    expect(actorLabel('bob@acme.io')).toEqual({ who: 'bob@acme.io', title: 'bob@acme.io', onBehalfOf: '' });
+    expect(actorLabel('')).toEqual({ who: 'unknown actor', title: 'unknown actor', onBehalfOf: '' });
+  });
+  it('reads the verb and the time of day', () => {
+    expect(actionVerb(ev({ action: 'proposed' }))).toBe('Proposed');
+    expect(actionVerb(ev({ action: '' }))).toBe('Contract');
+    expect(clockOf('2026-11-20T10:00:00Z')).toMatch(/^\d{2}:\d{2}$/);
+    expect(clockOf('nope')).toBe('');
+  });
+  it('finds the newest proposal nothing published since', () => {
+    const p5 = ev({ action: 'proposed', tags: ['5.0.0'], digest: 'sha256:5', time: '2026-11-20T10:00:00Z' });
+    const p43 = ev({ action: 'proposed', tags: ['4.3.0'], digest: 'sha256:43p', time: '2026-11-20T11:00:00Z' });
+    const pub43 = ev({ action: 'published', tags: ['4.3.0'], digest: 'sha256:43', time: '2026-11-20T11:01:00Z' });
+    const refused = ev({ action: 'refused', subject: 'sha256:5', time: '2026-11-20T10:00:01Z' });
+    const p6 = ev({ action: 'proposed', tags: ['6.0.0'], digest: 'sha256:6', time: '2026-11-20T12:00:00Z' });
+    expect(pendingProposals([pub43, refused, p5, p43])).toEqual([p5]);
+    expect(pendingProposals([p5, p6])).toEqual([p6, p5]);
+    expect(pendingProposals([pub43, refused])).toEqual([]);
+    expect(refOf(p5)).toBe('oci://ghcr.io/acme/payments@sha256:5');
+  });
+  it('steps to the revision a version changed from', () => {
+    const revs = [{ key: 'a@1', label: '4.10.0' }, { key: 'a@2', label: '4.9.0' }, { key: 'a@3' }];
+    expect(changedFrom(revs, 'a@1')).toBe('a@2');
+    expect(changedFrom(revs, 'a@3')).toBe('');
+    expect(changedFrom(revs, 'a@9')).toBe('');
+  });
+  it('finds the approval an agent was refused on a change', () => {
+    const r = ev({ action: 'refused', code: 'AgentsMayNotApprove', subject: 'sha256:w2' });
+    expect(agentRefusal([ev({ action: 'refused', code: 'Other', subject: 'sha256:w2' }), r], 'oci://demo/refunds-worker@sha256:w2')).toBe(r);
+    expect(agentRefusal([r], 'oci://demo/refunds-worker@sha256:w3')).toBeNull();
+    expect(agentRefusal([ev({ action: 'refused', code: 'AgentsMayNotApprove' })], 'x')).toBeNull();
   });
 });
