@@ -8709,7 +8709,7 @@
   "target": "src/app/views/ops/ViewAddCluster.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ST_NORM",

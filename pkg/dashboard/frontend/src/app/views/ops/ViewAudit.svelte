@@ -79,13 +79,21 @@
       toast((err as Error).message);
     }
   }
+  // the Code view: the referrers query the log is, for the zoomed event or the newest one (the mockup's codeFor)
+  const code = $derived.by(() => {
+    const e = ev ?? page.events?.[0];
+    if (!e) return null;
+    const ref = `${e.registry}/${e.repository}@${e.digest}`;
+    const text = `# The audit log is a referrers query over every connected registry (OCI 1.1 referrers API)\n# 1. list the repositories Pacto writes\nGET https://${e.registry}/v2/_catalog\n# 2. for each artifact, list what refers to it\nGET https://${e.registry}/v2/${e.repository}/referrers/${e.digest}\n\n# the same with oras\noras discover --format json ${ref}\n\n# the same with Pacto (all registries, filters as on the page)\n${cmd}`;
+    return { title: 'audit referrers query', ref, digest: e.digest, cmd: 'pacto fleet audit --format ndjson', mcp: 'pacto_fleet_audit', files: [{ name: 'referrers-query.http', kind: 'query', text }] };
+  });
   const setF = (k: string, v: string) => (location.hash = withQ('#/audit', { [k]: v, ap: '', focus: '' }));
 </script>
 
 {#snippet actions()}<button type="button" class="btn" data-aud-save="1" onclick={save}>Save this view</button><AgentPrompt {spec} />{/snippet}
 {#snippet timeSum()}Time: <b>{rangeTxt}</b>{/snippet}
 {#snippet stream()}
-  <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : `${fmt(page.total)} events`} <span class="more">newest first{#if down.length && !sel('reg').length}{' · '}{down.map((r) => r.registry).join(', ')} Unknown{/if}{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>
+  <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">{unk ? 'Unknown' : `${fmt(page.total)} events`} <span class="more">newest first{#if page.hidden}{' · '}{plural(page.hidden, 'event')} outside your view{/if}</span></h2>
     {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${unk.asOf.slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none.</p>
     {:else if page.events?.length}{#snippet row(e: AuditEvent)}<AudRow {e} />{/snippet}<PagedList items={page.events} {row} key="ap" per={AUD_PER} total={page.total} label="events" cls="aud-list" />
     {:else}<p class="empty">No event matches these filters.</p>{/if}
@@ -93,7 +101,7 @@
 {/snippet}
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} />{:else}{@render stream()}{/if}{/snippet}
 
-<PageHeader title="Audit log" n="every artifact and referrer Pacto stored" asOf={page.asOf} purpose="History of contracts, blocks, settings, producers and catalogs in OCI, with their signatures, decisions, holds, promotions and evidence." {actions} /><AudSaved views={saved} />
+<PageHeader title="Audit log" n="every artifact and referrer Pacto stored" asOf={page.asOf} {code} purpose="History of contracts, blocks, settings, producers and catalogs in OCI, with their signatures, decisions, holds, promotions and evidence." {actions} /><AudSaved views={saved} />
 <ul class="aud-comp" aria-label="Completeness by registry">{#each regs as r (r.registry)}<li>{#if r.state === 'read'}<Sw status="ok" word="{r.registry}{r.asOf ? ' · as of ' + r.asOf.slice(11, 16) : ''}" />{:else}<Sw status="unknown" word="{r.registry} · Unknown{r.asOf ? ': unreachable since ' + r.asOf.slice(11, 16) : ''}" />{/if}<span class="more">{r.state === 'read' ? `${fmt(r.events)} events` : 'its events are not counted; missing means unknown'}</span></li>{/each}</ul>
 <AudStrip {page} {lo} {hi} {rangeTxt} />
 <div class="aud-f" role="search" aria-label="Filter the audit log">

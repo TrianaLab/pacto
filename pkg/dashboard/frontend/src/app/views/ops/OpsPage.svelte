@@ -5,6 +5,7 @@
   import ViewRuns from './ViewRuns.svelte';
   import ViewAudit from './ViewAudit.svelte';
   import SrcHub from './SrcHub.svelte';
+  import ViewAddCluster from './ViewAddCluster.svelte';
   import { legacyHref } from '../../router.ts';
   import type { Route } from '../../router.ts';
   let props: Record<string, any> & { route: Route } = $props();
@@ -15,5 +16,6 @@
 {:else if seg[0] === 'metrics'}<ViewMetrics stats={props.stats} route={props.route} />
 {:else if seg[0] === 'audit'}<ViewAudit page={props.page} wide={props.wide} ev={props.ev} route={props.route} />
 {:else if seg[0] === 'sources' && !seg[1]}<SrcHub src={props.src} route={props.route} />
+{:else if seg[0] === 'sources' && seg[1] === 'add-cluster'}<ViewAddCluster src={props.src} install={props.install} installErr={props.installErr} route={props.route} />
 {:else}<div class="empty" data-port="pending"><b>This page is not on the new dashboard yet</b><a href={legacyHref(props.route.path)}>Open it on the current dashboard</a></div>
 {/if}

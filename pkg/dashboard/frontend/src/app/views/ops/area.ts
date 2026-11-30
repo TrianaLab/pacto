@@ -2,7 +2,7 @@
 // address's page shows before it renders; OpsPage picks the page.
 import OpsPage from './OpsPage.svelte';
 import type { Route } from '../../router.ts';
-import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, type Metric } from '../../data/api/ops.ts';
+import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, type Metric } from '../../data/api/ops.ts';
 import { frame } from '../../data/frame.svelte.ts';
 import { bucketLabels } from './ops.ts';
 
@@ -38,5 +38,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     return { page, wide, ev };
   }
   if (seg0 === 'sources' && !seg1) return { src: await readSources() };
+  if (seg0 === 'sources' && seg1 === 'add-cluster') {
+    const [src, install] = await Promise.all([readSources(), readClusterInstall(p.get('from') === 'flux' ? 'flux' : 'argocd').then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }))]);
+    return { src, install: install.t, installErr: install.err };
+  }
   return {};
 }
