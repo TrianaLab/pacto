@@ -9103,9 +9103,6 @@ tests:
         - apiGroups: [admissionregistration.k8s.io]
           resources: [mutatingwebhookconfigurations, validatingwebhookconfigurations, validatingadmissionpolicies, validatingadmissionpolicybindings]
           verbs: [get, list, watch, create, update, patch, delete]
-        - apiGroups: [rbac.authorization.k8s.io]
-          resources: [clusterroles, clusterrolebindings, roles, rolebindings]
-          verbs: [get, list, watch, create, update, patch, delete]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}
       documentIndex: 2

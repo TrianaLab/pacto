@@ -74,9 +74,12 @@ You choose `idp`, so you choose what it adds:
   `delete` on OCIRepositories and HelmReleases, used only for an install
   value of [Gateway, certificates and DNS](#gateway-certificates-and-dns).
 - With one of those values, the HelmReleases' ServiceAccount
-  `<fullname>-idp-installer` with what the upstream charts need: CRDs,
-  webhook configurations, RBAC, Deployments and Services cluster-wide,
-  Secrets in the release namespace. `idp.gateway.install` also lets the
+  `<fullname>-idp-installer` with what the upstream workloads need: CRDs,
+  webhook configurations, Deployments and Services cluster-wide, Secrets in
+  the release namespace, and no RBAC verb. The chart itself renders each
+  product's upstream ClusterRoles, Roles and bindings, vendored from the
+  pinned chart and bound only to that product's own ServiceAccounts, and its
+  namespace; each HelmRelease drops them from what Flux installs. `idp.gateway.install` also lets the
   operator create and patch EnvoyProxies there and only the GatewayClasses
   `pacto` and `pacto-internal`.
 

@@ -228,6 +228,7 @@ The privilege idp adds:
 - For the namespace guard, the operator's `get` by name on its ValidatingAdmissionPolicy and binding `<fullname>-offering-only`, for the `Namespace guard` row; the policies themselves add no privilege
 - Wherever the promoter creates pointers, in each namespace `delivery.publishers.trustedRootNamespaces` lists: a Role with `get` and `delete` on the Secret `pacto-trusted-root`, plus `patch` by name and `create` while `delivery.publishers.trustedRoot` is set; the `trusted-root` policy lets only the promoter or break-glass write that Secret, and the `promoter-managed` ValidatingAdmissionPolicy holds the promoter to type `Opaque` and the one key `trusted_root.json`
 - With `idp.crossplane.install=true` only, the upstream Crossplane chart's RBAC: the `crossplane` ServiceAccount writes CRDs, Secrets, ServiceAccounts, Services, Deployments and webhook configurations cluster-wide, the `rbac-manager` ServiceAccount may escalate and bind ClusterRoles, and the `crossplane:masters` group is bound to `crossplane-admin`
+- With `idp.gateway.install`, `idp.certManager.install` or `idp.externalDNS.install`, that upstream chart's ClusterRoles, Roles and bindings, vendored from the chart pinned in `files/<product>/` and bound only to its own ServiceAccounts (cert-manager's controller reads and writes Secrets cluster-wide), and the namespaces `envoy-gateway-system` and `cert-manager`. The installer ServiceAccount `<fullname>-idp-installer` holds no RBAC verb
 
 ### Cluster inventory
 

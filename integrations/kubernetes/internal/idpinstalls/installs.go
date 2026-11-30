@@ -48,6 +48,17 @@ const (
 	helmChartLayer  = "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
 )
 
+// dropRBAC is the post-renderer every HelmRelease carries: it deletes each
+// rbac.authorization.k8s.io object of the upstream chart, hooks included
+// (postRenderStrategy combined), so the installer creates no role. The Pacto
+// chart creates the same roles from files/<product>/rbac.yaml
+// (templates/idp/upstream-rbac.yaml): the installer could create them only
+// holding every right they grant, or escalate and bind.
+var dropRBAC = []any{map[string]any{"kustomize": map[string]any{"patches": []any{map[string]any{
+	"target": map[string]any{"group": "rbac.authorization.k8s.io"},
+	"patch":  "$patch: delete\napiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: upstream-rbac\n",
+}}}}}
+
 var (
 	ociRepositories = schema.GroupVersionResource{Group: "source.toolkit.fluxcd.io", Version: "v1", Resource: "ocirepositories"}
 	helmReleases    = schema.GroupVersionResource{Group: "helm.toolkit.fluxcd.io", Version: "v2", Resource: "helmreleases"}
@@ -171,6 +182,8 @@ func (i *Installer) sync(ctx context.Context, p product, chart string) error {
 		"chartRef":           map[string]any{"kind": "OCIRepository", "name": name},
 		"install":            map[string]any{"createNamespace": true, "crds": "CreateReplace"},
 		"upgrade":            map[string]any{"crds": "CreateReplace"},
+		"postRenderers":      dropRBAC,
+		"postRenderStrategy": "combined",
 	}
 	if p.values != nil {
 		spec["values"] = p.values
