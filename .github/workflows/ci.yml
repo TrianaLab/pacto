@@ -190,6 +190,12 @@ jobs:
               - 'internal/cli/block_plan.go'
               - 'internal/gitexport/**'
               - 'internal/authn/**'
+              # The agent-infra shards' agent reaches only the dashboard's /mcp.
+              - 'pkg/dashboard/*.go'
+              - 'internal/cli/dashboard*.go'
+              - 'internal/app/block*.go'
+              - 'internal/app/declare*.go'
+              - 'internal/app/create*.go'
               # pacto impact --running and its in-cluster reader: the gitops-kargo
               # kind shard runs them. TestE2EFilterCoversTheKargoGate keeps them.
               - 'internal/cli/impact*.go'
