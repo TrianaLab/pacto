@@ -149,8 +149,8 @@ func createHandler(a Authoring, served func(string) bool, version string) mcpsdk
 		if args.From != "" {
 			return createFromPath(ctx, args, a.Init)
 		}
-		if args.Values != "" || args.Set != "" || args.RunPlugins != "" || args.Variables != "" || args.Language != "" {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, "from", "values, set, run_plugins, variables and language go with from")
+		if err := fromOnlyArgs(args); err != nil {
+			return nil, nil, err
 		}
 		if args.Pactify {
 			return pactifyFolder(ctx, args, base)
@@ -190,6 +190,14 @@ func createHandler(a Authoring, served func(string) bool, version string) mcpsdk
 		res, err := jsonResult(result)
 		return res, nil, err
 	}
+}
+
+// fromOnlyArgs refuses the arguments that only make sense with from.
+func fromOnlyArgs(args createArgs) error {
+	if args.Values != "" || args.Set != "" || args.RunPlugins != "" || args.Variables != "" || args.Language != "" {
+		return refusal.New(refusal.ArgumentInvalid, "from", "values, set, run_plugins, variables and language go with from")
+	}
+	return nil
 }
 
 // pactifyFolder is pacto_create with pactify: `pacto init` for an agent.
