@@ -12,7 +12,7 @@
   import TokDialog from './TokDialog.svelte';
   import EnvDialog from './EnvDialog.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import { PV0, type MapX } from './delivery.ts';
+  import { PV0, flipFirst, flipPlay, type MapX } from './delivery.ts';
   import { plural, detailHref } from '../../kit/kit.ts';
   import { openDialog } from '../../ui.svelte.ts';
   import type { DlvModel, Gate, HEntry, Rung, Tok } from '../../data/api/delivery.ts';
@@ -21,6 +21,10 @@
   const X = $derived<MapX>({ rungs: M.rungs, ladders: M.ladders, toks: M.toks, flat: M.flat });
   const ladder = $derived(route.query.get('ladder') || '');
   const lad = $derived(M.ladders.find((l) => l.id === ladder) ?? null);
+  // the mockup's lmTick on the real poll: a live update re-reads the model in place and each moved chip glides
+  let first: Map<string, DOMRect> | null = null;
+  $effect.pre(() => { void M; first = flipFirst(); });
+  $effect(() => { void M; flipPlay(first); first = null; });
 
   // the open panel: the dialog's body reads it, so a live update refreshes an open panel in place
   let open = $state<{ kind: 'gate'; g: Gate; r: Rung; from: string } | { kind: 'tok'; t: Tok } | { kind: 'env'; id: string; why: boolean } | null>(null);

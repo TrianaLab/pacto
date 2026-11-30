@@ -26,6 +26,8 @@ export type Tok = {
   id: string; svc: string; ver: string; st: 'moving' | 'running' | 'waiting' | 'held'; why: string; k: number; at: 'n' | 'c';
   from: string | null; lad: string; pi: number; prog?: { done: number; total: number }; you: boolean; key: string; href: string;
   pv: [string, string][]; ns: string; name: string;
+  // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
+  reach: number; step: { id: string; label: string } | null;
 };
 export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired' };
 export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean };
@@ -86,7 +88,21 @@ const opKey = (ns: string, name: string) => `${ns}/${name}`;
 
 // The changes on the map: one token per moving change, at the gate into its environment while it waits or moves along
 // the step, inside it while it verifies. A change waiting for this person carries "needs you".
-export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>): Tok[] {
+const LEVELS = ['observe', 'advise', 'auto-nonbreaking', 'autonomous'];
+const onItsOwn = (r: Row) => LEVELS.indexOf(r.level ?? '') >= 2;
+// autoReach on the real read: the last environment of the ladder that every Stage of the service there reaches with no
+// person, counted from the start; an environment with no Stage Pacto can read stops it (unknown is never "on its own").
+export function reachOf(svc: string, path: string[], rows: Row[]): { reach: number; step: Tok['step'] } {
+  const at = (e: string) => rows.filter((r) => r.service === svc && r.environment === e);
+  let reach = -1;
+  while (reach + 1 < path.length) { const rs = at(path[reach + 1]); if (!rs.length || !rs.every(onItsOwn)) break; reach++; }
+  const next = path[reach + 1]; const r = next ? at(next)[0] : undefined;
+  if (!r) return { reach, step: null };
+  const to = LEVELS[Math.max(1, LEVELS.indexOf(r.level ?? '') + 1)];
+  return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Next step up: on its own to ${next}` : `Next step up: ${to} in ${next}` } };
+}
+
+export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>, rows: Row[] = []): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return moving.filter((m) => idx.has(m.environment)).map((m) => {
     const lad = ladders.find((l) => l.id === m.ladder) ?? ladders.find((l) => l.path.includes(m.environment));
@@ -101,6 +117,7 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
       id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: m.reason || (st === 'waiting' ? 'waits for a person at the gate' : st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
       k: idx.get(m.environment)!, at: st === 'running' || !from ? 'n' : 'c', from, lad: lad?.id ?? '', pi, prog: m.progress ? { done: m.progress.done, total: m.progress.total } : undefined,
       you: mine.has(key), key, href: `#/delivery/decisions/${encodeURIComponent(m.name)}`, pv, ns: m.namespace, name: m.name,
+      ...(lad ? reachOf(m.service, lad.path, rows) : { reach: -1, step: null }),
     };
   });
 }
@@ -125,7 +142,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null): DlvModel {
   const mine = new Set(needs.map((n) => n.key));
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
-    toks: toksOf(env.moving ?? [], rungs, ladders, mine), movingTotal: env.movingTotal ?? 0, needs,
+    toks: toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? []), movingTotal: env.movingTotal ?? 0, needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
   };
@@ -288,16 +305,20 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
 
 // Request promotion: plan it (the server's plan), then propose it after the undo window; the floor decides who approves.
 const offers = new Map<string, { svc: string; env: string; to: string }>();
-const parseP = (id: string) => { const m = id.match(/^promote:([^/]+)\/(.+)$/); return m ? { ns: m[1], stage: m[2] } : null; };
+// Next step up asks the same way: an autonomy operation one level up, planned on the server, proposed after the window.
+const TYPE_AUTONOMY = 'delivery.pacto.trianalab.io/autonomy';
+const parseP = (id: string) => { const m = id.match(/^(promote|raise):([^/]+)\/([^:]+)(?::(.+))?$/); return m ? { verb: m[1], ns: m[2], stage: m[3], level: m[4] || '' } : null; };
+const reqOf = (p: NonNullable<ReturnType<typeof parseP>>) => (p.verb === 'raise' ? { namespace: p.ns, stage: p.stage, type: TYPE_AUTONOMY, to: p.level } : { namespace: p.ns, stage: p.stage, to: offers.get(`${p.ns}/${p.stage}`)?.to || undefined });
 export async function promotePlan(id: string, plan = api.deliveryPlan): Promise<ActionPlan | null> {
-  const p = parseP(id); const o = p && offers.get(`${p.ns}/${p.stage}`); if (!p || !o) return null;
-  const pl = await plan({ namespace: p.ns, stage: p.stage, to: o.to || undefined });
-  return { title: `Request promotion: ${o.svc}${pl.toVersion ? ' ' + pl.toVersion : ''} to ${o.env}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${pl.floor.consumers.length} consumers decide the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: `Requested: ${o.svc} to ${o.env}`, facts: (pl.verdicts ?? []).map((v) => [`${v.gate} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]) };
+  const p = parseP(id); if (!p) return null;
+  const o = offers.get(`${p.ns}/${p.stage}`); if (p.verb === 'promote' && !o) return null;
+  const pl = await plan(reqOf(p));
+  return { title: p.verb === 'raise' ? `Ask: ${p.stage} goes to ${p.level}` : `Request promotion: ${o!.svc}${pl.toVersion ? ' ' + pl.toVersion : ''} to ${o!.env}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `${pl.floor.consumers.length} consumers decide the floor: ${pl.floor.consumers.join(', ')}.` : 'No consumer makes the floor.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the apiserver decides.', signed: true, done: p.verb === 'raise' ? `Asked: ${p.stage} to ${p.level}` : `Requested: ${o!.svc} to ${o!.env}`, facts: (pl.verdicts ?? []).map((v) => [`${v.gate} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]) };
 }
 export function promoteConfirm(id: string, propose = api.deliveryPropose): Done {
-  const p = parseP(id)!; const o = offers.get(`${p.ns}/${p.stage}`);
+  const p = parseP(id)!;
   let undone = false;
-  const t = setTimeout(() => { if (!undone) void propose({ namespace: p.ns, stage: p.stage, to: o?.to || undefined }).catch((e: Error & { code?: string }) => refused(e, id)); }, WINDOW);
+  const t = setTimeout(() => { if (!undone) void propose(reqOf(p)).catch((e: Error & { code?: string }) => refused(e, id)); }, WINDOW);
   return { undo: async () => { undone = true; clearTimeout(t); } };
 }
 

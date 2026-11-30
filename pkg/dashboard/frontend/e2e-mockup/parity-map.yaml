@@ -1210,7 +1210,7 @@ routes:
       - Next page
   - id: delivery-decision
     mock: '#/delivery/decisions/promote-billing'
-    dashboard: '#/delivery/decisions/payments-promote-2'
+    dashboard: '#/delivery/decisions/checkout-promote-20'
     view: delivery-change
     landmarks:
       - id: title
@@ -1230,7 +1230,7 @@ routes:
       - Back to Delivery
   - id: stage
     mock: '#/stages/invoices/production'
-    dashboard: '#/stages/payments-service/prod-us'
+    dashboard: '#/stages/checkout/prod-us'
     view: delivery-stage
     landmarks:
       - id: title

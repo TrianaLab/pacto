@@ -44,3 +44,9 @@ export function lgCols(rungs: Rung[]): number[][] {
 export const dlvTabs: [string, string, null, string][] = [['Now', '#/delivery', null, 'inbox'], ['History', '#/delivery/history', null, 'history'], ['Published', '#/delivery/published', null, 'published']];
 export const ladderHref = (id: string) => withQ('#/delivery', { ladder: id });
 export const targetGroups = (ts: Target[]) => { const groups = new Map<string, Target[]>(); ts.forEach((e) => (groups.get(e.group) || groups.set(e.group, []).get(e.group)!).push(e)); return [...groups]; };
+
+// The mockup's flipFirst/flipPlay: when the live poll moves a change, its chip glides from where it was (never under
+// reduced motion). First is read before the update lands, play after.
+const RM = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const flipFirst = () => { const m = new Map<string, DOMRect>(); document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => m.set(el.dataset.tok!, el.getBoundingClientRect())); return m; };
+export const flipPlay = (m: Map<string, DOMRect> | null) => { if (RM() || !m) return; document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => { const a = m.get(el.dataset.tok!); if (!a || typeof el.animate !== 'function') return; const b = el.getBoundingClientRect(); const dx = a.left - b.left, dy = a.top - b.top; if (Math.abs(dx) + Math.abs(dy) < 2) return; el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 1100, easing: 'cubic-bezier(.3,.7,.25,1)' }); }); };

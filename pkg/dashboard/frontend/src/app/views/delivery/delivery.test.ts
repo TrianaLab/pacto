@@ -1,11 +1,11 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, type DeliveryHistory } from '../../data/api/delivery.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
 import type { DeliveryOperation } from '../../../lib/api.ts';
-import { lgCols, gatesOf, shortWhy } from './delivery.ts';
+import { lgCols, gatesOf, shortWhy, flipPlay } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import DlvHistoryView from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
@@ -69,6 +69,23 @@ describe('the Delivery data layer', () => {
 
   it('lists only the decisions this person may answer, with Approve and Hold', () => {
     expect(needsOf(INBOX.held!)).toEqual([expect.objectContaining({ key: 'pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve'], ['hold:pay/payments-promote-2', 'Hold']] })]);
+  });
+
+  it('reads how far a service goes on its own from its Stages levels, stopping at an environment it cannot read', () => {
+    const r = (environment: string, level: string, stage = environment) => ({ environment, level, stage, namespace: 'n', service: 's' }) as never;
+    expect(reachOf('s', ['dev', 'staging', 'prod'], [r('dev', 'autonomous'), r('staging', 'auto-nonbreaking'), r('prod', 'advise')])).toEqual({ reach: 1, step: { id: 'raise:n/prod:auto-nonbreaking', label: 'Next step up: on its own to prod' } });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')])).toEqual({ reach: -1, step: { id: 'raise:n/dev:advise', label: 'Next step up: advise in dev' } });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'autonomous')])).toEqual({ reach: 0, step: null });
+  });
+
+  it('glides a chip the live poll moved from where it was', () => {
+    document.body.innerHTML = '<div id="app"><span data-tok="a"></span><span data-tok="b"></span></div>';
+    const [a, b] = [...document.querySelectorAll<HTMLElement>('[data-tok]')];
+    for (const el of [a, b]) { el.getBoundingClientRect = () => ({ left: 10, top: 0 }) as DOMRect; el.animate = vi.fn() as never; }
+    flipPlay(new Map([['a', { left: 60, top: 5 } as DOMRect], ['b', { left: 10, top: 0 } as DOMRect]]));
+    expect(a.animate).toHaveBeenCalledWith([{ transform: 'translate(50px, 5px)' }, { transform: 'none' }], expect.objectContaining({ duration: 1100 }));
+    expect(b.animate).not.toHaveBeenCalled();
+    document.body.innerHTML = '';
   });
 
   it('says the gate in the mockup words', () => {
