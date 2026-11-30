@@ -583,7 +583,7 @@ func createServiceRows() []surfaceRow {
 	const whyCluster = "MCP reviews the caller in the cluster it signed them in against; the dashboard names the cluster of the namespace"
 	const whyDraft = "MCP callers are agents and never accept a draft; a person signs a created draft in the dashboard"
 	const plan, accept = "POST /api/fleet/services", "POST /api/fleet/services/accept"
-	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "offerings"}
+	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "language", "offerings"}
 	return slices.Concat(
 		body("", "pacto_create_service", plan, why, inputs...),
 		body("", "", accept, whyAccept, inputs...),
