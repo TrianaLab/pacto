@@ -2,7 +2,8 @@
 # Helpers the scenarios that drive Pacto as an agent share (agent-infra.sh and
 # the evaluation that reuses it), plus the two CI steps every scenario that
 # publishes crafted revisions takes. Source it after lib.sh; the person and
-# MCP helpers also need idp-catalog-lib.sh (reg, approve, repo_tags, LREG).
+# MCP helpers also need delivery-lib.sh (approve, person_init) and
+# idp-catalog-lib.sh (reg, approver, repo_tags, LREG).
 #
 # The identities:
 #   - the agent, a ServiceAccount (agent_identity): it reads and proposes over
@@ -53,8 +54,29 @@ person_accept_draft() {
   digest_at "$1" "$2"
 }
 
-# person_approve OP — PERSON_B approves the decision OP's plan asks for.
-person_approve() { approve "$1" "$PERSON_B"; }
+# person_approve OP — PERSON_B, signed in now, records the Approval for the
+# decision OP's plan asks for, through delivery-lib.sh's approve. Call
+# approver "$PERSON_B" first (it runs person_init).
+person_approve() { approve "$PERSON_B" "$APP_NS" "$APP_NS" "$1"; }
+
+# stage_create NS SERVICE ENV LEVEL — the Stage SERVICE-ENV in NS moving the
+# OCIRepository SERVICE (flux, idp-catalog-lib.sh) to the deploy artifacts
+# under $REG_HOST/acme/apps/SERVICE, starting at autonomy LEVEL.
+stage_create() {
+  kubectl apply -f - >/dev/null <<YAML
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: $2-$3, namespace: $1}
+spec:
+  service: {name: $2}
+  environment: $3
+  applyRef: {kind: OCIRepository, name: $2}
+  workload: {kind: Deployment, name: $2}
+  candidates: {registry: {repository: "$REG_HOST/acme/apps/$2"}}
+  startLevel: $4
+  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+YAML
+}
 
 # mcp_forward PORT — forward the dashboard to 127.0.0.1:PORT; sets MCP_URL
 # (its /mcp endpoint) and MCP_PF_PID. Call it directly, not in $(...).

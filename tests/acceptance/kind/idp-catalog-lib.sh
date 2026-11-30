@@ -118,38 +118,13 @@ pf_tcp() {
   echo "$pid"
 }
 
-# person USER GROUP — a kubeconfig impersonating USER in GROUP who logged in now.
-person() {
-  local f server ca cert key
-  f="$(mktemp)"
-  server="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')"
-  ca="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
-  cert="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-certificate-data}')"
-  key="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-key-data}')"
-  cat > "$f" <<YAML
-apiVersion: v1
-kind: Config
-clusters: [{name: kind, cluster: {server: "$server", certificate-authority-data: "$ca"}}]
-users:
-- name: $1
-  user:
-    client-certificate-data: "$cert"
-    client-key-data: "$key"
-    as: $1
-    as-groups: [$2]
-    as-user-extra: {"delivery.pacto.trianalab.io/auth-time": ["$(date -u +%Y-%m-%dT%H:%M:%SZ)"]}
-contexts: [{name: c, context: {cluster: kind, user: $1}}]
-current-context: c
-YAML
-  echo "$f"
-}
-
 # may_approve USER — USER may record an Approval in $APP_NS.
 may_approve() { [ "$(kubectl auth can-i create approvals.delivery.pacto.trianalab.io -n "$APP_NS" --as="$1")" = yes ]; }
 
 # approver USER — USER may plan deliveries and edit $APP_NS, so the chart's
 # aggregated -edit role lets them record an Approval there.
 approver() {
+  person_init
   kubectl apply -f - >/dev/null <<'YAML'
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -164,11 +139,12 @@ YAML
   eventually 60 may_approve "$1" || fail "edit does not let $1 create an Approval: the chart's -edit role was not aggregated"
 }
 
-# approve OP [USER] — USER (default carol) records the decision OP's plan
-# asks for with pacto delivery approve, in the cluster.
-approve() {
+# approve_with_cli OP [USER] — USER (default carol) records the decision OP's
+# plan asks for with pacto delivery approve, in the cluster, signed in through
+# delivery-lib.sh's person_kubeconfig (approver ran person_init).
+approve_with_cli() {
   local who="${2:-carol}"
-  reg env KUBECONFIG="$(person "$who" "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
+  reg env KUBECONFIG="$(person_kubeconfig "$who" "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
     --decision "$(field "$APP_NS" "$1" plan.floor.decision)" --note "the kind run approves" >/dev/null \
     || fail "$who could not approve $APP_NS/$1"
 }
@@ -181,7 +157,7 @@ settle() {
     concluded "$APP_NS" "$1" && return 0
     if held "$APP_NS" "$1" && [ -z "$(kubectl -n "$APP_NS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$1" '.items[] | select(.spec.operation == $o) | .metadata.name')" ]; then
       echo "  $1 is held ($(field "$APP_NS" "$1" plan.question)): carol approves"
-      approve "$1"
+      approve_with_cli "$1"
     fi
     [ "$i" = 80 ] || sleep 3
   done
@@ -525,7 +501,8 @@ artifact() {
 c() { local n="C_$1_${2//./_}"; echo "${!n}"; }
 d() { local n="D_$1_${2//./_}"; echo "${!n}"; }
 # flux NAME — the deployer account, the OCIRepository the Stage NAME-staging
-# moves and the Kustomization that applies it, in $APP_NS, and the Stage.
+# moves and the Kustomization that applies it, in $APP_NS, and the Stage
+# (stage_create, agent-lib.sh).
 flux() {
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
@@ -572,19 +549,8 @@ spec:
   serviceAccountName: $1-deployer
   wait: true
   timeout: 2m
----
-apiVersion: delivery.pacto.trianalab.io/v1
-kind: Stage
-metadata: {name: $1-staging, namespace: $APP_NS}
-spec:
-  service: {name: $1}
-  environment: staging
-  applyRef: {kind: OCIRepository, name: $1}
-  workload: {kind: Deployment, name: $1}
-  candidates: {registry: {repository: "$REG_HOST/acme/apps/$1"}}
-  startLevel: auto-nonbreaking
-  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
 YAML
+  stage_create "$APP_NS" "$1" staging auto-nonbreaking
 }
 # release NAME VERSION — tag the deploy artifact of NAME VERSION with its version.
 release() { oras tag --plain-http "$LREG/acme/apps/$1@$(d "$1" "$2")" "$2" >/dev/null || fail "tagging $1 $2 failed"; }
