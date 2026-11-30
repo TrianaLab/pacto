@@ -154,6 +154,58 @@ plugins:
   # checks it against release/docs-inventory.yaml and refuses a redirect chain.
   - redirects:
       redirect_maps:
+        autonomy-reference.md: integrations/kubernetes/delivery-setup.md#autonomy-reference
+        contract-reference/checks.md: contract-reference/index.md#checks
+        contract-reference/configuration-and-policy.md: contract-reference/index.md#configuration-and-policy
+        contract-reference/dependencies-and-state.md: contract-reference/index.md#dependencies-and-state
+        contract-reference/diff.md: contract-reference/index.md#diff
+        contract-reference/environments.md: contract-reference/index.md#environments
+        contract-reference/inferred-record.md: contract-reference/index.md#inferred-record
+        contract-reference/overrides.md: contract-reference/index.md#overrides
+        contract-reference/publish.md: contract-reference/index.md#publish
+        contract-reference/readiness.md: contract-reference/index.md#readiness
+        contract-reference/sections.md: contract-reference/index.md#sections
+        contract-reference/validation.md: contract-reference/index.md#validation
+        evidence-storage.md: integrations/kubernetes/delivery-setup.md#evidence-storage
+        examples/index.md: contract-reference/index.md#examples
+        external-catalog-reference.md: operational-graph-reference.md#external-catalog-reference
+        fleet-tools.md: mcp-reference.md#fleet-tools
+        golden-paths-reference.md: contract-reference/index.md#golden-paths-reference
+        impact-consumers.md: operational-graph-reference.md#impact-consumers
+        inferred-contracts.md: operational-graph-reference.md#inferred-contracts
+        inferred-offerings.md: contract-reference/index.md#inferred-offerings
+        integrations/kubernetes/delivery-agents.md: integrations/kubernetes/delivery-setup.md#delivery-agents
+        integrations/kubernetes/delivery-environments.md: integrations/kubernetes/delivery-setup.md#delivery-environments
+        integrations/kubernetes/delivery-evals.md: integrations/kubernetes/delivery-setup.md#delivery-evals
+        integrations/kubernetes/delivery-health.md: integrations/kubernetes/delivery-setup.md#delivery-health
+        integrations/kubernetes/delivery-identity.md: integrations/kubernetes/delivery-setup.md#delivery-identity
+        integrations/kubernetes/delivery-platform.md: integrations/kubernetes/delivery-setup.md#delivery-platform
+        integrations/kubernetes/delivery-reach.md: integrations/kubernetes/delivery-setup.md#delivery-reach
+        integrations/kubernetes/delivery-record-keys.md: integrations/kubernetes/delivery-setup.md#delivery-record-keys
+        integrations/kubernetes/delivery-records.md: integrations/kubernetes/delivery-setup.md#delivery-records
+        integrations/kubernetes/delivery-run-records.md: integrations/kubernetes/delivery-setup.md#delivery-run-records
+        integrations/kubernetes/delivery-signed-approvals.md: integrations/kubernetes/delivery-setup.md#delivery-signed-approvals
+        integrations/kubernetes/detection.md: operational-graph-reference.md#detection
+        integrations/kubernetes/evidence-server.md: integrations/kubernetes/delivery-setup.md#evidence-server
+        integrations/kubernetes/linked-workloads.md: operational-graph-reference.md#linked-workloads
+        lockfile.md: contract-reference/index.md#lockfile
+        mcp-delivery-tools.md: mcp-reference.md#mcp-delivery-tools
+        offering-availability.md: contract-reference/index.md#offering-availability
+        operational-graph-clusters.md: operational-graph-reference.md#operational-graph-clusters
+        operational-graph-egress.md: operational-graph-reference.md#operational-graph-egress
+        operational-graph-inferred.md: operational-graph-reference.md#operational-graph-inferred
+        operational-graph-mesh.md: operational-graph-reference.md#operational-graph-mesh
+        operational-graph-providers.md: operational-graph-reference.md#operational-graph-providers
+        operational-graph-tallies.md: operational-graph-reference.md#operational-graph-tallies
+        pactify.md: contract-reference/index.md#pactify
+        pactoignore.md: contract-reference/index.md#pactoignore
+        patterns/index.md: contract-reference/index.md#patterns
+        platform-offerings.md: contract-reference/index.md#platform-offerings
+        plugins.md: contract-reference/index.md#plugins
+        provider-reports.md: operational-graph-reference.md#provider-reports
+        publish-from-ci.md: integrations/kubernetes/delivery-setup.md#publish-from-ci
+        publishing.md: integrations/kubernetes/delivery-setup.md#publishing
+        run-record-reference.md: integrations/kubernetes/delivery-setup.md#run-record-reference
         ask-your-organization.md: impact-what-if.md#who-owns-what-and-what-is-wrong
         autonomy.md: how-pacto-works.md#the-four-levels
         bootstrap-contracts.md: developers.md
@@ -238,6 +290,19 @@ extra_javascript:
 # theory pages under "How Pacto decides" sit AFTER the hands-on ones deliberately
 # -- a first-time visitor should be able to try Pacto before absorbing it. Every
 # label is a word a reader would search for, and no two entries share a label.
+# Pages a Reference entry links instead of listing (#494: eight Reference entries).
+not_in_nav: |
+  /changelog.md
+  /maintainers/
+  /integrations/kubernetes/helm-reference.md
+  /integrations/kubernetes/crd-reference.md
+  /integrations/kubernetes/operator-configuration.md
+  /integrations/kubernetes/rbac.md
+  /integrations/kubernetes/contract-bindings.md
+  /integrations/kubernetes/runtime-observations.md
+  /integrations/kubernetes/field-coverage.md
+  /integrations/kubernetes/artifact-hub.md
+
 nav:
   # The nav follows reader jobs (#494, amendment of 2026-11-30): at most 30
   # entries, no group over 8, at most 18 narrative pages (docs_lint.py leg l).
@@ -272,85 +337,16 @@ nav:
       - How Pacto works: how-pacto-works.md
       - Glossary: glossary.md
   - Reference:
-      - Contract:
-          - contract-reference/index.md
-          - Contract sections: contract-reference/sections.md
-          - Configuration and policy: contract-reference/configuration-and-policy.md
-          - Dependencies and state: contract-reference/dependencies-and-state.md
-          - Readiness: contract-reference/readiness.md
-          - Publish: contract-reference/publish.md
-          - Checks: contract-reference/checks.md
-          - Environments: contract-reference/environments.md
-          - Validation layers: contract-reference/validation.md
-          - Overrides: contract-reference/overrides.md
-          - Change classification: contract-reference/diff.md
-          - Inferred record: contract-reference/inferred-record.md
-          - What pacto init reads: pactify.md
-          - Lockfile: lockfile.md
-          - Packaging ignore: pactoignore.md
-          - Example contracts: examples/index.md
-          - Composition patterns: patterns/index.md
-      - CLI, MCP and dashboard:
-          - CLI reference: cli-reference.md
-          - MCP reference: mcp-reference.md
-          - MCP publish and delivery tools: mcp-delivery-tools.md
-          - Fleet views: fleet-tools.md
-          - Refusal reference: refusal-reference.md
-          - Support policy: support-policy.md
-      - Operational graph and evidence:
-          - Operational graph reference: operational-graph-reference.md
-          - Operational graph tallies: operational-graph-tallies.md
-          - Clusters and target keys: operational-graph-clusters.md
-          - Inferred services: operational-graph-inferred.md
-          - Detected providers: operational-graph-providers.md
-          - Calls that leave the cluster: operational-graph-egress.md
-          - Calls a service mesh records: operational-graph-mesh.md
-          - Impact consumers and evidence: impact-consumers.md
-          - External catalog reference: external-catalog-reference.md
-          - Inferred contracts: inferred-contracts.md
-          - Provider reports: provider-reports.md
-          - Plugin development: plugins.md
-          - Evidence storage: evidence-storage.md
-      - Offerings and publishing:
-          - Platform offerings reference: platform-offerings.md
-          - Inferred offerings: inferred-offerings.md
-          - Offering availability and lifecycle: offering-availability.md
-          - Golden paths reference: golden-paths-reference.md
-          - Publish reference: publishing.md
-          - Publish from CI: publish-from-ci.md
-          - Run record reference: run-record-reference.md
-      - Delivery:
-          - Ladder reference: autonomy-reference.md
-          - Setup and gates: integrations/kubernetes/delivery-setup.md
-          - Environments and the installation ladder: integrations/kubernetes/delivery-environments.md
-          - Platform mode: integrations/kubernetes/delivery-platform.md
-          - Approvals: integrations/kubernetes/delivery-identity.md
-          - Agents: integrations/kubernetes/delivery-agents.md
-          - Signed records and history: integrations/kubernetes/delivery-records.md
-          - Signed approvals: integrations/kubernetes/delivery-signed-approvals.md
-          - Record keys: integrations/kubernetes/delivery-record-keys.md
-          - Run records: integrations/kubernetes/delivery-run-records.md
-          - Health checks: integrations/kubernetes/delivery-health.md
-          - Eval providers: integrations/kubernetes/delivery-evals.md
-          - Appliers: integrations/kubernetes/delivery-reach.md
+      - Contract: contract-reference/index.md
+      - CLI: cli-reference.md
+      - MCP: mcp-reference.md
+      - Delivery settings: integrations/kubernetes/delivery-setup.md
+      - Operational graph: operational-graph-reference.md
       # Kubernetes pages are owned by integrations/kubernetes/docs and assembled
-      # into this site by release/scripts/mkdocs_integration_hook.py. Reference
-      # pages (crd/helm/rbac/operator-config/contract-bindings/runtime-observations/
-      # field-coverage/artifact-hub) are GENERATED by release/scripts/gen_integration_docs.py.
-      - Kubernetes:
-          - What Pacto detects: integrations/kubernetes/detection.md
-          - Evaluate a workload with no Pacto: integrations/kubernetes/linked-workloads.md
-          - Evidence Server: integrations/kubernetes/evidence-server.md
-          - CRD reference: integrations/kubernetes/crd-reference.md
-          - Helm reference: integrations/kubernetes/helm-reference.md
-          - RBAC: integrations/kubernetes/rbac.md
-          - Operator configuration: integrations/kubernetes/operator-configuration.md
-          - Contract bindings: integrations/kubernetes/contract-bindings.md
-          - Runtime observations: integrations/kubernetes/runtime-observations.md
-          - Field coverage: integrations/kubernetes/field-coverage.md
-          - Published artifacts: integrations/kubernetes/artifact-hub.md
+      # into this site by release/scripts/mkdocs_integration_hook.py. The pages the
+      # index links are GENERATED by release/scripts/gen_integration_docs.py.
+      - Kubernetes: integrations/kubernetes/reference.md
+      - Refusal codes: refusal-reference.md
       # changelog.md is assembled at build time from release/units/*/CHANGELOG.md
       # by release/scripts/mkdocs_integration_hook.py (Changesets-generated history).
-      - Changelog:
-          - changelog.md
-          - Abandoned releases: maintainers/releases-abandoned.md
+      - Support policy and changelog: support-policy.md

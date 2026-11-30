@@ -100,7 +100,7 @@ pacto init --cluster --namespace shop --out drafts --plan
 
 `--cluster` drafts a contract for every workload in the namespace that no
 Pacto resource describes. See
-[Draft from a running cluster](https://pacto.run/latest/pactify/#draft-from-a-running-cluster).
+[Draft from a running cluster](https://pacto.run/latest/contract-reference/#draft-from-a-running-cluster).
 
 ## Delivery and the autonomy ladder
 
@@ -142,7 +142,7 @@ and [what OCIOps means](https://pacto.run/latest/why-pacto/#ociops-the-registry-
   [delivery](https://pacto.run/latest/how-pacto-works/#stages-and-records).
 - `pacto init` never renders Helm chart templates and reads Compose files only
   into the inferred record; see
-  [Folders init cannot read whole](https://pacto.run/latest/pactify/#folders-init-cannot-read-whole).
+  [Folders init cannot read whole](https://pacto.run/latest/contract-reference/#folders-init-cannot-read-whole).
 
 The operator's limits are listed in
 [Limitations](https://pacto.run/latest/integrations/kubernetes/troubleshooting/#known-limits).
@@ -150,8 +150,8 @@ The operator's limits are listed in
 ## What you keep if you stop using Pacto
 
 Pacto invents three files:
-`pacto.yaml`, an optional [`.pactoignore`](https://pacto.run/latest/pactoignore/) and the
-`pacto.lock` that [`pacto lock`](https://pacto.run/latest/lockfile/) writes. Nothing outside Pacto reads any
+`pacto.yaml`, an optional [`.pactoignore`](https://pacto.run/latest/contract-reference/#pactoignore) and the
+`pacto.lock` that [`pacto lock`](https://pacto.run/latest/contract-reference/#lockfile) writes. Nothing outside Pacto reads any
 of them. In a cluster, the `Pacto` and delivery custom resources are Pacto's
 too. That is the whole of the lock-in. Everything those files wrap stays
 yours, and you can check that:

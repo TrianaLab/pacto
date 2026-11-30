@@ -41,7 +41,7 @@
   const observed = $derived(d.observedConsumers ?? { items: [], total: 0, count: 0 });
   const hiddenObserved = $derived(d.hiddenObservedConsumers ?? 0);
   const DOCS = 'https://pacto.run/latest/provision-infrastructure/';
-  const UNRESOLVED_DOCS = 'https://pacto.run/latest/platform-offerings/#consumers';
+  const UNRESOLVED_DOCS = 'https://pacto.run/latest/contract-reference/#consumers';
   // The programs that report what they provisioned, observed from their reports; the
   // provider is the service that declares the offering.
   const adapters = $derived(d.adapters ?? { items: [], total: 0, count: 0, conflicting: 0, unattributed: 0 });

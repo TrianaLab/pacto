@@ -174,13 +174,13 @@ valid semver tag; `kubectl get pactorevisions` shows what resolved.
 - **A Stage's applier is not adopted.** `status.applier` names the manager the
   promoter found: `ApplierConflict` means another manager owns a workload, and
   `ApplierUnknown` means Pacto could not tell. The promoter adopts Argo CD and
-  Flux only ([which manager applies a Stage](delivery-reach.md#which-manager-applies-a-stage)).
+  Flux only ([which manager applies a Stage](delivery-setup.md#which-manager-applies-a-stage)).
 - **Records are not written.** Read the Stage's `RecordStoreReady` reason.
   `WriteOnceTags` is healthy; `RegistryUnavailable` quotes the registry
-  ([check it works](delivery-records.md#check-it-works)).
+  ([check it works](delivery-setup.md#check-it-works)).
 - **An approval does not count.** An Approval counts once its record is
   written; an empty `status.record` means approve again
-  ([signed approvals](delivery-signed-approvals.md)).
+  ([signed approvals](delivery-setup.md#delivery-signed-approvals)).
 
 `pacto impact` in CI prints one `Targets:` line per cluster snapshot:
 

@@ -545,7 +545,7 @@ const agentGuidance = "An AI agent is a service and uses the same sections. The 
 	"of type mcp whose ref is a tools/list result; removing a tool is breaking, adding one is non-breaking. " +
 	"The model it calls is a dependency: one with a contract is compared by its range, one without is " +
 	"external: true with its version, so swapping it is potentially breaking. Its eval suite is a checks entry, " +
-	"run by an eval runner that signs its result. See " + docsURL + "contract-reference/checks/#an-agent-is-a-service"
+	"run by an eval runner that signs its result. See " + docsURL + "contract-reference/#an-agent-is-a-service"
 
 type schemaResult struct {
 	Description string `json:"description"`

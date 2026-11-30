@@ -569,7 +569,7 @@ def check_coordinates() -> None:
     # Authored install snippets must use the manifest chart coordinate, not a stale one.
     for path, unit in ((os.path.join(K8S, "docs", "installation.md"), "operator-chart"),
                        (os.path.join(K8S, "docs", "delivery-setup.md"), "operator-chart"),
-                       (os.path.join(REPO_ROOT, "docs", "pactify.md"), "operator-chart")):
+                       (os.path.join(REPO_ROOT, "docs", "contract-reference", "index.md"), "operator-chart")):
         name = os.path.basename(path)
         chart_coord = units[unit]["coordinate"]
         text = read(path)
@@ -580,7 +580,11 @@ def check_coordinates() -> None:
         # ships a copy-pasteable command that 404s (this happened: 4.7.0 and 5.0.0).
         # The pinned commands live in generated/_{install,upgrade}-command.md, built
         # from the manifest; authored prose must --8<-- them, never inline a literal.
-        for ver in re.findall(r"--version\s+(\d\S*)", text):
+        # Only a chart command counts, judged by the block it sits in (a command
+        # wraps over lines): the contract reference also shows
+        # `pacto block plan ... --version 1.0.0`, which versions an offering.
+        chart_blocks = "\n\n".join(b for b in re.split(r"\n\s*\n", text) if re.search(r"\bhelm\b|/charts/", b))
+        for ver in re.findall(r"--version\s+(\d\S*)", chart_blocks):
             problems.append(
                 f"{name}: hand-written --version {ver}; include "
                 f"generated/_install-command.md, _upgrade-command.md or "

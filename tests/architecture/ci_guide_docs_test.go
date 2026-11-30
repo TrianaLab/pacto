@@ -58,8 +58,8 @@ func TestCIGuideDocumentsInMemoryMigration(t *testing.T) {
 			t.Errorf("docs/ci.md does not mention %q", want)
 		}
 	}
-	if !strings.Contains(readRepoFile(t, "docs", "contract-reference", "validation.md"), "migratedFrom") {
-		t.Error("docs/contract-reference/validation.md does not document migratedFrom")
+	if !strings.Contains(readRepoFile(t, "docs", "contract-reference", "index.md"), "migratedFrom") {
+		t.Error("docs/contract-reference/index.md does not document migratedFrom")
 	}
 }
 
@@ -73,7 +73,7 @@ func TestCIGuideImpactRecipeRefusesPartial(t *testing.T) {
 	}
 	for _, path := range [][]string{
 		{"docs", "ci.md"},
-		{"integrations", "kubernetes", "docs", "delivery-records.md"},
+		{"integrations", "kubernetes", "docs", "delivery-setup.md"},
 		{"integrations", "kubernetes", "charts", "pacto-operator", "templates", "NOTES.txt"},
 	} {
 		if !strings.Contains(strings.Join(strings.Fields(readRepoFile(t, path...)), " "), "provisioning and usage record (cost included)") {

@@ -78,9 +78,9 @@ func TestDocsDoNotConflateOrOverclaimCollectors(t *testing.T) {
 	files := []string{
 		"README.md", "MANIFEST.md", "CONTRIBUTING.md", "ARCHITECTURE.md",
 		"docs/index.md", "docs/how-pacto-works.md", "docs/examples/dashboard-demo.md",
-		"docs/evidence-storage.md",
-		"docs/quickstart.md", "docs/developers.md", "docs/fleet-tools.md",
-		"docs/mcp-integration.md", "docs/mcp-reference.md", "docs/patterns/index.md",
+		"integrations/kubernetes/docs/delivery-setup.md",
+		"docs/quickstart.md", "docs/developers.md", "docs/contract-reference/index.md",
+		"docs/mcp-integration.md", "docs/mcp-reference.md",
 		"docs/runtime-conformance.md", "docs/why-pacto.md",
 	}
 	engineConflation := regexp.MustCompile(`(?i)kubernetes (collector|operator)[^.\n]{0,30}\bis the engine\b`)

@@ -20,8 +20,7 @@ func TestCatalogDigestPinsMatchDefault(t *testing.T) {
 		path []string
 	}{
 		{digest, []string{"tests", "acceptance", "local", "declare-fixture", "pacto.inferred.yaml"}},
-		{short, []string{"docs", "pactify.md"}},
-		{short, []string{"docs", "contract-reference", "inferred-record.md"}},
+		{short, []string{"docs", "contract-reference", "index.md"}},
 	} {
 		if !strings.Contains(readRepoFile(t, pin.path...), "default "+pin.want) {
 			t.Errorf("%s does not name the default catalog digest %s", strings.Join(pin.path, "/"), pin.want)

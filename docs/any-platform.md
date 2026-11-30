@@ -46,7 +46,7 @@ adds each service's runtime conformance next to its contract.
 |---|---|---|
 | Records | Services and calls, under `<registry>/pacto-inferred/<producer>` | The tool, with its key (`pacto push --sign-key`) |
 | The served route | `GET /api/backstage/entities`: every service with its provenance, ranges, range status, conformance, offering and producer | Nobody: the dashboard answers with what the reader may read |
-| [Signed evidence](how-pacto-works.md#collectors-and-the-evidence-boundary) | Running targets (`WorkloadObserved`) and [provisioning reports](provider-reports.md) (`ResourceProvisioned`) | The tool, under a grant in the Evidence Server's trust config |
+| [Signed evidence](how-pacto-works.md#collectors-and-the-evidence-boundary) | Running targets (`WorkloadObserved`) and [provisioning reports](operational-graph-reference.md#provider-reports) (`ResourceProvisioned`) | The tool, under a grant in the Evidence Server's trust config |
 
 </section>
 <section data-for="tool-to-reg" data-kicker="Seam" markdown>
@@ -98,12 +98,12 @@ pacto evidence send envelope.json --url "$EVIDENCE_URL/api/evidence/v1/envelopes
 The first run creates the key; hand `my-idp__my-idp-2026.pub` to the platform.
 Each record's `pacto.yaml` holds only `pactoVersion`, `service.name` and
 `service.version`, and every other fact is a field of the
-[inferred record](contract-reference/inferred-record.md) with its `source`
+[inferred record](contract-reference/index.md#inferred-record) with its `source`
 and `confidence`.
 
 ### Contribute an offering
 
-A record may also carry an [inferred offering](inferred-offerings.md) that a
+A record may also carry an [inferred offering](contract-reference/index.md#inferred-offerings) that a
 person reviews and accepts: its `pacto.yaml` adds `service.offering`,
 `service.summary` and one configuration with a closed parameter schema, with
 the same key, grant and repository.
@@ -125,7 +125,7 @@ declares the same service wins over it.
 ## Signed evidence
 
 The platform adds the producer's public key to the Evidence Server's
-[trust config](provider-reports.md#trust-store-and-trust-config). The entry under
+[trust config](operational-graph-reference.md#trust-store-and-trust-config). The entry under
 `pacto-inferred` grants it the right to contribute records; the others list
 the contract repositories it reports targets about:
 
@@ -156,10 +156,10 @@ reported reads `Reported by: my-idp`, and goes stale when it stops reporting.
 
 - A contributed service reads `inferred` and `contributed by my-idp`. Its
   calls never satisfy a range and never clear a gate until a person runs
-  [`pacto declare`](publishing.md#declare-a-running-service).
+  [`pacto declare`](integrations/kubernetes/delivery-setup.md#declare-a-running-service).
 - A consumer that no producer reports on reads `Unknown`, never ready.
 - Each producer shows as its own `producer/<id>` row in
-  [Detected providers](operational-graph-providers.md#producers).
+  [Detected providers](operational-graph-reference.md#producers).
 - Agents read the same services with `pacto_fleet_search` and
   `pacto_fleet_get`, with the same provenance names.
 

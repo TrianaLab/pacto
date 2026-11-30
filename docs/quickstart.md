@@ -46,7 +46,7 @@ pacto version
 ```
 
 The script checks each download's SHA-256 and puts `pacto` and the two
-[official plugins](plugins.md) in `/usr/local/bin`. To install without `sudo`:
+[official plugins](contract-reference/index.md#plugins) in `/usr/local/bin`. To install without `sudo`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh \
@@ -102,7 +102,7 @@ orders is valid (service.version not declared)
 
 `pacto validate` checks the file's shape, that its fields agree with each
 other and your platform's policies. The
-[contract reference](contract-reference/validation.md#validation-layers) lists
+[contract reference](contract-reference/index.md#validation) lists
 every rule.
 
 </section>

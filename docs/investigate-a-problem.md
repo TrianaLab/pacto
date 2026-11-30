@@ -83,7 +83,7 @@ read from a local directory reads **Not checked**.
 ### Declare an inferred service { #declare-an-inferred-service }
 
 A service Pacto only inferred offers **Declare this service**. It plans what
-[`pacto declare`](publishing.md#declare-a-running-service) would publish, with
+[`pacto declare`](integrations/kubernetes/delivery-setup.md#declare-a-running-service) would publish, with
 your own credentials, and signs it with **Sign as** or saves an unsigned draft.
 The panel always shows the CLI command that does the same.
 
@@ -197,7 +197,7 @@ A [record](glossary.md#record) is about one change to one
 approved and how it ended. Refusals are recorded too, and a record holds no
 secret. Read `.predicate.guarded` first: `true` means the cluster confirmed
 who asked and who approved. The
-[records reference](integrations/kubernetes/delivery-records.md) lists every
+[records reference](integrations/kubernetes/delivery-setup.md#delivery-records) lists every
 field.
 
 ### Where records live { #where-records-live }
@@ -302,7 +302,7 @@ coverage snapshot is written only from the command's own flag:
 pacto fleet status --stats-registry ghcr.io/acme/pacto-stats
 ```
 
-The [run record reference](run-record-reference.md) lists every field and
+The [run record reference](integrations/kubernetes/delivery-setup.md#run-record-reference) lists every field and
 the two-job CI workflow.
 
 </section>
@@ -329,7 +329,7 @@ fleet. These restricted readers see no coverage history.
 ### Match and completeness trends
 
 The 12-week match and completeness trends come from the
-[coverage records](run-record-reference.md#coverage-records) that
+[coverage records](integrations/kubernetes/delivery-setup.md#coverage-records) that
 `pacto fleet status` writes.
 
 </section>

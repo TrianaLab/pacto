@@ -405,7 +405,7 @@ func TestSchemaTool(t *testing.T) {
 	if !strings.Contains(parsed.Description, "the control plane for what agents and people change in your platform") || !strings.Contains(parsed.Description, "a bare team name") {
 		t.Errorf("expected description to mention Pacto, got: %s", parsed.Description)
 	}
-	if !strings.Contains(parsed.Agents, "An AI agent is a service") || !strings.HasSuffix(parsed.Agents, "contract-reference/checks/#an-agent-is-a-service") {
+	if !strings.Contains(parsed.Agents, "An AI agent is a service") || !strings.HasSuffix(parsed.Agents, "contract-reference/#an-agent-is-a-service") {
 		t.Errorf("expected agent guidance and its link, got: %s", parsed.Agents)
 	}
 	if parsed.Docs == "" {

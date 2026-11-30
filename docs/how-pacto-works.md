@@ -79,7 +79,7 @@ Pacto ships a runtime watcher for Linux: `pacto run` wraps one command, `pacto a
 
 ### Evidence from places you cannot watch { #registry-conformance }
 
-Edge sites, air-gapped estates and CI runners sign a report and push it to the Evidence Server (`pacto evidence serve`). Traffic goes one way, every envelope is signed and your registry is the only store, so the registry needs pull and referrer push on every subject repository. [Evidence protocol and storage](evidence-storage.md#registry-conformance) lists every requirement, the commands and the wire format.
+Edge sites, air-gapped estates and CI runners sign a report and push it to the Evidence Server (`pacto evidence serve`). Traffic goes one way, every envelope is signed and your registry is the only store, so the registry needs pull and referrer push on every subject repository. [Evidence protocol and storage](integrations/kubernetes/delivery-setup.md#registry-conformance) lists every requirement, the commands and the wire format.
 
 </section>
 <section data-for="compare" data-kicker="Pacto" markdown>
@@ -105,7 +105,7 @@ The findings give four states: **Compliant**, **NonCompliant**, **Unknown** and 
 
 One line per problem, each with a code. A confirmed contradiction is an error, and a check Pacto could not make is `Unknown`.
 
-- [Validation layers](contract-reference/validation.md)
+- [Validation layers](contract-reference/index.md#validation)
 
 </section>
 <section data-for="opgraph" data-kicker="Core" markdown>
@@ -176,7 +176,7 @@ The dashboard overview, `pacto fleet overview` and `pacto_fleet_overview` say ho
 ![The fleet map focused on payments-service: four callers on the left, orders-service outlined red and audit-log's call observed but not declared, three callees on the right](assets/screenshots/dashboard-graph-light.png#only-light)
 ![The fleet map focused on payments-service: four callers on the left, orders-service outlined red and audit-log's call observed but not declared, three callees on the right](assets/screenshots/dashboard-graph-dark.png#only-dark)
 
-- [Operational graph tallies](operational-graph-tallies.md)
+- [Operational graph tallies](operational-graph-reference.md#operational-graph-tallies)
 
 </section>
 </div>
@@ -224,7 +224,7 @@ For agents
 
 ## Semantic diff
 
-The diff classifies the change as `BREAKING`, potentially breaking or not. See [change classification](contract-reference/diff.md).
+The diff classifies the change as `BREAKING`, potentially breaking or not. See [change classification](contract-reference/index.md#diff).
 
 In the CLI
 :   `pacto diff`
@@ -234,7 +234,7 @@ In the CLI
 
 ## Each consumer
 
-Pacto follows every dependent, direct and transitive, to the places it runs and the owners to tell. [What an affected consumer carries](impact-consumers.md#what-an-affected-consumer-carries) lists every field.
+Pacto follows every dependent, direct and transitive, to the places it runs and the owners to tell. [What an affected consumer carries](operational-graph-reference.md#what-an-affected-consumer-carries) lists every field.
 
 ### Confidence model { #confidence-model }
 
@@ -287,7 +287,7 @@ Every check answers Pass, Fail or Unknown. Unknown means Pacto could not see eno
 
 ## Who may approve
 
-Agents can plan, ask for and cancel their own changes; only people approve. The person who asked cannot approve. See [where approving works](integrations/kubernetes/delivery-identity.md#where-approving-works).
+Agents can plan, ask for and cancel their own changes; only people approve. The person who asked cannot approve. See [where approving works](integrations/kubernetes/delivery-setup.md#where-approving-works).
 
 ### Where you follow it
 
@@ -330,7 +330,7 @@ A new Stage starts on observe and changes nothing.
 
 ### Earned autonomy: Pacto proposes, a person decides { #earned-autonomy-pacto-proposes-a-person-decides }
 
-After 10 good versions by default, Pacto proposes the next level, and a different person approves each step up. [Ladder reference](autonomy-reference.md) has the rules and [Leaving observe](autonomy-reference.md#leaving-observe) the steps.
+After 10 good versions by default, Pacto proposes the next level, and a different person approves each step up. [Ladder reference](integrations/kubernetes/delivery-setup.md#autonomy-reference) has the rules and [Leaving observe](integrations/kubernetes/delivery-setup.md#leaving-observe) the steps.
 
 </section>
 <section data-for="after" data-kicker="Check" markdown>

@@ -35,12 +35,12 @@ pacto init --plan services/*            # what init would write; changes nothing
 pacto init --owner payments services/*
 ```
 
-`pacto init` reads the Dockerfile, Kubernetes files, Helm chart, Compose file and owner files a folder holds and writes `pacto.yaml`. Init keeps a `pacto.yaml` that is already there, so you can run it again after you fix a folder. The plan lists the services each one calls, what init could not tell under **Unknown** and what to do **Next** ([What pacto init reads](pactify.md)).
+`pacto init` reads the Dockerfile, Kubernetes files, Helm chart, Compose file and owner files a folder holds and writes `pacto.yaml`. Init keeps a `pacto.yaml` that is already there, so you can run it again after you fix a folder. The plan lists the services each one calls, what init could not tell under **Unknown** and what to do **Next** ([What pacto init reads](contract-reference/index.md#pactify)).
 
 You can start from somewhere else too:
 
 - **A golden path.** See [Publish a golden path](#golden-paths) below.
-- **A running cluster.** `pacto init --cluster --namespace <ns> --out <dir>` drafts a contract for each workload no Pacto describes ([Draft from a running cluster](pactify.md#draft-from-a-running-cluster)).
+- **A running cluster.** `pacto init --cluster --namespace <ns> --out <dir>` drafts a contract for each workload no Pacto describes ([Draft from a running cluster](contract-reference/index.md#draft-from-a-running-cluster)).
 - **An agent.** The MCP tool `pacto_create` with `pactify: true` plans the same contracts and writes them only when the agent sets `dry_run` to false.
 
 <!-- TODO(494-rebase): name the pacto_block_* tool an agent uses here once the block kernel lands; pacto_create is folded into it. -->
@@ -52,7 +52,7 @@ You can start from somewhere else too:
 
 Work through the **Unknown** list of each service.
 
-- **Dependencies.** Replace each `compatibility: unknown` with the versions your service accepts, such as `^2.0.0` for any 2.x. With the other service's contract in `--fleet`, init proposes a range in a comment. Until you declare one, impact cannot tell whether a change to that dependency breaks your service, and a `BREAKING` change stays unverified. Then run `pacto lock .` ([Lockfile](lockfile.md)).
+- **Dependencies.** Replace each `compatibility: unknown` with the versions your service accepts, such as `^2.0.0` for any 2.x. With the other service's contract in `--fleet`, init proposes a range in a comment. Until you declare one, impact cannot tell whether a change to that dependency breaks your service, and a `BREAKING` change stays unverified. Then run `pacto lock .` ([Lockfile](contract-reference/index.md#lockfile)).
 - **Interfaces.** Pacto sees API changes only in an interface the contract declares. The `openapi-infer` plugin writes `interfaces/openapi.yaml` from FastAPI or Huma code; run it from the service folder with the project's dependencies installed.
 - **Configuration.** If your configuration already ships a JSON Schema, such as a Helm chart's `values.schema.json`, vendor that file into the folder and point `configurations[].schema` at it. Otherwise the `schema-infer` plugin writes one from a config file, resolved relative to the folder.
 - **Infrastructure.** Find what your platform team offers with `pacto fleet search --offering <slug>` and pick a version with `pacto fleet versions <slug>`. `pacto validate` checks the values you write against the provider's schema ([Provision infrastructure through contracts](provision-infrastructure.md)).
@@ -76,9 +76,9 @@ interfaces:
     A service folder is published whole: `pacto pack` and `pacto push` upload
     every file in it, so `pacto pull` hands your config values, secrets
     included, to anyone who can read the artifact. Delete `config.yaml` once
-    the schema exists, or list it in [`.pactoignore`](pactoignore.md).
+    the schema exists, or list it in [`.pactoignore`](contract-reference/index.md#pactoignore).
 
-Both plugins ship as separate binaries. The installer script fetches them; `go install` and `make build` build only `pacto` ([Official plugins](plugins.md#official-plugins)).
+Both plugins ship as separate binaries. The installer script fetches them; `go install` and `make build` build only `pacto` ([Official plugins](contract-reference/index.md#official-plugins)).
 
 </section>
 <section data-for="validate" data-kicker="Step 3 of 6" markdown>
@@ -90,7 +90,7 @@ for d in services/*/; do pacto validate "$d"; done
 pacto init --plan services/payments --fleet services
 ```
 
-`--fleet` reads the other contracts and lists the services that declare this one under `Used by`. [Validation layers](contract-reference/validation.md) lists every rule and error code, and [Contract sections](contract-reference/sections.md) every field.
+`--fleet` reads the other contracts and lists the services that declare this one under `Used by`. [Validation layers](contract-reference/index.md#validation) lists every rule and error code, and [Contract sections](contract-reference/index.md#sections) every field.
 
 </section>
 <section data-for="impact" data-kicker="Step 4 of 6" markdown>
@@ -134,7 +134,7 @@ pacto ci --publish    # publish it
 
 ## Step 6 of 6: Ship through Stages
 
-Delivery is opt-in, installed once per cluster ([Install](integrations/kubernetes/delivery-setup.md#install)). With delivery on, Pacto creates a [Stage](glossary.md#stage) for each environment (`staging`, then `production`) once a signed version is published. Each Stage starts on observe: it moves nothing until you [leave observe](autonomy-reference.md#leaving-observe).
+Delivery is opt-in, installed once per cluster ([Install](integrations/kubernetes/delivery-setup.md#install)). With delivery on, Pacto creates a [Stage](glossary.md#stage) for each environment (`staging`, then `production`) once a signed version is published. Each Stage starts on observe: it moves nothing until you [leave observe](integrations/kubernetes/delivery-setup.md#leaving-observe).
 
 ```bash
 kubectl get stages.delivery.pacto.trianalab.io -A          # the digest each Stage runs
@@ -180,7 +180,7 @@ flowchart LR
 
 A golden path holds the contract and files every new service of its kind
 starts with. `service.template` marks it, and each entry of `plugins` names a
-[plugin](plugins.md) the path offers to run:
+[plugin](contract-reference/index.md#plugins) the path offers to run:
 
 ```yaml
 pactoVersion: "2.4"
@@ -205,7 +205,7 @@ Its dependencies and configuration references point at the
 [offerings](provision-infrastructure.md) every new service requires; the fleet
 lists them as the path's requirements. Publish each version with
 `pacto publish`, signed with the key under `publish.sign`
-([reference](golden-paths-reference.md)).
+([reference](contract-reference/index.md#golden-paths-reference)).
 
 </section>
 <section data-for="find" data-kicker="Developer" markdown>
@@ -221,7 +221,7 @@ signature and a command to copy.
 ![The dashboard's Golden paths page: a figure ranks the paths by the services they created, http-service created 1 of the 46 services and 45 declare none, above the list of paths](assets/screenshots/dashboard-golden-paths-dark.png#only-dark)
 
 Each surface finds the paths
-[published](publishing.md#the-organization-index-entry) under a registry: the
+[published](integrations/kubernetes/delivery-setup.md#the-organization-index-entry) under a registry: the
 chart's `registry` value, `pacto dashboard --registry ghcr.io/acme` or
 `--discover ghcr.io/acme` on the CLI and MCP. GHCR serves no `_catalog`, so
 there a path with no index entry is unknown, never absent.

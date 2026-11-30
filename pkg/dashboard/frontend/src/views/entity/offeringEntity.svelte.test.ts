@@ -520,7 +520,7 @@ describe('adapters reporting', () => {
     const note = target.querySelector('[data-testid="unresolved-uses"]') as HTMLElement;
     expect(text(note)).toContain('3 declared uses may name a provider of this offering but did not resolve: the reference is not digest-pinned or locked');
     expect(note.querySelector('.tone-info')?.textContent).toBe('inferred');
-    expect(note.querySelector('a')?.getAttribute('href')).toBe('https://pacto.run/latest/platform-offerings/#consumers');
+    expect(note.querySelector('a')?.getAttribute('href')).toBe('https://pacto.run/latest/contract-reference/#consumers');
     done();
   });
 

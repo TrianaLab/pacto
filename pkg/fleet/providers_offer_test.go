@@ -108,7 +108,7 @@ func shippedFingerprints(t *testing.T) map[string]workloadmanager.Fingerprints {
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := os.ReadFile("../../docs/operational-graph-providers.md")
+	page, err := os.ReadFile("../../docs/operational-graph-reference.md")
 	if err != nil {
 		t.Fatal(err)
 	}

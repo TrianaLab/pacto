@@ -162,7 +162,7 @@ through offerings:
 ### Inferred offerings
 
 Under every profile, a cluster-wide operator with `registry` set reads each
-XRD and pushes it as a signed [inferred offering](../../inferred-offerings.md).
+XRD and pushes it as a signed [inferred offering](../../contract-reference/index.md#inferred-offerings).
 Turn it off with `crossplane.offerings.enabled=false`.
 
 </section>

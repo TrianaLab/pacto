@@ -91,7 +91,7 @@ A link with any other token is refused with `SignInLinkNeedsDashboardToken`.
 Every view follows the signed-in person's RBAC. Propose, approve, cancel, roll
 back and unfreeze go to the API server with your own token, and the dashboard
 offers an action only where your RBAC allows it. Approving a held change needs
-your own identity ([approvals](delivery-identity.md#who-may-decide)).
+your own identity ([approvals](delivery-setup.md#who-may-decide)).
 
 ### Without sign-in {#without-sign-in}
 

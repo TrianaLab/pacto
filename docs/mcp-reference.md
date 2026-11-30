@@ -1,4 +1,4 @@
-# MCP reference
+# MCP
 
 This page lists the tools, inputs and limits of `pacto mcp`. For a
 walkthrough, start with [Drive Pacto from an agent](mcp-integration.md).
@@ -9,11 +9,11 @@ walkthrough, start with [Drive Pacto from an agent](mcp-integration.md).
 |--------|-------|--------------|-----------------|
 | **Authoring** | `pacto_create`, `pacto_edit`, `pacto_check`, `pacto_schema` | Create, edit and validate Pacto *contracts*. | Operate on contract files only. `pacto_edit` writes only after validation. Over HTTP only `pacto_schema` is served. |
 | **Generated service** | Derived per operation from a bundle's OpenAPI interfaces (`getUser`, `createRefund`, …) | Invoke the *live service* the contract describes. | Read-only (`GET`/`HEAD`) unless you pass `--allow-writes`; every call has a 30-second timeout and follows no redirect, so a 3xx comes back to the agent as the result. |
-| **Fleet query** | `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_status`, `pacto_fleet_explain`, `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_attention`, `pacto_fleet_neighborhood`, `pacto_fleet_map`, `pacto_fleet_versions`, `pacto_fleet_revision_document`, `pacto_fleet_overview`, [`pacto_impact`](how-pacto-works.md#the-mcp-tool-and-the-dashboard) | Read-only queries over the *operational system*: services, revisions, targets, owners, business domains, offerings, [external systems](external-catalog-reference.md), relationships and what needs attention. `pacto_fleet_get`, `pacto_fleet_graph` and `pacto_fleet_explain` take `external:<identity>`, and `pacto_fleet_entities` lists them with `kind: external`, or with `outside_contract: true` those with a [managed resource outside contract](operational-graph-tallies.md#resources-through-offerings). `pacto_impact` projects a contract diff onto that system to report which consumers a change affects, or asks what happens if a service becomes unavailable, is removed or regresses. `pacto_fleet_get` returns each revision's bundle signature check and OCI referrers as `provenance`, and the service's `ownerProvenance`: where its owner comes from, `declared`, `declared-via-target`, `attested` or `inferred`, with `ownerSource`, the file, commit and CI signer an `attested` owner was read from. `pacto_fleet_revision_document` reads one document a revision's bundle carries, as the dashboard's revision page does. `pacto_fleet_map` answers the whole fleet as groups by `group_by` (`domain`, `team` or `environment`), with the declared ↔ observed `match` and contract completeness per group and for the fleet; `group` pages one group's services and `focus` lists one service's callers and callees, as `pacto fleet map` and the dashboard's [fleet map](impact-what-if.md#the-headline-figures) do. `pacto_fleet_get` and `pacto_fleet_entity` carry a service's `contractCompleteness`, and `pacto_fleet_status` the fleet's ([contract completeness](operational-graph-tallies.md#contract-completeness)). `pacto_fleet_overview` answers "how healthy is the organization and how much do we know" in one call, as `pacto fleet overview` does: a target is failing when its own health check reports it is not healthy and unknown when Pacto cannot tell, and a failing check leaves compliance `Unknown`; see [Organizational health and knowledge](how-pacto-works.md#organizational-health-and-knowledge). The fleet tools mark target evidence older than 24 hours as stale unless `--freshness` says otherwise. `pacto_fleet_entities` takes `consumes` to list the services that use an [offering](platform-offerings.md#consumers), and with `phase` and `environment` only those whose provisioning status in that phase is in that environment. `pacto_fleet_entities` takes `consumable` to list the [offerings you may consume](platform-offerings.md#offerings-you-may-consume) with their parameters and a snippet. For a service, `pacto_fleet_entity` lists the [resources it consumes](provision-infrastructure.md#resources-a-service-consumes) with `providerOwner`, `providerAvailability`, `requested` (declared) and `consumption`, plus `hiddenProviders`, and its `changes` in version order; `reached: true` on a stdio server adds when each change reached a Stage, from delivery records, and any other server answers `times: not-read`; `pacto_fleet_attention` and `pacto_fleet_status` report `PROVISIONING_FAILED`, `PROVISIONING_STALE` and `PROVISIONING_NONCONFORMANT` (a signed report lists paths where the resource differs from the request) in the `provisioning` category. `pacto_fleet_status` also carries `providers`, the [providers Pacto detected](operational-graph-providers.md) with their evidence, what each is used for and their status, and `providersTruncated` when the list was cut. With `--detected`, `pacto mcp --fleet` adds the [rows the operator detected](operational-graph-providers.md#detected-rows), each `provenance: inferred` with its `asOf` and without its `hint`. Each [trace backend](operational-graph-providers.md#trace-backends) is its own row with its own status, and a source marked `cautionOnly`, such as the OTLP receiver, never corroborates a declared dependency. | Always read-only: they write nothing. They still make network calls, and the server that hosts them may also register write tools; see [Fleet query safety](#fleet-query-safety). Catalog mode is the only server with no write tool. |
+| **Fleet query** | `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_status`, `pacto_fleet_explain`, `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_attention`, `pacto_fleet_neighborhood`, `pacto_fleet_map`, `pacto_fleet_versions`, `pacto_fleet_revision_document`, `pacto_fleet_overview`, [`pacto_impact`](how-pacto-works.md#the-mcp-tool-and-the-dashboard) | Read-only queries over the *operational system*: services, revisions, targets, owners, business domains, offerings, [external systems](operational-graph-reference.md#external-catalog-reference), relationships and what needs attention. `pacto_fleet_get`, `pacto_fleet_graph` and `pacto_fleet_explain` take `external:<identity>`, and `pacto_fleet_entities` lists them with `kind: external`, or with `outside_contract: true` those with a [managed resource outside contract](operational-graph-reference.md#resources-through-offerings). `pacto_impact` projects a contract diff onto that system to report which consumers a change affects, or asks what happens if a service becomes unavailable, is removed or regresses. `pacto_fleet_get` returns each revision's bundle signature check and OCI referrers as `provenance`, and the service's `ownerProvenance`: where its owner comes from, `declared`, `declared-via-target`, `attested` or `inferred`, with `ownerSource`, the file, commit and CI signer an `attested` owner was read from. `pacto_fleet_revision_document` reads one document a revision's bundle carries, as the dashboard's revision page does. `pacto_fleet_map` answers the whole fleet as groups by `group_by` (`domain`, `team` or `environment`), with the declared ↔ observed `match` and contract completeness per group and for the fleet; `group` pages one group's services and `focus` lists one service's callers and callees, as `pacto fleet map` and the dashboard's [fleet map](impact-what-if.md#the-headline-figures) do. `pacto_fleet_get` and `pacto_fleet_entity` carry a service's `contractCompleteness`, and `pacto_fleet_status` the fleet's ([contract completeness](operational-graph-reference.md#contract-completeness)). `pacto_fleet_overview` answers "how healthy is the organization and how much do we know" in one call, as `pacto fleet overview` does: a target is failing when its own health check reports it is not healthy and unknown when Pacto cannot tell, and a failing check leaves compliance `Unknown`; see [Organizational health and knowledge](how-pacto-works.md#organizational-health-and-knowledge). The fleet tools mark target evidence older than 24 hours as stale unless `--freshness` says otherwise. `pacto_fleet_entities` takes `consumes` to list the services that use an [offering](contract-reference/index.md#consumers), and with `phase` and `environment` only those whose provisioning status in that phase is in that environment. `pacto_fleet_entities` takes `consumable` to list the [offerings you may consume](contract-reference/index.md#offerings-you-may-consume) with their parameters and a snippet. For a service, `pacto_fleet_entity` lists the [resources it consumes](provision-infrastructure.md#resources-a-service-consumes) with `providerOwner`, `providerAvailability`, `requested` (declared) and `consumption`, plus `hiddenProviders`, and its `changes` in version order; `reached: true` on a stdio server adds when each change reached a Stage, from delivery records, and any other server answers `times: not-read`; `pacto_fleet_attention` and `pacto_fleet_status` report `PROVISIONING_FAILED`, `PROVISIONING_STALE` and `PROVISIONING_NONCONFORMANT` (a signed report lists paths where the resource differs from the request) in the `provisioning` category. `pacto_fleet_status` also carries `providers`, the [providers Pacto detected](operational-graph-reference.md#operational-graph-providers) with their evidence, what each is used for and their status, and `providersTruncated` when the list was cut. With `--detected`, `pacto mcp --fleet` adds the [rows the operator detected](operational-graph-reference.md#detected-rows), each `provenance: inferred` with its `asOf` and without its `hint`. Each [trace backend](operational-graph-reference.md#trace-backends) is its own row with its own status, and a source marked `cautionOnly`, such as the OTLP receiver, never corroborates a declared dependency. | Always read-only: they write nothing. They still make network calls, and the server that hosts them may also register write tools; see [Fleet query safety](#fleet-query-safety). Catalog mode is the only server with no write tool. |
 | **Fleet query**: member clusters | `pacto_cluster_list` | Lists the member clusters that joined this hub through the registry: approved, pending with why and removed, and per approved member its `mappings`: the group mapping in force per issuer, with who approved it and when. Its `candidates` are the clusters the hub's Argo CD, Flux, Cluster API, OCM or Rancher know, each matched to a member only by a UID it states. See [Member clusters](multi-cluster.md#member-clusters). | Always read-only; no tool approves or removes a member. It appears with `--fleet --k8s --detected k8s:<namespace>/<name>` when the operator advertises a registry. A signed-in caller who may not approve `clusterjoins` sees the approved members only, the rest counted in `hidden` and the candidates in `hiddenCandidates`. Only a person writes a group mapping, with `pacto cluster map-groups`. |
-| **Fleet query**: statistics | `pacto_stats` | Totals the unsigned run records of a stats repository for a window. See [the stats answer](run-record-reference.md#the-stats-answer). | Always read-only. Over HTTP it appears only when the server was started with `--stats-read-registry` and reads only that repository; a signed-in caller sees only records of services in their view. |
+| **Fleet query**: statistics | `pacto_stats` | Totals the unsigned run records of a stats repository for a window. See [the stats answer](integrations/kubernetes/delivery-setup.md#the-stats-answer). | Always read-only. Over HTTP it appears only when the server was started with `--stats-read-registry` and reads only that repository; a signed-in caller sees only records of services in their view. |
 
-Outside these families: `pacto_capabilities` (what this server serves, see [Combine modes](#combine-modes)), `pacto_skill` (a bundle's skill files) and `pacto_catalog_revision` (one revision from the catalog, see [Catalog mode](#catalog-mode)). The publish and delivery tools, including the seven delivery read tools (`pacto_delivery_trust` among them: which publishers each service accepts), are listed in [MCP publish and delivery tools](mcp-delivery-tools.md).
+Outside these families: `pacto_capabilities` (what this server serves, see [Combine modes](#combine-modes)), `pacto_skill` (a bundle's skill files) and `pacto_catalog_revision` (one revision from the catalog, see [Catalog mode](#catalog-mode)). The publish and delivery tools, including the seven delivery read tools (`pacto_delivery_trust` among them: which publishers each service accepts), are listed in [MCP publish and delivery tools](#mcp-delivery-tools).
 
 These tasks are CLI-only: inspecting a registry contract, resolving a dependency
 graph, diffing revisions, generating docs and the two non-query `pacto fleet`
@@ -41,10 +41,10 @@ invocation registers.
 
 - **They are read-only.** They project the [Pacto Operational Graph](how-pacto-works.md#three-identities) and write nothing. Every fleet tool, `pacto_impact` included, answers from one shared snapshot. Over stdio `pacto_impact` resolves both refs with your credentials; when no source holds the changed service, it rebuilds the snapshot with the new revision added, reaching every source (your cluster too if `--k8s` is on), and it reads the organization index, reported in `consumerIndex`; an HTTP server never reads it. An HTTP server, whether its callers sign in or not, reads no `traces` path and accepts only `oci://` refs that name a revision in the caller's view, by requested ref, resolved ref or digest; it then reads that revision's own digest-pinned ref. A revision read without a recorded digest has no pinned ref, so it is refused. It also reads no delivery evidence: a `regressed` event over HTTP carries `DELIVERY_EVIDENCE_UNAVAILABLE`. Run `pacto mcp --fleet` over stdio to read them with your own credentials. The fleet snapshot of an HTTP server holds local bundles only from the `--local` roots it was started with; over stdio `--local` defaults to the folder the server was started in.
 - **Target snapshots are read over stdio only.** On a stdio server `pacto_impact` reads the change's signed [target snapshot](ci.md#where-consumers-come-from), as `pacto impact` does, unless the server names a target source of its own (`--k8s`, `--target-state`, `--evidence-url`, `--target-snapshot`) or was started with `--target-snapshot off`, and returns `registry` (the `pacto-targets` repositories it tried and the one it read) and `targetSnapshots` (each snapshot's pinned `ref`, `signer`, `cluster` and status). `pacto mcp --fleet --target-snapshot <oci://ref>` adds snapshots to every fleet tool. A server over HTTP refuses `--target-snapshot` at startup and its `pacto_impact` reads none, because restriction reviews a viewer in the local cluster only.
-- **`running` needs the whole fleet.** `pacto_impact` with `running` and `new_ref` alone judges `new_ref` against the revisions of its service that run on known targets, as [`pacto impact --running`](impact-consumers.md#against-what-runs) does, and returns `running` naming each ref, the one judged and the unread ones. A server whose answers are restricted to your view refuses it, because a hidden target could hide a running revision. Over HTTP it takes only an `oci://` `new_ref` in your view.
+- **`running` needs the whole fleet.** `pacto_impact` with `running` and `new_ref` alone judges `new_ref` against the revisions of its service that run on known targets, as [`pacto impact --running`](operational-graph-reference.md#against-what-runs) does, and returns `running` naming each ref, the one judged and the unread ones. A server whose answers are restricted to your view refuses it, because a hidden target could hide a running revision. Over HTTP it takes only an `oci://` `new_ref` in your view.
 - **They expose knowledge only.** They never grant, scope or revoke a permission.
-- **A `nextAction` is a suggestion.** It is `{verb, tool, cli}`: the verb, such as `edit-contract` or `declare`, the command a person runs in `cli`, always set, and the MCP tool in `tool`, named only when this server registers it, so an HTTP server never names `pacto_edit` ([attention categories](operational-graph-tallies.md#attention-categories)); Pacto infers it from the item's code, and the edit itself decides.
-- **`rangeReason: INFERRED_PROVIDER` is never a pass.** A `rangeStatus: unknown` with that reason means the provider is an [inferred contract](inferred-contracts.md); treat the range as unverified.
+- **A `nextAction` is a suggestion.** It is `{verb, tool, cli}`: the verb, such as `edit-contract` or `declare`, the command a person runs in `cli`, always set, and the MCP tool in `tool`, named only when this server registers it, so an HTTP server never names `pacto_edit` ([attention categories](operational-graph-reference.md#attention-categories)); Pacto infers it from the item's code, and the edit itself decides.
+- **`rangeReason: INFERRED_PROVIDER` is never a pass.** A `rangeStatus: unknown` with that reason means the provider is an [inferred contract](operational-graph-reference.md#inferred-contracts); treat the range as unverified.
 - **Partial or stale results are incomplete knowledge.** Every answer carries an `asOf` time, a `completeness` value and structured `limitations`. Branch on those before trusting an answer.
 - **Each cluster has its own status.** When the snapshot knows a cluster, every fleet answer's meta lists `clusters`: each cluster's `id`, `name`, `status`, `access` (why a restricted view shows nothing of it), `targets` and, on a hub, `link`: a member's channel (`live` or `down`) and its identity model per token issuer (`shared-issuer`, `group-mapping` or `issuer-not-accepted`). `pacto_fleet_entities` takes `cluster`, a cluster id, to keep that cluster's targets and the services and revisions that run there. When `pacto_impact` reads more than one cluster, its answer carries `clusters` (each with `status` and `asOf`; `clustersTruncated` counts those past the list's bound), each consumer's `clusters` (ids into that list) and `unreadClusters`, how many clusters publish to this hub and are not members; the gate holds a `BREAKING` change with `CLUSTERS_UNREAD` while that count is not zero. See [Multi-cluster](multi-cluster.md).
 - **Under partial coverage, a missing result means unknown.** If a source was unavailable, "not found" means "not known here".
@@ -149,9 +149,9 @@ Every mode except `--root` carries these four,
 |------|-------------|
 | `pacto_create` | Create a new contract from intent-level inputs. Supports dry run. |
 | `pacto_edit` | Edit an existing contract, including its configuration references, environments and their values and the service lifecycle. Supports dry run. |
-| `pacto_check` | Validate a contract and return errors, warnings and suggestions. A contract with an older `pactoVersion` gets the info warning `CONTRACT_BEHIND` and a suggestion that says whether raising it keeps the contract's meaning. Like `pacto validate`, it returns `contractCompleteness`: each of the eight [sections](operational-graph-tallies.md#contract-completeness) as declared, inferred, missing, unknown or not applicable, with `percentComplete`. |
+| `pacto_check` | Validate a contract and return errors, warnings and suggestions. A contract with an older `pactoVersion` gets the info warning `CONTRACT_BEHIND` and a suggestion that says whether raising it keeps the contract's meaning. Like `pacto validate`, it returns `contractCompleteness`: each of the eight [sections](operational-graph-reference.md#contract-completeness) as declared, inferred, missing, unknown or not applicable, with `percentComplete`. |
 | `pacto_schema` | Return the full JSON Schema reference. |
-| `pacto_create_service` | Plan a new service from a declared golden path in the caller's view, at `0.1.0` with nothing delivered, every offering value checked against the offering's closed parameter space. HTTP only, with a registry. A write needs `dry_run: false`, the plan's `intent_digest` and `revision`, and leaves a `draft-<n>` on behalf of the reviewed caller that a person signs in the dashboard. `acceptCLI` links the draft's review page when the server has `--dashboard-url`, and always on the dashboard's `/mcp`. See [the inputs and refusals](golden-paths-reference.md#create-service). |
+| `pacto_create_service` | Plan a new service from a declared golden path in the caller's view, at `0.1.0` with nothing delivered, every offering value checked against the offering's closed parameter space. HTTP only, with a registry. A write needs `dry_run: false`, the plan's `intent_digest` and `revision`, and leaves a `draft-<n>` on behalf of the reviewed caller that a person signs in the dashboard. `acceptCLI` links the draft's review page when the server has `--dashboard-url`, and always on the dashboard's `/mcp`. See [the inputs and refusals](contract-reference/index.md#create-service). |
 
 **Structured inputs are JSON-encoded strings.** Every input that carries structure has the MCP wire type `string`, and the value is JSON serialised into a string:
 
@@ -179,11 +179,11 @@ Every mode except `--root` carries these four,
 
 - `add_configuration_refs` adds references to published contracts whose configuration the service takes. Each entry's `configuration` picks one of the referenced contract's configurations and `values` holds the service's values for it. Either field raises `pactoVersion` to 2.4.
 - `remove_configuration_refs` removes references by name or ref, and removes their values from every environment file.
-- `add_environments` declares environments and creates each missing file holding `{}`. Each entry may set `lifetime` (`temporary` or `persistent`), `expires` (an RFC 3339 time, only with `temporary`) and `owner` (`{team, dri?, contacts?}`). It raises `pactoVersion` to 2.3, or to 2.4 when an entry sets `lifetime`, `expires` or `owner`; see [temporary environments](contract-reference/environments.md#temporary-environments).
+- `add_environments` declares environments and creates each missing file holding `{}`. Each entry may set `lifetime` (`temporary` or `persistent`), `expires` (an RFC 3339 time, only with `temporary`) and `owner` (`{team, dri?, contacts?}`). It raises `pactoVersion` to 2.3, or to 2.4 when an entry sets `lifetime`, `expires` or `owner`; see [temporary environments](contract-reference/index.md#temporary-environments).
 - `remove_environments` removes environments by name, such as `["pr-482"]`, and deletes each file no remaining environment names. Nothing in a cluster changes.
 - `set_environment_values` merges values into environment files. Objects merge key by key and a `null` removes its key.
 - `lifecycle` sets `service.lifecycle` (`deprecated`, `sunset`, `successor`), and `{"clear": true}` removes it. Setting it raises `pactoVersion` to 2.4.
-- `template` sets [`service.template`](contract-reference/sections.md#golden-path-template), which makes the contract a golden path: `{"plugins": [...]}` replaces it, an empty `plugins` list writes `template: {}` and `{"clear": true}` removes it. Either raises `pactoVersion` to 2.4. No input sets `service.origin`: only creation from a golden path writes it.
+- `template` sets [`service.template`](contract-reference/index.md#golden-path-template), which makes the contract a golden path: `{"plugins": [...]}` replaces it, an empty `plugins` list writes `template: {}` and `{"clear": true}` removes it. Either raises `pactoVersion` to 2.4. No input sets `service.origin`: only creation from a golden path writes it.
 - A field that needs a newer `pactoVersion` raises it only when validation finds nothing new at that version, and `changes` reads `set pactoVersion to "2.4" (was "2.3")`. When the raise would add a finding, such as `ENVIRONMENT_VALUES_MISSING`, the edit fails with that finding and writes nothing. When the contract already fails validation, the edit fails naming its first error; run `pacto_check`.
 
 **Value edits are checked first.** Adding configuration references or environments, or setting environment values, writes only after `pacto_check` passes.
@@ -212,7 +212,7 @@ The match is a keyword heuristic: "no HTTP" still matches `HTTP`. State is never
 ### Declare a running service
 
 `pacto_declare` plans what
-[`pacto declare`](publishing.md#declare-a-running-service) would publish for a
+[`pacto declare`](integrations/kubernetes/delivery-setup.md#declare-a-running-service) would publish for a
 running workload.
 
 - It is the first tool of the agent write contract, which every MCP tool that
@@ -223,7 +223,7 @@ running workload.
   `draft` (stdio only), `pr`, `repository`, `folder` and `repo_map` (stdio
   only).
 - With `service: external:<identity>` it plans a
-  [claim](inferred-contracts.md#claim-an-external-system), which takes `owner`,
+  [claim](operational-graph-reference.md#claim-an-external-system), which takes `owner`,
   `name` and `offering`: the platform offering the system is meant to join,
   written as the display-only metadata `run.pacto.external.offering`.
 - `dry_run` defaults to true: the call returns the plan and its `intentDigest`.
@@ -248,7 +248,7 @@ running workload.
   it reviewed, when a SelfSubjectAccessReview with the caller's own token
   allows `update` on the workload.
 - `pr` asks for the pull request of
-  [`pacto declare --pr`](publishing.md#open-a-pull-request), and with it the
+  [`pacto declare --pr`](integrations/kubernetes/delivery-setup.md#open-a-pull-request), and with it the
   intent digest binds the repository and folder. A stdio server opens it
   after the write with the stdio process's own Git token and returns
   `pullRequest`, or `pullRequestError` beside what was published. An HTTP
@@ -258,7 +258,7 @@ running workload.
   or `repo_map` steers a pull request only when signed provenance or a GitOps
   source names the same repository.
 - `service: offering:<name>` accepts an
-  [inferred offering](inferred-offerings.md#accept-an-inferred-offering) and
+  [inferred offering](contract-reference/index.md#accept-an-inferred-offering) and
   takes `version`, `owner`, `from`, `registry`, `draft` and `intent_digest`.
   The producer signature is verified with the detection the server runs with
   (`--detected`). The draft is accepted with the `pacto block plan offering/<name>
@@ -388,7 +388,7 @@ Catalog mode registers nothing else, so it cannot modify a contract. A root or a
 
 `pacto_create` with `pactify: true` does what `pacto init` does for a folder
 holding a service: it reads the Dockerfile and Kubernetes files and writes the
-contract. See [What pacto init reads](pactify.md).
+contract. See [What pacto init reads](contract-reference/index.md#pactify).
 
 - `describe_only: true` makes the next steps say how to validate the
   contract instead of how to publish it, for a request to describe a service.
@@ -432,7 +432,7 @@ or schema file already there as it is, listed in `kept`.
   workloads no contract describes, or `declared`, which leaves them out. Empty
   lists every service and marks the inferred ones `declaration: inferred`.
   With `kind: offering` on `pacto_fleet_entities`, `inferred` lists the
-  [inferred offerings](inferred-offerings.md#list-inferred-offerings)
+  [inferred offerings](contract-reference/index.md#list-inferred-offerings)
   producers contributed instead of the declared ones.
 - `group` on `pacto_fleet_entities` takes a group key, `workload.group.key`,
   and keeps the inferred services the cluster groups under it. An inferred
@@ -440,12 +440,12 @@ or schema file already there as it is, listed in `kept`.
   read that, `workload.repositories` lists the source repositories its Argo CD
   Application or Flux GitRepository names, and `workload.repositoryUnknown`
   says why none shows; see
-  [Groups and repositories](operational-graph-inferred.md#groups-and-repositories).
+  [Groups and repositories](operational-graph-reference.md#groups-and-repositories).
   List rows carry `group` and `repository`.
 - `pacto_fleet_graph` lists runtime calls with an inferred service on one end
   in `edges` as `inferred`, and `pacto_fleet_get` and `pacto_fleet_graph`
   answer the key of a
-  [replaced inferred service](operational-graph-inferred.md#when-a-contract-takes-over)
+  [replaced inferred service](operational-graph-reference.md#when-a-contract-takes-over)
   with the service that replaced it and `replacedFrom`.
 - `pacto_fleet_get`, `pacto_fleet_explain` and `pacto_fleet_entity` carry,
   for a service whose current revision carries a declaration or that replaced
@@ -457,14 +457,409 @@ or schema file already there as it is, listed in `kept`.
   services the service replaced, with `link: inferred-from`, `revision`, `by`
   and `workload` when a person's declaration names one, or `link: observed`
   with `signal` and `value` when the operator
-  [linked the running workload](integrations/kubernetes/linked-workloads.md).
+  [linked the running workload](operational-graph-reference.md#linked-workloads).
   A linked target carries `link`: `signal` (`image-digest` or `annotation`),
   `value`, `since` and `otherVersions`.
   `pacto_fleet_explain` adds one `REPLACES_INFERRED` reason per replacement;
   see
-  [When a declaration replaces an inferred service](operational-graph-inferred.md#when-a-declaration-replaces-an-inferred-service).
+  [When a declaration replaces an inferred service](operational-graph-reference.md#when-a-declaration-replaces-an-inferred-service).
 
 `pacto_create` and `pacto_edit` return `warnings` for a value that validates
 but is likely wrong, such as an owner written as `team/billing`.
 `pacto_schema` returns the JSON Schema and, under `agents`, how to describe an
 AI agent as a service.
+
+## MCP publish and delivery tools { #mcp-delivery-tools }
+
+This page lists the tools `pacto mcp --publish` and `pacto mcp --delivery`
+serve. The [start of this page](#mcp) covers the other modes, how they
+combine and the tool-call log.
+
+### The publish server
+
+`--publish` adds `pacto_publish_plan` (what publishing would write and which
+checks refuse it, without writing) and `pacto_publish` (publishes the version
+the same way `pacto publish` does, with this process's registry credentials,
+always to a new tag) beside the authoring tools and `pacto_capabilities`,
+which reports the `publish` mode with `writes` true. It runs over stdio
+only. Both tools take `path` and `revision`; for a contract with no publish
+section they also take `image`, `registry`, `sign_key` and
+`no_transparency_log`, the flags of the same name on `pacto publish`.
+
+### The delivery server
+
+`--delivery` serves the delivery tools over the cluster your kubeconfig
+points at: `pacto_delivery_status`, `pacto_delivery_operation_types`, `pacto_delivery_candidates`,
+`pacto_delivery_operation_plan`, `pacto_delivery_get`, `pacto_delivery_explain`,
+`pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_undo_plan`,
+`pacto_delivery_record_get`, `pacto_delivery_record_verify` and
+`pacto_delivery_lifecycle` for everyone, plus
+`pacto_delivery_operation_propose` and `pacto_delivery_cancel` only when the
+cluster says the caller is an agent. Delivery mode has no approve tool on any
+server: agents read approval records with `pacto_delivery_record_get` and
+`pacto_delivery_record_verify`, and a person approves with
+`pacto delivery approve` or the dashboard. Over stdio the two record tools
+also take `ref`, a record reference (`<repository>:<tag>` or
+`<repository>@<digest>`) read with your own registry credentials and no
+kubeconfig, in place of `namespace`, `stage` and `record`; the HTTP server
+has no `ref`. Over HTTP the server needs
+[token exchange](integrations/kubernetes/delivery-setup.md#agents-over-the-network).
+
+### The delivery read tools
+
+Seven read tools answer what the dashboard's delivery views show, with the
+route's own parameters and answer: `pacto_delivery_caller`,
+`pacto_delivery_inbox`, `pacto_delivery_environments`,
+`pacto_delivery_autonomy`, `pacto_delivery_published`,
+`pacto_delivery_refusals` and `pacto_delivery_trust`. `pacto_delivery_trust`
+answers which publishers each service accepts: the installation's rule or
+signed policy, the signers a person pinned, the signers waiting for a person
+and the newest verdicts, each naming its source
+([which publishers Pacto accepts](integrations/kubernetes/access-and-security.md#which-publishers-pacto-accepts)). They run the dashboard's route code in the server
+with the caller's identity, so the API server decides what each caller reads.
+With `--fleet` they also follow the caller's fleet view, and the fleet
+`--namespace` limits them to one namespace, as on the dashboard. A list answer
+carries `asOf` and `completeness`. It covers the namespaces the caller may list
+Stages in; namespaces outside the caller's permissions are left out without
+being named. `unreadable` names a namespace that refused the list, and without
+`--fleet` the inbox names `owners` there, since no owner is known and every
+Stage is shown as the caller's.
+
+#### Delivery in other clusters
+
+When the server reads more than one kubeconfig context, or a hub's approved
+members, the inbox and environments answers read every one of those clusters
+the caller may see. A member is read from the Stage records it signs.
+Each item carries its `cluster`, `listing.clusters` says how completely each
+cluster was read and `listing.hiddenClusters` counts the clusters the caller
+may not see, never naming one. An item of another cluster is `readOnly`, with
+`next`, the command that acts in its own cluster. Pass that `cluster` to
+`pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_history`,
+`pacto_delivery_blame`, `pacto_delivery_record_get` or
+`pacto_delivery_undo_plan` to read one Stage or change there. A history walk
+(no `stage`) reads the server's own cluster only.
+
+### Provision plans
+
+`pacto_delivery_operation_plan` and `pacto_delivery_operation_propose` take
+`type: delivery.pacto.trianalab.io/provision`: the plan's `provision` lists the
+resource changes the revision running on the Stage asks of its offerings, and
+`pacto_delivery_refusals` lists refused provisions under `provision`, each
+with its codes and `next`. A `Succeeded` provision means its signed intent was
+recorded and handed to the provider's adapter; Resources shows what the
+adapter reported. See [Provision with the first-party adapter](provision-infrastructure.md#read-the-plan).
+
+### Plans over a hub's members
+
+On a hub, `pacto_delivery_operation_plan` takes `service`, `environment` and
+a `sha256:` digest in `to` in place of `namespace` and `stage`, and optionally
+`members`. Its `members` answer is the placement over the hub's members (from
+a signed placement rule, confirmed by a person's signed request or only the
+environments they take requests for), each member's state with `asOf` and
+completeness, and `next`, the command a person runs to sign the requests.
+Only a person signs a member request: `pacto_delivery_operation_propose`
+refuses member mode with `MemberRequestNeedsPerson` and that command.
+`pacto_delivery_refusals` lists the requests members refused, or whose promote
+their gates rejected, as rows with `check: member` and the member's name. See
+[Deliver through a member](multi-cluster.md#deliver-through-a-member).
+
+### Candidates, plans and history
+
+`pacto_delivery_candidates` lists the versions a Stage may take, with their
+digests. The `to` input of plan and propose takes a version (`3.0.0`), a tag or
+a digest; a version or a tag must name exactly one of those candidates, or the
+tool refuses it and says why. A plan's `next` says what proposing it leads
+to, as [plan, propose and approve](integrations/kubernetes/delivery-operations.md)
+describes, and `pacto_delivery_get` repeats it while an operation is held.
+Propose with the plan's intent digest and the same `reason` and `on_behalf_of`: the digest binds them,
+and `PlanStale` names the one that differs when it can tell.
+
+- `on_behalf_of` on plan and propose: the person an agent acts for, as the
+  Kubernetes username the cluster authenticates them as, asserted and never
+  verified. An agent must name one when it proposes, never itself,
+  a service account, a system user or the promoter, and that person may not approve the
+  change ([agents](integrations/kubernetes/delivery-setup.md#an-agent-names-the-person-it-acts-for)).
+  Planning needs none.
+- `correlation_id` on plan and propose: a ticket or incident id of at most 128
+  printable ASCII characters, kept with the change and its record. The
+  automatic rollback, freeze and step-down the promoter raises after the
+  change inherit it. It does not change the intent digest.
+- `cause_verdict` on plan and propose: a verdict you cite as the cause. The
+  intent digest binds it, so a changed cause makes the plan stale.
+
+`pacto_delivery_history` takes `since` and `until` (an RFC 3339 time or a
+duration such as `2h`), `cause`, `correlation_id` and, without a `stage`,
+`service` and `domain`. Each line carries `impact`, the `pacto.impact`
+verdict its record signed, and the answer's `revisions` map each artifact
+digest to its revision key. `at` (same time forms, without `since`, `until`,
+`cause` or `correlation_id`) answers which revision each Stage ran at that
+time instead, with each Stage `known`, `partial` or `unknown`.
+`pacto_delivery_blame` adds the digest's `revision`. `pacto_delivery_history`,
+`pacto_delivery_blame` and `pacto_delivery_undo_plan` take `cluster`, a
+cluster id as the inbox names it, to read one Stage or change of another
+cluster, reviewed for the caller there. Every revision key on
+these tools is derived from the contract's digest and name, not checked
+against a fleet.
+[Status, progress and lifecycle](integrations/kubernetes/delivery-operations.md#status-and-why)
+covers the status, lifecycle and record tools.
+
+## Fleet views { #fleet-tools }
+
+Two ways to see all your services at once: the dashboard in a browser and
+`pacto fleet` in a terminal or CI job. Both read the same [operational graph](how-pacto-works.md#three-identities),
+the joined view of your contracts, their versions and where they run. An AI
+agent asks the same questions through the `pacto_fleet_*` tools of
+[`pacto mcp --fleet`](mcp-integration.md).
+The contract-to-infrastructure side is in [For platform
+engineers](quickstart.md#run-it-on-a-cluster).
+
+### Dashboard
+
+`pacto dashboard` opens a web dashboard over the same contracts the CLI manages
+and the operator checks. It has four views: the Overview, which leads with the
+[fleet map](impact-what-if.md#the-headline-figures) and what needs attention, the service list, the
+Operational graph and change analysis. It finds its sources at startup and merges them per service. Next to
+the Kubernetes operator it needs no OCI arguments: it reads the registry
+addresses from the `resolvedRef` field in each Pacto resource's status, then
+shows version history, interfaces, configuration schemas and diffs. See the [`pacto dashboard`
+reference](cli-reference.md#pacto-dashboard) for its flags and environment
+variables. [The service page](investigate-a-problem.md#the-service-page) describes what a
+service's page shows and how it says what Pacto does not know.
+The Overview counts inferred services apart and the Services list filters them.
+
+![The dashboard's page for payments-service: compliant, owned by payments-team as declared in 2.1.2 and a summary of its two operational targets](assets/screenshots/dashboard-service-light.png#only-light)
+![The dashboard's page for payments-service: compliant, owned by payments-team as declared in 2.1.2 and a summary of its two operational targets](assets/screenshots/dashboard-service-dark.png#only-dark)
+
+Its HTTP API is described at `/openapi.json`; see [Dashboard container](integrations/kubernetes/installation.md#operational-endpoints).
+
+### Fleet queries without a browser
+
+`pacto fleet` answers the same questions from a terminal or CI: it builds
+one snapshot from your sources and queries it with `search`, `get`,
+`graph`, `status` and `explain`. `entities`, `entity` and `attention` list
+owners, business domains and offerings, inspect one and list what
+needs attention, most severe first. [Ask questions about your
+organization](impact-what-if.md#who-owns-what-and-what-is-wrong) maps common questions to these
+commands. `pacto fleet neighborhood <service>` lists who a service depends on
+and who depends on it, with their owners. `pacto fleet versions <offering>`
+lists each provider's versions of a platform offering and, with `--range`,
+which satisfy it, and `pacto fleet entities --consumes <offering>` lists its
+consumers. `pacto fleet entity offering <slug>` shows each
+consumer's [provisioning status](contract-reference/index.md#provisioning-status).
+`pacto fleet entities --kind external` lists the
+[external systems](operational-graph-reference.md#external-catalog-reference) contracts name, and `get`,
+`graph` and `explain` take `external:<identity>`, such as `external:stripe`.
+`--index` also reads every service
+[the organization index](any-platform.md#export-services-to-backstage) lists.
+
+Two source flags add what other tools know:
+
+- `--mira-source <url>` adds the calls a Mira node saw as observed edges;
+- `--backstage-url <url>` adds the owner, system and dependencies a Backstage
+  catalog holds as inferred values; see
+  [Read owners from your Backstage catalog](any-platform.md#read-owners-from-your-backstage-catalog).
+
+For [inferred services](operational-graph-reference.md#operational-graph-inferred):
+
+- `pacto fleet entities --declaration inferred --k8s` lists them, as below,
+  each with its cluster group, and `--group` takes a group key
+  (`workload.group.key`) to list one group;
+- `pacto fleet graph` lists the calls with no contract on one end as
+  `inferred` edges, with the sources that saw them;
+- `get` or `graph` on the key of an inferred service a contract
+  [took over](operational-graph-reference.md#when-a-contract-takes-over)
+  first says which service replaced it.
+
+```text
+2 of 2 entit(ies):
+  inferred    k8s:shop/Deployment/billing  k8s:shop%2FDeployment%2Fbilling  -
+              namespace shop  kind Deployment  image registry.example/billing:1.4.2  group Argo CD Application shop
+  inferred    k8s:shop/Deployment/cart     k8s:shop%2FDeployment%2Fcart     -
+              namespace shop  kind Deployment  image registry.example/cart:2.0.1  group Helm release shop/cart
+```
+
+[Golden paths](developers.md#golden-paths) have their own filters:
+
+- `pacto fleet entities --template` lists golden paths, and
+  `--template=exclude` leaves them out;
+- `pacto fleet entities --created-from <key>` lists the services created from
+  one golden path, `(none)` those that declare no origin and `(unresolved)`
+  those whose origin resolves to no golden path; `--sort created` ranks golden
+  paths by the services created from them;
+- `pacto fleet search --template` filters a search the same way;
+- the MCP tools take `template` and `created_from`, and the dashboard lists
+  golden paths on its Golden paths page.
+
+[Platform offerings](contract-reference/index.md#platform-offerings) answer the same questions on
+every surface:
+
+- `pacto fleet entities --kind offering --lifecycle deprecated` (or `sunset`)
+  lists offerings by the worst provider version in use, so the demo lists
+  postgresql, and services by their newest revision; `--failed` keeps
+  offerings with a failed provisioning request. The
+  `pacto_fleet_entities` tool takes `lifecycle` and `failed`, and the
+  dashboard API takes the same query parameters;
+- `pacto fleet entity offering <slug>` and `pacto_fleet_entity` add each
+  provider's [availability](contract-reference/index.md#is-an-offering-available),
+  `successor` and `latestSupported`, the offering's availability roll-up and
+  its `observedConsumers`;
+- `pacto fleet versions <offering>` and `pacto_fleet_versions` add each
+  provider's `successor` and, with a range, whether the range accepts it in
+  `successorRange`;
+- `pacto fleet status --lifecycle` and the `lifecycle` argument of
+  `pacto_fleet_status` report services that use a deprecated or past-sunset
+  provider.
+
+```bash
+$ pacto fleet search --local ./contracts --oci ghcr.io/acme/unreachable-pacto:1.0.0
+1 of 1 service(s):
+  payments-api                 NotEvaluated owner=acme/payments  domain=-            offering=-            revs=1 targets=0
+warning: answer is partial (as of 2026-08-23T01:30:40+02:00)
+  - [SOURCE_PARTIAL] source oci returned a partial result
+  - [SOURCE_RECORD_INVALID] ref ghcr.io/acme/unreachable-pacto:1.0.0 could not be resolved: artifact not found: ghcr.io/acme/unreachable-pacto:1.0.0
+```
+
+**Read the completeness before you read the rows.** Pacto reports an unreachable
+registry, so a service missing from a `partial` answer may be one the missing
+source knew about. Likewise `1 of 1` is *this page* of `total` matches. `--output-format json` carries the
+same facts in a `meta` envelope for a CI job to branch on, and
+[query semantics](operational-graph-reference.md#query-semantics) has the five operations
+and the [knowledge vocabulary](how-pacto-works.md#knowledge) behind
+`completeness`.
+
+#### Detected providers
+
+`pacto fleet providers --k8s` lists the
+[providers Pacto detected](operational-graph-reference.md#operational-graph-providers) in each cluster.
+`--detected k8s:<namespace>/<release>-detected` adds the
+[rows the operator detected](operational-graph-reference.md#detected-rows),
+marked `(inferred)`, here and in `pacto fleet status`.
+
+- Each [trace backend](operational-graph-reference.md#trace-backends) is its
+  own row with its own status.
+- A source marked `cautionOnly`, such as the OTLP receiver, never corroborates
+  a declared dependency.
+- The same flag adds the
+  [workloads the operator linked](operational-graph-reference.md#linked-workloads)
+  to a published contract with no Pacto. `pacto fleet get` prints
+  each one's link, such as
+  `observed: image digest sha256:ab12… since 3m ago; no Pacto`; JSON carries
+  it as `link` on the target and as `signal` and `value` on the replacement.
+
+#### Namespace scope
+
+A Kubernetes source that reads a list of namespaces (`--namespace
+payments,ledger`, or an operator with `controller.watchNamespaces`) is always
+`partial`. It names its scope in a `K8S_NAMESPACE_SCOPED` limitation, such as
+`source kind-demo watches 2 namespaces (ledger and payments); services in any other
+namespace are unknown`, and in its `namespaces` list. A listed namespace it
+could not read is left out of `namespaces` and named in a
+`K8S_NAMESPACE_UNREADABLE` limitation.
+
+#### A service's changes
+
+A service's detail carries its `changes`: each declared change between the
+revisions Pacto holds, in version order, with `provenance` and `source`.
+`pacto fleet entity service <key> --reached` and `reached` on a stdio
+`pacto_fleet_entity` add when each change's revision reached a Stage, from
+delivery records read with your credentials; see
+[a service's changes](impact-what-if.md#a-services-changes-and-history).
+
+### The organization in one answer
+
+`pacto fleet overview` prints the answer the dashboard overview draws: target
+compliance with its stale Compliant subset, operational health, knowledge
+gaps, ownership, evaluation coverage, the business domains and where to look
+next. The MCP tool `pacto_fleet_overview` returns the same answer. Run on the
+demo fixture, abridged:
+
+```console
+$ pacto fleet overview --local examples/demo/bundles --target-state examples/demo/fleet-targets.yaml
+asOf 2026-11-21T14:32:54+01:00  completeness complete
+Targets 14: compliant 8 (8 stale) · not compliant 2 · unknown 4
+Health: healthy 0 · failing 1 · unknown 13 · not observed 0
+Contract completeness: 47% · 0 of 40 judged services fully described · most missing: domain 35, readiness 33, summary 32
+Owners: 38 declared · 1 disputed · 1 none declared · 0 unknown
+Next: pacto fleet attention --category health  (Operational targets failing their health check: 1)
+```
+
+Failing means a target's own health check reports it is not healthy, and
+unknown means Pacto cannot tell. [Organizational health and
+knowledge](how-pacto-works.md#organizational-health-and-knowledge) explains
+each count, and the [tallies reference](operational-graph-reference.md#operational-graph-tallies) lists
+every field. The CLI lists each incomplete source by name in the answer, and
+the dashboard's Incomplete sources entry point opens the same sources.
+
+`pacto fleet` and `pacto mcp --fleet` mark target evidence older
+than 24 hours as stale by default, the window the dashboard uses.
+`--freshness 0` skips the check; the answer then carries the
+`FRESHNESS_NOT_EVALUATED` limitation and the CLI prints it as a note.
+
+### One question, three surfaces
+
+A person and an agent ask the same question in the same words. Each row names
+the command, the [MCP tool](#mcp) and the dashboard API route
+that answer it; a flag, a tool argument and a route parameter with one meaning
+carry one name. A dash marks a surface that does not answer the question, and
+the note says where that answer lives instead.
+
+| Question | CLI | MCP tool | Dashboard route | Note |
+|---|---|---|---|---|
+| Which owners, domains, offerings or services match? | `pacto fleet entities` | `pacto_fleet_entities` | `GET /api/fleet/entities` | |
+| What is this service, revision, owner, domain, offering or external system? | `pacto fleet entity` | `pacto_fleet_entity` | `GET /api/fleet/entities/{kind}` | |
+| What changed in this service, and when did it reach each Stage? | `pacto fleet entity service <key> --reached` | `pacto_fleet_entity` with `reached` | `GET /api/fleet/entities/{kind}?reached=true` | Times only from delivery records read as you; an HTTP MCP server answers `times: not-read` |
+| What needs attention? | `pacto fleet attention` | `pacto_fleet_attention` | `GET /api/fleet/attention` | |
+| Who depends on this service, and on whom does it depend? | `pacto fleet neighborhood` | `pacto_fleet_neighborhood` | `GET /api/fleet/neighborhood` | |
+| What does the whole fleet look like, and where are its problems? | `pacto fleet map` | `pacto_fleet_map` | `GET /api/fleet/map`, `GET /api/fleet/map/nodes`, `GET /api/fleet/map/focus` | `--group` (`group`) pages one group's services through `/api/fleet/map/nodes`; `--focus` (`focus`) is `/api/fleet/map/focus?service`. The dashboard orders environments by the Stages you may read; the CLI and MCP list them by name and say so |
+| Which services match this text or filter? | `pacto fleet search` | `pacto_fleet_search` | `GET /api/fleet/services` | |
+| How is the fleet doing? | `pacto fleet status` | `pacto_fleet_status` | `GET /api/fleet/status` | |
+| How healthy is the organization and how much do we know? | `pacto fleet overview` | `pacto_fleet_overview` | `GET /api/fleet/overview` | |
+| What did Pacto detect in my cluster, and what does it use each for? | `pacto fleet providers` | `pacto_fleet_status` (`providers`) | `GET /api/fleet/providers` | No separate tool; the status answer carries the rows |
+| What is this service or target? | `pacto fleet get` | `pacto_fleet_get` | `GET /api/fleet/service`, `GET /api/fleet/target` | |
+| What is this service's dependency tree? | `pacto fleet graph` | `pacto_fleet_graph` | `GET /api/fleet/services/{name}/graph` | |
+| Why does Pacto say this? | `pacto fleet explain` | `pacto_fleet_explain` | - | The dashboard explains on its entity pages |
+| Which versions of this offering exist? | `pacto fleet versions` | `pacto_fleet_versions` | `GET /api/fleet/versions` | |
+| What does a document in this revision say? | `pacto doc` | `pacto_fleet_revision_document` | `GET /api/fleet/revisions/document` | The CLI reads the bundle itself |
+| What is the whole read model? | `pacto fleet snapshot` | - | `GET /api/fleet/snapshot` | MCP answers through the fleet tools |
+| Which services should Backstage show? | `pacto export backstage` | - | `GET /api/backstage/entities` | YAML for a Backstage catalog location, outside the OpenAPI document; agents read the same services through the fleet tools |
+| Which consumers does this change affect? | `pacto impact` | `pacto_impact` | `GET /api/fleet/impact`, `POST /api/fleet/impact` | Over HTTP and on a shared dashboard, only revisions in your view |
+| What did Pacto catch and deliver? | `pacto stats` | `pacto_stats` | `GET /api/stats` | Unsigned statistics; the dashboard reads the repository `pacto dashboard --stats-registry` names |
+| Which run records are behind this number? | - | - | `GET /api/stats/records` | The Metrics page lists them; the CLI and MCP answer totals |
+| Which member clusters joined this hub, and which wait for approval? | `pacto cluster list` | `pacto_cluster_list` | `GET /api/fleet/clusters` | Approved members always; pending and removed rows only for people who may approve `clusterjoins` |
+| How do I install Pacto on every cluster my GitOps engine reaches? | `pacto cluster install` | - | `GET /api/fleet/clusters/install` | A person installs members; agents read candidate clusters with `pacto_cluster_list`. The dashboard download never sets `hub.url` |
+| What does this server serve? | - | `pacto_capabilities` | `GET /api/capabilities` | The CLI runs every command as the local user |
+| Who am I to delivery? | `pacto delivery caller` | `pacto_delivery_caller` | `GET /api/delivery/caller` | |
+| What waits on me? | `pacto delivery inbox` | `pacto_delivery_inbox` | `GET /api/delivery/inbox` | |
+| Which environments run which version? | `pacto delivery environments` | `pacto_delivery_environments` | `GET /api/delivery/environments` | |
+| How far is each Stage from autonomy? | `pacto delivery autonomy` | `pacto_delivery_autonomy` | `GET /api/delivery/autonomy` | |
+| Which versions do the Stages know, and are they signed? | `pacto delivery published` | `pacto_delivery_published` | `GET /api/delivery/published` | |
+| Which publishes, promotes and provisions did Pacto refuse? | `pacto delivery refusals` | `pacto_delivery_refusals` | `GET /api/delivery/refusals` | Refused provisions are in `provision`, each with every code and `next` |
+| Which publishers does each service accept? | `pacto delivery trust` | `pacto_delivery_trust` | `GET /api/delivery/trust` | |
+| Where is this service in delivery? | `pacto delivery status` | `pacto_delivery_status` | `GET /api/delivery/progress` | Progress is status with `--why` (`why` in MCP) |
+| What happened on this Stage? | `pacto delivery history` | `pacto_delivery_history` | `GET /api/delivery/history` | |
+| What did each Stage run at a past time? | `pacto delivery history --at` | `pacto_delivery_history` with `at` | `GET /api/delivery/history?at=` | From signed records; the CLI and MCP revision is derived, the dashboard's is the fleet's |
+| Who put this digest there? | `pacto delivery blame` | `pacto_delivery_blame` | `GET /api/delivery/blame` | |
+| Which versions may this Stage take? | `pacto delivery candidates` | `pacto_delivery_candidates` | - | The dashboard lists them in its propose panel |
+| What does this delivery record say? | `pacto delivery record get` | `pacto_delivery_record_get` | `GET /api/delivery/record` | |
+| Does this delivery record verify? | `pacto delivery record verify` | `pacto_delivery_record_verify` | - | The dashboard verifies on its record page |
+| Where is this operation? | `pacto delivery get` | `pacto_delivery_get` | `GET /api/delivery/operations/{namespace}/{name}` | |
+| Why is this operation where it is? | `pacto delivery explain` | `pacto_delivery_explain` | - | The dashboard explains on its operation page |
+| How would I undo this operation? | `pacto delivery undo` | `pacto_delivery_undo_plan` | `GET /api/delivery/undo` | |
+| Where is this service in its lifecycle? | `pacto delivery lifecycle` | `pacto_delivery_lifecycle` | `GET /api/delivery/lifecycle` | |
+| Which operation types exist? | `pacto delivery describe` | `pacto_delivery_operation_types` | - | The dashboard's propose panel lists them |
+| What would this operation do? | `pacto delivery plan` | `pacto_delivery_operation_plan` | `POST /api/delivery/plan` | |
+| Which resources would provisioning create, update or delete here? | `pacto delivery plan --type provision` | `pacto_delivery_operation_plan` with `type` | `POST /api/delivery/plan` | The plan lists each change in `provision`; a Succeeded provision reads "handed off, not yet reported" |
+| Propose this operation | `pacto delivery propose` | `pacto_delivery_operation_propose` | `POST /api/delivery/operations` | |
+| Cancel this operation | `pacto delivery cancel` | `pacto_delivery_cancel` | `DELETE /api/delivery/operations/{namespace}/{name}` | |
+| Answer this operation | `pacto delivery approve` | - | `POST /api/delivery/operations/{namespace}/{name}/decision` | People answer; MCP has no approve tool |
+| Create a contract | `pacto init` | `pacto_create` | - | The dashboard writes no contract files |
+| Edit a contract | - | `pacto_edit` | - | People edit `pacto.yaml` and run `pacto validate` |
+| Is this contract valid? | `pacto validate` | `pacto_check` | - | The dashboard validates nothing |
+| What may a contract say? | - | `pacto_schema` | - | The JSON Schema is published with the docs |
+| Declare a running service | `pacto declare`, `pacto declare --draft` | `pacto_declare`, with `draft` over stdio | `POST /api/fleet/declare`, `POST /api/fleet/declare/accept` | An agent writes a draft a person accepts with `pacto declare --from-draft`; `--draft` writes a person's own draft unsigned; over HTTP the tool writes a draft only with a registry and a push credential of its own, else it plans; the dashboard plans for the signed-in person, signs with their fresh login or saves a draft |
+| Accept proposed ranges or a break | `pacto accept` | `pacto_accept` | `POST /api/fleet/accept`, `POST /api/fleet/accept/execute` | An agent writes an acceptance draft a person signs with `pacto accept --draft`; the tool is served over stdio only; the dashboard accepts every proposed range: it plans for the signed-in person, signs with their fresh login or saves an acceptance draft, and lists the drafts waiting |
+| Create a service from a golden path | `pacto init --from`, then `pacto publish` | `pacto_create_service`, over HTTP with a registry | `POST /api/fleet/services`, `POST /api/fleet/services/accept` | Infrastructure only through offerings, every value planned and checked against the offering's closed parameter space before it applies; an agent writes a draft a person reviews and signs in the dashboard, and the dashboard signs `0.1.0` with the person's fresh login after a review of `create` on `services.pacto.trianalab.io` |
+
+For one fleet, the three surfaces return the same `asOf`, `completeness`,
+`limitations` and unknown counts. The dashboard, and MCP with `--dashboard-url`,
+also add `href` links to dashboard pages.

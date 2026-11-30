@@ -17,7 +17,7 @@ var fluxVersionRe = regexp.MustCompile(`Flux (\d+\.\d+\.\d+)`)
 func TestFluxInstallHintDocsMatch(t *testing.T) {
 	for _, page := range [][]string{
 		{"integrations", "kubernetes", "docs", "delivery-setup.md"},
-		{"docs", "operational-graph-providers.md"},
+		{"docs", "operational-graph-reference.md"},
 	} {
 		if !strings.Contains(readRepoFile(t, page...), "```text\n"+detect.FluxInstallHint+"\n```") {
 			t.Errorf("%s has no text block that is detect.FluxInstallHint verbatim", strings.Join(page, "/"))

@@ -21,8 +21,8 @@ const PAGES = [
   // Content tabs holding fenced commands, and the tables of the support policy.
   '/examples/dashboard-demo/',
   '/support-policy/',
-  // The densest table in the site, and the most code-block-heavy page.
-  '/contract-reference/validation/',
+  // The densest tables in the site, and the most code-block-heavy page.
+  '/contract-reference/',
   // Assembled into the site by the integration hook, not authored under docs/.
   '/integrations/kubernetes/installation/',
   // Generated from the CRD schema, and the only page wide enough to overflow its

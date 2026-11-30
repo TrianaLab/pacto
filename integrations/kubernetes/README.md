@@ -174,7 +174,7 @@ The reason precedence when the gate is unmet is: `Expired` when the assessment h
 
 On gate transitions it emits events sparingly: a `Warning`/`ReadinessGateUnmet` when the gate first drops and a `Normal`/`ReadinessRecovered` when it is met again. Contracts without readiness get neither `status.readiness` nor the condition.
 
-For the canonical score and gate semantics, see the [readiness reference](https://pacto.run/latest/contract-reference/readiness/#readiness-score-and-gate) in the CLI docs.
+For the canonical score and gate semantics, see the [readiness reference](https://pacto.run/latest/contract-reference/#readiness-score-and-gate) in the CLI docs.
 
 ---
 

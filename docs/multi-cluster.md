@@ -6,7 +6,7 @@ Read clusters through your kubeconfig contexts, or let them join a hub through
 the registry alone, with no network path between them. A consumer in any
 cluster still counts when you check a change, and delivery reaches members
 without the hub writing into them. Keys and cluster names are in
-[Clusters and target keys](operational-graph-clusters.md).
+[Clusters and target keys](operational-graph-reference.md#operational-graph-clusters).
 
 The first diagram shows how a hub reads its clusters:
 

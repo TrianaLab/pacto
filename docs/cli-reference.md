@@ -1,4 +1,4 @@
-# CLI Reference
+# CLI
 
 Every command accepts `-v` / `--verbose` for debug-level logging and `--help` for detailed usage. `--output-format` is a global flag taking `text` (the default), `json` or `markdown`.
 
@@ -1600,7 +1600,7 @@ When both bundles include an `sbom/` directory with recognized SBOM files (`.spd
 
 When dependencies change between the old and new contracts (version upgrades, additions or removals), a dependency graph diff section is displayed showing the tree of affected nodes.
 
-See [Change Classification](contract-reference/diff.md#change-classification-rules) for the full rules.
+See [Change Classification](contract-reference/index.md#diff) for the full rules.
 
 ---
 
@@ -2338,7 +2338,7 @@ pacto generate <plugin> [dir | oci://ref] [flags]
   -f, --values stringArray   values file to merge into the contract (can be repeated; last wins)
 ```
 
-`pacto generate <plugin>` invokes the `pacto-plugin-<plugin>` binary. See [Plugins](plugins.md) for plugin discovery, the plugin registry and the official plugins bundled with Pacto.
+`pacto generate <plugin>` invokes the `pacto-plugin-<plugin>` binary. See [Plugins](contract-reference/index.md#plugins) for plugin discovery, the plugin registry and the official plugins bundled with Pacto.
 
 ---
 
@@ -2530,7 +2530,7 @@ last environment's Stage also asks a person to approve every promote.
 the workload. --domain is the business domain, such as payments. An AI agent
 is a service too: its tools are an mcp interface, the model it calls is a
 dependency and its eval suite is a checks entry; see
-https://pacto.run/latest/contract-reference/checks/#an-agent-is-a-service.
+https://pacto.run/latest/contract-reference/#an-agent-is-a-service.
 
 Several folders are each pactified, with a summary at the end. --cluster
 drafts a contract for every workload in the namespaces that no Pacto
@@ -2618,7 +2618,7 @@ In an empty folder it scaffolds three files: a valid `pacto.yaml`, a placeholder
 
 The folder's last part becomes `service.name`, which must match `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, so `pacto init fleet/checkout-web` writes a contract for `checkout-web` in `fleet/checkout-web`. Pass `--name` to choose another name.
 
-`--owner` becomes `service.owner.team`; without it the owner is a commented placeholder and Unknown names it. `--domain` becomes `service.domain`. The contract gets no `publish` section and no `service.version`: [`pacto ci --publish`](publish-from-ci.md) derives both and publishes to the registry its own `--registry` names.
+`--owner` becomes `service.owner.team`; without it the owner is a commented placeholder and Unknown names it. `--domain` becomes `service.domain`. The contract gets no `publish` section and no `service.version`: [`pacto ci --publish`](integrations/kubernetes/delivery-setup.md#publish-from-ci) derives both and publishes to the registry its own `--registry` names.
 
 All three files are required **by the scaffolded contract**, because its `interfaces:` and `configurations:` sections point at the other two files. If you delete a directory, also delete the section that references it, or validation fails with `FILE_NOT_FOUND`. A contract that declares neither section needs only `pacto.yaml`, so drop the section and the directory together.
 
@@ -2654,7 +2654,7 @@ pacto lock [dir] [flags]
   -f, --values stringArray        values file to merge into the contract (can be repeated; last wins)
 ```
 
-See [Lockfile](lockfile.md) for the lock model and how `.pactoignore` keeps a `pacto.lock` out of a pushed bundle.
+See [Lockfile](contract-reference/index.md#lockfile) for the lock model and how `.pactoignore` keeps a `pacto.lock` out of a pushed bundle.
 
 ---
 
@@ -2979,7 +2979,7 @@ pacto pack [dir] [flags]
 
 The contract is validated before packing. If validation fails, no archive is created.
 
-Files matched by `.pactoignore` are excluded from the archive. See [Packaging ignore](pactoignore.md).
+Files matched by `.pactoignore` are excluded from the archive. See [Packaging ignore](contract-reference/index.md#pactoignore).
 
 ---
 
@@ -3358,7 +3358,7 @@ pacto validate [dir | oci://ref] [flags]
   -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)
 ```
 
-The `--readiness` gate is **opt-in** because it is time-dependent: it compares the assessment's single `readiness.expires` date against the run time, which would make plain `validate` non-deterministic. Expiry is declared once for the whole assessment. Individual claims carry no `expires` field, and adding one fails to load with `PARSE_ERROR`. Without the flag, validation checks the contract's structure and rules. It still checks the shape of readiness claims and skips the freshness gate. See the [readiness reference](contract-reference/readiness.md#readiness) for the score and gate semantics.
+The `--readiness` gate is **opt-in** because it is time-dependent: it compares the assessment's single `readiness.expires` date against the run time, which would make plain `validate` non-deterministic. Expiry is declared once for the whole assessment. Individual claims carry no `expires` field, and adding one fails to load with `PARSE_ERROR`. Without the flag, validation checks the contract's structure and rules. It still checks the shape of readiness claims and skips the freshness gate. See the [readiness reference](contract-reference/index.md#readiness) for the score and gate semantics.
 
 A contract with a mistyped value fails like this:
 

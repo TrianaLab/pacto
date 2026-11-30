@@ -206,7 +206,7 @@ def counted_words(raw: str) -> int:
     return sum(w for _, _, w in sections(raw))
 
 
-def budget_violations(rel: str, raw: str | None = None) -> list[str]:
+def budget_violations(rel: str, raw: str | None = None, page_cap: bool = True) -> list[str]:
     if raw is None:
         with open(os.path.join(REPO_ROOT, rel), encoding="utf-8") as fh:
             raw = fh.read()
@@ -217,7 +217,7 @@ def budget_violations(rel: str, raw: str | None = None) -> list[str]:
         if words > MAX_SECTION_WORDS:
             out.append(f"{rel}: section '{heading}' is {words} prose words (max {MAX_SECTION_WORDS})")
     page = counted_words(raw)
-    if page > MAX_PAGE_WORDS:
+    if page_cap and page > MAX_PAGE_WORDS:
         out.append(f"{rel}: page is {page} prose words (max {MAX_PAGE_WORDS})")
     return out
 
@@ -287,6 +287,9 @@ def selftest() -> None:
     )
     assert budget_violations("x.md", page) == [], "counter is over-counting skipped blocks"
     assert budget_violations("x.md", page + word) != [], "counter no longer sees running text"
+    long = "".join(f"## S{i}\n\n" + " zz" * 200 + "\n\n" for i in range(8))
+    assert budget_violations("x.md", long) != [] and budget_violations("x.md", long, page_cap=False) == [], \
+        "the page cap is not switchable for a reference page"
     assert counted_words(page) == 1, "--stats and the budgets disagree on what a word is"
     assert budget_violations("x.md", "# H1\n\n##### deep\n") == [
         "x.md: heading 'deep' is h5 (max h4)"
@@ -404,8 +407,22 @@ def selftest_anatomy() -> None:
         "landing leg missed a fifth target"
 
 
+# A Reference entry is one page per subject since the 2026-11-30 amendment: the
+# hand-written reference pages merged into their section page, each former page
+# one H2 with its old anchor. Such a page is several pages by design, so the page
+# cap asks the wrong question of it; the section cap and the heading depth still
+# hold, and every narrative page keeps the page cap.
+
+
+def reference_paths() -> set[str]:
+    if not os.path.exists(INVENTORY):
+        return set()
+    return {r["path"] for r in load_inventory() if r.get("type") == "reference"}
+
+
 def check_budgets(files: list[str]) -> None:
-    bad = [v for rel in files for v in budget_violations(rel)]
+    ref = reference_paths()
+    bad = [v for rel in files for v in budget_violations(rel, page_cap=rel not in ref)]
     record(not bad, "(c) structural budgets (page/section words, heading depth)",
            f"{len(bad)} over budget\n" + "\n".join("        " + b for b in bad) if bad else "")
 
@@ -1002,10 +1019,9 @@ def check_guided(rows: list[dict]) -> None:
 # tab), no group holds more than GROUP_MAX, Changelog is no longer a tab, and
 # at most NARRATIVE_MAX start, guide and concept pages exist. The page total
 # (PAGES_MAX hand-written pages in scope) and the nav total bind once the
-# reference is consolidated (P5k flips REFERENCE_CONSOLIDATED); until then the
-# Reference tab is the one place still over them.
+# reference is consolidated (REFERENCE_CONSOLIDATED, set by phase P5k).
 NAV_MAX, GROUP_MAX, NARRATIVE_MAX, PAGES_MAX = 30, 8, 18, 45
-REFERENCE_CONSOLIDATED = False
+REFERENCE_CONSOLIDATED = True
 
 
 def group_sizes(name: str, node) -> list[tuple[str, int]]:

@@ -42,7 +42,7 @@ Commit what `pacto init` wrote, the files the contract points to, such as an
 OpenAPI document, and the CI file `pacto ci init` writes. No signing key goes
 in the repository: keyless signing needs none, and a key lives in a CI secret.
 With dependencies, also commit the `pacto.lock` that `pacto lock .` writes, so
-every build checks against the same builds ([Lockfile](lockfile.md)).
+every build checks against the same builds ([Lockfile](contract-reference/index.md#lockfile)).
 
 </section>
 <section data-for="api" data-kicker="Repository" markdown>
@@ -61,7 +61,7 @@ interfaces:
     visibility: public          # other teams may call it
 ```
 
-Other interface types and fields are in [Contract sections](contract-reference/sections.md#interfaces).
+Other interface types and fields are in [Contract sections](contract-reference/index.md#interfaces).
 
 </section>
 <section data-for="old" data-kicker="Move" markdown>
@@ -89,7 +89,7 @@ secret until a keyless version exists, or declare `publish.sign`.
 
 A monorepo needs no per-service job: `pacto ci` walks every folder under the
 root, and the root `.pactoignore` names the folders to skip
-([how](pactoignore.md#at-the-repository-root)).
+([how](contract-reference/index.md#at-the-repository-root)).
 
 </section>
 <section data-for="pipeline" data-kicker="One step" markdown>
@@ -247,14 +247,14 @@ adds no validation finding. Its row says:
   republishes
 
 No note changes the exit code. The bundle records the raise in
-`pacto.inferred.yaml` ([Migrations](contract-reference/inferred-record.md#migrations)),
+`pacto.inferred.yaml` ([Migrations](contract-reference/index.md#migrations)),
 shown as inferred in the dashboard. `pacto migrate` rewrites the file itself.
 
 ### Accept proposed ranges
 
 `pacto ci` proposes, in `pacto.inferred.yaml` and with a source:
 
-- A [dependency by name](contract-reference/dependencies-and-state.md#depend-on-a-service-by-name)
+- A [dependency by name](contract-reference/index.md#depend-on-a-service-by-name)
   gets its `ref` from the organization index entry of the service of that
   name in your domain (`index:<repo>:<tag>`).
 - A dependency whose range is absent or `unknown` gets `^MAJOR.MINOR.0` of
@@ -265,7 +265,7 @@ shown as inferred in the dashboard. `pacto migrate` rewrites the file itself.
 - A changed spec file that is only inferred may print
   `possible break (inferred)` with the YAML that declares the interface. The
   row stays unverified until you declare it; see
-  [a possible break on an inferred interface](impact-consumers.md#a-possible-break-on-an-inferred-interface).
+  [a possible break on an inferred interface](operational-graph-reference.md#a-possible-break-on-an-inferred-interface).
 
 The service owner accepts them:
 
@@ -341,7 +341,7 @@ the step reach the checks; a `1` still fails it.
 ### Consumers from the organization index
 
 Every published version writes one entry, and impact reads each service's
-newest ([how](impact-consumers.md#consumers-from-the-organization-index)):
+newest ([how](operational-graph-reference.md#consumers-from-the-organization-index)):
 
 ```text
 Consumers: 41 from ghcr.io/acme/pacto-index (listed by tag, complete)
@@ -385,7 +385,7 @@ change:
 
 The trust config holds one key per cluster, scoped to its `kube-system` UID
 (a bare PEM key is unscoped).
-[Target snapshot](integrations/kubernetes/delivery-records.md#target-snapshot)
+[Target snapshot](integrations/kubernetes/delivery-setup.md#target-snapshot)
 shows where each cluster advertises its key:
 
 ```yaml
@@ -424,7 +424,7 @@ published; name an unpublished one with `--root ./services/checkout`. A
 
 On a push to the default branch the publish job runs `pacto ci --publish`. It
 derives each changed service's version, builds its image with the tool the
-folder shows and signs it; see [Publish from CI](publish-from-ci.md).
+folder shows and signs it; see [Publish from CI](integrations/kubernetes/delivery-setup.md#publish-from-ci).
 
 - Signing is keyless by default. Only the publish job has
   `id-token: write`. The CI mints a short-lived token for it, which the Pacto
@@ -433,7 +433,7 @@ folder shows and signs it; see [Publish from CI](publish-from-ci.md).
 - Keyless signing records the repository, workflow and commit in the public
   Rekor log. A private repository that must not appear there sets the
   `sign-key` secret, or declares `publish.sign` with a private log; see
-  [Publish a version](publishing.md).
+  [Publish a version](integrations/kubernetes/delivery-setup.md#publishing).
 - One publish runs per repository at a time; a version lost to a concurrent
   run is planned again.
 - The publisher identity is your repository on its default branch, also when
@@ -442,7 +442,7 @@ folder shows and signs it; see [Publish from CI](publish-from-ci.md).
 - Publishing never turns delivery on: a cluster rolls out a published version
   only once you set up [delivery](how-pacto-works.md#stages-and-records).
 - Each published bundle carries a signed record of its image digests, so the
-  operator [links the running workload](integrations/kubernetes/linked-workloads.md)
+  operator [links the running workload](operational-graph-reference.md#linked-workloads)
   to its contract however you deploy it, and `pacto impact` counts that
   workload as a consumer.
 
@@ -452,7 +452,7 @@ folder shows and signs it; see [Publish from CI](publish-from-ci.md).
 ## A breaking change you need to ship { #ship-a-breaking-change }
 
 Announce a deliberate break, with a new major version (`2.4.0` becomes
-`3.0.0`), in [`breaks`](contract-reference/dependencies-and-state.md#breaks):
+`3.0.0`), in [`breaks`](contract-reference/index.md#breaks):
 
 ```yaml
 breaks:

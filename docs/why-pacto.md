@@ -273,7 +273,7 @@ settle it.
 
 Transitive policy is opt-in: `pacto validate --closure` checks every contract
 in the dependency closure against the policies and fails closed when one
-cannot be resolved ([dependency closure](contract-reference/validation.md#dependency-closure)).
+cannot be resolved ([dependency closure](contract-reference/index.md#dependency-closure)).
 
 </section>
 <section data-for="registry" data-kicker="OCIOps" markdown>

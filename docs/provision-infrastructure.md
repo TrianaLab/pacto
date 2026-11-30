@@ -173,7 +173,7 @@ keys:
 
 On Kubernetes, put that trust config in the operator's trust Secret and set
 `evidence.trust.configKey`; see
-[Provisioning reports](integrations/kubernetes/evidence-server.md#provisioning-reports).
+[Provisioning reports](integrations/kubernetes/delivery-setup.md#provisioning-reports).
 
 </section>
 <section data-for="status" data-kicker="Report" markdown>
@@ -190,7 +190,7 @@ neither failure nor success. The status is Unknown when:
 - two producers with current reports disagree (`PROVISIONING_CONFLICT`).
 
 When nobody has reported, the status may suggest accepting the
-[inferred offerings](inferred-offerings.md#accept-an-inferred-offering) of a
+[inferred offerings](contract-reference/index.md#accept-an-inferred-offering) of a
 cluster that runs Crossplane, or writing an adapter.
 
 </section>
@@ -206,7 +206,7 @@ and `pacto_fleet_entity` list every resource a service consumes:
 | `provider`, `offering` | The linked provider and its offering |
 | `requested` | The configuration, provider revision and values the service asks for |
 | `provisioning` | The phase per environment, with the adapter and whether it is signed |
-| `consumption` | Usage and cost: `reported`, `unknown` or `not-reported` ([usage reports](provider-reports.md#usage-reports)) |
+| `consumption` | Usage and cost: `reported`, `unknown` or `not-reported` ([usage reports](operational-graph-reference.md#usage-reports)) |
 
 A Failed resource leaves the service's compliance unchanged and raises
 `PROVISIONING_FAILED` in the `provisioning` attention category;
@@ -263,7 +263,7 @@ flowchart LR
 
 The adapter runs when the chart sets `profile: idp`, leaves
 `crossplane.adapter.enabled` on and the cluster serves Crossplane, with the
-[Evidence Server](integrations/kubernetes/evidence-server.md#under-profile-idp)
+[Evidence Server](integrations/kubernetes/delivery-setup.md#under-profile-idp)
 and the delivery recorder running. The `Provisioner` row of
 `pacto fleet providers` says whether it runs and why. The promoter raises one
 `<stage>-provision-<10 hex>` operation whenever the revision running in an

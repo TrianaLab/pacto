@@ -125,7 +125,7 @@ cannot produce:
 | `DEPENDENCY_UNDECLARED` | the pod talks to another Pacto service that no dependency declares (a warning) |
 
 A workload with no `Pacto` that runs a published contract is checked too
-([linked workloads](integrations/kubernetes/linked-workloads.md)).
+([linked workloads](operational-graph-reference.md#linked-workloads)).
 
 ### Turn it on {#turn-it-on}
 

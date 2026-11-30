@@ -1,4 +1,4 @@
-# Support policy
+# Support policy and changelog
 
 This page says how long each contract version, CRD version and release line is
 supported, which release each contract version needs and what each release is
@@ -6,6 +6,12 @@ signed with. A release gate checks its version lists and current majors against
 the code and the release manifest on every pull request. To report a
 vulnerability, follow
 [SECURITY.md](https://github.com/TrianaLab/pacto/blob/main/SECURITY.md).
+
+## Changelog
+
+The [changelog](changelog.md) lists every release of every unit, newest
+first. A version that was tagged but never published is listed under
+[abandoned releases](maintainers/releases-abandoned.md).
 
 ## Contract versions
 

@@ -96,7 +96,7 @@ becomes unavailable?**.
 
 `--unavailable` and `--removed` also take `offering:<name>`, which asks the
 same question of every service that provides a
-[platform offering](platform-offerings.md). Each consumer appears once, with
+[platform offering](contract-reference/index.md#platform-offerings). Each consumer appears once, with
 the worst effect over the providers it reaches:
 
 ```bash
@@ -113,7 +113,7 @@ An agent asks with the `pacto_impact` MCP tool: `event` (`unavailable`,
 ## An external system changes or goes down { #an-external-system-changes-or-goes-down }
 
 `--changed` and `--unavailable` take `external:<identity>`, for an
-[external system](external-catalog-reference.md) such as a vendor API nobody
+[external system](operational-graph-reference.md#external-catalog-reference) such as a vendor API nobody
 in your organization controls:
 
 ```text
@@ -130,7 +130,7 @@ ATTENTION (2):
 Consumers are every service that declares, calls or uses the system. A
 change puts every consumer in `attention`; an outage breaks a declared
 required use. The gate is always `unverified`, since an
-[inferred contract](inferred-contracts.md) never clears a gate. When a
+[inferred contract](operational-graph-reference.md#inferred-contracts) never clears a gate. When a
 consumer pins no range, the answer ends with the `dependencies` block that
 pins one.
 
@@ -168,7 +168,7 @@ pacto delivery history --all --service payments --at 24h --trust recorder.pub
 
 `--reached` reads the times with your cluster credentials, as `reached: true`
 does on a stdio `pacto_fleet_entity`. `at` in `pacto_delivery_history` follows
-the rules of `--at` ([history](integrations/kubernetes/delivery-records.md#history-blame-and-undo)).
+the rules of `--at` ([history](integrations/kubernetes/delivery-setup.md#history-blame-and-undo)).
 
 </section>
 <section data-for="opgraph" data-kicker="One graph" markdown>

@@ -250,8 +250,8 @@
   to: docs/examples/dashboard-demo.md#kubernetes
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into docs/examples/dashboard-demo.md#kubernetes (only what a reader needs; drawers hold the depth). Reference
-    detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/examples/dashboard-demo.md#kubernetes (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: true
   max_words: 1200
   llms_full: false
@@ -277,8 +277,8 @@
   - tests/release/k8s_shared_steps_test.go:154,161
   - tests/release/pacto_version_compat_test.go:18
   - tests/release/support_policy_test.go:57,1066,1222
-  claims_moved_to: 'P5j: rewritten into docs/quickstart.md#step-1-of-5-install-pacto (only what a reader needs; drawers hold the depth). Reference detail
-    stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/quickstart.md#step-1-of-5-install-pacto (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: true
   max_words: 600
   llms_full: false
@@ -320,8 +320,8 @@
   to: docs/impact-what-if.md#who-owns-what-and-what-is-wrong
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into docs/impact-what-if.md#who-owns-what-and-what-is-wrong (only what a reader needs; drawers hold the depth). Reference detail
-    stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/impact-what-if.md#who-owns-what-and-what-is-wrong (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: true
   max_words: 1200
   llms_full: false
@@ -358,8 +358,8 @@
   to: docs/investigate-a-problem.md#the-service-page
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into docs/investigate-a-problem.md#the-service-page (only what a reader needs; drawers hold the depth). Reference
-    detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/investigate-a-problem.md#the-service-page (only what a reader needs; drawers hold the depth).
+    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -397,15 +397,16 @@
   job: The consumers impact finds through configuration references, the organization index and target snapshots, and how it weighs evidence.
   duplicates:
   - docs/impact.md
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/operational-graph-reference.md#impact-consumers
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#impact-consumers as one H2 section; every heading keeps
+    its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P5
+  phase: P5k
   done: true
   pending: null
   reason: 'P5: kept as the reference for consumer sources and evidence (15 inbound anchors from guides, glossary and the Kubernetes
@@ -501,25 +502,19 @@
   - docs/developers.md
   - docs/quickstart.md
   - docs/bootstrap-contracts.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#pactify
   canonical_for: []
   pinned_by:
   - internal/discover/docs_test.go:9,13,29
   - release/scripts/docs_check.py:568
   - tests/architecture/catalog_digest_pins_test.go:23
-  claims_moved_to: 'P5: the walkthrough left: steps 1-2 and Many services at once to docs/developers.md Steps 1-3; step 3 (publish)
-    to developers.md Step 5 and docs/publish-from-ci.md; step 4 (connect the cluster) to developers.md Step 6, init flags to this page
-    (Flags that shape the contract), the private-registry Secret commands to integrations/kubernetes/docs/limitations.md#delivery-and-private-registries,
-    the Flux and operator install snippets already in integrations/kubernetes/docs/installation.md and delivery-setup.md#install, the
-    guarded-applier approval rule already in docs/autonomy-reference.md (spec.startLevel); step 5 (leave observe) to docs/autonomy.md#leaving-observe;
-    Before you begin to developers.md Step 5 and integrations/kubernetes/docs/delivery.md#what-delivery-needs (Referrers, Kubernetes
-    1.30). Gained the bootstrap-contracts reference parts (what becomes the contract, sensitive keys, folders init cannot read whole,
-    the plan as JSON, cluster drafts, from an agent, declare).'
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#pactify as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P5
+  phase: P5k
   done: true
   pending: null
 - path: docs/service-changes.md
@@ -532,8 +527,8 @@
   to: docs/impact-what-if.md#a-services-changes-and-history
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into docs/impact-what-if.md#a-services-changes-and-history (only what a reader needs; drawers hold the depth). Reference detail
-    stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/impact-what-if.md#a-services-changes-and-history (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -609,15 +604,16 @@
   - docs/publishing.md
   - docs/ci.md
   decision: merge
-  to: docs/publishing.md
+  to: integrations/kubernetes/docs/delivery-setup.md#publish-from-ci
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#publish-from-ci as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P6
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/publishing.md
   type: reference
@@ -626,17 +622,17 @@
   duplicates:
   - docs/publish-from-ci.md
   - docs/contract-reference/publish.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - publish
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#publishing
+  canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#publishing as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P6
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/platform-engineers.md
   type: start
@@ -651,8 +647,8 @@
   canonical_for: []
   pinned_by:
   - tests/architecture/collector_docs_test.go:73
-  claims_moved_to: 'P5j: rewritten into docs/quickstart.md#run-it-on-a-cluster (only what a reader needs; drawers hold the depth). Reference detail
-    stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/quickstart.md#run-it-on-a-cluster (only what a reader needs; drawers hold the depth). Reference
+    detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 600
   llms_full: false
@@ -666,15 +662,16 @@
   duplicates:
   - docs/operational-graph-providers.md
   decision: merge
-  to: docs/operational-graph-providers.md
+  to: docs/operational-graph-reference.md#detection
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#detection as one H2 section; every heading keeps its
+    anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P7
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/gitops-kargo.md
   type: reference
@@ -748,8 +745,8 @@
   to: integrations/kubernetes/docs/troubleshooting.md#known-limits
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/troubleshooting.md#known-limits (only what a reader needs; drawers hold
-    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/troubleshooting.md#known-limits (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -763,15 +760,16 @@
   duplicates:
   - integrations/kubernetes/docs/overview.md
   decision: merge
-  to: docs/how-pacto-works.md
+  to: docs/operational-graph-reference.md#linked-workloads
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#linked-workloads as one H2 section; every heading keeps
+    its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P7
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/overview.md
   type: concept
@@ -821,16 +819,17 @@
   job: How the operational graph classifies, discovers and filters golden paths and follows a creation.
   duplicates:
   - docs/golden-paths.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#golden-paths-reference
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#golden-paths-reference as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P8
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/golden-paths.md
   type: guide
@@ -859,15 +858,16 @@
   duplicates:
   - docs/platform-offerings.md
   decision: merge
-  to: docs/platform-offerings.md
+  to: docs/contract-reference/index.md#inferred-offerings
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#inferred-offerings as one H2 section; every heading keeps
+    its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P8
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/offering-availability.md
   type: reference
@@ -877,15 +877,16 @@
   - docs/platform-offerings.md
   - docs/impact-what-if.md
   decision: merge
-  to: docs/platform-offerings.md
+  to: docs/contract-reference/index.md#offering-availability
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#offering-availability as one H2 section; every heading keeps
+    its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P8
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/platform-offerings.md
   type: reference
@@ -895,19 +896,19 @@
   - docs/inferred-offerings.md
   - docs/offering-availability.md
   - docs/provision-infrastructure.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - offerings
+  decision: merge
+  to: docs/contract-reference/index.md#platform-offerings
+  canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/src/views/entity/OfferingEntity.svelte -> platform-offerings/#consumers
   - pkg/dashboard/frontend/src/views/entity/offeringEntity.svelte.test.ts -> platform-offerings/#consumers
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#platform-offerings as one H2 section; every heading keeps
+    its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: true
-  phase: P8
-  done: false
+  phase: P5k
+  done: true
   pending: 515-S8
 - path: docs/first-party-adapter.md
   type: guide
@@ -960,16 +961,17 @@
   job: 'The rules of the autonomy ladder: levels, Stage fields, proposals, blockers and step-down.'
   duplicates:
   - docs/autonomy.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#autonomy-reference
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#autonomy-reference as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/autonomy.md
   type: concept
@@ -998,15 +1000,16 @@
   - integrations/kubernetes/docs/delivery-identity.md
   - docs/mcp-integration.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-identity.md
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-agents
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-agents as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-environments.md
   type: reference
@@ -1014,16 +1017,17 @@
   job: 'Environments and the installation ladder: rungs, the Stages Pacto creates and values per environment.'
   duplicates:
   - docs/contract-reference/environments.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-environments
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-environments as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: 515-S13
 - path: integrations/kubernetes/docs/delivery-evals.md
   type: reference
@@ -1032,15 +1036,16 @@
   duplicates:
   - integrations/kubernetes/docs/delivery-health.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-setup.md
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-evals
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-evals as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-exit.md
   type: guide
@@ -1069,15 +1074,16 @@
   - integrations/kubernetes/docs/delivery-setup.md
   - integrations/kubernetes/docs/delivery-evals.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-setup.md
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-health
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-health as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-identity.md
   type: reference
@@ -1086,17 +1092,18 @@
   duplicates:
   - integrations/kubernetes/docs/delivery-agents.md
   - integrations/kubernetes/docs/dashboard-authentication.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-identity
   canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/src/lib/delivery.ts -> integrations/kubernetes/delivery-identity/#where-approving-works
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-identity as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-platform.md
   type: reference
@@ -1106,15 +1113,16 @@
   - integrations/kubernetes/docs/delivery-setup.md
   - integrations/kubernetes/docs/profiles.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-setup.md
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-platform
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-platform as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-operations.md
   type: guide
@@ -1144,15 +1152,16 @@
   - integrations/kubernetes/docs/delivery-setup.md
   - integrations/kubernetes/docs/gitops.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-setup.md
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-reach
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-reach as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-record-keys.md
   type: reference
@@ -1161,15 +1170,16 @@
   duplicates:
   - integrations/kubernetes/docs/delivery-records.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-records.md
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-record-keys
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-record-keys as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-records.md
   type: reference
@@ -1180,19 +1190,19 @@
   - integrations/kubernetes/docs/delivery-record-keys.md
   - integrations/kubernetes/docs/delivery-run-records.md
   - docs/verify-a-record.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - signed-records
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-records
+  canonical_for: []
   pinned_by:
   - tests/acceptance/kind/delivery-demo.sh:1715
   - tests/architecture/ci_guide_docs_test.go:76
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-records as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-run-records.md
   type: reference
@@ -1201,15 +1211,16 @@
   duplicates:
   - docs/run-record-reference.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-records.md
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-run-records
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-run-records as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-security.md
   type: reference
@@ -1221,8 +1232,8 @@
   to: integrations/kubernetes/docs/access-and-security.md#admission-policies
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#admission-policies (only what a reader needs; drawers
-    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#admission-policies (only what a reader needs;
+    drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1232,14 +1243,18 @@
 - path: integrations/kubernetes/docs/delivery-setup.md
   type: reference
   audience: platform
-  job: 'Delivery setup and gates: registry, install, appliers, health and eval checks, platform mode and Stage setup.'
+  job: 'Every delivery setting: setup and gates, environments, approvals, agents, records, health, evals, appliers, the ladder, run
+    records, publishing and the Evidence Server.'
   duplicates:
   - integrations/kubernetes/docs/delivery-reach.md
   - integrations/kubernetes/docs/delivery-health.md
   - integrations/kubernetes/docs/delivery-platform.md
   decision: rewrite
   to: null
-  canonical_for: []
+  canonical_for:
+  - publish
+  - run-records
+  - signed-records
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/delivery-setup/#platform-mode
   - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/delivery-setup/#platform-mode
@@ -1247,10 +1262,10 @@
   - tests/architecture/flux_hint_docs_test.go:19,48
   claims_moved_to: null
   anatomy: false
-  max_words: 1200
+  max_words: null
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-signed-approvals.md
   type: reference
@@ -1259,15 +1274,16 @@
   duplicates:
   - integrations/kubernetes/docs/delivery-records.md
   decision: merge
-  to: integrations/kubernetes/docs/delivery-records.md
+  to: integrations/kubernetes/docs/delivery-setup.md#delivery-signed-approvals
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#delivery-signed-approvals as one H2 section;
+    every heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P10
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/delivery-status.md
   type: reference
@@ -1318,8 +1334,8 @@
   canonical_for: []
   pinned_by:
   - release/scripts/apply-release-plan.mjs:167
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/installation.md#run-the-dashboard-as-a-container (only what a reader needs; drawers hold
-    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/installation.md#run-the-dashboard-as-a-container (only what a reader
+    needs; drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1397,8 +1413,8 @@
   to: integrations/kubernetes/docs/access-and-security.md#the-dashboard-asks-your-rbac
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-dashboard-asks-your-rbac (only what a reader needs; drawers
-    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-dashboard-asks-your-rbac (only what
+    a reader needs; drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1419,8 +1435,8 @@
   - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/dashboard-authentication/
   - pkg/dashboard/frontend/src/components/IdentityBar.test.ts -> integrations/kubernetes/dashboard-authentication/#token-sign-in
   - pkg/dashboard/frontend/src/lib/session.svelte.ts -> integrations/kubernetes/dashboard-authentication/#token-sign-in
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#sign-in (only what a reader needs;
-    drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#sign-in (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1452,16 +1468,17 @@
   duplicates:
   - docs/evidence.md
   - docs/evidence-storage.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#evidence-server
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#evidence-server as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P11
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: integrations/kubernetes/docs/installation.md
   type: guide
@@ -1503,8 +1520,8 @@
   to: integrations/kubernetes/docs/access-and-security.md#the-operators-own-rights
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-operators-own-rights (only what a reader needs; drawers hold
-    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-operators-own-rights (only what a reader
+    needs; drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1521,8 +1538,8 @@
   to: integrations/kubernetes/docs/access-and-security.md#the-owner-rule
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-owner-rule (only what a reader needs; drawers
-    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-owner-rule (only what a reader needs;
+    drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1547,8 +1564,8 @@
   - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/profiles/
   - integrations/kubernetes/charts/pacto-operator/values.yaml -> integrations/kubernetes/profiles/#crossplane
   - tests/architecture/flux_hint_docs_test.go:49
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/installation.md#pick-a-profile (only what a reader needs; drawers hold
-    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/installation.md#pick-a-profile (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1587,8 +1604,8 @@
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/upgrade/
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/upgrade/#hand-older-crds-to-helm
   - release/scripts/docs_check.py:508,566
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/installation.md#upgrade-with-helm (only what a reader needs; drawers hold
-    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/installation.md#upgrade-with-helm (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1602,18 +1619,19 @@
   duplicates:
   - docs/ask-your-organization.md
   - docs/mcp-reference.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/mcp-reference.md#fleet-tools
   canonical_for: []
   pinned_by:
   - internal/cli/surface_parity_test.go:1062,1065,1068,1076
   - tests/architecture/collector_docs_test.go:75
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/mcp-reference.md#fleet-tools as one H2 section; every heading keeps its anchor (renamed
+    only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: true
-  phase: P12
-  done: false
+  phase: P5k
+  done: true
   pending: 510-S10, release-C (TUI removed)
 - path: docs/mcp-delivery-tools.md
   type: reference
@@ -1622,15 +1640,16 @@
   duplicates:
   - docs/mcp-reference.md
   decision: merge
-  to: docs/mcp-reference.md
+  to: docs/mcp-reference.md#mcp-delivery-tools
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/mcp-reference.md#mcp-delivery-tools as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P12
-  done: false
+  phase: P5k
+  done: true
   pending: 510-S10
 - path: docs/mcp-integration.md
   type: start
@@ -1660,7 +1679,7 @@
 - path: docs/mcp-reference.md
   type: reference
   audience: agent
-  job: Every MCP tool, prompt and resource, its inputs and limits (absorbs the publish and delivery tools).
+  job: Every MCP tool, prompt and resource, the publish and delivery tools and the fleet views.
   duplicates:
   - docs/mcp-delivery-tools.md
   - docs/fleet-tools.md
@@ -1672,10 +1691,10 @@
   - tests/architecture/collector_docs_test.go:76
   claims_moved_to: null
   anatomy: false
-  max_words: 1200
+  max_words: null
   llms_full: true
-  phase: P12
-  done: false
+  phase: P5k
+  done: true
   pending: 510-S10
 - path: docs/any-platform.md
   type: guide
@@ -1708,8 +1727,8 @@
   to: docs/any-platform.md#read-owners-from-your-backstage-catalog
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#read-owners-from-your-backstage-catalog (only what a reader needs; drawers hold the depth).
-    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#read-owners-from-your-backstage-catalog (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1726,8 +1745,8 @@
   to: docs/any-platform.md#export-services-to-backstage
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#export-services-to-backstage (only what a reader needs; drawers hold the depth).
-    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#export-services-to-backstage (only what a reader needs; drawers hold the
+    depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1747,8 +1766,8 @@
   pinned_by:
   - internal/cli/export_internal_test.go:209,237,242,252
   - tests/architecture/any_idp_test.go:137,138
-  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#export-services-to-backstage (only what a reader needs; drawers hold the depth).
-    Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/any-platform.md#export-services-to-backstage (only what a reader needs; drawers hold the
+    depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -1866,8 +1885,8 @@
   to: docs/why-pacto.md#ociops-the-registry-is-the-source-of-truth
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into docs/why-pacto.md#ociops-the-registry-is-the-source-of-truth (only what a reader needs; drawers hold the depth). Reference detail
-    stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/why-pacto.md#ociops-the-registry-is-the-source-of-truth (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: true
@@ -1884,15 +1903,16 @@
   - docs/operational-graph-reference.md
   - docs/multi-cluster.md
   decision: merge
-  to: docs/operational-graph-reference.md
+  to: docs/operational-graph-reference.md#operational-graph-clusters
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#operational-graph-clusters as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/operational-graph-egress.md
   type: reference
@@ -1902,15 +1922,16 @@
   - docs/operational-graph-inferred.md
   - docs/runtime-agent.md
   decision: merge
-  to: docs/operational-graph-inferred.md
+  to: docs/operational-graph-reference.md#operational-graph-egress
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#operational-graph-egress as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/operational-graph-inferred.md
   type: reference
@@ -1920,18 +1941,18 @@
   - docs/inferred-contracts.md
   - docs/operational-graph-egress.md
   - docs/operational-graph-mesh.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - inferred-services
+  decision: merge
+  to: docs/operational-graph-reference.md#operational-graph-inferred
+  canonical_for: []
   pinned_by:
   - pkg/fleet/handover.go -> operational-graph-inferred/#when-a-declaration-replaces-an-inferred-service
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#operational-graph-inferred as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/operational-graph-mesh.md
   type: reference
@@ -1940,15 +1961,16 @@
   duplicates:
   - docs/operational-graph-inferred.md
   decision: merge
-  to: docs/operational-graph-inferred.md
+  to: docs/operational-graph-reference.md#operational-graph-mesh
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#operational-graph-mesh as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/operational-graph-providers.md
   type: reference
@@ -1957,37 +1979,40 @@
   duplicates:
   - integrations/kubernetes/docs/detection.md
   - docs/provider-reports.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - detected-providers
+  decision: merge
+  to: docs/operational-graph-reference.md#operational-graph-providers
+  canonical_for: []
   pinned_by:
   - pkg/fleet/providers_offer_test.go:111
   - tests/architecture/flux_hint_docs_test.go:20
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#operational-graph-providers as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5k
+  done: true
   pending: '#600'
 - path: docs/operational-graph-reference.md
   type: reference
   audience: all
-  job: Sources, query semantics, ownership keys, tallies and cluster keys of the operational graph.
+  job: Every operational graph field, tally, cluster key, inferred service, detected provider, egress and mesh call, impact consumer,
+    external catalog and provider report.
   duplicates:
   - docs/operational-graph-tallies.md
   - docs/operational-graph-clusters.md
   decision: rewrite
   to: null
-  canonical_for: []
+  canonical_for:
+  - detected-providers
+  - inferred-services
   pinned_by: []
   claims_moved_to: null
   anatomy: false
-  max_words: 1200
+  max_words: null
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/operational-graph-tallies.md
   type: reference
@@ -1996,15 +2021,16 @@
   duplicates:
   - docs/operational-graph-reference.md
   decision: merge
-  to: docs/operational-graph-reference.md
+  to: docs/operational-graph-reference.md#operational-graph-tallies
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#operational-graph-tallies as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/operational-graph.md
   type: concept
@@ -2034,16 +2060,17 @@
   audience: platform
   job: 'Write a generate plugin: discovery, protocol v1 and a minimal example (an Extend Pacto seam).'
   duplicates: []
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#plugins
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#plugins as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/provider-reports.md
   type: reference
@@ -2051,16 +2078,17 @@
   job: 'Provider adapter reports: provisioning, usage and extension capabilities (an Extend Pacto seam).'
   duplicates:
   - docs/evidence.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/operational-graph-reference.md#provider-reports
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#provider-reports as one H2 section; every heading keeps
+    its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P13
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/runtime-agent.md
   type: guide
@@ -2073,8 +2101,8 @@
   canonical_for: []
   pinned_by:
   - tests/architecture/collector_docs_test.go:77
-  claims_moved_to: 'P5j: rewritten into docs/runtime-conformance.md#watch-a-host-with-pacto-agent (only what a reader needs; drawers hold the depth). Reference
-    detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/runtime-conformance.md#watch-a-host-with-pacto-agent (only what a reader needs; drawers
+    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -2115,8 +2143,8 @@
   canonical_for: []
   pinned_by:
   - tests/architecture/collector_docs_test.go:77
-  claims_moved_to: 'P5j: rewritten into docs/runtime-conformance.md#run-a-command-under-pacto (only what a reader needs; drawers hold the depth). Reference
-    detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/runtime-conformance.md#run-a-command-under-pacto (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -2176,8 +2204,8 @@
   pinned_by:
   - integrations/kubernetes/charts/pacto-operator/README.md.gotmpl -> integrations/kubernetes/runtime-conformance/
   - tests/architecture/collector_docs_test.go:77
-  claims_moved_to: 'P5j: rewritten into docs/runtime-conformance.md#the-kubernetes-node-agent (only what a reader needs; drawers hold the depth). Reference
-    detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into docs/runtime-conformance.md#the-kubernetes-node-agent (only what a reader needs; drawers hold
+    the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -2189,19 +2217,20 @@
   audience: developer
   job: Reference for the checks section (test and eval suites).
   duplicates: []
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#checks
   canonical_for: []
   pinned_by:
   - internal/cli/init.go -> contract-reference/checks/#an-agent-is-a-service.
   - internal/mcp/testdata/text-golden/schema.txt -> contract-reference/checks/#an-agent-is-a-service
   - pkg/contract/schema_parity_test.go:83
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#checks as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: field reference pinned by internal/cli/init.go deep link
 - path: docs/contract-reference/configuration-and-policy.md
@@ -2209,17 +2238,18 @@
   audience: developer
   job: Reference for configurations and policies.
   duplicates: []
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#configuration-and-policy
   canonical_for: []
   pinned_by:
   - pkg/contract/schema_parity_test.go:83
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#configuration-and-policy as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: field reference, no duplicate
 - path: docs/contract-reference/dependencies-and-state.md
@@ -2227,17 +2257,18 @@
   audience: developer
   job: Reference for dependencies, breaks, workload and state.
   duplicates: []
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#dependencies-and-state
   canonical_for: []
   pinned_by:
   - pkg/contract/schema_parity_test.go:83
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#dependencies-and-state as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: field reference, no duplicate
 - path: docs/contract-reference/diff.md
@@ -2246,17 +2277,17 @@
   job: What pacto diff classifies as a breaking change, field by field.
   duplicates:
   - docs/impact.md
-  decision: keep
-  to: null
-  canonical_for:
-  - change-classification
+  decision: merge
+  to: docs/contract-reference/index.md#diff
+  canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#diff as one H2 section; every heading keeps its anchor (renamed
+    only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: classification rules reference
 - path: docs/contract-reference/environments.md
@@ -2265,37 +2296,41 @@
   job: Reference for the environments section.
   duplicates:
   - integrations/kubernetes/docs/delivery-environments.md
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#environments
   canonical_for: []
   pinned_by:
   - pkg/contract/schema_parity_test.go:83
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#environments as one H2 section; every heading keeps its
+    anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: 515-S13
   reason: field reference; environment offerings (515-S13) extend it
 - path: docs/contract-reference/index.md
   type: reference
   audience: developer
-  job: 'The contract reference entry: schemas, bundle structure and the smallest contract.'
+  job: Every contract field, validation layer, change classification rule, lockfile, ignore file, offering and golden-path field and
+    plugin protocol, one section per former page.
   duplicates:
   - docs/model.md
   decision: rewrite
   to: null
   canonical_for:
+  - change-classification
   - contract
+  - offerings
   pinned_by:
   - tests/release/support_policy_test.go:56
   claims_moved_to: null
   anatomy: false
-  max_words: 1200
+  max_words: null
   llms_full: true
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: 515-S12 P6a
 - path: docs/contract-reference/inferred-record.md
   type: reference
@@ -2303,17 +2338,18 @@
   job: The pacto.inferred.yaml format.
   duplicates:
   - docs/pactify.md
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#inferred-record
   canonical_for: []
   pinned_by:
   - tests/architecture/catalog_digest_pins_test.go:24
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#inferred-record as one H2 section; every heading keeps its
+    anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: format reference pinned by catalog_digest_pins_test.go
 - path: docs/contract-reference/overrides.md
@@ -2321,16 +2357,17 @@
   audience: developer
   job: Override contract values at the command line.
   duplicates: []
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#overrides
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#overrides as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: reference, no duplicate
 - path: docs/contract-reference/publish.md
@@ -2339,17 +2376,18 @@
   job: Reference for the publish section.
   duplicates:
   - docs/publishing.md
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#publish
   canonical_for: []
   pinned_by:
   - pkg/contract/schema_parity_test.go:83
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#publish as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: field reference; publishing.md links it
 - path: docs/contract-reference/readiness.md
@@ -2357,17 +2395,18 @@
   audience: developer
   job: Reference for the readiness checklist.
   duplicates: []
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#readiness
   canonical_for: []
   pinned_by:
   - pkg/contract/schema_parity_test.go:83
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#readiness as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: field reference, no duplicate
 - path: docs/contract-reference/sections.md
@@ -2375,17 +2414,18 @@
   audience: developer
   job: Reference for pactoVersion, service, interfaces, capabilities, metadata and extensions.
   duplicates: []
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#sections
   canonical_for: []
   pinned_by:
   - pkg/contract/schema_parity_test.go:83
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#sections as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: field reference, no duplicate
 - path: docs/contract-reference/validation.md
@@ -2393,18 +2433,19 @@
   audience: developer
   job: The three validation layers of pacto validate.
   duplicates: []
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#validation
   canonical_for: []
   pinned_by:
   - pkg/dashboard/frontend/e2e-docs-site/axe.spec.ts:23
   - tests/architecture/ci_guide_docs_test.go:61,62
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#validation as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: pinned by axe.spec.ts and ci_guide_docs_test.go
 - path: docs/evidence-storage.md
@@ -2413,16 +2454,17 @@
   job: How the Evidence Server stores accepted reports as registry referrers, and subject prefixes.
   duplicates:
   - integrations/kubernetes/docs/evidence-server.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#evidence-storage
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#evidence-storage as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/examples/index.md
   type: reference
@@ -2430,16 +2472,17 @@
   job: Copy-ready example contracts for common services.
   duplicates:
   - docs/patterns/index.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#examples
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#examples as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/external-catalog-reference.md
   type: reference
@@ -2447,16 +2490,17 @@
   job: How the graph names external systems through catalogs.
   duplicates:
   - docs/inferred-contracts.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/operational-graph-reference.md#external-catalog-reference
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#external-catalog-reference as one H2 section; every heading
+    keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/inferred-contracts.md
   type: reference
@@ -2465,32 +2509,34 @@
   duplicates:
   - docs/external-catalog-reference.md
   - docs/operational-graph-inferred.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/operational-graph-reference.md#inferred-contracts
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/operational-graph-reference.md#inferred-contracts as one H2 section; every heading keeps
+    its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/lockfile.md
   type: reference
   audience: developer
   job: pacto.lock pins every contract version a service depends on.
   duplicates: []
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#lockfile
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#lockfile as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: reference, no duplicate
 - path: docs/maintainers/releases-abandoned.md
@@ -2543,8 +2589,8 @@
   to: integrations/kubernetes/docs/access-and-security.md#the-owner-rule
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-owner-rule (only what a reader needs; drawers
-    hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P5j: rewritten into integrations/kubernetes/docs/access-and-security.md#the-owner-rule (only what a reader needs;
+    drawers hold the depth). Reference detail stays in the reference pages; what was cut is listed in the P5j report.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -2556,16 +2602,17 @@
   audience: developer
   job: Keep files out of a published bundle with .pactoignore.
   duplicates: []
-  decision: keep
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#pactoignore
   canonical_for: []
   pinned_by: []
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#pactoignore as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: reference, no duplicate
 - path: docs/patterns/index.md
@@ -2574,17 +2621,18 @@
   job: Composition patterns once you have more than one contract.
   duplicates:
   - docs/examples/index.md
-  decision: rewrite
-  to: null
+  decision: merge
+  to: docs/contract-reference/index.md#patterns
   canonical_for: []
   pinned_by:
   - tests/architecture/collector_docs_test.go:76
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into docs/contract-reference/index.md#patterns as one H2 section; every heading keeps its anchor
+    (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/run-record-reference.md
   type: reference
@@ -2593,27 +2641,27 @@
   duplicates:
   - docs/measure-what-pacto-does.md
   - integrations/kubernetes/docs/delivery-run-records.md
-  decision: rewrite
-  to: null
-  canonical_for:
-  - run-records
+  decision: merge
+  to: integrations/kubernetes/docs/delivery-setup.md#run-record-reference
+  canonical_for: []
   pinned_by:
   - tests/architecture/runrecord_docs_test.go:14,31
   - tests/architecture/stats_mention_test.go:43
-  claims_moved_to: null
+  claims_moved_to: 'P5k: merged whole into integrations/kubernetes/docs/delivery-setup.md#run-record-reference as one H2 section; every
+    heading keeps its anchor (renamed only on a clash, mapped in the redirects).'
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
 - path: docs/support-policy.md
   type: reference
   audience: operator
-  job: States how long each contract version, CRD version and release line is supported.
+  job: How long each version is supported, what each release is signed with, and where the changelog is.
   duplicates:
   - docs/contract-reference/index.md
-  decision: keep
+  decision: rewrite
   to: null
   canonical_for: []
   pinned_by:
@@ -2622,8 +2670,8 @@
   anatomy: false
   max_words: 1200
   llms_full: false
-  phase: P14
-  done: false
+  phase: P5k
+  done: true
   pending: null
   reason: generated-adjacent policy page pinned by support_policy_test.go; linked from Installation
 - path: docs/verify-a-record.md
@@ -2686,3 +2734,19 @@
   done: true
   pending: null
   interactive: true
+- path: integrations/kubernetes/docs/reference.md
+  type: reference
+  audience: operator
+  job: Index of the generated Kubernetes reference pages.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P5k
+  done: true
+  pending: null
