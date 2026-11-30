@@ -2,7 +2,7 @@
 // are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
 import { describe, it, expect, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, decorateAP, decorate } from './post.ts';
+import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, decorateAP, decorate, eqActions } from './post.ts';
 import { actions, openAct, toastAct, undoAct, installActing } from './acting.ts';
 import { ui, prompts, closeDialog } from '../ui.svelte.ts';
 import Frame from '../Frame.svelte';
@@ -115,5 +115,14 @@ describe('acting safely', () => {
     closeDialog();
     toastAct('Done', 'a'); expect(ui.act).toEqual({ msg: 'Done', id: 'a' });
     await undoAct(); expect(ui.act).toBeNull();
+  });
+});
+
+describe('side-by-side cards', () => {
+  it('gives the action rows of one card row the tallest one\'s height, so they line up', () => {
+    document.body.innerHTML = '<div id="app"><div class="cards offcards"><article class="dcard"><div class="actions" data-h="40"></div></article><article class="dcard"><div class="actions" data-h="80"></div></article></div></div>';
+    for (const a of document.querySelectorAll<HTMLElement>('.actions')) Object.defineProperty(a, 'offsetHeight', { value: +a.dataset.h! });
+    eqActions();
+    expect([...document.querySelectorAll<HTMLElement>('.actions')].map((a) => a.style.minBlockSize)).toEqual(['80px', '80px']);
   });
 });
