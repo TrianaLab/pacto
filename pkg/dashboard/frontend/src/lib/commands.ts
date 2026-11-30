@@ -58,6 +58,7 @@ const METRICS: Command = {
 };
 const FLEET_TAIL: Command[] = [
   { kind: 'view', label: 'Data sources', href: fleetSourcesUrl() },
+  { kind: 'view', label: 'Settings', href: '#/settings', keywords: ['configuration', 'installation'] },
   { kind: 'view', label: 'Services', hint: HOME, href: fleetServicesUrl() },
   { kind: 'view', label: 'Teams', hint: HOME, href: fleetTeamsUrl(), keywords: ['team', 'owners'] },
   { kind: 'view', label: 'Domains', hint: HOME, href: fleetDomainsUrl(), keywords: ['business domain'] },

@@ -48,6 +48,8 @@ export const ROUTE_REGISTRY: Record<Route['view'], RouteInfo> = {
   'fleet-cluster': { title: 'Cluster', purpose: 'What runs in this cluster and what Pacto sees there.', nav: 'sources', mockup: '#/clusters/us-west', cli: 'cluster list', mcp: 'pacto_cluster_list' },
   audit: { title: 'Audit log', purpose: 'Every artifact and referrer Pacto stored, with who did it and its signature.', nav: 'audit', mockup: '#/audit', cli: 'fleet audit', mcp: 'pacto_fleet_audit' },
   repository: { title: 'Repository', purpose: 'Whether this repository runs Pacto in CI, and its services.', nav: 'overview', mockup: '#/repositories/github.com/acme/invoices' },
+  settings: { title: 'Settings', purpose: 'How this installation of Pacto is set up.', nav: 'settings', mockup: '#/settings' },
+  'not-found': { title: 'Page not found', purpose: 'No page answers this address.', mockup: '#/' },
   glossary: { title: 'Glossary', purpose: 'The words this dashboard uses, one sentence each.', mockup: '#/glossary' },
   // The offline `pacto doc` export (legacy host).
   list: { title: 'Services', purpose: 'Every service in this export.', nav: 'services', mockup: '#/services' },

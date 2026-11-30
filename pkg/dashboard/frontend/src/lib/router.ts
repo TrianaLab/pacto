@@ -36,6 +36,8 @@ export interface Route {
     | 'metrics-runs'          // /metrics/runs[?window=&metric=&environment=&since=&until=&offset=&limit=&showing=]
     | 'repository'            // /repositories/:host/:path
     | 'build'                 // /build
+    | 'settings'              // /settings (its page arrives with 511-S9, #632)
+    | 'not-found'             // any address no page answers (#600 P37-0: never a silent Home)
     | 'audit';                // /audit[?registry=&kind=&action=&actor=&object=&verdict=&range=&match=&show=&focus=&cursor=]
   params: Record<string, string>;
 }
@@ -113,6 +115,7 @@ export function parseHash(hash: string | null | undefined): Route {
   if (path === 'me') return { view: 'me', params: {} };
   if (path === 'glossary') return { view: 'glossary', params: pick(query, ['term']) };
   if (path === 'build') return { view: 'build', params: {} };
+  if (path === 'settings') return { view: 'settings', params: {} };
   // #/audit: the Audit log; every filter, the time range, Stream or Chain and the zoomed
   // digest live in the URL.
   if (path === 'audit') return { view: 'audit', params: pick(query, AUDIT_QUERY) };
@@ -159,7 +162,11 @@ export function parseHash(hash: string | null | undefined): Route {
   // #/owners
   if (path === 'owners') return { view: 'owners', params: {} };
 
-  return { view: 'list', params: {} };
+  // #/services: the legacy list (a Fleet host redirects it to Home grouped by domain).
+  if (path === 'services') return { view: 'list', params: {} };
+
+  // Any other address opens no page: say so instead of showing Home in its place.
+  return { view: 'not-found', params: { path } };
 }
 
 /**
@@ -361,8 +368,8 @@ function parseFleet(path: string, query: string): Route {
     return { view: 'fleet-entity', params };
   }
 
-  // Unknown /fleet/* falls back to the overview, never a broken screen.
-  return { view: 'fleet-overview', params: {} };
+  // An unknown /fleet/* address says so, never Home in its place.
+  return { view: 'not-found', params: { path } };
 }
 
 const METRICS_QUERY = ['window', 'since', 'until', 'servicesOffset', 'servicesLimit', 'depth', 'lens', 'showing'] as const;
@@ -425,7 +432,8 @@ function parseDelivery(path: string, query: string): Route {
   const views: Record<string, Route['view']> = {
     environments: 'delivery-environments', autonomy: 'delivery-autonomy', publish: 'delivery-publish', history: 'delivery-history',
   };
-  return { view: views[rest] ?? 'delivery-inbox', params };
+  if (rest === '' || rest === 'inbox') return { view: 'delivery-inbox', params };
+  return views[rest] ? { view: views[rest], params } : { view: 'not-found', params: { path } };
 }
 
 // replaceHash canonicalizes the current URL to `hash` WITHOUT pushing a history entry,

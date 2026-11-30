@@ -129,8 +129,12 @@ describe('parseHash', () => {
     expect(parseHash('#/diff')).toEqual({ view: 'diff', params: {} });
   });
 
-  it('returns list view for unknown routes', () => {
-    expect(parseHash('#/unknown')).toEqual({ view: 'list', params: {} });
+  // #600 P37-0: an address no page answers says so, never Home in its place.
+  it('returns the not-found view for unknown routes and keeps #/services on the list', () => {
+    expect(parseHash('#/unknown')).toEqual({ view: 'not-found', params: { path: 'unknown' } });
+    expect(parseHash('#/vulnerabilities/CVE-1?x=1')).toEqual({ view: 'not-found', params: { path: 'vulnerabilities/CVE-1' } });
+    expect(parseHash('#/services')).toEqual({ view: 'list', params: {} });
+    expect(parseHash('#/settings')).toEqual({ view: 'settings', params: {} });
   });
 
   it('handles null/undefined hash', () => {
@@ -481,8 +485,11 @@ describe('parseHash — fleet product IA', () => {
     expect(parseHash('#/fleet/graph/target/prod%2Fk8s%2Fapp')).toEqual({ view: 'fleet', params: { kind: 'target', sel: 'prod/k8s/app' } });
   });
 
-  it('falls back to the overview for an unknown /fleet/* route', () => {
-    expect(parseHash('#/fleet/bogus/x')).toEqual({ view: 'fleet-overview', params: {} });
+  it('returns the not-found view for an unknown /fleet/* or /delivery/* route', () => {
+    expect(parseHash('#/fleet/bogus/x')).toEqual({ view: 'not-found', params: { path: 'fleet/bogus/x' } });
+    expect(parseHash('#/delivery/bogus')).toEqual({ view: 'not-found', params: { path: 'delivery/bogus' } });
+    expect(parseHash('#/delivery/inbox').view).toBe('delivery-inbox');
+    expect(parseHash('#/delivery').view).toBe('delivery-inbox');
   });
 });
 

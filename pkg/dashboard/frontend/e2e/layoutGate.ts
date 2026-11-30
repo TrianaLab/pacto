@@ -4885,6 +4885,9 @@ export const ROUTES: Route[] = [
   { name: 'golden paths, inferred expanded, no declare', list: true, open: async (page) => { await page.addInitScript(() => { (window as unknown as { __pactoNoDeclare?: boolean }).__pactoNoDeclare = true; }); await page.goto('/#/fleet/golden-paths?declaration=inferred'); await page.reload(); await page.getByTestId('inferred-more').click(); await expect(page.getByTestId('inferred-more')).toHaveText('Show fewer inferred', { timeout: 30_000 }); await expect(page.getByText('Accept it from a terminal: pacto declare').first()).toBeVisible({ timeout: 30_000 }); await page.mouse.move(0, 0); await page.evaluate(() => window.scrollTo(0, 0)); } },
   // #600 P10: the frame's own pages.
   { name: 'glossary', list: true, hash: '#/glossary' },
+  // #600 P37-0: Settings as the sidebar lists it, and an address no page answers.
+  { name: 'settings', list: true, hash: '#/settings' },
+  { name: 'page not found', list: true, hash: '#/no-such-page' },
   { name: 'build', list: true, hash: '#/build' },
   // #600 P13: the problem drill at each story's start, opened from its glyph.
   ...([['runtime', 'non-compliant'], ['readiness', 'readiness'], ['gap', 'knowledge'], ['undeclared', 'undeclared'], ['range', 'out-of-range'], ['cluster', 'cluster'], ['external', 'health']] as const)

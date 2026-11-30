@@ -50,6 +50,8 @@
   const loadRunsView = once(() => import('./views/RunsView.svelte'));
   const loadGlossaryView = once(() => import('./views/GlossaryView.svelte'));
   const loadBuildView = once(() => import('./views/BuildView.svelte'));
+  const loadSettingsView = once(() => import('./views/SettingsView.svelte'));
+  const loadNotFoundView = once(() => import('./views/NotFoundView.svelte'));
   const loadKeyboardHelp = once(() => import('./components/KeyboardHelp.svelte'));
   const loadDrillOverlay = once(() => import('./components/drill/DrillOverlay.svelte'));
   const loadCommandPalette = once(() => import('./CommandPalette.svelte'));
@@ -247,8 +249,8 @@
 
   // On a Fleet-capable host, canonicalize a legacy URL that has a product equivalent to
   // its canonical product route -- a replace (no history push), so Back never bounces
-  // and a reload stays on the product URL. Static 1:1 routes and the catch-all legacy
-  // list (incl. unknown hashes) redirect here; name-bearing legacy detail URLs are
+  // and a reload stays on the product URL. Static 1:1 routes and the legacy list
+  // redirect here (an unknown hash opens the not-found view); name-bearing legacy detail URLs are
   // migrated by LegacyEntityRedirect, which resolves the name through the Product API.
   $effect(() => {
     const _ = route; // re-run on every navigation
@@ -512,6 +514,10 @@
     <LazyView load={loadGlossaryView} term={route.params.term || ''} />
   {:else if route.view === 'build'}
     <LazyView load={loadBuildView} delivery={capabilities?.delivery === true} />
+  {:else if route.view === 'settings'}
+    <LazyView load={loadSettingsView} />
+  {:else if route.view === 'not-found'}
+    <LazyView load={loadNotFoundView} path={route.params.path || ''} />
   {:else if route.view === 'fleet-overview'}
     <!-- Home: the Showing filter decides between what needs a team and the whole fleet (amendment 26g). -->
     {#if !route.params.showing && !scope.loaded}
@@ -644,7 +650,7 @@
     {/if}
   {:else}
     <!-- Catch-all legacy list: the only UI on a non-Fleet host; a Fleet host redirects
-         it (and any unknown hash) to the operational overview via the effect. -->
+         it to the operational overview via the effect. -->
     {#if legacyHost}
       <LazyView load={loadServiceListView} {services} {sourcesInfo} {discovering} {initialLoading} {loadError} onRetry={() => loadGlobal(true)} />
     {:else}
