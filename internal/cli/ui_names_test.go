@@ -23,7 +23,7 @@ func uiSources(t *testing.T) map[string]string {
 			return err
 		case d.IsDir() && d.Name() == "generated":
 			return filepath.SkipDir
-		case d.IsDir() || strings.Contains(d.Name(), ".test.") || !(strings.HasSuffix(path, ".ts") || strings.HasSuffix(path, ".svelte")):
+		case d.IsDir() || strings.Contains(d.Name(), ".test.") || !strings.HasSuffix(path, ".ts") && !strings.HasSuffix(path, ".svelte"):
 			return nil
 		}
 		raw, err := os.ReadFile(path)
