@@ -3,7 +3,7 @@ package app
 import "testing"
 
 // pacto ci picks its baseline among versions only: draft-<n> tags written by
-// `pacto declare --draft` hold other content and are never the base, even when
+// `pacto block publish --draft` hold other content and are never the base, even when
 // they were pushed after the published version.
 func TestDraftTagsNeverACIBase(t *testing.T) {
 	t.Parallel()

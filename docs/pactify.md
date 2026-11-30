@@ -307,9 +307,9 @@ until you declare a range; until then, impact cannot verify a BREAKING
 change. Without the agent, environment URLs name
 dependencies. Drafts are
 never published, and an invalid one fails the command. The MCP tool
-`pacto_create` with `pactify: true` takes `paths`, `cluster` and `namespaces`,
-and only plans unless `dry_run` is false. With `cluster` it also takes
-`max_items`, `call_window` and `continue`.
+`pacto_block_plan` with kind `service`, start `scratch` and a `dir` plans one
+folder and writes nothing; several folders and `--cluster` run on the
+command line.
 [Generate contracts from what you already have](bootstrap-contracts.md#draft-from-a-running-cluster)
 lists the permissions `--cluster` needs and walks through a whole folder of
 services.
@@ -439,7 +439,7 @@ External dependencies: 2 (sqs:newsletter-signups, stripe), inferred
   catalog changes the record and nothing else.
 - When the organization catalog cannot be read, the default classifies alone
   and **Unknown** says so.
-- MCP `pacto_create` uses the catalog the server was started with.
+- MCP `pacto_block_plan` uses the catalog the server was started with.
 
 ## What's next
 

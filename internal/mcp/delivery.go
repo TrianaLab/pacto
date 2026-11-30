@@ -102,8 +102,9 @@ const readinessNote = " A promote into a production Stage plans pacto.readiness 
 // cancel; the command layer passes true only when the caller is not a human
 // identity, so a person's credentials in an agent's hands propose nothing
 // through this server.
-// refs, when set, adds a ref argument to the record tools.
-func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs RecordReader, reads DeliveryReads) {
+// refs, when set, adds a ref argument to the record tools. outcomes, when
+// set, follows each proposed operation to its outcome.
+func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs RecordReader, reads DeliveryReads, outcomes *deliveryWatch) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_operation_types",
 		Annotations: readOnly(true),
@@ -256,7 +257,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 	})
 	registerDeliveryStatus(server, api, writes)
 	if writes {
-		registerDeliveryWrites(server, api)
+		registerDeliveryWrites(server, api, outcomes)
 	}
 }
 
@@ -301,7 +302,7 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 	})
 }
 
-func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
+func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI, outcomes *deliveryWatch) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_operation_propose",
 		Annotations: writes(false, false, true),
@@ -330,10 +331,18 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
 				Plan  delivery.PlanAnswer `json:"plan"`
 			}{err.Error(), plan})
 		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if outcomes != nil && op != nil {
+			outcomes.track(ctx, op, a.CorrelationID)
+		}
 		return resultOrError(struct {
 			Operation *delivery.OperationObject `json:"operation"`
 			Plan      delivery.PlanAnswer       `json:"plan"`
-		}{op, plan}, err)
+			// Outcome says where the agent learns how the operation ends.
+			Outcome string `json:"outcome,omitempty"`
+		}{op, plan, outcomes.outcomePath(op, a.CorrelationID)}, nil)
 	})
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_cancel",

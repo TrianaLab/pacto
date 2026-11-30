@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/ci"
+	"github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -225,8 +227,10 @@ func digestFailed(cmd *cobra.Command, revs *revisions) bool {
 	return true
 }
 
-// stamp is rec with its version, id, Pacto version, time and the context
-// --stats-context names; a bad context item is a warning.
+// stamp is rec with its version, id, Pacto version, time, the context
+// --stats-context names and actorClass agent when PACTO_AGENT names the
+// agent driving the run (empty, which stats reads as unknown, otherwise); a
+// bad context item is a warning.
 func (r *runRecorder) stamp(cmd *cobra.Command, rec runrecord.Record) runrecord.Record {
 	rec.Version = runrecord.Version
 	rec.ID = runrecord.ID(rec.Kind, rec.Service, rec.OldRevision, rec.NewRevision)
@@ -235,6 +239,9 @@ func (r *runRecorder) stamp(cmd *cobra.Command, rec runrecord.Record) runrecord.
 	spec, _ := cmd.Flags().GetString("stats-context")
 	var warns []string
 	rec.Repository, rec.CIRunURL, rec.Environment, warns = statsContext(spec, os.Getenv)
+	if agent, _ := pactoAgent(); agent != "" {
+		rec.ActorClass = mcp.ActorAgent
+	}
 	for _, msg := range warns {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "pacto: warning: run record context: %s\n", msg)
 	}
@@ -317,6 +324,33 @@ func writeRecordFile(path string, data []byte) (*runrecord.Record, error) {
 		return nil, err
 	}
 	return replaced, os.WriteFile(path, data, 0o644)
+}
+
+// agentToken is what PACTO_AGENT may hold: token characters, at most 64
+// bytes, so it can never break a header, a log line or a record.
+var agentToken = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// pactoAgent is the agent PACTO_AGENT names; ignored says it was set to a
+// value agentToken refuses, which then marks nothing.
+func pactoAgent() (agent string, ignored bool) {
+	v := os.Getenv("PACTO_AGENT")
+	if agentToken.MatchString(v) {
+		return v, false
+	}
+	return "", v != ""
+}
+
+// markAgentRun makes every registry request of a run PACTO_AGENT marks send
+// User-Agent: agent-<name>, and warns, without echoing it, about a value it
+// ignores. It labels only: it never grants or narrows anything.
+func markAgentRun(cmd *cobra.Command) {
+	agent, ignored := pactoAgent()
+	if ignored {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "pacto: warning: PACTO_AGENT ignored: use letters, digits, '.', '_' or '-', at most 64 bytes")
+	}
+	if agent != "" {
+		cmd.SetContext(oci.WithUserAgent(cmd.Context(), mcp.AgentUserAgentPrefix+agent))
+	}
 }
 
 // statsContext reads the context fields spec names, each from the CI

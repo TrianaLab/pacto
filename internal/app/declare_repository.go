@@ -512,7 +512,7 @@ func (pl *declarePlanner) collectRepoInputs(ctx context.Context, given givenRepo
 // imageNotReadOnServer is why an HTTP surface's image rungs give nothing:
 // the caller brings no registry credential of its own, and the service's
 // would read images the caller may not pull.
-const imageNotReadOnServer = "image not read on the server: run pacto declare locally"
+const imageNotReadOnServer = "image not read on the server: run pacto block plan service --start workload:<name> locally"
 
 // observedInputs fills in from what an HTTP surface's caller sees of the
 // workload: its GitOps repositories alone, none when the view lost some
@@ -525,7 +525,7 @@ func (pl *declarePlanner) observedInputs(in *repoInputs, o *DeclareObserved, ns,
 		o.Cluster != "" && pl.plan.Cluster != "" && o.Cluster != pl.plan.Cluster:
 		in.GitOpsWhy = "the workload is not in your fleet view"
 	case o.RepositoryUnknown != "":
-		in.GitOpsWhy = o.RepositoryUnknown + ": run pacto declare locally"
+		in.GitOpsWhy = o.RepositoryUnknown + ": run pacto block plan service --start workload:<name> locally"
 	default:
 		in.GitOps = o.Repositories
 	}

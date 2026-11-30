@@ -61,7 +61,7 @@ func TestAcceptPlanProposed(t *testing.T) {
 	opts.Intent = p.IntentDigest
 	e.plan(t, opts)
 	opts.Intent, opts.Fields = "sha256:00", []string{"dependencies[ledger].compatibility"}
-	if de := e.refusedAccept(t, opts); de.Code != refusal.PlanStale || !strings.Contains(de.CLI, "--proposed --field 'dependencies[ledger].compatibility'") {
+	if de := e.refusedAccept(t, opts); de.Code != refusal.PlanStale || !strings.Contains(de.CLI, "--proposed --accept 'dependencies[ledger].compatibility'") {
 		t.Fatalf("refusal = %+v", de)
 	}
 }
@@ -132,7 +132,7 @@ func TestAcceptFieldNotAcceptable(t *testing.T) {
 	e := newAcceptEnv(t, false)
 	opts := e.trust()
 	opts.Fields = []string{"ports[8080]"}
-	if de := e.refusedAccept(t, opts); de.Code != refusal.FieldNotAcceptable || !strings.Contains(de.CLI, "pacto declare") {
+	if de := e.refusedAccept(t, opts); de.Code != refusal.FieldNotAcceptable || !strings.Contains(de.CLI, "pacto block plan service --start workload:") {
 		t.Fatalf("refusal = %+v", de)
 	}
 }

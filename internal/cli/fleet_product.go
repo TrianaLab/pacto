@@ -38,11 +38,23 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := q.Entities(entityFilterFromCmd(cmd, optionalArg(args)))
+			f := entityFilterFromCmd(cmd, optionalArg(args))
+			format := v.GetString(outputFormatKey)
+			key := f
+			key.Limit, key.Offset = 0, 0
+			p, offset, limit, err := cliPage(cmd, q, key, f.Offset, f.Limit)
 			if err != nil {
 				return err
 			}
-			return printFleetEntities(cmd, res, v.GetString(outputFormatKey))
+			f.Offset, f.Limit = offset, limit
+			res, err := q.Entities(f)
+			if err != nil {
+				return err
+			}
+			if format == "json" {
+				return printJSON(cmd, p.answer(res, f.Offset+res.Count, res.NextOffset != nil))
+			}
+			return printFleetEntities(cmd, res, format)
 		},
 	}
 	f := cmd.Flags()
@@ -81,6 +93,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("source-health", "", "sources by health (available, partial, stale, unavailable, or incomplete for any of the last three)")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
+	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(fleet.EntityKinds()...))
 	_ = cmd.RegisterFlagCompletionFunc("class", staticCompletions(fleet.ExternalClasses()...))
 	_ = cmd.RegisterFlagCompletionFunc("readiness", staticCompletions("passing", "below-threshold", "expired", "not-declared"))
@@ -275,11 +288,23 @@ func newFleetAttentionCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := q.Attention(attentionFilterFromCmd(cmd))
+			f := attentionFilterFromCmd(cmd)
+			key := f
+			key.Limit, key.Offset = 0, 0
+			p, offset, limit, err := cliPage(cmd, q, key, f.Offset, f.Limit)
 			if err != nil {
 				return err
 			}
-			return printFleetAttention(cmd, res, v.GetString(outputFormatKey))
+			f.Offset, f.Limit = offset, limit
+			res, err := q.Attention(f)
+			if err != nil {
+				return err
+			}
+			if format := v.GetString(outputFormatKey); format != "json" {
+				return printFleetAttention(cmd, res, format)
+			}
+			fleet.KeepServedTools(res.Items, fleet.NoTools) // the CLI serves no MCP tool
+			return printJSON(cmd, p.answer(res, offset+res.Count, res.NextOffset != nil))
 		},
 	}
 	f := cmd.Flags()
@@ -296,6 +321,7 @@ func newFleetAttentionCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.Bool("stale-only", false, "only the items about stale evidence")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultAttentionLimit, fleet.MaxAttentionLimit))
 	f.Int("offset", 0, "result offset for paging")
+	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("category", staticCompletions(fleet.AttentionCategoriesList()...))
 	_ = cmd.RegisterFlagCompletionFunc("severity", staticCompletions("error", "warning", "info"))
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(fleet.EntityKinds()...))

@@ -325,7 +325,7 @@ declare:
   credential every view reads with. Without it the dashboard plans and shows
   the command.
 - **Without a signing client** a person saves an unsigned draft that someone
-  accepts later with `pacto declare --from-draft`. A token sign-in always
+  accepts later with `pacto block publish --from-draft`. A token sign-in always
   saves drafts.
 
 ## Identity providers

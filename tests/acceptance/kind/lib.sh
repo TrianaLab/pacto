@@ -721,6 +721,31 @@ mcp_tool() {
     jq -r 'if .error then "ERROR: \(.error.message)" elif .result.isError then "ERROR: \(.result.content[0].text)" else .result.content[0].text end'
 }
 
+# The session helpers drive a stateful MCP session (protocol 2025-11-25), the
+# path an agent that subscribes to change topics takes.
+mcp_session_headers=(-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' -H 'Mcp-Protocol-Version: 2025-11-25')
+# mcp_session URL TOKEN — initialize a session and print its Mcp-Session-Id;
+# empty when the server answered statelessly.
+mcp_session() {
+  curl -s -D - -o /dev/null -H "Authorization: Bearer $2" "${mcp_session_headers[@]}" \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}}' "$1" |
+    tr -d '\r' | sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: //p'
+}
+# mcp_rpc_session URL TOKEN SESSION METHOD PARAMS — mcp_rpc within SESSION; a
+# METHOD under notifications/ is sent as a notification, with no id.
+mcp_rpc_session() {
+  local id='"id":1,'; [[ "$4" == notifications/* ]] && id=''
+  curl -s -H "Authorization: Bearer $2" -H "Mcp-Session-Id: $3" "${mcp_session_headers[@]}" \
+    -d "{\"jsonrpc\":\"2.0\",${id}\"method\":\"$4\",\"params\":$5}" "$1" | sed -n -e 's/^data: //p' -e t -e '/^{/p'
+}
+# mcp_listen URL TOKEN SESSION OUTFILE — open SESSION's notification stream in
+# the background, writing it to OUTFILE; prints the listener's pid.
+mcp_listen() {
+  curl -sN -H "Authorization: Bearer $2" -H "Mcp-Session-Id: $3" -H 'Accept: text/event-stream' -H 'Mcp-Protocol-Version: 2025-11-25' \
+    "$1" >"$4" 2>/dev/null &
+  echo $!
+}
+
 # --- RBAC ---------------------------------------------------------------------
 
 can_i() { # VERB RESOURCE AS [kubectl args...] — prints yes or no

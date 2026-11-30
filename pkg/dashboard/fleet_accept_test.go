@@ -33,7 +33,7 @@ func TestAcceptPlanForVisibleService(t *testing.T) {
 	plan := func(_ context.Context, k fleet.ServiceKey, rev *fleet.ContractRevision, _ string) (AcceptPlanAnswer, error) {
 		gotKey, gotRev = k, rev
 		return AcceptPlanAnswer{Plan: &AcceptPlanView{Service: string(k), Ranges: []delivery.AcceptedRange{{Field: "dependencies[lib].compatibility", Value: "^1.0.0"}},
-			IntentDigest: "sha256:i"}, Command: "pacto accept oci://x/app --proposed --intent sha256:i"}, nil
+			IntentDigest: "sha256:i"}, Command: "pacto block publish service/oci://x/app --proposed --intent sha256:i"}, nil
 	}
 	for _, auth := range []*Auth{viewerAuth(true, AuthState{}), viewerAuth(false, AuthState{SignedIn: true})} {
 		base := acceptServer(t, auth, nil, plan)
@@ -69,7 +69,7 @@ func TestAcceptPlanOfAnotherServiceNotFound(t *testing.T) {
 	// A visible contract whose publish.bundle names a hidden service's
 	// repository plans that service: it answers as a hidden one.
 	plan := func(context.Context, fleet.ServiceKey, *fleet.ContractRevision, string) (AcceptPlanAnswer, error) {
-		return AcceptPlanAnswer{Plan: &AcceptPlanView{Service: "ghcr.io/acme/ledger", WhoMayAccept: "ana@acme.com"}, Command: "pacto accept x"}, nil
+		return AcceptPlanAnswer{Plan: &AcceptPlanView{Service: "ghcr.io/acme/ledger", WhoMayAccept: "ana@acme.com"}, Command: "pacto block plan service/x"}, nil
 	}
 	base := acceptServer(t, viewerAuth(true, AuthState{}), nil, plan)
 	code, out := call(t, http.MethodPost, base+"/api/fleet/accept", map[string]string{"serviceKey": libKey(t, base)})

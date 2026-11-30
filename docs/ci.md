@@ -183,8 +183,8 @@ shown as inferred in the dashboard. `pacto migrate` rewrites the file itself.
 The service owner accepts them:
 
 ```bash
-pacto accept oci://ghcr.io/acme/reports --proposed --dry-run    # the plan and its intent digest
-pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:...
+pacto block plan service/oci://ghcr.io/acme/reports --proposed    # the plan and its intent digest
+pacto block publish service/oci://ghcr.io/acme/reports --proposed --intent sha256:...
 ```
 
 - `--proposed` accepts every proposed range of the newest published version.
@@ -198,7 +198,7 @@ pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:...
 - Only a record signed by the service's declared owner (its DRI or an email
   contact) counts. One by anybody else reads `waiting for the owner of
   reports` with who may accept. A key, an ambient OIDC token in CI or an
-  agent through `pacto_accept` writes a `pacto-accept-draft-<n>` that a
+  agent through `pacto_block_publish` writes a `pacto-accept-draft-<n>` that a
   person accepts with `--draft`.
 - A counted range reads `accepted` in the `Ranges:` line. The next
   `pacto ci --publish` pins it into the published `pacto.yaml`, where it reads
@@ -209,7 +209,7 @@ pacto accept oci://ghcr.io/acme/reports --proposed --intent sha256:...
 - One command accepts ranges or a break, never both.
 - The dashboard's service page offers **Accept all proposed ranges** inside
   **Inferred by Pacto** to a signed-in or local viewer: it shows the plan and
-  the `pacto accept` command, and, for a person who may update the service's
+  the `pacto block publish service/<ref>` command, and, for a person who may update the service's
   workload, signs with a fresh login or saves an acceptance draft, as
   [Declare this service](dashboard-service-page.md#declare-an-inferred-service)
   does.
@@ -378,7 +378,7 @@ breaks:
 - `pacto ci` shows each announced consumer `announced for reports, not
   accepted` and the gate holds the change.
 - Each consumer owner accepts with
-  `pacto accept oci://ghcr.io/acme/reports --break ledger@3.0.0`, signed as
+  `pacto block publish service/oci://ghcr.io/acme/reports --break ledger@3.0.0`, signed as
   for [proposed ranges](#accept-proposed-ranges). Before ledger 3.0.0 is
   published, `--from ../ledger` (its checkout or a pushed `oci://` ref) reads
   the announcement.

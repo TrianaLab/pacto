@@ -26,7 +26,7 @@ test.describe('declare an inferred service', () => {
     await page.goto('/#/fleet/attention?category=undeclared');
     const link = page.locator('a[data-testid="next-action-link"][href*="legacy-billing"]').first();
     await expect(link).toBeVisible({ timeout: T });
-    await expect(link).toHaveAttribute('title', /^pacto declare legacy-billing --namespace shop/);
+    await expect(link).toHaveAttribute('title', /^pacto block plan service --start workload:legacy-billing --namespace shop/);
     await link.click();
     await expect(page).toHaveURL((url) => url.hash.includes('legacy-billing') && url.hash.includes('declare=1'));
 
@@ -36,7 +36,7 @@ test.describe('declare an inferred service', () => {
     await expect(ranges).toContainText('keep unknown (proposed ^2.1.0)');
     await expect(panel.getByTestId('declare-signer')).toContainText('the demo has no sign-in');
     const command = panel.getByTestId('declare-command');
-    await expect(command).toContainText('pacto declare legacy-billing --namespace shop --registry demo.pacto.local --intent sha256:');
+    await expect(command).toContainText('pacto block publish service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --intent sha256:');
     await expect(command).not.toContainText('--accept');
 
     await panel.getByRole('checkbox', { name: 'Accept payments-service range' }).check();
@@ -45,7 +45,7 @@ test.describe('declare an inferred service', () => {
 
     await panel.getByTestId('declare-save-draft').click();
     await expect(panel.getByTestId('declare-result')).toContainText('Saved draft-1', { timeout: T });
-    await expect(panel.getByTestId('declare-accept-command')).toContainText('pacto declare legacy-billing --registry demo.pacto.local --from-draft draft-1');
+    await expect(panel.getByTestId('declare-accept-command')).toContainText('pacto block plan service --start workload:legacy-billing --registry demo.pacto.local --from-draft draft-1');
     const drafts = panel.getByTestId('declare-drafts');
     await drafts.locator('> summary').click();
     await expect(drafts.getByTestId('declare-draft')).toHaveCount(1);
@@ -121,9 +121,9 @@ test.describe('declare an inferred service', () => {
       await expect(panel.getByTestId('refusal')).toHaveAttribute('data-code', 'OWNER_SIGNER_NOT_ALLOWED');
       await expect(panel.getByTestId('refusal')).toContainText('may not set the owner');
       // The next command first, path: message under Details.
-      await expect(panel.getByTestId('refusal-next')).toContainText('Next: pacto declare');
+      await expect(panel.getByTestId('refusal-next')).toContainText('Next: pacto block plan service --start workload:');
       await expect(panel.getByTestId('refusal-path')).toContainText('owner.team: ');
-      await expect(panel.getByTestId('declare-command')).toContainText('pacto declare');
+      await expect(panel.getByTestId('declare-command')).toContainText('pacto block plan service --start workload:');
       await expect(panel.getByTestId('declare-save-draft')).toHaveCount(0);
     });
 
@@ -170,7 +170,7 @@ test.describe('declare: the pull request', () => {
     await declareRoute('')(page);
     const line = page.getByTestId('declare').getByTestId('declare-pr-cli');
     await expect(line).toContainText('Open a pull request with your own Git token from your machine:', { timeout: T });
-    await expect(line).toContainText('pacto declare legacy-billing --namespace shop --registry demo.pacto.local --pr');
+    await expect(line).toContainText('pacto block plan service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --pr');
     await expect(line).not.toContainText('--intent');
     await expect(line.getByRole('button', { name: 'Copy pull request command' })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });

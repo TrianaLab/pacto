@@ -61,14 +61,15 @@ func newestCoverage(entries []Entry, until time.Time) *runrecord.Coverage {
 	return &c
 }
 
-// splitCoverage parts the coverage records from the runs.
-func splitCoverage(entries []Entry) (runs, coverage []Entry) {
+// splitKind parts the records of kind (coverage or feedback, which are no
+// runs) from the rest.
+func splitKind(entries []Entry, kind string) (rest, of []Entry) {
 	for _, e := range entries {
-		if e.Record.Kind == runrecord.KindCoverage {
-			coverage = append(coverage, e)
+		if e.Record.Kind == kind {
+			of = append(of, e)
 		} else {
-			runs = append(runs, e)
+			rest = append(rest, e)
 		}
 	}
-	return runs, coverage
+	return rest, of
 }

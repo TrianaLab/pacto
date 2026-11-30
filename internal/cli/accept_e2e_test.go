@@ -85,51 +85,52 @@ func (e *acceptE2E) deps() deps {
 	return d
 }
 
-// accept runs pacto accept with the private Sigstore's flags and decodes
-// its JSON answer.
+// accept runs pacto block publish on reports with the private Sigstore's
+// flags and decodes its JSON answer.
 func (e *acceptE2E) accept(t *testing.T, args ...string) (app.AcceptResult, *app.DeclareError, error) {
 	t.Helper()
-	base := []string{"accept", "oci://" + e.repo, "--fulcio-url", e.ss.Fulcio, "--timestamp-url", e.ss.TSA, "--rekor-url", "",
+	base := []string{"block", "publish", "service/oci://" + e.repo, "--fulcio-url", e.ss.Fulcio, "--timestamp-url", e.ss.TSA, "--rekor-url", "",
 		"--trusted-root", e.trust, "--output-format", "json"}
 	out, _, err := runRoot(t, e.deps(), nil, append(base, args...)...)
 	var got struct {
-		app.AcceptResult
-		Refusal *app.DeclareError `json:"refusal"`
+		Accepted *app.AcceptResult `json:"accepted"`
+		Refusal  *app.DeclareError `json:"refusal"`
 	}
 	if jerr := json.Unmarshal([]byte(out), &got); jerr != nil {
 		t.Fatalf("%v\n%s", jerr, out)
 	}
-	return got.AcceptResult, got.Refusal, err
+	if got.Accepted == nil {
+		return app.AcceptResult{}, got.Refusal, err
+	}
+	return *got.Accepted, got.Refusal, err
 }
 
-// agentDraft plans and drafts every proposed range through pacto_accept
-// over stdio and returns the plan's answer and the run's.
-func (e *acceptE2E) agentDraft(t *testing.T) (pactomcp.WriteResult, pactomcp.WriteResult) {
+// agentDraft plans accepting every proposed range through pacto_block_plan
+// over stdio, publishes its draft through pacto_block_publish and returns
+// the plan's intent digest.
+func (e *acceptE2E) agentDraft(t *testing.T) string {
 	t.Helper()
-	args := map[string]any{"service": "oci://" + e.repo, "proposed": true}
-	plan, res := callTool(t, stdioDeclareServer(t), "pacto_accept", args)
-	if res.IsError || plan.IntentDigest == "" || plan.Executed {
-		t.Fatalf("%+v %s", plan, res.Content[0].(*mcpsdk.TextContent).Text)
+	server := stdioBlockServer(t)
+	plan, res := callTool(t, server, "pacto_block_plan", map[string]any{"kind": "service", "name": "oci://" + e.repo,
+		"accept": []any{map[string]any{"field": ""}}})
+	digest, _ := plan["intentDigest"].(string)
+	if res.IsError || digest == "" {
+		t.Fatalf("%v %s", plan, res.Content[0].(*mcpsdk.TextContent).Text)
 	}
-	args["dry_run"], args["intent_digest"], args["on_behalf_of"] = false, plan.IntentDigest, "ana"
-	run, res := callTool(t, stdioDeclareServer(t), "pacto_accept", args)
-	if res.IsError || !run.Executed || run.Draft == nil || run.Draft.Tag != "pacto-accept-draft-1" || run.Draft.Signed {
-		t.Fatalf("%+v %s", run, res.Content[0].(*mcpsdk.TextContent).Text)
+	run, res := callTool(t, server, "pacto_block_publish", map[string]any{"intent_digest": digest, "on_behalf_of": "ana"})
+	if ref, _ := run["ref"].(string); res.IsError || run["written"] != true || !strings.Contains(ref, "pacto-accept-draft-1") {
+		t.Fatalf("%v %s", run, res.Content[0].(*mcpsdk.TextContent).Text)
 	}
-	return plan, run
+	return digest
 }
 
-// The same plan drafts through pacto_accept and signs through pacto accept
-// --draft, with the same intent digest.
+// The same plan drafts through pacto_block_publish and signs through pacto
+// block publish --from-draft, with the same intent digest.
 func TestAcceptAsAgentAndAsPerson(t *testing.T) {
 	e := newAcceptE2E(t)
-	plan, run := e.agentDraft(t)
-	draft := e.repo + ":pacto-accept-draft-1"
-	if run.AcceptCLI != "pacto accept oci://"+e.repo+" --draft "+draft {
-		t.Fatal(run.AcceptCLI)
-	}
-	res, refusal, err := e.accept(t, "--draft", draft)
-	if err != nil || refusal != nil || !res.Executed || res.Plan.IntentDigest != plan.IntentDigest || res.Signer.Subject != "ana@acme.com" ||
+	digest := e.agentDraft(t)
+	res, refusal, err := e.accept(t, "--from-draft", e.repo+":pacto-accept-draft-1")
+	if err != nil || refusal != nil || !res.Executed || res.Plan.IntentDigest != digest || res.Signer.Subject != "ana@acme.com" ||
 		res.State != impact.AcceptCounted || res.Draft != "" || res.Plan.OnBehalfOf != "ana" || e.logins != 1 {
 		t.Fatalf("%v %+v %+v", err, refusal, res)
 	}
@@ -138,12 +139,12 @@ func TestAcceptAsAgentAndAsPerson(t *testing.T) {
 func TestAcceptDraftSignsAsPerson(t *testing.T) {
 	e := newAcceptE2E(t)
 	e.agentDraft(t)
-	out, _, err := runRoot(t, e.deps(), nil, "accept", "oci://"+e.repo, "--draft", e.repo+":pacto-accept-draft-1", "--dry-run")
+	out, _, err := runRoot(t, e.deps(), nil, "block", "plan", "service/oci://"+e.repo, "--from-draft", e.repo+":pacto-accept-draft-1")
 	if err != nil || !strings.Contains(out, "draft: "+e.repo+":pacto-accept-draft-1, on behalf of ana") ||
 		!strings.Contains(out, "note: unsigned draft, proposer asserted") || e.logins != 0 {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	res, _, err := e.accept(t, "--draft", e.repo+":pacto-accept-draft-1")
+	res, _, err := e.accept(t, "--from-draft", e.repo+":pacto-accept-draft-1")
 	if err != nil || res.Record == "" || !strings.HasPrefix(res.Record, e.repo+"@sha256:") {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -153,7 +154,7 @@ func TestAcceptDraftStale(t *testing.T) {
 	e := newAcceptE2E(t)
 	e.agentDraft(t)
 	e.publishReports(t, "1.7.0")
-	_, refusal, err := e.accept(t, "--draft", e.repo+":pacto-accept-draft-1")
+	_, refusal, err := e.accept(t, "--from-draft", e.repo+":pacto-accept-draft-1")
 	if err == nil || refusal == nil || refusal.Code != "PlanStale" || e.logins != 0 {
 		t.Fatalf("%v %+v", err, refusal)
 	}
@@ -165,9 +166,9 @@ func TestAcceptDraftNonHumanRefused(t *testing.T) {
 	const wf = "acme/reports/.github/workflows/accept.yml@refs/heads/main"
 	t.Setenv("SIGSTORE_ID_TOKEN", testutil.TokenWith(map[string]string{"sub": "https://github.com/" + wf, "iss": "https://token.actions.githubusercontent.com",
 		"job_workflow_ref": wf, "repository": "https://github.com/acme/reports", "ref": "refs/heads/main"}))
-	_, refusal, err := e.accept(t, "--draft", e.repo+":pacto-accept-draft-1")
+	_, refusal, err := e.accept(t, "--from-draft", e.repo+":pacto-accept-draft-1")
 	if err == nil || refusal == nil || refusal.Code != "PersonSigningUnavailable" ||
-		refusal.CLI != "pacto accept "+e.repo+" --draft "+e.repo+":pacto-accept-draft-1" || e.logins != 0 {
+		refusal.CLI != "pacto block plan service/"+e.repo+" --from-draft "+e.repo+":pacto-accept-draft-1" || e.logins != 0 {
 		t.Fatalf("%v %+v", err, refusal)
 	}
 }

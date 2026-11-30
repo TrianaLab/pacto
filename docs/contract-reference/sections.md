@@ -222,7 +222,7 @@ service:
 | `ref` | string | Yes | 1 to 512 characters with no control characters. An `oci://` reference or a directory path: any other scheme or an `oci://` reference that does not parse reports `INVALID_ORIGIN_REF` |
 | `digest` | string | Yes | Pattern: `^sha256:[a-f0-9]{64}$`. The content digest of the golden path bundle, as `pacto.lock` records it |
 
-- `pacto init --from` and `pacto_create` write it, and the graph shows it
+- `pacto init --from` and `pacto_block_plan` with start `golden_path` write it, and the graph shows it
   labelled declared.
 - A golden path derived from another golden path sets both fields.
 - Changes to either field are non-breaking

@@ -32,15 +32,13 @@ var gitHostClientAllowed = map[string]string{}
 
 // isServerPath reports whether a repository-relative Go file belongs to a
 // process that would need standing Git write access: the operator and the
-// dashboard and remote MCP servers (mcp_declare.go holds the HTTP
-// pacto_declare beside the stdio one, whose pull request lives in
-// mcp_declare_pr.go; mcp_create_service.go holds pacto_create_service).
+// dashboard and remote MCP servers.
 func isServerPath(rel string) bool {
 	base := filepath.Base(rel)
 	return strings.HasPrefix(rel, "integrations/kubernetes/cmd/") ||
 		strings.HasPrefix(rel, "integrations/kubernetes/internal/") ||
 		strings.HasPrefix(rel, "pkg/dashboard/") ||
-		rel == "internal/cli/mcp_remote.go" || rel == "internal/cli/mcp_declare.go" || rel == "internal/cli/mcp_create_service.go" ||
+		rel == "internal/cli/mcp_remote.go" ||
 		(filepath.Dir(rel) == "internal/cli" && strings.HasPrefix(base, "dashboard"))
 }
 
@@ -154,8 +152,6 @@ func TestGitWriteScannerFlags(t *testing.T) {
 			"package main\nimport _ \"github.com/go-git/go-git/v5\"\n", true},
 		{"go-github in the remote MCP server", "internal/cli/mcp_remote.go",
 			"package cli\nimport _ \"github.com/google/go-github/v70/github\"\n", true},
-		{"git push in pacto_create_service", "internal/cli/mcp_create_service.go",
-			"package cli\nimport \"os/exec\"\nfunc f() { _ = exec.Command(\"git\", \"push\") }\n", true},
 		{"GitLab client-go in a dashboard command", "internal/cli/dashboard_delivery.go",
 			"package cli\nimport _ \"gitlab.com/gitlab-org/api/client-go\"\n", true},
 		{"Gitea SDK in the dashboard", "pkg/dashboard/x.go",
@@ -186,13 +182,11 @@ func TestGitWriteScannerFlags(t *testing.T) {
 }
 
 // gitExportImportAllowed reports whether a repository-relative Go file may
-// import internal/gitexport: only the CLI's declare command and the stdio
-// MCP adapter, which run in the person's own process with the person's own
-// Git token.
+// import internal/gitexport: only the CLI's declare command, which runs in
+// the person's own process with the person's own Git token.
 func gitExportImportAllowed(rel string) bool {
 	base := filepath.Base(rel)
-	return rel == "internal/cli/mcp_declare_pr.go" ||
-		(filepath.Dir(rel) == "internal/cli" && strings.HasPrefix(base, "declare"))
+	return filepath.Dir(rel) == "internal/cli" && strings.HasPrefix(base, "declare")
 }
 
 // gitExportUses returns why a non-test Go file breaks D7 (513-S8): it
@@ -289,11 +283,8 @@ func TestGitExportScannerFlags(t *testing.T) {
 			"package cli\nfunc f() { _ = (&exportPR{}).export }\n", true},
 		{"the remote MCP server calls the package", "internal/cli/mcp_remote.go",
 			"package cli\nfunc f() { gitexport.Open(nil, gitexport.Request{}) }\n", true},
-		{"the HTTP pacto_declare's file calls exportPR", "internal/cli/mcp_declare.go",
-			"package cli\nfunc f() { _ = (&exportPR{}).resolve }\n", true},
 		{"an unparsable file", "internal/cli/x.go", "package", true},
 		{"the declare command", "internal/cli/declare.go", "package cli\n" + imp, false},
-		{"the stdio MCP adapter", "internal/cli/mcp_declare_pr.go", "package cli\n" + imp, false},
 		{"a test file", "pkg/dashboard/x_test.go", "package dashboard\n" + imp, false},
 		{"a CLI file names exportPR", "internal/cli/declare.go", "package cli\ntype exportPR struct{}\n", false},
 	}

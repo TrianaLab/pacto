@@ -8,7 +8,7 @@
   import RefusalNotice from './RefusalNotice.svelte';
 
   // One action row inside the Inferred block: "Accept all proposed ranges for <service>".
-  // It asks the server for the plan pacto accept would sign and shows it with the exact
+  // It asks the server for the plan pacto block publish would sign and shows it with the exact
   // command a person runs to sign it. Acceptances already attached that do not count
   // (waiting for the owner, or signed by CI or an agent) are one muted line each, with a
   // mark. Where the dashboard can write (`execute`), the plan gains Sign (a fresh login
@@ -22,7 +22,7 @@
   // An acceptance draft being accepted rides across the signing login here.
   const draftKey = (intent) => `pacto-accept-draft:${intent}`;
   const planId = $props.id();
-  const DRY_RUN = 'pacto accept <bundle repository> --proposed --dry-run';
+  const DRY_RUN = 'pacto block plan service/<bundle repository> --proposed';
 
   let answer = $state(null);
   let error = $state('');
@@ -51,7 +51,7 @@
       answer = null;
       refused = e?.status === 403;
       error = e?.status === 404
-        ? 'This dashboard does not plan acceptances: run pacto accept <bundle repository> --proposed --dry-run.'
+        ? 'This dashboard does not plan acceptances: run pacto block plan service/<bundle repository> --proposed.'
         : (e?.message || 'Pacto could not plan the acceptance.');
     } finally {
       loading = false;

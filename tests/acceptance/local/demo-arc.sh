@@ -179,14 +179,15 @@ pass "the dashboard the human reads is serving"
 # The MCP server answers nothing before the initialize handshake, and stdin must
 # stay open past the call or the server sees EOF and closes before flushing —
 # hence the trailing sleep inside the brace group, and the `|| true` on the EOF
-# exit as in beat 11.
+# exit as in beat 11. pacto-dashboard is Pacto's own bundle, which pacto mcp
+# serves as curated tools unless --allow-self-api asks for the generated ones.
 MCP_OUT="$({ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"demo-arc","version":"1"}}}'
              printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
              printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"health","arguments":{}}}'
-             sleep 2; } | "$BIN" mcp "$DB" --base-url "http://127.0.0.1:$PORT" 2>/dev/null || true)"
+             sleep 2; } | "$BIN" mcp "$DB" --base-url "http://127.0.0.1:$PORT" --allow-self-api 2>/dev/null || true)"
 # Single-quoted: the tool result is JSON inside JSON, so the bytes on the wire
 # carry the escaping. The Date header and the version string are not assertable.
-assert_contains "$MCP_OUT" '\"StatusCode\": 200'         "the agent's tool call reaches the same live server"
+assert_contains "$MCP_OUT" '\"StatusCode\":200'         "the agent's tool call reaches the same live server"
 assert_contains "$MCP_OUT" '\\\"status\\\":\\\"ok\\\"'   "and gets that server's real health body back"
 
 # A Backstage catalog location reads the same fleet as YAML. The first snapshot
@@ -260,5 +261,26 @@ OUT="$("$BIN" $(beat_args 17))" || fail "beat 17: fleet entity failed"
 assert_contains "$OUT" "Golden path: An HTTP API on the platform runtime" "the golden path block is shown"
 assert_contains "$OUT" "Created services:" "the services created from it are listed"
 assert_contains "$OUT" "  gift-cards" "gift-cards is one of them"
+
+echo "== beat 18: an agent asks for a service and everything related to it =="
+# Over stdio against the demo bundles. The fleet snapshot builds on the first
+# call, so stdin stays open until the explain answer (id 3) is written: the
+# server closes on EOF without answering what is still pending.
+MCP_FLEET="$WORK/mcp-fleet.out"
+: >"$MCP_FLEET"
+# shellcheck disable=SC2094 # the loop reads what the server writes, on purpose
+{ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"demo-arc","version":"1"}}}'
+  printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+  printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"prompts/list"}'
+  printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"pacto_fleet_explain","arguments":{"subject":"payments-service","kind":"service"}}}'
+  for _ in $(seq 1 240); do grep -Fq '"id":3' "$MCP_FLEET" && break; sleep 0.5; done
+} | KUBECONFIG="$WORK/no-kubeconfig" "$BIN" mcp --fleet --local examples/demo/bundles >"$MCP_FLEET" 2>/dev/null || true
+OUT="$(cat "$MCP_FLEET")"
+assert_contains "$OUT" '"name":"pacto_create_infrastructure"' "prompts/list holds the create infrastructure prompt"
+assert_contains "$OUT" '"name":"pacto_promote"'               "prompts/list holds the promote prompt"
+assert_contains "$OUT" '"name":"pacto_investigate"'           "prompts/list holds the investigate prompt"
+EXPLAIN="$(grep -F '"id":3' "$MCP_FLEET" || true)"
+assert_contains "$EXPLAIN" '"related":{'                 "explain returns the service with what is related to it"
+assert_contains "$EXPLAIN" '"completeness":"complete"'   "and says how complete the answer is in meta"
 
 echo "== demo-arc acceptance PASSED =="

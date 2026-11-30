@@ -297,11 +297,12 @@ func instantiation(rev *ContractRevision) (*TemplateInstantiation, string) {
 	default:
 		return nil, "no digest-pinned reference: publish the golden path to get a copyable command"
 	}
-	return &TemplateInstantiation{
-		Ref: ref,
-		CLI: "pacto init <name> --from " + ref + " --owner <team>",
-		MCP: "pacto_create with from: " + ref + ", name and owner",
-	}, ""
+	out := &TemplateInstantiation{Ref: ref, CLI: "pacto init <name> --from " + ref + " --owner <team>"}
+	if strings.HasPrefix(ref, "oci://") {
+		// The golden-path start takes a pinned registry reference only.
+		out.MCP = "pacto_block_plan with kind golden-path, start golden_path: " + ref + ", name and owner"
+	}
+	return out, ""
 }
 
 // originDetail is the declared origin of s, nil when it declares none.

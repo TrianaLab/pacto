@@ -15,10 +15,10 @@ const REDIS: OfferingView = { offering: 'redis', parameters: [{ path: 'size', ty
 describe('placeRefusals', () => {
   it('puts each refusal at its field and keeps the rest', () => {
     const refusals = [
-      { code: 'ParameterOutOfRange', message: 'm', field: 'configurations[database].values.storageGi', closest: 500, mcp: '{"offerings":[{"offering":"postgresql","values":{"storageGi":500}}]}' },
+      { code: 'ParameterOutOfRange', message: 'm', field: 'configurations[database].values.storageGi', closest: 500, mcp: '{"values":{"postgresql":{"storageGi":500}}}' },
       { code: 'ParameterNotDeclared', message: 'm', field: 'configurations[cache].values.size' },
       { code: 'TierNotTunable', message: 'contract tier', field: 'environments[prod].database.class' },
-      { code: 'TierNotTunable', message: 'm', field: 'environments[prod].database.storageGi', mcp: '{"offerings":[{"offering":"postgresql"}]}' },
+      { code: 'TierNotTunable', message: 'm', field: 'environments[prod].database.storageGi', mcp: '{"environments":{"prod":{"postgresql":{"storageGi":5}}}}' },
       { code: 'EnvironmentNotDeclared', message: 'm', field: 'environments[qa]' },
       { code: 'OfferingNotAccepted', message: 'absent', field: 'offerings[mysql]' },
       { code: 'ParameterNotDeclared', message: 'm', field: 'offerings[redis]' },
@@ -48,7 +48,7 @@ describe('placeRefusals', () => {
   });
 
   it('reads a fragment that names no offering as no offering', () => {
-    const { rest } = placeRefusals([{ code: 'X', message: 'm', field: 'configurations[a].values.zzz', mcp: '{"offerings":[{}]}' }], [PG]);
+    const { rest } = placeRefusals([{ code: 'X', message: 'm', field: 'configurations[a].values.zzz', mcp: '{"values":5}' }], [PG]);
     expect(rest).toHaveLength(1);
   });
 });
