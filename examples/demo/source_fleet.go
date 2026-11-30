@@ -147,9 +147,12 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	col.Revisions = append(col.Revisions, objectstore)
 	byRef[objectstore.ResolvedRef] = objectstoreBundle
 	// queue-worker, a second golden path, starts its services with readiness checks.
+	// Its 1.1.0 leaves receipt-mailer, created from 1.0.0, behind its golden path.
 	workerPath := demoWorkerPath()
-	col.Revisions = append(col.Revisions, workerPath)
-	byRef[workerPath.ResolvedRef] = workerPath.Bundle
+	for _, r := range []fleet.RawRevision{workerPath, demoWorkerPathNext(), demoBehindService(workerPath)} {
+		col.Revisions = append(col.Revisions, r)
+		byRef[r.ResolvedRef] = r.Bundle
+	}
 	for _, c := range claims {
 		col.Revisions = append(col.Revisions, c)
 		byRef[c.ResolvedRef] = c.Bundle
