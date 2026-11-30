@@ -476,17 +476,24 @@ func TestBlockRegistryList(t *testing.T) {
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering}); len(page.Blocks) != 0 || page.Partial != "" {
 		t.Fatalf("%+v", page)
 	}
-	// The registry as the CLI takes it, the prefix the services were pushed
-	// under, reads the index those pushes wrote.
-	if page, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Kind: block.KindService}); err != nil || len(page.Blocks) != 2 || page.Partial != "" {
-		t.Fatalf("prefix: %+v %v", page, err)
-	}
 	// A kind filter reads at most Limit entries a page, matched or not: a
 	// short page with Next, never the whole index in one call.
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x", Kind: block.KindOffering, Limit: 1}); len(page.Blocks) != 0 || page.Next != "1" {
 		t.Fatalf("bounded: %+v", page)
 	}
 	testBlockRegistryListFailures(t, e, k)
+}
+
+// TestBlockRegistryListUnderPrefix: the registry as the CLI takes it, the
+// prefix the services were pushed under, reads the index those pushes wrote.
+func TestBlockRegistryListUnderPrefix(t *testing.T) {
+	e := newIdxEnv(t)
+	e.push(t, "billing", "1.0.0", interfaceYAML, "")
+	e.push(t, "ledger", "1.0.0", interfaceYAML, "")
+	page, err := e.svc.BlockKernel().List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Kind: block.KindService})
+	if err != nil || len(page.Blocks) != 2 || page.Partial != "" {
+		t.Fatalf("%+v %v", page, err)
+	}
 }
 
 // TestBlockRegistryListFilters: a consumable listing keeps the offerings
