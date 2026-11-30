@@ -212,7 +212,7 @@ func PinnedPattern(p string) bool {
 
 // PactoActionsWorkflow is the shared reusable workflow pacto ci init calls:
 // a certificate names it, at the caller's pin, as its subject.
-const PactoActionsWorkflow = "TrianaLab/pacto-actions/.github/workflows/ci.yml"
+const PactoActionsWorkflow = fleet.PactoActionsWorkflow
 
 // DeriveRule is the default publisher rule of an installation whose services
 // publish to registry (host/org): the CI of host's provider, any workflow of

@@ -318,6 +318,8 @@ const maxOwnerRanking = 10
 // per-kind counts are reported, never derived by summing buckets, so a
 // disagreement between a denominator and its buckets stays visible.
 type EntityAggregate struct {
+	// Repositories tallies the matched repositories, set when they are asked for.
+	Repositories *RepositoryTally `json:"repositories,omitempty" doc:"When repositories are listed: the matched ones by caller, plan, gap and provenance"`
 	// Matched repeats EntityList.Total so a consumer holding only the aggregate
 	// still has the whole it divides.
 	Matched int `json:"matched"`

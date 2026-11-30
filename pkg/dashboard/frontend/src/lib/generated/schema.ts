@@ -4054,6 +4054,39 @@ export interface components {
             /** @enum {string} */
             status: "verified" | "unverified" | "unsigned" | "unknown";
         };
+        "Fleet.CIPlan": {
+            /**
+             * Format: date-time
+             * @description When the run was recorded
+             */
+            at?: string;
+            /**
+             * @description The kind of run
+             * @enum {string}
+             */
+            kind?: "impact" | "publish";
+            /** @description The ref the run checked */
+            ref?: string;
+            /** @description The CI run's URL */
+            runUrl?: string;
+            /** @description The service the run was recorded for */
+            service?: string;
+            /**
+             * @description The last plan's verdict; unknown when no run records were read for it, never clear
+             * @enum {string}
+             */
+            state: "clear" | "blocked" | "unverified" | "none" | "unknown";
+        };
+        "Fleet.CallerTally": {
+            /** Format: int64 */
+            none: number;
+            /** Format: int64 */
+            unknown: number;
+            /** Format: int64 */
+            v1: number;
+            /** Format: int64 */
+            v2: number;
+        };
         "Fleet.CapabilitiesPreview": {
             /** Format: int64 */
             count: number;
@@ -4558,6 +4591,8 @@ export interface components {
             /** Format: int64 */
             rankedOwners?: number;
             readiness: components["schemas"]["Fleet.ReadinessTally"];
+            /** @description When repositories are listed: the matched ones by caller, plan, gap and provenance */
+            repositories?: components["schemas"]["Fleet.RepositoryTally"];
             /** Format: int64 */
             revisions: number;
             serviceCompliance: components["schemas"]["Fleet.ComplianceTally"];
@@ -4619,7 +4654,7 @@ export interface components {
             joinedBy?: "identity" | "catalog-alias" | "host" | "normalized-name";
             key: string;
             /** @enum {string} */
-            kind: "service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external";
+            kind: "service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external" | "repository";
             label: string;
             /** @enum {string} */
             lifecycle?: "supported" | "deprecated" | "sunset" | "unknown";
@@ -4644,6 +4679,8 @@ export interface components {
             publishersMore?: number;
             /** @description The first repository URL of an inferred service's group, on list rows */
             repository?: string;
+            /** @description On a repository: its CI caller, last plan, services, owners and provenance */
+            repositoryFacts?: components["schemas"]["Fleet.RepositoryFacts"];
             scope?: string;
             secondary?: string;
             /** Format: int64 */
@@ -6578,6 +6615,18 @@ export interface components {
             /** Format: int64 */
             unknown: number;
         };
+        "Fleet.PlanTally": {
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            clear: number;
+            /** Format: int64 */
+            none: number;
+            /** Format: int64 */
+            unknown: number;
+            /** Format: int64 */
+            unverified: number;
+        };
         "Fleet.ProductEvidenceRef": {
             collector?: string;
             detectedAt?: string;
@@ -6989,6 +7038,54 @@ export interface components {
             value?: string;
             /** @description What the replaced inferred service showed, when Pacto read its workload. */
             workload?: components["schemas"]["Fleet.InferredWorkload"];
+        };
+        "Fleet.RepositoryFacts": {
+            /**
+             * @description What calls Pacto in its CI: v2 the pacto-actions reusable workflow, v1 a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell
+             * @enum {string}
+             */
+            caller: "v2" | "v1" | "none" | "unknown";
+            /** @description Why the caller reads as it does, in words */
+            callerReason: string;
+            /** @description A declared service names it as its source and no CI publish from it was verified */
+            gap?: boolean;
+            /**
+             * Format: int64
+             * @description Its services the caller's permissions hide; never named
+             */
+            hiddenServices?: number;
+            /** @description The canonical owner keys of its services, at most 5 */
+            owners?: string[] | null;
+            plan: components["schemas"]["Fleet.CIPlan"];
+            /**
+             * @description attested when a verified CI certificate names it, inferred when only a pacto.inferred.yaml does
+             * @enum {string}
+             */
+            provenance: "attested" | "inferred";
+            /** @description How the pacto.inferred.yaml records that name it found it */
+            rungs?: string[] | null;
+            /** @description The visible services it publishes or is named for, at most 5 */
+            services: string[] | null;
+            /** Format: int64 */
+            servicesTotal: number;
+        };
+        "Fleet.RepositoryTally": {
+            /** Format: int64 */
+            attested: number;
+            byCaller: components["schemas"]["Fleet.CallerTally"];
+            byPlan: components["schemas"]["Fleet.PlanTally"];
+            /**
+             * Format: int64
+             * @description Repositories a declared service names as its source with no verified CI publish
+             */
+            gaps: number;
+            /** Format: int64 */
+            inferred: number;
+            /**
+             * Format: int64
+             * @description Declared services no source names a repository for, so whether they have CI is unknown
+             */
+            servicesWithoutRepository: number;
         };
         "Fleet.ResourceConsumption": {
             /** Format: date-time */
@@ -8726,7 +8823,7 @@ export interface components {
             entities: components["schemas"]["ProductRef"][] | null;
             /**
              * Format: int64
-             * @description When external systems are listed, how many only hidden services declare; never named
+             * @description When external systems or repositories are listed, how many the caller's permissions hide; never named
              */
             hidden?: number;
             /** @description With template only: golden paths catalogs hold that no registry publishes, inferred and listed apart from the declared ones; declaration declared leaves them out */
@@ -9470,7 +9567,7 @@ export interface components {
             joinedBy?: "identity" | "catalog-alias" | "host" | "normalized-name";
             key: string;
             /** @enum {string} */
-            kind: "service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external";
+            kind: "service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external" | "repository";
             label: string;
             /** @enum {string} */
             lifecycle?: "supported" | "deprecated" | "sunset" | "unknown";
@@ -9495,6 +9592,8 @@ export interface components {
             publishersMore?: number;
             /** @description The first repository URL of an inferred service's group, on list rows */
             repository?: string;
+            /** @description On a repository: its CI caller, last plan, services, owners and provenance */
+            repositoryFacts?: components["schemas"]["Fleet.RepositoryFacts"];
             scope?: string;
             secondary?: string;
             /** Format: int64 */
@@ -13266,8 +13365,8 @@ export interface operations {
         parameters: {
             query?: {
                 text?: string;
-                /** @description Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity */
-                kinds?: ("service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external")[] | null;
+                /** @description Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. A repository is a source repository that publishes contracts or that a pacto.inferred.yaml names, keyed by its URL without scheme */
+                kinds?: ("service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external" | "repository")[] | null;
                 /** @description Free-text owner SEARCH: case-insensitive substring over team, DRI and contacts */
                 owner?: string;
                 /** @description Exact canonical owner IDENTITY, namespaced as team:NAME or dri:NAME, exactly as canonical owner links carry it. A bare owner name matches nothing */
@@ -13324,6 +13423,14 @@ export interface operations {
                 class?: "vendor-api" | "managed-cloud" | "legacy" | "unclassified" | "other-egress";
                 /** @description Keeps the external systems with a managed resource no offering produced (external entities) */
                 outsideContract?: boolean;
+                /** @description A repository URL or key: keeps that repository and the services and revisions it publishes or that name it (repository, service and revision entities) */
+                repository?: string;
+                /** @description Keeps the repositories whose CI caller is this: v2 the pacto-actions reusable workflow, v1 a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell; with no kinds it lists repositories */
+                caller?: "v2" | "v1" | "none" | "unknown";
+                /** @description Keeps the repositories whose last CI plan is in this state; with no kinds it lists repositories */
+                plan?: "clear" | "blocked" | "unverified" | "none" | "unknown";
+                /** @description Keeps the repositories a declared service names as its source with no verified CI publish; with no kinds it lists repositories */
+                noCi?: boolean;
                 /** @description Order: name (natural, so 2 before 10), health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings and external systems with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first); absent orders by kind then key */
                 sort?: "name" | "health" | "services" | "nonCompliant" | "rate" | "created" | "failed" | "consumers" | "gaps";
                 /** @description Max entities to return (negatives rejected; excessive values capped) */
@@ -13366,7 +13473,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Entity kind: service, revision, target, owner, source, domain, offering or external */
+                /** @description Entity kind: service, revision, target, owner, source, domain, offering, external or repository */
                 kind: string;
             };
             cookie?: never;

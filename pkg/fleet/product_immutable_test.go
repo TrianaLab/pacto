@@ -107,6 +107,7 @@ func TestEntities_Immutable(t *testing.T) {
 	if got := mustJSON(t, r2); got != want {
 		t.Error("a second Entities answer differs from the first (shared state leaked)")
 	}
+	t.Run("repository", TestRepositoryAnswersImmutable)
 }
 
 func TestAttention_Immutable(t *testing.T) {

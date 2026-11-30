@@ -36,6 +36,8 @@ func Entity(kind fleet.EntityKind, key string) string {
 		return routeEntity("offerings", key)
 	case fleet.KindExternal:
 		return routeEntity("externals", key)
+	case fleet.KindRepository:
+		return routeEntity("repositories", key)
 	default:
 		return Root
 	}

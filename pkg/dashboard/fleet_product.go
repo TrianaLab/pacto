@@ -95,7 +95,7 @@ func (s *Server) fleetOverview(ctx context.Context, _ *struct{}) (*fleetOverview
 
 type fleetEntitiesInput struct {
 	Text            string   `query:"text"`
-	Kinds           []string `query:"kinds" enum:"service,revision,target,owner,source,domain,offering,external" doc:"Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity"`
+	Kinds           []string `query:"kinds" enum:"service,revision,target,owner,source,domain,offering,external,repository" doc:"Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. A repository is a source repository that publishes contracts or that a pacto.inferred.yaml names, keyed by its URL without scheme"`
 	Owner           string   `query:"owner" doc:"Free-text owner SEARCH: case-insensitive substring over team, DRI and contacts"`
 	OwnerKey        string   `query:"ownerKey" doc:"Exact canonical owner IDENTITY, namespaced as team:NAME or dri:NAME, exactly as canonical owner links carry it. A bare owner name matches nothing"`
 	Domain          string   `query:"domain" doc:"Exact registry path (the domain part of the canonical service key), shown as Registry"`
@@ -125,6 +125,10 @@ type fleetEntitiesInput struct {
 	Consumable      bool     `query:"consumable" doc:"Keeps the offerings the viewer may consume and fills each row's consumable (offering entities); with no kinds it lists offerings"`
 	Class           string   `query:"class" enum:"vendor-api,managed-cloud,legacy,unclassified,other-egress" doc:"Keeps the external systems of this class (external entities)"`
 	OutsideContract bool     `query:"outsideContract" doc:"Keeps the external systems with a managed resource no offering produced (external entities)"`
+	Repository      string   `query:"repository" maxLength:"1024" doc:"A repository URL or key: keeps that repository and the services and revisions it publishes or that name it (repository, service and revision entities)"`
+	Caller          string   `query:"caller" enum:"v2,v1,none,unknown" doc:"Keeps the repositories whose CI caller is this: v2 the pacto-actions reusable workflow, v1 a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell; with no kinds it lists repositories"`
+	Plan            string   `query:"plan" enum:"clear,blocked,unverified,none,unknown" doc:"Keeps the repositories whose last CI plan is in this state; with no kinds it lists repositories"`
+	NoCI            bool     `query:"noCi" doc:"Keeps the repositories a declared service names as its source with no verified CI publish; with no kinds it lists repositories"`
 	Sort            string   `query:"sort" enum:"name,health,services,nonCompliant,rate,created,failed,consumers,gaps" doc:"Order: name (natural, so 2 before 10), health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings and external systems with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first); absent orders by kind then key"`
 	Limit           int      `query:"limit" minimum:"0" doc:"Max entities to return (negatives rejected; excessive values capped)"`
 	Offset          int      `query:"offset" minimum:"0"`
@@ -147,6 +151,9 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 	case in.Class != "" || in.OutsideContract:
 		// class and outsideContract apply only to external systems, as on the CLI and MCP.
 		kinds = []string{string(fleet.KindExternal)}
+	case in.Caller != "" || in.Plan != "" || in.NoCI:
+		// caller, plan and noCI apply only to repositories, as on the CLI and MCP.
+		kinds = []string{string(fleet.KindRepository)}
 	}
 	var installations []fleet.InstallationInput
 	if in.Consumable {
@@ -157,7 +164,7 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
 		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract,
-		Ownership: in.Ownership, Gap: in.Gap, Readiness: in.Readiness,
+		Ownership: in.Ownership, Gap: in.Gap, Readiness: in.Readiness, Repository: in.Repository, Caller: in.Caller, Plan: in.Plan, NoCI: in.NoCI,
 		Service: in.Service, Template: in.Template, Declaration: in.Declaration, Group: in.Group, CreatedFrom: in.CreatedFrom, Sort: in.Sort, Limit: in.Limit, Offset: in.Offset,
 	})
 	if err != nil {
@@ -191,7 +198,7 @@ func (s *Server) fleetVersions(ctx context.Context, in *fleetVersionsInput) (*fl
 }
 
 type fleetEntityDetailInput struct {
-	Kind string `path:"kind" doc:"Entity kind: service, revision, target, owner, source, domain, offering or external"`
+	Kind string `path:"kind" doc:"Entity kind: service, revision, target, owner, source, domain, offering, external or repository"`
 	Key  string `query:"key" required:"true" doc:"Canonical entity key (a slash-bearing key is transported safely as a query param)"`
 	// Reached reads delivery as the caller; the answer is never cached.
 	Reached bool `query:"reached" doc:"For a service: also read, as you, when each change reached a Stage, from delivery history (changes.times says how)"`

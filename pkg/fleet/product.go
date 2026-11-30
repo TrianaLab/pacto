@@ -51,6 +51,10 @@ const (
 	// a managed cloud resource or a legacy host), keyed by its canonical
 	// identity. It is listed only when asked for.
 	KindExternal EntityKind = "external"
+	// KindRepository is a source repository that publishes contracts or that
+	// a pacto.inferred.yaml names, keyed by its RepositoryKey. It is listed
+	// only when asked for.
+	KindRepository EntityKind = "repository"
 )
 
 // ProductKinds are the kinds the entities listing answers by default:
@@ -63,7 +67,8 @@ func ProductKinds() []string {
 // ListKinds are the kinds a listing that names one kind (the CLI and MCP)
 // asks for: kind when set; otherwise the one kind its filter applies to
 // (services for template only or inferred, revisions for readiness, targets for scope,
-// sources for sourceKind or sourceHealth, external systems for class); nil, the kind set every surface
+// sources for sourceKind or sourceHealth, external systems for class,
+// repositories for caller, plan or noCI); nil, the kind set every surface
 // lists by default, when it names a service, domain or source, so the listing
 // holds that service's revisions and targets as the dashboard's does, or a
 // cluster, whose listing is then its services, revisions and targets; else the
@@ -80,8 +85,8 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 		return []EntityKind{KindTarget}
 	case f.SourceKind != "" || f.SourceHealth != "":
 		return []EntityKind{KindSource}
-	case f.externalOnly():
-		return []EntityKind{KindExternal}
+	case f.askedOnlyKind() != "":
+		return []EntityKind{f.askedOnlyKind()}
 	case f.Service != "" || f.Domain != "" || f.Source != "" || f.Cluster != "":
 		return nil
 	}
@@ -96,18 +101,32 @@ func ListKinds(kind string, f EntityFilter) []EntityKind {
 // carry: their class or a managed resource outside contract.
 func (f EntityFilter) externalOnly() bool { return f.Class != "" || f.OutsideContract }
 
+// askedOnlyKind is the kind listed only when asked for that f filters on a
+// field of: external systems for class or outside contract, repositories for
+// caller, plan or noCI; empty for neither.
+func (f EntityFilter) askedOnlyKind() EntityKind {
+	switch {
+	case f.externalOnly():
+		return KindExternal
+	case f.Caller != "" || f.Plan != "" || f.NoCI:
+		return KindRepository
+	default:
+		return ""
+	}
+}
+
 // EntityKinds are every entity kind, in the order an entity detail lists them.
 func EntityKinds() []string {
 	return []string{
 		string(KindService), string(KindRevision), string(KindTarget), string(KindOwner),
-		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal),
+		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal), string(KindRepository),
 	}
 }
 
 // validEntityKind reports whether k is a known entity kind.
 func validEntityKind(k EntityKind) bool {
 	switch k {
-	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal:
+	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal, KindRepository:
 		return true
 	default:
 		return false
@@ -121,7 +140,7 @@ func validEntityKind(k EntityKind) bool {
 // product transport adds a canonical href from the canonical key (ADR-2). Human
 // labels are primary; the raw Key is secondary copyable metadata.
 type EntityRef struct {
-	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external"`
+	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository"`
 	Key       string     `json:"key"`
 	Label     string     `json:"label"`
 	Secondary string     `json:"secondary,omitempty"`
@@ -187,6 +206,8 @@ type EntityRef struct {
 	Image       string         `json:"image,omitempty" doc:"The image an inferred service runs, on list rows"`
 	Group       *InferredGroup `json:"group,omitempty" doc:"How the cluster groups an inferred service, on list rows"`
 	Repository  string         `json:"repository,omitempty" doc:"The first repository URL of an inferred service's group, on list rows"`
+	// RepositoryFacts is set on REPOSITORY references.
+	RepositoryFacts *RepositoryFacts `json:"repositoryFacts,omitempty" doc:"On a repository: its CI caller, last plan, services, owners and provenance"`
 	// DeclarationUnverified marks an inferred service whose namespace's Pacto
 	// targets Pacto could not read, so a contract may describe it.
 	DeclarationUnverified bool `json:"declarationUnverified,omitempty" doc:"On an inferred service: Pacto could not read the Pacto targets of its namespace, so a contract may describe it"`

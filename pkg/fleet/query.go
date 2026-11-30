@@ -48,6 +48,8 @@ type Query struct {
 	contracts func() map[ExternalKey][]ManagedResource
 	// content memoizes base.ContentID.
 	content func() string
+	// repos memoizes buildRepositoryIndex over snap.
+	repos func() map[string]*repositoryEntry
 	// members memoizes mapMembers by grouping for pages of nodes and focuses
 	// (see pageMembers).
 	members *sync.Map
@@ -62,6 +64,7 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.attention = sync.OnceValue(q.gatherAttention)
 	q.contracts = sync.OnceValue(q.resourceContracts)
 	q.content = sync.OnceValue(s.ContentID)
+	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
 	return q
 }
 

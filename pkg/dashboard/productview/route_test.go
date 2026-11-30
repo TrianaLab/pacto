@@ -33,3 +33,9 @@ func TestEntityRouteExternal(t *testing.T) {
 		t.Errorf("external href = %q", got)
 	}
 }
+
+func TestEntityRouteRepository(t *testing.T) {
+	if got := Entity(fleet.KindRepository, "github.com/acme/payments"); got != "/fleet/repositories/github.com%2Facme%2Fpayments" {
+		t.Errorf("repository route = %q", got)
+	}
+}
