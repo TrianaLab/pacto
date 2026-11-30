@@ -136,11 +136,12 @@ the verified policy's signer class rules, as the fleet does.
 {{- end }}
 
 {{/*
-The trusted root the dashboard verifies the declarations it signs with: the
-owner check's, only when the dashboard declares (registry is set).
+The trusted root the dashboard verifies the declarations it signs and the
+registry signatures it shows with: the owner check's, set or not a registry,
+so the dashboard reads a signature as pacto fleet --trusted-root does.
 */}}
 {{- define "pacto-operator.dashboardTrustedRoot" -}}
-{{- if .Values.registry }}{{ include "pacto-operator.ownerPolicy.trustedRoot" . }}{{ end }}
+{{- include "pacto-operator.ownerPolicy.trustedRoot" . }}
 {{- end }}
 
 {{/*
@@ -522,7 +523,7 @@ Controller arguments derived from values
 - --dashboard-timestamp-url={{ . }}
 {{- end }}
 {{- end }}
-{{- /* The dashboard verifies what it signs with the root the owner check uses: declare.trustedRoot, else delivery.publishers.trustedRoot. */}}
+{{- /* The dashboard verifies what it signs and the signatures it shows with the root the owner check uses: declare.trustedRoot, else delivery.publishers.trustedRoot. */}}
 {{- if include "pacto-operator.dashboardTrustedRoot" . }}
 - --dashboard-trusted-root-configmap={{ include "pacto-operator.ownerPolicy.name" . }}
 {{- end }}
