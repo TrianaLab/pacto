@@ -145,7 +145,20 @@ func (d *demoDelivery) State(*http.Request) dashboard.AuthState {
 	defer d.mu.Unlock()
 	c := d.caller()
 	return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Name: displayNames[d.persona], Method: "oidc",
-		User: c.User, Groups: c.Groups, AuthTime: c.AuthTime}
+		User: c.User, Groups: sessionGroups(c.Groups), AuthTime: c.AuthTime}
+}
+
+// sessionGroups are the groups the simulated identity provider gives: the
+// persona's groups and, for each team group (team-payments), the team it names
+// (payments), so /api/me finds the team the story puts the persona on.
+func sessionGroups(groups []string) []string {
+	out := slices.Clone(groups)
+	for _, g := range groups {
+		if t, ok := strings.CutPrefix(g, story.Policy.TeamGroupPrefix); ok && t != "" && !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // ── the world ───────────────────────────────────────────────────────────

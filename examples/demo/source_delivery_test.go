@@ -1124,3 +1124,13 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionGroupsNameTheTeam(t *testing.T) {
+	got := sessionGroups(story.Alice.Groups)
+	if !slices.Equal(got, []string{"team-payments", "payments"}) {
+		t.Fatalf("alice's session groups = %v, want team-payments and payments", got)
+	}
+	if got := sessionGroups(story.PayAgent.Groups); len(got) != 0 {
+		t.Fatalf("pay-agent's session groups = %v, want none", got)
+	}
+}

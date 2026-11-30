@@ -397,7 +397,9 @@
       // __pactoServe(method, path, body?, headers?) resolves to { status, body,
       // contentType }. A test may wrap it; the fetch shim reads it at call time.
       window.__pactoServe = function (method, path, body, headers) { return call("serve", [method, path, body, headers || {}]); };
-      resolveReady();
+      // The ported dashboard reads as a person on a team, as the approved mockup does (alice, team payments); the tours
+      // of the current dashboard start as pay-agent and switch persona themselves.
+      if (PORT && m.persona) { window.__pactoPersona("alice", false).then(resolveReady, resolveReady); } else { resolveReady(); }
     } else if (m.type === "failed") {
       failed();
     }
