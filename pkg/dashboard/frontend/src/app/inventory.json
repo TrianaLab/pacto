@@ -3144,12 +3144,12 @@
   "line": 4816,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
   "kind": "builder",
-  "phase": "M5",
-  "area": "entity",
-  "target": "src/app/views/entity/ViewDecision.svelte",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/DlvDecision.svelte",
   "seed": true,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "contractOf",
@@ -3654,7 +3654,7 @@
   "target": "src/app/views/delivery/ViewStage.svelte",
   "seed": true,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewSource",
@@ -7265,10 +7265,10 @@
   "kind": "logic",
   "phase": "M8",
   "area": "delivery",
-  "target": "src/app/views/delivery/delivery.ts",
+  "target": "src/app/data/api/delivery.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "setupSteps",

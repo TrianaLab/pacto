@@ -12,6 +12,7 @@ export type Area = { default: Component<any>; load?: (r: Route) => Promise<Recor
 // The area chunks by top-level segment ('' is Home). The only place a view is imported, and only through import().
 export const AREAS: Record<string, () => Promise<Area>> = {
   delivery: () => import('./views/delivery/ViewDelivery.svelte'),
+  stages: () => import('./views/delivery/ViewStage.svelte'),
 };
 
 // The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses.
