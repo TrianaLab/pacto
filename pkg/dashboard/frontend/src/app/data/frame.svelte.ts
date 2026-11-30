@@ -65,7 +65,9 @@ export async function loadFrame() {
   frame.caps = caps;
   frame.level = levelOf(caps);
   frame.portal = portalOf(caps);
-  scope.teams = (me?.teams ?? []).map((t) => t.label).filter(Boolean);
+  const mine = (me?.teams ?? []).filter((t) => t.label);
+  scope.teams = mine.map((t) => t.label);
+  scope.keys = mine.map((t) => t.ownerKey);
   promptCtx.actor = frame.user?.email ?? '';
   await loadInbox();
 }

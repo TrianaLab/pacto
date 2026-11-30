@@ -1,7 +1,9 @@
 // The approved mockup's scope (#600, phase M2): Me, My teams or Everything, kept in the address as ?show= on the pages
 // that scope (Home, Delivery, Metrics, Me). Which teams are "mine" is the data layer's answer (the session's teams from
-// /api/me); with none, the scope is the whole fleet.
-export const scope = { teams: [] as string[] };
+// /api/me); with none, the scope is the whole fleet. keys are the same teams as canonical owner keys, which the API reads.
+export const scope = { teams: [] as string[], keys: [] as string[] };
+// ownerKey is the owner key a team label in ?show= names: a label that is already a key stays as it is
+export const ownerKey = (label: string) => (scope.keys.find((k) => k.slice(k.indexOf(':') + 1) === label) ?? (/^(team|dri):/.test(label) ? label : `team:${label}`));
 
 const SHOW_PAGES = ['', 'delivery', 'metrics', 'me'];
 // Home's map lens shares ?show= (both, expected, observed); a lens value is never a team, so it never scopes the page
