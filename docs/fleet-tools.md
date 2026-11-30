@@ -162,15 +162,20 @@ delivery records read with your credentials; see
 
 ## The organization in one answer
 
-`pacto fleet overview` prints the answer the dashboard overview draws: target
-compliance with its stale Compliant subset, operational health, knowledge
-gaps, ownership, evaluation coverage, the business domains and where to look
-next. The MCP tool `pacto_fleet_overview` returns the same answer. Run on the
+`pacto fleet overview` prints the answer the dashboard overview draws: the
+first risks (undeclared calls, dependencies outside their range and services
+with no owner, each a count with up to three items or `unknown` with the
+reason), target compliance with its stale Compliant subset, operational
+health, knowledge gaps, ownership, evaluation coverage, the business domains
+and where to look next. The MCP tool `pacto_fleet_overview` returns the same answer. Run on the
 demo fixture, abridged:
 
 ```console
 $ pacto fleet overview --local examples/demo/bundles --target-state examples/demo/fleet-targets.yaml
 asOf 2026-11-21T14:32:54+01:00  completeness complete
+fleet     40 services, 0 inferred, 38 with an owner
+risks     undeclared calls unknown (no trace source), 0 incompatible versions running, 1 service with no owner
+next      open My work, or run pacto fleet attention
 Targets 14: compliant 8 (8 stale) · not compliant 2 · unknown 4
 Health: healthy 0 · failing 1 · unknown 13 · not observed 0
 Contract completeness: 47% · 0 of 40 judged services fully described · most missing: domain 35, readiness 33, summary 32

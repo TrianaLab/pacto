@@ -208,6 +208,29 @@ type ProductOverview struct {
 	Attention      ProductAttentionPreview `json:"attention"`
 	RecentEvidence ProductEvidencePreview  `json:"recentEvidence"`
 	EntryPoints    []ProductEntryPoint     `json:"entryPoints"`
+	FirstRisks     ProductFirstRisks       `json:"firstRisks"`
+}
+
+// ProductRiskLine is a first-risks line whose items carry hrefs.
+type ProductRiskLine struct {
+	fleet.RiskLine
+	Items []ProductRef `json:"items,omitempty"`
+}
+
+// ProductFirstRisks is [fleet.FirstRisks] with navigable items.
+type ProductFirstRisks struct {
+	UndeclaredCalls ProductRiskLine `json:"undeclaredCalls"`
+	OutOfRange      ProductRiskLine `json:"outOfRange"`
+	Unowned         ProductRiskLine `json:"unowned"`
+}
+
+// productRiskLine adds an href to every item of l.
+func productRiskLine(l fleet.RiskLine) ProductRiskLine {
+	out := ProductRiskLine{RiskLine: l}
+	if len(l.Items) > 0 {
+		out.Items = Refs(l.Items)
+	}
+	return out
 }
 
 // ToOverview adds an href to every overview entry point.
@@ -215,6 +238,8 @@ func ToOverview(ov *fleet.Overview) *ProductOverview {
 	out := &ProductOverview{Overview: *ov}
 	out.Attention = productAttentionPreview(ov.Attention)
 	out.RecentEvidence = productEvidencePreview(ov.RecentEvidence)
+	fr := ov.FirstRisks
+	out.FirstRisks = ProductFirstRisks{productRiskLine(fr.UndeclaredCalls), productRiskLine(fr.OutOfRange), productRiskLine(fr.Unowned)}
 	out.EntryPoints = make([]ProductEntryPoint, len(ov.EntryPoints))
 	for i, ep := range ov.EntryPoints {
 		out.EntryPoints[i] = ProductEntryPoint{EntryPoint: ep, Href: EntryPoint(ep.View, ep.Category)}

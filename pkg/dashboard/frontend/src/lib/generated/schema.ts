@@ -8861,6 +8861,11 @@ export interface components {
             total: number;
             truncated: boolean;
         };
+        ProductFirstRisks: {
+            outOfRange: components["schemas"]["ProductRiskLine"];
+            undeclaredCalls: components["schemas"]["ProductRiskLine"];
+            unowned: components["schemas"]["ProductRiskLine"];
+        };
         ProductImpact: {
             activeTargets: components["schemas"]["ProductRefPreview"];
             /** @description Possible breaks on interfaces only pacto.inferred.yaml names: advisory, never part of the classification. A non-BREAKING answer with one reads unverified; it never blocks or clears */
@@ -9285,6 +9290,7 @@ export interface components {
         ProductOverview: {
             attention: components["schemas"]["ProductAttentionPreview"];
             entryPoints: components["schemas"]["ProductEntryPoint"][] | null;
+            firstRisks: components["schemas"]["ProductFirstRisks"];
             meta: components["schemas"]["Fleet.ProductMeta"];
             recentEvidence: components["schemas"]["ProductEvidencePreview"];
             summary: components["schemas"]["Fleet.OverviewSummary"];
@@ -9637,6 +9643,16 @@ export interface components {
             /** Format: int64 */
             total: number;
             truncated: boolean;
+        };
+        ProductRiskLine: {
+            /**
+             * Format: int64
+             * @description How many attention items of this risk the fleet holds; 0 with unknown set means Pacto cannot tell
+             */
+            count: number;
+            items?: components["schemas"]["ProductRef"][] | null;
+            /** @description Why Pacto cannot tell this risk, such as no trace source; unknown is never zero */
+            unknown?: string;
         };
         ProductServiceDetail: {
             activeRevisions: components["schemas"]["ProductRefPreview"];

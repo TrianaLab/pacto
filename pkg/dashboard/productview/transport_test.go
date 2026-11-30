@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -172,6 +173,30 @@ func TestProductOverviewAndNeighborhoodHrefs(t *testing.T) {
 		t.Errorf("unresolved dependency must carry a navigable source: %+v", pnb.UnresolvedDependencies)
 	}
 	assertNoEmptyHrefs(t, "neighborhood", pnb)
+}
+
+// TestProductOverviewFirstRisksHrefs: every first-risk item opens its entity,
+// and an unknown line stays unknown with no item.
+func TestProductOverviewFirstRisksHrefs(t *testing.T) {
+	svc := fleet.EntityRef{Kind: fleet.KindService, Key: "app", Label: "app"}
+	ov := ToOverview(&fleet.Overview{FirstRisks: fleet.FirstRisks{
+		UndeclaredCalls: fleet.RiskLine{Unknown: fleet.RiskNoTraceSource},
+		OutOfRange:      fleet.RiskLine{Count: 1, Items: []fleet.EntityRef{svc}},
+		Unowned:         fleet.RiskLine{Count: 2, Items: []fleet.EntityRef{svc, svc}},
+	}})
+	fr := ov.FirstRisks
+	if fr.UndeclaredCalls.Unknown != fleet.RiskNoTraceSource || fr.UndeclaredCalls.Items != nil {
+		t.Errorf("undeclared calls %+v", fr.UndeclaredCalls)
+	}
+	risks := slices.Concat(fr.OutOfRange.Items, fr.Unowned.Items)
+	if len(risks) != 3 || fr.Unowned.Count != 2 {
+		t.Fatalf("first risks %+v", fr)
+	}
+	for _, r := range risks {
+		if r.Href != Entity(fleet.KindService, "app") {
+			t.Errorf("first risk %q href %q", r.Label, r.Href)
+		}
+	}
 }
 
 // TestProductNeighborhood_ProjectionFocusHref proves the Part-4 wire contract: a target
