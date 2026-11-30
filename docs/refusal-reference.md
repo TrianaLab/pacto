@@ -82,6 +82,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SBOMNotProduced` | Pacto checked for the SBOM the contract asks for and none was produced | produce the SBOM in the build, then publish again | `pacto_publish_plan` |
 | `RevisionMissing` | Pacto checked for the source revision of the build and found none | publish from a Git checkout or pass --revision | `pacto_publish_plan` |
 | `ContractInvalid` | Pacto checked the contract and it does not validate | `pacto validate` | `pacto_check` |
+| `NEEDS_PACTO_2_6` | Pacto checked the contract's pactoVersion and it is older than 2.6, which an environment's offering needs | set pactoVersion: "2.6", which keeps every older field | `pacto_check` |
 | `LocalReference` | Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves | point the reference at an OCI artifact (oci://...) | `pacto_edit` |
 | `LockMismatch` | Pacto checked pacto.lock against the closure it resolves now and they differ | `pacto lock` | `pacto_publish_plan` |
 | `BuildOutputNotIgnored` | Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not | add the SBOM path to .pactoignore | `pacto_publish_plan` |
@@ -136,6 +137,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `PublicRouteWithoutTLS` | Pacto checked the route against the offering's rule for public routes and it is public without TLS | name a certificate configuration in tls.certificate, or make the route internal | `pacto_check` |
 | `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
 | `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
+| `ENVIRONMENT_OFFERING_NOT_CLUSTER` | Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster) | name an offering that produces a cluster: pacto fleet offerings --consumable lists them | `pacto_fleet_entities` |
 
 ## Delivery
 

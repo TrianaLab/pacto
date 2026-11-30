@@ -53,11 +53,13 @@ var mcpElsewhere = map[string]string{
 	"privileged field exposed":       "pkg/block TestPrivilegedEnumNeedsPerson",
 	// pacto_check answers these with the validation pacto check runs on the
 	// fixture, which TestConformanceCheck drives.
-	"public route without TLS":      "internal/app TestConformanceCheck",
-	"offering schema open":          "internal/app TestConformanceCheck",
-	"default out of range":          "internal/app TestConformanceCheck",
-	"schema too large":              "internal/app TestConformanceCheck",
-	"offering reference not pinned": "internal/app TestConformanceCheck",
+	"public route without TLS":                 "internal/app TestConformanceCheck",
+	"offering schema open":                     "internal/app TestConformanceCheck",
+	"default out of range":                     "internal/app TestConformanceCheck",
+	"schema too large":                         "internal/app TestConformanceCheck",
+	"offering reference not pinned":            "internal/app TestConformanceCheck",
+	"environment offering before 2.6":          "internal/app TestConformanceCheck",
+	"environment offering produces no cluster": "internal/app TestConformanceCheck",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

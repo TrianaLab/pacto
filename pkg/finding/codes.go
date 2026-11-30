@@ -15,6 +15,7 @@ const (
 	CodeNeedsPacto23                   Code = "NEEDS_PACTO_2_3"               // an older contract declares environments
 	CodeNeedsPacto24                   Code = "NEEDS_PACTO_2_4"               // an older contract declares service.domain, service.offering, service.summary, service.lifecycle, service.template or service.origin, values or a configuration selector beside a configuration ref, or an environment's lifetime, expires or owner
 	CodeNeedsPacto25                   Code = "NEEDS_PACTO_2_5"               // an older contract declares compatibility: unknown, an interface port or breaks, or an artifact without build
+	CodeNeedsPacto26                   Code = Code(refusal.NeedsPacto26)      // an older contract declares an environment offering
 	CodeContractBehind                 Code = "CONTRACT_BEHIND"               // the contract declares a pactoVersion older than the current one
 	CodePublishNeedsServiceName        Code = "PUBLISH_NEEDS_SERVICE_NAME"    // pack, push or publish of a contract that does not declare service.name
 	CodePublishNeedsServiceVersion     Code = "PUBLISH_NEEDS_SERVICE_VERSION" // pack, push or publish of a contract that does not declare service.version
@@ -71,14 +72,15 @@ const (
 	CodeEnvironmentExpiresNotTemporary Code = "ENVIRONMENT_EXPIRES_NOT_TEMPORARY" // expires on an environment whose lifetime is not temporary
 	CodeEnvironmentUnknownConfig       Code = "ENVIRONMENT_UNKNOWN_CONFIGURATION" // an environment file names a configuration the contract does not declare
 	CodeEnvironmentValuesInvalid       Code = "ENVIRONMENT_VALUES_INVALID"
-	CodeEnvironmentValuesMissing       Code = "ENVIRONMENT_VALUES_MISSING"     // a required configuration an environment leaves out fails its schema on its defaults
-	CodeEnvironmentValuesUnverified    Code = "ENVIRONMENT_VALUES_UNVERIFIED"  // no schema file in the bundle to check an environment's values against
-	CodeInferredRecordInvalid          Code = "INFERRED_RECORD_INVALID"        // pacto.inferred.yaml is malformed or cites a file the bundle lacks or holds with another digest
-	CodeDeclarationRangeNotAccepted    Code = "DECLARATION_RANGE_NOT_ACCEPTED" // pacto.yaml declares a range the record only proposed and the declaration did not accept
-	CodeDeclarationAcceptedMismatch    Code = "DECLARATION_ACCEPTED_MISMATCH"  // a range the declaration accepted, or a draft requested, is not the compatibility pacto.yaml declares
-	CodeDeclarationExternalMismatch    Code = "DECLARATION_EXTERNAL_MISMATCH"  // a declaration claims an external system the contract's service.external does not name
-	CodeDeclarationOfferingMismatch    Code = "DECLARATION_OFFERING_MISMATCH"  // a declaration accepts an inferred offering the contract's service.offering does not name
-	CodeCarriedFieldNotDeclared        Code = "CARRIED_FIELD_NOT_DECLARED"     // pacto.inferred.yaml says a field was carried from a registry declaration, and pacto.yaml does not declare it
+	CodeEnvironmentValuesMissing       Code = "ENVIRONMENT_VALUES_MISSING"                // a required configuration an environment leaves out fails its schema on its defaults
+	CodeEnvironmentValuesUnverified    Code = "ENVIRONMENT_VALUES_UNVERIFIED"             // no schema file in the bundle to check an environment's values against
+	CodeEnvironmentOfferingNotCluster  Code = Code(refusal.EnvironmentOfferingNotCluster) // an environment names an offering that does not declare it produces a cluster
+	CodeInferredRecordInvalid          Code = "INFERRED_RECORD_INVALID"                   // pacto.inferred.yaml is malformed or cites a file the bundle lacks or holds with another digest
+	CodeDeclarationRangeNotAccepted    Code = "DECLARATION_RANGE_NOT_ACCEPTED"            // pacto.yaml declares a range the record only proposed and the declaration did not accept
+	CodeDeclarationAcceptedMismatch    Code = "DECLARATION_ACCEPTED_MISMATCH"             // a range the declaration accepted, or a draft requested, is not the compatibility pacto.yaml declares
+	CodeDeclarationExternalMismatch    Code = "DECLARATION_EXTERNAL_MISMATCH"             // a declaration claims an external system the contract's service.external does not name
+	CodeDeclarationOfferingMismatch    Code = "DECLARATION_OFFERING_MISMATCH"             // a declaration accepts an inferred offering the contract's service.offering does not name
+	CodeCarriedFieldNotDeclared        Code = "CARRIED_FIELD_NOT_DECLARED"                // pacto.inferred.yaml says a field was carried from a registry declaration, and pacto.yaml does not declare it
 	// Values for a tiered offering (its configuration schema declares
 	// x-pacto-tier) outside its parameter space.
 	CodeTierNotTunable       Code = Code(refusal.TierNotTunable)       // an environment sets a field the offering does not mark x-pacto-tier: tunable
@@ -152,6 +154,7 @@ var registry = map[Code]codeMeta{
 	CodeNeedsPacto23:                   {CategoryInvalidVersion, SeverityError},
 	CodeNeedsPacto24:                   {CategoryInvalidVersion, SeverityError},
 	CodeNeedsPacto25:                   {CategoryInvalidVersion, SeverityError},
+	CodeNeedsPacto26:                   {CategoryInvalidVersion, SeverityError},
 	CodeContractBehind:                 {CategoryOutdatedVersion, SeverityInfo},
 	CodePublishNeedsServiceName:        {CategorySchemaViolation, SeverityError},
 	CodePublishNeedsServiceVersion:     {CategoryInvalidVersion, SeverityError},
@@ -211,6 +214,7 @@ var registry = map[Code]codeMeta{
 	CodeEnvironmentValuesInvalid:       {CategoryConfigurationViolation, SeverityError},
 	CodeEnvironmentValuesMissing:       {CategoryMissingConfiguration, SeverityError},
 	CodeEnvironmentValuesUnverified:    {CategoryUnresolvedReference, SeverityWarning},
+	CodeEnvironmentOfferingNotCluster:  {CategoryInvalidReference, SeverityError},
 	CodeTierNotTunable:                 {CategoryConfigurationViolation, SeverityError},
 	CodeParameterOutOfRange:            {CategoryConfigurationViolation, SeverityError},
 	CodeParameterNotDeclared:           {CategoryConfigurationViolation, SeverityError},

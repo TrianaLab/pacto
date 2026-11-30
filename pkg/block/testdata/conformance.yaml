@@ -502,3 +502,25 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: environment offering before 2.6
+    kinds: [service]
+    fixture: environment-needs-2.6
+    input: "a 2.5 contract whose environment pr-482 names an offering"
+    form: n/a
+    mcp: NEEDS_PACTO_2_6
+    check: NEEDS_PACTO_2_6
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: environment offering produces no cluster
+    kinds: [service, environment-offering]
+    fixture: environment-not-cluster
+    input: "environment pr-482 names the postgresql offering, which declares no pacto.trianalab.io/cluster capability"
+    form: n/a
+    mcp: ENVIRONMENT_OFFERING_NOT_CLUSTER
+    check: ENVIRONMENT_OFFERING_NOT_CLUSTER
+    plan: "pending: 515-S13"
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

@@ -43,6 +43,7 @@ in an older contract, reports that version's code for each use instead: set
 | `environments` | `"2.3"` | `NEEDS_PACTO_2_3` |
 | `service.domain`, `service.offering`, `service.summary`, `service.lifecycle`, `service.template`, `service.origin`, `values` or a `configuration` selector beside a configuration `ref` | `"2.4"` | `NEEDS_PACTO_2_4` |
 | `service.external`, a dependency `compatibility: unknown` or `identity`, an interface `port`, `breaks`, a `pacto.inferred.yaml` in the bundle | `"2.5"` | `NEEDS_PACTO_2_5` |
+| An environment `offering` | `"2.6"` | `NEEDS_PACTO_2_6` |
 | No field: the contract declares a `pactoVersion` older than the CLI's newest | any older 2.x | `CONTRACT_BEHIND` (info, never fails `pacto validate`) |
 
 - `pacto validate` and `pacto_check` report `CONTRACT_BEHIND` on the
@@ -266,7 +267,9 @@ lists the rules and the codes it reports:
   `ENVIRONMENT_VALUES_MISSING` and the `ENVIRONMENT_VALUES_UNVERIFIED` warning;
 - `TierNotTunable`, `ParameterOutOfRange`, `ParameterNotDeclared` and
   `ClassNotOffered` for values outside the parameters of an offering whose
-  schema declares tiers; see [Offering parameters](environments.md#offering-parameters).
+  schema declares tiers; see [Offering parameters](environments.md#offering-parameters);
+- `ENVIRONMENT_OFFERING_NOT_CLUSTER` and the parameter codes for an
+  environment's `offering`; see [Environments built from an offering](environments.md#environments-built-from-an-offering).
 
 An error in an environment's file carries that file in `file`, with `line` and
 `column` pointing into it, also when `--set` or `-f` is given. The stage passes
@@ -281,8 +284,9 @@ A stage with no error and an unchecked value set reports
 `pacto validate` and `pacto_check` also add an `ENVIRONMENT_EXPIRED` warning to
 this stage for each temporary environment whose `expires` is at or before the
 clock of the run. The stage keeps its status, and the verdict does not change
-with the date. Pacto deletes nothing for an expired environment: remove it
-with `pacto_edit remove_environments` or move `expires`. The fleet, the
+with the date. Validation deletes nothing for an expired environment: remove
+it with `pacto_edit remove_environments` or move `expires`. For one built
+from an offering the warning says its retirement is planned. The fleet, the
 delivery gate and `pacto doc` never report this warning.
 
 ---

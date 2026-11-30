@@ -76,12 +76,15 @@ const (
 	SBOMNotProduced             Code = "SBOMNotProduced"
 	RevisionMissing             Code = "RevisionMissing"
 	ContractInvalid             Code = "ContractInvalid"
-	LocalReference              Code = "LocalReference"
-	LockMismatch                Code = "LockMismatch"
-	BuildOutputNotIgnored       Code = "BuildOutputNotIgnored"
-	SignerUnavailable           Code = "SignerUnavailable"
-	BuilderMissing              Code = "BuilderMissing"
-	CheckoutNotClean            Code = "CheckoutNotClean"
+	// NeedsPacto26: a contract older than 2.6 declares an environment
+	// offering (515-S13).
+	NeedsPacto26          Code = "NEEDS_PACTO_2_6"
+	LocalReference        Code = "LocalReference"
+	LockMismatch          Code = "LockMismatch"
+	BuildOutputNotIgnored Code = "BuildOutputNotIgnored"
+	SignerUnavailable     Code = "SignerUnavailable"
+	BuilderMissing        Code = "BuilderMissing"
+	CheckoutNotClean      Code = "CheckoutNotClean"
 
 	// Apply family: what a Stage's applier refuses to apply.
 	ManifestRefused        Code = "ManifestRefused"
@@ -127,6 +130,9 @@ const (
 	SchemaTooLarge Code = "SchemaTooLarge"
 	// A consumer's reference to an offering that names no digest.
 	OfferingRefNotPinned Code = "OfferingRefNotPinned"
+	// EnvironmentOfferingNotCluster: an environment names an offering that
+	// produces no cluster (515-S13).
+	EnvironmentOfferingNotCluster Code = "ENVIRONMENT_OFFERING_NOT_CLUSTER"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -336,6 +342,7 @@ var catalog = []Entry{
 	{Code: SBOMNotProduced, Family: FamilyPublish, Meaning: "Pacto checked for the SBOM the contract asks for and none was produced", Next: "produce the SBOM in the build, then publish again", MCP: "pacto_publish_plan"},
 	{Code: RevisionMissing, Family: FamilyPublish, Meaning: "Pacto checked for the source revision of the build and found none", Next: "publish from a Git checkout or pass --revision", MCP: "pacto_publish_plan"},
 	{Code: ContractInvalid, Family: FamilyPublish, Meaning: "Pacto checked the contract and it does not validate", Next: "pacto validate", MCP: "pacto_check"},
+	{Code: NeedsPacto26, Family: FamilyPublish, Meaning: "Pacto checked the contract's pactoVersion and it is older than 2.6, which an environment's offering needs", Next: "set pactoVersion: \"2.6\", which keeps every older field", MCP: "pacto_check"},
 	{Code: LocalReference, Family: FamilyPublish, Meaning: "Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves", Next: "point the reference at an OCI artifact (oci://...)", MCP: "pacto_edit"},
 	{Code: LockMismatch, Family: FamilyPublish, Meaning: "Pacto checked pacto.lock against the closure it resolves now and they differ", Next: "pacto lock", MCP: "pacto_publish_plan"},
 	{Code: BuildOutputNotIgnored, Family: FamilyPublish, Meaning: "Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not", Next: "add the SBOM path to .pactoignore", MCP: "pacto_publish_plan"},
@@ -381,6 +388,7 @@ var catalog = []Entry{
 	{Code: PublicRouteWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the route against the offering's rule for public routes and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the route internal", MCP: "pacto_check"},
 	{Code: SchemaTooLarge, Family: FamilyParameters, Meaning: "Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties", Next: "split the offering, or flatten its parameter schema within the bounds", MCP: "pacto_check"},
 	{Code: OfferingRefNotPinned, Family: FamilyParameters, Meaning: "Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere", Next: "pacto lock", MCP: "pacto_check"},
+	{Code: EnvironmentOfferingNotCluster, Family: FamilyParameters, Meaning: "Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster)", Next: "name an offering that produces a cluster: pacto fleet offerings --consumable lists them", MCP: "pacto_fleet_entities"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},

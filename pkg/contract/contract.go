@@ -399,18 +399,21 @@ func IsRange(compatibility string) bool {
 const (
 	ReferenceKindPolicy = "policy"
 	ReferenceKindConfig = "config"
+	// ReferenceKindEnvironmentOffering is the offering an environment is
+	// built from, named by the environment (pactoVersion 2.6).
+	ReferenceKindEnvironmentOffering = "environment-offering"
 )
 
-// ReferenceRef is one declared config/policy reference: its kind ("policy" or
-// "config"), declared name and the raw ref string from the declaring contract.
+// ReferenceRef is one declared config, policy or environment-offering
+// reference: its kind, declared name (the environment's for an offering) and the raw ref string from the declaring contract.
 type ReferenceRef struct {
 	Kind string
 	Name string
 	Ref  string
 }
 
-// ReferenceRefs returns the contract's declared config/policy references in a
-// stable order (policies first, then configurations), skipping entries that
+// ReferenceRefs returns the contract's declared references in a stable order
+// (policies, configurations, then environment offerings), skipping entries that
 // declare an inline schema rather than a ref (empty Ref). Both the lockfile
 // builder and the demo lock generator resolve exactly this set.
 func (c *Contract) ReferenceRefs() []ReferenceRef {
@@ -423,6 +426,11 @@ func (c *Contract) ReferenceRefs() []ReferenceRef {
 	for i := range c.Configurations {
 		if c.Configurations[i].Ref != "" {
 			out = append(out, ReferenceRef{Kind: ReferenceKindConfig, Name: c.Configurations[i].Name, Ref: c.Configurations[i].Ref})
+		}
+	}
+	for _, env := range c.Environments {
+		if env.Offering != nil && env.Offering.Ref != "" {
+			out = append(out, ReferenceRef{Kind: ReferenceKindEnvironmentOffering, Name: env.Name, Ref: env.Offering.Ref})
 		}
 	}
 	return out

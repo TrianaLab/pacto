@@ -41,6 +41,7 @@ environments:
 | `lifetime` | string | No | `temporary` or `persistent`. Needs `pactoVersion: "2.4"`. Absent reads "not declared", never persistent |
 | `expires` | string | No | An RFC 3339 time, such as `2026-11-20T00:00:00Z`, and only with `lifetime: temporary` (`INVALID_ENVIRONMENT_EXPIRES`, `ENVIRONMENT_EXPIRES_NOT_TEMPORARY` otherwise). Needs `pactoVersion: "2.4"` |
 | `owner` | object | No | Who owns this environment when it is not the service owner, in the shape of [`service.owner`](sections.md#service) (`team`, `dri`, `contacts`). Needs `pactoVersion: "2.4"` |
+| `offering` | object | No | The accepted offering that produces this environment's cluster: `ref`, `compatibility` and `values`. Needs `pactoVersion: "2.6"`; see [Environments built from an offering](#environments-built-from-an-offering) |
 
 A contract older than 2.4 that sets `lifetime`, `expires` or `owner` fails
 with `NEEDS_PACTO_2_4` at that field.
@@ -133,6 +134,38 @@ created from the installation ladder retires, as
 [above](#environments-and-the-installation-ladder). The fleet and the dashboard's
 service page show it as expired (inferred), as of the time of their answer. An
 environment with no `owner` shows the service owner, labelled inferred.
+
+### Environments built from an offering
+
+From `pactoVersion: "2.6"` an environment can name the accepted offering that
+produces its cluster. Pacto plans the environment through that offering like
+any other infrastructure, and retires it when `expires` passes:
+
+```yaml
+pactoVersion: "2.6"
+environments:
+  - name: pr-482
+    lifetime: temporary
+    expires: "2026-11-30T18:00:00Z"
+    offering:
+      ref: oci://ghcr.io/acme/offerings/environment-vcluster:1.0.0@sha256:4b2a...
+      compatibility: ^1.0.0
+      values: {target: in-cluster}
+```
+
+| Field | Type | Required | Constraints |
+|-------|------|----------|-------------|
+| `ref` | string | Yes | The OCI reference of the offering's contract. `pacto lock` pins its digest |
+| `compatibility` | string | Yes | A semver range of the offering versions this environment accepts (`CONFIG_REF_VERSION_OUTSIDE_RANGE` otherwise) |
+| `values` | object | No | The values this environment sets on the offering's parameters, checked against its closed parameter schema with the parameter codes (`ParameterOutOfRange`, `ParameterRequired` and the others) |
+
+- A contract older than 2.6 that sets `offering` fails with `NEEDS_PACTO_2_6`.
+- A ref that does not resolve fails with `CONFIG_REF_UNRESOLVED`.
+- An offering that does not declare the extension capability
+  `pacto.trianalab.io/cluster` produces no cluster and fails with
+  `ENVIRONMENT_OFFERING_NOT_CLUSTER`.
+- Once `expires` passes, `ENVIRONMENT_EXPIRED` says the retirement is
+  planned instead of "nothing was deleted".
 
 ### Create, list, compare and retire
 

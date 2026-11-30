@@ -10,7 +10,7 @@ import (
 
 // diffEnvironments reports environments added and removed by name and, for an
 // environment on both sides, every declared field that changed (file,
-// lifetime, expires and owner, at environments[name].<field>) and every value
+// lifetime, expires, owner and offering, at environments[name].<field>) and every value
 // that changed in its file, at environments[name].<configuration>.<path>.
 // Both are NonBreaking: the declaration and the values are this service's own,
 // and only the service reads them. A file that cannot be read on one side
@@ -50,6 +50,29 @@ func environmentFieldChanges(o, n contract.Environment) []Change {
 	}
 	if !reflect.DeepEqual(o.Owner, n.Owner) {
 		changes = append(changes, newChange(at+"owner", ownerChangeType(o.Owner, n.Owner), ownerDisplay(o.Owner), ownerDisplay(n.Owner)))
+	}
+	return append(changes, offeringChanges(at+"offering", o.Offering, n.Offering)...)
+}
+
+// offeringChanges is how an environment's offering changed at path: added
+// or removed whole, else its ref, compatibility and values each.
+func offeringChanges(path string, o, n *contract.EnvironmentOffering) []Change {
+	switch {
+	case o == nil && n == nil:
+		return nil
+	case o == nil:
+		return []Change{newChange(path, Added, nil, n.Ref)}
+	case n == nil:
+		return []Change{newChange(path, Removed, o.Ref, nil)}
+	}
+	var changes []Change
+	for _, f := range [][3]string{{"ref", o.Ref, n.Ref}, {"compatibility", o.Compatibility, n.Compatibility}} {
+		if f[1] != f[2] {
+			changes = append(changes, newChange(path+"."+f[0], Modified, f[1], f[2]))
+		}
+	}
+	if !reflect.DeepEqual(o.Values, n.Values) {
+		changes = append(changes, newChange(path+".values", Modified, o.Values, n.Values))
 	}
 	return changes
 }

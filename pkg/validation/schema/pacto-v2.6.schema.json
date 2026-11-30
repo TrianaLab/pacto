@@ -463,7 +463,7 @@
           "expires": {
             "type": "string",
             "format": "date-time",
-            "description": "With lifetime temporary: the RFC 3339 time the environment is meant to end. Pacto warns once it passes and deletes nothing."
+            "description": "With lifetime temporary: the RFC 3339 time the environment is meant to end. Without an offering Pacto warns once it passes and deletes nothing; with an offering Pacto plans the environment's retirement when it passes."
           },
           "owner": {
             "type": "object",
@@ -525,6 +525,31 @@
                     }
                   }
                 }
+              }
+            }
+          },
+          "offering": {
+            "type": "object",
+            "required": [
+              "ref",
+              "compatibility"
+            ],
+            "additionalProperties": false,
+            "description": "The accepted offering that produces this environment's cluster, the versions it accepts and the values it sets (pactoVersion 2.6). Pacto plans, gates and creates the environment through it.",
+            "properties": {
+              "ref": {
+                "type": "string",
+                "minLength": 1,
+                "description": "An OCI reference to the environment offering's Pacto contract (e.g. oci://ghcr.io/org/offerings/preview-environment@sha256:...). Pin it with pacto lock."
+              },
+              "compatibility": {
+                "type": "string",
+                "minLength": 1,
+                "description": "A semver range expressing which versions of the environment offering this environment accepts (e.g. ^1.0.0)."
+              },
+              "values": {
+                "type": "object",
+                "description": "The values this environment sets on the offering's parameters. Pacto checks them against the offering's closed parameter schema."
               }
             }
           }

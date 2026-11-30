@@ -20,13 +20,24 @@ import (
 // pactoVersion 2.4: Lifetime is temporary or persistent ("" when not declared,
 // which is never read as persistent), Expires the RFC 3339 time a temporary
 // environment is meant to end, and Owner the team that owns it when that is
-// not the service owner.
+// not the service owner. Offering (pactoVersion 2.6) names the accepted
+// offering that produces the environment's cluster.
 type Environment struct {
-	Name     string `yaml:"name" json:"name"`
-	File     string `yaml:"file,omitempty" json:"file,omitempty"`
-	Lifetime string `yaml:"lifetime,omitempty" json:"lifetime,omitempty"`
-	Expires  string `yaml:"expires,omitempty" json:"expires,omitempty"`
-	Owner    *Owner `yaml:"owner,omitempty" json:"owner,omitempty"`
+	Name     string               `yaml:"name" json:"name"`
+	File     string               `yaml:"file,omitempty" json:"file,omitempty"`
+	Lifetime string               `yaml:"lifetime,omitempty" json:"lifetime,omitempty"`
+	Expires  string               `yaml:"expires,omitempty" json:"expires,omitempty"`
+	Owner    *Owner               `yaml:"owner,omitempty" json:"owner,omitempty"`
+	Offering *EnvironmentOffering `yaml:"offering,omitempty" json:"offering,omitempty"`
+}
+
+// EnvironmentOffering is the offering an environment is built from: its
+// contract's reference, the versions of it the environment accepts and the
+// values the environment sets on its parameters (pactoVersion 2.6).
+type EnvironmentOffering struct {
+	Ref           string         `yaml:"ref" json:"ref"`
+	Compatibility string         `yaml:"compatibility" json:"compatibility"`
+	Values        map[string]any `yaml:"values,omitempty" json:"values,omitempty"`
 }
 
 // The lifetimes an environment declares.
@@ -57,6 +68,9 @@ func (e Environment) Summary() string {
 	}
 	if e.Owner != nil && e.Owner.DisplayString() != "" {
 		parts = append(parts, "owner "+e.Owner.DisplayString())
+	}
+	if e.Offering != nil {
+		parts = append(parts, "offering "+e.Offering.Ref+" "+e.Offering.Compatibility)
 	}
 	return strings.Join(parts, ", ")
 }

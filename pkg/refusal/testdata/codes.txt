@@ -67,6 +67,7 @@ ArtifactRepositoryShared
 SBOMNotProduced
 RevisionMissing
 ContractInvalid
+NEEDS_PACTO_2_6
 LocalReference
 LockMismatch
 BuildOutputNotIgnored
@@ -106,6 +107,7 @@ IdentityProviderNotAllowed
 PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned
+ENVIRONMENT_OFFERING_NOT_CLUSTER
 NoPrincipal
 SelfPrincipal
 NotAPerson
