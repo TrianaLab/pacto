@@ -39,7 +39,7 @@ func loadPlan(t *testing.T, name string) *Plan {
 }
 
 func TestCommentGolden(t *testing.T) {
-	for _, name := range []string{"breaking", "safe", "unknown", "refusal", "quiet", "green", "multi", "hostile"} {
+	for _, name := range []string{"breaking", "safe", "unknown", "refusal", "quiet", "green", "multi", "hostile", "readiness-failing"} {
 		t.Run(name, func(t *testing.T) { checkGolden(t, name) })
 	}
 }
@@ -359,6 +359,9 @@ func TestBodyUnderLimit(t *testing.T) {
 			t.Fatalf("%d rows: len %d, tail %q", rows, len(body), body[max(0, len(body)-200):])
 		}
 		assertDetailsBalanced(t, body)
+		if rows == 10 && !strings.Contains(body, "Fix it with an agent") {
+			t.Fatalf("the agent prompt went before the other sections:\n%s", body)
+		}
 	}
 }
 
@@ -406,7 +409,7 @@ func TestCommentAnnotationsAndInlineFromRows(t *testing.T) {
 func TestCommentRowRefusedAndNoDashboard(t *testing.T) {
 	p := &Plan{Rows: []Row{{Service: "a", Dir: "a", State: StateRefused, Reason: "no token", Impact: Impact{Gate: impact.GateUnverified, Text: "unverified"}}}}
 	body := RenderComment(p, CommentOptions{RunURL: "javascript:alert(1)"}).Body
-	for _, want := range []string{"## ✕ Refused: `no token`", "```text\npacto check a\n```", "<sub>Pacto new · updated on every push</sub>"} {
+	for _, want := range []string{"## ✕ Refused: `no token`", "# Call pacto_impact from the published revision to this change", "\npacto check a\n```", "<sub>Pacto new · updated on every push</sub>"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in:\n%s", want, body)
 		}

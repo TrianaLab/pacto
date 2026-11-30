@@ -38,8 +38,8 @@ flowchart LR
 
 ```text
 Connect to Pacto over MCP (https://pacto.acme.io/mcp) and, for service payments in services/payments:
-1. Call pacto_impact from 3.4.1 to 3.5.0 and list the consumers it breaks or cannot verify.
-2. Change pacto.yaml so every consumer keeps working, or name what to coordinate with their owners.
+1. Call pacto_impact from 3.4.1 to 3.5.0 and list the consumers it breaks or cannot verify; change pacto.yaml so every consumer (checkout, reports) keeps working, or name what to coordinate with their owners.
+2. Compliance reads unknown: call pacto_check and fix what it reports, or say why the running service cannot be checked.
 3. Run pacto_check until it passes, then push to this branch.
 ```
 

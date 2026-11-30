@@ -75,7 +75,10 @@ func TestCommentGoldenBehind(t *testing.T) {
 	line := "ⓘ Behind its golden path `ghcr.io/acme/golden-paths/go-http-postgres` 1.2.0 → 1.3.0 · " +
 		"`pacto block plan golden-path/payments --start upgrade-origin:ghcr.io/acme/golden-paths/go-http-postgres:1.3.0 --dir services/payments` · " +
 		"[Plan the upgrade](https://pacto.acme.io/#/fleet/golden-paths)"
-	if strings.Count(body, "Behind its golden path") != 1 || strings.Replace(body, "\n"+line+"\n", "", 1) != safe {
+	before, rest, _ := strings.Cut(body, "\n<details>\n<summary><b>Fix it with an agent</b>")
+	_, after, _ := strings.Cut(rest, "</details>\n")
+	if strings.Count(body, "Behind its golden path") != 1 || strings.Replace(before+after, "\n"+line+"\n", "", 1) != safe ||
+		!strings.Contains(rest, "Plan the upgrade to 1.3.0 of ghcr.io/acme/golden-paths/go-http-postgres with pacto_block_plan") {
 		t.Fatalf("behind:\n%s", body)
 	}
 }

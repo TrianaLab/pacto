@@ -204,9 +204,11 @@ func shownRows(p *Plan) []Row {
 // oneLine is the one line auto mode posts when there is little to say:
 // nothing changed (quiet, posted only to shrink an earlier comment) or all
 // clear with no consumer affected. ok is false when the full comment is
-// needed: always for a golden path change or a service behind its path.
+// needed: always for a golden path change, a service behind its path or a
+// row its author must fix. An unread ladder alone keeps the line: no row
+// author can fix it, and quiet stays the default on a runner with no cluster.
 func oneLine(p *Plan, o CommentOptions, v string, shown []Row) (line string, quiet, ok bool) {
-	if len(p.GoldenPaths) > 0 || slices.ContainsFunc(shown, func(r Row) bool { return r.Behind != nil }) {
+	if len(p.GoldenPaths) > 0 || slices.ContainsFunc(p.Rows, func(r Row) bool { return len(fixItems(&Plan{}, r)) > 0 }) {
 		return "", false, false
 	}
 	tail := ""
@@ -230,16 +232,17 @@ type block struct {
 	drop int
 }
 
-// The drop order of the detail sections.
+// The drop order of the detail sections: the agent prompt goes last, as
+// it names what to fix.
 const (
-	dropAgent = iota + 1
-	dropPromotions
+	dropPromotions = iota + 1
 	dropReadiness
 	dropRefusals
 	dropMermaid
 	dropChanges
 	dropConsumers
-	dropLast = dropConsumers
+	dropAgent
+	dropLast = dropAgent
 )
 
 // renderFull is the full comment: marker, verdict, badges, sentence, one
@@ -458,8 +461,8 @@ func rowBlocks(p *Plan, o CommentOptions, r Row, level string) []block {
 	if len(r.Refusals) > 0 {
 		bs = append(bs, block{text: refusalsDetails(r), drop: dropRefusals})
 	}
-	if r.Impact.Gate == impact.GateBlocked || r.Impact.Gate == impact.GateUnverified {
-		bs = append(bs, block{text: agentDetails(o, r), drop: dropAgent})
+	if fix := fixItems(p, r); len(fix) > 0 {
+		bs = append(bs, block{text: agentDetails(o, r, fix), drop: dropAgent})
 	}
 	return bs
 }
@@ -684,23 +687,6 @@ func refusalsDetails(r Row) string {
 	}
 	b.WriteString("</details>\n")
 	return b.String()
-}
-
-// agentDetails is the collapsed "Fix it with an agent" section: an MCP
-// prompt when the dashboard URL is set, else the CLI commands.
-func agentDetails(o CommentOptions, r Row) string {
-	text := "pacto check " + r.Dir + "\n"
-	if r.Baseline != "" {
-		text = "pacto impact oci://" + r.Repository + "@" + r.BaselineDigest + " " + r.Dir + "\n" + text
-	}
-	if d := linkURL(o.DashboardURL); d != "" {
-		text = "Connect to Pacto over MCP (" + strings.TrimSuffix(d, "/") + "/mcp) and, for service " + r.Service + " in " + r.Dir + ":\n" +
-			"1. Call pacto_impact from " + cmp.Or(r.Baseline, "the published revision") + " to " + rowTo(r) + " and list the consumers it breaks or cannot verify.\n" +
-			"2. Change pacto.yaml so every consumer keeps working, or name what to coordinate with their owners.\n" +
-			"3. Run pacto_check until it passes, then push to this branch.\n"
-	}
-	f := fence(text)
-	return "\n<details>\n<summary><b>Fix it with an agent</b></summary>\n\n" + f + "text\n" + text + f + "\n\n</details>\n"
 }
 
 // links is the links line: the dashboard, the run holding the plan
