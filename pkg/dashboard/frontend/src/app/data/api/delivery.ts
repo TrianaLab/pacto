@@ -39,9 +39,11 @@ export type DlvModel = {
 // One line of History: what moved where, how it ended and who signed it (the mockup's dlvHistory entry).
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: 'verified' | 'refused' | 'unverified' | ''; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string };
 
+// A vulnerability gate reads unknown until Pacto reads scans (515-S15): it never counts as passed.
 // The gate's short label: the mockup's words (check, impact, readiness 70, soak 2h, person), read from its rule.
 export function gateLabel(type: string, rule: string): string {
   if (type === 'readiness') { const m = rule.match(/(\d+)/); return m ? `readiness ${m[1]}` : 'readiness'; }
+  if (type === 'vuln') return 'vulnerabilities';
   if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }
   return type;
 }
@@ -58,7 +60,7 @@ function targetOf(r: Row): Target {
 export function graphOf(env: Env): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source,
-    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages }))])),
+    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.type === 'vuln' ? 'unknown' : g.state, rule: g.rule, stages: g.stages }))])),
   }));
   const ids: string[] = [];
   const add = (id: string) => { if (id && !ids.includes(id)) ids.push(id); };

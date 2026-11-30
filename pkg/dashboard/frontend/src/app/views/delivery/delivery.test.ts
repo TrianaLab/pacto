@@ -92,6 +92,10 @@ describe('the Delivery data layer', () => {
     expect(gateLabel('readiness', 'readiness 70 or more')).toBe('readiness 70');
     expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
     expect(gateLabel('person', 'one approver')).toBe('person');
+    expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
+    // a vulnerability gate is unknown whatever the read says, until scans are read
+    const L = graphOf({ ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments).ladders[0];
+    expect(L.gates['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'unknown' });
   });
 
   it('orders the graph in columns by depth, one gate per type into each environment', () => {
