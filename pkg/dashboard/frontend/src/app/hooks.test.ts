@@ -13,4 +13,14 @@ describe('suite hooks', () => {
     expect(added.length).toBeGreaterThan(5);
     for (const k of added) expect(suite, k).toMatch(new RegExp(`\\b${k.replace(/\$/g, '\\$')}\\b`));
   });
+
+  it('delDialog opens the removal the key names, else the first of its kind', () => {
+    installHooks();
+    document.body.innerHTML = '<div class="view on"><button data-del="deprecate:a">d</button><button data-del="claim:a:postgresql">c</button></div>';
+    const hit: string[] = []; document.querySelectorAll<HTMLElement>('[data-del]').forEach((b) => b.addEventListener('click', () => hit.push(b.dataset.del!)));
+    const w = window as unknown as { delDialog: (k: string) => void };
+    w.delDialog('deprecate:a'); w.delDialog('claim:invoices:postgresql');
+    expect(hit).toEqual(['deprecate:a', 'claim:a:postgresql']);
+    document.body.innerHTML = '';
+  });
 });
