@@ -434,10 +434,11 @@ entity() {
   (cd "$WORK" && reg "$PACTO" fleet entity service "$name" --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" "${oci[@]}" 2>&1)
 }
 # reported_ready NAME REFS... — the Resources block reads NAME's database in
-# staging Ready, signed, naming the XR the adapter reported.
+# staging Ready, signed, naming the XR the adapter reported. A use with one
+# entry prints no entry name, so the XR name is what says database.
 reported_ready() {
   local out; out="$(entity "$@")"
-  grep -E "staging database +Ready .*XPostgreSQL $APP_NS/$1-database-staging .*signed" <<<"$out" >/dev/null
+  grep -E "staging +Ready .*XPostgreSQL $APP_NS/$1-database-staging .*signed" <<<"$out" >/dev/null
 }
 
 section "STEP 1 (provision_create): invoices 0.1.0 runs in staging and its database is provisioned with no person"
@@ -472,7 +473,7 @@ xr invoices-database-staging | jq -e '.spec.crossplane.compositionRef.name == "s
 eventually 60 reported_ready invoices "$(c invoices 0.1.0)" "$OFFERING_REF" || fail "pacto fleet entity does not read invoices' database Ready, signed: $(entity invoices "$(c invoices 0.1.0)" "$OFFERING_REF")"
 OUT="$(entity invoices "$(c invoices 0.1.0)" "$OFFERING_REF")"
 grep -qF 'not reported by crossplane-adapter' <<<"$OUT" || fail "the consumption line does not say not reported by crossplane-adapter: $OUT"
-pass "the XR invoices-database-staging is Ready; pacto fleet entity reads: $(grep -E 'staging database +Ready' <<<"$OUT" | head -1 | sed 's/^ *//') / $(grep -F 'not reported by crossplane-adapter' <<<"$OUT" | head -1 | sed 's/^ *//')"
+pass "the XR invoices-database-staging is Ready; pacto fleet entity reads: $(grep -E 'staging +Ready .*invoices-database-staging' <<<"$OUT" | head -1 | sed 's/^ *//') / $(grep -F 'not reported by crossplane-adapter' <<<"$OUT" | head -1 | sed 's/^ *//')"
 
 section "STEP 2 (refused_shrink): invoices 0.2.0 shrinks the database, and it waits for a person"
 release 0.2.0
