@@ -47,6 +47,14 @@ rules:
   - apiGroups: [apps]
     resources: [deployments]
     verbs: {{ $verbs }}
+  # Helm's wait reads a Deployment's ReplicaSets and Pods (and a hook Job's
+  # Pods) to tell whether it is ready.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
   - apiGroups: [batch]
     resources: [jobs]
     verbs: {{ $verbs }}
