@@ -105,10 +105,10 @@ var fieldCoverageCases = []fcCase{
 	valid("service/absent", del("service"), del("policies")), // the base policy requires a service
 	valid("service.name/valid", set("service.name", "orders-v2")),
 	invalid("service.name/invalid", schemaViolation, set("service.name", "Orders_Service")),
-	invalid("service.name/needs-2.5", schemaViolation, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("service.name")), // only 2.5 may leave it out
+	invalid("service.name/needs-2.5", schemaViolation, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("service.name")), // only 2.5 may leave it out
 	valid("service.version/valid", set("service.version", "2.3.4-rc.1")),
 	invalid("service.version/invalid", "INVALID_SEMVER", set("service.version", "abc")),
-	invalid("service.version/needs-2.5", schemaViolation, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("service.version")), // only 2.5 may leave it out
+	invalid("service.version/needs-2.5", schemaViolation, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("service.version")), // only 2.5 may leave it out
 	valid("service.domain/valid", set("service.domain", "payments")),
 	invalid("service.domain/invalid", schemaViolation, set("service.domain", "Pay Ments")),
 	invalid("service.domain/needs-2.4", needs24, set("pactoVersion", "2.3"), del("interfaces.0.port"), del("breaks"), del("environments.0.lifetime"), del("environments.0.expires"), del("environments.0.owner"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.offering"), del("service.summary")),
@@ -236,7 +236,7 @@ var fieldCoverageCases = []fcCase{
 	invalid("interfaces[].compatibilityEpoch/invalid", schemaViolation, set("interfaces.0.compatibilityEpoch", -1)),
 	valid("interfaces[].port/valid", set("interfaces.0.port", 65535)),
 	invalid("interfaces[].port/invalid", schemaViolation, set("interfaces.0.port", 0)),
-	invalid("interfaces[].port/needs-2.5", needs25, set("pactoVersion", "2.4"), del("breaks")),
+	invalid("interfaces[].port/needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("breaks")),
 	invalid("interfaces[].compatibilityEpoch/needs-2.2", needs22, set("pactoVersion", "2.1"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("environments"), del("interfaces.0.lifecycle"), del("interfaces.0.guarantees"), del("dependencies.1.requires")),
 	valid("interfaces[].visibility/valid", del("interfaces.0.visibility")),
 	invalid("interfaces[].visibility/invalid", schemaViolation, set("interfaces.0.visibility", "private")),
@@ -285,7 +285,7 @@ var fieldCoverageCases = []fcCase{
 	invalid("environments[].file/missing", "FILE_NOT_FOUND", set("environments.0.file", "environments/qa.yaml")),
 	invalid("environments[].file/unknown-configuration", "ENVIRONMENT_UNKNOWN_CONFIGURATION", set("environments.0.file", "environments/typo.yaml")),
 	valid("environments[].file/absent", del("environments.0.file")),
-	invalid("environments[].file/absent-before-2.6", schemaViolation, set("pactoVersion", "2.5"), del("environments.0.file")),
+	invalid("environments[].file/absent-before-2.6", schemaViolation, set("pactoVersion", "2.5"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("environments.0.file")),
 	valid("environments[].lifetime/valid", set("environments.0.lifetime", "persistent"), del("environments.0.expires")),
 	invalid("environments[].lifetime/invalid", schemaViolation, set("environments.0.lifetime", "forever")),
 	invalid("environments[].lifetime/needs-2.4", needs24, envNeeds24("lifetime")...),
@@ -346,23 +346,23 @@ var fieldCoverageCases = []fcCase{
 	valid("dependencies[].name/valid", set("dependencies.0.name", "billing")),
 	valid("dependencies[].name/from-ref", del("dependencies.0.name")), // derived from the ref: payments-pacto
 	invalid("dependencies[].name/invalid", "DEPENDENCY_NAME_REQUIRED", del("dependencies.0.name"), del("dependencies.0.ref"), del("dependencies.0.compatibility"), set("dependencies.0.external", true), set("dependencies.0.version", "2025-01")),
-	invalid("dependencies[].name/needs-2.5", schemaViolation, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.name")), // only 2.5 may leave it out
+	invalid("dependencies[].name/needs-2.5", schemaViolation, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.name")), // only 2.5 may leave it out
 	warns("dependencies[].ref/valid", "TAG_NOT_DIGEST", set("dependencies.0.ref", "oci://ghcr.io/acme/payments-pacto:1.0.0")),
 	invalid("dependencies[].ref/invalid", "INVALID_OCI_REF", set("dependencies.0.ref", "oci://")),
 	valid("dependencies[].ref/by-name", del("dependencies.0.ref")), // 2.5: resolved by name in the consumer's domain
 	invalid("dependencies[].ref/by-name-with-version", "VERSION_WITHOUT_REF", del("dependencies.0.ref"), set("dependencies.0.version", "1")),
-	invalid("dependencies[].ref/by-name-needs-2.5", needs25, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref")),
+	invalid("dependencies[].ref/by-name-needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref")),
 	valid("dependencies[].required/valid", set("dependencies.0.required", false)),
 	valid("dependencies[].required/absent-is-true", del("dependencies.0.required")),
 	invalid("dependencies[].required/invalid", parseError, set("dependencies.0.required", "maybe")),
-	invalid("dependencies[].required/needs-2.5", schemaViolation, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.required")), // only 2.5 may leave it out
+	invalid("dependencies[].required/needs-2.5", schemaViolation, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.required")), // only 2.5 may leave it out
 	valid("dependencies[].compatibility/valid", set("dependencies.0.compatibility", ">=1.2.0 <3.0.0")),
 	invalid("dependencies[].compatibility/invalid", "INVALID_COMPATIBILITY", set("dependencies.0.compatibility", "not-a-range")),
 	valid("dependencies[].compatibility/unknown", set("dependencies.0.compatibility", "unknown")),
 	valid("dependencies[].compatibility/by-name", del("dependencies.0.ref"), del("dependencies.0.compatibility")), // reads unknown
-	invalid("dependencies[].compatibility/needs-2.5", needs25, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), set("dependencies.0.compatibility", "unknown")),
+	invalid("dependencies[].compatibility/needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), set("dependencies.0.compatibility", "unknown")),
 	valid("dependencies[].external/valid", set("dependencies.0.external", true)),
-	invalid("dependencies[].external/invalid", "DEPENDENCY_REF_REQUIRED", set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref"), set("dependencies.0.version", "1")),
+	invalid("dependencies[].external/invalid", "DEPENDENCY_REF_REQUIRED", set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), del("dependencies.0.ref"), set("dependencies.0.version", "1")),
 	invalid("dependencies[].external/invalid-2.0", needs21, set("pactoVersion", "2.0"), del("interfaces.0.port"), del("breaks"), del("service.template"), del("service.origin"), del("service.lifecycle"), del("service.domain"), del("service.offering"), del("service.summary"), del("publish"), del("checks"), set("dependencies.0.external", true)),
 	valid("dependencies[].requires/valid", del("dependencies.1.requires")),
 	invalid("dependencies[].requires/invalid", unmet, set("dependencies.1.requires.0.dedupeWindow", "1h")),
@@ -393,14 +393,14 @@ var fieldCoverageCases = []fcCase{
 	valid("dependencies[].identity/valid", set("dependencies.1", map[string]any{"name": "payments-provider", "required": true, "external": true, "version": "2025-01", "identity": "stripe"})),
 	invalid("dependencies[].identity/invalid", "INVALID_EXTERNAL_IDENTITY", set("dependencies.1", map[string]any{"name": "payments-provider", "required": true, "external": true, "version": "2025-01", "identity": "other-egress"})),
 	invalid("dependencies[].identity/with-ref", "IDENTITY_WITHOUT_EXTERNAL", set("dependencies.0.identity", "stripe")),
-	invalid("dependencies[].identity/needs-2.5", needs25, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), set("dependencies.1", map[string]any{"name": "payments-provider", "required": true, "external": true, "version": "2025-01", "identity": "stripe"})),
+	invalid("dependencies[].identity/needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), set("dependencies.1", map[string]any{"name": "payments-provider", "required": true, "external": true, "version": "2025-01", "identity": "stripe"})),
 	valid("service.external/valid", set("service.external", "stripe")),
 	invalid("service.external/invalid", "INVALID_EXTERNAL_IDENTITY", set("service.external", "other-egress")),
-	invalid("service.external/needs-2.5", needs25, set("pactoVersion", "2.4"), del("interfaces.0.port"), del("breaks"), set("service.external", "stripe")),
+	invalid("service.external/needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port"), del("breaks"), set("service.external", "stripe")),
 
 	valid("breaks/valid", del("breaks")),
 	invalid("breaks/invalid", schemaViolation, set("breaks", []any{})),
-	invalid("breaks/needs-2.5", needs25, set("pactoVersion", "2.4"), del("interfaces.0.port")),
+	invalid("breaks/needs-2.5", needs25, set("pactoVersion", "2.4"), del("service.template.ladder"), del("service.template.skeletons"), del("service.origin.skeleton"), del("interfaces.0.port")),
 	valid("breaks[]/valid", set("breaks.1", map[string]any{"consumers": []any{"billing"}, "reason": "v1 routes go away"})),
 	invalid("breaks[]/invalid", parseError, set("breaks.0", "reports")),
 	valid("breaks[].consumers/valid", set("breaks.0.consumers", []any{"reports", "billing"})),
