@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
@@ -154,6 +154,31 @@ describe('the Delivery data layer', () => {
       confirmOf('undo:pay/payments-promote-1', { decide: write, cancel, undo });
       vi.advanceTimersByTime(11000);
       expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-1');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('shows a decision inside the undo window as it will be once signed, and Undo puts everything back', async () => {
+    vi.useFakeTimers();
+    try {
+      setHeld(INBOX.held!);
+      const w = { decide: vi.fn(async () => ({})), cancel: vi.fn(async () => ({})), undo: vi.fn(async () => ({})) };
+      const M0 = modelOf(ENV, INBOX);
+      const a = confirmOf('approve:pay/payments-promote-2', w);
+      let M = needsYou(M0);
+      expect(M.needs).toEqual([]);
+      expect(M.toks[0]).toMatchObject({ id: 'payments-service@1.5.0', st: 'running', at: 'n' });
+      expect(withDecided([])[0]).toMatchObject({ text: 'You approved payments-service 1.5.0 to prod', by: 'you' });
+      await a.undo!();
+      M = needsYou(M0);
+      expect(M.needs.map((n) => n.key)).toEqual(['pay/payments-promote-2']);
+      expect(M.toks[0].st).toBe('waiting');
+      expect(withDecided([])).toEqual([]);
+      confirmOf('hold:pay/payments-promote-2', w);
+      expect(needsYou(M0).toks[0]).toMatchObject({ st: 'held', why: expect.stringMatching(/^held by you/) });
+      vi.advanceTimersByTime(11000);
+      await Promise.resolve(); await Promise.resolve();
+      // once written the server's answer replaces the window's
+      expect(needsYou(M0).toks[0].st).toBe('waiting');
     } finally { vi.useRealTimers(); }
   });
 });

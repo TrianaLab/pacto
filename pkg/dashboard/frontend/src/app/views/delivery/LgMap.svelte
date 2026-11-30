@@ -11,7 +11,7 @@
   let size = $state({ w: 0, h: 0 });
   let edges = $state<{ d: string; edge: string; dim: boolean }[]>([]);
 
-  function draw() {
+  function lgDraw() {
     if (!wrap) return;
     const R = wrap.getBoundingClientRect();
     const vert = getComputedStyle(wrap.querySelector('.lg-flow')!).flexDirection === 'column';
@@ -29,8 +29,8 @@
     edges = out;
   }
   // redraw after every layout change: a new answer, a filter, a resize
-  $effect(() => { void X; void lad; requestAnimationFrame(draw); });
-  $effect(() => { let t = 0; const on = () => { clearTimeout(t); t = window.setTimeout(draw, 80); }; addEventListener('resize', on); return () => { clearTimeout(t); removeEventListener('resize', on); }; });
+  $effect(() => { void X; void lad; requestAnimationFrame(lgDraw); });
+  $effect(() => { let t = 0; const on = () => { clearTimeout(t); t = window.setTimeout(lgDraw, 80); }; addEventListener('resize', on); return () => { clearTimeout(t); removeEventListener('resize', on); }; });
 </script>
 
 <div class="lg-wrap" bind:this={wrap}><div class="lg-flow" data-n={cols.length}>{#each cols as c, ci (ci)}<div class="lg-col">{#each c as i (X.rungs[i].id)}<LgNode r={X.rungs[i]} k={i} {X} {lad} {ladder} {ongate} {ontok} {onenv} />{/each}</div>{/each}</div><svg class="lg-svg" aria-hidden="true" focusable="false" width={size.w} height={size.h} viewBox="0 0 {size.w} {size.h}"><defs><marker id="lg-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>{#each edges as e (e.edge)}<path d={e.d} class="lg-e{e.dim ? ' dim' : ''}" data-edge={e.edge} marker-end="url(#lg-ah)"/>{/each}</svg></div>

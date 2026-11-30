@@ -3,10 +3,12 @@
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage } from '../../../lib/api.ts';
-import { cached } from '../core.ts';
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, openDialog } from '../../ui.svelte.ts';
+import { cached, forget } from '../core.ts';
+import { frame, loadInbox } from '../frame.svelte.ts';
+import { live } from '../../../lib/live.svelte.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 
 type Env = DeliveryEnvironments;
@@ -17,7 +19,8 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 // One gate on a step, as the map draws it: its type (the icon), its short label, its state and its rule in words.
 export type Gate = { type: string; label: string; state: string; rule: string; stages: number };
 // One place an environment runs (a cluster, or a namespace on a host with none), worst state first.
-export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string };
+// place: where the read says the service runs there and why (absent where the promoter publishes no installation ladder).
+export type Target = { name: string; group: string; st: 'current' | 'rolling' | 'held' | 'unknown'; why: string; place?: { provenance: string; source: string; evidence: string; confirmedBy: string } };
 // One environment of the graph: its upstreams over every ladder, its targets and where it was read from.
 export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[] };
 export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string };
@@ -55,7 +58,8 @@ const ORDER = ['unknown', 'held', 'rolling', 'current'] as const;
 function targetOf(r: Row): Target {
   const st: Target['st'] = r.heldUnknown ? 'unknown' : r.frozen || r.failed || r.paused ? 'held' : 'current';
   const why = r.frozen ? `held: ${r.frozenReason || 'frozen'}` : r.heldUnknown ? 'unknown: never counted as current' : r.failed ? 'held: its last change failed' : r.paused ? 'held: paused' : '';
-  return { name: r.cluster || r.namespace, group: r.cluster ? `cluster ${r.cluster}` : `namespace ${r.namespace}`, st, why };
+  const pl = r.placement;
+  return { name: r.cluster || r.namespace, group: r.cluster ? `cluster ${r.cluster}` : `namespace ${r.namespace}`, st, why, ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
 
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
@@ -176,12 +180,55 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 }
 
 // The reads, cached per fleet snapshot (the poll empties the cache when the snapshot changes, so live updates re-read).
-export const readModel = () => cached('dlv:model', async () => {
+const readRaw = () => cached('dlv:model', async () => {
   const [env, inbox, inflight, autonomy] = await Promise.all([api.deliveryEnvironments(), api.deliveryInbox().catch(() => null), api.deliveryInflight().catch(() => null), api.deliveryAutonomy({ limit: 500 }).catch(() => null), readCaller()]);
-  setHeld(inbox?.held ?? []);
-  last = modelOf(env, inbox, { inflight, autonomy });
-  return { model: last, inbox, env };
+  return { env, inbox, inflight, autonomy };
 });
+export const readModel = async () => {
+  const { env, inbox, inflight, autonomy } = await readRaw();
+  setHeld(inbox?.held ?? []);
+  last = needsYou(modelOf(env, inbox, { inflight, autonomy }));
+  return { model: last, inbox, env };
+};
+
+// ── the undo window (the mockup's dlvDone): a decision confirmed here shows at once, as the reader will see it once it is
+// signed: its row leaves Needs you, its change moves into the environment (approved) or turns into a hold marker (held),
+// Just now gains the line. Nothing is written until the window ends; Undo inside it puts everything back.
+export type PendingDecision = { key: string; verb: string; text: string; svc: string; env: string; at: string };
+const decided = new Map<string, PendingDecision>();
+// the mockup's dlvDone: what the reader decided on a change inside the window ('approved', 'held', 'withdrawn' or '')
+export const dlvDone = (key: string): string => ({ approve: 'approved', accept: 'approved', hold: 'held', withdraw: 'withdrawn' } as Record<string, string>)[decided.get(key)?.verb ?? ''] ?? '';
+// the change the reader just decided on, once: the map hands it focus after it redraws
+let focusKey: string | null = null;
+export const takeFocus = () => { const k = focusKey; focusKey = null; return k; };
+// the mockup's lmRefresh: the reader's own action redraws at once, wherever they read (never behind the updates bar)
+const lmRefresh = () => { live.tick++; };
+function decide(p: { verb: string; ns: string; name: string }) {
+  const key = opKey(p.ns, p.name); const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
+  const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h?.to || h?.stage || '';
+  const text = p.verb === 'hold' ? `You held ${what}${to ? ' out of ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
+  if (!decided.has(key) && frame.inbox != null && held.some((x) => x.namespace === p.ns && x.name === p.name)) frame.inbox = Math.max(0, frame.inbox - 1);
+  focusKey = key;
+  decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: new Date().toISOString().slice(0, 16).replace('T', ' ') });
+  lmRefresh();
+}
+function undecide(key: string) { if (decided.delete(key) && frame.inbox != null) frame.inbox++; lmRefresh(); }
+// once written (or refused), the server's answer replaces the window's: forget the cache and read again
+function settled(key: string) { decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
+// The mockup's needsYou(): what waits for this person, without what they decided inside the undo window, and every change
+// on the map as that decision leaves it.
+export function needsYou(M: DlvModel): DlvModel {
+  if (!decided.size) return M;
+  const toks = M.toks.flatMap((t): Tok[] => {
+    const d = decided.get(t.key); if (!d) return [t];
+    if (d.verb === 'withdraw') return [];
+    if (d.verb === 'hold') return [{ ...t, st: 'held', why: 'held by you: signing in 10 s', you: false }];
+    return [{ ...t, st: 'running', at: 'n', why: 'approved by you: signing in 10 s', you: false }];
+  });
+  return { ...M, needs: M.needs.filter((n) => !decided.has(n.key)), toks };
+}
+// Just now with the decisions of the undo window first
+export const withDecided = (h: HEntry[]): HEntry[] => [...[...decided.values()].reverse().map((d): HEntry => ({ at: d.at, text: d.text, svc: d.svc, env: d.env, outcome: '', by: 'you', auto: false, ref: '', digest: '', cls: '', href: `#/delivery/decisions/${encodeURIComponent(d.key.slice(d.key.indexOf('/') + 1))}` })), ...h];
 // the model the map last drew, for the suite's orgLadder and lmModel hooks (hooks.ts); null before Delivery first reads
 let last: DlvModel | null = null;
 export const lastModel = () => last;
@@ -432,10 +479,12 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   const p = parse(id)!;
   let undone = false, written: Promise<unknown> | null = null;
   const write = () => (p.verb === 'withdraw' ? w.cancel(p.ns, p.name) : p.verb === 'undo' ? w.undo(p.ns, p.name) : w.decide(p.ns, p.name, p.verb === 'approve' ? 'approve' : p.verb === 'accept' ? 'accept-unknown' : 'reject'));
-  const t = setTimeout(() => { if (!undone) { written = write(); written.catch((e: Error & { code?: string }) => refused(e, id)); } }, WINDOW);
+  const key = opKey(p.ns, p.name);
+  if (p.verb !== 'undo') decide(p);
+  const t = setTimeout(() => { if (!undone) { written = write(); written.then(() => { settled(key); if (caller?.user) toast(`Signed as ${caller.user}`, 4000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
   return { undo: async () => {
     undone = true; clearTimeout(t);
-    if (!written) return;
+    if (!written) { undecide(key); return; }
     const r = (await written) as { metadata?: { name?: string } } | undefined;
     if (p.verb === 'undo') { if (r?.metadata?.name) await w.cancel(p.ns, r.metadata.name); return; }
     if (p.verb !== 'withdraw') await w.undo(p.ns, p.name);

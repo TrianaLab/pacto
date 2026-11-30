@@ -7,7 +7,7 @@
   import GateBtn from './GateBtn.svelte';
   import TokChip from './TokChip.svelte';
   import EnvDots from './EnvDots.svelte';
-  import { gatesAt, gatesOf, type MapX, type MFocus } from './delivery.ts';
+  import { edgeGate, gatesOf, type MapX, type MFocus } from './delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import type { Gate, Ladder, Rung, Tok } from '../../data/api/delivery.ts';
   let { X, F, ongate, ontok }: { X: MapX; F: MFocus; ongate: (g: Gate, r: Rung, from: string) => void; ontok: (t: Tok) => void } = $props();
@@ -15,7 +15,7 @@
   const nodeT = (r: Rung) => X.toks.filter((t) => t.k === idx.get(r.id) && t.at === 'n');
   const parkT = (r: Rung) => X.toks.filter((t) => t.k === idx.get(r.id) && t.at === 'c');
   const ladOf = (a: string, b: string) => X.ladders.find((x) => x.path.some((y, i) => i && x.path[i - 1] === a && y === b)) ?? null;
-  const edgeGates = (a: string, b: string) => { const r = X.rungs[idx.get(b)!]; return r ? gatesAt(X, r, a, ladOf(a, b)) : []; };
+  const edgeGates = (a: string, b: string) => { const r = X.rungs[idx.get(b)!]; return r ? edgeGate(X, r, a, ladOf(a, b)) : []; };
   const waitAt = (a: string, b: string) => X.toks.filter((t) => t.k === idx.get(b) && t.at === 'c' && t.from === a).length;
   const estH = (r: Rung) => { const g = new Map<string, number>(); r.envs.forEach((e) => g.set(e.group, (g.get(e.group) || 0) + 1)); const rows = [...g.values()].sort((x, y) => y - x).slice(0, 4).reduce((n, c) => n + Math.ceil(c / 10), 0); return 80 + rows * 20 + (nodeT(r).length + parkT(r).length) * 50 + (gatesOf(X, r).length && !r.ups.length ? 34 : 0); };
   const markH = (a: string, b: string) => { const n = edgeGates(a, b).length + (waitAt(a, b) ? 1 : 0); return Math.ceil(Math.max(1, n) / (n > 1 ? 2 : 1)) * 28; };

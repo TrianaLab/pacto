@@ -19,15 +19,15 @@ export const envSummary = (envs: { st: string }[]) => { const c: Record<string, 
 // the reason a held change shows on its chip, in one or two words
 export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/^held: breaks/.test(w)) return 'breaks consumers'; if (/^paused/.test(w)) return 'paused'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/held by you/.test(w)) return 'held by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
 
-// the gates on the step from `from` into r: the ladder's own when one is asked, else the first ladder's with that step
-export function gatesAt(L: MapX, r: Rung, from: string, lad?: Ladder | null): Gate[] {
+// the gates on the step from `from` into r (the mockup's edgeGate): the ladder's own when one is asked, else the first ladder's with that step
+export function edgeGate(L: MapX, r: Rung, from: string, lad?: Ladder | null): Gate[] {
   const k = `${from}>${r.id}`;
   return (lad?.gates[k] ?? L.ladders.find((l) => l.gates[k])?.gates[k]) ?? [];
 }
 // every gate into r, one per type, over every step into it
 export function gatesOf(L: MapX, r: Rung): Gate[] {
   const seen = new Map<string, Gate>();
-  for (const u of r.ups) for (const g of gatesAt(L, r, u)) if (!seen.has(g.type)) seen.set(g.type, g);
+  for (const u of r.ups) for (const g of edgeGate(L, r, u)) if (!seen.has(g.type)) seen.set(g.type, g);
   return [...seen.values()];
 }
 
@@ -53,6 +53,9 @@ export const targetGroups = (ts: Target[]) => { const groups = new Map<string, T
 const RM = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const flipFirst = () => { const m = new Map<string, DOMRect>(); document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => m.set(el.dataset.tok!, el.getBoundingClientRect())); return m; };
 export const flipPlay = (m: Map<string, DOMRect> | null) => { if (RM() || !m) return; document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => { const a = m.get(el.dataset.tok!); if (!a || typeof el.animate !== 'function') return; const b = el.getBoundingClientRect(); const dx = a.left - b.left, dy = a.top - b.top; if (Math.abs(dx) + Math.abs(dy) < 2) return; el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 1100, easing: 'cubic-bezier(.3,.7,.25,1)' }); }); };
+// The mockup's lmTick on the real poll: every poll that lands re-reads the model and the map redraws in place. Call it
+// before the update lands; the function it returns, after it, glides each moved chip from where it was.
+export const lmTick = () => { const first = flipFirst(); return () => flipPlay(first); };
 
 // The Code view on Delivery: the environment graph and its ladders as the environments read answers them, with each
 // step's gates and where the order was read from. Read, never written here: the ladder itself lives where its source says.
@@ -113,3 +116,19 @@ export function mtPlace(root: ParentNode = document) {
 export function mUnder() { const c = document.querySelector('.mt-card')?.getBoundingClientRect(); if (!c) return; document.querySelectorAll('.mt-wrap.zoomed .mt-st').forEach((el) => { const r = el.getBoundingClientRect(); el.classList.toggle('under', !(r.right < c.left || r.left > c.right || r.bottom < c.top || r.top > c.bottom)); }); }
 // the services a ladder takes, in words (the mockup's ladRule): the read names how many follow it, not the rule
 export const ladRule = (l: Pick<Ladder, 'services'>) => (l.services ? plural(l.services, 'service') : 'no services yet');
+
+// The mockup's targetWhy: why a target runs this environment, from the placement the read gives it: a placement rule, the
+// Stage a person or Pacto wrote, the GitOps source already applying it, or an inference from names. null when the read
+// gives no placement (unknown, never guessed).
+const DECIDED: Record<string, string> = {
+  policy: 'a placement rule (placement decides targets, not the ladder)', 'hand-written': 'the Stage a person wrote for it',
+  pacto: 'the Stage Pacto created for it from the installation ladder', 'gitops-source': 'the GitOps source that already applies it',
+  'inferred-from': 'Pacto inferred it from what runs there; accept or refuse it on the cluster', 'environment-name': 'Pacto inferred it from the namespace named after the environment; accept or refuse it on the cluster',
+};
+export function targetWhy(t: Target): { kind: string; text: string; by: string; confirmed: string } | null {
+  const p = t.place; if (!p) return null;
+  const kind = p.source === 'policy' ? 'placement' : /inferred|environment-name/.test(p.source) || p.provenance === 'inferred' ? 'namespace' : 'declared';
+  return { kind, text: p.evidence || `${p.provenance}: ${p.source || 'source unknown'}`, by: DECIDED[p.source] ?? `${p.provenance} placement`, confirmed: p.confirmedBy };
+}
+// The mockup's ladderOf: the ladder a service follows on the map, the one its changes move along as the read places them.
+export const ladderOf = (svc: string, X: Pick<MapX, 'toks' | 'ladders'>) => { const id = X.toks.find((t) => t.svc === svc && t.lad)?.lad; return X.ladders.find((l) => l.id === id) ?? null; };
