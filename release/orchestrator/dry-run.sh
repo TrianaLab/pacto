@@ -406,6 +406,19 @@ if ( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/pub
   echo "   FAIL: an immutable tag was moved"; exit 1
 fi
 echo "   immutable tag move refused"
+# The action's major tag never moves for a pre-release, follows a final
+# release's commit, and a resume is a no-op.
+( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/move-major-tag.sh" "v$DV" "$CSHA" ) \
+  | grep -q "not a final release" || { echo "   FAIL: a pre-release moved the major tag"; exit 1; }
+# A version no real tag holds: the clone carries the local repository's tags.
+FV="999.0.0"; MAJ="v999"
+( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/publish-go-tag.sh" "v$FV" "$CSHA" >/dev/null )
+( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/move-major-tag.sh" "v$FV" "$CSHA" >/dev/null )
+[ "$(git -C "$CLONE" ls-remote origin "refs/tags/$MAJ" | awk '{print $1}')" = "$CSHA" ] \
+  || { echo "   FAIL: $MAJ does not name the release commit"; exit 1; }
+( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/move-major-tag.sh" "v$FV" "$CSHA" ) \
+  | grep -q "nothing to do" || { echo "   FAIL: moving $MAJ again is not a no-op"; exit 1; }
+echo "   $MAJ moved to the release commit, resume idempotent"
 
 echo "== simulated GitHub Release payload (finalized last, from real assets) =="
 python3 - "$DIST/checksums.txt" "$CORE" "$SHA" "$WORK/release.json" <<'PY'
