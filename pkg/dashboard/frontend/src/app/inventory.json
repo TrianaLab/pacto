@@ -2544,7 +2544,7 @@
   "target": "src/app/views/delivery/ViewDelivery.svelte",
   "seed": true,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "stagesBody",
@@ -6356,7 +6356,7 @@
   "target": "src/app/views/delivery/EnvChip.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "envSummary",
@@ -6368,7 +6368,7 @@
   "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 6,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "envGrid",
@@ -6380,7 +6380,7 @@
   "target": "src/app/views/delivery/EnvGrid.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "tgPref",
@@ -6668,7 +6668,7 @@
   "target": "src/app/views/delivery/DlvItem.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "RM",
@@ -6692,7 +6692,7 @@
   "target": "src/app/views/delivery/Gico.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "gatesOf",
@@ -6704,7 +6704,7 @@
   "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 13,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "shortWhy",
@@ -6716,7 +6716,7 @@
   "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "svcLabels",
@@ -6824,7 +6824,7 @@
   "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "edgeGate",
@@ -6872,7 +6872,7 @@
   "target": "src/app/views/delivery/TokChip.svelte",
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "gateBtn",
@@ -6884,7 +6884,7 @@
   "target": "src/app/views/delivery/GateBtn.svelte",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "envDots",
@@ -6896,7 +6896,7 @@
   "target": "src/app/views/delivery/EnvDots.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lmNode",
@@ -6908,7 +6908,7 @@
   "target": "src/app/views/delivery/LmNode.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lmConn",
@@ -6932,7 +6932,7 @@
   "target": "src/app/views/delivery/LmSide.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lgNode",
@@ -6944,7 +6944,7 @@
   "target": "src/app/views/delivery/LgNode.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lgCols",
@@ -6956,7 +6956,7 @@
   "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lgMap",
@@ -6968,7 +6968,7 @@
   "target": "src/app/views/delivery/LgMap.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lgDraw",
@@ -7028,7 +7028,7 @@
   "target": "src/app/views/delivery/LmSum.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "flipFirst",
@@ -7100,7 +7100,7 @@
   "target": "src/app/views/delivery/EnvDialog.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "gateDialog",
@@ -7112,7 +7112,7 @@
   "target": "src/app/views/delivery/GateDialog.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "tokDialog",
@@ -7124,7 +7124,7 @@
   "target": "src/app/views/delivery/TokDialog.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "needsYou",
@@ -7148,7 +7148,7 @@
   "target": "src/app/views/delivery/NuRow.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "M_HV",
@@ -7172,7 +7172,7 @@
   "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "dlvHead",
@@ -7184,7 +7184,7 @@
   "target": "src/app/views/delivery/DlvHead.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "dlvHistory",
@@ -7208,7 +7208,7 @@
   "target": "src/app/views/delivery/DlvEntry.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "dlvEntryS",
@@ -7220,7 +7220,7 @@
   "target": "src/app/views/delivery/DlvEntryS.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "dlvNow",
@@ -7232,7 +7232,7 @@
   "target": "src/app/views/delivery/DlvNow.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "dlvHistoryView",
@@ -7244,7 +7244,7 @@
   "target": "src/app/views/delivery/DlvHistoryView.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "dlvPublished",
@@ -7256,7 +7256,7 @@
   "target": "src/app/views/delivery/DlvPublished.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "dlvFacts",
