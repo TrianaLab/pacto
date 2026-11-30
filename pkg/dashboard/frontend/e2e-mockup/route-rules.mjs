@@ -5,7 +5,7 @@ import * as ENV from './env.mjs';
 //   every sticky/fixed element in page content paints on top of what scrolls under it and never hides under the top bar),
 //   reduced-motion (with prefers-reduced-motion: reduce nothing animates forever or for longer than 200 ms),
 //   and the detector's copy / no-name / empty-error / hscroll categories.
-// Usage: COMBO=dark1440 node route-rules.mjs   [ROUTES="#/ #/build"]  [BASE=file:///tmp/x.html?live=0]
+// Usage: COMBO=dark1440 node route-rules.mjs   [ROUTES="#/ #/build"]  [BASE=file:///path/to/page.html?live=0]
 const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
 const NM = ENV.NM;
 const fs = await import('fs'); const DET = fs.readFileSync(ENV.DET, 'utf8');

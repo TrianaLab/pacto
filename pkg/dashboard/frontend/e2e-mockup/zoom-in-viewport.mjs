@@ -3,7 +3,7 @@ import * as ENV from './env.mjs';
 // scroll to ~70% of the page, click a zoomable item in the lower half of the viewport, then require the opened zoom /
 // dialog / panel to show its heading inside the viewport (below the top bar) and to hold focus; close it (Escape, else its
 // Back link, else history back) and require scrollY (±4px) and focus on the same item to come back.
-// Also runs the Audit/Sources agent's explicit cases from /tmp/zoomvp.mjs (route, item selector, which item), folded in here so
+// Also runs the Audit/Sources agent's explicit cases (route, item selector, which item), folded in here so
 // there is one zoom test: the .mt-card detail must be on screen with focus on its heading, and zoom-out must restore y and focus.
 // Usage: node zoom-in-viewport.mjs   [ROUTES="#/audit ..."] [CAP=3] [W=1440] [BASE=...]
 const { memServe } = await import('./serve-mem.mjs'); // the mockup from memory: one read per job, no single-threaded server in the loop
@@ -12,7 +12,7 @@ const fs = await import('fs'); const DET = fs.readFileSync(ENV.DET, 'utf8');
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = process.env.BASE || ENV.PAGE + '?live=0';
 const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/.test(e.message);
-const CASES = (process.env.CASES ?? '#/audit|.aud-e|18 #/audit?view=chain|.ch-blk|14 #/sources|#src-cards [data-srcz]|-1').split(/\s+(?=#\/)/).filter(Boolean); // from /tmp/zoomvp.mjs (cases split where the next one starts with #/)
+const CASES = (process.env.CASES ?? '#/audit|.aud-e|18 #/audit?view=chain|.ch-blk|14 #/sources|#src-cards [data-srcz]|-1').split(/\s+(?=#\/)/).filter(Boolean); // the Audit/Sources agent's cases (split where the next one starts with #/)
 const ROUTES0 = (process.env.ROUTES || '#/audit #/audit?view=chain #/build #/delivery #/sources #/services/invoices #/services/payments-reconciler-2 #/targets/production/team-billing/Deployment/invoices #/me #/graph #/?group=team #/delivery/history #/offerings/postgresql').split(' '); const ROUTES = [...CASES, ...ROUTES0];
 const ZSEL = '[data-chz], [data-ev], .ch-blk, a[href*="focus="], .mt-st button, .mt-gate, .mt-mk, [data-tok], .lm-nb, .src-n, .src-c, [data-drill], [data-zoom], [data-envd], .cdot, a.fn';
 const CAP = +process.env.CAP || 3; const W = +process.env.W || 1440;
