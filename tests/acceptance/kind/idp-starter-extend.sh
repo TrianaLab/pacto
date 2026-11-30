@@ -11,10 +11,13 @@
 # The organization accepts what it publishes the way idp-starter.sh does: its
 # CI signs keylessly (keylesssign, a private Sigstore) under the publisher
 # rule delivery.publishers.registry derives. A person's interactive Sigstore
-# login is the only signer pacto block publish writes a version with, and kind
-# has none: the acceptance of an inferred offering is planned and published
-# as a draft signed with the organization's key, and the organization's CI
-# tags that reviewed draft and signs it.
+# login is the only signer pacto block publish writes a version with, so the
+# acceptance of an inferred offering is published by a person: keylesssign
+# -serve keeps the private Sigstore running beside an identity provider for
+# one test person, the installation trusts its root and lists that issuer in
+# delivery.identities.signers, and the command's own fresh login is answered
+# with her password. Its Fulcio gives a person's certificate only for a token
+# that provider signed, so no ambient or CI token signs as her.
 #
 # It proves against the cluster, in this order:
 #   1. install: one helm install with profile idp; the operator image and the
@@ -26,10 +29,12 @@
 #      catalog there;
 #   3. extend: the catalog is copied; pacto validate refuses an open
 #      offering schema (OfferingSchemaOpen) and a default outside its range
-#      (DefaultOutOfRange) and passes the closed one; the inferred redis-cache
-#      is accepted as a draft, which its CI publishes as 1.0.0, and the user-authored ledger-db pushed signed with the
-#      organization's key, both listed with the organization as publisher
-#      beside the starter offerings; orders consumes redis-cache and staging
+#      (DefaultOutOfRange) and passes the closed one; carol, a person who
+#      logs in to the organization's private Sigstore, declares the inferred
+#      redis-cache 1.0.0 with pacto block publish and its CI signs it, and the
+#      user-authored ledger-db is pushed signed with the organization's key,
+#      both listed with the organization as publisher beside the starter
+#      offerings; orders consumes redis-cache and staging
 #      provisions it Ready;
 #   4. replace: the copied postgresql is deleted (repository, index entries,
 #      Configuration) and the organization's own pushed; it is listed with
@@ -71,7 +76,7 @@ dump_extend() {
   kubectl -n nginx-gateway logs deploy/ngf-pacto-nginx-gateway-fabric --tail=200 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
-trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; dump_extend; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; dump_extend; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; [ -z "${SIGSTORE_PID:-}" ] || kill "$SIGSTORE_PID" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
 # op_images — the image IDs the operator's running pods run, one line.
 op_images() {
@@ -206,30 +211,51 @@ reg "$PACTO" validate "$FIX/ledger-db" >/dev/null || fail "pacto validate refuse
 reg "$PACTO" push "oci://$REG_HOST/acme/offerings/ledger-db:1.0.0" -p "$FIX/ledger-db" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
   || fail "pushing ledger-db signed with the organization's key failed"
 pass "pacto validate refuses an open ledger-db schema and a default outside its range, passes the closed one, and ledger-db is pushed signed with the organization's key"
+# The organization's private Sigstore runs for the rest of the scenario,
+# beside the identity provider carol logs in to: its Fulcio gives a person's
+# certificate only for her verified login. The installation trusts its root
+# and lists the provider as an issuer whose people may sign, as an
+# organization with its own Sigstore configures it.
+PERSON=carol@example.com
+PERSON_PW="$(openssl rand -hex 12)"
+"$SIGN_BIN" -serve "$WORK/sigstore.env" -root "$KEYS/trusted_root.json" -person "$PERSON:$PERSON_PW" >"$WORK/sigstore.log" 2>&1 &
+SIGSTORE_PID=$!
+eventually 20 test -s "$WORK/sigstore.env" || fail "the private Sigstore did not start: $(cat "$WORK/sigstore.log")"
+# shellcheck source=/dev/null
+. "$WORK/sigstore.env"
+jq -n --arg iss "$OIDC_ISSUER" --arg fulcio "$FULCIO_URL" --arg tsa "$TSA_URL" --rawfile root "$KEYS/trusted_root.json" \
+  '{delivery: {publishers: {trustedRoot: $root}, identities: {signers: [{issuer: $iss, clientID: "sigstore", subjects: "carol@example\\.com",
+    fulcioURL: $fulcio, timestampURL: $tsa, trustedRoot: $root}]}}}' >"$WORK/sigstore-values.yaml"
+helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values -f "$WORK/sigstore-values.yaml" \
+  --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root and signer did not roll out"
+kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
 FROM="$(inferred | jq -r '.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from' | head -1)"
 FROM="${FROM#oci://}"
 [ -n "$FROM" ] || fail "the inferred redis-cache names no reference to accept it from"
-DECL=(block plan offering/redis-cache --start "inferred:$FROM" --registry "$REG_HOST/acme/offerings" --version 1.0.0 --owner team-platform --detected "k8s:$NS/$DETECTED")
+LOGIN=(--oidc-issuer-url "$OIDC_ISSUER" --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url= --trusted-root "$KEYS/trusted_root.json")
+DECL=(block plan offering/redis-cache --start "inferred:$FROM" --registry "$REG_HOST/acme/offerings" --version 1.0.0 --owner team-platform --detected "k8s:$NS/$DETECTED" "${LOGIN[@]}")
 plan="$(reg "$PACTO" "${DECL[@]}" -o json 2>/dev/null)" || fail "pacto block plan offering/redis-cache did not plan: $plan"
 INTENT="$(jq -r '.intentDigest // empty' <<<"$plan")"
 if [[ "$INTENT" != sha256:* ]] || ! jq -e '.declarations | contains("offering: redis-cache")' <<<"$plan" >/dev/null; then
   fail "the acceptance plan does not declare offering redis-cache with an intent digest: $plan"
 fi
 [ "$(repo_tags acme/offerings/redis-cache)" = '[]' ] || fail "planning the acceptance wrote acme/offerings/redis-cache"
-out="$(reg "$PACTO" block publish "${DECL[@]:2}" --intent "$INTENT" --sign-key "$KEYS/org.key" --rekor-url= -o json 2>&1)" \
-  || fail "pacto block publish offering/redis-cache --intent $INTENT failed: $out"
-DRAFT="$(repo_tags acme/offerings/redis-cache | jq -r '[.[] | select(startswith("draft-"))] | last // empty')"
-[ -n "$DRAFT" ] || fail "the publish signed with a key wrote no draft: $(repo_tags acme/offerings/redis-cache)"
-# A key names no person, so the publish wrote a draft, and a draft is never a
-# version: its record still says draft under any tag. No person can log in
-# here, so the organization's CI publishes the reviewed draft as its own
-# offering, as ledger-db is published: the draft's files without its record,
-# pushed as 1.0.0 and signed below as the CI identity a publisher rule covers.
-reg "$PACTO" pull "oci://$REG_HOST/acme/offerings/redis-cache:$DRAFT" -o "$WORK/redis-cache" >/dev/null 2>&1 || fail "pulling the draft $DRAFT failed"
-[ -f "$WORK/redis-cache/pacto.inferred.yaml" ] || fail "the draft $DRAFT carries no declaration record: $(ls "$WORK/redis-cache")"
-rm "$WORK/redis-cache/pacto.inferred.yaml"
-reg "$PACTO" push "oci://$REG_HOST/acme/offerings/redis-cache:1.0.0" -p "$WORK/redis-cache" >/dev/null 2>&1 || fail "pushing the reviewed redis-cache 1.0.0 failed"
-pass "redis-cache: planned with intent $INTENT, published as $DRAFT signed with the organization's key, reviewed and pushed as 1.0.0 by its CI"
+# carol publishes the plan she reviewed: the command logs her in itself, a
+# fresh login she answers with her password, and signs as her.
+reg "$PACTO" block publish "${DECL[@]:2}" --intent "$INTENT" -o json >"$WORK/publish.out" 2>"$WORK/publish.err" &
+PUB_PID=$!
+login_url=""
+asked() { login_url="$(grep -m1 -o "$OIDC_ISSUER/auth?[^ ]*" "$WORK/publish.err" || true)"; [ -n "$login_url" ]; }
+eventually 40 asked || fail "pacto block publish did not ask carol to log in: $(cat "$WORK/publish.out" "$WORK/publish.err")"
+{ grep -q "prompt=login" <<<"$login_url" && grep -q "max_age=0" <<<"$login_url"; } || fail "the publish's login is not forced: $login_url"
+curl -fsS --noproxy '*' -L -u "$PERSON:$PERSON_PW" -o /dev/null "$login_url" || fail "carol could not log in for the publish"
+wait "$PUB_PID" || fail "pacto block publish offering/redis-cache --intent $INTENT as carol failed: $(cat "$WORK/publish.out" "$WORK/publish.err")"
+tags="$(repo_tags acme/offerings/redis-cache)"
+jq -e 'index("1.0.0") and all(.[]; startswith("draft-") | not)' <<<"$tags" >/dev/null || fail "carol's publish did not write redis-cache 1.0.0 as a version: $tags"
+reg "$PACTO" pull "oci://$REG_HOST/acme/offerings/redis-cache:1.0.0" -o "$WORK/redis-cache" >/dev/null 2>&1 || fail "pulling redis-cache 1.0.0 failed"
+record="$(cat "$WORK/redis-cache/pacto.inferred.yaml" 2>/dev/null || true)"
+{ grep -q "state: declared" <<<"$record" && grep -q "$PERSON" <<<"$record"; } || fail "redis-cache 1.0.0 is not declared by carol: $record"
+pass "redis-cache: planned with intent $INTENT and declared 1.0.0 by carol after her own login, signed as her"
 # ref NAME — the copied offering NAME, pinned by digest (idp-catalog-lib.sh);
 # own REPO VERSION — an offering under acme/offerings, pinned by digest.
 own() { echo "oci://$REG_HOST/acme/offerings/$1:$2@$(digest_at "acme/offerings/$1" "$2")"; }
@@ -241,12 +267,9 @@ for svc in orders invoices; do
   printf -v "C_${svc}_0_1_0" '%s' "oci://$REG_HOST/acme/$svc@$(bundle "$WORK/$svc-0.1.0/$svc" "$svc:0.1.0")"
   printf -v "D_${svc}_0_1_0" '%s' "$(artifact "$svc" 0.1.0 "$(c "$svc" 0.1.0)")"
 done
-"$SIGN_BIN" -root "$KEYS/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
+"$SIGN_BIN" -root "$KEYS/trusted_root.json" -fulcio "$FULCIO_URL" -tsa "$TSA_URL" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" \
   "acme/offerings/redis-cache@$(digest_at acme/offerings/redis-cache 1.0.0)" "acme/apps/orders@$(d orders 0.1.0)" "acme/apps/invoices@$(d invoices 0.1.0)" \
   || fail "signing redis-cache and the deploy artifacts as $CI_SUBJECT failed"
-helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
-  --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root did not roll out"
-kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
 both_listed() {
   [[ ",$(declared_label redis-cache)," == *",acme,"* ]] && [ -n "$(declared_label ledger-db)" ] \
     && [ "$(declared_label ledger-db)" != "$UPSTREAM_LABEL" ] && declared_has postgresql
@@ -377,6 +400,6 @@ CHART_AT_END="$(chart_sum)"
 [ "$CHART_AT_END" = "$CHART_AT_START" ] || fail "the chart changed: $CHART_AT_START -> $CHART_AT_END"
 pass "digests: operator image $IMAGES_AT_END and chart $CHART_AT_END unchanged"
 
-kill "$REG_PF_PID" "$EV_PF_PID" "$NGF_PF_PID" 2>/dev/null || true
+kill "$REG_PF_PID" "$EV_PF_PID" "$NGF_PF_PID" "$SIGSTORE_PID" 2>/dev/null || true
 echo
 echo "IDP STARTER EXTEND PASS"
