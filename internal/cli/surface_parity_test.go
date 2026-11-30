@@ -514,10 +514,11 @@ func blockRows() []surfaceRow {
 		alike("block list", "", "", why+"; pacto_block_list.touched and relation list Kernel.Touched", "touched", "relation"),
 		alike("block get", "", "", why, "output"),
 		[]surfaceRow{
-			{"block get --detail", "", "", why + "; pacto_block_get.detail (schema)"},
+			{"block get --detail", "", "", why + "; pacto_block_get.detail (schema, install)"},
 			{"block get --path", "", "", why + "; pacto_block_get.path with detail schema"},
 			{"block get --cursor", "", "", why + "; pacto_block_get.cursor with detail schema"},
 			{"block get --limit", "", "", why + "; pacto_block_get.limit with detail schema"},
+			{"block get --cluster", "", "", why + "; pacto_block_get.cluster with detail install (510-S10)"},
 			{"block plan --explain", "", "", why + "; pacto_block_get.detail=schema with path, on the block the start pins"},
 		},
 		alike("block test", "", "", why, "output"),

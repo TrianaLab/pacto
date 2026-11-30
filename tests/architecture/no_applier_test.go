@@ -41,6 +41,10 @@ var ownObjectAppliers = map[string]string{
 	// The adapter renders each object itself from a signed provision intent
 	// and the accepted offering it pins: a version carries none of it.
 	"integrations/kubernetes/internal/crossplaneadapter/runner.go": "the XRs and Claims the Crossplane adapter renders from signed provision intents",
+	// The installer renders each package object itself from a verified
+	// producer declaration (producer.Manifests): a version carries none of it.
+	"integrations/kubernetes/internal/producerinstaller/runner.go": "the Crossplane packages the producer installer renders from verified producer declarations",
+	"integrations/kubernetes/internal/evidence/producers.go":       "the producer installer Deployment and the accepted ConfigMap",
 }
 
 // isApplierScanPath reports whether a repository-relative file is production
