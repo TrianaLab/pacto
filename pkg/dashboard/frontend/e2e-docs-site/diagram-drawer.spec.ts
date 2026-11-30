@@ -122,6 +122,29 @@ for (const width of [1440, 390]) {
   }
 }
 
+test('closing a drawer takes back the history entry opening it added', async ({ page }) => {
+  // The home page has a diagram of its own; Back from this page goes to it.
+  const path = 'operational-graph/';
+  for (const how of ['Escape', 'close button'] as const) {
+    await page.goto('./');
+    const home = page.url();
+    await page.goto(path);
+    const item = openable(page).first();
+    await clickItem(page, item);
+    await expect(page.locator('.pd-drawer')).toHaveClass(/is-open/);
+    if (how === 'Escape') await page.keyboard.press('Escape');
+    else await page.locator('.pd-drawer .pd-close').click();
+    await expect.poll(() => page.evaluate(() => location.hash), how).toBe('');
+    // The step back stays on the page: no reload takes the focus from the box
+    // the reader opened.
+    await page.waitForTimeout(1000);
+    await expectClosedWithFocusOn(page, item);
+    // Back now leaves the page: no closed drawer is left in the history.
+    await page.goBack();
+    await expect.poll(() => page.url(), how).toBe(home);
+  }
+});
+
 test('only a drawer\'s list of onward links gets the onward-link look', async ({ page }) => {
   // The registry box ends with two links; the known-limits box ends with facts.
   await page.goto('operational-graph/#registry');

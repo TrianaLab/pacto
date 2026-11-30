@@ -5,3 +5,13 @@
   You are viewing an old version of these docs.
   <a href="{{ '../' ~ base_url }}"><strong>Go to the latest version.</strong></a>
 {% endblock %}
+
+{# The diagram drawers (javascripts/pacto-diagram.js) add and take back a history
+   entry of their own. Instant navigation reloads the page on the first popstate it
+   sees, even when only the hash changed, and on the window its listener runs in the
+   order it was added, so this one is added before the theme bundle and lets the
+   drawer script keep its own steps from it. #}
+{% block extrahead %}
+  {{ super() }}
+  <script>addEventListener("popstate", function (e) { if (window.pdOwnsHistoryStep && window.pdOwnsHistoryStep()) e.stopImmediatePropagation(); });</script>
+{% endblock %}

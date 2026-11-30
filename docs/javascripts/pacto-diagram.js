@@ -23,6 +23,10 @@
   const KINDS = ["actor", "agent", "service", "core", "registry", "cluster", "gate", "stage", "external", "bad", "unknown"];
   const items = new Map(); // key -> [{el, kind, partners}], one per drawing (desktop and phone)
   let drawer, lastTrigger = null, openKey = null, shifted = null, wired = false;
+  let pushed = false; // the open drawer added a history entry of its own
+  let backing = false; // closing it went back, and the browser has not arrived yet
+  let pending = null; // a box opened while that step back is still landing
+  let pagePath = null; // the page the drawings belong to
 
   const details = (key) => document.querySelector(`.pd-details section[data-for="${CSS.escape(key)}"]`);
   const visible = (el) => el.getClientRects().length > 0;
@@ -147,6 +151,9 @@
   }
 
   function open(key, trigger, fromHash) {
+    // Going back is asynchronous: a box opened before it lands opens after it,
+    // so its new history entry never races the one being taken back.
+    if (backing) { pending = () => open(key, trigger, fromHash); return; }
     const it = shown(key), d = details(key);
     if (!it || !d) return;
     const prev = openKey && shown(openKey);
@@ -185,8 +192,8 @@
     keepInView(it.el);
     // The first box opened adds a history entry, so the back button closes an open drawer.
     if (!fromHash && location.hash.slice(1) !== key) {
-      if (wasOpen) history.replaceState({ pd: 1 }, "", `#${key}`);
-      else history.pushState({ pd: 1 }, "", `#${key}`);
+      if (wasOpen) history.replaceState(history.state, "", `#${key}`);
+      else { history.pushState({ pd: 1 }, "", `#${key}`); pushed = true; }
     }
     if (!fromHash) drawer.querySelector(".pd-title").focus({ preventScroll: true });
     try { localStorage.setItem("pd-hint-seen", "1"); } catch (e) { /* private mode */ }
@@ -202,9 +209,13 @@
     drawer.inert = true;
     openKey = null;
     unshift();
-    // Drop the hash in place: going back in history here would hand the page to
-    // the theme's instant navigation, which re-renders it.
-    if (!fromHistory) history.replaceState(null, "", location.pathname + location.search);
+    // A drawer the reader opened added one history entry; closing it by Escape,
+    // the close button or a click outside takes that entry back, so Back never
+    // steps over a closed drawer. A drawer opened from a link added none, so its
+    // hash is dropped in place.
+    if (fromHistory) pushed = false;
+    else if (pushed) { pushed = false; backing = true; history.back(); }
+    else history.replaceState(null, "", location.pathname + location.search);
     if ((returnFocus || focusWasInside) && lastTrigger && lastTrigger.isConnected) lastTrigger.focus({ preventScroll: true });
   }
 
@@ -227,6 +238,9 @@
   // the page content and leaves the window standing.
   function page() {
     if (openKey) close(false, true);
+    pushed = backing = false;
+    pending = null;
+    pagePath = location.pathname;
     items.clear();
     if (!drawer || !drawer.isConnected) buildDrawer();
     let seen = false;
@@ -259,11 +273,24 @@
       if (!openKey || drawer.contains(e.target) || e.target.closest(".pd-item, .pd-edge-label")) return;
       close(false);
     });
+    // A step through history that only opens or closes a drawer stays on this
+    // page: the theme's instant navigation would reload it on the first popstate
+    // it sees, even for a hash. overrides/main.html adds a popstate listener ahead
+    // of the theme's that asks this one and keeps such a step from the theme;
+    // hashchange still follows and opens or closes the drawer.
+    window.pdOwnsHistoryStep = () => {
+      const own = backing || !!openKey || !!keyOf(decodeURIComponent(location.hash.slice(1)));
+      backing = false;
+      const next = pending;
+      pending = null;
+      if (next) setTimeout(next);
+      return own && location.pathname === pagePath;
+    };
     window.addEventListener("hashchange", fromHash);
     // The phone and desktop drawings are different elements: reopen on the one shown.
     NARROW.addEventListener("change", () => {
-      const k = openKey;
-      if (k) { close(false, true); open(k, null, true); }
+      const k = openKey, p = pushed;
+      if (k) { close(false, true); open(k, null, true); pushed = p; }
     });
   }
 
