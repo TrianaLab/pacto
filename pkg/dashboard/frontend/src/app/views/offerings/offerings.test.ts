@@ -123,6 +123,16 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.off-who')?.textContent).toContain("Crossplane's provider");
   });
 
+  it('pages the consumers table past 50 consumers (the parity map\'s Previous page and Next page)', () => {
+    const items = Array.from({ length: 120 }, (_, i) => ({ consumer: { label: `svc-${i}`, status: 'Compliant' } }));
+    show('#/offerings/postgresql?page=2', { page: page({}, { ...detail, offering: { ...detail.offering, consumers: { total: 120, items } } }) });
+    const pager = document.querySelector('.pager [role=navigation]')!;
+    expect(pager.querySelector('[aria-label="Previous page"]')).not.toBeNull();
+    expect(pager.querySelector('[aria-label="Next page"]')).not.toBeNull();
+    expect(pager.querySelector('[aria-current=page]')!.textContent).toBe('2');
+    expect(document.querySelector('.pager span')!.textContent).toBe('51–100 of 120');
+  });
+
   it('opens Delete with what uses the offering and hands over the command: deleting from the page arrives with the platform builder', () => {
     show('#/offerings/postgresql', { page: page() });
     document.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
