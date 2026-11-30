@@ -18,12 +18,13 @@
   import Cli from '../../kit/Cli.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Pager from './Pager.svelte';
+  import DlvAudit from './DlvAudit.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { G, plural, detailHref } from '../../kit/kit.ts';
   import type { StageM, Promo } from '../../data/api/delivery.ts';
   let { S, route }: { S: StageM; route: Route } = $props();
   const spec = $derived(promptOf({ kind: 'Stage', name: `${S.svc} · ${S.env}`, goal: `Plan and request the promotion of ${S.svc} to ${S.env}`, ev: [`Running ${S.running || 'a version Pacto cannot name'} in ${S.env}`], codes: [], cmd: `pacto delivery plan --stage ${S.targets[0]?.stage ?? S.svc} -n ${S.targets[0]?.ns ?? 'default'}`, mcp: 'pacto_delivery_operation_plan, pacto_impact', steps: ['Run the impact from what runs to the candidate and list affected consumers.', 'If nothing breaks, request the promotion; the Stage gate and its approvers decide.', 'Never approve your own request or skip a gate.'] }));
-  const focus = $derived<FocusSpec>({ center: { label: `${S.svc} → ${S.env}`, sub: S.running ? `${S.running} applied` : 'version unknown', tone: S.tone }, lt: 'Comes from', rt: 'Placed in',
+  const focus = $derived<FocusSpec>({ center: { label: `${S.svc} → ${S.env}`, sub: S.life || (S.running ? `${S.running} applied` : 'version unknown'), tone: S.tone }, lt: 'Comes from', rt: 'Placed in',
     left: S.from ? [{ label: S.from.label, sub: S.from.sub, tone: 'ok', href: S.from.href, edge: { label: 'promotes' } }] : [],
     right: S.targets.map((t) => ({ label: t.label, sub: t.sub, tone: t.tone, edge: { label: t.tone === 'unknown' ? 'unknown' : 'applied', style: t.tone === 'unknown' ? 'dash' : 'solid' } })) });
   const per = 20;
@@ -36,7 +37,8 @@
 <div class="ph"><h1>{S.svc} → {S.env}</h1><span class="asof">{S.running ? `running ${S.running}` : ''}</span>{#if S.promote}<span class="ph-actions"><button type="button" class="btn primary" data-act={S.promote}>Request promotion</button></span>{/if}</div>
 <p class="headline hl-{S.tone}"><span class="g g-{S.tone}" aria-hidden="true">{G[S.tone]}</span> {S.headline}</p><div class="ap-row"><AgentPrompt {spec} /></div>
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
-<Fig question="What flows into {S.env}, and where does it go?" answer={S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}><Focus spec={focus} /></Fig>
+<Fig question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>
 <div class="folds"><details class="fold" id="st-hist" open><summary><b>History</b><span class="more">{plural(S.hist.length, 'promotion')} · {notOk} refused or rolled back</span></summary><div class="fold-b">{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k"><a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><span class="stw"><span class="g g-{SW[h.outcome]}">{G[SW[h.outcome]]}</span>{h.outcome}</span></span><span>{h.by === 'automatic' ? 'automatic' : `by ${h.by}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<p class="more">No promotion recorded here yet.</p>{/if}</div></details></div>
 <Tv n="{S.hist.length} rows"><Table cols={[{ l: 'Version', w: '20%', v: (h: Promo) => h.ver }, { l: 'Outcome', w: '20%', v: (h: Promo) => h.outcome }, { l: 'Decided by', w: '35%', v: (h: Promo) => h.by }, { l: 'Date', w: '25%', v: (h: Promo) => h.date }]} rows={S.hist} label="Promotions" page={+(route.query.get('page') || 1)} /></Tv>
+<DlvAudit object={S.svc} ref="stage/{S.svc}/{S.env}" label="{S.svc} in {S.env}" env={S.env} />
 <Cli s="pacto delivery status --service {S.svc}" mcp="pacto_delivery_status, pacto_delivery_history" />

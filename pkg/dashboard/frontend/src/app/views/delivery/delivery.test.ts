@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, type DeliveryHistory } from '../../data/api/delivery.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
@@ -76,6 +76,14 @@ describe('the Delivery data layer', () => {
     expect(reachOf('s', ['dev', 'staging', 'prod'], [r('dev', 'autonomous'), r('staging', 'auto-nonbreaking'), r('prod', 'advise')])).toEqual({ reach: 1, step: { id: 'raise:n/prod:auto-nonbreaking', label: 'Next step up: on its own to prod' } });
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')])).toEqual({ reach: -1, step: { id: 'raise:n/dev:advise', label: 'Next step up: advise in dev' } });
     expect(reachOf('s', ['dev', 'staging'], [r('dev', 'autonomous')])).toEqual({ reach: 0, step: null });
+    // with the autonomy read, the next step is the level it proposes for that Stage, and none when it proposes none
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map([['n/dev', 'auto-nonbreaking']]))).toEqual({ reach: -1, step: { id: 'raise:n/dev:auto-nonbreaking', label: 'Next step up: on its own to dev' } });
+    expect(reachOf('s', ['dev', 'staging'], [r('dev', 'observe')], new Map())).toEqual({ reach: -1, step: null });
+  });
+
+  it('counts the map answer from the in-flight read when it is read, and from the changes on the map when it is not', () => {
+    expect(modelOf(ENV, INBOX, { inflight: { moving: 7, atGate: 2, held: 1, needYou: 1 } as never }).counts).toEqual({ moving: 7, atGate: 2, held: 1, needYou: 1 });
+    expect(modelOf(ENV, INBOX).counts).toBeNull();
   });
 
   it('shows the environments and ladders as read in the Code view, with each step\'s gates', () => {
@@ -128,16 +136,24 @@ describe('the Delivery data layer', () => {
       expect(planOf('approve:nope/x')).toBeNull();
       const write = vi.fn(async () => ({}));
       const cancel = vi.fn(async () => ({}));
-      const undone = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel });
+      const undo = vi.fn(async () => ({}));
+      const undone = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo });
       await undone.undo!();
       vi.advanceTimersByTime(11000);
       expect(write).not.toHaveBeenCalled();
-      confirmOf('hold:pay/payments-promote-2', { decide: write, cancel });
+      const late = confirmOf('hold:pay/payments-promote-2', { decide: write, cancel, undo });
       vi.advanceTimersByTime(11000);
       expect(write).toHaveBeenCalledWith('pay', 'payments-promote-2', 'reject');
-      confirmOf('withdraw:pay/payments-promote-2', { decide: write, cancel });
+      // Undo once it is written asks the server for the undo and proposes it
+      await late.undo!();
+      expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-2');
+      confirmOf('withdraw:pay/payments-promote-2', { decide: write, cancel, undo });
       vi.advanceTimersByTime(11000);
       expect(cancel).toHaveBeenCalledWith('pay', 'payments-promote-2');
+      // undoing a done change proposes the server's undo after the window
+      confirmOf('undo:pay/payments-promote-1', { decide: write, cancel, undo });
+      vi.advanceTimersByTime(11000);
+      expect(undo).toHaveBeenCalledWith('pay', 'payments-promote-1');
     } finally { vi.useRealTimers(); }
   });
 });
@@ -169,6 +185,22 @@ describe('a decision and a Stage', () => {
     const own = decisionOf({ ...OP, actions: ['cancel'], decisionRefusal: 'OwnChange' } as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
     expect([own.acts, own.refusal, own.whyYou]).toEqual([[], 'OwnChange', 'You proposed it, so you may not decide it. You can withdraw it.']);
     expect(decisionOf({ ...OP, actions: [] } as DeliveryOperation, modelOf(ENV, INBOX), ENV, null).withdraw).toBe('');
+    // the signer is who the apiserver says is signed in; an agent is told a person decides
+    const ag = decisionOf(OP, modelOf(ENV, INBOX), ENV, null, { caller: { user: 'ci-bot', class: 'agent' } as never, trust: { ruleSource: 'rule' } as never });
+    expect(ag.facts).toContainEqual(['Signer', 'ci-bot (agent)']);
+    expect(ag.facts).toContainEqual(['Signer rule', 'rule']);
+    expect(ag.whyYou).toBe('You are an agent: you may prepare this decision, and a person decides it.');
+    expect(decisionOf(OP, modelOf(ENV, INBOX), ENV, null).facts).toContainEqual(['Signer', 'unknown: Pacto could not read who is signed in']);
+    // a done change offers Undo; one already undone does not
+    const done = { ...OP, operation: { ...OPO, status: { ...OPO.status, phase: 'Concluded', outcome: 'Succeeded' } } } as unknown as DeliveryOperation;
+    expect(decisionOf(done, modelOf(ENV, INBOX), ENV, null).acts).toEqual([['undo:pay/payments-promote-2', 'Undo']]);
+    expect(decisionOf({ ...done, undoneBy: { actor: 'x' } } as unknown as DeliveryOperation, modelOf(ENV, INBOX), ENV, null).acts).toEqual([]);
+  });
+
+  it('plans an undo from the server and says when there is nothing to undo', async () => {
+    const ask = vi.fn(async () => ({ kind: 'rollback', command: 'pacto delivery undo x', plan: { to: 'sha256:a', predicted: 'Applied', next: ['roll back to 1.4.0'] }, versions: { 'sha256:a': '1.4.0' } }));
+    expect(await undoPlan('undo:pay/x', ask as never)).toMatchObject({ title: 'Undo x: rollback to 1.4.0', plan: ['roll back to 1.4.0'], signed: true });
+    expect(await undoPlan('undo:pay/x', (async () => ({ note: 'the Stage moved on' })) as never)).toMatchObject({ signed: false, impact: 'the Stage moved on' });
   });
 
   it('writes the Operation as YAML for the Code view, quoting what YAML would misread', () => {
@@ -191,6 +223,14 @@ describe('a decision and a Stage', () => {
     expect(S.tone).toBe('unknown');
     expect(S.hist).toEqual([{ ver: '1.5.0', outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
     expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
+    expect(stageOf('payments-service', 'prod', ENV, H, { progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
+  });
+
+  it('reads the running artifact lifecycle on a Stage in words, and nothing when it is not read', () => {
+    const L = { version: '1.5.0', digest: 'sha256:a', signature: 'signed', completeness: 'complete', stages: [{ namespace: 'pay', stage: 'pay-prod', verified: 'Verified', offered: true, completeness: 'complete', events: [{ role: 'arrived', finished: '2026-11-30T09:00:00Z' }] }] } as never;
+    expect(lifeOf(L, 'pay', 'pay-prod')).toBe('1.5.0: arrived 2026-11-30 09:00, verification verified, offered downstream, signed');
+    expect(lifeOf(null, 'pay', 'pay-prod')).toBe('');
+    expect(lifeOf(L, 'pay', 'other')).toBe('');
   });
 });
 
