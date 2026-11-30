@@ -74,5 +74,7 @@ if (process.env.SELF !== '0' && SH === 0) { if (!fs.existsSync(PRE)) console.log
     if (!f.some((x) => /zoom: .*remount: div\.mt-(card|wrap)/.test(x))) bad.push('self-check: the detector missed the pre-fix remount of the zoomed environment card in Delivery' + (f.length ? ` (it saw: ${f[0].slice(0, 100)})` : ''));
     else console.log(`self-check: the pre-fix copy fails as expected (${f.length} findings, e.g. ${f.find((x) => /remount: div\.mt-/.test(x)).slice(0, 110)})`); } }
 const P = +process.env.P || 4; const res = await Promise.all(Array.from({ length: P }, (_, k) => worker(routes.filter((_, i) => i % P === k)))); bad.push(...res.flat());
-if (routes.includes('#/delivery') && !dlvZoom) bad.push('#/delivery: no zoomed environment was opened, so the original case went untested');
+// on the port, Delivery may not be ported yet (its not-yet state, RenderView.svelte): then there is no zoom to test, said so
+const pending = async (r) => { const c = await b.newContext(); await memServe(c); const p = await c.newPage(); await p.goto(`${BASE}&n=${Math.random()}${r}`); await p.waitForTimeout(1500); const v = await p.evaluate(() => !!document.querySelector('[data-port="pending"]')); await c.close(); return v; };
+if (routes.includes('#/delivery') && !dlvZoom) { if (await pending('#/delivery')) console.log('#/delivery is not ported yet: the zoomed environment case waits for it'); else bad.push('#/delivery: no zoomed environment was opened, so the original case went untested'); }
 await b.close(); console.log(bad.join('\n')); console.log(`no-remount-on-live-tick: ${bad.length ? 'FAILS ' + bad.length : 'ALL PASS'} (${states} open states on ${routes.length} routes)`); process.exit(bad.length ? 1 : 0);

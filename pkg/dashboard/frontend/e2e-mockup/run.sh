@@ -18,11 +18,13 @@
 # the mockup suite (it is untracked scratch in the main worktree); the real build's links are covered by sweep and dead-button.
 # the whole script is one function, parsed before it runs, so editing this file during a run cannot corrupt that run
 main() {
+# SERVE is relative to where run.sh was started (the Makefile and the plan pass ../../../examples/demo/dist from frontend/)
+[ -n "$SERVE" ] && { SERVE=$(cd "$SERVE" && pwd) || exit 2; }
 HERE=$(cd "$(dirname "$0")" && pwd); cd "$HERE" || exit 2
 export ART=${ART:-$HERE/.out}; mkdir -p "$ART"
 export PW_MOCK_PORT=${PW_MOCK_PORT:-4611}
 export BASE=${BASE:-http://127.0.0.1:$PW_MOCK_PORT/next.html?live=0}
-[ -n "$SERVE" ] && export SERVE=$(cd "$SERVE" && pwd)
+export SERVE
 if [ -z "$SRC" ] && [ -n "$SERVE" ]; then p=${BASE#*://}; p=${p#*/}; p=${p%%\?*}; p=${p%%#*}; SRC=$SERVE/$p; fi
 export SRC ORG REAL
 KEEP=; SRV=

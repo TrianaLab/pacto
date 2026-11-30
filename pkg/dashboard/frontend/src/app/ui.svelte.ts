@@ -43,7 +43,8 @@ const remember = () => {
 function restore() {
   const o = opener;
   opener = null;
-  if (!o || !document.contains(o)) return;
+  // opened from nowhere (a shortcut with nothing focused) or its opener is gone: focus goes to the page, never to <body>
+  if (!o || o === document.body || !document.contains(o)) { document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true }); return; }
   // an item of a closed menu returns focus to the menu's trigger
   const t = o.checkVisibility?.() !== false ? o : (o.closest('details')?.querySelector<HTMLElement>(':scope > summary') ?? o);
   t.focus();
