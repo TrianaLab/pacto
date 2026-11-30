@@ -50,9 +50,9 @@ service:
       - {id: python, name: Python, ref: skeletons/python}
 ```
 
-`pacto init --from <ref> --language <id>`, `pacto block plan golden-path
---start golden-path:<ref> --language <id>` and `pacto_create` with `language`
-copy that skeleton's files to the service root and leave the other skeletons
+`pacto init --from <ref> --language <id>`,
+`pacto block plan golden-path --start golden-path:<ref> --language <id>` and
+`pacto_create` with `language` copy that skeleton's files to the service root and leave the other skeletons
 out. A path with one skeleton needs no `--language`; a path with several
 refuses a create without one and lists the ids. `service.origin.skeleton`
 records the pick, and an upgrade merges the same skeleton of the new

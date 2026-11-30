@@ -81,7 +81,8 @@ The action outputs `version`, `gate` (`clear`, `blocked` or `unverified`),
 The action keeps one comment on the pull request and edits it on every push.
 It leads with the verdict, then who the change affects, an impact diagram,
 what changed in each contract, readiness and compliance, refusals with their
-code and next step, and a prompt to fix it with an agent. Compliance reads
+code and next step, and one prompt to fix it with an agent on each service
+with something to fix. Compliance reads
 `compliant`, `warning`, `noncompliant`, `invalid` or `unknown`, and
 `not running` when the fleet knows the changed service and runs it nowhere; a consumer Pacto cannot
 verify is marked `?` in the table and the diagram. The links line adds the
@@ -92,7 +93,7 @@ Pacto carries the verdict and one annotation per suggestion and refusal.
 reads the facts a person reads.
 
 The comment stays quiet: with no contract change it posts nothing, and a safe
-change shrinks it to one line.
+change with nothing to fix shrinks it to one line.
 
 ## Commands for your own jobs
 
