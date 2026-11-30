@@ -504,19 +504,10 @@ func (s *Server) stubProvidersForSchemaExport() {
 	s.opts.ClusterInstall = func(context.Context, string) ([]byte, error) { return nil, errors.New("schema export only") }
 	s.opts.Declare = schemaDeclarer{}
 	s.opts.CreateService = schemaCreator{}
-	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), schemaBlocks{}
+	// The block write routes call the writer only inside their handlers, so a
+	// nil BlockWriter embedded in a struct registers them with no method to keep.
+	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), struct{ BlockWriter }{}
 	s.opts.AgentPrompt = func(string, map[string]string) (string, error) { return "", errors.New("schema export only") }
-}
-
-// schemaBlocks registers both block write routes for the schema export.
-type schemaBlocks struct{}
-
-func (schemaBlocks) Plan(*http.Request, *DeclareWorkload, block.Change) (block.Plan, string, error) {
-	return block.Plan{}, "", errors.New("schema export only")
-}
-
-func (schemaBlocks) Publish(*http.Request, *DeclareWorkload, block.Plan) (block.Ref, bool, error) {
-	return block.Ref{}, false, errors.New("schema export only")
 }
 
 // schemaCreator registers both create-service routes for the schema export.

@@ -248,13 +248,6 @@ func TestBlockWriteRoutes(t *testing.T) {
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusUnprocessableEntity, nil)
 	anon := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(false, AuthState{}), Blocks: k, BlockWrites: w})
 	postJSON(t, anon+"/api/block/plan", in, http.StatusForbidden, nil)
-	var s schemaBlocks
-	if _, _, err := s.Plan(nil, nil, block.Change{}); err == nil {
-		t.Error("the schema writer plans nothing")
-	}
-	if _, _, err := s.Publish(nil, nil, block.Plan{}); err == nil {
-		t.Error("the schema writer publishes nothing")
-	}
 }
 
 // TestBlockWriteSubject: a serviceKey reaches the writer as the subject
