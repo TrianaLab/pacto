@@ -8,7 +8,9 @@ import { mount, unmount, flushSync } from 'svelte';
 const { detailFn, versionsFn } = vi.hoisted(() => ({ detailFn: vi.fn(), versionsFn: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api.ts')>();
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetVersions: (...a: unknown[]) => versionsFn(...a) } };
+  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetVersions: (...a: unknown[]) => versionsFn(...a),
+    // The page's Audit section asks too; it never answers here.
+    audit: () => new Promise(() => {}) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file

@@ -2782,7 +2782,8 @@ describe('refused publishes', () => {
     const { target, destroy } = render(DeliveryPublishView);
     await settle();
     const next = target.querySelector('[data-testid="refused-next"]') as HTMLElement;
-    expect(text(next)).toBe(`Next: ${cli}`);
+    // The words, then the shared Agent prompt (#600 P37a): no command to copy.
+    expect(text(next).trim()).toBe(`Next: ${cli} Agent prompt`);
     expect(next.querySelector('.copyable')).toBeNull();
     destroy();
   });

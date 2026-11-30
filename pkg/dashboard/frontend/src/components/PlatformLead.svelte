@@ -26,12 +26,13 @@
   let unread = $state(false);
   async function load() {
     // ponytail: Now live reads /api/delivery/inflight too; one read shared by both if it shows in the budgets.
+    // Each read starts inside a promise, so one that throws at once is a rejection like any other.
     const [o, e, n, i] = await Promise.allSettled([
-      api.fleetEntities({ kinds: ['offering'], limit: 1 }),
-      delivery ? api.deliveryEnvironments({ limit: 1 }) : Promise.resolve(null),
-      delivery ? api.deliveryInflight() : Promise.resolve(null),
-      delivery ? api.deliveryInbox({ limit: 1 }) : Promise.resolve(null),
-    ]);
+      () => api.fleetEntities({ kinds: ['offering'], limit: 1 }),
+      () => (delivery ? api.deliveryEnvironments({ limit: 1 }) : null),
+      () => (delivery ? api.deliveryInflight() : null),
+      () => (delivery ? api.deliveryInbox({ limit: 1 }) : null),
+    ].map((read) => Promise.resolve().then(read)));
     offerings = o.status === 'fulfilled' ? o.value.total : null;
     environments = e.status === 'fulfilled' && e.value ? e.value.environmentNames.length : null;
     now = keepEqual(now, n.status === 'fulfilled' ? n.value : null);

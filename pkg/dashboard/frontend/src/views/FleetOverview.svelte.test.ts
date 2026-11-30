@@ -20,6 +20,7 @@ vi.mock('../lib/api.ts', async (importOriginal) => {
     stats: (...a: unknown[]) => statsFn(...a) ?? never(), fleetMap: (...a: unknown[]) => mapFn(...a) ?? never(),
     fleetMapNodes: never, fleetMapFocus: never, fleetAttention: never,
     deliveryInbox: () => Promise.resolve({ held: [] }),
+    deliveryEnvironments: () => Promise.resolve({ environmentNames: [] }), deliveryInflight: never,
   } };
 });
 import { recordingContext } from '../lib/fleetMap/testkit';

@@ -70,12 +70,13 @@
   async function load(key) {
     const sq = JSON.parse(key);
     const at = ++seq;
+    // Each read starts inside a promise, so one that throws at once is a rejection like any other.
     const [a, h, f] = await Promise.allSettled([
-      api.fleetAttention({ ...sq, limit: 50 }),
-      delivery ? api.deliveryInbox({ limit: 50 }) : Promise.resolve(null),
+      () => api.fleetAttention({ ...sq, limit: 50 }),
+      () => (delivery ? api.deliveryInbox({ limit: 50 }) : null),
       // The feed has no filter (amendment 26g), so the changes count what the feed page shows.
-      api.fleetFeed({ window: '24h', pageSize: 200 }),
-    ]);
+      () => api.fleetFeed({ window: '24h', pageSize: 200 }),
+    ].map((read) => Promise.resolve().then(read)));
     if (at !== seq) return;
     // Equal answers keep their objects, so a live tick redraws nothing that did not move (#600 P36d).
     // A failed refresh keeps what is on screen and says so; nothing swaps for an error.

@@ -21,9 +21,9 @@
 
   async function load() {
     const [h, a] = await Promise.allSettled([
-      delivery ? api.deliveryInbox({ limit: 50 }) : Promise.resolve(null),
-      myTeams() ? api.fleetAttention({ scope: 'teams', limit: 1 }) : Promise.resolve(null),
-    ]);
+      () => (delivery ? api.deliveryInbox({ limit: 50 }) : null),
+      () => (myTeams() ? api.fleetAttention({ scope: 'teams', limit: 1 }) : null),
+    ].map((read) => Promise.resolve().then(read)));
     held = keepEqual(held, h.status === 'fulfilled' ? (h.value?.held ?? []) : []);
     const sev = a.status === 'fulfilled' ? a.value?.severities : null;
     mine = sev ? sev.errors + sev.warnings : 0;

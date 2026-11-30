@@ -78,12 +78,14 @@ describe('dual-UI guard — Fleet host canonicalizes legacy routes to the produc
     unmount(app); document.body.removeChild(target);
   });
 
-  it('redirects the legacy root (and unknown hashes) to the operational overview', async () => {
+  it('redirects the legacy root to the operational overview; an unknown hash says no page answers it', async () => {
     const { target, app } = await mountAt('#/');
     expect(location.hash).toBe('#/fleet');
     unmount(app); document.body.removeChild(target);
+    // #600 P37-0: an address no page answers opens the not-found view, never Home in its place.
     const r = await mountAt('#/nonsense-old-bookmark');
-    expect(location.hash).toBe('#/fleet');
+    expect(location.hash).toBe('#/nonsense-old-bookmark');
+    await vi.waitFor(() => expect(r.target.querySelector('[data-testid="not-found"]')).not.toBeNull(), { timeout: 30_000 });
     unmount(r.app); document.body.removeChild(r.target);
   });
 
