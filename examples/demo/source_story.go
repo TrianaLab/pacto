@@ -46,9 +46,15 @@ import (
 // way an agent's records do.
 const (
 	storyPerson     = "alice@acme.io"
+	storyTeam       = "team-payments-ops"
 	storyAgentUser  = "system:serviceaccount:agents:refunds-agent"
 	storyAgentActor = "agent:refunds-agent on behalf of " + storyPerson
 )
+
+// storyAlice is the person the story's agent works for, as the visitor acts
+// in story mode: team payments-ops, which owns payments-api and
+// refunds-worker, with update rights in the story's Stages.
+var storyAlice = story.Persona{Name: "acme-alice", User: storyPerson, Groups: []string{storyTeam}}
 
 // storyAuditRegistry is the registry host the Audit log reads the story's
 // records under: the demo registry the fleet refs name, so a record's
@@ -69,7 +75,21 @@ type storyWorld struct {
 
 // newStoryWorld is the world before any request: the story starts at boot.
 func newStoryWorld(boot time.Time, src, inputs *EmbedSource, fold *demoFolder, audit *demoAuditStore, d *demoDelivery) *storyWorld {
-	return &storyWorld{boot: boot, src: src, inputs: inputs, fold: fold, audit: audit, delivery: d}
+	w := &storyWorld{boot: boot, src: src, inputs: inputs, fold: fold, audit: audit, delivery: d}
+	d.decided = w.decided
+	return w
+}
+
+// decided records a person's approval of the story's production provision
+// in the Audit log, by the person who decided: the record a decision leaves.
+// The caller holds the delivery lock.
+func (w *storyWorld) decided(o *delivery.OperationObject, by string, decision delivery.Decision) error {
+	if decision != delivery.Approve || o.Spec.Stage != "refunds-worker" || o.Spec.Type != delivery.TypeProvision {
+		return nil
+	}
+	_, digest, _ := strings.Cut(o.Spec.Params.To, "@")
+	_, err := w.recordAs(by, "refunds-worker", "ref-0.2.0-approved-"+o.Metadata.Namespace, auditDecision, "approved", digest, "", w.stamp(time.Now()), auditlog.VerdictVerified)
+	return err
 }
 
 // Run runs the requests 1..k that have not run yet, in order. A request runs
@@ -123,7 +143,12 @@ func (w *storyWorld) ref(service, version string) string {
 // record appends a record about service to the Audit log: an artifact
 // tagged tag, or a referrer of subject.
 func (w *storyWorld) record(service, tag, kind, action, subject, code string, at time.Time, verdict string) (ociindex.Descriptor, error) {
-	d := auditDemoDesc(storyAuditRegistry+service, tag, kind, action, storyAgentActor, service, subject, at)
+	return w.recordAs(storyAgentActor, service, tag, kind, action, subject, code, at, verdict)
+}
+
+// recordAs is record by actor.
+func (w *storyWorld) recordAs(actor, service, tag, kind, action, subject, code string, at time.Time, verdict string) (ociindex.Descriptor, error) {
+	d := auditDemoDesc(storyAuditRegistry+service, tag, kind, action, actor, service, subject, at)
 	if code != "" {
 		d.Annotations[ociindex.AnnCode] = code
 	}

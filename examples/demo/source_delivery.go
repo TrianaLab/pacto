@@ -47,10 +47,11 @@ var personas = map[string]story.Persona{
 	story.PayAgent.Name: story.PayAgent,
 	story.Alice.Name:    story.Alice,
 	story.Carol.Name:    story.Carol,
+	storyAlice.Name:     storyAlice,
 }
 
 // displayNames are the names the simulated identity provider gives.
-var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol"}
+var displayNames = map[string]string{story.PayAgent.Name: "pay-agent", story.Alice.Name: "Alice", story.Carol.Name: "Carol", storyAlice.Name: storyPerson}
 
 type stream struct {
 	recs       []delivery.StoredRecord
@@ -78,6 +79,9 @@ type demoDelivery struct {
 
 	key     ed25519.PrivateKey
 	keyHint string
+	// decided is told of each decision a person makes in the dashboard, under
+	// the lock; the story world (source_story.go) records it.
+	decided func(o *delivery.OperationObject, by string, decision delivery.Decision) error
 
 	// views are the copies the reads hand out, made once per change: a
 	// copy per Stage on every read was most of each answer's time on a
@@ -118,7 +122,7 @@ func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, e
 	d := &demoDelivery{now: now, later: later, persona: story.PayAgent.Name, approvals: map[string]delivery.ApprovalSpec{},
 		streams: map[string]*stream{}, key: key, keyHint: hex.EncodeToString(sum[:4])}
 	t := now()
-	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute)}
+	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute), storyAlice.Name: t}
 	return d, d.replay(t.Add(-6 * time.Hour))
 }
 
@@ -1146,7 +1150,7 @@ func (d *demoDelivery) replanHeld() {
 }
 
 func personaOf(user string) story.Persona {
-	for _, p := range []story.Persona{story.PayAgent, story.Alice, story.Carol, story.Promoter} {
+	for _, p := range []story.Persona{story.PayAgent, story.Alice, story.Carol, story.Promoter, storyAlice} {
 		if p.User == user {
 			return p
 		}
@@ -1365,7 +1369,14 @@ func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision deli
 	if o == nil || o.Status.Phase != delivery.PhaseHeld {
 		return "", dashboard.Refuse(http.StatusConflict, refusal.NotHeld, name+" is not waiting for a decision")
 	}
-	return d.decide(o, d.caller(), decision, note, "recorder"), nil
+	c := d.caller()
+	approval := d.decide(o, c, decision, note, "recorder")
+	if d.decided != nil {
+		if err := d.decided(o, c.User, decision); err != nil {
+			return "", err
+		}
+	}
+	return approval, nil
 }
 
 // decide records c's decision on the held o and acts on it: what the
@@ -1506,7 +1517,9 @@ func (d *demoDelivery) accessOf(p story.Persona, ns string, w delivery.WorkloadR
 	if at.IsZero() {
 		at = d.now()
 	}
-	a.Allowed, a.Source, a.At = story.MayUpdate(p, ns), delivery.AccessBySelfReview, stamp(at)
+	// The story's alice updates the workloads of the story's Stages.
+	mine := p.Name == storyAlice.Name && slices.Contains(storyLadder, ns)
+	a.Allowed, a.Source, a.At = mine || story.MayUpdate(p, ns), delivery.AccessBySelfReview, stamp(at)
 	return a
 }
 

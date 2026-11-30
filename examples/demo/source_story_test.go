@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
@@ -318,5 +319,37 @@ func TestStoryStart(t *testing.T) {
 		if got := storyStart(param); got != want {
 			t.Errorf("storyStart(%q) = %d, want %d", param, got, want)
 		}
+	}
+}
+
+// TestStoryVisitorApprovesProduction: in story mode the visitor is alice of
+// payments-ops; her approval through the dashboard concludes the production
+// provision and leaves one approved record by her in the Audit log.
+func TestStoryVisitorApprovesProduction(t *testing.T) {
+	w := testStoryWorld(t)
+	if err := w.Run(3); err != nil {
+		t.Fatal(err)
+	}
+	var opts dashboard.Options
+	w.delivery.wire(&opts)
+	h := demoHandler(opts)
+	if err := w.delivery.SetPersona(storyAlice.Name, false); err != nil {
+		t.Fatal(err)
+	}
+	prod := storyProvisions(t, w)["production"]
+	if code := call(t, h, "POST", "/api/delivery/operations/production/"+prod.Metadata.Name+"/decision", `{"decision":"approve"}`, nil); code != 201 {
+		t.Fatalf("alice's approval: %d", code)
+	}
+	if o := storyProvisions(t, w)["production"]; o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded {
+		t.Errorf("approved production provision %s %s", o.Status.Phase, o.Status.Outcome)
+	}
+	ev := storyEvents(t, w)
+	if last := ev[len(ev)-1]; last.Action != "approved" || last.Actor != storyPerson || last.Object != "refunds-worker" {
+		t.Fatalf("the last event %+v, want alice's approval", last)
+	}
+	// Any other decision leaves no record.
+	o := &delivery.OperationObject{Spec: delivery.OperationSpec{Stage: "payments-api", Type: delivery.TypePromote}}
+	if err := w.decided(o, storyPerson, delivery.Approve); err != nil || len(storyEvents(t, w)) != len(ev) {
+		t.Fatalf("a decision outside the story recorded: %v", err)
 	}
 }
