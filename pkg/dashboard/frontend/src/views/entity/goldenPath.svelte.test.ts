@@ -147,6 +147,18 @@ describe('ServiceEntity: a golden path', () => {
     done();
   });
 
+  it('shows the ladder its services follow and the languages it offers only when it names them', async () => {
+    let { target, done } = await render(detail(PATH, 'http-service', { template: template({ ladder: 'data', skeletons: [{ id: 'go', name: 'Go', ref: 'skeletons/go' }, { id: 'dotnet', ref: 'skeletons/dotnet' }] }) }, { template: true }));
+    const line = target.querySelector('[data-testid="golden-path-ladder"]') as HTMLElement;
+    expect(line.textContent).toContain('Ladder');
+    expect(line.textContent).toContain('data');
+    expect(line.textContent).toContain('Go, dotnet');
+    done();
+    ({ target, done } = await render(detail(PATH, 'http-service', { template: template() }, { template: true })));
+    expect(target.querySelector('[data-testid="golden-path-ladder"]')).toBeNull();
+    done();
+  });
+
   it('says the golden path declares no readiness checks only when it declares none', async () => {
     let { target, done } = await render(detail(PATH, 'http-service', { template: template({ noReadiness: true }) }, { template: true }));
     const line = target.querySelector('[data-testid="golden-path-no-readiness"]') as HTMLElement;

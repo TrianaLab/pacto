@@ -367,6 +367,12 @@
         {#if gpSig.value === 'verified' && gp.signature?.signer}<span class="se-sig-signer">Signer {gp.signature.signer}</span>{/if}
         {#if gp.signature && gp.signatureNote}<span class="se-note">{gp.signatureNote}</span>{/if}
       </div>
+      {#if gp.ladder || gp.skeletons?.length}
+        <div class="se-fact" data-testid="golden-path-ladder">
+          {#if gp.ladder}<span class="se-k">Ladder</span><span>{gp.ladder}</span>{/if}
+          {#if gp.skeletons?.length}<span class="se-k">Languages</span><span>{gp.skeletons.map((s) => s.name || s.id).join(', ')}</span>{/if}
+        </div>
+      {/if}
       {#if gp.noReadiness}<p class="t-meta se-noready" data-testid="golden-path-no-readiness">No readiness checks<ProvenanceMark label="No readiness checks" text="Services created from it start without readiness checks." /></p>{/if}
 
       <h3 class="t-subsection-title">Plugins</h3>
