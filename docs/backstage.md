@@ -3,6 +3,12 @@
 `pacto export backstage` writes the services Pacto knows as one multi-document
 YAML file of Backstage catalog entities.
 
+You commit that one file and point Backstage at it, so no repository needs its
+own `catalog-info.yaml`. The first diagram shows how the services reach
+Backstage and the second shows what each entity carries.
+
+The services reach Backstage from a file or from the dashboard:
+
 ```mermaid
 flowchart LR
     %% caption: One exported file, or the dashboard's route, gives Backstage every service Pacto knows.
@@ -14,8 +20,10 @@ flowchart LR
     route --> agents(["Agents"]):::agent
 ```
 
-You commit that one file and point Backstage at it, so no repository needs its
-own `catalog-info.yaml`.
+- `pacto export backstage` reads the same sources as `pacto fleet` and writes one catalog file.
+- When a source cannot be read, the command writes nothing and exits 2, so Backstage never orphans entities.
+- A dashboard with a fleet serves the same entities over one route.
+- Agents read the same services with `pacto_fleet_search`.
 
 <div class="pd-details" markdown>
 <section data-for="export" data-kicker="Export" markdown>
@@ -149,6 +157,8 @@ provenance is in `pacto_fleet_get`'s `ownerProvenance` and in
 </section>
 </div>
 
+Whichever way they arrive, the entities carry the same fields:
+
 ```mermaid
 flowchart LR
     %% caption: What each exported entity carries, from its kind to its annotations.
@@ -160,6 +170,10 @@ flowchart LR
     inferred --> ann("Annotations"):::core
     ann --> example("A Component"):::service
 ```
+
+- Each service becomes an entity with its owner, lifecycle, system and relations.
+- Every entity says how Pacto knows it, when and how completely.
+- Inferred and observed entities carry a tag, so you can filter them out of the catalog table.
 
 <div class="pd-details" markdown>
 <section data-for="entity" data-kicker="Entity" markdown>
@@ -309,3 +323,16 @@ spec:
 
 </section>
 </div>
+
+## Try it
+
+Export two services from your registry into one catalog file:
+
+```bash
+pacto export backstage --oci ghcr.io/acme/payments --oci ghcr.io/acme/ledger \
+  -o catalog/pacto-entities.yaml
+```
+
+## Next
+
+Read the owners Backstage already holds: [Read owners from your Backstage catalog](backstage-catalog.md).

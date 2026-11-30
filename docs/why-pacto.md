@@ -5,6 +5,12 @@ through a contract and is checked against who it affects before it applies.
 The checks work because Pacto knows who owns each service, what it calls,
 which versions it accepts and what actually runs.
 
+This page follows one change through review twice, first without Pacto and then
+with it, then says how to start. The change looks harmless in a diff, which is
+exactly why it is worth checking.
+
+`orders` 2.4.0 adds one enum value and moves a deprecation date:
+
 ```mermaid
 flowchart LR
     %% caption: The same change reviewed twice: without Pacto it breaks billing, with Pacto billing's team knows first.
@@ -17,7 +23,10 @@ flowchart LR
     consumers --> build("billing's next build"):::service
 ```
 
-This page follows one change through review twice, first without Pacto and then with it.
+- Without Pacto, the reviewer approves and `billing` breaks in production.
+- `pacto diff` classifies the added enum value as breaking.
+- `pacto impact` names `billing` and its owner, `finance`, before the merge.
+- `billing`'s next build warns `finance` about the earlier sunset date.
 
 <div class="pd-details" markdown>
 <section data-for="change" data-kicker="The change" markdown>
@@ -192,6 +201,8 @@ validation failed with 1 error(s)
 </section>
 </div>
 
+Once one change is checked this way, each team gains something and you can start small:
+
 ```mermaid
 flowchart LR
     %% caption: What each role gains, how to start small and where other tools fit.
@@ -200,6 +211,10 @@ flowchart LR
     roles(["Each role"]):::actor --> pilot[["Start with a pilot"]]:::stage
     limits("Limits"):::unknown -.-> pilot
 ```
+
+- Providers learn the version a change needs before they tag a release.
+- Consumers declare the versions they accept and hear about deprecations in their own build.
+- A pilot needs two or three services where one calls another and no change to service code.
 
 <div class="pd-details" markdown>
 <section data-for="roles" data-kicker="Roles" markdown>
@@ -266,3 +281,11 @@ you may already use.
 
 </section>
 </div>
+
+## Try it
+
+See the same review on your machine in five short steps: the [Quickstart](quickstart.md) breaks a consumer and lets Pacto name it.
+
+## Next
+
+Write a contract for a service you own: [Write a contract and check a change](developers.md).

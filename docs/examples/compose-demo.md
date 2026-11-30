@@ -9,6 +9,12 @@ Watch Pacto catch real problems on real containers on your laptop, with one
 command and no cluster: a call no contract declares, a declared call that never
 happens and a service that says it is up but serves nothing.
 
+The first diagram shows what the demo catches and the second shows what runs.
+Each finding is one you would want to know about before a change ships. The
+demo runs no delivery; the [Kubernetes demo](kubernetes-demo.md) does.
+
+Four services, three calls and one silent container:
+
 ```mermaid
 flowchart LR
     %% caption: Two calls where the contracts and the traffic disagree, and one service that serves nothing.
@@ -19,6 +25,13 @@ flowchart LR
     checkout ==>|"seen, never declared"| payments
     inventory("inventory<br/>up, serves nothing"):::bad
 ```
+
+- A call the contract declares and the traces show is matched.
+- A declared call no trace shows may be dormant or unseen in the window.
+- A call no contract declares is a shadow dependency: a change to `payments` could break `checkout` with no one warned.
+- `inventory` is up but serves nothing on its API port, and only the kernel view of `pacto agent` finds it.
+
+One command starts the stack that finds all of this:
 
 ```mermaid
 flowchart LR
@@ -31,7 +44,10 @@ flowchart LR
     dash -- "MCP" --> mcp(["Your agent"]):::agent
 ```
 
-The demo runs no delivery; the [Kubernetes demo](kubernetes-demo.md) does.
+- You need only Docker Compose 2.34 or newer and no login.
+- The dashboard opens on <http://localhost:8080/#/fleet>.
+- The registry holds the contracts, the signed target snapshots and the evidence.
+- Your agent reads the same fleet over MCP that the dashboard shows.
 
 <div class="pd-details" markdown>
 <section data-for="orders" data-kicker="Service" markdown>
@@ -316,6 +332,16 @@ Your agent reads the same fleet the dashboard shows, over stdio, with
 
 </section>
 </div>
+
+## Try it
+
+Resolve the demo release to its digest and start the stack, then open <http://localhost:8080/#/fleet>:
+
+```sh
+DEMO=$(docker manifest inspect -v ghcr.io/trianalab/pacto/demo:4.6.1 \
+  | sed -n 's/.*"digest": "\(sha256:[a-f0-9]*\)".*/\1/p' | head -1)
+docker compose -f "oci://ghcr.io/trianalab/pacto/demo@$DEMO" -p pacto-demo up -d --wait -y
+```
 
 ## Next
 

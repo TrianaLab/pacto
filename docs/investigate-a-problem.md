@@ -2,6 +2,13 @@
 
 Go from a misbehaving service to the changes made when it started, the services it affects and the teams to call, with evidence you can cite.
 
+[Mira](https://github.com/trianalab/mira), an OpenTelemetry trace store, says
+when a problem started. Pacto says what changed then, who depends on the
+service and who owns them. Together they turn an alert into a short list of
+suspects and the people to call.
+
+Follow the investigation from the misbehaving service:
+
 ```mermaid
 flowchart LR
     %% caption: Start from the service that misbehaves and end at a planned change and the owners to call.
@@ -15,6 +22,12 @@ flowchart LR
     records --> act{{"Plan a change"}}:::gate
     owners --> act
 ```
+
+- Mira answers when the problem started and which signals show it.
+- Delivery records list the changes made around then, and a correlation id lists the changes of one incident.
+- The graph names the services a problem reaches and the teams that own them.
+- Every answer carries its time, sources and limits, so you can cite it.
+- From the page where you found the problem, the dashboard plans a promote or an undo with your identity.
 
 <!-- TODO(494-rebase): add the pacto_investigate MCP prompt once 510-S10 lands. -->
 
@@ -184,6 +197,14 @@ pacto delivery propose -n prod --stage payments --type rollback \
 
 </section>
 </div>
+
+## Try it
+
+List the changes made to a service in the last two hours:
+
+```bash
+pacto delivery history --all --service payments --since 2h
+```
 
 ## Next
 

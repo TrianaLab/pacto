@@ -4,6 +4,13 @@ Check what Pacto did with standard tools only: read a record, check its
 signature, check the whole history and check that a released version was
 signed.
 
+You take three things from the team that runs Pacto: the public key, where a
+Stage's records live and the id of its newest record. Every check then runs
+with `oras`, `cosign` and `jq`, so an audit needs no Pacto software.
+The full detail is in [Signed records and history](integrations/kubernetes/delivery-records.md).
+
+Select a box for each check, in the order you run them:
+
 ```mermaid
 flowchart LR
     %% caption: Three things from the team that runs Pacto, then every check runs with standard tools.
@@ -29,23 +36,21 @@ flowchart LR
     history -.-> limits
 ```
 
-This page is for an auditor or security reviewer. The full detail is in
-[Signed records and history](integrations/kubernetes/delivery-records.md).
+- Each record is stored in your registry, attached to the Stage it describes.
+- `cosign` prints `Verified OK` when a record's signature holds.
+- Records are numbered per Stage, so a missing or reordered record shows when you check the whole history.
+- Every version Pacto promotes was signed by `pacto publish`, and `cosign verify` checks it.
+- Someone who controls both the registry and the cluster can hide the newest records, so keep the newest id from each audit.
 
 <div class="pd-details" markdown>
 <section data-for="says" data-kicker="Record" markdown>
 
 ## What a record says
 
-Words in links are defined in the [glossary](glossary.md): a
-[record](glossary.md#record) is signed by the [recorder](glossary.md#recorder)
-and stored in your [registry](glossary.md#registry) as a
-[referrer](glossary.md#referrer) of a [digest](glossary.md#digest). Each one
-is about one [change](glossary.md#change) to one [Stage](glossary.md#stage).
-A Stage's records form its [stream](glossary.md#stream), numbered and hung on
-one fixed digest, its [anchor](glossary.md#anchor). A
-[follower](glossary.md#follower) is a Stage in another cluster that takes the
-versions this Stage verified by reading its stream.
+A [record](glossary.md#record) is about one change to one
+[Stage](glossary.md#stage). A Stage's records form its
+[stream](glossary.md#stream), hung on its [anchor](glossary.md#anchor); a
+[follower](glossary.md#follower) is a Stage in another cluster that reads it.
 
 A record answers: what was asked, by whom, for which Stage, what each check
 said and why, who approved and how it ended. Refusals are recorded too. It
@@ -88,8 +93,7 @@ kubectl get stages.delivery.pacto.trianalab.io -n prod payments -o jsonpath='{.s
 # registry.example/pacto/streams@sha256:3a7f...
 ```
 
-If you have no cluster access, ask the platform team for this address. It
-never changes for a Stage.
+Without cluster access, ask the platform team; the address never changes.
 
 </section>
 <section data-for="key" data-kicker="Key" markdown>
@@ -342,3 +346,15 @@ See [Trust](golden-paths.md#trust) for how `pacto init --from` uses it.
 
 </section>
 </div>
+
+## Try it
+
+Check that a released version was signed, with the publisher's public key:
+
+```bash
+cosign verify --key cosign.pub registry.example/acme/payments@sha256:...
+```
+
+## Next
+
+Read how records are written and kept: [Signed records and history](integrations/kubernetes/delivery-records.md).

@@ -25,6 +25,11 @@ flowchart LR
   gate -- "breaks or unknown" --> decide(["A person decides"]):::actor
 ```
 
+- **See:** ask who owns a service, what it calls and what runs where, from the dashboard, the CLI or an agent.
+- **Gate:** every change gets a verdict for each consumer before it ships.
+- **Deliver:** when you opt in, cleared versions move through your Stages and the rest wait for a person.
+- What Pacto cannot observe is Unknown, and Unknown is never counted as safe.
+
 <div class="pd-details" markdown>
 <section data-for="ask" data-kicker="Who changes" markdown>
 

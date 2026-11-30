@@ -2,6 +2,12 @@
 
 The Pacto operator tells you, for every service in your cluster, whether what is running still matches its contract.
 
+You point a small `Pacto` resource at a contract and a workload. The operator
+compares the two and writes the verdict on the resource, so drift between what
+you declared and what you deployed shows up in `kubectl` and in your metrics.
+
+The operator reads three sources and reports in two places:
+
 ```mermaid
 flowchart LR
     %% caption: The operator joins what the contract declares with what runs, then reports it on the resource.
@@ -21,6 +27,12 @@ flowchart LR
     operator --> status("Status"):::service
     operator --> metrics("Metrics"):::service
 ```
+
+- Each `Pacto` resource reads `Compliant`, `NonCompliant` or `Unknown`, with a finding for each problem.
+- On your workloads the operator only reads; it never changes them.
+- The optional node agent catches a pod that reports ready while nothing listens on its port.
+- `status.externals` lists the systems outside the cluster each workload names.
+- The operator exports five Prometheus gauges for your dashboards and alerts.
 
 <div class="pd-details" markdown>
 <section data-for="cr" data-kicker="You write" markdown>
@@ -99,7 +111,7 @@ The contract says what the service is: its interfaces, dependencies, configurati
 
 ## What runs
 
-The operator reads what runs from the Kubernetes API and turns it into typed observations.
+The operator reads what runs from the Kubernetes API and never changes it.
 
 </section>
 <section data-for="agent-to-operator" data-kicker="Arrow" markdown>
@@ -110,6 +122,14 @@ The node agent publishes what the kernel saw on each socket, and the operator me
 
 </section>
 </div>
+
+## Try it
+
+List every `Pacto` resource and its verdict:
+
+```bash
+kubectl get pactos -A
+```
 
 ## Next
 

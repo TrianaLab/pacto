@@ -3,6 +3,12 @@
 The dashboard draws every service on one map, with its problems on it,
 whether the fleet has 40 services or 10000.
 
+The map leads the Overview, with the list of what needs attention beside it.
+Zoom out to see domains and teams, zoom in to one service and its calls, and
+get the same answer from a terminal or an agent.
+
+Select a box for each way to read the map:
+
 ```mermaid
 flowchart LR
     %% caption: One map for the whole fleet; zoom, group or focus, and the same answer from a terminal.
@@ -16,6 +22,11 @@ flowchart LR
     group --> attention{{"Attention list"}}:::gate
     focus -.-> term(["Terminal or agent"]):::agent
 ```
+
+- Two figures sit above the map: how much of what Pacto observes matches the contracts, and how complete the contracts are.
+- With no observation source the match reads "Pacto observes nothing yet", never 100%.
+- Group services by domain, owner team or environment, and focus on one to see its callers and callees.
+- `pacto fleet map` and `pacto_fleet_map` give the same answer as text and JSON.
 
 <div class="pd-details" markdown>
 <section data-for="map" data-kicker="Dashboard" markdown>
@@ -168,3 +179,15 @@ and MCP read no Stages, so they list environments by name and say so.
 
 </section>
 </div>
+
+## Try it
+
+Print the demo fleet's map from a clone of the repository:
+
+```bash
+pacto fleet map --local examples/demo/bundles --target-state examples/demo/fleet-targets.yaml
+```
+
+## Next
+
+See what the map draws: [The operational graph](operational-graph.md).

@@ -2,6 +2,12 @@
 
 With OCIOps your registry decides what runs where: every version is a signed OCI artifact, every decision leaves signed evidence beside it and you check any change without opening a pull request.
 
+CI publishes signed versions, the hub reads them by digest and records every
+decision back, and Flux or Argo CD still apply the version. You keep one
+auditable source of truth that no one can rewrite, with or without Git.
+
+Every arrow meets the registry:
+
 ```mermaid
 flowchart LR
   %% caption: Every arrow meets the registry: what runs is read from it by digest and recorded back to it.
@@ -16,6 +22,12 @@ flowchart LR
   %% TODO(494-rebase): draw the export path once 511-S9 ships pacto export helm:
   %% registry -->|pacto export helm| chart[("Helm chart in OCI")]:::registry
 ```
+
+- `pacto publish` signs each version, so a Stage can check who published it.
+- The hub reads every version by digest, never by a tag that can move.
+- Each finished operation can leave a signed record you check with `oras` and `cosign`, without Pacto.
+- A member cluster joins through the registry alone, with no network path to the hub.
+- Teams that keep manifests in Git still can.
 
 <div class="pd-details" markdown>
 <section data-for="ci" data-kicker="Publish" markdown>
@@ -76,7 +88,7 @@ A member cluster joins the hub through the registry alone, with no kubeconfig an
 - [Member clusters](member-clusters.md)
 
 </section>
-<section data-for="applier" data-kicker="Applier" markdown>
+<section data-for="applier" data-kicker="Apply" markdown>
 
 ## Git is optional
 
@@ -121,6 +133,14 @@ Pacto writes the digest onto a Flux [OCIRepository](glossary.md#ocirepository) o
 
 </section>
 </div>
+
+## Try it
+
+From a service folder, see what a signed publish would push and what would refuse it; this writes nothing:
+
+```bash
+pacto publish --plan
+```
 
 ## Next
 

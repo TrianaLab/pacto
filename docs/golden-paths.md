@@ -3,6 +3,14 @@
 Start a new service from a contract your platform team publishes, and the
 fleet links the service back to the path it came from.
 
+This guide follows the `http-service` path of the
+[demo](examples/dashboard-demo.md#start-a-service-from-a-golden-path) from
+both sides: the platform team that publishes it and the developer who starts
+from it. Every new service then starts with the files and checks your
+platform expects.
+
+Select a box for each step, from publishing a path to following the new service:
+
 ```mermaid
 flowchart LR
     %% caption: The platform team publishes a path; a developer, the dashboard or an agent creates a service from it.
@@ -17,9 +25,11 @@ flowchart LR
     deliv --> follow("Follow the creation"):::service
 ```
 
-This guide follows the `http-service` path of the
-[demo](examples/dashboard-demo.md#start-a-service-from-a-golden-path) from
-both sides.
+- A golden path is a signed Pacto bundle whose contract declares `service.template`.
+- `pacto init --from` copies the path and gives the new service its own name, owner, version and signing key.
+- Pacto checks who signed the path; with no template key the signature step reads `unknown`.
+- The new contract is validated with every reference resolved before any file is written.
+- The dashboard and agents create services from the same path.
 
 <div class="pd-details" markdown>
 <section data-for="publish" data-kicker="Platform team" markdown>
@@ -231,7 +241,7 @@ refusals.
 Pacto checks the signature against the template keys of a trust config, read
 from `--trust` or `PACTO_DELIVERY_TRUST` (`pacto mcp --delivery-trust` for an
 agent). A template key has `role: template` and lists in `streams` the
-`path.Match` patterns of the repositories it may sign for, such as
+glob patterns of the repositories it may sign for, such as
 `ghcr.io/acme/paths/*`; empty means every repository. It takes no `untilSeq`,
 `untilRecord` or `providers`: to stop trusting a signer, remove its entry. A
 bare PEM key given to `--trust` is a template key for every repository. A bare
@@ -300,3 +310,16 @@ steps and the fleet's checklist.
 
 </section>
 </div>
+
+## Try it
+
+See what a new service from the path would hold; `--plan` changes nothing:
+
+```bash
+pacto init gift-cards --from oci://ghcr.io/acme/paths/http-service:1.0.0 \
+  --owner checkout --domain commerce --registry ghcr.io/acme --plan
+```
+
+## Next
+
+Give the new service a database: [Provision infrastructure through contracts](provision-infrastructure.md).

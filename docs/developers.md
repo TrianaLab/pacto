@@ -2,6 +2,12 @@
 
 Give each service you own a contract, and Pacto tells you before every merge which consumers your change breaks.
 
+Six steps take a service from no contract to delivery through Stages. The
+first four run on your machine and the last two in your pipeline and cluster.
+The [Quickstart](quickstart.md) runs steps 1 to 4 on a two-line contract first.
+
+Select a step for its commands:
+
 ```mermaid
 flowchart LR
     %% caption: Six steps from a first contract to delivery through Stages.
@@ -11,7 +17,11 @@ flowchart LR
     validate --> impact("4 pacto impact"):::core --> ci{{"5 pacto ci"}}:::gate --> stages[["6 Stages"]]:::stage
 ```
 
-The [Quickstart](quickstart.md) runs steps 1 to 4 on a two-line contract first.
+- `pacto init` writes a contract from the Dockerfile, Kubernetes files, Helm chart and owner files a folder already holds.
+- Each dependency needs the range of versions you accept, or impact cannot tell whether a change breaks you.
+- `pacto impact` lists who depends on your service, whether each accepts the new version and who owns it.
+- `pacto ci --publish` builds, pushes and signs a version and never overwrites a published one.
+- Delivery is opt-in, and each Stage starts on observe: it moves nothing until you choose.
 
 <div class="pd-details" markdown>
 <section data-for="init" data-kicker="Step 1 of 6" markdown>
@@ -142,6 +152,14 @@ In the dashboard, **Delivery** opens the **Inbox** of changes waiting for your d
 
 </section>
 </div>
+
+## Try it
+
+Plan the contracts for every service folder in your repository; the plan changes nothing:
+
+```bash
+pacto init --plan services/*
+```
 
 ## Verify
 

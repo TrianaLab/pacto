@@ -3,6 +3,13 @@
 One Pacto reads the Pacto resources of several clusters, and each signed-in
 person sees only what each cluster's own RBAC lets them read.
 
+Name clusters by kubeconfig context or let them join through the registry, and
+every answer says which clusters it read. A consumer in any cluster still
+counts when you check a change. Keys and cluster names are in
+[Clusters and target keys](operational-graph-clusters.md).
+
+Select a box for how Pacto reads clusters and what each person sees:
+
 ```mermaid
 flowchart LR
     %% caption: Many clusters, one view, and each person sees only what each cluster lets them read.
@@ -23,8 +30,10 @@ flowchart LR
     across --> records
 ```
 
-Keys and cluster names are covered in
-[Clusters and target keys](operational-graph-clusters.md).
+- `--context`, once per cluster, reads several clusters with each context's own credentials; Pacto writes nothing.
+- Each cluster's API server decides what a signed-in person may see there.
+- A cluster you cannot see is named in the answer and marks it partial; it is never left out.
+- A consumer in another cluster that does not accept a change blocks it.
 
 <div class="pd-details" markdown>
 <section data-for="join" data-kicker="Registry" markdown>
@@ -59,9 +68,8 @@ the named contexts replace the current context: the dashboard neither reads
 it nor signs people in against it. Each context is read with its own
 credentials, even when Pacto runs in a pod with a kubeconfig it mounts itself.
 
-These reads are ad hoc and read-only. Pacto reads Pacto resources only, never
-delivery objects or an internal developer platform, and writes nothing in any
-cluster.
+These reads are read-only: Pacto reads Pacto resources only, never delivery
+objects, and writes nothing in any cluster.
 
 ### Each cluster is read once
 
@@ -84,8 +92,7 @@ context keeps working without an identity.
 
 The dashboard signs people in against one cluster, the sign-in cluster: the
 in-cluster configuration when the dashboard runs in a pod, else the first
-`--context`, else the current context. The dashboard prints it at start-up as
-`Sign-in cluster:`.
+`--context`, else the current context.
 
 </section>
 <section data-for="sees" data-kicker="RBAC" markdown>
@@ -96,9 +103,7 @@ Pacto asks each cluster's API server, with that context's credentials, a
 SubjectAccessReview about the signed-in person. A grant on `prod` in
 `eu-prod` shows `prod` in `eu-prod` only, never `prod` in `us-prod`. Each
 context's credentials need `create subjectaccessreviews` in their cluster.
-Answers are kept for a minute per cluster, person, resource and namespace, so a
-removed RoleBinding hides its namespace within that time. A failed review is
-never kept.
+A removed RoleBinding hides its namespace within a minute.
 
 Every cluster reviews the same person the sign-in cluster signed in. This is
 right when every cluster maps people the same way: one OIDC issuer with the
@@ -156,8 +161,7 @@ cluster has, such as a cluster's name, answers an empty list with a
 pacto fleet entities --kind target --cluster 9f1c4e2a-... --context eu-prod --context us-prod
 ```
 
-The MCP tool `pacto_fleet_entities` takes the same `cluster` argument and the
-dashboard API takes `?cluster=`. On the dashboard, the Services and Targets
+The MCP tool `pacto_fleet_entities` takes the same `cluster` argument. On the dashboard, the Services and Targets
 lists show a Cluster filter with a line such as
 `Showing 1 of 2 clusters (us-prod: no access)`, and Data sources shows each
 cluster's status, both only when two or more clusters are known.
@@ -199,8 +203,7 @@ finds the registry as `pacto cluster list` does.
 When an answer reads more than one cluster, `pacto impact` prints a
 `Clusters read:` line and a `clusters:` line under each consumer, and Change
 analysis names each target in the Runs on cell with its cluster, such as
-`eu-prod / checkout`. Labels use the cluster's display name. The UID appears
-only in JSON and tooltips.
+`eu-prod / checkout`.
 
 ### Delivery views
 
@@ -230,3 +233,15 @@ a cluster is hidden, with a `HOME_CLUSTER_UNKNOWN` limitation that counts them.
 
 </section>
 </div>
+
+## Try it
+
+Read two clusters at once and see each one's status on the `Clusters:` line:
+
+```sh
+pacto fleet status --context eu-prod --context us-prod
+```
+
+## Next
+
+Let a cluster join through the registry alone: [Member clusters](member-clusters.md).

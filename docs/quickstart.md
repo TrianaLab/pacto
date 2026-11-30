@@ -9,6 +9,10 @@ search:
 
 Catch a breaking change before it ships and see which consumer it breaks, in five short steps on your machine. You need no account, registry or cluster.
 
+You write a [contract](glossary.md#contract) for `orders`, give it two consumers, then break one of them and let Pacto name it. The same check runs in CI later, so a breaking change never reaches the teams that call you by surprise.
+
+Each box in the diagram is one step, with its commands and output:
+
 ```mermaid
 flowchart LR
     %% caption: Five steps from an empty folder to the consumer a change breaks.
@@ -20,7 +24,11 @@ flowchart LR
     breakit --> impact{{"Who breaks"}}:::gate
 ```
 
-You write a [contract](glossary.md#contract) for `orders`, give it two consumers, then break one of them and let Pacto name it.
+- A contract starts at two lines: a `pactoVersion` and a service name.
+- Each consumer declares the range of `orders` versions it accepts.
+- `pacto diff` classifies the change as breaking and exits 1, so a CI job can block the merge.
+- `pacto impact` gives each consumer its own verdict: `checkout` breaks and `reporting` does not.
+- With nothing saying where services run, the gate reads `unverified`: Pacto reports what it cannot see.
 
 <div class="pd-details" markdown>
 <section data-for="install" data-kicker="Step 1 of 5" markdown>
@@ -171,6 +179,14 @@ explains the three outcomes.
 
 </section>
 </div>
+
+## Try it
+
+Install Pacto, then open **Install Pacto** in the diagram and follow the steps:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh | bash
+```
 
 ## Next
 

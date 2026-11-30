@@ -2,6 +2,12 @@
 
 Before you merge, `pacto impact` names every service your change affects, whether each still accepts the new version, where it runs and who owns it.
 
+The first diagram shows the verdicts for one change, auth 3.0.0, and the second
+shows where they come from. The CLI, agents and the dashboard get the same
+answer, so a merge, a promotion and a review all read one verdict.
+
+Three consumers of auth get three different verdicts:
+
 ```mermaid
 flowchart LR
     %% caption: Each consumer gets its own verdict, and Unknown is never counted as fine.
@@ -20,6 +26,11 @@ flowchart LR
     checkout -- "runs in production" --> gate{{"Release gate<br><span class='sub'>blocked</span>"}}:::gate
     ledger -- "unknown" --> gate
 ```
+
+- Each consumer's own range decides its verdict: `checkout` breaks and `reporting` does not.
+- A consumer with no range is `unknown`, and unknown never clears a breaking change.
+- An incompatible consumer that runs somewhere blocks the release gate.
+- The gate sets the exit code: `1` blocked, `2` unverified and `0` clear.
 
 <div class="pd-details" markdown>
 <section data-for="change" data-kicker="The change" markdown>
@@ -114,7 +125,7 @@ Every answer ends in a release gate, `gate`, with the reason in `gateReason`. Th
 
 A command that could not run also exits `1`, with nothing on stdout. The answer also carries `ranges`, the [range coverage](impact-consumers.md#range-coverage) of the changed service's consumers, each announced consumer's `break` state and an [advisory](impact-consumers.md#a-possible-break-on-an-inferred-interface) when a changed spec is only inferred.
 
-`unverified` exists because a breaking change with consumers is never safe by default. A consumer can be incompatible on paper with no known target, declare no range, or match only by range. `--local` bundles declare no targets, so a declared-only run of a breaking change with consumers exits `2`:
+`--local` bundles say nothing about where consumers run, so a breaking change with consumers exits `2`:
 
 ```console
 $ pacto impact ./api-v1 ./api-v2 --local ./fleet
@@ -194,6 +205,8 @@ An unknown verdict does not block on its own, and it never clears a breaking cha
 </section>
 </div>
 
+Each of those verdicts comes from two inputs, the diff and the graph:
+
 ```mermaid
 flowchart LR
     %% caption: The diff says how the contract changed and the graph says who that reaches.
@@ -213,6 +226,11 @@ flowchart LR
     answer --> agents
     answer --> dashboard
 ```
+
+- The diff classifies the change as breaking, potentially breaking or not.
+- The graph follows every dependent, direct and transitive, to the places it runs and the owners to tell.
+- A partial graph gives a partial answer, never a clear one.
+- Agents call the read-only `pacto_impact` tool and the dashboard opens **Change analysis**.
 
 <div class="pd-details" markdown>
 <section data-for="oldrev" data-kicker="Input" markdown>
@@ -237,7 +255,7 @@ The revision you are about to ship. A change can break consumers while every spe
 
 ## Semantic diff
 
-The diff says how the contract changed: `BREAKING`, potentially breaking or not; see [change classification](contract-reference/diff.md). It is computed once over the old and the new revision.
+The diff says how the contract changed: `BREAKING`, potentially breaking or not; see [change classification](contract-reference/diff.md).
 
 In the CLI
 :   `pacto diff`
@@ -318,7 +336,7 @@ For agents
 
 ## Change analysis
 
-In the dashboard the analysis is one half of the **Change analysis** workspace, served by `/api/fleet/impact`. It opens from a service or revision, with the pair in the URL to share, on one line: what kind of change it is and who it reaches, with what changed, the affected consumers, owners and targets and the evidence gaps folded below. It reads the published snapshot, so its `snapshotId` matches the graph. The **include-observed** control is enabled only when the host declares an observation source. **Plan…** offers what you may do ([act on what you found](investigate-a-problem.md#act-on-what-you-found)).
+In the dashboard the analysis is one half of the **Change analysis** workspace. It opens from a service or revision, with the pair in the URL to share. The **include-observed** control is enabled only when the host declares an observation source. **Plan…** offers what you may do ([act on what you found](investigate-a-problem.md#act-on-what-you-found)).
 
 ![Change analysis for payments-service 1.2.1 to 2.0.1: the change is breaking and blocked, and the Incompatible lane names api-gateway and orders-service](assets/screenshots/dashboard-change-analysis-light.png#only-light)
 ![Change analysis for payments-service 1.2.1 to 2.0.1: the change is breaking and blocked, and the Incompatible lane names api-gateway and orders-service](assets/screenshots/dashboard-change-analysis-dark.png#only-dark)
@@ -327,6 +345,14 @@ A dashboard that serves other people takes only `oci://` refs of revisions in yo
 
 </section>
 </div>
+
+## Try it
+
+Compare the revision you published last with the one you are about to ship:
+
+```bash
+pacto impact ./payments-api@1.4.0 ./payments-api@2.0.0 --local ./services
+```
 
 ## Next
 

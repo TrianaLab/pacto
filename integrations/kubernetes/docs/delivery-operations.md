@@ -3,6 +3,13 @@
 How a change is planned, proposed and approved, for
 [Pacto delivery](delivery.md).
 
+Every change to what a Stage runs takes four steps: list the candidates, plan,
+propose and approve. The plan tells you, before anything moves, which checks
+pass and who would be asked. Setting up a Stage is in
+[Delivery reference: setup and gates](delivery-setup.md).
+
+Select a step for its command and what it checks:
+
 ```mermaid
 flowchart LR
     %% caption: A change is planned, proposed and approved; a person can cancel or roll it back.
@@ -17,8 +24,11 @@ flowchart LR
     approve -.-> who(["Who may do what"]):::actor
 ```
 
-Setting up a Stage is in
-[Delivery reference: setup and gates](delivery-setup.md).
+- `candidates` lists the versions a Stage may take, and the operation records the digest.
+- `plan` predicts each gate's verdict and the one question a person would be asked.
+- `propose` refuses with `PlanStale` when anything moved since the plan.
+- Agents propose and cancel their own changes; only people approve.
+- `cancel` works until the Stage moves; after that, propose a rollback.
 
 <div class="pd-details" markdown>
 <section data-for="cand" data-kicker="Step 1 of 4" markdown>
@@ -198,3 +208,15 @@ propose and cancel only when the apiserver says the caller is an agent.
 
 </section>
 </div>
+
+## Try it
+
+See which versions the `payments` Stage in prod may take:
+
+```bash
+pacto delivery candidates -n prod --stage payments
+```
+
+## Next
+
+See where each Stage stands and why a version cannot move yet: [Status, progress and lifecycle](delivery-status.md).

@@ -4,6 +4,13 @@ You run the platform other teams deploy to. Read any team's contract to see
 what its service needs to run: its kind of workload, whether it keeps data, its
 APIs, the services it calls and its settings.
 
+The first diagram is your daily workflow on one contract and the second is what
+you offer teams back: offerings, your own capabilities and golden paths.
+[Write a contract and check a change](developers.md) connects one service to
+delivery; this page covers the rest of the job.
+
+Five commands take you from a pulled contract to generated files:
+
 ```mermaid
 flowchart LR
     %% caption: Five commands from a pulled contract to generated output; the diff also gates CI.
@@ -13,8 +20,10 @@ flowchart LR
     diff --> ci{{"CI gate"}}:::gate
 ```
 
-[Write a contract and check a change](developers.md) connects one service to
-delivery. This page covers the rest of the job.
+- `explain`, `diff`, `graph` and `generate` read `oci://` references directly, so pulling first is optional.
+- `pacto explain` shows what a service needs: its workload, state, APIs, dependencies and settings.
+- `pacto diff` exits non-zero on a breaking change, so the same command gates CI.
+- `pacto generate` runs a plugin, and your own plugin can write deployment files.
 
 <div class="pd-details" markdown>
 <section data-for="pull" data-kicker="Step 1 of 5" markdown>
@@ -65,7 +74,7 @@ payments-api@2.1.0
 └─ notifications@1.0.0 (shared)
 ```
 
-Pacto follows each dependency to its own contract in the registry, all the way down, and caches the results. Add `--with-references` to also show configuration and policy references, or `--only-references` to show only those.
+Pacto follows each dependency to its own contract in the registry, all the way down. Add `--with-references` to also show configuration and policy references, or `--only-references` to show only those.
 
 </section>
 <section data-for="generate" data-kicker="Step 5 of 5" markdown>
@@ -92,6 +101,8 @@ pipeline step. [Put it in your repository](ci.md) adds it to every pull request.
 </section>
 </div>
 
+The same contracts are how you offer things back to teams:
+
 ```mermaid
 flowchart LR
     %% caption: What a contract asks of your platform, and what you offer back.
@@ -101,6 +112,11 @@ flowchart LR
     offer("Offerings"):::service --> cap("Your own capability"):::core
     gp[["Golden paths"]]:::stage -.-> offer
 ```
+
+- How a service is deployed stays in its own Kubernetes files; the contract says what the service is.
+- An offering is a provider contract whose schema checks the values developers write.
+- Your own capability, such as an image scanner, is an ordinary provider contract with an adapter that reports signed evidence.
+- A golden path gives teams a signed starting point that `pacto init --from` copies.
 
 <div class="pd-details" markdown>
 <section data-for="mapping" data-kicker="Kubernetes" markdown>
@@ -209,7 +225,7 @@ report arrives. A report from an unsigned target-state file reads
 "Ready (unsigned)" and never counts as positive. `unresolvedUses` counts the
 declared references that may name your provider but did not resolve.
 
-Delivery appliers and operation types are built in. Extension capabilities
+Extension capabilities
 (`capabilities[].type: extension`) stay unverified, so report a scanner's
 verdict as provisioning or runtime evidence. Pacto skips a generated MCP tool
 of a provider bundle whose name starts with `pacto_`; see
@@ -245,3 +261,15 @@ with `pacto init --from`, and the fleet links each one back to its path. See
   [what they actually do on the network](integrations/kubernetes/runtime-conformance.md)
 - [The operational graph](operational-graph.md): the fleet-wide read model
 - [For developers](developers.md): the other side of the same contract
+
+## Try it
+
+Read what a published service needs from your platform:
+
+```bash
+pacto explain oci://ghcr.io/acme/contracts/payments-api:2.1.0
+```
+
+## Next
+
+Offer your first kind of infrastructure: [Provision infrastructure through contracts](provision-infrastructure.md).

@@ -3,6 +3,12 @@
 Install the `pacto` CLI and its two plugins with one command, check what you
 installed and keep it up to date.
 
+Pick one of three ways in, then check the release with `pacto version`. The
+boxes also cover updates, removal and how to check who built a release. To run
+Pacto on Kubernetes, see [Install the operator](integrations/kubernetes/installation.md).
+
+Select a box for its commands:
+
 ```mermaid
 flowchart LR
     %% caption: Three ways in, one check that you run the release you expect.
@@ -30,21 +36,20 @@ flowchart LR
     verify -.-> supply
 ```
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh | bash
-pacto version   # the first line names the release you installed
-```
+- The installer script is the quickest way in and also installs the two official plugins.
+- `go install` and a source build install the CLI alone, with no plugins.
+- `pacto version` names the release you run; an older one means another copy comes first on your `PATH`.
+- `pacto update` checks the new binary's SHA-256 before it replaces the old one.
+- The operator, delivery and dashboard images carry Cosign signatures; CLI binaries ship checksums and build provenance.
 
 <!-- TODO(494-rebase): say core 5.x and `go install github.com/trianalab/pacto/v5/cmd/pacto@latest` once the /v5 module path lands, and link MIGRATION.md "Core 5" for upgrades from 4.x. -->
-
-To run Pacto on Kubernetes, see [Install the operator](integrations/kubernetes/installation.md).
 
 <div class="pd-details" markdown>
 <section data-for="script" data-kicker="Recommended" markdown>
 
 ## Via installer script
 
-The script checks each download's SHA-256 checksum and puts `pacto` and the two [official plugins](plugins.md) in `/usr/local/bin`. A plugin that fails to install leaves a warning. Pass `--version` for a specific release: `bash -s -- --version v4.0.0`.
+The script checks each download's SHA-256 checksum and puts `pacto` and the two [official plugins](plugins.md) in `/usr/local/bin`. Pass `--version` for a specific release: `bash -s -- --version v4.0.0`.
 
 !!! warning "If the script cannot find a version (GitHub API rate limit)"
     On a shared network the unauthenticated GitHub API limit can make the script fail with `Failed to fetch latest version`. Set `GH_TOKEN` to any GitHub token and run it again:
@@ -181,7 +186,7 @@ gh attestation verify oci://ghcr.io/trianalab/pacto/operator:<version> --repo Tr
   --source-digest "${k8s_sha:?tag not found}" --deny-self-hosted-runners
 ```
 
-`${sha:?tag not found}` stops the command when the tag lookup returns nothing, since an empty `--source-digest` turns the commit check off. The command exits 0 and prints `✓ Verification succeeded!` when the provenance verifies; any other status means do not run it. Scripts can add `--format json` and read `.[].verificationResult.statement.predicateType`, which is `https://slsa.dev/provenance/v1`. Core v4.5.0, Kubernetes v6.5.0 and earlier carry no attestation.
+`${sha:?tag not found}` stops the command when the tag lookup returns nothing, since an empty `--source-digest` turns the commit check off. The command exits 0 and prints `✓ Verification succeeded!` when the provenance verifies; any other status means do not run it. Core v4.5.0, Kubernetes v6.5.0 and earlier carry no attestation.
 
 To check that a download matches the release page, use the checksum:
 
@@ -202,8 +207,6 @@ A checksum shows only that the download matches the release page. For a release 
 | Pacto core | The `pacto` CLI and the Go library `github.com/trianalab/pacto/v4` | 4.x |
 | Kubernetes integration | The operator, its Helm chart and delivery | 7.x |
 
-The version selector at the top of these docs follows Pacto core.
-
 A contract with `pactoVersion: "2.1"` needs Pacto core 4.1.0 or later and
 operator 6.1.0 or later. A contract with `pactoVersion: "2.2"` needs Pacto core
 4.3.0 or later and operator 6.3.0 or later. A contract with `pactoVersion: "2.3"`
@@ -218,6 +221,13 @@ long each version is supported.
 
 </section>
 </div>
+
+## Try it
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pacto.sh | bash
+pacto version   # the first line names the release you installed
+```
 
 ## Next
 

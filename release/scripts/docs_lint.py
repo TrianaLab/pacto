@@ -300,6 +300,7 @@ def selftest() -> None:
     selftest_wording()
     selftest_interactive()
     selftest_internals()
+    selftest_guided()
 
 
 def selftest_visual() -> None:
@@ -502,21 +503,26 @@ def anatomy_violations(rel: str, raw: str) -> list[str]:
         out.append(f"{rel}: no purpose sentence directly under the H1")
     h2 = [(i, m.group(2).strip()) for i, ln in enumerate(lines)
           for m in [HEADING.match(ln)] if m and len(m.group(1)) == 2]
-    nexts = [i for i, t in h2 if t == "Next"]
-    if len(nexts) != 1:
-        out.append(f"{rel}: has {len(nexts)} '## Next' sections (want exactly 1)")
-    elif h2[-1][1] != "Next":
-        out.append(f"{rel}: '## Next' is not the last H2")
-    else:
-        end = next((i for i in range(nexts[0] + 1, len(lines)) if re.match(r"^#{1,2} ", lines[i])), len(lines))
-        links = LINK.findall("\n".join(lines[nexts[0] + 1:end]))
-        if len(links) != 1:
-            out.append(f"{rel}: '## Next' holds {len(links)} links (want exactly 1)")
+    out += next_violations(rel, lines, h2)
     steps = [(t, STEP.match(t)) for _, t in h2 if STEP.match(t)]
     for n, (title, m) in enumerate(steps, 1):
         if int(m.group(1)) != n or m.group(2) is None or int(m.group(2)) != len(steps):
             out.append(f"{rel}: H2 '{title}' should read 'Step {n} of {len(steps)}'")
     return out
+
+
+def next_violations(rel: str, lines: list[str], h2: list[tuple[int, str]]) -> list[str]:
+    """Exactly one `## Next`, the last H2, holding exactly one link."""
+    nexts = [i for i, t in h2 if t == "Next"]
+    if len(nexts) != 1:
+        return [f"{rel}: has {len(nexts)} '## Next' sections (want exactly 1)"]
+    if h2[-1][1] != "Next":
+        return [f"{rel}: '## Next' is not the last H2"]
+    end = next((i for i in range(nexts[0] + 1, len(lines)) if re.match(r"^#{1,2} ", lines[i])), len(lines))
+    links = LINK.findall("\n".join(lines[nexts[0] + 1:end]))
+    if len(links) != 1:
+        return [f"{rel}: '## Next' holds {len(links)} links (want exactly 1)"]
+    return []
 
 
 # The landing is the one exception (`anatomy: landing`): it has no `## Next`,
@@ -726,6 +732,18 @@ def interactive_violations(rel: str, raw: str) -> list[str]:
     return out
 
 
+# A diagram's accessible title and description reach the drawing as text that
+# is escaped once more on the way, so `<` or `>` would show as `&lt;` to a
+# screen reader. Say it in words ("at least", "below") instead.
+ACC_LINE = re.compile(r"^\s*(accTitle|accDescr)\s*:(.*)$", re.M)
+
+
+def acc_violations(rel: str, raw: str) -> list[str]:
+    return [f"{rel}: {m.group(1)} holds '<' or '>' (write it in words)"
+            for code in MERMAID_FENCE.findall(raw) for m in ACC_LINE.finditer(code)
+            if re.search(r"[<>]", m.group(2))]
+
+
 def selftest_interactive() -> None:
     """The diagram parser sees every shape and arrow form the site uses."""
     code = (
@@ -746,6 +764,8 @@ def selftest_interactive() -> None:
     for want in ["details 'nope' names no box", "box 'st' has no details", "arrow 'g-to-ag' (MCP) has no details"]:
         assert any(want in g for g in got), f"interactive leg missed {want!r}: {got!r}"
     assert "no interactive diagram" in interactive_violations("p.md", "# T\n\ntext\n")[0]
+    assert acc_violations("p.md", "```mermaid\nflowchart LR\n  accDescr: ranges >=2.0.0\n```\n"), "acc leg missed '>'"
+    assert acc_violations("p.md", "```mermaid\nflowchart LR\n  accDescr: ranges of 2.x\n  a -- \">=2\" --> b\n```\n") == []
     rows = [{"path": "a.md", "type": "guide", "decision": "rewrite"},
             {"path": "b.md", "type": "concept", "decision": "keep", "interactive": True},
             {"path": "c.md", "type": "guide", "decision": "merge"},
@@ -772,8 +792,11 @@ def missing_interactive(rows: list[dict]) -> list[str]:
             and r.get("interactive") is not True]
 
 
-def check_interactive(rows: list[dict]) -> None:
+def check_interactive(rows: list[dict], files: list[str]) -> None:
     bad: list[str] = missing_interactive(rows)
+    for rel in files:
+        with open(os.path.join(REPO_ROOT, rel), encoding="utf-8") as fh:
+            bad += acc_violations(rel, fh.read())
     for r in rows:
         if r.get("interactive") is not True:
             continue
@@ -791,13 +814,15 @@ def check_interactive(rows: list[dict]) -> None:
 # (`interactive: true`), so it grows with the restructure. Prose and inline code
 # (fenced code is free): no `pkg/` or `internal/` source paths, no Go qualified
 # names such as `validation.Evaluate`, and no CamelCase or call-style name named
-# as a function, type, struct, method or interface. User-facing names that look
+# as a function, type, struct, method or interface, in either order ("the
+# `Query` type", "a pure function, `Evaluate`"). User-facing names that look
 # like code go in INTERNALS_ALLOW.
 INTERNALS = re.compile(
     r"(?<![\w/.-])(?:pkg|internal)/[a-z]"
     r"|\b(?:validation|evidence|contract|fleet|finding|impact)\.[A-Z]\w+"
     r"|\b[A-Z][a-z0-9]+[A-Z]\w*(?:\([^)]*\))?`?\s+(?:function|type|struct|method|interface)\b"
-    r"|\b(?:function|method|struct)\s+`?[A-Z][A-Za-z0-9]+\(")
+    r"|\b(?:function|method|struct)\s+`?[A-Z][A-Za-z0-9]+\("
+    r"|\b(?:function|type|struct|method|interface),?\s+`[A-Z][A-Za-z0-9]*`")
 INTERNALS_ALLOW: set[str] = set()
 
 
@@ -808,8 +833,10 @@ def internals_violations(rel: str, raw: str) -> list[str]:
 
 def selftest_internals() -> None:
     assert internals_violations("p.md", "Run `pacto fleet search`; the `Compliant` state.\n```go\nvalidation.Evaluate(c)\n```\n") == []
+    assert internals_violations("p.md", "The finding type `HEALTH_FAILING` and the workload type `service`.\n") == []
     for bad in ["It lives in `pkg/fleet`.", "The QueryResult type holds it.", "Call `validation.Evaluate`.",
-                "The pure function `Evaluate(contract, evidence)` decides."]:
+                "The pure function `Evaluate(contract, evidence)` decides.",
+                "In code that comparison is a pure function, `Evaluate`.", "The type `QueryResult` holds it."]:
         assert internals_violations("p.md", bad + "\n"), f"internals leg missed: {bad}"
 
 
@@ -817,6 +844,149 @@ def check_internals(rows: list[dict]) -> None:
     bad = [v for r in rows if r.get("interactive") is True
            for raw in [read_page(r["path"])] if raw is not None for v in internals_violations(r["path"], raw)]
     report("(j) no implementation details on diagram-first pages", bad)
+
+
+# --- (k) guided pages ---------------------------------------------------------
+
+# The 2026-11-29 middle-ground amendment: a diagram-first page reads as a short
+# guided page, never a gallery of loose diagrams. Outside the drawers, on every
+# `interactive: true` row: the value sentence and a short orientation paragraph
+# come before the first diagram; each diagram is introduced by a sentence right
+# above it and followed by three to five short takeaways (a list, after the
+# diagram or after its details); two diagrams never sit back to back without a
+# line saying how they relate; a `## Try it` section shows it working; and one
+# `## Next` closes the page. The landing (`anatomy: landing`) keeps only the
+# diagram rules: its hero carries the value, the action and the paths.
+TAKEAWAYS = (3, 5)
+TAKEAWAY_WORDS = 30
+TOP_ITEM = re.compile(r"^(?:[-*+]|\d+[.)])[ \t]")
+
+
+def page_blocks(raw: str) -> list[tuple[str, str]]:
+    """(kind, text) per block of what the reader sees around the drawers.
+
+    Kinds: mermaid, fence, details, heading, list, para, other (tables, images,
+    admonitions, HTML).
+    """
+    text = re.sub(r"<!--.*?-->", "", FRONT_MATTER.sub("", raw), flags=re.S)
+    text = DETAILS_BLOCK.sub("\n<pd-details>\n", text)
+    out: list[tuple[str, str]] = []
+    buf: list[str] = []
+
+    def flush() -> None:
+        if not buf:
+            return
+        block, first = "\n".join(buf), buf[0].lstrip()
+        buf.clear()
+        if first == "<pd-details>":
+            kind = "details"
+        elif TOP_ITEM.match(first):
+            kind = "list"
+        elif NOT_A_SENTENCE.match(first) or IMAGE_LINE.match(first):
+            kind = "other"
+        else:
+            kind = "para"
+        out.append((kind, block))
+
+    lines = text.split("\n")
+    i = 0
+    while i < len(lines):
+        ln = lines[i]
+        fence = re.match(r"^[ \t]*(`{3,}|~{3,})(\w*)", ln)
+        if fence:
+            flush()
+            j = i + 1
+            while j < len(lines) and not lines[j].strip().startswith(fence.group(1)):
+                j += 1
+            out.append(("mermaid" if fence.group(2) == "mermaid" else "fence", "\n".join(lines[i:j + 1])))
+            i = j + 1
+            continue
+        if HEADING.match(ln):
+            flush()
+            out.append(("heading", ln))
+        elif not ln.strip():
+            flush()
+        else:
+            buf.append(ln)
+        i += 1
+    flush()
+    return out
+
+
+def guided_violations(rel: str, raw: str, landing: bool = False) -> list[str]:
+    out: list[str] = []
+    blocks = page_blocks(raw)
+    diagrams = [i for i, (k, _) in enumerate(blocks) if k == "mermaid"]
+    after_prev = 0  # where the previous diagram's takeaways end
+    for n, i in enumerate(diagrams, 1):
+        between = [k for k, _ in blocks[after_prev:i]]
+        if n > 1 and "para" not in between:
+            out.append(f"{rel}: diagram {n} follows diagram {n - 1} with no bridge (one line on how they relate)")
+        elif not i or blocks[i - 1][0] != "para":
+            out.append(f"{rel}: diagram {n} has no introducing sentence right above it")
+        # The takeaways sit right under the diagram, or under its details.
+        j = i + 2 if i + 1 < len(blocks) and blocks[i + 1][0] == "details" else i + 1
+        is_list = j < len(blocks) and blocks[j][0] == "list"
+        items = [ln for ln in blocks[j][1].split("\n") if TOP_ITEM.match(ln)] if is_list else []
+        if not TAKEAWAYS[0] <= len(items) <= TAKEAWAYS[1]:
+            out.append(f"{rel}: diagram {n} is followed by {len(items)} takeaways "
+                       f"(want {TAKEAWAYS[0]} to {TAKEAWAYS[1]} in a list under it)")
+        else:
+            out += [f"{rel}: diagram {n} takeaway '{it[:40]}...' is over {TAKEAWAY_WORDS} words"
+                    for it in re.split(r"\n(?=\S)", blocks[j][1]) if len(it.split()) > TAKEAWAY_WORDS + 1]
+        after_prev = j + 1 if items else i + 1
+    if landing:
+        return out
+    if diagrams:
+        paras = sum(1 for k, _ in blocks[:diagrams[0]] if k == "para")
+        if paras < 3:
+            out.append(f"{rel}: before the first diagram, want the value sentence, an orientation "
+                       f"paragraph and the introducing sentence ({paras} paragraphs)")
+    heads = [(i, t) for i, (k, t) in enumerate(blocks) if k == "heading"]
+    tries = [i for i, t in heads if t.strip() == "## Try it"]
+    if len(tries) != 1:
+        out.append(f"{rel}: has {len(tries)} '## Try it' sections (want exactly 1)")
+    elif not any(k in ("fence", "para", "list") for k, _ in blocks[tries[0] + 1:tries[0] + 3]):
+        out.append(f"{rel}: '## Try it' shows no command or click")
+    visible = [t for k, t in blocks if k not in ("details", "fence", "mermaid") for t in t.split("\n")]
+    h2 = [(i, m.group(2).strip()) for i, ln in enumerate(visible)
+          for m in [HEADING.match(ln)] if m and len(m.group(1)) == 2]
+    out += next_violations(rel, visible, h2)
+    return out
+
+
+def selftest_guided() -> None:
+    """The guided-page leg sees each part of the shape, and nothing inside a drawer."""
+    fence = "```mermaid\nflowchart LR\n  a(\"A\") --> b(\"B\")\n```\n\n"
+    details = '<div class="pd-details" markdown>\n<section data-for="a" markdown>\n## A\n\nx\n</section>\n</div>\n\n'
+    take = "- You get one.\n- You get two.\n- You get three.\n\n"
+    good = ("# T\n\nValue.\n\nOrientation one. Orientation two.\n\nThe diagram shows it.\n\n"
+            + fence + take + details + "The second diagram zooms in.\n\n" + fence + details + take
+            + "## Try it\n\n```bash\npacto x\n```\n\n## Next\n\n[Go on](next.md)\n")
+    assert guided_violations("p.md", good) == [], guided_violations("p.md", good)
+    cases = {
+        "no bridge": good.replace("The second diagram zooms in.\n\n", ""),
+        "diagram 1 has no introducing": good.replace("The diagram shows it.\n\n", "## H\n\n"),
+        "0 takeaways": good.replace(fence + take, fence, 1),
+        "2 takeaways": good.replace(take, "- One.\n- Two.\n\n", 1),
+        "over 30 words": good.replace("- You get one.", "- " + "w " * 40, 1),
+        "orientation": good.replace("Orientation one. Orientation two.\n\n", ""),
+        "0 '## Try it'": good.replace("## Try it", "## Run"),
+        "0 '## Next'": good.replace("## Next", "## Later"),
+        "holds 2 links": good.replace("[Go on](next.md)", "[Go on](next.md) or [back](b.md)"),
+    }
+    for want, page in cases.items():
+        got = guided_violations("p.md", page)
+        assert any(want in g for g in got), f"guided leg missed {want!r}: {got!r}"
+    landing = "# T\n\nIntro.\n\n" + fence + take + details
+    assert guided_violations("i.md", landing, landing=True) == [], "guided leg asks the landing for a Try it"
+
+
+def check_guided(rows: list[dict]) -> None:
+    bad = [v for r in rows if r.get("interactive") is True
+           for raw in [read_page(r["path"])] if raw is not None
+           for v in guided_violations(r["path"], raw, landing=r.get("anatomy") == "landing")]
+    report("(k) guided pages (orientation, introduced diagrams, takeaways, bridge, Try it, Next)", bad)
 
 
 # --- external linters -------------------------------------------------------
@@ -942,8 +1112,9 @@ def main() -> int:
     check_anatomy(rows)
     check_visuals(rows)
     check_wording(rows)
-    check_interactive(rows)
+    check_interactive(rows, files)
     check_internals(rows)
+    check_guided(rows)
 
     failed = [n for ok, n, _ in ledger if not ok]
     print("\n" + "=" * 60)

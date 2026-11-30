@@ -4,6 +4,12 @@ Runtime conformance checks that the running service really serves the ports
 and calls the services its contract says, anywhere Linux runs: a laptop, a CI
 job, a Docker host, a bare-metal server or a Kubernetes cluster.
 
+A health check can pass while nothing listens on the port callers use. Pacto
+watches what the service does on the network and names each gap against the
+contract, with the same finding codes the operator and the dashboard report.
+
+Select a box for how it works and what it needs:
+
 ```mermaid
 flowchart LR
     %% caption: The kernel watches the service's connections, and every check ends kept, broken or don't know.
@@ -16,6 +22,11 @@ flowchart LR
     watcher --> verdict{{"Verdict"}}:::gate
     verdict -.-> offk8s("Off Kubernetes"):::unknown
 ```
+
+- `pacto run` wraps one command, `pacto agent` watches a host and the node agent runs on every Kubernetes node.
+- All three run the same watcher and the same checks.
+- Every check ends kept, broken or don't know, and don't know never counts as kept.
+- Off Kubernetes some contract fields stay unverified, and the page lists which.
 
 <div class="pd-details" markdown>
 <section data-for="svc" data-kicker="Why" markdown>
@@ -183,7 +194,17 @@ tests that prove it.
 
 ## See also
 
-- [Evidence](evidence.md): how a remote host signs what it saw and reports it to
-  your platform.
 - [The model](model.md#collectors-and-the-evidence-boundary): how observations
   become findings.
+
+## Try it
+
+Run your service under the watcher and say which port serves its API:
+
+```bash
+pacto run --contract ./payments --bind api=8080 -- ./payments-server
+```
+
+## Next
+
+Send what a remote host saw to your platform: [External evidence](evidence.md).

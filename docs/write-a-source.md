@@ -4,6 +4,12 @@ Any tool, such as a platform, a service catalog or a deployment system, can
 feed Pacto the services, calls and running workloads it knows about, with no
 Pacto release and no Go code.
 
+It uses two signed formats Pacto already reads: records for services and their
+calls, and evidence for running workloads. What your tool knows then shows up
+in every Pacto answer, marked as contributed.
+
+One key signs what your tool sends down two paths:
+
 ```mermaid
 flowchart LR
     %% caption: One key signs both formats; records go to the registry and evidence to the Evidence Server.
@@ -18,7 +24,10 @@ flowchart LR
     ev --> fleet
 ```
 
-It uses two signed formats Pacto already reads.
+- Records carry inferred services and their calls, pushed to your registry.
+- Evidence carries the workloads that run a contract revision, sent to the Evidence Server.
+- Contributed calls are inferred: they never satisfy a range or clear a gate.
+- A contract that declares the same service wins over a record.
 
 <div class="pd-details" markdown>
 <section data-for="map" data-kicker="Start" markdown>
@@ -225,3 +234,15 @@ To read ranges and conformance back into your tool as well, see
 
 </section>
 </div>
+
+## Try it
+
+Make the producer's signing key; the first run of the script in **The producer** does this too:
+
+```bash
+pacto evidence keygen --out "$HOME/.pacto/keys" --producer my-idp --key-id my-idp-2026
+```
+
+## Next
+
+Read ranges and conformance back into your tool: [Sit on top of any platform](any-platform.md).

@@ -2,6 +2,13 @@
 
 Pacto delivery decides which version of each service runs in each environment, asks a person only when it must and rolls back a version that fails its checks.
 
+The first diagram shows the path a version takes through your environments and
+the second shows what happens to one change on that path. Delivery is opt-in:
+only with it does Pacto change what runs, and Flux or Argo CD still applies
+every version.
+
+A version moves from the registry to prod one Stage at a time:
+
 ```mermaid
 flowchart LR
   %% caption: A version reaches prod one Stage at a time, and each arrow is a check.
@@ -11,6 +18,11 @@ flowchart LR
   test -- "passed in test" --> prod[["prod"]]:::stage
   approver(["A person"]):::actor -- "approves" --> prod
 ```
+
+- Each service in each environment is a Stage, and a Stage takes only signed versions.
+- prod takes a version only after it passed in test.
+- A Stage promotes on its own only once a person has raised it up the autonomy ladder.
+- Agents can plan, ask for and cancel changes; only people approve.
 
 <div class="pd-details" markdown>
 <section data-for="registry" data-kicker="Source" markdown>
@@ -89,6 +101,8 @@ A person approves a change that is risky or that a check could not judge. The re
 </section>
 </div>
 
+Each arrow in that path is one change, and every change takes the same steps:
+
 ```mermaid
 flowchart LR
   %% caption: A person is asked only when a change is risky, and a version that fails after release rolls back once.
@@ -104,6 +118,12 @@ flowchart LR
   done -->|later fail| rolledback
   after -->|nothing safe to go back to| frozen{{"Frozen"}}:::gate
 ```
+
+- A change no consumer would break goes ahead on its own on an automatic level.
+- A risky change, or one a check could not judge, waits for a person.
+- A check that fails after release rolls the version back once, even an hour later.
+- With nothing safe to go back to, the Stage freezes and waits for a person.
+- Each change can leave a signed record of who asked, who approved and what each check said.
 
 <div class="pd-details" markdown>
 <section data-for="request" data-kicker="Who asks" markdown>
@@ -252,4 +272,14 @@ The Stage freezes instead of rolling back when there is nothing safe to go back 
     - [Publishing details](../../publishing.md) and the contract's [`publish` section](../../contract-reference/publish.md)
     - The [Kubernetes demo](../../examples/kubernetes-demo.md) runs all of it on your machine
 
-Delivery is opt-in: only with it does Pacto change what runs.
+## Try it
+
+See where each Stage of a service stands and what you may ask for:
+
+```bash
+pacto delivery status --service payments
+```
+
+## Next
+
+Plan, propose and approve your first change: [Plan, propose and approve](delivery-operations.md).

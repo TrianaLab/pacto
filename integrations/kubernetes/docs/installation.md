@@ -3,6 +3,13 @@
 Install the operator with one Helm command, then point it at a contract and it
 tells you whether the running service matches.
 
+Four steps take an empty cluster to a first verdict, on the dashboard the
+operator deploys for you. Chart coordinates are on the
+[published artifacts](artifact-hub.md) page and every value is on the
+[Helm reference](helm-reference.md).
+
+Select a step for its commands and expected output:
+
 ```mermaid
 flowchart LR
     %% caption: From an empty cluster to your first verdict in four steps.
@@ -19,9 +26,10 @@ flowchart LR
     upgrade -.-> helm
 ```
 
-The operator ships as a Helm chart and a controller image. Coordinates are on
-the [published artifacts](artifact-hub.md) page; every value is on the
-[Helm reference](helm-reference.md).
+- One `helm install` installs the operator, its CRDs and a dashboard.
+- At chart defaults the operator can grant itself RBAC; `dashboard.enabled=false` removes that.
+- Your first `Pacto` resource can bind the dashboard's own published contract, so you push nothing.
+- `Unknown` is the expected first verdict: nothing contradicted the contract and some claims could not be observed yet.
 
 <div class="pd-details" markdown>
 <section data-for="pre" data-kicker="Step 1 of 4" markdown>
@@ -409,9 +417,7 @@ pacto-dashboard   Unknown   pacto-dashboard   3.2.1     0        0          19s 
 ```
 
 The reference carries no tag, so the operator resolved the highest semver tag
-(`3.2.1`). It snapshotted every tag it saw as an immutable `PactoRevision`
-(`kubectl get pactorevisions -n pacto-operator-system`), observed the Deployment
-and Service behind `pacto-dashboard` and wrote `status.contractStatus`.
+(`3.2.1`) and wrote `status.contractStatus`.
 
 **`Unknown` is the expected first result.** Zero errors
 and zero warnings means nothing contradicted the contract; the operator could
@@ -423,9 +429,8 @@ message: interface "http-api" cannot be observed in this environment
 code:    OBSERVATION_UNSUPPORTED
 ```
 
-An interface has no port until you say which Service port serves it. That is
-Kubernetes knowledge, and the platform-agnostic contract leaves it to the binding. Add the
-binding and the interface and its health capability resolve:
+An interface has no port until the binding names the Service port that serves
+it. Add the binding and the interface and its health capability resolve:
 
 ```yaml
   target:
@@ -550,3 +555,16 @@ kubectl delete namespace pacto-delivery          # if delivery was on: takes its
 
 </section>
 </div>
+
+## Try it
+
+```bash
+helm install pacto-operator \
+  oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --namespace pacto-operator-system --create-namespace
+kubectl -n pacto-operator-system get deploy
+```
+
+## Next
+
+Check what a running service does on the network: [Runtime conformance](runtime-conformance.md).

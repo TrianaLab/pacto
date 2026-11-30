@@ -2,6 +2,13 @@
 
 One view of who owns what, who calls whom and what runs where, that people and agents query the same way.
 
+The first diagram shows where the graph's facts come from and who reads it; the
+second shows the one answer it gives about the whole organization. Every answer
+says how much of the world Pacto saw, so you know when "nothing found" means
+nothing and when it means not known.
+
+Every source feeds one graph:
+
 ```mermaid
 flowchart LR
     %% caption: Every source feeds one graph, and every answer says how much of the world it saw.
@@ -21,6 +28,11 @@ flowchart LR
     opgraph -- "MCP" --> agents(["Agents"]):::agent
     opgraph -- "dashboard and CLI" --> people(["People"]):::actor
 ```
+
+- The graph keeps apart the service, the contract revision it publishes and the places each revision runs.
+- Every relationship says whether a contract declares it, traffic shows it or Pacto inferred it.
+- A source that stops answering turns every answer `partial`.
+- Agents read the graph over MCP with read-only tools; people use the dashboard and `pacto fleet`.
 
 <div class="pd-details" markdown>
 <section data-for="registry" data-kicker="Source" markdown>
@@ -129,7 +141,7 @@ For agents
 
 ## People
 
-The dashboard builds one snapshot from every source it finds. The [fleet map](fleet-map.md) on the Overview draws every service and draws each call by what backs it: matched, expected but not observed, or observed but not expected. A revision, target, owner or external system has its own neighborhood view with a **Knowledge** control (Expected · Observed · Differences). A target links to the services it depends on; Pacto draws no target-to-target lines, because it has not observed that routing. [The service page](dashboard-service-page.md) gathers one service's owner, contract, dependencies, targets, delivery and signatures.
+The [fleet map](fleet-map.md) on the Overview draws every service and draws each call by what backs it: matched, expected but not observed, or observed but not expected. A revision, target, owner or external system has its own neighborhood view with a **Knowledge** control (Expected · Observed · Differences). A target links to the services it depends on; Pacto draws no target-to-target lines, because it has not observed that routing. [The service page](dashboard-service-page.md) gathers one service's owner, contract, dependencies, targets, delivery and signatures.
 
 ![The fleet map focused on payments-service: four callers on the left, orders-service outlined red and audit-log's call observed but not declared, three callees on the right](assets/screenshots/dashboard-graph-light.png#only-light)
 ![The fleet map focused on payments-service: four callers on the left, orders-service outlined red and audit-log's call observed but not declared, three callees on the right](assets/screenshots/dashboard-graph-dark.png#only-dark)
@@ -194,10 +206,12 @@ Fleet tools only observe. They never change a contract, deploy or call a service
 
 ## Dashboard and CLI
 
-The dashboard reads `/api/fleet/*`. The endpoints the UI reads (overview, entities, neighborhood and attention) carry their own `schemaVersion`, `pacto.dev/fleet-product/v1`, apart from the `pacto.dev/fleet/v1` snapshot export.
+People read the same graph in the dashboard and with `pacto fleet`.
 
 </section>
 </div>
+
+From that graph, one answer tells you how healthy the organization is and how much Pacto knows:
 
 ```mermaid
 flowchart LR
@@ -218,12 +232,17 @@ flowchart LR
     overview --> owners
 ```
 
+- Pacto computes no score: each count opens the list of exactly what it counts.
+- Each target answers three questions apart: does it obey its contract, is its health check passing and how recently Pacto looked.
+- A service with gaps in its contract is named, with the gap.
+- Unknown is never a pass.
+
 <div class="pd-details" markdown>
 <section data-for="overview" data-kicker="One answer" markdown>
 
 ## Overview { #organizational-health-and-knowledge }
 
-The dashboard overview, `pacto fleet overview` and `pacto_fleet_overview` answer one question: how healthy is the organization and how much does Pacto know? Pacto computes no score. Each count opens the list of exactly what it counts, and every partition keeps its own unknown bucket. Unknown is never a pass.
+The dashboard overview, `pacto fleet overview` and `pacto_fleet_overview` answer one question: how healthy is the organization and how much does Pacto know? Pacto computes no score. Each count opens the list of exactly what it counts. Unknown is never a pass.
 
 In the CLI
 :   `pacto fleet overview`
@@ -306,4 +325,14 @@ A service whose contract or OpenAPI document Pacto cannot read, whose summaries 
 </section>
 </div>
 
-The graph only observes. Pacto reports what it cannot see as unknown and never counts it as healthy.
+## Try it
+
+Ask which services depend on `payments-service` in the demo fleet, from a clone of the repository:
+
+```bash
+pacto fleet graph payments-service --direction dependents --local examples/demo/bundles
+```
+
+## Next
+
+Check what a change does to the services in the graph: [Impact analysis](impact.md).

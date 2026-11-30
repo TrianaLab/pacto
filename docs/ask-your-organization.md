@@ -2,6 +2,12 @@
 
 Ask who owns a service, what depends on it or what breaks if it goes down, and get one answer whether an agent, the CLI or the dashboard asks.
 
+Five kinds of question go to one operational graph, and each has an MCP tool, a
+CLI command and a dashboard view. Every answer says when it was true and how
+much Pacto saw, so you can cite it and know when it is incomplete.
+
+Select a question for its tool, command and view:
+
 ```mermaid
 flowchart LR
     %% caption: Five kinds of question, one graph, one answer that says how much it saw.
@@ -24,7 +30,10 @@ flowchart LR
     answer --> dash("Dashboard page"):::service
 ```
 
-Each question has an MCP tool, a CLI command and a dashboard view: select a box.
+- Agents, the CLI and the dashboard read the same graph and get the same answer.
+- Every answer carries `asOf`, its `sources` and what Pacto could not see in `limitations`.
+- When `completeness` is `partial`, a missing result means unknown.
+- Each fact says whether a contract declares it, Pacto observed it at runtime or Pacto inferred it.
 
 <div class="pd-details" markdown>
 <section data-for="own" data-kicker="Questions" markdown>
@@ -165,6 +174,14 @@ talking about. Without the flag, answers carry no links.
 
 </section>
 </div>
+
+## Try it
+
+Ask which services depend on `payments-service` in the demo fleet, from a clone of the repository:
+
+```bash
+pacto fleet graph payments-service --direction dependents --local examples/demo/bundles
+```
 
 ## Next
 

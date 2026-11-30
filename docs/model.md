@@ -4,6 +4,12 @@ Pacto compares what a service's authors say it is with what a tool saw it do,
 and reports every confirmed contradiction as an error and every check it could
 not make as `Unknown`.
 
+The three diagrams build on each other: one comparison, the collectors that
+feed it and the loop a platform or an agent drives around it. Knowing the model
+tells you what every verdict in Pacto means and what it never claims.
+
+Every verdict comes from one comparison:
+
 ```mermaid
 flowchart LR
     %% caption: The contract and the evidence meet in one comparison, which returns findings and a compliance state.
@@ -17,6 +23,11 @@ flowchart LR
     compare --> findings("Findings"):::service
     findings --> states("Compliance state"):::gate
 ```
+
+- The contract says what the authors intend; evidence says what a tool saw running.
+- A contradiction Pacto observed is an error.
+- A check Pacto could not make is `Unknown`, and never counts as a pass.
+- The findings give four states: Compliant, NonCompliant, Unknown and Invalid.
 
 <div class="pd-details" markdown>
 <section data-for="yaml" data-kicker="Declared" markdown>
@@ -87,8 +98,7 @@ An *assertion* is one thing the contract claims, such as "the interface
 `public-api` is served". For each required assertion (an interface's
 availability, a capability, a dependency, a configuration, the workload or
 persistence), Pacto looks for a matching observation and produces exactly one
-of three results. It keeps no state, and it adds no timing, network or
-Kubernetes logic of its own: each observation's outcome is what the collector
+of three results. Each observation's outcome is what the collector
 recorded.
 
 | Result | When | Finding |
@@ -165,6 +175,8 @@ operator reports only `Unknown`. `NotEvaluated` is in the CRD enum for parity
 </section>
 </div>
 
+The evidence on the right of that comparison comes from collectors:
+
 ```mermaid
 flowchart LR
     %% caption: Every collector fills the same evidence, so every path ends in the same comparison.
@@ -182,6 +194,10 @@ flowchart LR
     custom -.-> evidence
     evidence --> compare{{"Pacto compares"}}:::gate
 ```
+
+- The runtime watcher sees listeners and connections on Linux and names the workload behind each socket.
+- The Kubernetes operator reads the API server and adds what its node agents see.
+- Your own tool can report signed evidence for a system Pacto does not watch.
 
 <div class="pd-details" markdown>
 <section data-for="watcher" data-kicker="Collector" markdown>
@@ -225,6 +241,8 @@ over the [evidence protocol](evidence.md). Contributors who embed Pacto read
 </section>
 </div>
 
+The comparison is one step of a larger loop, where your own systems decide and act:
+
 ```mermaid
 flowchart LR
     %% caption: Pacto declares, reads, observes and evaluates; your own systems constrain and act.
@@ -237,6 +255,10 @@ flowchart LR
     observe --> evaluate("Evaluate"):::core
     evaluate -.-> declare
 ```
+
+- Pacto declares, reads, observes and evaluates.
+- Your policies, permissions and IAM decide what may happen.
+- Your controllers and deploy tools act, and delivery is one such actor when you opt in.
 
 <div class="pd-details" markdown>
 <section data-for="declare" data-kicker="Step 1 of 6" markdown>
@@ -315,7 +337,14 @@ contract.
 </section>
 </div>
 
-## What's next
+## Try it
 
-- [Evidence protocol](evidence.md): reporting a signed `EvidenceSet` across a
-  trust boundary
+Run a service under the runtime watcher and get its verdict, on a Linux host:
+
+```bash
+pacto run --contract ./payments --bind api=8080 -- ./payments-server
+```
+
+## Next
+
+Report evidence from a place Pacto cannot watch: [External evidence](evidence.md).

@@ -1,8 +1,15 @@
 # Sit on top of any platform
 
-Pacto sits on top of the internal developer platform your organization already
+Pacto sits on top of the platform your organization already
 runs, public such as Backstage or Port, or your own in-house portal, and adds
 what its relations lack.
+
+The platform keeps its catalog, its deploy engine and its credentials. Three
+optional seams connect it to Pacto with `curl` and the `pacto` CLI, so you add
+version ranges, impact and conformance without writing Pacto code for your
+platform.
+
+The platform sends two things in and reads one thing back:
 
 ```mermaid
 flowchart LR
@@ -18,8 +25,11 @@ flowchart LR
     more("Port and Humanitec"):::external -.-> platform
 ```
 
-The platform keeps its catalog, its deploy engine and its credentials. Every
-seam is optional.
+- The platform pushes the services and calls it knows as inferred records, signed with its own key.
+- It reports running targets and provisioning as signed evidence.
+- Pacto serves every service back over one route, read with the reader's own grants.
+- Contributed facts stay `inferred`: they never satisfy a range or clear a gate.
+- Pacto stores no platform credential and writes nothing to the platform.
 
 <div class="pd-details" markdown>
 <section data-for="platform" data-kicker="Your platform" markdown>
@@ -177,3 +187,15 @@ Both use the same seams as `acme-portal` and nothing else.
 
 </section>
 </div>
+
+## Try it
+
+Read the served route with a reader token, as `acme-portal` does:
+
+```bash
+curl -sS -H @"$PACTO_TOKEN_FILE" "$PACTO_URL/api/backstage/entities"
+```
+
+## Next
+
+Show the same services in your portal: [Export services to Backstage](backstage.md).

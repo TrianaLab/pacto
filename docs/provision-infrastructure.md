@@ -3,6 +3,12 @@
 Write the database your service needs into its contract: Pacto checks the
 request and shows what was provisioned.
 
+This guide follows the [demo's](examples/dashboard-demo.md) PostgreSQL
+offering from both sides: the platform team that offers it and the developer
+who asks for one. Every request is checked before anything is provisioned.
+
+Select a box for each step, from publishing an offering to retiring a resource:
+
 ```mermaid
 flowchart LR
     %% caption: The consumer contract is the request; an adapter provisions and reports back.
@@ -17,8 +23,11 @@ flowchart LR
     use --> retire[["Update or retire"]]:::stage
 ```
 
-This guide follows the [demo's](examples/dashboard-demo.md) PostgreSQL
-offering from both sides.
+- An offering is a contract with a provisioning schema that says what consumers may ask for.
+- A consumer contract references the offering and writes its values; `pacto validate` checks them against the schema.
+- An adapter you choose provisions the resource and reports its status as signed evidence.
+- Unknown means Pacto cannot say, and is never read as success.
+- A new provider version lists every consumer whose values it would reject.
 
 <div class="pd-details" markdown>
 <section data-for="publish" data-kicker="Platform team" markdown>
@@ -78,7 +87,7 @@ contract and writes the values the provider lets them control.
 Developers find the offering on the Offerings page or with
 `pacto fleet versions postgresql --range '^16.0.0'` and `pacto_fleet_versions`.
 Each version shows its lifecycle and whether it satisfies the range. The list
-comes from the fleet, and the registry may publish others. The Offerings page also gives a snippet to copy.
+comes from the fleet, and the registry may publish others.
 
 A consumer uses both forms:
 
@@ -127,16 +136,11 @@ digest in `pacto.lock`, which the fleet needs to resolve the reference.
 
 ## Request provisioning
 
-The consumer contract is the request: Pacto validates it against the
-provider's published schema.
-
 Publish the consumer contract. That published revision is the request: it
 names the provider version, the selected configuration and the values for each
-environment. An adapter reads it and provisions the resource. The core holds
-no provider code: the Crossplane mapper behind
-[inferred offerings](inferred-offerings.md) and the
-[first-party adapter](first-party-adapter.md) are optional parts of the
-operator.
+environment. An adapter reads it and provisions the resource. Every provider is
+optional: [inferred offerings](inferred-offerings.md) and the
+[first-party adapter](first-party-adapter.md) come with the operator.
 
 The request takes three steps: edit the contract, publish it and promote it.
 `pacto_edit` with `add_configuration_refs` returns them before anything else
@@ -305,10 +309,7 @@ provider ever reported on stays Unknown and raises nothing.
 
 A restricted viewer never sees a provider it may not read. The service's
 `hiddenProviders` says at least that many resources come from such providers,
-counted from the service's own contract and reports, and an environment they
-may provision in reads Unknown. A Failed or stale report about such a provider
-raises attention without naming the adapter or external reference; its usage
-and cost stay out.
+and an environment they may provision in reads Unknown.
 
 </section>
 <section data-for="use" data-kicker="Developer" markdown>
@@ -359,3 +360,15 @@ lifecycle and the provider's latest report.
 
 </section>
 </div>
+
+## Try it
+
+List the versions of the demo's PostgreSQL offering that satisfy a range:
+
+```bash
+pacto fleet versions postgresql --range '^16.0.0'
+```
+
+## Next
+
+Provision with the adapter that comes with Pacto: [the first-party adapter](first-party-adapter.md).

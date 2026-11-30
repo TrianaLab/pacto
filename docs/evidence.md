@@ -4,6 +4,12 @@ Places your platform cannot watch, such as edge sites, air-gapped estates,
 customer tenants and short-lived CI runners, sign a report about themselves and
 push it to you, and Pacto checks it against the contract.
 
+*Evidence* is what a tool saw in a running system. A remote site signs a
+report, the Evidence Server checks it against the keys you trust and your
+registry stores it, so a place you cannot reach still counts in every answer.
+
+Select a box for each side of the protocol:
+
 ```mermaid
 flowchart LR
     %% caption: Traffic goes one way: the remote side signs and pushes, Pacto never connects out.
@@ -17,17 +23,20 @@ flowchart LR
     reg --> pacto("Pacto checks it"):::core
 ```
 
+- Traffic goes one way: the remote site starts every request and Pacto never connects out.
+- Every envelope is signed, and a key can sign only for the producer it is bound to.
+- Your registry is the only store, so the Evidence Server needs no bucket, volume or database.
+- `pacto agent` and `pacto run` send signed evidence with no code of your own.
+- An extension capability your own tool checks is reported the same way.
+
 <div class="pd-details" markdown>
 <section data-for="producer" data-kicker="Producer" markdown>
 
 ## Remote site { #quick-example }
 
-*Evidence* is what a tool saw in a running system. Pacto carries it in an
-`EvidenceSet`: a list of observations about one service. In Kubernetes the
-operator gathers evidence itself, and the optional node agent adds what the
-kernel saw on the network (see [runtime conformance](runtime-conformance.md)).
-This page covers evidence that arrives from outside, through the **external
-evidence protocol**.
+An `EvidenceSet` is a list of observations about one service. In Kubernetes
+the operator gathers evidence itself (see [runtime conformance](runtime-conformance.md));
+this page covers evidence that arrives from outside.
 
 The producer (the remote environment) makes a key, signs a report and sends it. The platform runs the receiving server.
 
@@ -63,8 +72,8 @@ same `--evidence-url`, `--evidence-key`, `--evidence-key-id` and
 - [`pacto run --evidence-url ...`](runtime-run.md#send-the-result-to-your-platform)
   sends one envelope per round about the command it wraps.
 
-Both sign with a 24-hour expiry and sequences that start at the wall clock in
-nanoseconds, so they keep increasing across restarts. Both need the contract
+Both sign with a 24-hour expiry and sequences that keep increasing across
+restarts. Both need the contract
 pinned as `oci://...@sha256:<digest>`, which must also be one of the server's
 `--subject` values or sit under one of its `--subject-prefix` values.
 
@@ -131,7 +140,7 @@ A full envelope on the wire:
 
 **Complete observation payloads.** An `Observed` observation must carry every verdict-bearing key for its kind, even when false: `present` (capability), `type` (workload), `type` and `present` (interface), `reachable` (dependency), `durable` (persistence) and `present` (configuration, plus `conformant` when `present` is `true`). Pacto rejects a missing or `null` key, so a gap never reads as a confirmed negative. Other keys, such as `protocol`, are optional.
 
-**Freshness and replay.** `issuedAt` and `expiresAt` bound the validity window. Verification rejects expired or not-yet-valid envelopes. A zero `expiresAt` disables the expiry check. Each producer stamps a strictly increasing `sequence`. Ingestion rejects a repeated `id` or a non-increasing `sequence`. Replay protection runs inside the serialized commit, over a duplicate-id set and a per-producer sequence maximum. Both are re-derived from the registry on every commit, so they survive process restarts.
+**Freshness and replay.** `issuedAt` and `expiresAt` bound the validity window. Verification rejects expired or not-yet-valid envelopes. A zero `expiresAt` disables the expiry check. Each producer stamps a strictly increasing `sequence`. Ingestion rejects a repeated `id` or a non-increasing `sequence`. Replay protection reads its state from the registry, so it survives restarts.
 
 </section>
 <section data-for="prov" data-kicker="Producer" markdown>
@@ -231,7 +240,7 @@ keys:
   - keyId: edge-eu-west-2026
     producerId: edge-eu-west
     publicKeyFile: edge-eu-west__edge-eu-west-2026.pub
-    allowedSubjects: [payments-*]                  # path.Match globs; empty = any
+    allowedSubjects: [payments-*]                  # glob patterns; empty = any
     allowedContractRepos: [registry.example.com/acme/contracts]  # prefixes; empty = any
     allowedObservationKinds: [ResourceProvisioned]  # empty = every runtime kind
     allowedProviderRepos: [ghcr.io/acme/platform/postgresql]  # prefixes of provider repositories; empty = any provider
@@ -310,7 +319,7 @@ producers and the external references of provisioned resources. Keep it behind
 the same network and auth boundary as the dashboard. Targets and provisioning
 records share one bound, and a response cut by it sets `truncated`.
 
-**POST status codes.** A non-2xx response is a JSON object `{ "code": <stable-code>, "message": <generic> }`. The `code` is stable and the `message` is generic; neither contains the underlying error text, keys or signature bytes. The server logs verification failures and server-side errors and keeps them from the caller. TLS termination is the host's responsibility. Signature verification is always on and cannot be disabled.
+**POST status codes.** A non-2xx response is a JSON object `{ "code": <stable-code>, "message": <generic> }`. The `code` is stable and the `message` is generic; neither contains the underlying error text, keys or signature bytes. TLS termination is the host's responsibility. Signature verification is always on and cannot be disabled.
 
 | Status | Code | When |
 |--------|------|------|
@@ -352,8 +361,8 @@ the operator's signed target snapshot. The server still needs
 | **Permissions** | Pull (resolve contract, enumerate referrers, read payloads) and referrer push on every subject repository. Push on `<prefix>pacto-evidence` for write-once `evidence-` tags only. Never deletes, never moves a tag, never touches other repositories. Keep `<prefix>pacto-evidence` private or no more visible than the most restricted repository under the prefix: it holds the refs and evidence of every revision under it. |
 | **Authentication** | Pacto OCI credential policy: explicit credential, `pacto login`, `GITHUB_TOKEN` for GHCR or Docker config. In Kubernetes: `evidence.registry.credentialsSecret` names an existing `kubernetes.io/dockerconfigjson` Secret. |
 | **Subjects** | Exact immutable contract revisions (`--subject oci://registry.example.com/acme/checkout@sha256:<64 hex>`) or subject prefixes (`--subject-prefix oci://registry.example.com/acme/`). A subject or a prefix is required. Mutable tags, local paths, non-`oci://` refs and catalog-wide discovery rejected. A prefix never covers `pacto-inferred`, `pacto-targets`, `pacto-index` or `pacto-evidence`. |
-| **Artifact format** | One OCI manifest per accepted report: a referrer in native mode, a record tagged in `<prefix>pacto-evidence` otherwise. `subject`: contract digest from `ContractRef`. `artifactType`: `application/vnd.pacto.evidence.record.v1+json`. One layer carrying `pacto.dev/evidence-record/v1`. Deterministic build. |
-| **Writer concurrency** | Single active writer: one replica, `Recreate` rollout strategy. Registry offers no compare-and-set. Commit: verify, mutex, read every subject's records, rebuild replay state, check replay globally, probe, record the subject in the ledger, publish, confirm, return `202`. State re-derived from registry. |
+| **Artifact format** | One OCI manifest per accepted report: a referrer in native mode, a record tagged in `<prefix>pacto-evidence` otherwise. `subject`: contract digest from `ContractRef`. `artifactType`: `application/vnd.pacto.evidence.record.v1+json`. One layer carrying `pacto.dev/evidence-record/v1`. |
+| **Writer concurrency** | Single active writer: one replica, `Recreate` rollout strategy. Registry offers no compare-and-set. |
 | **Retention and GC** | Pacto never deletes evidence. Retention, backup and GC are registry responsibilities. Exclude referrers of contract manifests from GC policies that prune untagged manifests. A deleted revision never blocks writes. Its referrers go with it, while its tagged records outlive it. A ledger reads at most 100,000 tags; past that it is unreadable and every write is `503`. Retention may delete old `evidence-<hash>-<12 hex>` record tags as long as it keeps the newest per producer and per target; keep every anchor tag and every `-native` marker tag. |
 
 **Registry write access is evidence write access.** The signature is checked once at ingestion; the read path does not re-verify it.
@@ -382,3 +391,15 @@ Pacto checks each accepted report against the contract revision it names.
 
 </section>
 </div>
+
+## Try it
+
+Make a signing key for a remote site; the public half goes to the platform:
+
+```bash
+pacto evidence keygen --producer edge-eu-west --key-id edge-eu-west-2026
+```
+
+## Next
+
+See where accepted evidence shows up: [The operational graph](operational-graph.md).

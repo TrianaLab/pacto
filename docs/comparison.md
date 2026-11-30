@@ -3,6 +3,12 @@
 Pacto composes the interface tools it sits between, complements the deploy
 tools and sits on top of the platform you run.
 
+This page grades Pacto and several nearby projects on the same criteria.
+Reviewed on 2026-11-16. Maintainers review this page at every minor release.
+These projects move fast, so check the source page before you rely on a cell.
+
+Three kinds of tools surround Pacto:
+
 ```mermaid
 flowchart LR
     %% caption: Pacto sits between the tools that describe a service and the tools that run it.
@@ -13,9 +19,9 @@ flowchart LR
     pacto --> platform("Your platform"):::external
 ```
 
-This page grades Pacto and several nearby projects on the same criteria.
-Reviewed on 2026-11-16. Maintainers review this page at every minor release.
-These projects move fast, so check the source page before you rely on a cell.
+- Interface tools such as OpenAPI describe each API; Pacto reads them inside the contract.
+- Deploy tools such as Flux, Argo CD, Helm and Terraform keep deploying; Pacto leaves that to them.
+- Your platform keeps its catalog and Pacto sits on top of it.
 
 <div class="pd-details" markdown>
 <section data-for="iface" data-kicker="Composes" markdown>
@@ -71,6 +77,8 @@ conformance to it.
 </section>
 </div>
 
+To compare them fairly, every tool is graded on the same columns:
+
 ```mermaid
 flowchart LR
     %% caption: One set of criteria, one table, then where each tool is the better choice.
@@ -79,6 +87,10 @@ flowchart LR
     criteria{{"Criteria"}}:::gate --> table("The table"):::service
     table --> wins("Where each wins"):::external
 ```
+
+- Each column asks one question, such as whether a tool publishes a versioned artifact or checks what runs.
+- Pacto's own row is graded on the same criteria.
+- Each tool wins at its own job, and the last box says what Pacto adds next to it.
 
 <div class="pd-details" markdown>
 <section data-for="criteria" data-kicker="Columns" markdown>
@@ -253,3 +265,15 @@ named after it.
 
 </section>
 </div>
+
+## Try it
+
+Compare two versions of one contract and see each change classified, which is the check Pacto adds next to an API diff:
+
+```bash
+pacto diff orders orders-v2
+```
+
+## Next
+
+See how Pacto sits on top of the platform you run: [Sit on top of any platform](any-platform.md).

@@ -3,6 +3,13 @@
 Add Pacto to your pipeline as one step: it names the consumers each pull
 request breaks and publishes each changed service on merge.
 
+`pacto ci init` writes the step for GitHub Actions or GitLab CI, and the same
+command runs in any other CI. Every pull request then shows which teams a
+change breaks before anyone merges it. You need a contract, `pacto.yaml`, from
+[the developer guide](developers.md).
+
+Select a box for what to commit, what the plan shows and how to ship a break:
+
 ```mermaid
 flowchart LR
     %% caption: One CI step plans every pull request and publishes on merge.
@@ -17,7 +24,11 @@ flowchart LR
     plan -.-> exit("Exit codes"):::service
 ```
 
-This page assumes you have a contract, `pacto.yaml`, from [the developer guide](developers.md).
+- `pacto ci init` writes the CI file for you to review and commit; Pacto never commits or pushes.
+- Each pull request gets a plan: what changed, the version it would publish and who it breaks.
+- A breaking change that reaches a running consumer fails the check.
+- On merge, `pacto ci --publish` builds, signs and publishes each changed service.
+- A break you need ships through a new major version that each consumer owner accepts.
 
 <div class="pd-details" markdown>
 <section data-for="commit" data-kicker="Repository" markdown>
@@ -116,12 +127,9 @@ of an existing pipeline to `pacto ci`.
 
 ## On every pull request
 
-On every pull request the step plans each service of the repository and fails
-the check when a change breaks a consumer it sees running. With the reusable
-workflow's and the GitLab component's defaults it cannot see where consumers
-run, so a breaking change with consumers reads `unverified` and passes with a
-warning; `fail-on: unverified` or the delivery trust config turns it red
-([Who breaks](#on-every-pull-request-who-breaks)).
+With the default settings a breaking change with consumers reads `unverified`
+and passes with a warning; `fail-on: unverified` or the delivery trust config
+turns it red ([Who breaks](#on-every-pull-request-who-breaks)).
 
 </section>
 <section data-for="plan" data-kicker="Pull request" markdown>
@@ -281,15 +289,10 @@ it, run `pacto ci` or, for one contract, `pacto impact` in a job you write:
     PACTO_DELIVERY_TRUST: pacto-trust.yaml   # committed: public keys only
 ```
 
-The first `jq` lists each consumer whose `compatibility` range rejects the new
-version, with its owner; the second fails the step when a `BREAKING` change
-has an `incompatible` consumer. A range Pacto cannot evaluate reads
-`unknown` and passes. The third fails a `BREAKING` change whose answer is
-partial, such as an untrusted snapshot or an index with no target snapshot.
-
-`pacto impact` exits `0` clear, `1` blocked and `2` unverified, as does a
-`BREAKING` change with compatible consumers. `|| [ $? -eq 2 ]` lets the step
-reach the `jq` checks; a `1` still fails it.
+The checks list each consumer whose range rejects the new version, with its
+owner, and fail the step on an `incompatible` consumer or a partial answer. A
+range Pacto cannot evaluate reads `unknown` and passes. `|| [ $? -eq 2 ]` lets
+the step reach the checks; a `1` still fails it.
 
 ### Consumers from the organization index
 
@@ -456,3 +459,15 @@ plan never reads as a plain pass.
 
 </section>
 </div>
+
+## Try it
+
+From the root of your repository, print the CI file Pacto would write, without writing it:
+
+```bash
+pacto ci init --dry-run
+```
+
+## Next
+
+Ship what CI publishes through Stages: [Delivery](integrations/kubernetes/delivery.md).

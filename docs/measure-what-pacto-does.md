@@ -4,6 +4,13 @@ Pacto can record what it catches as unsigned statistics in a registry you name;
 `pacto stats` and the dashboard Metrics page total them, and nothing leaves your
 registry.
 
+CI runs and delivery operations each write a small run record when you name a
+repository. The totals show how many breaking changes Pacto caught and how many
+consumers it kept from breaking, per owner and per environment. The
+[run record reference](run-record-reference.md) lists every field a record holds.
+
+Records flow from your pipelines to the readers:
+
 ```mermaid
 flowchart LR
     %% caption: CI and delivery write run records to your registry; the CLI and the Metrics page total them.
@@ -18,7 +25,10 @@ flowchart LR
     metrics -.-> demo("Try it in the demos"):::service
 ```
 
-The [run record reference](run-record-reference.md) lists every field a record holds.
+- Recording is off until you name a repository with `PACTO_STATS_REGISTRY` or `--stats-registry`.
+- Records are unsigned statistics, and nothing leaves your registry.
+- `pacto stats`, `pacto_stats` and the Metrics page give the same totals.
+- Every answer carries its `asOf`, its completeness and how many records it read.
 
 <div class="pd-details" markdown>
 <section data-for="ci" data-kicker="Turn it on" markdown>
@@ -242,3 +252,15 @@ has the details.
 
 </section>
 </div>
+
+## Try it
+
+Total the last 30 days of records by owner:
+
+```shell
+pacto stats --registry ghcr.io/acme/pacto-stats --since 30d --by owner
+```
+
+## Next
+
+See every field a record holds: [Run record reference](run-record-reference.md).

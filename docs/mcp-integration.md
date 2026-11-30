@@ -4,6 +4,13 @@ Connect your AI agent, such as Claude, Cursor or Copilot, and it writes and
 checks contracts, answers who owns a service and what runs where and names
 the consumers a change breaks.
 
+The first diagram shows the two ways to connect and the second shows what the
+agent may do once connected. You decide what it can reach, and Pacto checks
+every call, so an agent works with the same answers and limits as a person.
+Every tool and input is listed in the [MCP reference](mcp-reference.md).
+
+Your agent reaches Pacto in one of two ways:
+
 ```mermaid
 flowchart LR
   %% caption: Run Pacto next to your agent over stdio, or reach an installed Pacto over HTTP with a token.
@@ -13,7 +20,9 @@ flowchart LR
   agent -->|"HTTP + token"| installed("Installed Pacto"):::cluster
 ```
 
-Every tool and input is listed in the [MCP reference](mcp-reference.md).
+- Over stdio, your agent starts `pacto mcp` itself on your machine.
+- An installed Pacto serves MCP at `/mcp`, and every request carries a token.
+- The agent's first call can be `pacto_capabilities`, which lists what the server serves and who the caller is.
 
 <div class="pd-details" markdown>
 <section data-for="agent" data-kicker="Your agent" markdown>
@@ -210,17 +219,24 @@ ServiceAccount.
 </section>
 </div>
 
+Once connected, how you start the server decides what the agent may do:
+
 ```mermaid
 flowchart LR
   %% caption: You choose what the agent may do; Pacto checks every call it makes.
   accTitle: What the agent gets
-  accDescr: Pick what the agent may do and which tools it sees. Delivery decides who counts as an agent. Pacto keeps every call safe. Try it, and fix tools that do not show up.
+  accDescr: Pick what the agent may do and which tools it sees. Delivery decides who counts as an agent. Pacto keeps every call safe. Try first prompts, and fix tools that do not show up.
   pick{{"What it may do"}}:::gate --> tools("Which tools"):::core
   deliv(["Who is an agent"]):::agent -.-> pick
   safe{{"What keeps it safe"}}:::gate -.-> tools
-  tools --> try("Try it"):::service
+  tools --> try("First prompts"):::service
   trouble("Tools missing"):::bad -.-> try
 ```
+
+- A bundle, `--fleet` and `--delivery` each add tools, and the flags you pass decide what the agent can reach.
+- An agent never approves: in delivery mode it asks, and Pacto's checks and the owning team decide.
+- Calls to your own service are read-only unless you pass `--allow-writes`.
+- Fleet answers carry `asOf` and `completeness`, so a partial answer says so.
 
 <div class="pd-details" markdown>
 <section data-for="pick" data-kicker="Choose" markdown>
@@ -355,7 +371,7 @@ Pacto tool. Inputs and outputs are in the [MCP reference](mcp-reference.md).
 </section>
 <section data-for="try" data-kicker="Try" markdown>
 
-## Try it
+## First prompts
 
 ```text
 You:    Create a contract for a stateful Go HTTP API called user-service
@@ -389,3 +405,19 @@ prompt.
 
 </section>
 </div>
+
+## Try it
+
+Add Pacto to your project's `.mcp.json` for Claude Code, then ask your agent to check a contract:
+
+```json
+{
+  "mcpServers": {
+    "pacto": { "command": "pacto", "args": ["mcp"] }
+  }
+}
+```
+
+## Next
+
+Look up every tool, input and answer: [MCP reference](mcp-reference.md).

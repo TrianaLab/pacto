@@ -140,6 +140,29 @@ own `EvidenceSet` (`internal/observer/kernel.go`) with the same
 new interface. `tests/architecture/collector_docs_test.go` fails if a `pkg/collector`
 package reappears without a real implementation behind it.
 
+## The Kubernetes operator's reconciliation
+
+The reader-facing [Kubernetes overview](integrations/kubernetes/docs/overview.md)
+describes what the operator reads and reports. Inside
+`integrations/kubernetes/internal`, one reconciliation of a `Pacto` resource
+runs four parts in order:
+
+1. **Loader** (`internal/loader`) resolves the contract from an OCI registry,
+   choosing the highest semver tag, or parses inline YAML.
+2. **Observer** (`internal/observer`) reads runtime state from the Kubernetes
+   API and turns it into an `EvidenceSet`, folding in the node agent's kernel
+   socket evidence when that is on.
+3. **Validator** is the engine's pure `Evaluate` (see the next section). It
+   returns findings and coverage and keeps no state.
+4. **Controller** (`internal/controller`) coordinates the pass, writes the
+   `PactoRevision` snapshots and updates the `Pacto` status, conditions and
+   metrics.
+
+`PactoRevision` names are keyed by content (`internal/controller/revisions.go`):
+the controller looks a name up before it creates it, so reconciling the same
+bytes again adds nothing, and each revision is owned by its `Pacto`, so deleting
+the `Pacto` garbage-collects its history.
+
 ## The evaluation engine
 
 [The model](docs/model.md) tells readers that Pacto compares a contract with

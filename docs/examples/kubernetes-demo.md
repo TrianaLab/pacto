@@ -10,6 +10,12 @@ Watch Pacto ship one service, payments, through its releases on a real
 Kubernetes cluster on your machine: safe changes go out alone, a bad release
 rolls back and a breaking change asks only the teams it breaks.
 
+The first diagram is the story in five moments and the second is how to run
+it. The delivery, Flux, the registry and sign-in are real, so what you see is
+what Pacto does on your own cluster.
+
+The story follows payments and one new service, fraud:
+
 ```mermaid
 flowchart LR
     %% caption: The breaking 3.0.0 asks only checkout and orders, the teams it breaks.
@@ -20,6 +26,11 @@ flowchart LR
     rollback --> asks{{"3.0.0 asks only<br/>checkout, orders"}}:::gate
     asks --> records[("Signed records")]:::registry
 ```
+
+- A change no consumer can break reaches prod with nobody involved.
+- A failing health check rolls a release back and cites its query.
+- A breaking change needs a major version, and only the teams it breaks are asked.
+- Every step reads back as a signed record that `pacto delivery record verify` checks.
 
 <div class="pd-details" markdown>
 <section data-for="pactify" data-kicker="Moment 1 of 5" markdown>
@@ -86,6 +97,8 @@ and the demo stops with an error if the cluster does something else.
 </section>
 </div>
 
+Two make targets bring up the cluster and play this story:
+
 ```mermaid
 flowchart LR
     %% caption: Two make targets bring the cluster up and play the story; the rest is optional.
@@ -95,6 +108,11 @@ flowchart LR
     run --> reach("Second cluster, Argo CD"):::cluster
     gen("What is made up"):::unknown -.-> run
 ```
+
+- `up` takes about 20 minutes, most of it building the images, and `story` about 8.
+- `story` stops with payments 3.0.0 held for prod and prints what to do next.
+- A second cluster with Argo CD is one more target away.
+- The services, their traffic and the people are made up; the rest is real.
 
 <div class="pd-details" markdown>
 <section data-for="run" data-kicker="Start" markdown>
@@ -212,6 +230,15 @@ To see the operational graph on its own, run `make e2e-operational-graph-up`.
 
 </section>
 </div>
+
+## Try it
+
+From a clone of the Pacto repository:
+
+```sh
+make e2e-delivery-demo-up      # the cluster and everything on it
+make e2e-delivery-demo-story   # play the story, checking every step
+```
 
 ## Next
 

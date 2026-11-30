@@ -9,6 +9,12 @@ search:
 See what Pacto tells you about a made-up fleet: who owns each service, what
 runs where and which consumers a breaking change reaches. You install nothing.
 
+Three steps run in your browser, then the same questions run from a terminal.
+Each box says what to look at and which command answers it, so you know what
+Pacto would tell you about your own services.
+
+Start with the three steps in your browser:
+
 ```mermaid
 flowchart LR
     %% caption: Three steps, all in your browser, then the same questions from a terminal.
@@ -18,7 +24,10 @@ flowchart LR
     story --> term("Ask from a terminal"):::service
 ```
 
-<a href="../../demo/#/fleet" class="md-button md-button--primary">Open the live dashboard demo →</a>
+- The demo runs in your browser and its data stays in the tab.
+- The overview answers **Is anything wrong?** first and names what Pacto could not see.
+- `payments-service` shows which consumers the removal of its `/charges` API reaches.
+- The delivery story plays a safe change, a rollback and a breaking change that asks only the teams it breaks.
 
 <div class="pd-details" markdown>
 <section data-for="fleet" data-kicker="Step 1 of 3" markdown>
@@ -70,6 +79,8 @@ git clone https://github.com/TrianaLab/pacto.git && cd pacto
 </section>
 </div>
 
+The terminal step asks the same fleet these questions, offline from a clone of the repository:
+
 ```mermaid
 flowchart TB
     %% caption: Each question the terminal step asks, with the command that answers it.
@@ -82,6 +93,12 @@ flowchart TB
     prov --> gp("Golden path"):::core
     gp --> mcp(["Read-only agent"]):::agent
 ```
+
+- Each target reads `Compliant`, `NonCompliant`, `Unknown` or `NotEvaluated`, and missing evidence counts as Unknown.
+- `pacto impact` grades every consumer of a change and names the ones it breaks.
+- Observed traffic adds `audit-log`, a consumer no contract declares.
+- Knowing where the services run turns the gate from `unverified` to `blocked`.
+- An agent gets the same answers through read-only tools.
 
 <div class="pd-details" markdown>
 <section data-for="list" data-kicker="Terminal" markdown>
@@ -188,6 +205,12 @@ whole stack on your machine, use the [Docker Compose demo](compose-demo.md).
 
 </section>
 </div>
+
+## Try it
+
+Open the demo and press **Take the guided tour** in the strip at the top:
+
+<a href="../../demo/#/fleet" class="md-button md-button--primary">Open the live dashboard demo →</a>
 
 ## Next
 
