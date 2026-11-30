@@ -87,6 +87,7 @@ WrapWouldChangeWorkload
 NamespaceNotOwned
 ProducerResourceNotAllowed
 ProducerNeedsPerson
+ProducerNotInstalled
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive

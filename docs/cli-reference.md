@@ -294,7 +294,10 @@ its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
 (none when it declares none). --path narrows the answer to one field and
-the fields under it.
+the fields under it. --detail install, for a producer, answers per member it
+installs on (--cluster narrows to one) whether the member holds it, the
+manifests the installer applies there and the cloud identity it runs under,
+never a credential.
 
 ```
 pacto block get <oci://repo:version@digest> [flags]
@@ -305,16 +308,20 @@ pacto block get <oci://repo:version@digest> [flags]
 ```
   # Explain the storageGi parameter of an offering
   pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
+
+  # Read what installing a producer takes on one member
+  pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... --detail install --cluster eu-prod -o yaml
 ```
 
 **Flags:**
 
 ```
+      --cluster string      with --detail install, the one member to read
       --cursor string       with --detail schema, the cursor the previous page printed
-      --detail string       what to read: block (the block) or schema (its fields, explained) (default "block")
+      --detail string       what to read: block (the block), schema (its fields, explained) or install (for a producer, what installing it takes per member) (default "block")
   -h, --help[=true|false]   help for get
       --limit int           with --detail schema, the most fields on one page (at most 50)
-  -o, --output string       output: text or json; with --detail schema also yaml (default "text")
+  -o, --output string       output: text or json; with --detail schema or install also yaml (default "text")
       --path string         with --detail schema, the field to explain and the fields under it
 ```
 

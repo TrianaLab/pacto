@@ -403,6 +403,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S5b P11"
+  - name: producer not installed on a member
+    fixture: ""
+    input: "pacto block get <producer> --detail install against a member whose producer inventory was read and lists no package of the producer's digest (TestProducerNotInstalledPerCluster); an unread inventory reads unread, never installed (TestProducerNotInstalledUnreadIsUnknown)"
+    form: "pending: #600"
+    mcp: "pending: 510-S10"
+    check: n/a
+    plan: ProducerNotInstalled
+    publish: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S5b P11"
   - name: producer publisher not trusted
     fixture: ""
     input: "a Helm https import (--start import:https://<repo>/<chart>@<version>) whose .prov verifies the chart but is signed by a key no blocks.publishers entry listing producer holds, or the trusted publishers could not be read (BlockPublisherNotTrusted in the plan's needsPerson)"

@@ -156,7 +156,7 @@ func listTouched(cmd *cobra.Command, v *viper.Viper, output string, k *block.Ker
 }
 
 func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
-	var output, detail, field, cursor string
+	var output, detail, field, cursor, cluster string
 	var limit int
 	cmd := &cobra.Command{
 		Use:   "get <oci://repo:version@digest>",
@@ -166,12 +166,26 @@ its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
 (none when it declares none). --path narrows the answer to one field and
-the fields under it.`,
+the fields under it. --detail install, for a producer, answers per member it
+installs on (--cluster narrows to one) whether the member holds it, the
+manifests the installer applies there and the cloud identity it runs under,
+never a credential.`,
 		Example: `  # Explain the storageGi parameter of an offering
-  pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json`,
+  pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
+
+  # Read what installing a producer takes on one member
+  pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... --detail install --cluster eu-prod -o yaml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {
+			case cluster != "" && detail != blockDetailInstall:
+				return refusal.New(refusal.ArgumentInvalid, "--cluster", "--cluster narrows --detail "+blockDetailInstall)
+			case detail == blockDetailInstall:
+				in, err := d.producerInstall(svc, cmd.Context(), args[0], cluster)
+				if err != nil {
+					return err
+				}
+				return printInstallDetail(cmd, v, output, in)
 			case detail == blockDetailSchema:
 				page, err := d.blockSchema(svc, cmd.Context(), args[0], field, cursor, limit)
 				if err != nil {
@@ -179,7 +193,7 @@ the fields under it.`,
 				}
 				return printBlockSchema(cmd, v, output, page, "--cursor ")
 			case detail != blockDetailBlock:
-				return refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+detail+": use "+blockDetailBlock+" or "+blockDetailSchema)
+				return refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+detail+": use "+blockDetailBlock+", "+blockDetailSchema+" or "+blockDetailInstall)
 			case field != "" || cursor != "" || limit != 0:
 				return refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page the fields of --detail "+blockDetailSchema)
 			}
@@ -200,8 +214,10 @@ the fields under it.`,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVarP(&output, "output", "o", "text", "output: text or json; with --detail schema also yaml")
-	f.StringVar(&detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block) or "+blockDetailSchema+" (its fields, explained)")
+	f.StringVarP(&output, "output", "o", "text", "output: text or json; with --detail schema or install also yaml")
+	f.StringVar(&detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained) or "+
+		blockDetailInstall+" (for a producer, what installing it takes per member)")
+	f.StringVar(&cluster, "cluster", "", "with --detail install, the one member to read")
 	f.StringVar(&field, "path", "", "with --detail schema, the field to explain and the fields under it")
 	f.StringVar(&cursor, "cursor", "", "with --detail schema, the cursor the previous page printed")
 	f.IntVar(&limit, "limit", 0, fmt.Sprintf("with --detail schema, the most fields on one page (at most %d)", block.MaxListPage))
@@ -210,9 +226,33 @@ the fields under it.`,
 
 // The values of pacto block get --detail.
 const (
-	blockDetailBlock  = "block"
-	blockDetailSchema = "schema"
+	blockDetailBlock   = "block"
+	blockDetailSchema  = "schema"
+	blockDetailInstall = "install"
 )
+
+// printInstallDetail prints a producer's install detail: as JSON, as YAML
+// or, per member, its state and the manifests to apply.
+func printInstallDetail(cmd *cobra.Command, v *viper.Viper, output string, in app.InstallDetail) error {
+	if blockJSON(v, output) {
+		return printJSON(cmd, in)
+	}
+	w := cmd.OutOrStdout()
+	if output == "yaml" {
+		raw, _ := json.Marshal(in) // ponytail: strings only, always marshals
+		var doc any
+		_ = json.Unmarshal(raw, &doc)
+		return yaml.NewEncoder(w).Encode(doc)
+	}
+	for _, c := range in.Clusters {
+		_, _ = fmt.Fprintf(w, "# %s: %s %s\n", c.Member, c.State, c.Code)
+		if c.Identity != "" {
+			_, _ = fmt.Fprintf(w, "# cloud identity: %s\n", c.Identity)
+		}
+		_, _ = fmt.Fprint(w, c.Manifests)
+	}
+	return nil
+}
 
 // printBlockSchema prints a page of field details: as JSON, as YAML or one
 // field per paragraph, ending with next, the arguments that read the next

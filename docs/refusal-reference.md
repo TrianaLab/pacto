@@ -112,6 +112,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `NamespaceNotOwned` | Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply | list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/&lt;name&gt; | `pacto_fleet_entities` |
 | `ProducerResourceNotAllowed` | Pacto checked every object kind the offering's producer can create, at any depth, against the offering's creates list, and one is outside it, grants access or cannot be inventoried | add the kind to the offering's creates list, or remove it from the producer | `pacto_block_get` |
 | `ProducerNeedsPerson` | Pacto checked the members the producer change installs on, upgrades or removes from, and one hosts production or its environments cannot be told, which only a person decides | a person publishes the plan: pacto block publish producer/&lt;name&gt; --intent &lt;digest&gt; | `pacto_block_get` |
+| `ProducerNotInstalled` | Pacto checked the packages a member reports installed and the producer it needs there is not among them | `pacto block get <producer> --detail install --cluster <member>` | `pacto_block_get` |
 
 ## Offering parameters
 

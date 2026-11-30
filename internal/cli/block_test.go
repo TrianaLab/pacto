@@ -696,3 +696,35 @@ func TestBlockStartParity(t *testing.T) {
 		t.Fatalf("claim %s, block plan %s", claimed, external)
 	}
 }
+
+func TestBlockGetInstallDetail(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	d := w.deps()
+	var gotCluster string
+	d.producerInstall = func(_ *app.Service, _ context.Context, ref, cluster string) (app.InstallDetail, error) {
+		gotCluster = cluster
+		if strings.Contains(ref, "missing") {
+			return app.InstallDetail{}, refusal.New(refusal.ArgumentInvalid, "ref", "no producer")
+		}
+		return app.InstallDetail{Producer: ref, Completeness: "complete", Clusters: []app.ClusterInstall{
+			{Member: "eu-prod", State: "missing", Code: "ProducerNotInstalled", Identity: "aws IRSA arn", Manifests: "kind: Provider\n"},
+			{Member: "hub", State: "unread", Manifests: "kind: Provider\n"}}}, nil
+	}
+	ref := "oci://r/acme/platform/producers/provider-aws:1.14.0@sha256:a"
+	out, _, err := runRoot(t, d, nil, "block", "get", ref, "--detail", "install", "--cluster", "eu-prod")
+	if err != nil || gotCluster != "eu-prod" || !strings.Contains(out, "# eu-prod: missing ProducerNotInstalled") || !strings.Contains(out, "# cloud identity: aws IRSA arn") {
+		t.Fatalf("text %q, %v", out, err)
+	}
+	for format, want := range map[string]string{"json": `"state": "missing"`, "yaml": "state: missing"} {
+		if out, _, err := runRoot(t, d, nil, "block", "get", ref, "--detail", "install", "-o", format); err != nil || !strings.Contains(out, want) {
+			t.Fatalf("%s: %q, %v", format, out, err)
+		}
+	}
+	if _, _, err := runRoot(t, d, nil, "block", "get", "oci://r/missing@sha256:a", "--detail", "install"); err == nil {
+		t.Fatal("a refused read printed")
+	}
+	if _, _, err := runRoot(t, d, nil, "block", "get", ref, "--cluster", "eu-prod"); err == nil || !strings.Contains(err.Error(), "--detail install") {
+		t.Fatalf("--cluster without --detail install: %v", err)
+	}
+}
