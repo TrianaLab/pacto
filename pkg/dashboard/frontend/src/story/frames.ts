@@ -129,7 +129,7 @@ export const FRAMES: Frame[] = [
   {
     id: 'approve', act: 'deliver', world: 3, pace: 'hold',
     narration: 'Dev and staging applied on their own. The agent could not approve production; a person does. Approve as alice@acme.io.',
-    action: 'Approve as alice@acme.io.', detected: 'production approved',
+    action: 'Approve as alice@acme.io.', detected: 'production approved', thumb: 'Approve as alice@acme.io',
     route: () => facts.decision,
     target: () => q('[data-testid="decide-approve"]'),
     done: () => approved() !== null,

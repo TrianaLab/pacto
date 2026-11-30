@@ -2,7 +2,7 @@
 // demo's story.js; the dashboard bundle never contains it (guard.test.ts).
 import { mount } from 'svelte';
 import { api } from '../lib/api.ts';
-import { parseDeepLink, resume } from './engine.ts';
+import { parseDeepLink } from './engine.ts';
 import type { StoryChanges } from './frames.types.ts';
 import { FRAMES, readFacts } from './frames.ts';
 import StoryApp from './StoryApp.svelte';
@@ -38,12 +38,13 @@ async function changes(): Promise<StoryChanges> {
   };
 }
 
-// A hash route with no story state is a deep link into the full dashboard: no chrome,
-// and the whole world, so every bookmark and docs link shows the complete fleet.
+// A hash route is a deep link into the full dashboard, even mid-story: no chrome, and
+// the whole world, so every bookmark and docs link shows the complete fleet. A bare URL
+// opens the story (StoryApp resumes the frame a story in this tab was at).
 const hash = location.hash;
 // A generated fleet (?fleet=N) has no story world. boot.js decides the same way.
 const story = !new URLSearchParams(location.search).has('fleet')
-  && (parseDeepLink(location.search).frame !== null || resume(sessionStorage) !== null || !hash || hash === '#');
+  && (parseDeepLink(location.search).frame !== null || !hash || hash === '#');
 if (story) {
   let target = document.getElementById(ROOT);
   if (!target) {

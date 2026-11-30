@@ -7,19 +7,17 @@
 (function () {
   "use strict";
 
-  // Story mode (plan #640): a bare URL, a ?frame deep link or a story the tab
-  // started before a reload opens the story (story.js mounts it), which boots the
-  // engine at the agent's first request and runs the rest as the story reaches them.
-  // Any hash route is a deep link into the full dashboard and keeps today's
-  // behaviour: the whole world, no story chrome, the default person.
-  var STORY_KEY = "pacto-demo-story";
+  // Story mode (plan #640): a bare URL (the opening, or the frame a story the tab
+  // started was at) or a ?frame deep link opens the story (story.js mounts it), which
+  // boots the engine at the agent's first request and runs the rest as the story
+  // reaches them. Any hash route is a deep link into the full dashboard and keeps
+  // today's behaviour, even mid-story: the whole world, no story chrome, the default
+  // person.
   var storyMode = (function () {
     var h = window.location.hash;
-    var saved = null;
-    try { saved = window.sessionStorage.getItem(STORY_KEY); } catch (e) { /* no storage, no resume */ }
     var q = new URLSearchParams(window.location.search);
     // A generated fleet (?fleet=N) has no story world.
-    return !q.has("fleet") && (q.has("frame") || !!saved || h === "" || h === "#");
+    return !q.has("fleet") && (q.has("frame") || h === "" || h === "#");
   })();
 
   // The legacy home (#/) and the superseded legacy LIST roots map to their product equivalents (the demo is

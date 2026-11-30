@@ -4,13 +4,16 @@
   import Button from '../lib/primitives/Button.svelte';
 
   interface Props {
+    // The frame's one action, named (frame 7: "Approve as alice@acme.io"). It is Skip
+    // under its own name: the same real click, so the bar never shows both.
+    action?: string | null;
     canSkip: boolean;
     canNext: boolean;
     onskip: () => void;
     onnext: () => void;
     onback: () => void;
   }
-  let { canSkip, canNext, onskip, onnext, onback }: Props = $props();
+  let { action = null, canSkip, canNext, onskip, onnext, onback }: Props = $props();
 
   const SWIPE_PX = 60;
   let from: { x: number; y: number } | null = null;
@@ -32,7 +35,8 @@
 <svelte:window onpointerdown={down} onpointerup={up} onpointercancel={() => (from = null)} />
 
 <div class="thumb" data-testid="story-thumb">
-  {#if canSkip}<Button onclick={onskip}>Skip</Button>{/if}
+  {#if canSkip && action}<Button variant="primary" class="grow" onclick={onskip}>{action}</Button>
+  {:else if canSkip}<Button onclick={onskip}>Skip</Button>{/if}
   {#if canNext}<Button variant="primary" class="grow" onclick={onnext}>Next</Button>{/if}
 </div>
 

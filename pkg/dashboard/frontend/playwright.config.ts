@@ -28,6 +28,8 @@ const MOBILE = /mobile\.spec\.ts/;
 // main pages have to work by touch, on a phone (webkit) and a tablet (webkit-tablet, which
 // also turns to landscape inside the spec).
 const WEBKIT = /[\\/]webkit\.spec\.ts$/;
+// The demo story (#640) walks on desktop Chromium and again on the iPhone and the iPad.
+const STORY = /[\\/]story\.spec\.ts$/;
 const leg = process.env.PW_LEG;
 if (leg && leg !== 'layout' && leg !== 'rest' && leg !== 'scale')
   throw new Error(`PW_LEG=${leg}: want layout, scale or rest`);
@@ -68,8 +70,8 @@ export default defineConfig({
       ? []
       : [
           { name: 'mobile', use: { ...devices['Pixel 5'] }, testMatch: MOBILE },
-          { name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: WEBKIT },
-          { name: 'webkit-tablet', use: { ...devices['iPad (gen 7)'] }, testMatch: WEBKIT },
+          { name: 'webkit', use: { ...devices['iPhone 13'] }, testMatch: [WEBKIT, STORY] },
+          { name: 'webkit-tablet', use: { ...devices['iPad (gen 7)'] }, testMatch: [WEBKIT, STORY] },
         ]),
   ],
   webServer: [

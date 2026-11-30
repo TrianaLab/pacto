@@ -170,7 +170,7 @@ for (const r of ROUTES.filter((x) => !x.full)) {
       test.use({ colorScheme: theme, viewport: { width: 1440, height: 900 } });
       test(r.name, async ({ page }) => {
         test.setTimeout(theme === 'dark' ? 300_000 : 120_000);
-        if (!r.fleet) await page.addInitScript(installScaleFixture);
+        if (!r.fleet && !r.plain) await page.addInitScript(installScaleFixture);
         if (theme === 'light') await lightTheme(page);
         const open = async () => {
           await appReady(page);

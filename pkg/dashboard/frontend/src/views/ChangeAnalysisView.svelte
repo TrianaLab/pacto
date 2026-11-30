@@ -655,7 +655,7 @@
           </div>
         </div>
         {#if proposal}
-          <p class="ca-proposal" data-testid="changes-proposal"><span>The proposal <bdi title={proposal}>{result?.newRevision?.version || shortDigest(proposal.split('@').pop() ?? '')}</bdi>, not published</span>
+          <p class="ca-proposal" data-testid="changes-proposal"><span>The proposal <bdi data-format title={proposal}>{result?.newRevision?.version || shortDigest(proposal.split('@').pop() ?? '')}</bdi>, not published</span>
             <Button size="sm" variant="ghost" onclick={() => { proposal = ''; }}>Pick a published revision</Button></p>
         {:else}
         <SearchPick id="impact-new-rev" value={toRevKey} options={revisionOptions} placeholder="Select…" label="To"

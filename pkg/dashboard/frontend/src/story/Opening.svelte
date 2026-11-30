@@ -21,7 +21,7 @@
   ];
 </script>
 
-<div class="opening" data-testid="story-opening">
+<div class="opening" data-overlay data-testid="story-opening">
   <div class="top"><span class="brand"><Logo /> Pacto</span><span class="tag">Demo</span></div>
   <div class="body">
     <span class="mark"><Logo /></span>

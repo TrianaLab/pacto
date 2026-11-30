@@ -192,6 +192,18 @@ describe('story chrome', () => {
     for (const b of buttons) expect(getComputedStyle(b).minHeight).toBe('44px');
   });
 
+  it('TestThumbBarNamesTheFrameAction', () => {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    let skipped = 0;
+    app = mount(ThumbBar, { target, props: { action: 'Approve as alice@acme.io', canNext: false, canSkip: true, onnext() {}, onskip() { skipped++; }, onback() {} } });
+    flushSync();
+    const buttons = [...target.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(buttons).toEqual(['Approve as alice@acme.io']);
+    target.querySelector('button')!.click();
+    expect(skipped).toBe(1);
+  });
+
   it('TestSwipeLeftIsNext', async () => {
     history.replaceState(null, '', '/demo/?frame=callers');
     open();

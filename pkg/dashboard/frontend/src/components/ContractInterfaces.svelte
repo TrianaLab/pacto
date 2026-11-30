@@ -141,7 +141,8 @@
   .ci-card { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
   .ci-on { outline: 2px solid var(--c-accent); outline-offset: -2px; }
   .ri-head { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; min-inline-size: 0; }
-  .ri-name { font-weight: 600; overflow-wrap: anywhere; min-inline-size: 0; }
+  /* A short name ("api") still makes a 24px target (WCAG 2.5.8). */
+  .ri-name { display: inline-flex; align-items: center; justify-content: center; min-block-size: 24px; min-inline-size: 24px; font-weight: 600; overflow-wrap: anywhere; }
   .ri-ref { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; min-inline-size: 0; }
   .ri-note { margin: 0; font-size: var(--text-sm); color: var(--c-text-3); overflow-wrap: anywhere; }
   .ri-lifecycle { color: var(--c-text-2); }

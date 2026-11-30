@@ -20,7 +20,7 @@
   ];
 </script>
 
-<div class="scrim">
+<div class="scrim" data-overlay>
   <div class="card" role="dialog" aria-labelledby="story-ending-title" data-testid="story-ending">
     <h2 id="story-ending-title" tabindex="-1" bind:this={heading}>See, Gate and Deliver</h2>
     <p>{narration}</p>

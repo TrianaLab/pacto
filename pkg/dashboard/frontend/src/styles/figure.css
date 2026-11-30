@@ -195,7 +195,7 @@ a.lane-count:hover b, .lane-more:hover { text-decoration: underline; }
 .rl-l .t-meta { overflow-wrap: anywhere; }
 .rl-off > .nd { opacity: 0.75; }
 /* A sentence ("<version> is here"): .badge.wrap (C10), so a long version wraps inside its station. */
-.badge.here { font-weight: 600; }
+.badge.here { font-weight: 600; overflow-wrap: anywhere; } /* a version may be a whole reference */
 .fig[data-w="col"] .rail { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
 .fig[data-w="col"] .rl-st { grid-template-columns: 48px 40px minmax(0, 1fr); justify-items: start; align-items: center; text-align: left; gap: var(--sp-3); }
 .fig[data-w="col"] .rail:not(.has-tok) .rl-st { grid-template-columns: 40px minmax(0, 1fr); }

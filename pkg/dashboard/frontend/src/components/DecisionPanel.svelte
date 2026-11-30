@@ -342,7 +342,7 @@
   .dp-outcomes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: var(--sp-2); }
   .dp-outcome { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1); }
   .dp-outcome h3 { margin: 0; font-weight: var(--weight-semibold); }
-  .dp-outcome ul { margin-top: 0; padding-left: var(--sp-5); }
+  .dp-outcome ul { margin-top: 0; padding-left: var(--sp-5); overflow-wrap: anywhere; } /* a whole reference wraps at a phone's width */
   .dp :global(.dp-was) { outline: 2px solid var(--c-accent); outline-offset: 2px; }
   /* The warn tint is translucent: on the panel's own warn tint it loses contrast, so lay it on the surface. */
   .dp .badge-warn { background: linear-gradient(var(--c-warn-bg), var(--c-warn-bg)), var(--c-surface); }

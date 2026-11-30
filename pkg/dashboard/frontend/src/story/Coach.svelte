@@ -37,7 +37,7 @@
   .side { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; }
   .detected { color: var(--c-text-3); font-size: var(--text-xs); }
   @media (max-width: 640px) {
-    .coach { border-radius: 0; box-shadow: none; }
+    .coach { box-shadow: none; }
     .side { display: none; }
   }
 </style>

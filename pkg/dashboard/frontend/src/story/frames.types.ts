@@ -17,6 +17,9 @@ export interface Frame {
   target(): Element | null;
   done(): boolean;
   pace: Pace;
+  // On a phone the frame's one action takes the thumb bar under this name (storyboard
+  // phone frame 7); Skip performs it.
+  thumb?: string;
   result(): Element | null;
   skip(): Promise<void>;
 }

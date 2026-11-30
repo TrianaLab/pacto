@@ -36,4 +36,24 @@ describe('story keys', () => {
     expect(storyKey(key('Escape'), document.body, true)).toBeNull();
     expect(storyKey(key('ArrowRight'), document.body, true)).toBeNull();
   });
+
+  it('TestKeysIgnoredWhileANativeDialogIsOpen', () => {
+    // The confirmation and the problem drill are <dialog>s: Escape closes them, never the story.
+    document.body.innerHTML = `<dialog open><button id="b">Approve</button></dialog>`;
+    expect(storyKey(key('Escape'), document.getElementById('b'), true)).toBeNull();
+    expect(storyKey(key('ArrowRight'), document.body, true)).toBeNull();
+  });
+
+  it('TestKeysIgnoredOnAnOpenMenu', () => {
+    // The phone menu: its button says expanded and Escape closes it, never the story.
+    document.body.innerHTML = `<button id="m" aria-expanded="true" aria-controls="d">Menu</button><div id="d"><a id="l" href="#">Home</a></div><button id="o">ok</button>`;
+    expect(storyKey(key('Escape'), document.getElementById('m'), true)).toBeNull();
+    expect(storyKey(key('Escape'), document.getElementById('l'), true)).toBeNull();
+    expect(storyKey(key('Escape'), document.getElementById('o'), true)).toBe('leave');
+  });
+
+  it('TestKeysTheAppAlreadyHandledAreLeftAlone', () => {
+    // A strip or a chart that moves on arrows prevents the default: the story stays put.
+    expect(storyKey({ ...key('ArrowRight'), defaultPrevented: true }, document.body, true)).toBeNull();
+  });
 });
