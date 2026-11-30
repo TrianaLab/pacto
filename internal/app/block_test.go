@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
@@ -137,6 +138,12 @@ func TestInferredOfferingHasObservedProducer(t *testing.T) {
 	r, err := w.svc.BlockKernel().Publish(kernelCtx(t.Context(), base), p, block.Approval{})
 	if err != nil || r.Repo != w.host+"/acme/offerings/xbucket" || r.Version != "1.0.0" || r.Digest == "" {
 		t.Fatalf("%+v %v", r, err)
+	}
+	// One audit record per publish, of the offering kind's predicate.
+	refs, err := w.reg.Referrers(t.Context(), r.Repo, r.Digest, delivery.BundleMediaType)
+	i := slices.IndexFunc(block.Kinds(), func(s block.KindSpec) bool { return s.Kind == block.KindOffering })
+	if err != nil || len(refs) != 1 || block.Kinds()[i].AuditPredicate != publish.SignPredicate || len(w.signers(t, r.Repo+"@"+r.Digest)) != 1 {
+		t.Fatalf("audit records: %v %v", refs, err)
 	}
 }
 

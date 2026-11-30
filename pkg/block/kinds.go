@@ -52,12 +52,11 @@ type KindSpec struct {
 	Pending string
 }
 
-// The predicates the publishes of the kernel's kinds write, spelled here
-// so the kernel imports no delivery package.
-const (
-	predicateSigned     = "https://sigstore.dev/cosign/sign/v1"
-	predicateAcceptance = "delivery.pacto.trianalab.io/acceptance/v1"
-)
+// predicateSigned is the predicate the publishes of the kernel's kinds
+// write (a person's signature of the version: an offering is accepted
+// through the declare engine), spelled here so the kernel imports no
+// delivery package.
+const predicateSigned = "https://sigstore.dev/cosign/sign/v1"
 
 // The reasons the kernel's rows record for fields their owners fill.
 const (
@@ -78,7 +77,7 @@ func Kinds() []KindSpec {
 			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
-			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateAcceptance,
+			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned,
 			NA: map[string]string{"Schema": "the producer schema: 515-S5b", "Suite": noOwnSuite,
 				"Writes": "the claim kind comes from the producer: 515-S5b", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
