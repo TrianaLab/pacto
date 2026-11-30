@@ -1,6 +1,7 @@
 // The frame's overlay state: which dialog is open (#dlg-root), whether the palette is open (#search), the toast.
 // The approved mockup's openDialog/closeDialog/openSearch/closeSearch/toast, as state the Frame renders.
 import type { Snippet } from 'svelte';
+import type { ActionPlan } from './kit/prompts.ts';
 
 export type PromptSpec = { goal: string; text: string; person?: boolean };
 export type CodeFile = { name: string; kind: string; text: string; diff?: [string, string][]; nodiff?: boolean };
@@ -15,9 +16,11 @@ export type Dialog =
   | { kind: 'agents'; tools: AgentTool[]; page?: PromptSpec }
   | { kind: 'prompt'; spec: PromptSpec }
   | { kind: 'code'; code: CodeSpec; file?: number }
+  | { kind: 'act'; id: string; plan: ActionPlan }
   | { kind: 'custom'; label: string; body: Snippet; slide?: boolean };
 
-export const ui = $state<{ dialog: Dialog | null; palette: boolean; toast: string }>({ dialog: null, palette: false, toast: '' });
+// act is the toast of an action just confirmed, with its Undo (the mockup's toastAct)
+export const ui = $state<{ dialog: Dialog | null; palette: boolean; toast: string; act: { msg: string; id: string } | null }>({ dialog: null, palette: false, toast: '', act: null });
 
 // The palette's index and its commands: filled by the data layer; the frame only draws and runs them. versions answers
 // "name@major" with that service's contract revisions; examples are real names for the no-match hint.
@@ -30,6 +33,8 @@ export const palette = $state<{
 
 // Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
 export const prompts = new Map<string, PromptSpec>();
+let apSeq = 0;
+export const apId = () => 'ap' + ++apSeq;
 
 let opener: HTMLElement | null = null;
 const remember = () => {
@@ -66,10 +71,11 @@ export function closeSearch() {
 }
 
 let toastT: ReturnType<typeof setTimeout> | undefined;
-export function toast(msg: string) {
+export function toast(msg: string, ms = 2200) {
+  ui.act = null;
   ui.toast = msg;
   clearTimeout(toastT);
-  toastT = setTimeout(() => (ui.toast = ''), 2200);
+  toastT = setTimeout(() => (ui.toast = ''), ms);
 }
 
 export async function copyText(text: string, msg = 'Prompt copied') {

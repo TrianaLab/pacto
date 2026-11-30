@@ -39,12 +39,15 @@ describe('mockup inventory', () => {
   it('has no kit component that is not a mockup builder', () => {
     const targets = new Set(rows.map((r) => r.target));
     const kit = readdirSync(join(ROOT, 'src/app/kit')).filter((f) => f.endsWith('.svelte')).map((f) => `src/app/kit/${f}`);
-    // GlossTip is the glossary's page-level tooltip, which the mockup builds once at boot instead of in a function
-    expect(kit.filter((f) => !targets.has(f) && !f.endsWith('/GlossTip.svelte'))).toEqual([]);
+    // GlossTip is the glossary's page-level tooltip, which the mockup builds once at boot instead of in a function;
+    // ActionConfirm is the confirm dialog the mockup builds inline in its data-act click handler
+    expect(kit.filter((f) => !targets.has(f) && !f.endsWith('/GlossTip.svelte') && !f.endsWith('/ActionConfirm.svelte'))).toEqual([]);
   });
 
   it('ports every M2 builder of the figure kit, the focus diagram, the status strip, the listbox and the range selector', () => {
     const want = ['st', 'pv', 'crumb', 'tabs', 'cli', 'table', 'tv', 'fig', 'pills', 'strip', 'keyRow', 'treemap', 'waffle', 'bus', 'station', 'stamp', 'treemapN', 'term', 'lbx', 'lbxSum', 'lbxChips', 'rselMount', 'focus', 'drawFocus', 'strip4'];
     expect(rows.filter((r) => want.includes(r.name) && r.status !== 'ported').map((r) => r.name)).toEqual([]);
   });
+
+  it('leaves nothing of phase M2 pending', () => expect(rows.filter((r) => r.phase === 'M2' && r.status === 'pending').map((r) => r.name)).toEqual([]));
 });

@@ -1,0 +1,178 @@
+// The approved mockup's page post-processors (#600, phase M2): what its renderFoci ran over every page after it drew.
+// Truncated text gets its full text as a title, every <select> and <input list> gets the themed popup, rows that scroll
+// sideways fade at the cut edge, every problem mark becomes a way in, and actions the page did not wire get an Agent
+// prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
+import { mount } from 'svelte';
+import AgentPrompt from '../AgentPrompt.svelte';
+import { curSel } from './selection.ts';
+import { btnSpec, emptySpec, writeSpec, promptOf, WRITE_SEL, type Spec } from './prompts.ts';
+
+// Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
+let ELLIPSIS_SEL: string | null = null;
+export function titleTruncated(root: ParentNode = document) {
+  if (!ELLIPSIS_SEL) {
+    const sel: string[] = [];
+    for (const sh of document.styleSheets) {
+      let rules: CSSRuleList; try { rules = sh.cssRules; } catch { continue; }
+      const walk = (rs: CSSRuleList) => { for (const r of rs) { const g = r as CSSGroupingRule & CSSStyleRule; if (g.cssRules && !g.selectorText) walk(g.cssRules); else if (g.style && (g.style.textOverflow === 'ellipsis' || g.style.webkitLineClamp)) sel.push(g.selectorText); } };
+      walk(rules);
+    }
+    ELLIPSIS_SEL = sel.join(',') || 'x-none';
+  }
+  const s = ELLIPSIS_SEL;
+  requestAnimationFrame(() => { for (const el of root.querySelectorAll<HTMLElement>(s)) { if (el.closest('[title]') || el.querySelector('[title]')) continue; if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) el.title = (el.textContent || '').trim().replace(/\s+/g, ' '); } });
+}
+
+const CHEVRON = '<svg class="dd-ch" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+let DD_SEQ = 0;
+let DD_OPEN: ((focus?: boolean) => void) | null = null, DD_PLACE: (() => void) | null = null;
+const option = (id: string, i: number, text: string, selected: boolean, disabled = false, more = '') => {
+  const o = document.createElement('span'); o.className = 'dd-o'; o.setAttribute('role', 'option'); o.id = `${id}-o${i}`; o.setAttribute('aria-selected', String(selected));
+  if (disabled) o.setAttribute('aria-disabled', 'true');
+  o.textContent = text;
+  if (more) { const m = document.createElement('span'); m.className = 'more'; m.textContent = more; o.append(' ', m); }
+  return o;
+};
+
+// One themed dropdown for every <select>: the native select stays in the DOM as the value holder (its input/change events still fire),
+// and a select-only combobox with a listbox popup replaces its OS popup (APG select-only combobox pattern).
+export function enhanceSelects(root: ParentNode = document) {
+  for (const sel of root.querySelectorAll<HTMLSelectElement>('select:not([data-dd])')) {
+    const id = 'dd' + ++DD_SEQ; sel.dataset.dd = id;
+    const lab = sel.labels?.[0]; let name = sel.getAttribute('aria-label') || '';
+    if (!name && lab) { const c = lab.cloneNode(true) as HTMLElement; c.querySelectorAll('select, .dd, small').forEach((x) => x.remove()); name = (c.textContent || '').trim().replace(/\s+/g, ' '); }
+    const wrap = document.createElement('span'); wrap.className = `dd${sel.id ? ' dd-for-' + sel.id : ''}`;
+    // constant markup: only the generated id goes in
+    wrap.innerHTML = `<span class="dd-btn" role="combobox" tabindex="0" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}-lb" id="${id}-cb"><span class="dd-v"></span>${CHEVRON}</span><span class="dd-lb" role="listbox" id="${id}-lb" tabindex="-1" hidden></span>`;
+    const cb = wrap.firstElementChild as HTMLElement, lb = wrap.lastElementChild as HTMLElement; document.body.appendChild(lb); // the popup lives on its own layer at the end of the page (fixed), not inside the card it serves
+    const lby = sel.getAttribute('aria-labelledby');
+    if (lby) { cb.setAttribute('aria-labelledby', lby); lb.setAttribute('aria-labelledby', lby); } else { cb.setAttribute('aria-label', name || 'Choose'); lb.setAttribute('aria-label', name || 'Choose'); }
+    if (sel.matches(':disabled')) cb.setAttribute('aria-disabled', 'true'); // also inside a disabled fieldset
+    sel.after(wrap); sel.classList.add('dd-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+    let act = -1, typed = '', typedT: ReturnType<typeof setTimeout> | undefined;
+    const opts = () => [...sel.options];
+    const sync = () => { cb.querySelector('.dd-v')!.textContent = sel.options[sel.selectedIndex]?.text || ''; const inv = sel.getAttribute('aria-invalid'); if (inv) cb.setAttribute('aria-invalid', inv); else cb.removeAttribute('aria-invalid'); };
+    const vd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!;
+    Object.defineProperty(sel, 'value', { configurable: true, get() { return vd.get!.call(this); }, set(v) { vd.set!.call(this, v); sync(); } });
+    const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act] as HTMLElement | undefined; if (o) { cb.setAttribute('aria-activedescendant', o.id); const ot = o.offsetTop, ob = ot + o.offsetHeight; if (ot < lb.scrollTop) lb.scrollTop = ot; else if (ob > lb.scrollTop + lb.clientHeight) lb.scrollTop = ob - lb.clientHeight; } }; // scroll the list only, never the page
+    const place = () => { const r = cb.getBoundingClientRect(); const vh = innerHeight, vw = document.documentElement.clientWidth; const below = vh - r.bottom - 8, above = r.top - 8; const up = below < 200 && above > below; const mh = Math.max(120, Math.min(320, up ? above : below));
+      lb.style.maxBlockSize = mh + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
+      if (up) { lb.style.top = ''; lb.style.bottom = vh - r.top + 4 + 'px'; } else { lb.style.bottom = ''; lb.style.top = r.bottom + 4 + 'px'; } };
+    const close = (focus = true) => { lb.hidden = true; cb.setAttribute('aria-expanded', 'false'); cb.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; if (focus && document.contains(cb)) cb.focus(); };
+    const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
+    const choose = (i: number) => { const o = sel.options[i]; if (!o || o.disabled) return; close(); if (i !== sel.selectedIndex) { sel.selectedIndex = i; sync(); sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
+    const typeAhead = (ch: string) => { clearTimeout(typedT); typed += ch.toLowerCase(); typedT = setTimeout(() => (typed = ''), 600); const os = opts(); const start = typed.length === 1 ? act + 1 : act; for (let j = 0; j < os.length; j++) { const i = (start + j) % os.length; if (os[i].text.toLowerCase().startsWith(typed)) { act = i; mark(); return; } } };
+    const at = (e: Event) => (e.target as Element).closest('.dd-o');
+    cb.addEventListener('click', () => (lb.hidden ? open() : close()));
+    lb.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus on the combobox
+    lb.addEventListener('click', (e) => { const o = at(e); if (o) choose([...lb.children].indexOf(o)); });
+    lb.addEventListener('mousemove', (e) => { const o = at(e); if (o) { act = [...lb.children].indexOf(o); mark(); } });
+    cb.addEventListener('blur', () => { if (!lb.hidden) close(false); });
+    cb.addEventListener('keydown', (e) => {
+      const n = sel.options.length, isOpen = !lb.hidden; const k = e.key; let done = true;
+      if (!isOpen) { if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter' || k === ' ') open(); else if (k === 'Home') { open(); act = 0; mark(); } else if (k === 'End') { open(); act = n - 1; mark(); } else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { open(); typeAhead(k); } else done = false; }
+      else if (k === 'ArrowDown') { act = Math.min(n - 1, act + 1); mark(); } else if (k === 'ArrowUp') { if (e.altKey) choose(act); else { act = Math.max(0, act - 1); mark(); } }
+      else if (k === 'Home') { act = 0; mark(); } else if (k === 'End') { act = n - 1; mark(); } else if (k === 'PageDown') { act = Math.min(n - 1, act + 10); mark(); } else if (k === 'PageUp') { act = Math.max(0, act - 10); mark(); }
+      else if (k === 'Enter' || k === ' ') choose(act); else if (k === 'Escape') close(); else if (k === 'Tab') { choose(act); done = false; }
+      else if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) typeAhead(k); else done = false;
+      if (done) { e.preventDefault(); e.stopPropagation(); }
+    });
+    lab?.addEventListener('click', (e) => { if (!(e.target as Element).closest('.dd')) { e.preventDefault(); cb.focus(); } });
+    sync();
+  }
+  enhanceDatalists(root);
+}
+
+// A text field with suggestions (<input list>) gets the same themed popup: an editable combobox with list autocomplete (APG),
+// typing filters the suggestions, free text stays allowed. The datalist stays as the data source.
+export function enhanceDatalists(root: ParentNode = document) {
+  for (const inp of root.querySelectorAll<HTMLInputElement>('input[list]:not([data-dl])')) {
+    const dl = document.getElementById(inp.getAttribute('list')!) as HTMLDataListElement | null; if (!dl) continue; const id = 'dd' + ++DD_SEQ; inp.dataset.dl = id; inp.removeAttribute('list');
+    inp.autocomplete = 'off'; inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-autocomplete', 'list'); inp.setAttribute('aria-expanded', 'false'); inp.setAttribute('aria-controls', id + '-lb');
+    const lb = document.createElement('span'); lb.className = 'dd-lb'; lb.id = id + '-lb'; lb.setAttribute('role', 'listbox'); lb.setAttribute('aria-label', inp.getAttribute('aria-label') || inp.labels?.[0]?.textContent?.trim() || 'Suggestions'); lb.hidden = true; document.body.appendChild(lb);
+    let act = -1, shown: { v: string; t: string }[] = [];
+    const all = () => [...dl.options].map((o) => ({ v: o.value, t: (o.textContent || '').trim() }));
+    const place = () => { const r = inp.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const below = innerHeight - r.bottom - 8; lb.style.maxBlockSize = Math.max(120, Math.min(320, below)) + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - Math.max(r.width, lb.scrollWidth))) + 'px'; lb.style.top = r.bottom + 4 + 'px'; lb.style.bottom = ''; };
+    const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act]; if (o) { inp.setAttribute('aria-activedescendant', o.id); o.scrollIntoView?.({ block: 'nearest' }); } else inp.removeAttribute('aria-activedescendant'); };
+    const close = () => { lb.hidden = true; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; };
+    const open = (filter: boolean) => { const s2 = filter ? inp.value.trim().toLowerCase() : ''; shown = all().filter((o) => !s2 || `${o.v} ${o.t}`.toLowerCase().includes(s2)).slice(0, 200);
+      if (!shown.length) { close(); return; } lb.replaceChildren(...shown.map((o, i) => option(id, i, o.v, o.v === inp.value, false, o.t && o.t !== o.v ? o.t : '')));
+      lb.hidden = false; inp.setAttribute('aria-expanded', 'true'); act = -1; place(); mark(); if (DD_OPEN && DD_OPEN !== close) DD_OPEN(false); DD_OPEN = close; DD_PLACE = place; };
+    const choose = (i: number) => { const o = shown[i]; if (!o) return; close(); inp.value = o.v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); };
+    inp.addEventListener('focus', () => open(false)); inp.addEventListener('click', () => lb.hidden && open(false));
+    inp.addEventListener('input', (e) => { if (e.isTrusted) open(true); });
+    inp.addEventListener('blur', () => close());
+    lb.addEventListener('mousedown', (e) => e.preventDefault()); lb.addEventListener('click', (e) => { const o = (e.target as Element).closest('.dd-o'); if (o) choose([...lb.children].indexOf(o)); });
+    inp.addEventListener('keydown', (e) => { const k = e.key, n = shown.length, isOpen = !lb.hidden; let done = true;
+      if (k === 'ArrowDown') { if (!isOpen) open(false); else { act = Math.min(n - 1, act + 1); mark(); } } else if (k === 'ArrowUp' && isOpen) { act = Math.max(0, act - 1); mark(); }
+      else if (k === 'Enter' && isOpen && act >= 0) choose(act); else if (k === 'Escape' && isOpen) close(); else done = false;
+      if (done) { e.preventDefault(); e.stopPropagation(); } });
+  }
+}
+
+// Rows that scroll sideways (tabs, the context bar) fade at the cut edge, so a clipped word reads as "more this way"
+const SCROLLERS = '.tabs, #ctx, .tw, .lad.wide';
+export function markScrollers() { for (const el of document.querySelectorAll(SCROLLERS)) { const more = el.scrollWidth > el.clientWidth + 1; el.classList.toggle('fade-end', more && el.scrollLeft + el.clientWidth < el.scrollWidth - 2); el.classList.toggle('fade-start', more && el.scrollLeft > 2); } }
+
+// Every problem mark is a way in: focusable, labelled, opens the drill for its context.
+export function markProblems(root: ParentNode = document) {
+  for (const el of root.querySelectorAll<HTMLElement>('[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown')) {
+    if (el.closest('.drill-head, .howto, .keys, .legend2, #gloss-tip')) continue; if (el.closest('a, button, summary')) { el.classList.add('pmark-in'); continue; }
+    if (!el.dataset.drill && !el.classList.contains('fn-gp') && !el.classList.contains('pill') && !el.closest('[data-ent]')) continue;
+    el.removeAttribute('aria-hidden'); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.classList.add('pmark');
+    const vis = (el.textContent || '').trim(); const why = el.dataset.reason || (el.closest<HTMLElement>('[data-ent]')?.dataset.ent || '').split(':').slice(1).join(':');
+    el.setAttribute('aria-label', `${vis} ${why ? why + ': ' : ''}explain cause`.trim());
+  }
+}
+// Which drill a problem mark opens: its own data-drill, else the data layer's answer for the entity it sits on (or the
+// page's selection). Unanswered, it opens none.
+export const problems: { of: (ent: string) => string | null } = { of: () => null };
+export function problemFor(el: HTMLElement) {
+  if (el.dataset.drill) return el.dataset.drill;
+  const host = el.closest<HTMLElement>('[data-ent]'); const s = curSel(); const ek = host ? host.dataset.ent! : s ? s.k + ':' + s.n : '';
+  return ek ? problems.of(ek) : null;
+}
+
+// Decorate actions that templates do not wire explicitly: same affordance, built from the button and its context. act
+// answers a data-act button's prompt from the server's plan (actSpec); unanswered, the label and context build it.
+export const decorate: { act: (id: string) => Spec | null } = { act: () => null };
+const AP_SKIP = /^(Open|Contract v|Compare|Back|Close|Cancel|See |Explain|Show|Check impact of|Save draft|Download|Get |Copy|Decline|Details|Message|keys|environments|‹|›|\+|−)/;
+// ponytail: a decorated prompt is never unmounted; it leaves with its row's DOM and its prompts entry stays (a few bytes per row).
+const apAfter = (target: Element, anchor: Node | null, s: Spec) => mount(AgentPrompt, { target, anchor: anchor ?? undefined, props: { spec: promptOf(s) } });
+export function decorateAP(root: ParentNode = document) {
+  for (const b of root.querySelectorAll<HTMLElement>('[data-act], .btn.primary, .btn.target, button[data-toast], .empty, .banner')) {
+    if (!b.closest('#app') || b.dataset.apDone || b.closest('.ap, .pager, .dlg, .drawer footer, .hl-ap, .cf-wrap')) continue; b.dataset.apDone = '1';
+    if (b.matches('.empty, .banner')) {
+      const s = b.matches('.banner') ? (/no CI run/.test(b.textContent || '') ? emptySpec({ textContent: 'No repository ' + b.textContent }) : null) : emptySpec(b);
+      if (s) { const row = document.createElement('span'); row.className = 'ap-row'; b.append(row); apAfter(row, null, s); }
+      continue;
+    }
+    const label = (b.textContent || '').trim(); if (AP_SKIP.test(label) || b.parentElement!.querySelector(':scope > .ap')) continue;
+    apAfter(b.parentElement!, b.nextSibling, btnSpec(b, decorate));
+  }
+  // rows of write actions that do not go through data-act (kernel deletes, rename, ladder edits, settings drift): one prompt per row
+  for (const w of root.querySelectorAll<HTMLElement>(WRITE_SEL)) {
+    const row = (w.closest('.mt-acts, .actions, .r, .ed-acts') || w.parentElement) as HTMLElement;
+    if (!row.closest('#app') || row.closest('.ovm-l, .dlg, .ap, .pager, .cf-wrap, .pe-chip') || row.dataset.apRow) continue; /* a chip's × is not a row of actions: the card's own prompt covers it */
+    row.dataset.apRow = '1'; apAfter(row, null, writeSpec(row));
+  }
+}
+
+// Run the post-processors whenever the page's DOM changes (the mockup ran them after every render), plus the popups'
+// and the scrollers' page-wide handlers. Returns the uninstaller.
+export function installPost() {
+  let queued = 0;
+  const run = () => { queued = 0; markProblems(); decorateAP(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => markScrollers()); };
+  const mo = new MutationObserver(() => { if (!queued) queued = requestAnimationFrame(run); });
+  mo.observe(document.body, { childList: true, subtree: true });
+  run();
+  // popups whose select is gone
+  const onhash = () => setTimeout(() => document.querySelectorAll('body > .dd-lb').forEach((lb) => { if (!document.querySelector(`[aria-controls="${CSS.escape(lb.id)}"]`)) lb.remove(); }), 0);
+  const ondown = (e: PointerEvent) => { if (DD_OPEN && !(e.target as Element).closest('.dd, .dd-lb')) DD_OPEN(false); };
+  let truncT: ReturnType<typeof setTimeout> | undefined;
+  const onresize = () => { DD_OPEN?.(false); clearTimeout(truncT); truncT = setTimeout(() => { titleTruncated(); markScrollers(); }, 200); };
+  // the popup follows its field while the page scrolls; a sideways scroller updates its fades
+  const onscroll = (e: Event) => { const t = e.target as Element; if (DD_OPEN && !t.closest?.('.dd-lb')) DD_PLACE?.(); if (t.matches?.(SCROLLERS)) markScrollers(); };
+  addEventListener('hashchange', onhash); document.addEventListener('pointerdown', ondown, true); addEventListener('resize', onresize); document.addEventListener('scroll', onscroll, true);
+  return () => { mo.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); };
+}

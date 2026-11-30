@@ -97,3 +97,13 @@ export const GLOSS: Record<string, [string, string]> = {
   render: ['Render', 'Turn a request into the resources that run: a claim for postgresql becomes a database instance, with only what the offering allows.'],
   xrd: ['XRD', 'Composite resource definition: the Crossplane type an offering is published as.'],
 };
+
+// One contact point a contract declares (owner.contacts: type, value, purpose) as a ContactLinks link. Only https, slack
+// and mailto addresses become links; an e-mail address becomes a mailto link; anything else stays text.
+const CONTACT: Record<string, string> = { slack: 'Slack', pagerduty: 'On-call', oncall: 'On-call', 'on-call': 'On-call', docs: 'Docs', url: 'Docs', wiki: 'Docs' };
+export function contactLink(c: { type?: string; value?: string; purpose?: string }) {
+  const v = c.value ?? '', t = (c.type ?? '').toLowerCase();
+  const href = /^(https:|slack:|mailto:)/i.test(v) ? v : t === 'email' || /^[^@\s/]+@[^@\s/]+$/.test(v) ? 'mailto:' + v : undefined;
+  if (href?.startsWith('mailto:')) return { href, label: v.replace(/^mailto:/i, '') };
+  return { href, label: [CONTACT[t] ?? c.type ?? 'Contact', c.purpose || (href ? '' : v)].filter(Boolean).join(' ') };
+}

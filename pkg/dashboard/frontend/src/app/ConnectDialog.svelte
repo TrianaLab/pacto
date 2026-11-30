@@ -2,9 +2,10 @@
   // The mockup's openConnect: connect an agent once; the optional ?scope= only narrows the agent's grant.
   import Dialog from './Dialog.svelte';
   import { copyText } from './ui.svelte.ts';
+  import { connJSON } from './kit/prompts.ts';
   let { origin = location.origin }: { origin?: string } = $props();
   let scope = $state('');
-  const json = $derived(`{\n  "mcpServers": {\n    "pacto": { "type": "http", "url": "${origin}/mcp${scope ? '?scope=' + scope : ''}" }\n  }\n}`);
+  const json = $derived(connJSON(scope, origin));
   const SCOPES: [string, string][] = [['', 'As granted'], ['read-only', 'Read-only'], ['authoring', 'Authoring']];
 </script>
 

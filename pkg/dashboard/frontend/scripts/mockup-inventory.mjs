@@ -76,12 +76,19 @@ M1.rselMount = 'kit/Rsel.svelte';
 for (const n of ['fitTxt', 'fitW', 'wrap2', 'wrapAt']) M1[n] = 'kit/focus.ts';
 for (const n of ['svcLink', 'routeEntity', 'curSel', 'isRel', 'applySel', 'applyPins']) M1[n] = 'kit/selection.ts';
 M1.drawFocus = 'kit/Focus.svelte'; M1.tsp = 'kit/Focus.svelte';
+// Agent prompts: apText and the spec builders that feed AgentPrompt (some read like builders: a placeholder such as <service> is no tag)
+for (const n of ['apComp', 'apCodes', 'connJSON', 'apText', 'apCopy', 'apTeam', 'probSpec', 'readinessSpec', 'decSpec', 'actSpec', 'fixAllSpec', 'pageSpec', 'btnSpec', 'emptySpec', 'ownerPolicySpec', 'envSpec', 'stageSpec', 'writeSpec', 'agtFor']) M1[n] = 'kit/prompts.ts';
+// the page post-processors run by installPost, and decorateAP mounts AgentPrompt beside an unwired action
+for (const n of ['titleTruncated', 'enhanceSelects', 'enhanceDatalists', 'markScrollers', 'markProblems', 'problemFor', 'decorateAP']) M1[n] = 'kit/post.ts';
+for (const n of ['showParam', 'inScope', 'scopeLabel']) M1[n] = 'kit/scope.ts';
+M1.actionSpec = 'kit/acting.ts'; M1.toastAct = 'kit/ToastAct.svelte';
 // What Svelte itself replaces: the port has no hand-written escaper, query helper, attribute-string builder or morph.
 const REPLACED = {
   $: 'Svelte binds elements (bind:this)', esc2: "Svelte's templating escapes every value", ent: 'a data-ent attribute written in the markup',
   ST_NORM: 'Svelte keeps a mounted page across a query change', focusKey: 'Svelte keeps a mounted page across a query change',
   focusKey2: 'Svelte keeps a mounted page across a query change', findByKey: 'Svelte keeps a mounted page across a query change',
   snapState: 'Svelte keeps a mounted page across a query change', restoreState: 'Svelte keeps a mounted page across a query change',
+  saveDone: 'the write goes to the server (actions.confirm in kit/acting.ts); no client-side record of what is done',
   anchorTake: 'native CSS scroll anchoring', anchorKeep: 'native CSS scroll anchoring',
   selHref: 'detailHref (the primary click opens the detail page)',
   renderFoci: 'each Focus draws itself when mounted and when its width changes',

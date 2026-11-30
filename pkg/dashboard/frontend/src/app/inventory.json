@@ -2758,10 +2758,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/post.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "enhanceSelects",
@@ -2770,10 +2770,10 @@
   "kind": "builder",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/EnhanceSelects.svelte",
+  "target": "src/app/kit/post.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "enhanceDatalists",
@@ -2782,10 +2782,10 @@
   "kind": "builder",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/EnhanceDatalists.svelte",
+  "target": "src/app/kit/post.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "markScrollers",
@@ -2794,10 +2794,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/post.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "markProblems",
@@ -2806,10 +2806,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/post.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "problemFor",
@@ -2818,10 +2818,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/post.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "problemOfSvc",
@@ -3834,7 +3834,7 @@
   "target": "src/app/kit/ProbRows.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "showParam",
@@ -3843,10 +3843,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/scope.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "myTeams",
@@ -3879,10 +3879,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/scope.ts",
   "seed": false,
   "uses": 19,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "scopeLabel",
@@ -3891,10 +3891,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/scope.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "term",
@@ -3960,13 +3960,14 @@
   "name": "saveDone",
   "line": 5589,
   "section": "Acting safely: confirm with plan and impact, then undo or a signed receipt",
-  "kind": "logic",
-  "phase": "M2",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": null,
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "by": "the write goes to the server (actions.confirm in kit/acting.ts); no client-side record of what is done",
+  "status": "replaced"
  },
  {
   "name": "actionSpec",
@@ -3975,10 +3976,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/acting.ts",
   "seed": false,
   "uses": 12,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "openDialog",
@@ -4014,7 +4015,7 @@
   "target": "src/app/kit/ToastAct.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "refreshCounts",
@@ -4038,7 +4039,7 @@
   "target": "src/app/kit/ContactLinks.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "paletteIndex",
@@ -4395,10 +4396,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "apCodes",
@@ -4407,10 +4408,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "connJSON",
@@ -4419,10 +4420,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "openConnect",
@@ -4443,10 +4444,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 7,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ap",
@@ -4470,7 +4471,7 @@
   "target": "src/app/kit/ApAll.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "apCopy",
@@ -4479,10 +4480,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 14,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "apPreview",
@@ -4503,10 +4504,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 6,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "probSpec",
@@ -4515,10 +4516,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 9,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "readinessSpec",
@@ -4527,10 +4528,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "decSpec",
@@ -4539,10 +4540,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 15,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "actSpec",
@@ -4551,10 +4552,10 @@
   "kind": "builder",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/ActSpec.svelte",
+  "target": "src/app/kit/prompts.ts",
   "seed": true,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "fixAllSpec",
@@ -4563,10 +4564,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "pageSpec",
@@ -4575,10 +4576,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "scopeFixSpec",
@@ -4599,10 +4600,10 @@
   "kind": "builder",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/BtnSpec.svelte",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "emptySpec",
@@ -4611,10 +4612,10 @@
   "kind": "builder",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/EmptySpec.svelte",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ownerPolicySpec",
@@ -4623,10 +4624,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "envSpec",
@@ -4635,10 +4636,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "stageSpec",
@@ -4647,10 +4648,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "decorateAP",
@@ -4659,10 +4660,10 @@
   "kind": "builder",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/DecorateAP.svelte",
+  "target": "src/app/kit/post.ts",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "writeSpec",
@@ -4671,10 +4672,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ME_DONE_BASE",
@@ -5763,10 +5764,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/prompts.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "openAgents",

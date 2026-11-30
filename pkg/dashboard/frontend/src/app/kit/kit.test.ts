@@ -28,12 +28,34 @@ import Rsel from './Rsel.svelte';
 import GlossTip from './GlossTip.svelte';
 import Strip4 from './Strip4.svelte';
 import CtxBar from './CtxBar.svelte';
+import ProbRows from './ProbRows.svelte';
+import ApAll from './ApAll.svelte';
+import ToastAct from './ToastAct.svelte';
+import ContactLinks from './ContactLinks.svelte';
+import ActionConfirm from './ActionConfirm.svelte';
+import { promptCtx, type Problem } from './prompts.ts';
+import pfx from './prompts.fixtures.json';
 import { canon, canonAll } from './canon.ts';
 
 const raw = (html: string) => createRawSnippet(() => ({ render: () => `<x-raw>${html}</x-raw>` }));
 const rawCell = <T,>(f: (r: T) => string) => createRawSnippet((r: () => T) => ({ render: () => `<x-raw>${f(r())}</x-raw>` }));
 const tiles = Array.from({ length: 14 }, (_, i) => ({ name: 'team-' + i, v: 40 - i * 2, href: '#/owners/team-' + i, tip: 'tip ' + i, sub: i + ' services', c: i % 3 ? { ok: 3, err: i % 2 } : undefined, err: i % 4, warn: i % 5 ? 1200 : 0, cls: i === 1 ? 'hot' : '', ent: i % 2 ? 'team:team-' + i : undefined }));
 const rselProps = { id: 'r1', n: 10, lo: 2, hi: 5, x0: (i: number) => i / 10, x1: (i: number) => (i + 1) / 10, at: (f: number) => Math.floor(f * 10), text: (i: number) => 'd' + i, big: 3, commit() {}, reset() {} };
+
+// the problems the mockup's probRows case drew, with the payoff its payoffOf gave each and the source it says is not answering
+const pf = pfx as Record<string, { html: string }>;
+const probs: Problem[] = [0, 1, 2, 3].map((i) => {
+  const raw = [
+    { v: { name: 'a<b', team: 't1', consumers: 2, version: '1.2.0' }, pk: 'checks:a<b:runtime', text: 'a<b runtime: 2 checks fail <now>', sev: 'err', dim: 'runtime' },
+    { v: { name: 'c', team: 't2', consumers: 0, version: '2.0.0' }, pk: 'range:c:zz-none', text: 'c accepts zz-none ^1 but 2.0 runs', sev: 'warn', dim: 'deps' },
+    { v: { name: 'f', consumers: 1, version: '1.0.0' }, pk: 'checks:f:contract', text: 'f contract: SCHEMA_TYPE at spec', sev: 'warn', dim: 'contract' },
+    { v: { name: 'e', consumers: 1, version: '1.0.0' }, pk: 'checks:e:health', text: 'e health: no evidence', sev: 'unknown', dim: 'health', src: 'us-west' },
+  ][i];
+  return { ...raw, payoff: JSON.parse(pf['probspec-' + i].html).payoff };
+});
+const plan = (id: string) => JSON.parse(pf[id].html);
+promptCtx.actor = 'alice@acme.io';
+const contacts = (t: string) => [{ href: `slack://channel?team=T0ACME&id=${t}`, label: `Slack #${t}` }, { href: `https://acme.pagerduty.com/schedules/${t}-primary`, label: `On-call ${t}-primary` }, { href: `mailto:${t}@acme.io`, label: `${t}@acme.io` }, { href: `https://wiki.acme.io/${t}`, label: 'Docs' }];
 
 type Case = [Component<any>, Record<string, unknown>]; // eslint-disable-line @typescript-eslint/no-explicit-any
 const CASES: Record<string, Case> = {
@@ -89,6 +111,14 @@ const CASES: Record<string, Case> = {
   strip4: [Strip4, { name: 'a<b', status: { dims: { contract: { s: 'ok', r: 'the contract validates' }, runtime: { s: 'err', r: '3 conformance checks fail <now>' }, deps: { s: 'warn', r: 'accepts b ^1 but 2.0 runs', pk: 'range:a:b' }, health: { s: 'unknown', r: 'no health evidence' } }, worst: 'err', wd: 'runtime', headline: 'Runtime conforms: no, 3 conformance checks fail' } }],
   ctxbar: [CtxBar, {}],
   'ctxbar-detail': [CtxBar, {}],
+  probrows: [ProbRows, { list: probs }],
+  'probrows-more': [ProbRows, { list: probs, opts: { label: 'Needs <you>', max: 1, link: false, moreHref: '#/services?all=1' } }],
+  'probrows-empty': [ProbRows, { list: [], opts: { empty: 'All <clear>.' } }],
+  apall: [ApAll, { spec: { goal: 'Fix <all>', text: '' } }],
+  toastact: [ToastAct, { msg: 'Approved <x>', id: 'approve:a&b' }],
+  contactlinks: [ContactLinks, { links: contacts('pay<ments') }],
+  actconfirm: [ActionConfirm, { id: 'claim:ext-<a>', plan: plan('actionspec-claim') }],
+  'actconfirm-approve': [ActionConfirm, { id: 'approve:promote-billing', plan: plan('actionspec-approve') }],
   'strip4-ok': [Strip4, { name: 'c', status: { dims: { contract: { s: 'ok', r: 'c' }, runtime: { s: 'ok', r: 'r' }, deps: { s: 'ok', r: 'd' }, health: { s: 'ok', r: 'h' } }, worst: 'ok', wd: null, headline: 'Every dimension checks out' } }],
 };
 
@@ -109,8 +139,10 @@ describe('the kit renders the mockup builders, character for character', () => {
       app = mount(C, { target: host, props });
       flushSync();
       // rselMount draws into a host the page gave it and marks it, so its case compares the host itself
-      const got = id === 'rsel' ? canon(host) : canonAll(host);
-      const want = canonAll(parse(fx[id].html));
+      // an Agent prompt button's id is a page-wide sequence: only that it has one counts
+      const ap = (x: string) => x.replace(/data-ap-prev="ap\d+"/g, 'data-ap-prev="ap"');
+      const got = ap(id === 'rsel' ? canon(host) : canonAll(host));
+      const want = ap(canonAll(parse(fx[id].html)));
       // on a difference, show where: the first differing character with some context
       let i = 0; while (i < want.length && got[i] === want[i]) i++;
       expect(got.slice(Math.max(0, i - 60), i + 140)).toBe(want.slice(Math.max(0, i - 60), i + 140));

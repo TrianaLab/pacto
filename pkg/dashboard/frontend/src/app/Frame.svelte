@@ -12,6 +12,9 @@
   import AgentsDialog from './AgentsDialog.svelte';
   import PromptDialog from './PromptDialog.svelte';
   import CodeDialog from './CodeDialog.svelte';
+  import ActionConfirm from './kit/ActionConfirm.svelte';
+  import ToastAct from './kit/ToastAct.svelte';
+  import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
   type Props = {
     version?: string;
@@ -30,7 +33,7 @@
   let {
     version = '', user = null, level = '', portal = null, attention = null, inbox = null, sources = null,
     paused = $bindable(new URLSearchParams(location.search).get('live') === '0'), overview = false,
-    agents = () => ({ tools: [] }), home, children,
+    agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
   }: Props = $props();
 
   let path = $state(pathOf());
@@ -181,7 +184,8 @@
   {:else if d.kind === 'agents'}<AgentsDialog tools={d.tools} page={d.page} />
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}<CodeDialog code={d.code} file={d.file ?? 0} />
+  {:else if d.kind === 'act'}<ActionConfirm id={d.id} plan={d.plan} />
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}</div><div id="search">{#if ui.palette}<Palette />{/if}</div>
-<div role="region" aria-label="Notifications"><div id="toast" hidden={!ui.toast} role="status">{ui.toast}</div></div>
+<div role="region" aria-label="Notifications"><div id="toast" hidden={!ui.toast && !ui.act} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else}{ui.toast}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status"></div>

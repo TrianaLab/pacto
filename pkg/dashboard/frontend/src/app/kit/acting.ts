@@ -1,0 +1,47 @@
+// The approved mockup's "acting safely" (#600, phase M2): an action button (data-act) opens a confirm dialog with the
+// plan and its impact; confirming writes it, with the signed-in person's identity, and a toast offers Undo until it is
+// signed. The plan, the write and the undo are the data layer's (delivery plan, decide and cancel, block plan and
+// publish); the kit only asks and shows. Nothing is done client-side: until the data layer answers, the plan is empty
+// and confirming says it cannot be done here.
+import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
+import type { ActionPlan } from './prompts.ts';
+
+export type Done = { receipt?: string; undo?: () => Promise<unknown> };
+export const actions: { plan: (id: string) => Promise<ActionPlan | null>; confirm: (id: string) => Promise<Done> } = {
+  plan: async () => null,
+  confirm: async () => { throw new Error('this action is not available on this dashboard yet'); },
+};
+
+export async function actionSpec(id: string): Promise<ActionPlan> {
+  return (await actions.plan(id)) ?? { title: id, plan: [], impact: '', why: '', signed: false, done: 'Done' };
+}
+
+export async function openAct(id: string) {
+  try { openDialog({ kind: 'act', id, plan: await actionSpec(id) }); } catch (e) { toast(`Could not plan ${id}: ${(e as Error).message}`, 6000); }
+}
+
+let undoFn: Done['undo'];
+let actT: ReturnType<typeof setTimeout> | undefined;
+export async function confirmAct(id: string, sp: ActionPlan) {
+  closeDialog();
+  let d: Done;
+  try { d = await actions.confirm(id); } catch (e) { toast(`Not done: ${(e as Error).message}`, 6000); return; }
+  if (d.undo) toastAct(`${sp.done}. Signing in 10 s.`, id, d);
+  else toast(d.receipt ? `${sp.done}. ${d.receipt}` : sp.done, 4000);
+}
+// The toast of an action just done, with Undo for 10 seconds; then the receipt the server gave, if any.
+export function toastAct(msg: string, id: string, d: Done = {}) {
+  undoFn = d.undo; ui.act = { msg, id }; clearTimeout(actT);
+  actT = setTimeout(() => { ui.act = null; undoFn = undefined; if (d.receipt) toast(d.receipt, 4000); }, 10000);
+}
+export async function undoAct() {
+  const f = undoFn; clearTimeout(actT); ui.act = null; undoFn = undefined; if (!f) return;
+  try { await f(); toast('Undone: nothing was signed'); } catch (e) { toast(`Could not undo: ${(e as Error).message}`, 6000); }
+}
+
+// Every data-act button on the page opens its confirm dialog. Returns the uninstaller.
+export function installActing() {
+  const onclick = (e: MouseEvent) => { const a = (e.target as Element).closest<HTMLElement>('[data-act]'); if (!a) return; e.preventDefault(); e.stopPropagation(); void openAct(a.dataset.act!); };
+  document.addEventListener('click', onclick);
+  return () => document.removeEventListener('click', onclick);
+}
