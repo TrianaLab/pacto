@@ -243,10 +243,14 @@ describe('Delivery pages', () => {
     await settle();
     expect(document.querySelector('#dl-ans')!.textContent).toBe('→2 moving⧗1 at a gate▲0 held1 need you');
     expect(document.querySelector('#lm-h')!.textContent).toBe('Environments in promotion order · 2 ladders');
-    expect([...document.querySelectorAll('.lg-col')].map((c) => [...c.querySelectorAll(':scope > .lm-n')].map((n) => (n as HTMLElement).dataset.env))).toEqual([['dev', 'lab'], ['staging', 'data'], ['prod']]);
+    // the metro map: each environment one station, one legend entry per ladder, the list for phones
+    expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'prod', 'data', 'lab']);
+    expect([...document.querySelectorAll('.mt-leg .mt-lb')].map((b) => (b as HTMLElement).dataset.mhl)).toEqual(['dev>staging>prod', 'dev>data>prod']);
+    expect(document.querySelectorAll('.mt-list .mt-sb[data-mst]').length).toBe(5);
+    expect(document.querySelectorAll('.mt-lines .mt-l path.mt-p').length).toBe(4);
     // one gate per type on each step, the step named on the port
     expect([...document.querySelectorAll('[data-edge="staging>prod"] .lm-g')].map((g) => (g as HTMLElement).dataset.gate)).toEqual(['prod|readiness|staging', 'prod|person|staging']);
-    expect(document.querySelector('[data-edge="staging>prod"] .lm-park [data-tok="payments-service@1.5.0"]')!.className).toBe('tk tk-waiting you');
+    expect(document.querySelector('[data-env="prod"] .lm-park [data-tok="payments-service@1.5.0"][data-from="staging"]')!.className).toBe('tk tk-waiting you');
     expect(document.querySelector('[data-env="staging"] .lm-tks [data-tok="orders-service@2.0.0"] .tk-p i')!.getAttribute('style')).toBe('inline-size: 33%;');
     expect(document.querySelector('#nu-n')!.textContent).toBe('1');
     expect(document.querySelector('.nu [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
@@ -255,12 +259,20 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#jh-h + ol + p.more')!.textContent).toBe('No change recorded yet.');
   });
 
-  it('dims the other ladders when one is asked for', async () => {
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery?ladder=dev>data>prod') } });
+  it('zooms to one ladder: only its stations lit and its steps in order in the card', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery?focus=ladder:dev>data>prod') } });
     await settle();
-    expect(document.querySelector('[data-env="staging"]')!.classList.contains('dim')).toBe(true);
-    expect(document.querySelector('[data-edge="staging>prod"]')!.classList.contains('dim')).toBe(true);
-    expect(document.querySelector('[data-edge="data>prod"]')!.classList.contains('dim')).toBe(false);
+    expect(document.querySelector('.mt-st[data-env="staging"]')!.classList.contains('off')).toBe(true);
+    expect(document.querySelector('.mt-st[data-env="data"]')!.classList.contains('off')).toBe(false);
+    expect([...document.querySelectorAll('.mt-card .mt-steps li .t1')].map((e) => e.firstChild!.textContent!.trim())).toEqual(['dev', 'data', 'prod']);
+    expect(document.querySelector('.mt-map')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('zooms to one environment with its Audit log section folded in the card', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery?focus=env:prod') } });
+    await settle();
+    expect(document.querySelector('.mt-card .mt-ch')!.textContent).toBe('prod 2 targets');
+    expect(document.querySelector('.mt-card .aud-mini.aud-fold')!.getAttribute('data-aud-ref')).toBe('environment/prod');
   });
 
   it('says a partial answer leaves what is missing unknown', async () => {

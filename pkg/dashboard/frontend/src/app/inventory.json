@@ -6992,7 +6992,7 @@
   "target": "src/app/views/delivery/EnvBody.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lmCard",
@@ -7004,7 +7004,7 @@
   "target": "src/app/views/delivery/LmCard.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lmMap",
@@ -7016,7 +7016,7 @@
   "target": "src/app/views/delivery/LmMap.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "lmSum",
@@ -8115,12 +8115,12 @@
   "line": 8076,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mDel",
@@ -8151,12 +8151,12 @@
   "line": 8085,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mHover",
@@ -8175,96 +8175,96 @@
   "line": 8092,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 13,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mFHref",
   "line": 8093,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 23,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mUp",
   "line": 8094,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mUnder",
   "line": 8097,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mtFit",
   "line": 8104,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mtPlace",
   "line": 8108,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mkPos",
   "line": 8119,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "metroCore",
   "line": 8122,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "builder",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/MetroCore.svelte",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/MetroCore.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "mMap",
@@ -8487,12 +8487,12 @@
   "line": 8290,
   "section": "Build: the platform map. Environments laid out by the ladder graph; offerings available in each; composites with typed slots",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M8",
+  "area": "delivery",
+  "target": "src/app/views/delivery/delivery.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "hlYaml",

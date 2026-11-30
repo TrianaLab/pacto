@@ -179,8 +179,12 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 export const readModel = () => cached('dlv:model', async () => {
   const [env, inbox, inflight, autonomy] = await Promise.all([api.deliveryEnvironments(), api.deliveryInbox().catch(() => null), api.deliveryInflight().catch(() => null), api.deliveryAutonomy({ limit: 500 }).catch(() => null), readCaller()]);
   setHeld(inbox?.held ?? []);
-  return { model: modelOf(env, inbox, { inflight, autonomy }), inbox, env };
+  last = modelOf(env, inbox, { inflight, autonomy });
+  return { model: last, inbox, env };
 });
+// the model the map last drew, for the suite's orgLadder and lmModel hooks (hooks.ts); null before Delivery first reads
+let last: DlvModel | null = null;
+export const lastModel = () => last;
 // who the apiserver says is signed in: the signer every decision names; null when it cannot be read
 let caller: DeliveryCaller | null = null;
 export const readCaller = () => cached('dlv:caller', () => api.deliveryCaller()).then((c) => (caller = c), () => (caller = null));

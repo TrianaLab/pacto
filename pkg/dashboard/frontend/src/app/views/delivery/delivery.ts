@@ -1,7 +1,8 @@
 // Delivery's page logic (#600, phase M8): the mockup's helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
-import { withQ } from '../../kit/kit.ts';
+import { withQ, plural } from '../../kit/kit.ts';
+import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 
@@ -62,3 +63,53 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'>): Cod
   };
   return { title: 'Environments and ladders', ref: 'delivery/environments', cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
 }
+
+// ── The metro map (the mockup's metroCore and its helpers, live mode): environments are stations drawn once, each ladder a
+// coloured line with its own dash, the gates markers on the segments, the same legend, semantic zoom and list fallback.
+export type MetroG = { rungs: { id: string; name: string }[]; lads: { id: string; name: string; path: string[] }[] };
+export type MFocus = { raw: string; a: string; b?: string; env: string | null; ladder: string | null; gate: string | null } | null;
+export const LINE_DASH = ['', '10 5', '2 4', '12 4 2 4', '6 3', '1 3'];
+// the mockup's mFocus/mFHref/mUp: ?focus=env:<id> or ladder:<id>, one level deeper after a slash
+export const mFocus = (f: string): MFocus => { if (!f) return null; const [a, b] = f.split('/'); return { raw: f, a, b, env: a.startsWith('env:') ? a.slice(4) : null, ladder: a.startsWith('ladder:') ? a.slice(7) : null, gate: b?.startsWith('gate:') ? b.slice(5) : null }; };
+export const mFHref = (f: string | null) => withQ(pathOf(), { focus: f || '' });
+export const mUp = (F: MFocus) => (!F ? null : F.b ? F.a : '');
+// closing a zoom goes one level up, replacing the address so Back leaves the page
+export const mZoomOut = (F: MFocus) => { localStorage.setItem('pacto-zoom-hint', '1'); location.replace(mFHref(mUp(F))); };
+// stations by depth over every ladder's edges, one column per depth
+export function mLayout(G: MetroG) {
+  const edges = G.lads.flatMap((l) => l.path.slice(1).map((b, i) => [l.path[i], b])); const depth: Record<string, number> = {};
+  const dOf = (id: string, seen = new Set<string>()): number => { if (depth[id] != null) return depth[id]; if (seen.has(id)) return 0; seen.add(id); const ups = edges.filter(([, b]) => b === id).map(([a]) => a); depth[id] = ups.length ? 1 + Math.max(...ups.map((u) => dOf(u, new Set(seen)))) : 0; return depth[id]; };
+  G.rungs.forEach((r) => dOf(r.id)); const cols: string[][] = []; G.rungs.forEach((r) => (cols[depth[r.id]] ||= []).push(r.id)); const C = cols.filter(Boolean); const pos: Record<string, { c: number; r: number }> = {}; C.forEach((col, c) => col.forEach((id, r) => (pos[id] = { c, r })));
+  return { cols: C, pos, rows: Math.max(1, ...C.map((x) => x.length)) };
+}
+// a marker sits in the last gap before its destination, on the curve
+export function mkPos(x1: number, x2: number, y1: number, y2: number, half: number) {
+  const xt = x2 - x1 > 2.5 * half ? x2 - half : (x1 + x2) / 2; const xm = (x1 + x2) / 2; let lo = 0, hi = 1, t = 0.5;
+  for (let i = 0; i < 24; i++) { t = (lo + hi) / 2; const x = (1 - t) ** 3 * x1 + 3 * (1 - t) * t * xm + t ** 3 * x2; if (x < xt) lo = t; else hi = t; }
+  return { x: xt, y: (1 - t) ** 3 * y1 + 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t ** 2 * y2 + t ** 3 * y2 };
+}
+// rows are laid out from estimates; after paint the real station heights are remembered and the map lays out again once
+export const MT_H: Record<string, number> = {};
+export function mtFit(root: ParentNode = document) { let grew = false; for (const el of root.querySelectorAll<HTMLElement>('.mt-map .mt-st[data-mh]')) { if (!el.checkVisibility?.()) continue; const [k, h] = el.dataset.mh!.split('|'); if (Math.abs(el.offsetHeight - +h) > 6) { MT_H[k] = el.offsetHeight; grew = true; } } return grew; }
+// After paint every gate marker is placed ON its own ladder's segment: the first point, walking back from the destination,
+// where it clears the stations and the markers already placed; two gate stacks never overlap.
+const MK_PREF = [0.78, 0.82, 0.74, 0.86, 0.7, 0.9].concat(Array.from({ length: 22 }, (_, i) => 0.67 - i * 0.03), [0.93, 0.96]);
+export function mtPlace(root: ParentNode = document) {
+  for (const map of root.querySelectorAll<HTMLElement>('.mt-map')) {
+    if (map.classList.contains('z') || !map.checkVisibility?.()) continue;
+    const MR = map.getBoundingClientRect(); const pad = 3; type B = { l: number; r: number; t: number; b: number };
+    const ov = (a: B, b: B) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+    const S = [...map.querySelectorAll('.mt-st')].map((e) => { const r = e.getBoundingClientRect(); return { l: r.left - pad, r: r.right + pad, t: r.top - pad, b: r.bottom + pad }; }); const placed: B[] = [];
+    const segOf = (m: HTMLElement) => { const [lad, sg] = m.dataset.mseg!.split('|'); return map.querySelector<SVGPathElement>(`.mt-l[data-mhl="${CSS.escape(lad)}"] path.mt-p[data-seg="${CSS.escape(sg)}"]`); };
+    for (const m of [...map.querySelectorAll<HTMLElement>('[data-mseg]')].map((m) => [m, segOf(m)?.getTotalLength?.() ?? 1e9] as const).sort((x, y) => x[1] - y[1]).map((x) => x[0])) {
+      const path = segOf(m); const ctm = path?.getScreenCTM?.(); if (!path || !ctm) continue;
+      const L = path.getTotalLength(); const w = m.offsetWidth, h = m.offsetHeight; let best: { cost: number; pt: DOMPoint; R: B } | null = null;
+      for (const f of MK_PREF) { const pt = path.getPointAtLength(L * f).matrixTransform(ctm); const R = { l: pt.x - w / 2 - pad, r: pt.x + w / 2 + pad, t: pt.y - h / 2 - pad, b: pt.y + h / 2 + pad }; const cost = S.reduce((a, x) => a + ov(R, x), 0) * 40 + placed.reduce((a, x) => a + ov(R, x), 0) * 1000; if (!best || cost < best.cost) best = { cost, pt, R }; if (cost === 0) break; }
+      if (!best) continue; placed.push(best.R); m.style.left = `${best.pt.x - MR.left}px`; m.style.top = `${best.pt.y - MR.top}px`;
+    }
+  }
+}
+// neighbours under the zoomed card keep their shape but not their text
+export function mUnder() { const c = document.querySelector('.mt-card')?.getBoundingClientRect(); if (!c) return; document.querySelectorAll('.mt-wrap.zoomed .mt-st').forEach((el) => { const r = el.getBoundingClientRect(); el.classList.toggle('under', !(r.right < c.left || r.left > c.right || r.bottom < c.top || r.top > c.bottom)); }); }
+// the services a ladder takes, in words (the mockup's ladRule): the read names how many follow it, not the rule
+export const ladRule = (l: Pick<Ladder, 'services'>) => (l.services ? plural(l.services, 'service') : 'no services yet');
