@@ -48,8 +48,8 @@ the [manifest inspector](delivery-setup.md#how-a-change-moves)
 sign-in keeps its OIDC settings. No profile installs Flux until you set
 `idp.flux.install=true` ([IDP mode](delivery-setup.md#idp-mode)).
 
-Under idp an explicit `auto` also reads `on`, so a namespace label no longer
-selects which namespaces Pacto observes. To observe only labelled namespaces,
+Under idp an explicit `auto` also reads `on`, so namespace labels no longer
+select what Pacto observes. To observe only labelled namespaces,
 leave idp: `--set profile=default --set delivery.enabled=true`.
 
 ### What idp adds
@@ -101,8 +101,8 @@ pinned in `files/flux/VERSION`, and changes only Pacto's labels,
 The privilege is upstream's: the Flux ClusterRoles and the cluster-admin
 binding of kustomize-controller and helm-controller, listed in the chart
 README. Each Pacto chart version pins one Flux version: to keep it, stay on
-that chart version; `helm upgrade` to a newer chart upgrades Flux when the
-release notes name a newer one.
+that chart version; a newer chart whose release notes name a newer Flux
+upgrades it.
 
 The chart refuses the value under `default` (`idp.flux.install needs profile
 idp`) and with hardened (`profile hardened renders no ClusterRole: leave
@@ -132,13 +132,12 @@ or prefixes set, the subject prefix defaults to `oci://<registry>/` when
 `registry` has a path, such as `ghcr.io/acme`. A bare host gets none, and the
 row asks for `evidence.registry.subjectPrefixes`. When the operator cannot
 tell whether a prerequisite holds, the row reads `unknown` and the Evidence
-Server stays as it was. The operator probes each registry once, so a registry
-that later serves Referrers is seen after an operator restart. See
+Server stays as it was. The operator probes each registry once, so it sees
+later Referrers support only after a restart. See
 [The Evidence Server](evidence-server.md#under-profile-idp).
 
 A running recorder changes how approvals count, and older CLIs and promoters
-refuse its records. Upgrade the CLIs and promoters that follow these streams
-first, or set `delivery.recorder.enabled=false`. An upgrade that
+refuse its records: upgrade them first, or set `delivery.recorder.enabled=false`. An upgrade that
 reuses an earlier chart's values keeps the `false` that chart set by
 default, so the recorder stays off until you set
 `delivery.recorder.enabled=null`.

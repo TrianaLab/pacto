@@ -56,9 +56,8 @@ published version.
 Developers find the offering on the Offerings page or with
 `pacto fleet versions postgresql --range '^16.0.0'` and `pacto_fleet_versions`.
 Each version shows its lifecycle and whether it satisfies the range. The list
-comes from the contract revisions the fleet holds, and the registry may publish
-others. The Offerings page also gives a snippet to copy, built from its current
-version.
+comes from the fleet's contract revisions; the registry may publish others.
+The Offerings page also gives a snippet to copy.
 
 A consumer uses both forms:
 
@@ -109,8 +108,7 @@ version, configuration and values per environment, and an adapter provisions
 the resource from it. The core holds no provider code: the Crossplane mapper
 behind [inferred offerings](inferred-offerings.md) and the
 [first-party adapter](first-party-adapter.md) are optional operator parts,
-and the [starter catalog](starter-catalog.md) is one optional source of
-offerings beside your own.
+and the [starter catalog](starter-catalog.md) is one optional offering source.
 
 The request takes three steps: edit the contract, publish it and promote it.
 `pacto_edit` with `add_configuration_refs` returns them before anything else
