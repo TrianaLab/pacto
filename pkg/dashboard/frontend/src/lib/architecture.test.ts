@@ -52,6 +52,9 @@ function sourceFiles(dir: string): string[] {
 }
 
 const files = sourceFiles(SRC).map((f) => ({ rel: relative(SRC, f), body: readFileSync(f, 'utf8') }));
+// The ported dashboard (#600): the approved mockup's stylesheet and markup, copied verbatim. The design-system rules of the
+// Svelte views below do not judge it; the mockup's own detector suite (e2e-mockup/) and app/frame.test.ts do.
+const PORT = /^app\//;
 
 describe('frontend backend-access architecture', () => {
   it('scans a non-trivial set of source files', () => {
@@ -789,7 +792,7 @@ describe('responsive by construction', () => {
     if (e.isDirectory()) return e.name === 'generated' ? [] : styleFiles(full);
     return /\.(svelte|css)$/.test(e.name) ? [full] : [];
   });
-  const decls = styleFiles(SRC).flatMap((f) => {
+  const decls = styleFiles(SRC).filter((f) => !PORT.test(relative(SRC, f))).flatMap((f) => {
     const rel = relative(SRC, f);
     const body = readFileSync(f, 'utf8');
     return [...body.matchAll(/(?<![\w-])(width|inline-size|min-width|min-inline-size|grid-template-columns)\s*:\s*([^;}\n]+)/g)]
@@ -972,7 +975,7 @@ describe('the no-table rule and the figure rules', () => {
     }
     return false;
   };
-  const checked = svelteFiles.filter((f) => !exempt(f.rel));
+  const checked = svelteFiles.filter((f) => !exempt(f.rel) && !PORT.test(f.rel));
   const base = (rel: string) => rel.split('/').pop()!.replace(/\.svelte$/, '');
 
   it('names real files in PENDING_REDRAW, each with its phase', () => {
@@ -1135,7 +1138,7 @@ describe('one component per control', () => {
   // Where a rule's element is the point: the primitives, and the figure and chart kits.
   const OWNS: Record<string, RegExp> = { adHocSvg: /^(?:lib\/primitives|components\/(?:figure|viz|drill|history))\// };
   const strip = (s: string) => s.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  const scanned = files.filter((f) => f.rel.endsWith('.svelte') && !f.rel.startsWith('lib/primitives/'));
+  const scanned = files.filter((f) => f.rel.endsWith('.svelte') && !f.rel.startsWith('lib/primitives/') && !PORT.test(f.rel));
   const count = (rule: string, body: string) => (strip(body).match(RULES[rule]) ?? []).length;
   const found = (rule: string) => Object.fromEntries(scanned
     .filter((f) => !OWNS[rule]?.test(f.rel))
@@ -1208,4 +1211,11 @@ describe('every next command has its Agent prompt', () => {
     expect(answers('<p>{r.cmd} <AgentPrompt goal="x" cli={r.cmd} /></p>')).toBe(true);
     expect(asks('<script>const c = a.cli;</script><p>none</p>')).toBe(false);
   });
+});
+
+describe('the ported dashboard (#600)', () => {
+  const port = files.filter((f) => PORT.test(f.rel) && f.rel.endsWith('.svelte'));
+  it('scans the port', () => expect(port.length).toBeGreaterThan(5));
+  // Svelte's templating escapes every API string; a raw-HTML block would let one through, so the port has none.
+  it('renders no raw HTML', () => expect(port.filter((f) => /\{@html\b/.test(f.body)).map((f) => f.rel)).toEqual([]));
 });

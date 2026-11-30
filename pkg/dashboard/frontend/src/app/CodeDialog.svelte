@@ -1,0 +1,33 @@
+<script lang="ts">
+  // The mockup's openCode: the exact declarations Pacto generates or reconciles, as the server returns them. Copy,
+  // download one file or the bundle, and the diff against what runs when the server reports one.
+  import Dialog from './Dialog.svelte';
+  import { untrack } from 'svelte';
+  import { copyText, toast, type CodeSpec } from './ui.svelte.ts';
+  import { yamlLine } from './yaml.ts';
+  let { code, file = 0 }: { code: CodeSpec; file?: number } = $props();
+  let fi = $state(untrack(() => file));
+  const f = $derived(code.files[fi] ?? code.files[0]);
+  const note = $derived(`the same YAML; terminal: ${code.cmd}`);
+  function download(which: number | 'all') {
+    const [name, text] = which === 'all'
+      ? [`${code.title.replace(/\W+/g, '-')}-bundle.yaml`, `# kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n${code.files.map((x) => `  - ${x.name}`).join('\n')}\n` + code.files.map((x) => `---\n# ${x.name}\n${x.text}`).join('\n')]
+      : [code.files[which].name, code.files[which].text];
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/yaml' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast(`Downloaded ${name}`);
+  }
+</script>
+
+<Dialog label="Code" slide><!-- svelte-ignore a11y_no_noninteractive_tabindex --><h2 tabindex="-1">Code: {code.title}</h2><p class="more">The exact declarations Pacto generates or reconciles. Published as <span class="mono">{code.ref}</span>{#if code.digest}{' · '}<dfn class="term" tabindex="0" data-term="digest">digest</dfn>{' '}<span class="mono">{code.digest}</span>{/if}.</p>
+    {#if code.files.length > 1}<div class="seg codefiles" role="group" aria-label="Files">{#each code.files as x, i (x.name)}<button type="button" data-codefile={i} aria-pressed={i === fi} onclick={() => (fi = i)}>{x.name}</button>{/each}</div>{/if}
+    <p class="more"><b>{f.name}</b> · {f.kind}</p><!-- svelte-ignore a11y_no_noninteractive_tabindex --><pre class="code codeview" tabindex="0" aria-label={f.name}>{#each f.text.split('\n') as line, li}{#if li}{'\n'}{/if}{#each yamlLine(line) as s}{#if s.c}<span class={s.c}>{s.t}</span>{:else}{s.t}{/if}{/each}{/each}</pre>
+    <div class="actions"><button type="button" class="btn" data-codecopy={fi} onclick={() => copyText(f.text, 'YAML copied')}>Copy</button><button type="button" class="btn" data-codedl={fi} onclick={() => download(fi)}>Download {f.name}</button>{#if code.files.length > 1}<button type="button" class="btn" data-codedl="all" onclick={() => download('all')}>Download the bundle (Kustomize)</button>{/if}</div>
+    {#if f.diff}<h3 class="h4">Diff against what runs <span class="more">desired from the declaration, live from the cluster</span></h3><pre class="code diff">{#each f.diff as [m, l], i}{#if i}{'\n'}{/if}<span class={m === '-' ? 'd' : m === '+' ? 'a' : ''}>{m} {l}</span>{/each}</pre>{:else if f.nodiff}<p class="more"><span class="stw"><span class="g g-ok">✓</span>matches what runs: no diff</span></p>{/if}
+    <p class="callout info">The operator reconciles these declarations wherever they come from. Pacto publishes them to OCI; you can also commit them to your GitOps repository. Pacto never needs Git write access.</p>
+    <p class="agentline" title={note}><span class="k">Agent</span> <span class="mono">{code.mcp}</span><span class="visually-hidden">{' · ' + note}</span></p>
+    <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div></Dialog>

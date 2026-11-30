@@ -7,7 +7,8 @@ const KEYWORDS = ['0', 'inherit', 'currentColor', 'transparent', 'none'];
 
 export default {
   plugins: ['stylelint-declaration-strict-value'],
-  ignoreFiles: ['src/styles/tokens.css', 'src/lib/generated/**'],
+  // src/app/styles.css is the approved mockup's stylesheet, verbatim: its literals are the design, not drift.
+  ignoreFiles: ['src/styles/tokens.css', 'src/lib/generated/**', 'src/app/styles.css'],
   overrides: [{ files: ['**/*.svelte'], customSyntax: 'postcss-html' }],
   rules: {
     'scale-unlimited/declaration-strict-value': [[STRICT], {

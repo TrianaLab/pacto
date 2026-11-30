@@ -1,0 +1,96 @@
+// The frame's overlay state: which dialog is open (#dlg-root), whether the palette is open (#search), the toast.
+// The approved mockup's openDialog/closeDialog/openSearch/closeSearch/toast, as state the Frame renders.
+import type { Snippet } from 'svelte';
+
+export type PromptSpec = { goal: string; text: string; person?: boolean };
+export type CodeFile = { name: string; kind: string; text: string; diff?: [string, string][]; nodiff?: boolean };
+export type CodeSpec = { title: string; ref: string; digest?: string; cmd: string; mcp: string; files: CodeFile[] };
+// One row of "Agents on this page": a registered MCP tool, what it answers here and its scope.
+export type AgentTool = [tool: string, what: string, scope: string];
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; pin?: number; kw?: string };
+
+export type Dialog =
+  | { kind: 'help' }
+  | { kind: 'connect' }
+  | { kind: 'agents'; tools: AgentTool[]; page?: PromptSpec }
+  | { kind: 'prompt'; spec: PromptSpec }
+  | { kind: 'code'; code: CodeSpec; file?: number }
+  | { kind: 'custom'; label: string; body: Snippet; slide?: boolean };
+
+export const ui = $state<{ dialog: Dialog | null; palette: boolean; toast: string }>({ dialog: null, palette: false, toast: '' });
+
+// The palette's index and its commands: filled by the data layer; the frame only draws and runs them. versions answers
+// "name@major" with that service's contract revisions; examples are real names for the no-match hint.
+export const palette = $state<{
+  items: PaletteItem[];
+  run: (h: string) => void;
+  versions: (name: string, major: string) => PaletteItem[];
+  examples: { service?: string; team?: string; version?: string };
+}>({ items: [], run: () => {}, versions: () => [], examples: {} });
+
+// Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
+export const prompts = new Map<string, PromptSpec>();
+
+let opener: HTMLElement | null = null;
+const remember = () => {
+  if (!opener) opener = document.activeElement as HTMLElement | null;
+};
+function restore() {
+  const o = opener;
+  opener = null;
+  if (!o || !document.contains(o)) return;
+  // an item of a closed menu returns focus to the menu's trigger
+  const t = o.checkVisibility?.() !== false ? o : (o.closest('details')?.querySelector<HTMLElement>(':scope > summary') ?? o);
+  t.focus();
+}
+
+export function openDialog(d: Dialog) {
+  remember();
+  ui.palette = false;
+  ui.dialog = d;
+}
+export function closeDialog() {
+  if (!ui.dialog) return;
+  ui.dialog = null;
+  queueMicrotask(restore);
+}
+export function openSearch() {
+  remember();
+  ui.dialog = null;
+  ui.palette = true;
+}
+export function closeSearch() {
+  if (!ui.palette) return;
+  ui.palette = false;
+  queueMicrotask(restore);
+}
+
+let toastT: ReturnType<typeof setTimeout> | undefined;
+export function toast(msg: string) {
+  ui.toast = msg;
+  clearTimeout(toastT);
+  toastT = setTimeout(() => (ui.toast = ''), 2200);
+}
+
+export async function copyText(text: string, msg = 'Prompt copied') {
+  let ok = true;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    ok = false;
+  }
+  toast(ok ? msg : 'Copy failed: open Preview and copy the text');
+}
+
+export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/';
+
+// Which sidebar entry a route belongs to (the mockup's renderView navKey table).
+const NAV: Record<string, string> = {
+  welcome: 'build', services: 'home', owners: 'home', domains: 'home', externals: 'home', 'golden-paths': 'offerings', stages: 'delivery',
+  clusters: 'sources', people: 'home', targets: 'home', repositories: 'home', feed: 'home', me: 'home', glossary: 'home', changes: 'home',
+  vulnerabilities: 'home', graph: 'home',
+};
+export function navKey(path: string) {
+  const s = path.split('/').filter(Boolean)[0];
+  return s ? (NAV[s] ?? s) : 'home';
+}
