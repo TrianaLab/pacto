@@ -32,6 +32,13 @@ tests:
           path: aggregationRule.clusterRoleSelectors[0].matchExpressions
           content: {key: rbac.crossplane.io/aggregate-to-ns-edit, operator: In, values: ["true"]}
 
+  - it: the aggregated role leaves .rules to the aggregation controller, so a server-side apply upgrade does not conflict
+    template: templates/idp/crossplane-adapter-rbac.yaml
+    documentIndex: 1
+    asserts:
+      - notExists:
+          path: rules
+
   - it: the adapter ServiceAccount may never create a Secret or a ConfigMap
     template: templates/idp/crossplane-adapter-rbac.yaml
     documentIndex: 5

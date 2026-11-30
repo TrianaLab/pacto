@@ -8826,7 +8826,7 @@ tests:
             - {key: rbac.crossplane.io/aggregate-to-edit, operator: In, values: ['true']}
             - {key: rbac.crossplane.io/aggregate-to-ns-edit, operator: In, values: ['true']}
       documentIndex: 1
-    - equal: {path: rules, value: []}
+    - notExists: {path: rules}
       documentIndex: 1
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 2

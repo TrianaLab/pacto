@@ -37,7 +37,8 @@ aggregationRule:
     - matchExpressions:
         - {key: rbac.crossplane.io/aggregate-to-edit, operator: In, values: ["true"]}
         - {key: rbac.crossplane.io/aggregate-to-ns-edit, operator: In, values: ["true"]}
-rules: []
+# No rules field: the clusterrole-aggregation-controller owns .rules, and a
+# chart that sets them conflicts with it on every server-side apply upgrade.
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
