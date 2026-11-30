@@ -6,7 +6,10 @@
   // page owns the semantic zoom: a station's content is its snippet, so its name button
   // zooms. Columns follow the promotion order left to right, top to bottom when narrow.
   // ponytail: live mode only; Build's edit mode (P27a) adds its controls through the
-  // same snippets once the block API is on this base.
+  // same snippets once the block API is on this base. Deferred with it (P36e item 2):
+  // the add-gate picker that disables a gate type already on the step (GateAlreadyOnStep).
+  // No read serves a per-step gate list yet (a Stage's gates are one field per type, so a
+  // duplicate cannot be written today); P37d serves the segment gates, P37e the picker.
   import type { Snippet } from 'svelte';
   import { metroColumns, metroTracks, metroMarkers, type Box, type MetroLine, type MetroStation, type MarkerAsk } from '../../lib/metro.ts';
 
