@@ -216,6 +216,7 @@ nav:
       - Ask questions about your organization: ask-your-organization.md
       - Investigate a problem with Mira: investigate-a-problem.md
       - Provision infrastructure through contracts: provision-infrastructure.md
+      - How Pacto checks the offering-only path: offering-only-check.md
       - Provision with the first-party adapter: first-party-adapter.md
       - Start IDP mode with the starter catalog: starter-catalog.md
       - Expose a service over HTTPS: expose-a-service.md
