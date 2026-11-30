@@ -1436,10 +1436,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/selection.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "svcRows",
@@ -1494,13 +1494,14 @@
   "name": "selHref",
   "line": 3613,
   "section": "Linked selection, relations and live data",
-  "kind": "logic",
-  "phase": "M2",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": null,
   "seed": false,
   "uses": 47,
-  "status": "pending"
+  "by": "detailHref (the primary click opens the detail page)",
+  "status": "replaced"
  },
  {
   "name": "routeEntity",
@@ -1509,10 +1510,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/selection.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "curSel",
@@ -1521,10 +1522,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/selection.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "invoicesNode",
@@ -1629,10 +1630,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/selection.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "applySel",
@@ -1641,10 +1642,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/selection.ts",
   "seed": false,
   "uses": 7,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "applyPins",
@@ -1653,10 +1654,10 @@
   "kind": "logic",
   "phase": "M2",
   "area": "kit",
-  "target": "src/app/kit/kit.ts",
+  "target": "src/app/kit/selection.ts",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ctxBar",
@@ -1668,7 +1669,7 @@
   "target": "src/app/kit/CtxBar.svelte",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "asOfText",

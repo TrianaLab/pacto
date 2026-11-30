@@ -7,6 +7,7 @@ import Lbx from './Lbx.svelte';
 import Term from './Term.svelte';
 import GlossTip from './GlossTip.svelte';
 import Rsel from './Rsel.svelte';
+import { applySel, installSelection, relations } from './selection.ts';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const key = (el: Element, k: string, o: KeyboardEventInit = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o }));
@@ -108,5 +109,35 @@ describe('Rsel', () => {
     key($('.rsel-h.hi'), 'End'); flushSync();
     expect(commit).toHaveBeenLastCalledWith(5, 9);
     expect($('.rsel').parentElement!.classList.contains('rsel-host')).toBe(true);
+  });
+});
+
+describe('linked selection', () => {
+  const marks = () => { document.body.insertAdjacentHTML('beforeend', '<a data-ent="svc:a">a</a><a data-ent="svc:b">b</a><a data-ent="team:t">t</a><a data-ent="stage:a/production">s</a>'); };
+  afterEach(() => { relations.of = () => null; });
+
+  it('highlights what relates to the filter and dims the rest; unknown relations dim nothing', () => {
+    marks();
+    history.replaceState(null, '', '#/services?ctx=svc:a');
+    applySel();
+    expect(document.querySelectorAll('.rel, .dim').length).toBe(0);
+    relations.of = (s) => (s.n === 'a' ? { svc: new Set(['a']), team: new Set(['t']) } : null);
+    applySel();
+    expect([...document.querySelectorAll<HTMLElement>('.rel')].map((x) => x.dataset.ent)).toEqual(['svc:a', 'team:t', 'stage:a/production']);
+    expect([...document.querySelectorAll<HTMLElement>('.dim')].map((x) => x.dataset.ent)).toEqual(['svc:b']);
+    expect(document.body.classList.contains('selecting')).toBe(true);
+  });
+
+  it('previews the relation on hover and pins with shift-click', () => {
+    marks();
+    history.replaceState(null, '', '#/services');
+    relations.of = () => ({ svc: new Set(['b']) });
+    const off = installSelection();
+    $('[data-ent="svc:a"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect($('[data-ent="svc:b"]').classList.contains('hrel')).toBe(true);
+    expect($('[data-ent="team:t"]').classList.contains('hdim')).toBe(true);
+    $('[data-ent="svc:b"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    expect(location.hash).toBe('#/services?pin=svc%3Ab');
+    off();
   });
 });

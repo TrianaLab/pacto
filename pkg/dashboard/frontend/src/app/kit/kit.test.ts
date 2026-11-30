@@ -27,6 +27,7 @@ import LbxChips from './LbxChips.svelte';
 import Rsel from './Rsel.svelte';
 import GlossTip from './GlossTip.svelte';
 import Strip4 from './Strip4.svelte';
+import CtxBar from './CtxBar.svelte';
 import { canon, canonAll } from './canon.ts';
 
 const raw = (html: string) => createRawSnippet(() => ({ render: () => `<x-raw>${html}</x-raw>` }));
@@ -86,6 +87,8 @@ const CASES: Record<string, Case> = {
   rsel: [Rsel, rselProps],
   glosstip: [GlossTip, {}],
   strip4: [Strip4, { name: 'a<b', status: { dims: { contract: { s: 'ok', r: 'the contract validates' }, runtime: { s: 'err', r: '3 conformance checks fail <now>' }, deps: { s: 'warn', r: 'accepts b ^1 but 2.0 runs', pk: 'range:a:b' }, health: { s: 'unknown', r: 'no health evidence' } }, worst: 'err', wd: 'runtime', headline: 'Runtime conforms: no, 3 conformance checks fail' } }],
+  ctxbar: [CtxBar, {}],
+  'ctxbar-detail': [CtxBar, {}],
   'strip4-ok': [Strip4, { name: 'c', status: { dims: { contract: { s: 'ok', r: 'c' }, runtime: { s: 'ok', r: 'r' }, deps: { s: 'ok', r: 'd' }, health: { s: 'ok', r: 'h' } }, worst: 'ok', wd: null, headline: 'Every dimension checks out' } }],
 };
 
