@@ -35,14 +35,14 @@ const probe = (W) => {
 
 const b = await chromium.launch();
 const ctx = async () => { const c = await b.newContext({ viewport: map.viewport }); await memServe(c); return c; };
-{ const c = await ctx(); const p = await c.newPage(); await p.goto(BASE + '#/'); await p.waitForTimeout(1000);
+{ const c = await ctx(); const p = await c.newPage(); await p.goto(BASE + '#/'); await ENV.booted(p); await p.waitForTimeout(1000);
   const side = await p.$$eval('.side a[data-route]', (a) => a.map((x) => (x.querySelector('.nl')?.textContent || '').trim()));
   ok(side.join('|') === map.sidebar.join('|'), `sidebar ${side.join(', ')}`); await c.close(); }
 
 for (const r of map.routes) {
   if (only && !only.includes(r.id)) continue;
   const c = await ctx(); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(BASE + r[HASH]); await p.waitForTimeout(1000);
+  await p.goto(BASE + r[HASH]); await ENV.booted(p); await p.waitForTimeout(1000);
   const s = await p.evaluate(probe, map.viewport.width);
   const keys = [...new Set(s.hs.map((h) => h.key))];
   const want = r.landmarks.map((l) => l.mock);
