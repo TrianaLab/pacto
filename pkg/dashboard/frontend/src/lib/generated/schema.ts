@@ -3890,6 +3890,8 @@ export interface components {
              * @description How many changes have not concluded, of which moving lists at most 200
              */
             movingTotal: number;
+            /** @description Without service: Pacto's own services, the Stages in the namespace Pacto itself runs in on this cluster, which the board, the counts and the ladders leave out; absent when this host does not know that namespace or no Stage you can read is there */
+            pacto?: components["schemas"]["PactoSelf"];
             /** @description Which services this page holds; offset and limit count services */
             page: components["schemas"]["Page"];
             /** @description With service: that service's promotion graph, from its Stages' declared upstreams */
@@ -8802,6 +8804,12 @@ export interface components {
             versions?: {
                 [key: string]: string;
             };
+        };
+        PactoSelf: {
+            /** @description The namespace Pacto itself runs in */
+            namespace: string;
+            /** @description Each Stage there, by service */
+            stages: components["schemas"]["EnvironmentRow"][];
         };
         Page: {
             /** Format: int64 */

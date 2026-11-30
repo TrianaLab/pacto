@@ -348,6 +348,7 @@ func (d *demoDelivery) replay(start time.Time) error {
 		}
 	}
 	d.ownPaths()
+	d.selfStages()
 	d.detectAppliers(start)
 	// Placed before the story starts.
 	for _, p := range []struct{ svc, env, v string }{
@@ -1402,6 +1403,9 @@ func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 }
 
 func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, digest string) delivery.Revision {
+	if r, ok := selfRevision(st.Spec.Service.Name, digest); ok {
+		return r
+	}
 	r, err := story.Revision(st.Spec.Service.Name, versionOf(st.Spec.Service.Name, digest))
 	if err != nil || r.Digest == "" {
 		return delivery.Revision{Digest: digest, Err: "not a version in this demo"}
@@ -1446,6 +1450,7 @@ func (d *demoDelivery) PublishRefusals(context.Context, string) (*dashboard.Publ
 func (d *demoDelivery) wire(opts *dashboard.Options) {
 	opts.Delivery = func(*http.Request) (dashboard.DeliveryAPI, error) { return d, nil }
 	opts.Auth = &dashboard.Auth{Login: true, State: d.State}
+	opts.SelfNamespace = selfNamespace
 }
 
 // pactifyPlan is what `pacto init --plan --owner risk` plans for the story's

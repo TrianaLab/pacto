@@ -127,6 +127,9 @@ type Options struct {
 	// DeliveryNamespace, when set, is the only namespace delivery reads and
 	// acts in, as the fleet views are scoped to it.
 	DeliveryNamespace string
+	// SelfNamespace, when set, is the namespace Pacto itself runs in: the
+	// Delivery map folds the Stages there apart as Pacto's own services.
+	SelfNamespace string
 	// DeliveryRemotes, when set, are the dashboard's own cluster and the
 	// other clusters a request reads delivery from (inbox, environments and
 	// history); nil reads only the dashboard's own.

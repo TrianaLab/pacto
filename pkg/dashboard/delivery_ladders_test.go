@@ -239,3 +239,25 @@ func TestEnvironmentsServeTemporary(t *testing.T) {
 	tm, _ = body["temporary"].([]any)
 	expect(t, body["temporary"] != nil && len(tm) == 0 && body["completeness"] != "partial", "no fleet: %v", body)
 }
+
+// Pacto's own Stages, in the namespace Pacto runs in, fold apart from the
+// board and the ladders; a read for one service keeps them on the board.
+func TestEnvironmentsFoldPactoItselfApart(t *testing.T) {
+	f := ladderCluster()
+	f.stages = append(f.stages, stage("pacto-system", "pacto-operator", "pacto-operator", delivery.StageStatus{Level: delivery.LevelAutonomous}))
+	auth := (&authed{state: AuthState{SignedIn: true}}).auth(false, true)
+	base := startDeliveryWith(t, f, Options{Auth: auth, SelfNamespace: "pacto-system"}, true, nil)
+	_, body := call(t, http.MethodGet, base+"/api/delivery/environments", nil)
+	p, _ := body["pacto"].(map[string]any)
+	rows, _ := p["stages"].([]any)
+	expect(t, p["namespace"] == "pacto-system" && len(rows) == 1 && rows[0].(map[string]any)["service"] == "pacto-operator", "pacto: %v", body["pacto"])
+	for _, r := range body["environments"].([]any) {
+		expect(t, r.(map[string]any)["namespace"] != "pacto-system", "board keeps a Pacto Stage: %v", r)
+	}
+	_, body = call(t, http.MethodGet, base+"/api/delivery/environments?service=pacto-operator", nil)
+	expect(t, body["pacto"] == nil && len(body["environments"].([]any)) == 1, "one service: %v", body)
+
+	none := startDeliveryWith(t, f, Options{Auth: auth}, true, nil)
+	_, body = call(t, http.MethodGet, none+"/api/delivery/environments", nil)
+	expect(t, body["pacto"] == nil, "no namespace known: %v", body["pacto"])
+}
