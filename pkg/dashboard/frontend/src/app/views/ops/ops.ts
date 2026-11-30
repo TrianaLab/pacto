@@ -124,3 +124,27 @@ export function sourceCode(s: SourceState) {
   return { title: `source ${s.id}`, ref: `read-only fleet source ${s.id}`, cmd: 'pacto fleet status --output-format json', mcp: 'pacto_fleet_status', files: [{ name: `${s.id}.yaml`, kind: 'fleet source, read-only', text }] };
 }
 
+// ── Connect a data source ──
+// The mockup's SRC_FORM: one typed field set per kind, [field, label, example, what it sets]. Examples are placeholders,
+// never values: the reader types every value.
+export const SRC_FORM: Record<string, [f: string, label: string, example: string, sets: string][]> = { oci: [['prefix', 'Repository prefix', 'platform/', 'spec.repositories: where Pacto writes and reads']], ci: [['cip', 'System', 'GitHub Actions', 'spec.system'], ['sub', 'Trusted publisher identity', 'repo:<org>/*:ref:refs/heads/main', 'spec.trustedPublisher.subject: who may sign'], ['iss', 'OIDC issuer', 'https://token.actions.githubusercontent.com', 'spec.trustedPublisher.issuer']], backstage: [['filter', 'Catalog filter', 'kind=component', 'spec.filter']], crossplane: [['ns', 'Namespace', 'crossplane-system', 'spec.namespace on each cluster']], tfstate: [['prefix', 'State key prefix', 'prod/', 'spec.keyPrefix']], cloud: [['regions', 'Regions', 'eu-west-1, us-east-1', 'spec.regions']], traces: [['ds', 'Data source', 'tempo', 'spec.datasource']], pacto: [['inst', 'Installation identity', 'read from the endpoint', 'spec.installation: checked before publishing']] };
+// The mockup's endpoint rule: a URL Pacto can read, an account or a namespace name; anything else is refused with its code.
+export function connectCheck(ep: string): { code: string; msg: string } | null {
+  if (!ep.trim()) return { code: 'ParameterRequired', msg: 'Type the endpoint Pacto reads it from.' };
+  return /^(https:\/\/|oci:\/\/|s3:\/\/|gs:\/\/|aws:|[a-z0-9-]+$)/.test(ep) ? null : { code: 'ParameterOutOfRange', msg: 'Use https://, oci://, s3://, aws:<account> or a namespace name.' };
+}
+// The mockup's SRC_FOUND: what Pacto detected around the installation (inferred provider rows) of a kind no connected
+// source reads yet, with the cluster it was found in.
+const FOUND_KIND: [RegExp, string][] = [[/argo/i, 'argocd'], [/flux/i, 'flux'], [/backstage/i, 'backstage'], [/crossplane/i, 'crossplane'], [/terraform|tfstate/i, 'tfstate'], [/tempo|jaeger|otel|opentelemetry|zipkin/i, 'traces']];
+export function srcFound(d: SrcData): { id: string; t: string; where: string }[] {
+  const K = srcModel(d);
+  const on = new Set(K.filter((k) => k.I.some((x) => x.st === 'ok' || x.st === 'partial')).map((k) => k.id));
+  const out = new Map<string, { id: string; t: string; where: string }>();
+  for (const r of d.providers.providers ?? []) {
+    if (r.provenance !== 'inferred') continue;
+    const id = FOUND_KIND.find(([re]) => re.test(r.name))?.[1];
+    const k = id && K.find((x) => x.id === id);
+    if (k && !on.has(k.id)) out.set(k.id + (r.cluster || ''), { id: k.id, t: k.t, where: r.cluster || '' });
+  }
+  return [...out.values()];
+}

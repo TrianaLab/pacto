@@ -42,7 +42,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const [src, install] = await Promise.all([readSources(), readClusterInstall(p.get('from') === 'flux' ? 'flux' : 'argocd').then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }))]);
     return { src, install: install.t, installErr: install.err };
   }
-  if (seg0 === 'sources' && seg1 === 'connect') return {};
+  if (seg0 === 'sources' && seg1 === 'connect') return { src: await readSources() };
   if (seg0 === 'sources') {
     // a source page: the snapshot's sources and the Audit log section about it (an unreadable log is unknown, not empty)
     const id = r.seg.slice(1).join('/');

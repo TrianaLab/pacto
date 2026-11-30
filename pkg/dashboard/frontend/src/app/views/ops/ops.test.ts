@@ -98,7 +98,7 @@ describe('Data sources model', () => {
 
 describe('Source page', async () => {
   const { default: ViewSource } = await import('./ViewSource.svelte');
-  const { sourceOf } = await import('./ops.ts');
+  const { sourceOf, connectCheck } = await import('./ops.ts');
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
   const s = { id: 'mesh-a', kind: 'mesh', status: 'partial', revisionCount: 4, targetCount: 0, namespaces: ['a', 'b'], namespacesTotal: 5 };
@@ -119,5 +119,10 @@ describe('Source page', async () => {
     // an unreadable Audit log is unknown, never "no event"
     expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about mesh-a');
     expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');
+  });
+  it('refuses an endpoint Pacto cannot read with its code', () => {
+    expect(connectCheck('ftp://nope')?.code).toBe('ParameterOutOfRange');
+    expect(connectCheck('')?.code).toBe('ParameterRequired');
+    expect(connectCheck('https://argocd.example')).toBeNull();
   });
 });
