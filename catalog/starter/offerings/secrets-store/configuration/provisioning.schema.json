@@ -71,6 +71,85 @@
       "maximum": 1440,
       "default": 60,
       "x-pacto-tier": "tunable"
+    },
+    "ui": {
+      "type": "object",
+      "description": "The OpenBao web UI, cluster-internal unless expose is on. Each slot names another configuration of this service that provisions it from the catalog.",
+      "additionalProperties": false,
+      "x-pacto-tier": "contract",
+      "properties": {
+        "expose": {
+          "type": "boolean",
+          "description": "Serve the UI outside the cluster through the slots below.",
+          "default": false
+        },
+        "route": {
+          "type": "string",
+          "description": "The http-route configuration that serves the UI.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "http-route"
+        },
+        "tls": {
+          "type": "string",
+          "description": "The certificate configuration for the route's host.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "certificate"
+        },
+        "hostname": {
+          "type": "string",
+          "description": "The dns-record configuration that publishes the route's host.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "dns-record"
+        },
+        "login": {
+          "type": "string",
+          "description": "The oidc-auth configuration in front of the route.",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+          "maxLength": 63,
+          "x-pacto-dependency": "oidc-auth"
+        }
+      },
+      "if": {
+        "properties": {
+          "expose": {
+            "const": true
+          }
+        },
+        "required": [
+          "expose"
+        ]
+      },
+      "then": {
+        "required": [
+          "route",
+          "tls",
+          "hostname"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "then": {
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin",
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off"
+          }
+        }
+      ]
     }
   }
 }

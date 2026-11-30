@@ -138,6 +138,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `PublicRouteWithoutTLS` | Pacto checked the route against the offering's rule for public routes and it is public without TLS | name a certificate configuration in tls.certificate, or make the route internal | `pacto_check` |
 | `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
 | `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
+| `UIExposedWithoutLogin` | Pacto checked the offering's rule for exposed web UIs and the UI is exposed outside the cluster with no login slot | name an oidc-auth configuration in ui.login, or leave ui.expose off | `pacto_check` |
 
 ## Delivery
 

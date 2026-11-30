@@ -124,6 +124,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: PublicRouteWithoutTLS
+  - name: UI exposed without login
+    fixture: ui-without-login
+    input: "ui.expose: true with a route and no login slot, which the offering's coded rule for exposed web UIs refuses"
+    form: UIExposedWithoutLogin
+    mcp: UIExposedWithoutLogin
+    check: UIExposedWithoutLogin
+    plan: UIExposedWithoutLogin
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: offering schema open
     fixture: open-offering
     input: "an offering whose parameter schema leaves additionalProperties unset at its root"

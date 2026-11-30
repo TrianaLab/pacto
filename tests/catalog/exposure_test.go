@@ -52,6 +52,40 @@ func TestRouteRuleRefusesPublicWithoutTLS(t *testing.T) {
 	}
 }
 
+// TestUIRuleRefusesExposedWithoutLogin: a web UI stays cluster-internal
+// by default; exposed, it needs its route, TLS and hostname slots, and with
+// no login slot it is refused with UIExposedWithoutLogin, the code check,
+// MCP, the form and the plan all answer.
+func TestUIRuleRefusesExposedWithoutLogin(t *testing.T) {
+	doc := offeringSchema(t, offering(t, "secrets-store"))
+	codes := func(ui map[string]any) []string {
+		values := map[string]any{"class": "openbao", "serviceAccountName": "orders", "entries": []any{}}
+		if ui != nil {
+			values["ui"] = ui
+		}
+		var out []string
+		for _, f := range validation.BlockFindings(doc, values, nil, nil, nil) {
+			if string(f.Code) != string(refusal.DependencyOfferingUnchecked) {
+				out = append(out, string(f.Code))
+			}
+		}
+		return out
+	}
+	slots := map[string]any{"expose": true, "route": "web", "tls": "web-cert", "hostname": "web-dns"}
+	if got := codes(slots); !slices.Equal(got, []string{string(refusal.UIExposedWithoutLogin)}) {
+		t.Errorf("an exposed UI with no login: %v", got)
+	}
+	for name, ui := range map[string]map[string]any{"no ui": nil, "ui off": {"expose": false}} {
+		if got := codes(ui); got != nil {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	slots["login"] = "web-login"
+	if got := codes(slots); got != nil {
+		t.Errorf("an exposed UI with every slot: %v", got)
+	}
+}
+
 // TestExposureOfferingsUseAllowedLists: each value the installation bounds
 // is closed against its list, each sibling configuration is named by
 // offering, and the route's identity fields are contract while its

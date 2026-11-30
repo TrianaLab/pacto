@@ -68,6 +68,11 @@ configurations that fit. The provider adapter renders each name as the object
 it created for that configuration in the same environment.
 
 A `public` route needs `tls`, or it is refused with `PublicRouteWithoutTLS`.
+An offering whose producer ships a web UI may declare a `ui` block that
+composes the same four offerings: `route`, `tls`, `hostname` (a
+`dns-record`) and `login` (an `oidc-auth`). The UI stays inside the cluster
+until `ui.expose` is on, and an exposed UI with no `login` slot is refused
+with `UIExposedWithoutLogin`.
 A public route lands on the `pacto` GatewayClass and an `internal` one on
 `pacto-internal`, so an internal route never reaches the public proxy.
 

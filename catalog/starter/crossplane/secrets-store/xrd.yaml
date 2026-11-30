@@ -51,6 +51,17 @@ spec:
                   minimum: 1
                   maximum: 1440
                   default: 60
+                ui:
+                  type: "object"
+                  description: "The OpenBao web UI, cluster-internal unless expose is on; each slot names the configuration of the service that provisions it."
+                  properties:
+                    expose: {"type": "boolean", "default": false}
+                    route: {"type": "string", "maxLength": 63}
+                    tls: {"type": "string", "maxLength": 63}
+                    hostname: {"type": "string", "maxLength": 63}
+                    login: {"type": "string", "maxLength": 63}
+                  x-kubernetes-validations:
+                    - {rule: "!has(self.expose) || !self.expose || has(self.login)", message: "an exposed UI needs a login slot (UIExposedWithoutLogin)"}
             status:
               type: object
               properties:

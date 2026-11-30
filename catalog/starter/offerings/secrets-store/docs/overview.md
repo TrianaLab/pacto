@@ -19,6 +19,24 @@ The platform team installs External Secrets Operator and, for the
 | `region` | contract | the region, project or vault name of a cloud backend |
 | `entries` | tunable | up to 32 pairs of a Secret key and a backend key |
 | `refreshMinutes` | tunable | 1 to 1440, default 60 |
+| `ui` | contract | the OpenBao web UI, cluster-internal unless `expose` is on |
+
+## Expose the UI
+
+The UI stays inside the cluster by default. Set `ui.expose: true` to serve
+it outside the cluster, and fill its four slots, each the name of another
+configuration of the service that provisions it from the catalog:
+
+| Slot | Offering | What it adds |
+|---|---|---|
+| `route` | `http-route` | the route on the Gateway |
+| `tls` | `certificate` | the certificate for the route's host |
+| `hostname` | `dns-record` | the DNS record for the route's host |
+| `login` | `oidc-auth` | the login in front of the route |
+
+Each slot is replaceable with any configuration that provides the same
+offering. An exposed UI with no `login` slot is refused with
+`UIExposedWithoutLogin` by `pacto check`, the plan, MCP and the dashboard.
 
 ## What the service reads
 

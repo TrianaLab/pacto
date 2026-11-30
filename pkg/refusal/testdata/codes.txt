@@ -108,6 +108,7 @@ IdentityProviderNotAllowed
 PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned
+UIExposedWithoutLogin
 NoPrincipal
 SelfPrincipal
 NotAPerson
