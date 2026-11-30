@@ -4061,6 +4061,11 @@ export interface components {
              */
             at?: string;
             /**
+             * @description How the run was placed on this repository: by the repository the run names, or by its service's only repository
+             * @enum {string}
+             */
+            joinedBy?: "repository" | "service";
+            /**
              * @description The kind of run
              * @enum {string}
              */
@@ -8810,6 +8815,7 @@ export interface components {
             owner?: components["schemas"]["ProductOwnerDetail"];
             /** @description Set when the service was asked for by the key of an inferred service it replaced: that replacement */
             replacedFrom?: components["schemas"]["Fleet.Replacement"];
+            repository?: components["schemas"]["ProductRepositoryDetail"];
             revision?: components["schemas"]["ProductRevisionDetail"];
             service?: components["schemas"]["ProductServiceDetail"];
             source?: components["schemas"]["ProductSourceDetail"];
@@ -9649,6 +9655,35 @@ export interface components {
             /** Format: int64 */
             total?: number;
             truncated: boolean;
+        };
+        ProductRepositoryDetail: {
+            facts: components["schemas"]["Fleet.RepositoryFacts"];
+            owners: components["schemas"]["ProductRef"][] | null;
+            publishes: components["schemas"]["ProductRepositoryPublish"][] | null;
+            /** Format: int64 */
+            publishesTotal: number;
+            /** @description Its newest CI plans from run records, at most 10 */
+            runs: components["schemas"]["Fleet.CIPlan"][] | null;
+            services: components["schemas"]["ProductRef"][] | null;
+            /** Format: int64 */
+            servicesTotal: number;
+        };
+        ProductRepositoryPublish: {
+            /**
+             * Format: date-time
+             * @description When a publish run of this digest was recorded; absent when none was read
+             */
+            at?: string;
+            /** @description The commit its verified CI certificate attests */
+            commit?: string;
+            digest?: string;
+            /** @description The ref its verified CI certificate attests, else the one its publish run recorded */
+            ref?: string;
+            revision: components["schemas"]["ProductRef"];
+            service: string;
+            /** @enum {string} */
+            signature: "verified" | "unverified" | "unsigned" | "unknown" | "not-checked";
+            version?: string;
         };
         ProductRequestedConfiguration: {
             configuration?: string;

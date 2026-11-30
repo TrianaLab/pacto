@@ -403,6 +403,10 @@ func TestRepositoryPlanUnknownWithoutRuns(t *testing.T) {
 	if r.Status != PlanUnknown || r.RepositoryFacts.Plan.State != PlanUnknown {
 		t.Fatalf("plan = %+v", r.RepositoryFacts.Plan)
 	}
+	l := repoList(t, ciRepoFleet(t, ciRepoSvc{name: "invoices", ns: "shop", prov: ciRepoSigned(acmeX, v2Signer)}), EntityFilter{})
+	if !hasLimitation(l.Meta.Limitations, LimitationRunRecordsNotConfigured) || l.Meta.Completeness != CompletenessComplete {
+		t.Errorf("meta = %+v", l.Meta)
+	}
 }
 
 func TestEntityDetailRepositoryNotFound(t *testing.T) {

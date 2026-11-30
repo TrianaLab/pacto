@@ -50,6 +50,10 @@ type Query struct {
 	content func() string
 	// repos memoizes buildRepositoryIndex over snap.
 	repos func() map[string]*repositoryEntry
+	// runs are the CI run records WithCIRuns joined, nil for none, and
+	// joined memoizes joinRuns over them.
+	runs   *CIRuns
+	joined func() runJoin
 	// members memoizes mapMembers by grouping for pages of nodes and focuses
 	// (see pageMembers).
 	members *sync.Map
@@ -65,6 +69,7 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.contracts = sync.OnceValue(q.resourceContracts)
 	q.content = sync.OnceValue(s.ContentID)
 	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
+	q.joined = sync.OnceValue(q.joinRuns)
 	return q
 }
 

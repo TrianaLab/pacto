@@ -121,6 +121,7 @@ func fleetRows() []surfaceRow {
 			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract"),
 		alike("", "", "GET /api/fleet/entities", "the repository filters reach the CLI and MCP with pacto fleet repositories (508-S9 P5)", "repository", "caller", "plan", "no-ci"),
 		[]surfaceRow{
+			{"fleet entities --stats-read-registry", "", "", "the stats repository is a process setting: pacto mcp --stats-read-registry and pacto dashboard --stats-registry read the same run records for every repository answer"},
 			{"fleet entities --kind", "pacto_fleet_entities.kind", "GET /api/fleet/entities?kinds", "the route takes several kinds, the CLI and MCP one"},
 			{"fleet offerings --consumable", "pacto_fleet_entities.consumable", "GET /api/fleet/entities?consumable", ""},
 			{"fleet entities [text]", "pacto_fleet_entities.text", "GET /api/fleet/entities?text", ""},

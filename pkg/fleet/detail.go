@@ -1369,7 +1369,9 @@ type EntityDetail struct {
 	Domain   *DomainDetailData   `json:"domain,omitempty"`
 	Offering *OfferingDetailData `json:"offering,omitempty"`
 	External *ExternalDetailData `json:"external,omitempty"`
-	Actions  []string            `json:"actions,omitempty"`
+	// Repository is set on a repository's detail.
+	Repository *RepositoryDetail `json:"repository,omitempty"`
+	Actions    []string          `json:"actions,omitempty"`
 	// ReplacedFrom is set when a service was asked for by the key of an
 	// inferred service it replaced.
 	ReplacedFrom *Replacement `json:"replacedFrom,omitempty" doc:"Set when the service was asked for by the key of an inferred service it replaced: that replacement"`

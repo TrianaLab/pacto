@@ -326,14 +326,17 @@ func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
 	sortEntityList(filtered, f.Sort)
 
 	pg := Paginate(filtered, f.Limit, f.Offset, DefaultEntityLimit, MaxEntityLimit)
+	repoPartial := false
 	if want[KindRepository] {
-		derived = append(derived, q.repositoryLimitations()...)
+		var lims []Limitation
+		lims, repoPartial = q.repositoryLimitations()
+		derived = append(derived, lims...)
 	}
 	meta := q.productMetaWith(derived)
 	if want[KindExternal] {
 		meta = q.externalProductMeta(derived)
 	}
-	if hasLimitation(derived, LimitationOfferingAcceptanceUnknown) || hasLimitation(derived, LimitationRepositoryUnknownForServices) {
+	if hasLimitation(derived, LimitationOfferingAcceptanceUnknown) || repoPartial {
 		meta.Completeness = partialOf(meta.Completeness)
 	}
 	res := &EntityList{

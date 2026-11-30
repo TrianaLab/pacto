@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
 func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -39,6 +40,9 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 				return err
 			}
 			f := entityFilterFromCmd(cmd, optionalArg(args))
+			if q, err = withRepositoryRuns(cmd, svc, q, f.Kinds); err != nil {
+				return err
+			}
 			format := v.GetString(outputFormatKey)
 			key := f
 			key.Limit, key.Offset = 0, 0
@@ -93,6 +97,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("source-health", "", "sources by health (available, partial, stale, unavailable, or incomplete for any of the last three)")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
+	addStatsReadRegistryFlag(f)
 	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(fleet.EntityKinds()...))
 	_ = cmd.RegisterFlagCompletionFunc("class", staticCompletions(fleet.ExternalClasses()...))
@@ -165,6 +170,26 @@ func entityFilterFromCmd(cmd *cobra.Command, text string) fleet.EntityFilter {
 	}
 	f.Kinds = fleet.ListKinds(get("kind"), f)
 	return f
+}
+
+// addStatsReadRegistryFlag adds --stats-read-registry, the stats repository
+// a repository listing reads CI run records from.
+func addStatsReadRegistryFlag(f *pflag.FlagSet) {
+	f.String("stats-read-registry", "", "with --kind repository, the stats repository each repository's last CI plan is read from (unsigned statistics; default $PACTO_STATS_REGISTRY); it reads and never records. With none every plan is unknown")
+}
+
+// withRepositoryRuns is q with the CI run records of --stats-read-registry
+// joined, when kinds lists repositories; q itself otherwise. The CLI has no
+// restricted view, so every record a service of the fleet carries is read.
+func withRepositoryRuns(cmd *cobra.Command, svc *app.Service, q *fleet.Query, kinds []fleet.EntityKind) (*fleet.Query, error) {
+	if !slices.Contains(kinds, fleet.KindRepository) {
+		return q, nil
+	}
+	runs, err := svc.RepositoryRuns(cmd.Context(), flagOrEnv(cmd, "stats-read-registry", "PACTO_STATS_REGISTRY"), stats.Scope{Place: stats.FleetPlacement(q, nil)})
+	if err != nil {
+		return nil, err
+	}
+	return q.WithCIRuns(runs), nil
 }
 
 // addTemplateFlag adds --template: bare it keeps only golden paths, and

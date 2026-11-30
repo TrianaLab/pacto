@@ -1,10 +1,12 @@
 package fleet
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -69,6 +71,9 @@ type CIPlan struct {
 	Service string     `json:"service,omitempty" doc:"The service the run was recorded for"`
 	Kind    string     `json:"kind,omitempty" enum:"impact,publish" doc:"The kind of run"`
 	RunURL  string     `json:"runUrl,omitempty" doc:"The CI run's URL"`
+	// JoinedBy says how the run was placed on the repository: by the
+	// repository it names or by its service's only repository.
+	JoinedBy string `json:"joinedBy,omitempty" enum:"repository,service" doc:"How the run was placed on this repository: by the repository the run names, or by its service's only repository"`
 }
 
 // RepositoryFacts is what a repository row knows: who calls its CI, its last
@@ -227,12 +232,6 @@ func (q *Query) repositories() map[string]*repositoryEntry { return q.repos() }
 // repositoryRef is e's list row.
 func (q *Query) repositoryRef(e *repositoryEntry) EntityRef {
 	keys := slices.Sorted(maps.Keys(e.services))
-	owners := map[string]bool{}
-	for _, sk := range keys {
-		for _, o := range q.ownerClaimsOf(q.snap.Services[sk]).keys {
-			owners[o] = true
-		}
-	}
 	prov, label, secondary := ProvenanceInferred, e.key, ""
 	if e.attested {
 		prov = ProvenanceAttested
@@ -241,13 +240,14 @@ func (q *Query) repositoryRef(e *repositoryEntry) EntityRef {
 		label, secondary = e.key[i+1:], e.key[:i]
 	}
 	shown, _, _ := boundSlice(keys, maxRepositoryPreview)
-	ownerKeys, _, _ := boundSlice(slices.Sorted(maps.Keys(owners)), maxRepositoryPreview)
+	ownerKeys, _, _ := boundSlice(q.repositoryOwners(keys), maxRepositoryPreview)
+	plan := q.planOf(foldRepositoryKey(e.key))
 	facts := &RepositoryFacts{
-		Caller: e.caller, CallerReason: e.reason, Plan: CIPlan{State: PlanUnknown},
+		Caller: e.caller, CallerReason: e.reason, Plan: plan,
 		Services: shown, ServicesTotal: len(keys), HiddenServices: q.snap.hiddenRepositoryServices[foldRepositoryKey(e.key)],
 		Owners: ownerKeys, Provenance: prov, Rungs: slices.Sorted(maps.Keys(e.rungs)), Gap: e.gap(),
 	}
-	return EntityRef{Kind: KindRepository, Key: e.key, Label: label, Secondary: secondary, Status: PlanUnknown,
+	return EntityRef{Kind: KindRepository, Key: e.key, Label: label, Secondary: secondary, Status: plan.State,
 		Services: len(keys), RepositoryFacts: facts}
 }
 
@@ -277,26 +277,28 @@ func (q *Query) servicesWithoutRepository() int {
 }
 
 // repositoryLimitations is what a repository answer cannot tell: the
-// declared services no source names a repository for.
-func (q *Query) repositoryLimitations() []Limitation {
-	n := q.servicesWithoutRepository()
-	if n == 0 {
-		return nil
+// declared services no source names a repository for and what the run
+// records left out. partial says whether any of it makes the answer partial.
+func (q *Query) repositoryLimitations() (lims []Limitation, partial bool) {
+	if n := q.servicesWithoutRepository(); n > 0 {
+		what := strconv.Itoa(n) + " declared services have"
+		if n == 1 {
+			what = "1 declared service has"
+		}
+		lims = append(lims, Limitation{Code: LimitationRepositoryUnknownForServices,
+			Message: what + " no known repository: no verified CI publish and no pacto.inferred.yaml names one, so whether they have CI is unknown"})
+		partial = true
 	}
-	what := strconv.Itoa(n) + " declared services have"
-	if n == 1 {
-		what = "1 declared service has"
-	}
-	return []Limitation{{Code: LimitationRepositoryUnknownForServices,
-		Message: what + " no known repository: no verified CI publish and no pacto.inferred.yaml names one, so whether they have CI is unknown"}}
+	runLims, runsPartial := q.runLimitations()
+	return append(lims, runLims...), partial || runsPartial
 }
 
-// repositoryMeta is productMetaWith for a repository answer: partial when
-// declared services have no known repository.
+// repositoryMeta is productMetaWith for a repository answer, partial when
+// repositoryLimitations says so.
 func (q *Query) repositoryMeta() ProductMeta {
-	lims := q.repositoryLimitations()
+	lims, partial := q.repositoryLimitations()
 	meta := q.productMetaWith(lims)
-	if lims != nil {
+	if partial {
 		meta.Completeness = partialOf(meta.Completeness)
 	}
 	return meta
@@ -304,12 +306,72 @@ func (q *Query) repositoryMeta() ProductMeta {
 
 // repositoryDetail is the detail of the repository key names.
 func (q *Query) repositoryDetail(key string) (*EntityDetail, error) {
-	e := q.repositories()[foldRepositoryKey(RepositoryKey(key))]
+	folded := foldRepositoryKey(RepositoryKey(key))
+	e := q.repositories()[folded]
 	if key == "" || e == nil {
 		return nil, &NotFoundError{Kind: string(KindRepository), ID: key}
 	}
 	ref := q.repositoryRef(e)
-	return &EntityDetail{Meta: q.repositoryMeta(), Entity: ref, Status: ref.Status}, nil
+	services := slices.Sorted(maps.Keys(e.services))
+	shown, total, _ := boundSlice(services, MaxDetailPreview)
+	d := &RepositoryDetail{Facts: *ref.RepositoryFacts, Services: make([]EntityRef, 0, len(shown)), ServicesTotal: total, Owners: []EntityRef{}}
+	for _, sk := range shown {
+		d.Services = append(d.Services, q.serviceRef(sk))
+	}
+	for _, o := range q.repositoryOwners(services) {
+		d.Owners = append(d.Owners, ownerEntityRef(o))
+	}
+	d.Runs, _, _ = boundSlice(q.joined().byRepo[folded], maxRepositoryRuns)
+	d.Publishes, d.PublishesTotal = q.repositoryPublishes(folded)
+	return &EntityDetail{Meta: q.repositoryMeta(), Entity: ref, Status: ref.Status, Repository: d}, nil
+}
+
+// repositoryOwners is the sorted canonical owner keys of services.
+func (q *Query) repositoryOwners(services []ServiceKey) []string {
+	owners := map[string]bool{}
+	for _, sk := range services {
+		for _, o := range q.ownerClaimsOf(q.snap.Services[sk]).keys {
+			owners[o] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(owners))
+}
+
+// repositoryPublishes is the newest MaxDetailPreview visible revisions the
+// repository whose folded key is want attests or is named by, and their
+// total. The whole history pages through Entities with kind revision and
+// the Repository filter.
+func (q *Query) repositoryPublishes(want string) ([]RepositoryPublish, int) {
+	var revs []*ContractRevision
+	for _, rev := range q.snap.Revisions {
+		if revisionInRepository(rev, want) {
+			revs = append(revs, rev)
+		}
+	}
+	slices.SortFunc(revs, func(a, b *ContractRevision) int {
+		return cmp.Or(b2i(LessRevisionChrono(a, b))-b2i(LessRevisionChrono(b, a)), strings.Compare(string(a.Key), string(b.Key)))
+	})
+	shown, total, _ := boundSlice(revs, MaxDetailPreview)
+	out := make([]RepositoryPublish, 0, len(shown))
+	for _, rev := range shown {
+		p := RepositoryPublish{Revision: revisionEntityRef(rev), Service: rev.ServiceKey, Version: rev.Version, Digest: rev.Digest, Signature: SignatureNotChecked}
+		if pv := rev.Provenance; pv != nil {
+			p.Signature, p.Ref, p.Commit = pv.Signature.Status, pv.Signature.SignerRef, pv.Signature.SignerCommit
+		}
+		if run, ok := q.joined().published[publishKey(q.snap.Services[rev.ServiceKey].Name, rev.Digest)]; ok {
+			at := run.At
+			p.At, p.Ref = &at, cmp.Or(p.Ref, run.Ref)
+		}
+		out = append(out, p)
+	}
+	return out, total
+}
+
+// revisionInRepository reports whether rev attests or is named by the
+// repository whose folded key is want.
+func revisionInRepository(rev *ContractRevision, want string) bool {
+	inf := inferredRepository(rev)
+	return foldRepositoryKey(attestedRepository(rev)) == want || inf != nil && foldRepositoryKey(RepositoryKey(inf.URL)) == want
 }
 
 // repositoryOf reports whether entity r belongs to the repository whose
@@ -323,9 +385,7 @@ func (q *Query) repositoryOf(r EntityRef, want string) bool {
 		e := q.repositories()[want]
 		return e != nil && e.services[ServiceKey(r.Key)]
 	case KindRevision:
-		rev := q.snap.Revisions[RevisionKey(r.Key)]
-		inf := inferredRepository(rev)
-		return foldRepositoryKey(attestedRepository(rev)) == want || inf != nil && foldRepositoryKey(RepositoryKey(inf.URL)) == want
+		return revisionInRepository(q.snap.Revisions[RevisionKey(r.Key)], want)
 	default:
 		return false
 	}
@@ -435,4 +495,203 @@ func hiddenRepositories(base, out *FleetSnapshot, hiddenSvc map[ServiceKey]bool)
 		}
 	}
 	return counts, gone
+}
+
+// LimitationRunRecordsNotConfigured: no stats repository is read, so every
+// repository's last CI plan is unknown.
+const LimitationRunRecordsNotConfigured = "RUN_RECORDS_NOT_CONFIGURED"
+
+// LimitationRunRecordsUnmatched: run records Pacto could place on no single
+// repository; they are left out.
+const LimitationRunRecordsUnmatched = "RUN_RECORDS_UNMATCHED"
+
+// How a run was joined to a repository (see [CIPlan.JoinedBy]).
+const (
+	JoinedByRepository = "repository"
+	JoinedByService    = "service"
+)
+
+// MaxCIRunsPerService bounds the runs [CIRuns] keeps per service.
+const MaxCIRunsPerService = 20
+
+// maxRepositoryRuns bounds the recent runs a repository detail lists.
+const maxRepositoryRuns = 10
+
+// CIRun is one CI run record, as the fleet joins it to a repository. Run
+// records are unsigned statistics: they annotate a repository and never
+// create one.
+type CIRun struct {
+	// Kind is impact or publish.
+	Kind    string
+	Service string
+	// Repository is the CI repository the record names: a URL, a key or
+	// owner/repo; empty when the run did not record it.
+	Repository string
+	Ref        string
+	// State is the plan state the run reached (clear, blocked or
+	// unverified); empty for a publish that only dates a revision.
+	State        string
+	At           time.Time
+	RunURL       string
+	BundleDigest string
+}
+
+// CIRuns is what one read of a stats repository says about CI runs, under
+// the caller's scope.
+type CIRuns struct {
+	// Runs are by service name, newest first, at most MaxCIRunsPerService.
+	Runs         map[string][]CIRun
+	Completeness Completeness
+	Limitations  []Limitation
+}
+
+// RepositoryDetail is a repository's page.
+type RepositoryDetail struct {
+	Facts RepositoryFacts `json:"facts"`
+	// Publishes are the newest visible revisions it attests or is named
+	// by; the whole history pages through the revision listing.
+	Publishes      []RepositoryPublish `json:"publishes" doc:"The newest revisions it published or is named by, at most 200; list kind revision with this repository for every one"`
+	PublishesTotal int                 `json:"publishesTotal"`
+	Runs           []CIPlan            `json:"runs" doc:"Its newest CI plans from run records, at most 10"`
+	Owners         []EntityRef         `json:"owners"`
+	Services       []EntityRef         `json:"services" doc:"Its visible services, at most 200"`
+	ServicesTotal  int                 `json:"servicesTotal"`
+}
+
+// RepositoryPublish is one revision of a repository's publish history.
+type RepositoryPublish struct {
+	Revision  EntityRef  `json:"revision"`
+	Service   ServiceKey `json:"service"`
+	Version   string     `json:"version,omitempty"`
+	Digest    string     `json:"digest,omitempty"`
+	Ref       string     `json:"ref,omitempty" doc:"The ref its verified CI certificate attests, else the one its publish run recorded"`
+	Commit    string     `json:"commit,omitempty" doc:"The commit its verified CI certificate attests"`
+	Signature string     `json:"signature" enum:"verified,unverified,unsigned,unknown,not-checked"`
+	At        *time.Time `json:"at,omitempty" doc:"When a publish run of this digest was recorded; absent when none was read"`
+}
+
+// WithCIRuns is q with the run records r joined to its repositories; nil
+// reads none and every plan is unknown. q is unchanged; the indexes that do
+// not read runs are shared.
+func (q *Query) WithCIRuns(r *CIRuns) *Query {
+	c := *q
+	c.runs = r
+	c.joined = sync.OnceValue(c.joinRuns)
+	return &c
+}
+
+// runJoin is q's run records placed on its repositories.
+type runJoin struct {
+	// byRepo are the plans of each repository, by folded key, newest first.
+	byRepo map[string][]CIPlan
+	// published is the newest publish run of each service name and bundle
+	// digest (publishKey).
+	published map[string]CIRun
+	unmatched int
+}
+
+func publishKey(service, digest string) string { return service + "@" + digest }
+
+// joinRuns places every run of q.runs on one repository, or counts it as
+// unmatched.
+func (q *Query) joinRuns() runJoin {
+	j := runJoin{byRepo: map[string][]CIPlan{}, published: map[string]CIRun{}}
+	if q.runs == nil {
+		return j
+	}
+	idx := q.repositories()
+	byName := map[string][]string{} // service name -> folded keys of its repositories
+	namesakes := map[string]int{}
+	for _, s := range q.snap.Services {
+		namesakes[s.Name]++
+	}
+	for k, e := range idx {
+		for sk := range e.services {
+			byName[q.snap.Services[sk].Name] = append(byName[q.snap.Services[sk].Name], k)
+		}
+	}
+	for _, runs := range q.runs.Runs {
+		for _, r := range runs {
+			if r.Kind == "publish" && r.BundleDigest != "" {
+				if old, ok := j.published[publishKey(r.Service, r.BundleDigest)]; !ok || r.At.After(old.At) {
+					j.published[publishKey(r.Service, r.BundleDigest)] = r
+				}
+			}
+			key, by := joinRun(idx, r, byName, namesakes)
+			switch {
+			case key == "":
+				j.unmatched++
+			case r.State != "":
+				at := r.At
+				j.byRepo[key] = append(j.byRepo[key], CIPlan{State: r.State, Ref: r.Ref, At: &at, Service: r.Service, Kind: r.Kind, RunURL: r.RunURL, JoinedBy: by})
+			}
+		}
+	}
+	for _, plans := range j.byRepo {
+		slices.SortFunc(plans, func(a, b CIPlan) int {
+			return cmp.Or(b.At.Compare(*a.At), strings.Compare(a.Service, b.Service), strings.Compare(a.RunURL, b.RunURL), strings.Compare(a.Ref, b.Ref))
+		})
+	}
+	return j
+}
+
+// joinRun is the folded key of the repository r belongs to and how it was
+// joined: the repository it names (a URL or key exactly, an owner/repo path
+// by the one key that ends with it), else, when it names none or an
+// ambiguous path, its service's only repository when one service carries
+// its name. A named repository no key matches is unmatched: a run never
+// creates a repository.
+func joinRun(idx map[string]*repositoryEntry, r CIRun, byName map[string][]string, namesakes map[string]int) (string, string) {
+	if r.Repository != "" {
+		want := foldRepositoryKey(RepositoryKey(r.Repository))
+		if idx[want] != nil {
+			return want, JoinedByRepository
+		}
+		var hits []string
+		for k := range idx {
+			if strings.HasSuffix(strings.ToLower(k), "/"+strings.ToLower(want)) {
+				hits = append(hits, k)
+			}
+		}
+		switch len(hits) {
+		case 0:
+			return "", ""
+		case 1:
+			return hits[0], JoinedByRepository
+		}
+	}
+	if repos := byName[r.Service]; namesakes[r.Service] == 1 && len(repos) == 1 {
+		return repos[0], JoinedByService
+	}
+	return "", ""
+}
+
+// planOf is the last plan of the repository whose folded key is key:
+// unknown without run records or when the read was partial or left a run
+// unplaced and found none, none only when the read was whole, every run was
+// placed and none is on it.
+func (q *Query) planOf(key string) CIPlan {
+	j := q.joined()
+	if plans := j.byRepo[key]; len(plans) > 0 {
+		return plans[0]
+	}
+	if q.runs == nil || q.runs.Completeness == CompletenessPartial || j.unmatched > 0 {
+		return CIPlan{State: PlanUnknown}
+	}
+	return CIPlan{State: PlanNone}
+}
+
+// runLimitations is what the run records left out of a repository answer
+// and whether it makes the answer partial.
+func (q *Query) runLimitations() ([]Limitation, bool) {
+	if q.runs == nil {
+		return []Limitation{{Code: LimitationRunRecordsNotConfigured,
+			Message: "no stats repository is read, so the last CI plan of every repository is unknown"}}, false
+	}
+	lims := slices.Clone(q.runs.Limitations)
+	if n := q.joined().unmatched; n > 0 {
+		lims = append(lims, Limitation{Code: LimitationRunRecordsUnmatched,
+			Message: strconv.Itoa(n) + " CI run records name a repository or service Pacto cannot place on one repository; they are left out"})
+	}
+	return lims, q.runs.Completeness == CompletenessPartial || q.joined().unmatched > 0
 }

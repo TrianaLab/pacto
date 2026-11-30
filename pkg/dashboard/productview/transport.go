@@ -888,6 +888,29 @@ func toProductSourceDetail(d *fleet.SourceDetailData) *ProductSourceDetail {
 	return &ProductSourceDetail{SourceDetailData: *d, Entities: RefPreview(d.Entities)}
 }
 
+// ProductRepositoryDetail is the navigable repository-kind detail payload.
+type ProductRepositoryDetail struct {
+	fleet.RepositoryDetail
+	Publishes []ProductRepositoryPublish `json:"publishes"`
+	Owners    []ProductRef               `json:"owners"`
+	Services  []ProductRef               `json:"services"`
+}
+
+// ProductRepositoryPublish is one revision of a repository's publish
+// history with a navigable reference to it.
+type ProductRepositoryPublish struct {
+	fleet.RepositoryPublish
+	Revision ProductRef `json:"revision"`
+}
+
+func toProductRepositoryDetail(d *fleet.RepositoryDetail) *ProductRepositoryDetail {
+	pubs := make([]ProductRepositoryPublish, len(d.Publishes))
+	for i, p := range d.Publishes {
+		pubs[i] = ProductRepositoryPublish{RepositoryPublish: p, Revision: Ref(p.Revision)}
+	}
+	return &ProductRepositoryDetail{RepositoryDetail: *d, Publishes: pubs, Owners: Refs(d.Owners), Services: Refs(d.Services)}
+}
+
 // ProductRevisionDocument is one lazily-read in-bundle document with a navigable
 // reference back to the revision that owns it.
 type ProductRevisionDocument struct {
@@ -901,7 +924,7 @@ func ToRevisionDocument(d *fleet.RevisionDocument) *ProductRevisionDocument {
 }
 
 // ProductEntityDetail is the navigable, discriminated entity-detail envelope.
-// Exactly one of Service/Revision/Target/Owner/Source/Domain/Offering is populated, matching
+// Exactly one of Service/Revision/Target/Owner/Source/Domain/Offering/Repository is populated, matching
 // Entity.Kind.
 type ProductEntityDetail struct {
 	fleet.EntityDetail
@@ -913,6 +936,8 @@ type ProductEntityDetail struct {
 	Source   *ProductSourceDetail   `json:"source,omitempty"`
 	Domain   *ProductDomainDetail   `json:"domain,omitempty"`
 	Offering *ProductOfferingDetail `json:"offering,omitempty"`
+	// Repository shadows the fleet payload with navigable references.
+	Repository *ProductRepositoryDetail `json:"repository,omitempty"`
 }
 
 // ToEntityDetail adds an href to every reference of an entity detail.
@@ -933,6 +958,8 @@ func ToEntityDetail(d *fleet.EntityDetail) *ProductEntityDetail {
 		out.Domain = toProductDomainDetail(d.Domain)
 	case d.Offering != nil:
 		out.Offering = toProductOfferingDetail(d.Offering)
+	case d.Repository != nil:
+		out.Repository = toProductRepositoryDetail(d.Repository)
 	}
 	return out
 }
