@@ -2,6 +2,7 @@ package schemax
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -61,5 +62,22 @@ func TestOpenPathsUntypedJunctorMembersOfATypedNodeClosed(t *testing.T) {
 	}
 	if got := OpenPaths(schemaDoc(t, `{"anyOf":[{}]}`)); !slices.Equal(got, []string{"schema.anyOf[0]"}) {
 		t.Fatalf("an untyped node's junctor members still count: got %v", got)
+	}
+}
+
+// TestOpenPathsBoundedMap: a map with bounded keys and count is as closed
+// as its value schema; dropping either bound opens it.
+func TestOpenPathsBoundedMap(t *testing.T) {
+	labels := `{"type":"object","additionalProperties":false,"properties":{"labels":{"type":"object",` +
+		`"propertyNames":{"type":"string","maxLength":63},"maxProperties":16,"additionalProperties":%s}}}`
+	if got := OpenPaths(schemaDoc(t, fmt.Sprintf(labels, `{"type":"string"}`))); len(got) != 0 {
+		t.Fatalf("got %v", got)
+	}
+	if got := OpenPaths(schemaDoc(t, fmt.Sprintf(labels, `{}`))); !slices.Equal(got, []string{"schema.properties.labels.additionalProperties"}) {
+		t.Fatalf("an open value schema stays open: got %v", got)
+	}
+	unbounded := `{"type":"object","additionalProperties":false,"properties":{"labels":{"type":"object","maxProperties":16,"additionalProperties":{"type":"string"}}}}`
+	if got := OpenPaths(schemaDoc(t, unbounded)); !slices.Equal(got, []string{"schema.properties.labels"}) {
+		t.Fatalf("a map with unbounded keys is open: got %v", got)
 	}
 }

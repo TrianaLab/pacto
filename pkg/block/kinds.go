@@ -21,7 +21,8 @@ type KindSpec struct {
 	// Document is the closed JSON Schema of the kind's document: the
 	// newest contract schema for the kinds a contract describes.
 	Document []byte
-	// Adapter is who applies the kind: "promoter", "crossplane" or "none".
+	// Adapter is who applies the kind: "promoter", "crossplane", "settings"
+	// (the operator, into the installation's own config) or "none".
 	Adapter  string
 	Consumed bool
 	// SchemaSource is where the kind's schema of truth lives and Schema
@@ -86,10 +87,18 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Suite": noOwnSuite, "InUse": "pending 515-S8",
 				"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		pending(KindEnvironmentOffering, SchemaProducerCRD, refusal.BlockInUse, "515-S13"),
-		pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"),
-		pending(KindPolicy, SchemaGateType, refusal.BlockInUse, "511-S9"),
-		pending(KindAgentAccess, SchemaToolList, "", "511-S9"),
-		pending(KindSettings, SchemaSettings, "", "511-S9"),
+		{Kind: KindLadder, Document: ladderDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaSettings, Schema: embedded(ladderDocument),
+			InUseCode: refusal.LadderInUse, NA: installationNA("the services that follow a ladder: 511-S9, the ladder's in-use rule",
+				"the promoter follows the ladder; the map writes no object of its own")},
+		{Kind: KindPolicy, Document: policyDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
+			InUseCode: refusal.BlockInUse, NA: installationNA("the ladder steps that reference the gate: 511-S9, the ladder's in-use rule",
+				"the promoter evaluates the gate at a transition; it writes no object")},
+		{Kind: KindAgentAccess, Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
+			Schema: embedded(agentAccessDocument), NA: installationNA("revoked or replaced, never in use",
+				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
+		{Kind: KindSettings, Document: settingsDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
+			Schema: embedded(settingsDocument), NA: installationNA("revoked or replaced, never in use",
+				"the operator reconciles the declaration into its own Deployment and config (511-S9 P13b)")},
 		{Kind: KindAdoption, Document: adoptionDocument, Adapter: "none", Person: destructive, SchemaSource: SchemaContract,
 			NA: map[string]string{"Schema": "the declaration is two annotation keys pkg/delivery spells; the document names the object and the step",
 				"Bindings": "an adoption plan takes no parameters", "Suite": noOwnSuite,
@@ -104,6 +113,22 @@ func Kinds() []KindSpec {
 	}
 }
 
+// embedded is a Schema that answers doc, the kind's document this Pacto
+// carries: the installation's own kinds are read at the version that runs.
+func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string, error) {
+	return func(context.Context, *Kernel, Target) ([]byte, string, error) { return doc, "embedded", nil }
+}
+
+// installationNA is the reasons a row of the installation's own kinds
+// (settings, gates, agent access, the platform map) records: its document
+// takes no parameters, it runs no checks beyond the block suite, publishing
+// lands with the signed declaration, plus who uses a block of it and what
+// it writes.
+func installationNA(inUse, writes string) map[string]string {
+	return map[string]string{"Bindings": "the document is the change: it takes no parameters", "Suite": noOwnSuite, "InUse": inUse,
+		"Writes": writes, "RBAC": grantsNothing, "AuditPredicate": "publishing lands with the signed declaration (511-S9 P13b)"}
+}
+
 // adoptionDocument is the closed document of an adoption plan: which
 // declared object (its kind and namespace beside the block's name) and the
 // step to plan (the next one when absent).
@@ -112,14 +137,9 @@ var adoptionDocument = []byte(`{"type":"object","additionalProperties":false,"pr
 	`"namespace":{"type":"string","maxLength":63},` +
 	`"step":{"type":"string","enum":["gate","oci","revert"]}}}`)
 
-// pending is a row a later story fills: a kind with no in-use code is one
-// a person revokes or replaces, never one in use.
+// pending is a row a later story fills.
 func pending(kind Kind, src SchemaSource, inUse refusal.Code, story string) KindSpec {
-	s := KindSpec{Kind: kind, SchemaSource: src, InUseCode: inUse, Person: destructive, Pending: story}
-	if inUse == "" {
-		s.NA = map[string]string{"InUse": "revoked or replaced, never in use"}
-	}
-	return s
+	return KindSpec{Kind: kind, SchemaSource: src, InUseCode: inUse, Person: destructive, Pending: story}
 }
 
 // contractSchema is the contract schema at the pactoVersion t names (the

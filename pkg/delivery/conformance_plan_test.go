@@ -47,6 +47,10 @@ var planElsewhere = map[string]string{
 	"privileged field exposed":       "pkg/block TestPrivilegedEnumNeedsPerson",
 	"offering reference not pinned":  "TestUnpinnedRefSameCodeCheckAndGate",
 	"adoption target ambiguous":      "internal/app TestAdoptPlanAmbiguousName",
+	"settings key not declared":      "internal/app TestSettingsPlanRefusesUnknownAndOutOfRange",
+	"settings value out of range":    "internal/app TestSettingsPlanRefusesUnknownAndOutOfRange",
+	"setting needs a person":         "internal/app TestSettingsPlanAgentSensitiveKeyNeedsPerson",
+	"gate declaration open":          "internal/app TestPolicyKindRefusesOpenDeclaration",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

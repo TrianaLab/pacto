@@ -1,0 +1,165 @@
+package block
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+)
+
+// The closed documents of the installation's own kinds. settings is the
+// chart's values.schema.json with its references inlined and the subtrees
+// another chart or Kubernetes validates closed to the keys Pacto declares
+// (TestSettingsSchemaCopyMatchesChart regenerates it with -update).
+var (
+	//go:embed schema/settings.schema.json
+	settingsDocument []byte
+	//go:embed schema/policy.schema.json
+	policyDocument []byte
+	//go:embed schema/agent-access.schema.json
+	agentAccessDocument []byte
+	//go:embed schema/ladder.schema.json
+	ladderDocument []byte
+)
+
+// TierSensitivePerson marks a node of a kind's document whose change only a
+// person makes (SettingNeedsPerson), the node and everything under it.
+const TierSensitivePerson = "sensitive-person"
+
+// SensitiveKeys are the dotted paths of the nodes of doc that carry
+// x-pacto-tier: sensitive-person, sorted; "" is the document itself. The
+// list is read from the schema only: no key needs a person unless its
+// schema says so.
+func SensitiveKeys(doc []byte) []string {
+	var root map[string]any
+	_ = json.Unmarshal(doc, &root) // the embedded documents are JSON objects
+	var out []string
+	var walk func(node map[string]any, path string)
+	walk = func(node map[string]any, path string) {
+		if node[schemax.TierKeyword] == TierSensitivePerson {
+			out = append(out, path)
+		}
+		props, _ := node["properties"].(map[string]any)
+		for name, sub := range props {
+			if m, ok := sub.(map[string]any); ok {
+				walk(m, strings.TrimPrefix(path+"."+name, "."))
+			}
+		}
+	}
+	walk(root, "")
+	slices.Sort(out)
+	return out
+}
+
+// ChangedKeys are the dotted paths of the leaves that differ between was
+// and now, sorted: a scalar, a list or an empty object is a leaf.
+func ChangedKeys(was, now map[string]any) []string {
+	a, b := map[string]any{}, map[string]any{}
+	leaves(was, "", a)
+	leaves(now, "", b)
+	var out []string
+	for k := range maps.Keys(b) {
+		if !reflect.DeepEqual(a[k], b[k]) {
+			out = append(out, k)
+		}
+	}
+	for k := range maps.Keys(a) {
+		if _, ok := b[k]; !ok {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// leaves flattens m under prefix into out.
+func leaves(m map[string]any, prefix string, out map[string]any) {
+	for k, v := range m {
+		p := strings.TrimPrefix(prefix+"."+k, ".")
+		if sub, ok := v.(map[string]any); ok && len(sub) > 0 {
+			leaves(sub, p, out)
+			continue
+		}
+		out[p] = v
+	}
+}
+
+// NeedsPerson are the changed keys a sensitive key covers (the key itself,
+// a key under it, or a changed subtree holding it), sorted.
+func NeedsPerson(sensitive, changed []string) []string {
+	var out []string
+	for _, c := range changed {
+		if slices.ContainsFunc(sensitive, func(s string) bool {
+			return s == "" || c == s || strings.HasPrefix(c, s+".") || strings.HasPrefix(s, c+".")
+		}) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// CheckDocument is [Check] over values against doc, a kind's closed
+// document: only the properties values names (and those a node requires)
+// are kept, so a document past the schema size bounds, such as the
+// chart's, is judged in the part a change touches.
+func CheckDocument(ctx context.Context, doc []byte, values map[string]any) []refusal.Refusal {
+	var schema map[string]any
+	_ = json.Unmarshal(doc, &schema) // the embedded documents are JSON objects
+	schema, values = branch(schema, values)
+	return Check(ctx, Input{Block: Block{Params: prune(schema, values)}, Values: values})
+}
+
+// branch is the member of schema's oneOf whose type constant values name,
+// so a gate is judged against its own type alone; a type no member names
+// is judged against the list of types, its other fields unread. A schema
+// with no oneOf is itself.
+func branch(schema, values map[string]any) (map[string]any, map[string]any) {
+	members, ok := schema["oneOf"].([]any)
+	if !ok {
+		return schema, values
+	}
+	var types []any
+	for _, m := range members {
+		member, _ := m.(map[string]any)
+		props, _ := member["properties"].(map[string]any)
+		typ, _ := props["type"].(map[string]any)
+		if typ["const"] == values["type"] {
+			return member, values
+		}
+		types = append(types, typ["const"])
+	}
+	return map[string]any{"type": "object", "additionalProperties": false, "required": []any{"type"},
+		"properties": map[string]any{"type": map[string]any{"type": "string", "enum": types}}}, map[string]any{"type": values["type"]}
+}
+
+// prune is node keeping, at each object, the properties values names and
+// those it requires; a property values does not name is not walked.
+func prune(node map[string]any, values map[string]any) map[string]any {
+	props, ok := node["properties"].(map[string]any)
+	if !ok {
+		return node
+	}
+	required, _ := node["required"].([]any)
+	kept := map[string]any{}
+	for name, sub := range props {
+		v, named := values[name]
+		if !named && !slices.Contains(required, any(name)) {
+			continue
+		}
+		m, isObj := sub.(map[string]any)
+		vm, _ := v.(map[string]any)
+		if isObj {
+			sub = prune(m, vm)
+		}
+		kept[name] = sub
+	}
+	out := maps.Clone(node)
+	out["properties"] = kept
+	return out
+}

@@ -513,3 +513,47 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: settings key not declared
+    kinds: [settings, agent-access, ladder]
+    fixture: ""
+    input: "pacto block plan settings/acme with replicaCuont: 1, a key the chart's values.schema.json does not declare"
+    form: "pending: 511-S9 P15"
+    mcp: ParameterNotDeclared
+    check: n/a
+    plan: ParameterNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: settings value out of range
+    kinds: [settings]
+    fixture: ""
+    input: "pacto block plan settings/acme with replicaCount: 0 against a minimum of 1"
+    form: "pending: 511-S9 P15"
+    mcp: ParameterOutOfRange
+    check: n/a
+    plan: ParameterOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: setting needs a person
+    kinds: [settings, agent-access, ladder, policy]
+    fixture: ""
+    input: "an agent's pacto_block_plan settings/acme that changes declare.defaultApprovers, a key marked x-pacto-tier: sensitive-person"
+    form: "pending: 511-S9 P15"
+    mcp: SettingNeedsPerson
+    check: n/a
+    plan: SettingNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 511-S9 P14"
+  - name: gate declaration open
+    kinds: [policy]
+    fixture: ""
+    input: "pacto block plan policy/prod-readiness with type: readiness, minScore: 80 and url: https://x, a field no gate type declares"
+    form: "pending: 511-S9 P15"
+    mcp: ParameterNotDeclared
+    check: n/a
+    plan: ParameterNotDeclared
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

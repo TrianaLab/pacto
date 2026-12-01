@@ -69,6 +69,7 @@ const (
 	NameTaken                  Code = "NameTaken"
 	ExportNeedsPerson          Code = "ExportNeedsPerson"
 	ExportClusterUnreachable   Code = "ExportClusterUnreachable"
+	SettingNeedsPerson         Code = "SettingNeedsPerson"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -353,6 +354,7 @@ var catalog = []Entry{
 	{Code: NameTaken, Family: FamilyWrite, Meaning: "Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name", Next: "pick another name or plan a new version of the block that holds it: pacto block plan <kind>/<name>", MCP: declareDryRun},
 	{Code: ExportNeedsPerson, Family: FamilyWrite, Meaning: "Pacto checked, with SelfSubjectAccessReviews, that the caller may list and get each kind Pacto writes, a cluster-scoped kind cluster-wide and a namespaced one in every namespace where Pacto's objects live, and some it may not, so the chart would leave them out", Next: "a person whose Roles cover those namespaces exports, naming them: pacto export helm --pacto-namespace <namespace>; for cluster-scoped kinds they may not list, pass --allow-partial to list them in the chart's NOTES.txt", MCP: "pacto_export", Person: true},
 	{Code: ExportClusterUnreachable, Family: FamilyWrite, Meaning: "Pacto checked that it could read every cluster it exports, the hub's approved members included, and could not read one, so the chart would be partial", Next: "fix or add the context that reaches it, or pass --allow-partial to list the cluster in the chart's NOTES.txt", MCP: `pacto_export {"allow_partial":true}`},
+	{Code: SettingNeedsPerson, Family: FamilyWrite, Meaning: "Pacto checked the keys the change sets against the kind's schema, and one is marked x-pacto-tier: sensitive-person (who is trusted, who approves, break-glass, which agents, the write scale), which only a person changes", Next: "hand the plan to a person, who publishes it: pacto block publish <kind>/<name> --intent <digest>", MCP: "pacto_block_get", Person: true},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},

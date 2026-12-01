@@ -59,6 +59,10 @@ var mcpElsewhere = map[string]string{
 	"privileged field tunable":       "pkg/block TestPrivilegedTunableIsTierNotTunable",
 	"privileged field exposed":       "pkg/block TestPrivilegedEnumNeedsPerson",
 	"adoption target ambiguous":      "internal/app TestAdoptPlanAmbiguousName; internal/cli TestAdoptPlanShapesMatch",
+	"settings key not declared":      "TestSettingsRowsOverMCP",
+	"settings value out of range":    "TestSettingsRowsOverMCP",
+	"setting needs a person":         "TestSettingsRowsOverMCP",
+	"gate declaration open":          "TestSettingsRowsOverMCP",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

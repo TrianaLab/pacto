@@ -20,7 +20,8 @@ import (
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
-// planners (service, offering, golden path), its registry and who uses a
+// planners (service, offering, golden path, adoption and the installation's
+// own documents), its registry and who uses a
 // block in the caller's fleet view.
 func (s *Service) BlockKernel() *block.Kernel {
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses})
@@ -30,7 +31,8 @@ func (s *Service) BlockKernel() *block.Kernel {
 // thin caller of the engine that planned the kind before the kernel.
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
-		block.KindAdoption: adoptionPlanner{}}
+		block.KindAdoption: adoptionPlanner{}, block.KindSettings: documentPlanner{block.KindSettings}, block.KindPolicy: documentPlanner{block.KindPolicy},
+		block.KindAgentAccess: documentPlanner{block.KindAgentAccess}, block.KindLadder: documentPlanner{block.KindLadder}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change

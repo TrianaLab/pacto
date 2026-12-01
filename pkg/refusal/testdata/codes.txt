@@ -62,6 +62,7 @@ NameInvalid
 NameTaken
 ExportNeedsPerson
 ExportClusterUnreachable
+SettingNeedsPerson
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog

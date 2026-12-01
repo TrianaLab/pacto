@@ -35,10 +35,42 @@ kinds:
     parity: block plan <kind>[/<name>]
     e2e: "pending: 515-S11"
   environment-offering: {pending: 515-S13}
-  ladder: {pending: 511-S9}
-  policy: {pending: 511-S9}
-  agent-access: {pending: 511-S9}
-  settings: {pending: 511-S9}
+  ladder:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: settings key not declared
+      publish: "n/a: publishing lands with the signed declaration (511-S9 P13b)"
+      admission: "n/a: the document writes no object an admission policy guards"
+      after_apply: "n/a: the operator reconciles the declaration (511-S9 P13b)"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
+  policy:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: gate declaration open
+      publish: "n/a: publishing lands with the signed declaration (511-S9 P13b)"
+      admission: "n/a: the document writes no object an admission policy guards"
+      after_apply: "n/a: the operator reconciles the declaration (511-S9 P13b)"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
+  agent-access:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: settings key not declared
+      publish: "n/a: publishing lands with the signed declaration (511-S9 P13b)"
+      admission: "n/a: the document writes no object an admission policy guards"
+      after_apply: "n/a: the operator reconciles the declaration (511-S9 P13b)"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
+  settings:
+    conformance:
+      check: "n/a: the document is no contract pacto check reads; the plan checks it"
+      plan: settings value out of range
+      publish: "n/a: publishing lands with the signed declaration (511-S9 P13b)"
+      admission: "n/a: the document writes no object an admission policy guards"
+      after_apply: "n/a: the operator reconciles the declaration (511-S9 P13b)"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
   adoption:
     conformance:
       check: "n/a: an adoption plan takes no consumer values to check"

@@ -1,0 +1,5451 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "adoption": {
+      "additionalProperties": false,
+      "description": "Declarative adoption: which Argo CD Applications and Flux objects declare the impact gate without an annotation.",
+      "properties": {
+        "flux": {
+          "additionalProperties": false,
+          "properties": {
+            "allowUnverified": {
+              "description": "Lift the Flux gate's hold when the impact reads unverified.",
+              "type": "boolean"
+            },
+            "gate": {
+              "description": "Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) while its impact reads blocked.",
+              "type": "boolean"
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "gate": {
+          "additionalProperties": false,
+          "properties": {
+            "namespaceSelector": {
+              "description": "Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate, whatever its annotations say.",
+              "maxLength": 1024,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "selector": {
+              "description": "Label selector: every Application, Kustomization and HelmRelease it matches declares the impact gate.",
+              "maxLength": 1024,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "affinity": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeAffinity": {
+          "additionalProperties": false,
+          "properties": {
+            "preferredDuringSchedulingIgnoredDuringExecution": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "preference": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "matchExpressions": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "operator": {
+                              "enum": [
+                                "In",
+                                "NotIn",
+                                "Exists",
+                                "DoesNotExist",
+                                "Gt",
+                                "Lt"
+                              ],
+                              "type": "string"
+                            },
+                            "values": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "operator"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "matchFields": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "operator": {
+                              "enum": [
+                                "In",
+                                "NotIn",
+                                "Exists",
+                                "DoesNotExist",
+                                "Gt",
+                                "Lt"
+                              ],
+                              "type": "string"
+                            },
+                            "values": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "operator"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "weight": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "weight",
+                  "preference"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+              "additionalProperties": false,
+              "properties": {
+                "nodeSelectorTerms": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "matchExpressions": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "operator": {
+                              "enum": [
+                                "In",
+                                "NotIn",
+                                "Exists",
+                                "DoesNotExist",
+                                "Gt",
+                                "Lt"
+                              ],
+                              "type": "string"
+                            },
+                            "values": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "operator"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "matchFields": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "operator": {
+                              "enum": [
+                                "In",
+                                "NotIn",
+                                "Exists",
+                                "DoesNotExist",
+                                "Gt",
+                                "Lt"
+                              ],
+                              "type": "string"
+                            },
+                            "values": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "operator"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "nodeSelectorTerms"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "podAffinity": {
+          "additionalProperties": false,
+          "properties": {
+            "preferredDuringSchedulingIgnoredDuringExecution": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "podAffinityTerm": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "labelSelector": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "A map of names to strings, such as labels or annotations.",
+                            "maxProperties": 128,
+                            "propertyNames": {
+                              "maxLength": 317,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "matchLabelKeys": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "mismatchLabelKeys": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "namespaceSelector": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "A map of names to strings, such as labels or annotations.",
+                            "maxProperties": 128,
+                            "propertyNames": {
+                              "maxLength": 317,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "namespaces": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "topologyKey": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "topologyKey"
+                    ],
+                    "type": "object"
+                  },
+                  "weight": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "weight",
+                  "podAffinityTerm"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "labelSelector": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "matchExpressions": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "operator": {
+                              "enum": [
+                                "In",
+                                "NotIn",
+                                "Exists",
+                                "DoesNotExist"
+                              ],
+                              "type": "string"
+                            },
+                            "values": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "operator"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "matchLabels": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "A map of names to strings, such as labels or annotations.",
+                        "maxProperties": 128,
+                        "propertyNames": {
+                          "maxLength": 317,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "matchLabelKeys": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "mismatchLabelKeys": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "namespaceSelector": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "matchExpressions": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "operator": {
+                              "enum": [
+                                "In",
+                                "NotIn",
+                                "Exists",
+                                "DoesNotExist"
+                              ],
+                              "type": "string"
+                            },
+                            "values": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "operator"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "matchLabels": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "A map of names to strings, such as labels or annotations.",
+                        "maxProperties": 128,
+                        "propertyNames": {
+                          "maxLength": 317,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "namespaces": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "topologyKey": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "topologyKey"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "podAntiAffinity": {
+          "additionalProperties": false,
+          "properties": {
+            "preferredDuringSchedulingIgnoredDuringExecution": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "podAffinityTerm": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "labelSelector": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "A map of names to strings, such as labels or annotations.",
+                            "maxProperties": 128,
+                            "propertyNames": {
+                              "maxLength": 317,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "matchLabelKeys": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "mismatchLabelKeys": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "namespaceSelector": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "A map of names to strings, such as labels or annotations.",
+                            "maxProperties": 128,
+                            "propertyNames": {
+                              "maxLength": 317,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "namespaces": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "topologyKey": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "topologyKey"
+                    ],
+                    "type": "object"
+                  },
+                  "weight": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "weight",
+                  "podAffinityTerm"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "labelSelector": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "matchExpressions": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "operator": {
+                              "enum": [
+                                "In",
+                                "NotIn",
+                                "Exists",
+                                "DoesNotExist"
+                              ],
+                              "type": "string"
+                            },
+                            "values": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "operator"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "matchLabels": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "A map of names to strings, such as labels or annotations.",
+                        "maxProperties": 128,
+                        "propertyNames": {
+                          "maxLength": 317,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "matchLabelKeys": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "mismatchLabelKeys": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "namespaceSelector": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "matchExpressions": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "key": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "operator": {
+                              "enum": [
+                                "In",
+                                "NotIn",
+                                "Exists",
+                                "DoesNotExist"
+                              ],
+                              "type": "string"
+                            },
+                            "values": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "operator"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "matchLabels": {
+                        "additionalProperties": {
+                          "type": "string"
+                        },
+                        "description": "A map of names to strings, such as labels or annotations.",
+                        "maxProperties": 128,
+                        "propertyNames": {
+                          "maxLength": 317,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "namespaces": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "topologyKey": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "topologyKey"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "clusterInventory": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "List the candidate clusters the hub's GitOps and cluster managers know, as metadata only.",
+          "type": "boolean"
+        },
+        "secretNamespaces": {
+          "description": "Namespaces where the operator may list Secret metadata for Argo CD and Flux cluster Secrets.",
+          "items": {
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "type": "object"
+    },
+    "controller": {
+      "additionalProperties": false,
+      "properties": {
+        "cloudInventory": {
+          "description": "The cloud whose inventory the operator reads through its workload identity: aws, gcp, azure or \"off\" (quoted: a bare off is YAML false, which also means off).",
+          "enum": [
+            "off",
+            "aws",
+            "gcp",
+            "azure",
+            false
+          ]
+        },
+        "egressGatewayLogs": {
+          "description": "Istio egress gateway access logs: auto (find gateways and propose on), on (read their access log tail; adds pods/log get in istio-system) or \"off\" (quoted: a bare off is YAML false); true means on and false keeps meaning auto.",
+          "enum": [
+            "auto",
+            "on",
+            "off",
+            true,
+            false
+          ]
+        },
+        "enableMetricsObservation": {
+          "deprecated": true,
+          "description": "Deprecated: use controller.metricsObservation. Applies only while controller.metricsObservation is empty.",
+          "type": "boolean"
+        },
+        "enableProbing": {
+          "deprecated": true,
+          "description": "Deprecated: use controller.probing. Applies only while controller.probing is empty.",
+          "type": "boolean"
+        },
+        "interfaceNameMatchDiscovery": {
+          "type": "boolean"
+        },
+        "kernelEvidence": {
+          "additionalProperties": false,
+          "properties": {
+            "callerIgnoreNamespaces": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "enabled": {
+              "description": "Kernel evidence: on, \"off\" (quoted: a bare off is YAML false) or auto, which follows nodeAgent.enabled; false keeps meaning auto.",
+              "enum": [
+                "auto",
+                "on",
+                "off",
+                true,
+                false
+              ]
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "staleness": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "metricsObservation": {
+          "description": "Metrics observation: auto (on in namespaces labelled pacto.trianalab.io/observe=metrics), on or off; true and false mean on and off. ServiceMonitor discovery needs on. Empty means auto, or the deprecated enableMetricsObservation when it is set.",
+          "enum": [
+            "",
+            "auto",
+            "on",
+            "off",
+            true,
+            false
+          ]
+        },
+        "probing": {
+          "description": "Active probing: auto (on in namespaces labelled pacto.trianalab.io/observe=probing), on or off; true and false mean on and off. Empty means auto, or the deprecated enableProbing when it is set.",
+          "enum": [
+            "",
+            "auto",
+            "on",
+            "off",
+            true,
+            false
+          ]
+        },
+        "secretGrants": {
+          "items": {
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-.a-z0-9]*[a-z0-9])?$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "stabilizationWindow": {
+          "type": "string"
+        },
+        "terraformStates": {
+          "description": "Remote Terraform or OpenTofu states the operator reads managed resources from through its workload identity: s3://<bucket>/<key>?region=<region>, gs://<bucket>/<object> or azurerm://<account>/<container>/<key>.",
+          "items": {
+            "pattern": "^(s3|gs|azurerm)://[A-Za-z0-9._/?=-]+$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "watchNamespace": {
+          "type": "string"
+        },
+        "watchNamespaces": {
+          "items": {
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "type": [
+            "array",
+            "null"
+          ],
+          "uniqueItems": true
+        }
+      },
+      "type": "object"
+    },
+    "crds": {
+      "additionalProperties": false,
+      "properties": {
+        "install": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "crossplane": {
+      "additionalProperties": false,
+      "properties": {
+        "adapter": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Run Pacto's Crossplane provider adapter under profile idp while Crossplane is served, the Evidence Server runs and the delivery recorder is on.",
+              "type": "boolean"
+            },
+            "providerRepositories": {
+              "description": "Provider repositories (registry/path prefixes, lowercase, no trailing slash) the adapter's key may report ResourceProvisioned about; empty is registry.",
+              "items": {
+                "pattern": "^[a-z0-9]([a-z0-9._:-]*[a-z0-9])?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "resources": {
+              "allOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "limits": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cpu": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "memory": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "requests": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cpu": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        },
+                        "memory": {
+                          "type": [
+                            "string",
+                            "number"
+                          ]
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              ],
+              "description": "Resource requests and limits for the provider adapter container"
+            }
+          },
+          "type": "object"
+        },
+        "offerings": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services; needs registry and a cluster-wide operator.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "dashboard": {
+      "additionalProperties": false,
+      "properties": {
+        "auth": {
+          "additionalProperties": false,
+          "description": "Sign-in for the dashboard: people sign in before it shows anything, every view follows their Kubernetes RBAC and delivery actions run with their own token.",
+          "properties": {
+            "allowAnonymous": {
+              "type": "boolean"
+            },
+            "oidc": {
+              "additionalProperties": false,
+              "properties": {
+                "caBundle": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "configMap": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "clientID": {
+                  "type": "string"
+                },
+                "clientSecretRef": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "displayName": {
+                  "type": "string"
+                },
+                "extraScopes": {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "groupsClaim": {
+                  "type": "string"
+                },
+                "groupsPrefix": {
+                  "type": "string"
+                },
+                "internalIssuerURL": {
+                  "pattern": "^$|^https?://[^/?#]+",
+                  "type": "string"
+                },
+                "issuerURL": {
+                  "type": "string"
+                },
+                "redirectURL": {
+                  "type": "string"
+                },
+                "signClientID": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "signClientSecretRef": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "signRedirectURL": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "usernameClaim": {
+                  "type": "string"
+                },
+                "usernamePrefix": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "session": {
+              "additionalProperties": false,
+              "properties": {
+                "idleTimeout": {
+                  "description": "A Go duration such as 15m; empty or 0 keeps the default or turns the setting off, as each setting says.",
+                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)?$",
+                  "type": "string"
+                },
+                "maxAge": {
+                  "description": "A Go duration such as 15m; empty or 0 keeps the default or turns the setting off, as each setting says.",
+                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)?$",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "tokenLogin": {
+              "additionalProperties": false,
+              "description": "Deprecated and ignored: use tokenSignIn.enabled.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "tokenSignIn": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "backstage": {
+          "additionalProperties": false,
+          "description": "The Backstage catalog the dashboard reads inferred owners, systems and dependencies from. The token is only for a configured url.",
+          "if": {
+            "properties": {
+              "tokenSecret": {
+                "properties": {
+                  "name": {
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            },
+            "required": [
+              "tokenSecret"
+            ]
+          },
+          "properties": {
+            "tokenSecret": {
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "url": {
+              "pattern": "^$|^https?://",
+              "type": "string"
+            }
+          },
+          "then": {
+            "properties": {
+              "url": {
+                "minLength": 1
+              }
+            },
+            "required": [
+              "url"
+            ]
+          },
+          "type": "object"
+        },
+        "declare": {
+          "additionalProperties": false,
+          "description": "Declare in the dashboard: the push Secret its writer alone uses.",
+          "properties": {
+            "registryCredentials": {
+              "additionalProperties": false,
+              "properties": {
+                "secretName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "delivery": {
+          "additionalProperties": false,
+          "description": "What the dashboard's delivery views read: where delivery runs, how its records are verified and where Mira answers.",
+          "properties": {
+            "miraURL": {
+              "type": "string"
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "trust": {
+              "additionalProperties": false,
+              "description": "The trust config the dashboard verifies delivery records with, so History reads signed records.",
+              "properties": {
+                "configMap": {
+                  "type": "string"
+                },
+                "key": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "type": "object",
+              "x-pacto-tier": "sensitive-person"
+            }
+          },
+          "type": "object"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "externalCatalog": {
+          "description": "Organization external catalog merged over Pacto's default, as oci://REPOSITORY@sha256:DIGEST. Empty uses only the default catalog.",
+          "pattern": "^$|^oci://[^@]+@sha256:[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "httpRoute": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "hostnames": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "parentRefs": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "group": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "maximum": 65535,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "sectionName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "rules": {
+              "description": "HTTPRoute rules as Gateway API defines them; empty routes every request to the Service. Validated by kubernetes: Gateway API HTTPRouteRule: set through Helm values, never through Pacto settings.",
+              "items": false,
+              "type": "array",
+              "x-pacto-passthrough": "kubernetes: Gateway API HTTPRouteRule"
+            }
+          },
+          "type": "object"
+        },
+        "index": {
+          "description": "The organization index the dashboard reads: auto reads <registry>/pacto-index when registry is set, none reads none.",
+          "enum": [
+            "auto",
+            "none"
+          ],
+          "type": "string"
+        },
+        "ingress": {
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "A map of names to strings, such as labels or annotations.",
+              "maxProperties": 128,
+              "propertyNames": {
+                "maxLength": 317,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "className": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "hosts": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "host": {
+                    "type": "string"
+                  },
+                  "paths": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "pathType": {
+                          "enum": [
+                            "Prefix",
+                            "Exact",
+                            "ImplementationSpecific"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "tls": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "hosts": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "secretName": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "mcp": {
+          "additionalProperties": false,
+          "description": "MCP for AI agents at /mcp on the dashboard, with the dashboard's sign-in.",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "exchangeAudience": {
+              "type": "string"
+            },
+            "url": {
+              "pattern": "^$|^https?://[^/?#]+/mcp$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "observation": {
+          "additionalProperties": false,
+          "description": "Offline OTLP/JSON trace exports mounted read-only into the dashboard. The dashboard also receives OTLP/HTTP JSON in the cluster; Pacto deploys no trace collector.",
+          "properties": {
+            "sources": {
+              "items": {
+                "additionalProperties": false,
+                "oneOf": [
+                  {
+                    "required": [
+                      "existingClaim"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "configMap"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "configMap": {
+                    "description": "ConfigMap holding a small, static trace export. A Kubernetes object name (DNS-1123 subdomain).",
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+                    "type": "string"
+                  },
+                  "existingClaim": {
+                    "description": "Existing PVC holding the trace export. A Kubernetes object name (DNS-1123 subdomain).",
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+                    "type": "string"
+                  },
+                  "file": {
+                    "description": "Trace file name directly inside this source's mount directory. A single path segment: no directory separator, no whitespace, and no comma (the operator's trace-source flag is comma-delimited).",
+                    "minLength": 1,
+                    "not": {
+                      "pattern": "^\\.\\.?$"
+                    },
+                    "pattern": "^[^/,\\s]+$",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Stable Data Source identity. Reordering the list keeps every name.",
+                    "maxLength": 59,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "file"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "ociSecrets": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "repositories": {
+          "description": "oci:// references the dashboard reads beside the contracts it discovers from Pacto resources, such as golden paths, which are never deployed.",
+          "items": {
+            "pattern": "^oci://",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "type": "array"
+        },
+        "resources": {
+          "allOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "limits": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "memory": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "requests": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "memory": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          ],
+          "description": "Resource requests and limits for the dashboard container"
+        },
+        "service": {
+          "additionalProperties": false,
+          "properties": {
+            "nodePort": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "port": {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": {
+              "enum": [
+                "ClusterIP",
+                "NodePort",
+                "LoadBalancer"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "stats": {
+          "additionalProperties": false,
+          "properties": {
+            "registry": {
+              "pattern": "^$|^[A-Za-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "declare": {
+      "additionalProperties": false,
+      "description": "Who may set a service owner with pacto block publish, beside the owner's members.",
+      "properties": {
+        "defaultApprovers": {
+          "additionalProperties": false,
+          "properties": {
+            "bootstrap": {
+              "items": {
+                "additionalProperties": false,
+                "description": "One signer: issuer compared exactly, subject a pattern anchored with ^ and $.",
+                "properties": {
+                  "issuer": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "pattern": "^\\^.*\\$$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "issuer",
+                  "subject"
+                ],
+                "type": "object"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ],
+          "x-pacto-tier": "sensitive-person"
+        },
+        "emailIssuers": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "signing": {
+          "additionalProperties": false,
+          "description": "The Sigstore a person's declaration is signed with in the dashboard; empty uses public-good Sigstore.",
+          "properties": {
+            "fulcioURL": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rekorURL": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "timestampURL": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "teams": {
+          "additionalProperties": {
+            "items": {
+              "additionalProperties": false,
+              "description": "One signer: issuer compared exactly, subject a pattern anchored with ^ and $.",
+              "properties": {
+                "issuer": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "subject": {
+                  "pattern": "^\\^.*\\$$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "issuer",
+                "subject"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 63,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ],
+          "x-pacto-tier": "sensitive-person"
+        },
+        "trustedRoot": {
+          "description": "A Sigstore trusted_root.json owner changes are verified against; empty falls back to delivery.publishers.trustedRoot, else public-good Sigstore.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-pacto-tier": "sensitive-person"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "delivery": {
+      "additionalProperties": false,
+      "properties": {
+        "admissionPolicies": {
+          "additionalProperties": false,
+          "properties": {
+            "allowUnguarded": {
+              "description": "Removed: use skipCapabilityCheck, and rendering fails while this key is set.",
+              "type": "boolean"
+            },
+            "enabled": {
+              "description": "Removed: the chart always installs the admission policies with delivery, and rendering fails while this key is set.",
+              "type": "boolean"
+            },
+            "gitopsUsers": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "skipCapabilityCheck": {
+              "type": "boolean"
+            }
+          },
+          "type": "object",
+          "x-pacto-tier": "sensitive-person"
+        },
+        "affinity": {
+          "additionalProperties": false,
+          "properties": {
+            "nodeAffinity": {
+              "additionalProperties": false,
+              "properties": {
+                "preferredDuringSchedulingIgnoredDuringExecution": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "preference": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist",
+                                    "Gt",
+                                    "Lt"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchFields": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist",
+                                    "Gt",
+                                    "Lt"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "weight": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "weight",
+                      "preference"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "requiredDuringSchedulingIgnoredDuringExecution": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "nodeSelectorTerms": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist",
+                                    "Gt",
+                                    "Lt"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchFields": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist",
+                                    "Gt",
+                                    "Lt"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "nodeSelectorTerms"
+                  ],
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "podAffinity": {
+              "additionalProperties": false,
+              "properties": {
+                "preferredDuringSchedulingIgnoredDuringExecution": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "podAffinityTerm": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "labelSelector": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "matchExpressions": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "key": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "operator": {
+                                      "enum": [
+                                        "In",
+                                        "NotIn",
+                                        "Exists",
+                                        "DoesNotExist"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "values": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "operator"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "matchLabels": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "description": "A map of names to strings, such as labels or annotations.",
+                                "maxProperties": 128,
+                                "propertyNames": {
+                                  "maxLength": 317,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "matchLabelKeys": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "mismatchLabelKeys": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "namespaceSelector": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "matchExpressions": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "key": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "operator": {
+                                      "enum": [
+                                        "In",
+                                        "NotIn",
+                                        "Exists",
+                                        "DoesNotExist"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "values": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "operator"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "matchLabels": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "description": "A map of names to strings, such as labels or annotations.",
+                                "maxProperties": 128,
+                                "propertyNames": {
+                                  "maxLength": 317,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "namespaces": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "topologyKey": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "topologyKey"
+                        ],
+                        "type": "object"
+                      },
+                      "weight": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "weight",
+                      "podAffinityTerm"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "requiredDuringSchedulingIgnoredDuringExecution": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "labelSelector": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "A map of names to strings, such as labels or annotations.",
+                            "maxProperties": 128,
+                            "propertyNames": {
+                              "maxLength": 317,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "matchLabelKeys": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "mismatchLabelKeys": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "namespaceSelector": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "A map of names to strings, such as labels or annotations.",
+                            "maxProperties": 128,
+                            "propertyNames": {
+                              "maxLength": 317,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "namespaces": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "topologyKey": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "topologyKey"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "podAntiAffinity": {
+              "additionalProperties": false,
+              "properties": {
+                "preferredDuringSchedulingIgnoredDuringExecution": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "podAffinityTerm": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "labelSelector": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "matchExpressions": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "key": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "operator": {
+                                      "enum": [
+                                        "In",
+                                        "NotIn",
+                                        "Exists",
+                                        "DoesNotExist"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "values": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "operator"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "matchLabels": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "description": "A map of names to strings, such as labels or annotations.",
+                                "maxProperties": 128,
+                                "propertyNames": {
+                                  "maxLength": 317,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "matchLabelKeys": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "mismatchLabelKeys": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "namespaceSelector": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "matchExpressions": {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "key": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "operator": {
+                                      "enum": [
+                                        "In",
+                                        "NotIn",
+                                        "Exists",
+                                        "DoesNotExist"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    "values": {
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "operator"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "matchLabels": {
+                                "additionalProperties": {
+                                  "type": "string"
+                                },
+                                "description": "A map of names to strings, such as labels or annotations.",
+                                "maxProperties": 128,
+                                "propertyNames": {
+                                  "maxLength": 317,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "namespaces": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "topologyKey": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "topologyKey"
+                        ],
+                        "type": "object"
+                      },
+                      "weight": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "weight",
+                      "podAffinityTerm"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "requiredDuringSchedulingIgnoredDuringExecution": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "labelSelector": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "A map of names to strings, such as labels or annotations.",
+                            "maxProperties": 128,
+                            "propertyNames": {
+                              "maxLength": 317,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "matchLabelKeys": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "mismatchLabelKeys": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "namespaceSelector": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "matchExpressions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "key": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "operator": {
+                                  "enum": [
+                                    "In",
+                                    "NotIn",
+                                    "Exists",
+                                    "DoesNotExist"
+                                  ],
+                                  "type": "string"
+                                },
+                                "values": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "operator"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "matchLabels": {
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "A map of names to strings, such as labels or annotations.",
+                            "maxProperties": 128,
+                            "propertyNames": {
+                              "maxLength": 317,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "namespaces": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "topologyKey": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "topologyKey"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "argocd": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "enum": [
+                "auto",
+                true,
+                false
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "createNamespace": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "environments": {
+          "additionalProperties": false,
+          "properties": {
+            "createNamespaces": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "ladder": {
+              "items": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "retireAfter": {
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "flux": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "enum": [
+                "auto",
+                true,
+                false
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "gates": {
+          "additionalProperties": false,
+          "properties": {
+            "caBundle": {
+              "additionalProperties": false,
+              "properties": {
+                "configMap": {
+                  "type": "string"
+                },
+                "key": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "providers": {
+              "items": {
+                "additionalProperties": false,
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "url": {
+                          "not": {
+                            "pattern": "^http://(localhost|127[.][0-9.]+|\\[::1\\])(:|/|$)"
+                          },
+                          "pattern": "^http://"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "allowPlainHTTP": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "allowPlainHTTP"
+                      ]
+                    }
+                  },
+                  {
+                    "else": {
+                      "not": {
+                        "required": [
+                          "signers"
+                        ]
+                      }
+                    },
+                    "if": {
+                      "properties": {
+                        "type": {
+                          "const": "eval"
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "signers": {
+                          "minItems": 1
+                        }
+                      },
+                      "required": [
+                        "signers"
+                      ]
+                    }
+                  }
+                ],
+                "properties": {
+                  "allowPlainHTTP": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "not": {
+                      "pattern": "^pacto[.]"
+                    },
+                    "pattern": "^[a-z0-9][a-z0-9.-]*$",
+                    "type": "string"
+                  },
+                  "signers": {
+                    "items": {
+                      "additionalProperties": false,
+                      "oneOf": [
+                        {
+                          "not": {
+                            "anyOf": [
+                              {
+                                "required": [
+                                  "identity"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "issuer"
+                                ]
+                              },
+                              {
+                                "required": [
+                                  "trustedRoot"
+                                ]
+                              }
+                            ]
+                          },
+                          "required": [
+                            "publicKey"
+                          ]
+                        },
+                        {
+                          "not": {
+                            "required": [
+                              "publicKey"
+                            ]
+                          },
+                          "required": [
+                            "identity",
+                            "issuer",
+                            "trustedRoot"
+                          ]
+                        }
+                      ],
+                      "properties": {
+                        "identity": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "issuer": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "name": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "publicKey": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "trustedRoot": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "type": {
+                    "enum": [
+                      "mira",
+                      "http",
+                      "eval"
+                    ],
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "^https?://[^/]+",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "type": "array",
+              "x-pacto-tier": "sensitive-person"
+            }
+          },
+          "type": "object"
+        },
+        "identities": {
+          "additionalProperties": false,
+          "properties": {
+            "agentGroups": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "allowEmptyHumanGroups": {
+              "description": "Deprecated and ignored: people and agents are told apart by how they sign in.",
+              "type": "boolean"
+            },
+            "breakGlassGroups": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "humanGroups": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "requireOwnerTeam": {
+              "type": "boolean"
+            },
+            "signers": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "clientID": {
+                    "type": "string"
+                  },
+                  "fulcioURL": {
+                    "type": "string"
+                  },
+                  "issuer": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "subjects": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "timestampURL": {
+                    "type": "string"
+                  },
+                  "trustedRoot": {
+                    "type": "string"
+                  },
+                  "usernamePrefix": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "issuer",
+                  "subjects"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "teamGroupPrefix": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object",
+          "x-pacto-tier": "sensitive-person"
+        },
+        "image": {
+          "additionalProperties": false,
+          "properties": {
+            "digest": {
+              "pattern": "^(sha256:[a-f0-9]{64})?$",
+              "type": "string"
+            },
+            "pullPolicy": {
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ],
+              "type": "string"
+            },
+            "registry": {
+              "type": "string"
+            },
+            "repository": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "tag": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "imagePullSecrets": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "insecureRegistries": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "manifestInspector": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "auto"
+            }
+          ]
+        },
+        "metrics": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "serviceMonitor": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "interval": {
+                  "type": "string"
+                },
+                "scrapeTimeout": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "namespace": {
+          "maxLength": 63,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "type": "string"
+        },
+        "nodeSelector": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A map of names to strings, such as labels or annotations.",
+          "maxProperties": 128,
+          "propertyNames": {
+            "maxLength": 317,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "podAnnotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A map of names to strings, such as labels or annotations.",
+          "maxProperties": 128,
+          "propertyNames": {
+            "maxLength": 317,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "podLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A map of names to strings, such as labels or annotations.",
+          "maxProperties": 128,
+          "propertyNames": {
+            "maxLength": 317,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "podSecurityContext": {
+          "additionalProperties": false,
+          "properties": {
+            "appArmorProfile": {
+              "additionalProperties": false,
+              "properties": {
+                "localhostProfile": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "RuntimeDefault",
+                    "Unconfined",
+                    "Localhost"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "fsGroup": {
+              "type": "integer"
+            },
+            "fsGroupChangePolicy": {
+              "enum": [
+                "OnRootMismatch",
+                "Always"
+              ],
+              "type": "string"
+            },
+            "runAsGroup": {
+              "type": "integer"
+            },
+            "runAsNonRoot": {
+              "type": "boolean"
+            },
+            "runAsUser": {
+              "type": "integer"
+            },
+            "seLinuxChangePolicy": {
+              "type": "string"
+            },
+            "seLinuxOptions": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "user": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "seccompProfile": {
+              "additionalProperties": false,
+              "properties": {
+                "localhostProfile": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "RuntimeDefault",
+                    "Unconfined",
+                    "Localhost"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "supplementalGroups": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "supplementalGroupsPolicy": {
+              "enum": [
+                "Merge",
+                "Strict"
+              ],
+              "type": "string"
+            },
+            "sysctls": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "windowsOptions": {
+              "additionalProperties": false,
+              "properties": {
+                "gmsaCredentialSpec": {
+                  "type": "string"
+                },
+                "gmsaCredentialSpecName": {
+                  "type": "string"
+                },
+                "hostProcess": {
+                  "type": "boolean"
+                },
+                "runAsUserName": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "promoter": {
+          "additionalProperties": false,
+          "properties": {
+            "authFreshness": {
+              "description": "A Go duration such as 15m; empty or 0 keeps the default or turns the setting off, as each setting says.",
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)?$",
+              "type": "string"
+            },
+            "leaderElect": {
+              "type": "boolean"
+            },
+            "poll": {
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+              "type": "string"
+            },
+            "registryCredentials": {
+              "additionalProperties": false,
+              "properties": {
+                "secretName": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "resync": {
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+              "type": "string"
+            },
+            "upstreamTrust": {
+              "type": "string",
+              "x-pacto-tier": "sensitive-person"
+            },
+            "workers": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "publishers": {
+          "additionalProperties": false,
+          "properties": {
+            "defaultBranch": {
+              "type": "string"
+            },
+            "policy": {
+              "type": "string"
+            },
+            "policySigners": {
+              "type": "string"
+            },
+            "registry": {
+              "type": "string"
+            },
+            "trustedRoot": {
+              "type": "string"
+            },
+            "trustedRootNamespaces": {
+              "items": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "type": "object",
+          "x-pacto-tier": "sensitive-person"
+        },
+        "recorder": {
+          "additionalProperties": false,
+          "properties": {
+            "approvalsRepository": {
+              "type": "string"
+            },
+            "cdeventsSink": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "extraEnv": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "valueFrom": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "configMapKeyRef": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "key": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      },
+                      "fieldRef": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "apiVersion": {
+                            "type": "string"
+                          },
+                          "fieldPath": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "fieldPath"
+                        ],
+                        "type": "object"
+                      },
+                      "resourceFieldRef": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "containerName": {
+                            "type": "string"
+                          },
+                          "divisor": {
+                            "type": [
+                              "string",
+                              "number"
+                            ]
+                          },
+                          "resource": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "resource"
+                        ],
+                        "type": "object"
+                      },
+                      "secretKeyRef": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "key": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "optional": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "leaderElect": {
+              "type": "boolean"
+            },
+            "monitoring": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "operationTTL": {
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+              "type": "string"
+            },
+            "poll": {
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+              "type": "string"
+            },
+            "registryCredentials": {
+              "additionalProperties": false,
+              "properties": {
+                "secretName": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "resources": {
+              "additionalProperties": false,
+              "properties": {
+                "claims": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "request": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "limits": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "maxProperties": 16,
+                  "propertyNames": {
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "requests": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "maxProperties": 16,
+                  "propertyNames": {
+                    "maxLength": 253,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "serviceAccount": {
+              "additionalProperties": false,
+              "properties": {
+                "annotations": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "A map of names to strings, such as labels or annotations.",
+                  "maxProperties": 128,
+                  "propertyNames": {
+                    "maxLength": 317,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "automount": {
+                  "type": "boolean"
+                },
+                "create": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "signing": {
+              "additionalProperties": false,
+              "properties": {
+                "allowOperatorReadableKey": {
+                  "type": "boolean"
+                },
+                "ed25519": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "generate": {
+                      "type": "boolean"
+                    },
+                    "key": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "secretName": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "keyless": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "fulcioURL": {
+                      "type": "string"
+                    },
+                    "identity": {
+                      "type": "string"
+                    },
+                    "issuer": {
+                      "type": "string"
+                    },
+                    "timestampURL": {
+                      "type": "string"
+                    },
+                    "trustedRoot": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "kms": {
+                  "type": "string"
+                },
+                "publicKey": {
+                  "type": "string"
+                }
+              },
+              "type": "object",
+              "x-pacto-tier": "sensitive-person"
+            },
+            "streamsRepository": {
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "x-pacto-tier": "sensitive-person"
+            }
+          },
+          "type": "object"
+        },
+        "remote": {
+          "additionalProperties": false,
+          "properties": {
+            "allow": {
+              "additionalProperties": false,
+              "properties": {
+                "environments": {
+                  "items": {
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "namespaces": {
+                  "items": {
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "services": {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "enabled": {
+              "enum": [
+                "auto",
+                true,
+                false
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "replicaCount": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "resources": {
+          "additionalProperties": false,
+          "properties": {
+            "claims": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "request": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "limits": {
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "maxProperties": 16,
+              "propertyNames": {
+                "maxLength": 253,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "requests": {
+              "additionalProperties": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "maxProperties": 16,
+              "propertyNames": {
+                "maxLength": 253,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "securityContext": {
+          "additionalProperties": false,
+          "properties": {
+            "allowPrivilegeEscalation": {
+              "type": "boolean"
+            },
+            "appArmorProfile": {
+              "additionalProperties": false,
+              "properties": {
+                "localhostProfile": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "RuntimeDefault",
+                    "Unconfined",
+                    "Localhost"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "capabilities": {
+              "additionalProperties": false,
+              "properties": {
+                "add": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "drop": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "privileged": {
+              "type": "boolean"
+            },
+            "procMount": {
+              "enum": [
+                "Default",
+                "Unmasked"
+              ],
+              "type": "string"
+            },
+            "readOnlyRootFilesystem": {
+              "type": "boolean"
+            },
+            "runAsGroup": {
+              "type": "integer"
+            },
+            "runAsNonRoot": {
+              "type": "boolean"
+            },
+            "runAsUser": {
+              "type": "integer"
+            },
+            "seLinuxOptions": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "user": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "seccompProfile": {
+              "additionalProperties": false,
+              "properties": {
+                "localhostProfile": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "RuntimeDefault",
+                    "Unconfined",
+                    "Localhost"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "windowsOptions": {
+              "additionalProperties": false,
+              "properties": {
+                "gmsaCredentialSpec": {
+                  "type": "string"
+                },
+                "gmsaCredentialSpecName": {
+                  "type": "string"
+                },
+                "hostProcess": {
+                  "type": "boolean"
+                },
+                "runAsUserName": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "serviceAccount": {
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "A map of names to strings, such as labels or annotations.",
+              "maxProperties": 128,
+              "propertyNames": {
+                "maxLength": 317,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "automount": {
+              "type": "boolean"
+            },
+            "create": {
+              "type": "boolean"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "stats": {
+          "additionalProperties": false,
+          "properties": {
+            "registryCredentials": {
+              "additionalProperties": false,
+              "properties": {
+                "secretName": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "repository": {
+              "pattern": "^$|^[A-Za-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "tolerations": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "effect": {
+                "enum": [
+                  "",
+                  "NoSchedule",
+                  "PreferNoSchedule",
+                  "NoExecute"
+                ],
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "Exists",
+                  "Equal"
+                ],
+                "type": "string"
+              },
+              "tolerationSeconds": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "uninstall": {
+          "additionalProperties": false,
+          "properties": {
+            "deleteNamespaces": {
+              "type": "boolean"
+            },
+            "wait": {
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "dex": {
+      "additionalProperties": false,
+      "description": "The bundled Dex identity provider. Every key besides enabled passes through to the upstream chart. Validated by the upstream Dex chart: set through Helm values, never through Pacto settings.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "x-pacto-passthrough": "the upstream Dex chart"
+    },
+    "evidence": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            },
+            "required": [
+              "enabled"
+            ]
+          },
+          "then": {
+            "properties": {
+              "registry": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "subjects": {
+                        "minItems": 1
+                      }
+                    },
+                    "required": [
+                      "subjects"
+                    ]
+                  },
+                  {
+                    "properties": {
+                      "subjectPrefixes": {
+                        "minItems": 1
+                      }
+                    },
+                    "required": [
+                      "subjectPrefixes"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "registry"
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "httpRoute": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "hostnames": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "parentRefs": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "group": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "port": {
+                    "maximum": 65535,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "sectionName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "rules": {
+              "description": "HTTPRoute rules as Gateway API defines them; empty routes every request to the Service. Validated by kubernetes: Gateway API HTTPRouteRule: set through Helm values, never through Pacto settings.",
+              "items": false,
+              "type": "array",
+              "x-pacto-passthrough": "kubernetes: Gateway API HTTPRouteRule"
+            }
+          },
+          "type": "object"
+        },
+        "ingress": {
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "A map of names to strings, such as labels or annotations.",
+              "maxProperties": 128,
+              "propertyNames": {
+                "maxLength": 317,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "className": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "hosts": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "host": {
+                    "type": "string"
+                  },
+                  "paths": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "pathType": {
+                          "enum": [
+                            "Prefix",
+                            "Exact",
+                            "ImplementationSpecific"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "tls": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "hosts": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "secretName": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "registry": {
+          "additionalProperties": false,
+          "properties": {
+            "credentialsSecret": {
+              "type": "string"
+            },
+            "subjectPrefixes": {
+              "description": "Registry prefixes, each oci://<registry>/<path>/ ending in /, whose immutable revisions evidence may be stored on.",
+              "items": {
+                "pattern": "^oci://[^@/]+/([^@/]+/)*$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "subjects": {
+              "items": {
+                "pattern": "^oci://[^@]+@sha256:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "resources": {
+          "allOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "limits": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "memory": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "requests": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "memory": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          ],
+          "description": "Resource requests and limits for the Evidence Server container"
+        },
+        "service": {
+          "additionalProperties": false,
+          "properties": {
+            "nodePort": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "port": {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": {
+              "enum": [
+                "ClusterIP",
+                "NodePort",
+                "LoadBalancer"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "trust": {
+          "additionalProperties": false,
+          "properties": {
+            "configKey": {
+              "description": "A key of the trust Secret holding a structured trust config; the server reads it as one by its .yaml or .yml extension.",
+              "pattern": "^$|^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.(yaml|yml)$",
+              "type": "string"
+            },
+            "existingSecret": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "x-pacto-tier": "sensitive-person"
+        }
+      },
+      "type": "object"
+    },
+    "fingerprints": {
+      "additionalProperties": false,
+      "description": "The workload managers and promoters this installation runs, as data; at most 64 entries in all",
+      "properties": {
+        "managers": {
+          "items": {
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "fieldManager"
+                ]
+              },
+              {
+                "required": [
+                  "label"
+                ]
+              },
+              {
+                "required": [
+                  "annotation"
+                ]
+              }
+            ],
+            "properties": {
+              "annotation": {
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^[ -~]+$",
+                "type": "string"
+              },
+              "fieldManager": {
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^[ -~]+$",
+                "type": "string"
+              },
+              "label": {
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^[ -~]+$",
+                "type": "string"
+              },
+              "product": {
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^[ -~]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "product"
+            ],
+            "type": "object"
+          },
+          "maxItems": 64,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "promoters": {
+          "items": {
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "required": [
+                  "crd"
+                ]
+              },
+              {
+                "required": [
+                  "label"
+                ]
+              },
+              {
+                "required": [
+                  "annotation"
+                ]
+              }
+            ],
+            "properties": {
+              "annotation": {
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^[ -~]+$",
+                "type": "string"
+              },
+              "crd": {
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^[ -~]+$",
+                "type": "string"
+              },
+              "label": {
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^[ -~]+$",
+                "type": "string"
+              },
+              "offer": {
+                "additionalProperties": false,
+                "description": "The Pacto integration this promoter's detected row offers",
+                "properties": {
+                  "doc": {
+                    "maxLength": 253,
+                    "pattern": "^https://",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                    "type": "string"
+                  },
+                  "text": {
+                    "maxLength": 160,
+                    "pattern": "^Gate every [ -~]+[^.]$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "text",
+                  "doc"
+                ],
+                "type": "object"
+              },
+              "product": {
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^[ -~]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "product"
+            ],
+            "type": "object"
+          },
+          "maxItems": 64,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "global": {
+      "additionalProperties": false,
+      "properties": {
+        "commonLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A map of names to strings, such as labels or annotations.",
+          "maxProperties": 128,
+          "propertyNames": {
+            "maxLength": 317,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "imagePullSecrets": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "imageRegistry": {
+          "type": "string"
+        },
+        "podSecurityContext": {
+          "additionalProperties": false,
+          "properties": {
+            "appArmorProfile": {
+              "additionalProperties": false,
+              "properties": {
+                "localhostProfile": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "RuntimeDefault",
+                    "Unconfined",
+                    "Localhost"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "fsGroup": {
+              "type": "integer"
+            },
+            "fsGroupChangePolicy": {
+              "enum": [
+                "OnRootMismatch",
+                "Always"
+              ],
+              "type": "string"
+            },
+            "runAsGroup": {
+              "type": "integer"
+            },
+            "runAsNonRoot": {
+              "type": "boolean"
+            },
+            "runAsUser": {
+              "type": "integer"
+            },
+            "seLinuxChangePolicy": {
+              "type": "string"
+            },
+            "seLinuxOptions": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "user": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "seccompProfile": {
+              "additionalProperties": false,
+              "properties": {
+                "localhostProfile": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "RuntimeDefault",
+                    "Unconfined",
+                    "Localhost"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "supplementalGroups": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "supplementalGroupsPolicy": {
+              "enum": [
+                "Merge",
+                "Strict"
+              ],
+              "type": "string"
+            },
+            "sysctls": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "windowsOptions": {
+              "additionalProperties": false,
+              "properties": {
+                "gmsaCredentialSpec": {
+                  "type": "string"
+                },
+                "gmsaCredentialSpecName": {
+                  "type": "string"
+                },
+                "hostProcess": {
+                  "type": "boolean"
+                },
+                "runAsUserName": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "securityContext": {
+          "additionalProperties": false,
+          "properties": {
+            "allowPrivilegeEscalation": {
+              "type": "boolean"
+            },
+            "appArmorProfile": {
+              "additionalProperties": false,
+              "properties": {
+                "localhostProfile": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "RuntimeDefault",
+                    "Unconfined",
+                    "Localhost"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "capabilities": {
+              "additionalProperties": false,
+              "properties": {
+                "add": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "drop": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "privileged": {
+              "type": "boolean"
+            },
+            "procMount": {
+              "enum": [
+                "Default",
+                "Unmasked"
+              ],
+              "type": "string"
+            },
+            "readOnlyRootFilesystem": {
+              "type": "boolean"
+            },
+            "runAsGroup": {
+              "type": "integer"
+            },
+            "runAsNonRoot": {
+              "type": "boolean"
+            },
+            "runAsUser": {
+              "type": "integer"
+            },
+            "seLinuxOptions": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "user": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "seccompProfile": {
+              "additionalProperties": false,
+              "properties": {
+                "localhostProfile": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "RuntimeDefault",
+                    "Unconfined",
+                    "Localhost"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "windowsOptions": {
+              "additionalProperties": false,
+              "properties": {
+                "gmsaCredentialSpec": {
+                  "type": "string"
+                },
+                "gmsaCredentialSpecName": {
+                  "type": "string"
+                },
+                "hostProcess": {
+                  "type": "boolean"
+                },
+                "runAsUserName": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "hub": {
+      "additionalProperties": false,
+      "properties": {
+        "caConfigMap": {
+          "description": "ConfigMap holding ca.crt, the CAs the hub's certificate may chain to.",
+          "type": "string"
+        },
+        "url": {
+          "description": "The hub's https:// or wss:// URL; setting it makes this joined cluster a member that dials out to the hub.",
+          "pattern": "^((https|wss)://.+)?$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "idp": {
+      "additionalProperties": false,
+      "description": "Pieces profile idp installs with this release on a person's confirmation.",
+      "properties": {
+        "allowed": {
+          "additionalProperties": false,
+          "description": "The installation's lists an offering field closed with x-pacto-allowed takes its value from (profile idp only). An empty list allows nothing.",
+          "properties": {
+            "domains": {
+              "items": {
+                "maxLength": 253,
+                "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)*[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "identityProviders": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "clientID": {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "clientSecret": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "maxLength": 253,
+                        "minLength": 1,
+                        "pattern": "^[-._a-zA-Z0-9]+$",
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 253,
+                        "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "key"
+                    ],
+                    "type": "object"
+                  },
+                  "issuer": {
+                    "maxLength": 512,
+                    "pattern": "^https://[^\\s@]+$",
+                    "type": "string"
+                  },
+                  "jwksURI": {
+                    "maxLength": 512,
+                    "pattern": "^https://[^\\s@]+$",
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                    "type": "string"
+                  },
+                  "namespaces": {
+                    "items": {
+                      "maxLength": 63,
+                      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                      "type": "string"
+                    },
+                    "maxItems": 64,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "name",
+                  "issuer",
+                  "clientID",
+                  "clientSecret"
+                ],
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "issuers": {
+              "items": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "certManager": {
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "description": "Install upstream cert-manager through Flux. Needs profile idp and Flux; refused when cert-manager is already installed.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "crossplane": {
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "description": "Install upstream Crossplane with this release. Needs profile idp; refused when Crossplane is already installed.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "externalDNS": {
+          "additionalProperties": false,
+          "properties": {
+            "credentialsSecret": {
+              "description": "A Secret of static DNS provider keys. Refused under profile idp.",
+              "type": "string"
+            },
+            "install": {
+              "description": "Install upstream external-dns through Flux, limited to idp.allowed.domains. Needs profile idp, Flux, provider and an allowed domain.",
+              "type": "boolean"
+            },
+            "ownerID": {
+              "description": "The owner external-dns records in the zone's TXT registry; the release fullname when empty.",
+              "pattern": "^([a-z0-9][-a-z0-9.]{0,62})?$",
+              "type": "string"
+            },
+            "provider": {
+              "description": "The external-dns provider, such as aws, google, azure or cloudflare.",
+              "pattern": "^([a-z0-9][-a-z0-9]{0,62})?$",
+              "type": "string"
+            },
+            "serviceAccountAnnotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Annotations on the external-dns ServiceAccount that grant it the DNS zone through federated identity.",
+              "maxProperties": 128,
+              "propertyNames": {
+                "maxLength": 317,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "flux": {
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "description": "Install upstream Flux with this release (profile idp only).",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "gateway": {
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile idp and Flux; refused when Envoy Gateway is already installed.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "member": {
+          "additionalProperties": false,
+          "description": "The operator chart a member environment installs inside itself (profile idp only).",
+          "properties": {
+            "chart": {
+              "pattern": "^oci://[^\\s@]+$",
+              "type": "string"
+            },
+            "chartDigest": {
+              "pattern": "^(sha256:[0-9a-f]{64})?$",
+              "type": "string"
+            },
+            "values": {
+              "additionalProperties": false,
+              "description": "Values for the member's operator chart, validated by that chart. Validated by the member's pacto-operator chart schema: set through Helm values, never through Pacto settings.",
+              "properties": {},
+              "type": "object",
+              "x-pacto-passthrough": "the member's pacto-operator chart schema"
+            }
+          },
+          "type": "object"
+        },
+        "namespaceGuard": {
+          "additionalProperties": false,
+          "description": "Refuse Crossplane objects written by hand into the namespaces Pacto manages (profile idp only).",
+          "properties": {
+            "crossplaneNamespace": {
+              "description": "The namespace Crossplane runs in when this release does not install it. No default.",
+              "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$",
+              "type": "string"
+            },
+            "enabled": {
+              "description": "Run the namespace guard under profile idp.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "image": {
+      "additionalProperties": false,
+      "properties": {
+        "digest": {
+          "pattern": "^(sha256:[a-f0-9]{64})?$",
+          "type": "string"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ],
+          "type": "string"
+        },
+        "registry": {
+          "type": "string"
+        },
+        "repository": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "tag": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "imagePullSecrets": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "insecureRegistries": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "leaderElection": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "metrics": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "secure": {
+          "type": "boolean"
+        },
+        "service": {
+          "additionalProperties": false,
+          "properties": {
+            "port": {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "serviceMonitor": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "interval": {
+              "type": "string"
+            },
+            "scrapeTimeout": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "nodeAgent": {
+      "additionalProperties": false,
+      "description": "The eBPF node agent DaemonSet (runs `pacto agent` from the pacto runtime image) in its own namespace, which the chart creates privileged for Pod Security.",
+      "properties": {
+        "createNamespace": {
+          "description": "Create nodeAgent.namespace; false means it exists first with the privileged Pod Security labels",
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "description": "Full image reference of the node agent; empty uses the runtime image the operator was built with",
+          "type": "string"
+        },
+        "namespace": {
+          "description": "Dedicated agent namespace (a DNS-1123 label); not the release namespace",
+          "maxLength": 63,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+          "type": "string"
+        },
+        "publishInterval": {
+          "description": "Go duration, e.g. 30s",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$",
+          "type": "string"
+        },
+        "resources": {
+          "allOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "limits": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "memory": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "requests": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cpu": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    },
+                    "memory": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          ],
+          "description": "Resource requests and limits for the node agent container"
+        }
+      },
+      "type": "object"
+    },
+    "nodeSelector": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "A map of names to strings, such as labels or annotations.",
+      "maxProperties": 128,
+      "propertyNames": {
+        "maxLength": 317,
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "podAnnotations": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "A map of names to strings, such as labels or annotations.",
+      "maxProperties": 128,
+      "propertyNames": {
+        "maxLength": 317,
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "podLabels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "A map of names to strings, such as labels or annotations.",
+      "maxProperties": 128,
+      "propertyNames": {
+        "maxLength": 317,
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "podSecurityContext": {
+      "additionalProperties": false,
+      "properties": {
+        "appArmorProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "localhostProfile": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Unconfined",
+                "Localhost"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "fsGroup": {
+          "type": "integer"
+        },
+        "fsGroupChangePolicy": {
+          "enum": [
+            "OnRootMismatch",
+            "Always"
+          ],
+          "type": "string"
+        },
+        "runAsGroup": {
+          "type": "integer"
+        },
+        "runAsNonRoot": {
+          "type": "boolean"
+        },
+        "runAsUser": {
+          "type": "integer"
+        },
+        "seLinuxChangePolicy": {
+          "type": "string"
+        },
+        "seLinuxOptions": {
+          "additionalProperties": false,
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "seccompProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "localhostProfile": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Unconfined",
+                "Localhost"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "supplementalGroups": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "supplementalGroupsPolicy": {
+          "enum": [
+            "Merge",
+            "Strict"
+          ],
+          "type": "string"
+        },
+        "sysctls": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "windowsOptions": {
+          "additionalProperties": false,
+          "properties": {
+            "gmsaCredentialSpec": {
+              "type": "string"
+            },
+            "gmsaCredentialSpecName": {
+              "type": "string"
+            },
+            "hostProcess": {
+              "type": "boolean"
+            },
+            "runAsUserName": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "profile": {
+      "description": "Installation profile: default, hardened, idp or observe, or a list of them (hardened wins where they disagree; observe is read-only and refuses idp).",
+      "oneOf": [
+        {
+          "pattern": "^$|^(default|hardened|idp|observe)(,(default|hardened|idp|observe))*$",
+          "type": "string"
+        },
+        {
+          "items": {
+            "enum": [
+              "default",
+              "hardened",
+              "idp",
+              "observe"
+            ],
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      ],
+      "x-pacto-tier": "sensitive-person"
+    },
+    "registry": {
+      "description": "The installation registry (host[/path], no scheme); the operator publishes the target snapshot to <registry>/pacto-targets.",
+      "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
+      "type": "string"
+    },
+    "registryPullSecret": {
+      "description": "namespace/name of an existing Secret that authenticates to registry; the chart grants get on that Secret only.",
+      "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+      "type": "string"
+    },
+    "replicaCount": {
+      "minimum": 1,
+      "type": "integer"
+    },
+    "resources": {
+      "additionalProperties": false,
+      "properties": {
+        "claims": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "request": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "limits": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "maxProperties": 16,
+          "propertyNames": {
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "requests": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "maxProperties": 16,
+          "propertyNames": {
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "securityContext": {
+      "additionalProperties": false,
+      "properties": {
+        "allowPrivilegeEscalation": {
+          "type": "boolean"
+        },
+        "appArmorProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "localhostProfile": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Unconfined",
+                "Localhost"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "capabilities": {
+          "additionalProperties": false,
+          "properties": {
+            "add": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "drop": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "privileged": {
+          "type": "boolean"
+        },
+        "procMount": {
+          "enum": [
+            "Default",
+            "Unmasked"
+          ],
+          "type": "string"
+        },
+        "readOnlyRootFilesystem": {
+          "type": "boolean"
+        },
+        "runAsGroup": {
+          "type": "integer"
+        },
+        "runAsNonRoot": {
+          "type": "boolean"
+        },
+        "runAsUser": {
+          "type": "integer"
+        },
+        "seLinuxOptions": {
+          "additionalProperties": false,
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "seccompProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "localhostProfile": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Unconfined",
+                "Localhost"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "windowsOptions": {
+          "additionalProperties": false,
+          "properties": {
+            "gmsaCredentialSpec": {
+              "type": "string"
+            },
+            "gmsaCredentialSpecName": {
+              "type": "string"
+            },
+            "hostProcess": {
+              "type": "boolean"
+            },
+            "runAsUserName": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "serviceAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A map of names to strings, such as labels or annotations.",
+          "maxProperties": 128,
+          "propertyNames": {
+            "maxLength": 317,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "automount": {
+          "type": "boolean"
+        },
+        "create": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "tolerations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "effect": {
+            "enum": [
+              "",
+              "NoSchedule",
+              "PreferNoSchedule",
+              "NoExecute"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "Exists",
+              "Equal"
+            ],
+            "type": "string"
+          },
+          "tolerationSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "zot": {
+      "additionalProperties": false,
+      "description": "The bundled zot registry. Every key besides enabled passes through to the upstream chart. Validated by the upstream zot chart: set through Helm values, never through Pacto settings.",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "x-pacto-passthrough": "the upstream zot chart"
+    }
+  },
+  "type": "object"
+}
