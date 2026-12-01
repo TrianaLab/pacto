@@ -569,11 +569,11 @@
   pinned_by:
   - tests/architecture/ci_docs_flags_test.go:40
   - tests/architecture/ci_guide_docs_test.go:55,58,71,72,75,89,93
-  claims_moved_to: null
+  claims_moved_to: 'P6 (after the wave-8 sync): the trianalab/pacto action replaces the pacto-actions caller; its inputs, comment and migration moved to integrations/kubernetes/docs/delivery-setup.md#the-github-action. The badge section waits for 508-S9 (R-14: pacto fleet repositories and repository badges are not on the branch).'
   anatomy: true
   max_words: 1200
   llms_full: false
-  phase: P5j
+  phase: P6
   done: true
   pending: 508-S9
   interactive: true

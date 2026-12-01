@@ -146,8 +146,8 @@ picks one when the repository has both or neither.
 ### The GitHub workflow { #github-actions }
 
 The `trianalab/pacto` action ships with each Pacto release and installs the
-CLI of that release. A development build of `pacto ci init` writes the major
-tag, such as `trianalab/pacto@v5`, in place of the commit.
+CLI of that release. A development build of `pacto ci init` writes the action's
+major tag, `trianalab/pacto@v<major>`, in place of the commit.
 
 | Job | Runs when | Runs | Permissions |
 | --- | --- | --- | --- |
