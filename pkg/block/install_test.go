@@ -189,3 +189,25 @@ func TestKernelSchemaDetail(t *testing.T) {
 		t.Fatal("an unpinned block was explained")
 	}
 }
+
+// TestKernelInstallReadsTheLiveInstallation: facts that hold no producer
+// inventory or no profile take each from the live installation; facts that
+// hold one keep it.
+func TestKernelInstallReadsTheLiveInstallation(t *testing.T) {
+	_, digest, _ := strings.Cut(installPackage, "@")
+	k := installKernel(t, Facts{})
+	k.o.Installation = func(context.Context) Facts {
+		return Facts{Producers: map[string][]InstalledProducer{"hub": {{Name: "provider-aws", Digest: digest}}}, Profile: ProfilePlatform}
+	}
+	in, err := k.Install(t.Context(), installRef, "hub", time.Unix(0, 0))
+	if err != nil || in.Level != LevelPlatform || in.Clusters[0].State != InstallInstalled {
+		t.Fatalf("the live installation read as %+v, %v", in, err)
+	}
+	k = installKernel(t, Facts{Producers: map[string][]InstalledProducer{"hub": {}}, Profile: "default"})
+	k.o.Installation = func(context.Context) Facts {
+		return Facts{Producers: map[string][]InstalledProducer{}, Profile: ProfilePlatform}
+	}
+	if in, err = k.Install(t.Context(), installRef, "hub", time.Unix(0, 0)); err != nil || in.Level == LevelPlatform || in.Clusters[0].State != InstallMissing {
+		t.Fatalf("facts that hold both read as %+v, %v", in, err)
+	}
+}
