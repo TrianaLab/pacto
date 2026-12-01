@@ -183,14 +183,25 @@ func (r *Runner) applyIntents(ctx context.Context) error {
 	}
 	for _, si := range intents {
 		outcomes := make([]outcome, len(si.Intent.Changes))
-		for i, c := range si.Intent.Changes {
-			o, err := r.change(ctx, si.Intent, c, xrds)
-			if err != nil {
-				if o, err = r.giveUp(si.Intent.Seq, err); err != nil {
-					return err
+		done := make([]bool, len(si.Intent.Changes))
+		// Every change is written before any is waited on: one may need an
+		// object a later change writes (a route needs its certificate's
+		// Secret), and waiting on it first would hold the intent for
+		// ReadyBound. A delete, or a change that may not run, ends here.
+		for _, wait := range []bool{false, true} {
+			for i, c := range si.Intent.Changes {
+				if done[i] {
+					continue
 				}
+				o, err := r.change(ctx, si.Intent, c, xrds, wait)
+				if err != nil {
+					if o, err = r.giveUp(si.Intent.Seq, err); err != nil {
+						return err
+					}
+				}
+				outcomes[i] = o
+				done[i] = wait || o.why != "" || c.Action == delivery.ProvisionDelete
 			}
-			outcomes[i] = o
 		}
 		// Reported once the whole intent ran, so a retried intent never
 		// reports the changes that already ran twice.
@@ -227,10 +238,11 @@ func (r *Runner) giveUp(seq int64, err error) (outcome, error) {
 	return outcome{}, err
 }
 
-// change applies one change of p, or says why it may not. An error is one
-// the next tick may not meet: the API or the registry failed.
+// change applies one change of p, or says why it may not; with wait it then
+// waits for the object to read Ready or Failed and reports it. An error is
+// one the next tick may not meet: the API or the registry failed.
 func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c delivery.ProvisionIntentChange,
-	xrds []unstructured.Unstructured) (outcome, error) {
+	xrds []unstructured.Unstructured, wait bool) (outcome, error) {
 	if c.Action != delivery.ProvisionDelete && c.OfferingDigest == "" {
 		return outcome{why: "the intent pins no offering digest"}, nil
 	}
@@ -261,6 +273,9 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
 		}
+	}
+	if !wait {
+		return outcome{}, nil
 	}
 	obj, err := r.waitReady(ctx, ri, c.Name)
 	if err != nil {

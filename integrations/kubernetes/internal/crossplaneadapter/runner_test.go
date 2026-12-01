@@ -1014,3 +1014,38 @@ func TestRunnerAppliesRestoreAndKeepsIt(t *testing.T) {
 		t.Fatalf("object %+v", u.Object)
 	}
 }
+
+// TestRunnerWritesEveryChangeBeforeWaiting: a change that reads Ready only
+// once a later change of the same intent exists (a route and its
+// certificate's Secret) does not hold the intent for ReadyBound.
+func TestRunnerWritesEveryChangeBeforeWaiting(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.ready = false
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	second := p.Changes[0]
+	second.Name += "-tls"
+	p.Changes = append(p.Changes, second)
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange, second.ProvisionChange})
+	first := p.Changes[0].Name
+	e.dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		name := a.(k8stesting.GetAction).GetName()
+		u, err := e.dyn.Tracker().Get(xrGVR, "team-billing", name)
+		if err != nil {
+			return false, nil, nil
+		}
+		if _, later := e.dyn.Tracker().Get(xrGVR, "team-billing", second.Name); name == second.Name || (name == first && later == nil) {
+			markReady(u.(*unstructured.Unstructured))
+			must(t, e.dyn.Tracker().Update(xrGVR, u, "team-billing"))
+		}
+		return false, nil, nil
+	})
+	e.runner.ReadyBound, e.runner.ReadyPoll = time.Minute, time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	e.push(e.key, p)
+	must(t, e.runner.Tick(ctx))
+	r := e.reports()
+	if len(r) != 2 || provisioned(t, r[0]).Phase != evidence.PhaseReady || provisioned(t, r[1]).Phase != evidence.PhaseReady {
+		t.Fatalf("reports %+v", r)
+	}
+}

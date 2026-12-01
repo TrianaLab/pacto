@@ -218,7 +218,16 @@ notified() {
     jq -e 'select(.method == "notifications/resources/updated" and .params.uri == "pacto://changes/fleet") |
       .params._meta["pacto/changes"].changes[] | select(.entity.name == "modes-ledger")' >/dev/null 2>&1
 }
-eventually 40 notified || { cat "$events" >&2; fail "no notification about modes-ledger reached the session within 120 s"; }
+eventually 40 notified || {
+  { cat "$events"
+    echo "--- resources/read pacto://changes/fleet in the session"
+    mcp_rpc_session "$MCP" "$PACTO_TOKEN" "$sid" resources/read '{"uri":"pacto://changes/fleet"}' | cut -c1-3000
+    echo "--- pacto_fleet_search modes-ledger"
+    mcp_tool "$MCP" "$PACTO_TOKEN" pacto_fleet_search '{"text":"modes-ledger"}' | cut -c1-3000
+    echo "--- dashboard log"
+    kubectl -n "$NS" logs deploy/pacto-dashboard --tail=100 2>&1 | cut -c1-400; } >&2
+  fail "no notification about modes-ledger reached the session within 120 s"
+}
 code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $other" -H "Mcp-Session-Id: $sid" "${mcp_session_headers[@]}" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "$MCP")"
 [[ "$code" = 401 || "$code" = 404 ]] || fail "a token for another audience continued the session: $code"
