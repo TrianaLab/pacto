@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -75,3 +76,25 @@ func TestFleetTextNeverEntersToolDescriptions(t *testing.T) {
 		t.Fatalf("the fixture is not read: the result holds no fleet text: %s", out)
 	}
 }
+
+// TestAgentCannotApprove: no MCP tool decides an operation, in the widest
+// composition with every write on, and every delivery tool tells the agent
+// that a person approves (sec-c A1).
+func TestAgentCannotApprove(t *testing.T) {
+	m := composedModes(t, true)
+	tools := listTools(t, mustNew("test", Authoring{}, Modes{Fleet: m.Fleet, Delivery: m.Delivery, Blocks: m.Blocks}))
+	if len(tools) == 0 {
+		t.Fatal("no tools listed")
+	}
+	for name, tl := range tools {
+		if decides.MatchString(name) {
+			t.Errorf("%s decides an operation: an agent proposes, a person approves", name)
+		}
+		if strings.HasPrefix(name, "pacto_delivery_") && !strings.Contains(tl.Description, noApprove) {
+			t.Errorf("%s does not say there is no approve tool", name)
+		}
+	}
+}
+
+// decides matches a tool name that would decide an operation.
+var decides = regexp.MustCompile(`approv|decid|reject|break_glass`)
