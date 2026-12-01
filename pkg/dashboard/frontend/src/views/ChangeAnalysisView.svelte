@@ -32,6 +32,7 @@
   import { formatRelative } from '../lib/dateFormat.ts';
   import ProvenanceMark from '../components/ProvenanceMark.svelte';
   import AuditCard from '../components/AuditCard.svelte';
+  import RefusalHeader from '../components/RefusalHeader.svelte';
   import Copyable from '../components/Copyable.svelte';
   import { advisoryText, breakText, rangesLine, unknownRanges } from '../lib/acceptance.ts';
 
@@ -708,6 +709,10 @@
     <!-- The answer, drawn and stated: a flow from the change to its verdict lanes, each
          lane naming its consumers with the cluster they run on. The figure reads only
          the backend tallies, so paging the table below never changes it. -->
+    {#if result.refusals?.length}
+      <RefusalHeader refusals={result.refusals} total={result.refusalsTotal} service={result.service?.label || serviceKeyName(serviceKey)} version={result.newRevision?.version ?? ''}
+        object={serviceKeyName(serviceKey)} {proposal} />
+    {/if}
     <ImpactFigure impact={result} autoplay={readerAsked} laneHref={(o) => changesUrl(o)} onlane={showOutcome} />
     {#if extChange || result.pin}
       <!-- An external answer: what changed in its inferred contract in one line, and the

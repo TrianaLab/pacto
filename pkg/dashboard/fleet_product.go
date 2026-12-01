@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
@@ -162,12 +163,8 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 		aud, vs, lim = nil, scopeEcho(fleet.ScopeFleet), &fleet.Limitation{Code: fleet.LimitationScopeUnresolved,
 			Message: "A scope narrows services, revisions, targets, owners and domains only, so this answer covers the whole fleet"}
 	}
-	var installations []fleet.InstallationInput
-	if in.Consumable {
-		installations = fleet.DeclaredInstallations(ctx, s.opts.InstallationConfig)
-	}
 	res, err := q.Entities(fleet.EntityFilter{
-		Audience: aud, Installations: installations,
+		Audience: aud, Installations: s.consumableInstallations(ctx, in.Consumable),
 		Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
 		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
@@ -180,6 +177,15 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 	}
 	scoped(&res.Meta, vs, lim)
 	return &fleetEntitiesOutput{Body: productview.ToEntityList(res)}, nil
+}
+
+// consumableInstallations are the installations a consumable list closes
+// its fields against, read only when the list asks for consumable offerings.
+func (s *Server) consumableInstallations(ctx context.Context, consumable bool) []fleet.InstallationInput {
+	if !consumable {
+		return nil
+	}
+	return fleet.DeclaredInstallations(ctx, s.opts.InstallationConfig)
 }
 
 type fleetVersionsInput struct {
@@ -358,6 +364,23 @@ type ProductImpact struct {
 	ChangedOwner  *ProductRef                `json:"changedOwner,omitempty"`
 	Offering      *ProductRef                `json:"offering,omitempty" doc:"The platform offering an offering event is about; service is then the same offering reference"`
 	Providers     []ProductRef               `json:"providers,omitempty" doc:"The services that provide the offering of an offering event, each with its owner"`
+	Refusals      []refusal.Refusal          `json:"refusals,omitempty" doc:"On a blocked contract change: the catalog refusals pacto ci gives, one per consumer and reason that holds the gate, at most 50"`
+	RefusalsTotal int                        `json:"refusalsTotal,omitempty" doc:"How many refusals the blocked change has, refusals listing at most 50"`
+}
+
+// maxImpactRefusals bounds the refusals of one impact answer.
+const maxImpactRefusals = 50
+
+// withRefusals adds to p the refusals of res when its gate is blocked, from
+// impact's one emitter, each with the command that compares the two refs
+// again, bounded with their total.
+func withRefusals(p *ProductImpact, res *impact.Result, oldRef, newRef string) *ProductImpact {
+	if res.Gate != impact.GateBlocked {
+		return p
+	}
+	all := res.Refusals("pacto impact " + oldRef + " " + newRef)
+	p.Refusals, p.RefusalsTotal = all[:min(len(all), maxImpactRefusals)], len(all)
+	return p
 }
 
 func toProductImpact(p *impact.Product) *ProductImpact {
@@ -481,7 +504,8 @@ func (s *Server) fleetImpactPost(ctx context.Context, in *fleetImpactPostInput) 
 	if b.ToRef != "" {
 		toRev.Version = res.NewVersion // a proposal's version is the one its contract declares
 	}
-	return &fleetImpactPostOutput{Body: toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, svcKey, fromRev, toRev, res, b.Limit, b.Offset, b.Outcome))}, nil
+	p := toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, svcKey, fromRev, toRev, res, b.Limit, b.Offset, b.Outcome))
+	return &fleetImpactPostOutput{Body: withRefusals(p, res, oldRef, newRef)}, nil
 }
 
 // productPair resolves the two revisions a change request compares. A

@@ -90,7 +90,7 @@ export const FRAMES: Frame[] = [
     route: () => stay(onService([SERVICE]), fleetEntityUrl('service', SERVICE)),
     target: () => q('[data-testid="proposal-open"]'),
     done: onProposal,
-    result: () => q('[data-testid="impact-figure"]'),
+    result: () => q('[data-testid="refusal-header"]') ?? q('[data-testid="impact-figure"]'),
     skip: async () => perform(q('[data-testid="proposal-open"]'), proposalUrl())(),
   },
   {

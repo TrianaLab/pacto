@@ -9769,6 +9769,13 @@ export interface components {
             providers?: components["schemas"]["ProductRef"][] | null;
             /** @description How many direct consumers declare a compatibility range or accepted one, and which ranges stay unknown; absent on an event answer */
             ranges?: components["schemas"]["Impact.RangeCoverage"];
+            /** @description On a blocked contract change: the catalog refusals pacto ci gives, one per consumer and reason that holds the gate, at most 50 */
+            refusals?: components["schemas"]["Refusal.Refusal"][] | null;
+            /**
+             * Format: int64
+             * @description How many refusals the blocked change has, refusals listing at most 50
+             */
+            refusalsTotal?: number;
             /** @description The delivery evidence about a regressed revision, at most 50 */
             regression?: components["schemas"]["Impact.RegressionEvidence"][] | null;
             service: components["schemas"]["ProductRef"];

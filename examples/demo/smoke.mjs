@@ -378,7 +378,7 @@ check("the newest coverage point counts the Overview's services",
 // three of the agent's requests, so every link into the dashboard shows them ──
 const storyEv = (json(call("GET", "/api/audit?object=payments-api,refunds-worker&limit=50")).events || []).slice().reverse();
 check("the default boot runs the story to k=3",
-  JSON.stringify(storyEv.map((e) => `${e.object} ${e.action}`)) === JSON.stringify(["payments-api proposed", "payments-api published", "payments-api signed",
+  JSON.stringify(storyEv.map((e) => `${e.object} ${e.action}`)) === JSON.stringify(["payments-api proposed", "payments-api refused", "payments-api published", "payments-api signed",
     "refunds-worker published", "refunds-worker signed", "refunds-worker requested", "refunds-worker refused"])
     && storyEv.every((e) => e.actor === "agent:refunds-agent on behalf of alice@acme.io"), storyEv.map((e) => `${e.object} ${e.action}`).join(","));
 const proposedEv = storyEv.find((e) => e.action === "proposed") || {};
@@ -391,7 +391,12 @@ check("request 1: the proposed 5.0.0 is blocked by checkout-api and support-port
   req1.gate === "blocked" && JSON.stringify(req1Blocking) === JSON.stringify(["checkout-api", "support-portal"])
     && (req1.consumers || []).some((c) => c.service === "ledger-sync" && c.compatibilityVerdict === "unknown"), `${req1.gate} ${req1Blocking}`);
 check("request 2: payments-api 4.3.0 joined the fleet", apiRevs.some((r) => r.version === "4.3.0"), apiRevs.map((r) => r.version).join(","));
-const refusedEv = storyEv.find((e) => e.action === "refused") || {};
+// Change analysis reads the proposal through POST /api/fleet/impact, which carries the refusals.
+const req1Post = json(call("POST", "/api/fleet/impact", JSON.stringify({ fromRevisionKey: api420.key, toRef: proposedRef, includeObserved: true })));
+check("request 1: the proposal's refused entry cites the impact answer's first code",
+  (storyEv.find((e) => e.object === "payments-api" && e.action === "refused") || {}).code === ((req1Post.refusals || [])[0] || {}).code
+    && req1Post.refusals[0].code === "DependencyRangeBroken" && req1Post.refusalsTotal === 2, JSON.stringify(req1Post.refusals || req1Post).slice(0, 200));
+const refusedEv = storyEv.find((e) => e.object === "refunds-worker" && e.action === "refused") || {};
 check("request 3: the agent's refused approval is recorded about refunds-worker 0.2.0",
   refusedEv.object === "refunds-worker" && refusedEv.subject === (storyEv.find((e) => e.object === "refunds-worker" && e.action === "published") || {}).digest,
   JSON.stringify(refusedEv).slice(0, 200));

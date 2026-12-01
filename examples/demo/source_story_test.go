@@ -67,7 +67,7 @@ func TestStoryRunIdempotent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := len(storyEvents(t, w)); n != 1 || w.done != 1 {
+	if n := len(storyEvents(t, w)); n != 2 || w.done != 1 {
 		t.Fatalf("after k=1 twice: %d events, done %d", n, w.done)
 	}
 	if err := w.Run(3); err != nil {
@@ -128,7 +128,7 @@ func TestStoryRequest1BlocksTwoConsumers(t *testing.T) {
 		t.Error("a partial snapshot reads complete")
 	}
 	ev := storyEvents(t, w)
-	if len(ev) != 1 || ev[0].Action != "proposed" || ev[0].Object != "payments-api" || !slices.Contains(ev[0].Tags, "5.0.0") {
+	if len(ev) != 2 || ev[0].Action != "proposed" || ev[0].Object != "payments-api" || !slices.Contains(ev[0].Tags, "5.0.0") {
 		t.Fatalf("request 1 events %+v", ev)
 	}
 	if got := "oci://" + ev[0].Registry + "/" + ev[0].Repository + "@" + ev[0].Digest; got != w.ref("payments-api", "5.0.0") {
@@ -136,6 +136,27 @@ func TestStoryRequest1BlocksTwoConsumers(t *testing.T) {
 	}
 	if d := time.Since(ev[0].Time); d < 30*time.Second || d > 3*time.Minute {
 		t.Errorf("the proposal is stamped %s ago, want about a minute", d)
+	}
+}
+
+// TestStoryRequest1RefusedEntry: the proposal's one refused entry cites the
+// code impact's emitter gives first, about the proposed bundle, after it.
+func TestStoryRequest1RefusedEntry(t *testing.T) {
+	w := testStoryWorld(t)
+	if err := w.Run(1); err != nil {
+		t.Fatal(err)
+	}
+	refusals := storyImpact(t, w, "5.0.0").Refusals("x")
+	last, code := lastCode(t, w)
+	ev := storyEvents(t, w)
+	if len(refusals) == 0 || code != string(refusals[0].Code) || code != string(refusal.DependencyRangeBroken) {
+		t.Fatalf("the refused entry cites %q, the emitter gives %+v", code, refusals)
+	}
+	if last.Action != "refused" || last.Object != "payments-api" || last.Subject != ev[0].Digest || !last.Time.After(ev[0].Time) {
+		t.Fatalf("refused entry %+v after proposal %+v", last, ev[0])
+	}
+	if err := w.Run(1); err != nil || len(storyEvents(t, w)) != 2 {
+		t.Fatalf("a repeated request 1 adds entries: %v", err)
 	}
 }
 
@@ -153,7 +174,7 @@ func TestStoryRequest2Publishes430Clear(t *testing.T) {
 	if broken, _ := incompatible(res); res.Gate == impact.GateBlocked || res.Classification == "BREAKING" || len(broken) > 0 {
 		t.Fatalf("4.3.0: classification %s gate %s breaks %v", res.Classification, res.Gate, broken)
 	}
-	ev := storyEvents(t, w)[1:]
+	ev := storyEvents(t, w)[2:]
 	if len(ev) != 2 || ev[0].Action != "published" || !slices.Contains(ev[0].Tags, "4.3.0") || ev[0].Verdict != auditlog.VerdictVerified ||
 		ev[1].Action != "signed" || ev[1].Subject != ev[0].Digest || ev[1].Verdict != auditlog.VerdictVerified {
 		t.Fatalf("request 2 events %+v", ev)
@@ -282,6 +303,7 @@ func TestStoryAuditActorsAndActions(t *testing.T) {
 	agent := "agent:refunds-agent on behalf of alice@acme.io"
 	want := []string{
 		"payments-api proposed " + agent,
+		"payments-api refused " + agent,
 		"payments-api published " + agent,
 		"payments-api signed " + agent,
 		"refunds-worker published " + agent,

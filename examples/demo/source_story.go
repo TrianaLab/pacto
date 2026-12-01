@@ -155,8 +155,10 @@ func (w *storyWorld) recordAs(actor, service, tag, kind, action, subject, code s
 	return d, w.audit.append(storyAuditRegistry+service, tag, d, verdict)
 }
 
-// request1 is the agent's proposal of payments-api 5.0.0. Its refusal entry
-// waits for the one emitter of DependencyRangeBroken (plan P7).
+// request1 is the agent's proposal of payments-api 5.0.0 and the gate's
+// refusal of it: one refused entry about the proposed bundle, citing the
+// first code impact's one emitter gives, the code pacto ci and the PR
+// comment give for the same change.
 func (w *storyWorld) request1(ctx context.Context) error {
 	e := w.entry("payments-api", "5.0.0")
 	w.fold.byRef[w.ref("payments-api", "5.0.0")] = e.bundle
@@ -170,7 +172,15 @@ func (w *storyWorld) request1(ctx context.Context) error {
 	d := auditDemoDesc(storyAuditRegistry+"payments-api", "5.0.0", auditContract, "proposed", storyAgentActor, "payments-api", "", w.stamp(w.boot.Add(-time.Minute)))
 	d.Digest = "sha256:" + e.hash // the proposed bundle itself, by the digest the impact provider resolves
 	// A proposal is pushed unsigned: nobody vouches for it before it is published.
-	return w.audit.append(storyAuditRegistry+"payments-api", "5.0.0", d, auditlog.VerdictUnsigned)
+	if err := w.audit.append(storyAuditRegistry+"payments-api", "5.0.0", d, auditlog.VerdictUnsigned); err != nil {
+		return err
+	}
+	refusals := res.Refusals("pacto impact " + w.ref("payments-api", "4.2.0") + " " + w.ref("payments-api", "5.0.0"))
+	if len(refusals) == 0 {
+		return errors.New("the blocked proposal of payments-api 5.0.0 has no refusal")
+	}
+	_, err = w.record("payments-api", "5.0.0-refused", auditDecision, "refused", d.Digest, string(refusals[0].Code), w.stamp(w.boot.Add(-time.Minute)), auditlog.VerdictVerified)
+	return err
 }
 
 // request2 is the agent's publish of payments-api 4.3.0; the promoter then

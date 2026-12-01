@@ -81,6 +81,10 @@ test.describe('the demo story', () => {
     await page.getByTestId('proposal-open').click({ timeout: T });
     await expect(page.getByTestId('impact-figure')).toBeVisible({ timeout: T });
     await expect(page.getByTestId('changes-proposal')).toContainText('The proposal 5.0.0, not published');
+    // The refusal reads the code pacto ci gives, from the impact answer and the Audit log.
+    await expect(page.getByTestId('refusal-header').getByTestId('refusal-code').first()).toHaveText('DependencyRangeBroken', { timeout: T });
+    await expect(page.getByTestId('refusal-header')).toContainText('Nothing applied.');
+    await expect(page.getByTestId('audit-card').getByTestId('audit-card-row').filter({ hasText: 'refused' }).first()).toContainText('DependencyRangeBroken', { timeout: T });
     await held(page, 'refused', 'why');
     // 4: checkout-api's red mark.
     await page.getByTestId('impact-figure').locator('a.chip', { hasText: 'checkout-api' }).click({ timeout: T });
