@@ -213,6 +213,23 @@ func TestBlockGetDetails(t *testing.T) {
 	}
 }
 
+// TestBlockGetInstallAndSchemaFields: detail schema also answers a page of
+// field details; detail install refuses what is no producer; cluster
+// narrows only install, path and cursor only schema.
+func TestBlockGetInstallAndSchemaFields(t *testing.T) {
+	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "path": "storageGi"}))
+	if f, _ := m["schemaFields"].(map[string]any); f == nil || len(f["fields"].([]any)) != 1 || f["completeness"] != "complete" {
+		t.Fatalf("schema fields: %v", m)
+	}
+	for _, args := range []map[string]any{{"ref": pgRef, "detail": "install"}, {"ref": pgRef, "detail": "schema", "cluster": "hub"},
+		{"ref": pgRef, "cursor": "1"}} {
+		if res := blockCall(t, s, "pacto_block_get", args); !res.IsError || structuredRefusal(t, res) == nil {
+			t.Errorf("%v: %s", args, contentText(res))
+		}
+	}
+}
+
 // TestBlockListCursor: a list pages by an opaque cursor bound to its
 // arguments, says it pins nothing, and refuses a cursor for other arguments.
 func TestBlockListCursor(t *testing.T) {

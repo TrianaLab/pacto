@@ -294,22 +294,34 @@ describe('fleetClusters', () => {
   });
 });
 
-describe('fleetProducers', () => {
-  it('GET /api/fleet/producers resolves the producer list', async () => {
-    mockFetch.mockResolvedValue(jsonResponse({ producers: [], offerings: [], level: 'govern', asOf: '', completeness: 'complete' }));
-    const res = await api.fleetProducers();
-    expect(urlFor().pathname).toBe('/api/fleet/producers');
+describe('block detail', () => {
+  const ref = 'oci://r/platform/producers/p:1.0.0@sha256:a';
+  it('GET /api/block/get?detail=install resolves the install detail', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ kind: 'producer', name: 'p', ref, install: { level: 'govern', clusters: [] } }));
+    const res = await api.blockInstall(ref, 'eu-prod');
+    expect(urlFor().pathname).toBe('/api/block/get');
+    expect(urlFor().searchParams.get('detail')).toBe('install');
+    expect(urlFor().searchParams.get('cluster')).toBe('eu-prod');
     expect(res?.level).toBe('govern');
   });
 
-  it('resolves null on a 404: this host reads no producers', async () => {
-    mockFetch.mockResolvedValue(jsonResponse({ status: 404, title: 'Not Found' }, 404));
-    await expect(api.fleetProducers()).resolves.toBeNull();
+  it('GET /api/block/get?detail=schema resolves a page of field details', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ kind: 'offering', name: 'pg', ref, schemaFields: { fields: [], completeness: 'complete', asOf: '' } }));
+    const res = await api.blockSchemaFields(ref, 'storageGi');
+    expect(urlFor().searchParams.get('detail')).toBe('schema');
+    expect(urlFor().searchParams.get('path')).toBe('storageGi');
+    expect(res?.completeness).toBe('complete');
   });
 
-  it('throws with the problem detail on a 502', async () => {
-    mockFetch.mockResolvedValue(jsonResponse({ status: 502, detail: 'the producers could not be read: 401' }, 502));
-    await expect(api.fleetProducers()).rejects.toThrow('the producers could not be read: 401');
+  it('GET /api/block/get resolves the summary', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ kind: 'offering', name: 'pg', ref, rendersOn: 'workload' }));
+    expect((await api.blockGet(ref)).rendersOn).toBe('workload');
+    expect(urlFor().searchParams.get('detail')).toBeNull();
+  });
+
+  it('throws with the problem detail on a 422', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ status: 422, detail: 'no producer pinned to a digest' }, 422));
+    await expect(api.blockInstall(ref)).rejects.toThrow('no producer pinned to a digest');
   });
 });
 

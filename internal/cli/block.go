@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -163,6 +164,18 @@ func listTouched(cmd *cobra.Command, v *viper.Viper, output string, k *block.Ker
 	return nil
 }
 
+// blockSchemaDetail explains the fields of the block ref pins through the
+// service's kernel: `pacto block get --detail schema` and `pacto block plan --explain`.
+func blockSchemaDetail(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (block.SchemaDetail, error) {
+	return svc.BlockKernel().SchemaDetail(ctx, block.ParseRef(ref), path, block.Page{Cursor: cursor, Limit: limit}, time.Now())
+}
+
+// producerInstallDetail reads what installing the producer ref takes per
+// member through the service's kernel: `pacto block get --detail install`.
+func producerInstallDetail(svc *app.Service, ctx context.Context, ref, cluster string) (block.InstallDetail, error) {
+	return svc.BlockKernel().Install(ctx, block.ParseRef(ref), cluster, time.Now())
+}
+
 // getInstallDetail prints what installing the producer ref takes per
 // member, only cluster when set.
 func getInstallDetail(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d deps, output, ref, cluster string) error {
@@ -260,7 +273,7 @@ const (
 
 // printInstallDetail prints a producer's install detail: as JSON, as YAML
 // or, per member, its state and the manifests to apply.
-func printInstallDetail(cmd *cobra.Command, v *viper.Viper, output string, in app.InstallDetail) error {
+func printInstallDetail(cmd *cobra.Command, v *viper.Viper, output string, in block.InstallDetail) error {
 	if blockJSON(v, output) {
 		return printJSON(cmd, in)
 	}
@@ -271,11 +284,13 @@ func printInstallDetail(cmd *cobra.Command, v *viper.Viper, output string, in ap
 		_ = json.Unmarshal(raw, &doc)
 		return yaml.NewEncoder(w).Encode(doc)
 	}
+	_, _ = fmt.Fprintf(w, "# %s %s at the %s level\n", in.Name, in.Version, in.Level)
 	for _, c := range in.Clusters {
 		_, _ = fmt.Fprintf(w, "# %s: %s %s\n", c.Member, c.State, c.Code)
-		if c.Identity != "" {
-			_, _ = fmt.Fprintf(w, "# cloud identity: %s\n", c.Identity)
+		if id := c.Identity; id != nil {
+			_, _ = fmt.Fprintf(w, "# cloud identity: %s %s %s\n", id.Cloud, id.Source, id.Principal)
 		}
+		_, _ = fmt.Fprintf(w, "# %s\n", c.Prompt)
 		_, _ = fmt.Fprint(w, c.Manifests)
 	}
 	return nil
@@ -284,7 +299,7 @@ func printInstallDetail(cmd *cobra.Command, v *viper.Viper, output string, in ap
 // printBlockSchema prints a page of field details: as JSON, as YAML or one
 // field per paragraph, ending with next, the arguments that read the next
 // page, followed by its cursor.
-func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page app.BlockSchemaPage, next string) error {
+func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page block.SchemaDetail, next string) error {
 	if blockJSON(v, output) {
 		return printJSON(cmd, page)
 	}

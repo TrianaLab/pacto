@@ -53,9 +53,16 @@ func (k *Kernel) CloudPolicy(ctx context.Context, r Ref, member string) (CloudPo
 		return CloudPolicy{}, refusal.New(refusal.ParameterRequired, "spec.identity", "producer "+d.Name+" names no cloud identity on member "+member+
 			": add one to spec.identity")
 	}
-	id := d.Spec.Identity[i]
-	out := CloudPolicy{Member: member, Cloud: id.Cloud, Account: producer.Account(id), ProviderConfig: string(producer.ProviderConfig(id))}
 	offerings, err := offeringsNaming(ctx, k, b.Ref.Repo)
+	return cloudPolicy(d.Spec.Identity[i], member, offerings, err), nil
+}
+
+// cloudPolicy is the policy identity id needs on member, generated from
+// the creates lists of offerings; unknown when they were not read (err),
+// the principal names no account or an offering's producers file does not
+// read.
+func cloudPolicy(id producer.Identity, member string, offerings []Block, err error) CloudPolicy {
+	out := CloudPolicy{Member: member, Cloud: id.Cloud, Account: producer.Account(id), ProviderConfig: string(producer.ProviderConfig(id))}
 	if err != nil {
 		out.Unknown = append(out.Unknown, "the offerings that use it: "+err.Error())
 	}
@@ -71,10 +78,10 @@ func (k *Kernel) CloudPolicy(ctx context.Context, r Ref, member string) (CloudPo
 		uses = append(uses, producer.Use{Offering: o.Name, Creates: bind.Creates})
 	}
 	if len(out.Unknown) > 0 {
-		return out, nil
+		return out
 	}
 	out.Policy, out.Snippets, out.Unknown = producer.Policy(id.Cloud, member, out.Account, uses)
-	return out, nil
+	return out
 }
 
 // cloudPolicyCheck is the number of the cloud policy check in a report.

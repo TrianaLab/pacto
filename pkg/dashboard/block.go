@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -26,6 +28,9 @@ type BlockView struct {
 	Produces []BlockOutput `json:"produces,omitempty" doc:"What the block produces"`
 	Requires []BlockNeed   `json:"requires,omitempty" doc:"What the block needs from elsewhere"`
 	Setup    []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
+	// RendersOn is where an offering's claims render, from its producers
+	// file; absent for a block that ships none.
+	RendersOn string `json:"rendersOn,omitempty" enum:"workload,control-plane" doc:"For an offering with a producers file: where its claims render, the consumer's cluster (workload) or the hub (control-plane)"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -40,6 +45,10 @@ type BlockNeed struct {
 	Name      string `json:"name"`
 	Ref       string `json:"ref,omitempty" doc:"The OCI reference of a required block"`
 	Readiness string `json:"readiness,omitempty" doc:"The claim that checks an external requirement once it is set up"`
+	// Environments are, for a producer an offering names, the environments
+	// it makes the offering in; none for every one.
+	Environments []string `json:"environments,omitempty" doc:"For a producer: the environments it makes the offering in; absent for every one"`
+	Observed     string   `json:"observed,omitempty" doc:"For a producer a detection observed: the detection; Pacto never installs it"`
 }
 
 func blockViewOf(b block.Block) BlockView {
@@ -48,7 +57,11 @@ func blockViewOf(b block.Block) BlockView {
 		v.Produces = append(v.Produces, BlockOutput{Kind: o.Kind, Name: o.Name})
 	}
 	for _, r := range b.Requires {
-		v.Requires = append(v.Requires, BlockNeed{Kind: r.Kind, Name: r.Name, Ref: r.Ref, Readiness: r.Readiness})
+		v.Requires = append(v.Requires, BlockNeed{Kind: r.Kind, Name: r.Name, Ref: r.Ref, Readiness: r.Readiness, Environments: r.Environments, Observed: r.Observed})
+	}
+	if f, ok := b.Files[block.ProducersFile]; ok {
+		bind, _ := producer.ParseBinding(f) // the kernel read the file when it resolved the block
+		v.RendersOn = bind.RendersOn
 	}
 	return v
 }
@@ -74,19 +87,25 @@ type blockListOutput struct{ Body BlockList }
 
 type blockGetInput struct {
 	Ref      string `query:"ref" required:"true" maxLength:"1024" doc:"The block's reference, oci://repo:version@digest"`
-	Detail   string `query:"detail" enum:"schema,input_schema,setup,code,graph,suite" doc:"The one view to answer; the summary when absent"`
+	Detail   string `query:"detail" enum:"schema,input_schema,setup,code,graph,suite,install" doc:"The one view to answer; the summary when absent"`
 	Provider string `query:"provider" maxLength:"64" doc:"With detail setup: the provider whose setup steps to answer"`
+	Cluster  string `query:"cluster" maxLength:"253" doc:"With detail install: the one member to read"`
+	Path     string `query:"path" maxLength:"512" doc:"With detail schema: the field to explain and the fields under it"`
+	Cursor   string `query:"cursor" maxLength:"1024" doc:"With detail schema: the next page of schemaFields, as schemaFields.next gave it"`
+	Limit    int    `query:"limit" minimum:"0" maximum:"500" doc:"With detail schema: the most fields per page (0 = the default)"`
 }
 
 // BlockDetail is one block: its summary, or the one view detail names.
 type BlockDetail struct {
 	BlockView
-	Schema       map[string]any   `json:"schema,omitempty" doc:"With detail schema: the block's closed parameters, tiers included"`
-	InputSchema  map[string]any   `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
-	Provider     string           `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
-	Steps        string           `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
-	Declarations string           `json:"declarations,omitempty" doc:"With detail code: the block's declarations as published"`
-	Suite        []contract.Check `json:"suite,omitempty" doc:"With detail suite: the block's own checks"`
+	Schema       map[string]any       `json:"schema,omitempty" doc:"With detail schema: the block's closed parameters, tiers included"`
+	InputSchema  map[string]any       `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	Provider     string               `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
+	Steps        string               `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
+	Declarations string               `json:"declarations,omitempty" doc:"With detail code: the block's declarations as published"`
+	Suite        []contract.Check     `json:"suite,omitempty" doc:"With detail suite: the block's own checks"`
+	SchemaFields *block.SchemaDetail  `json:"schemaFields,omitempty" doc:"With detail schema: one page of field details from the kind's schema at the block's version"`
+	Install      *block.InstallDetail `json:"install,omitempty" doc:"With detail install, for a producer: per member, whether it holds it, what installing it takes and its cloud identity, never a credential"`
 }
 
 type blockGetOutput struct{ Body BlockDetail }
@@ -394,10 +413,19 @@ func (s *Server) blockList(ctx context.Context, k *block.Kernel, in *blockListIn
 	return &blockListOutput{Body: out}, nil
 }
 
+// narrowsItsDetail says each narrowing in names goes with its detail:
+// cluster with install, path, cursor and limit with schema.
+func (in *blockGetInput) narrowsItsDetail() bool {
+	return (in.Cluster == "" || in.Detail == "install") && (in.Path == "" && in.Cursor == "" && in.Limit == 0 || in.Detail == "schema")
+}
+
 func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInput) (*blockGetOutput, error) {
 	r, err := s.visibleBlock(ctx, in.Ref)
 	if err != nil {
 		return nil, err
+	}
+	if !in.narrowsItsDetail() {
+		return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "cluster narrows detail install; path, cursor and limit page detail schema")
 	}
 	b, idx, err := k.Get(ctx, r)
 	if err != nil {
@@ -405,8 +433,10 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 	}
 	out := BlockDetail{BlockView: blockViewOf(b)}
 	switch in.Detail {
-	case "schema":
-		out.Schema = b.Params
+	case "schema", "install":
+		if err := readDetail(ctx, k, r, b, in, &out); err != nil {
+			return nil, blockError(err)
+		}
 	case "input_schema":
 		_ = json.Unmarshal(block.InputSchema(b), &out.InputSchema) // InputSchema is a JSON object
 	case "setup":
@@ -423,6 +453,20 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		out.Setup = idx.Providers
 	}
 	return &blockGetOutput{Body: out}, nil
+}
+
+// readDetail fills out with the field details (detail schema, beside the
+// block's parameters) or the install detail (detail install) of the block
+// r pins.
+func readDetail(ctx context.Context, k *block.Kernel, r block.Ref, b block.Block, in *blockGetInput, out *BlockDetail) error {
+	if in.Detail == "install" {
+		d, err := k.Install(ctx, r, in.Cluster, time.Now())
+		out.Install = &d
+		return err
+	}
+	d, err := k.SchemaDetail(ctx, r, in.Path, block.Page{Cursor: in.Cursor, Limit: in.Limit}, time.Now())
+	out.Schema, out.SchemaFields = b.Params, &d
+	return err
 }
 
 // planError is a refused plan's error carrying every refusal the plan

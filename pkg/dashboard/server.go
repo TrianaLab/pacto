@@ -166,10 +166,6 @@ type Options struct {
 	// clusterjoins. delivery.ErrNoChartVersion is a 422 naming the CLI flag,
 	// a HubReadError a 502 and any other error a 422.
 	ClusterInstall func(ctx context.Context, from string) ([]byte, error)
-	// Producers reads what makes the offerings, as the request's reader may
-	// see it: the member inventories it lists only for members their access
-	// reviews allow. Nil serves no /api/fleet/producers.
-	Producers func(ctx context.Context) (ProducerList, error)
 	// OperationAccess reviews a signed-in viewer's access to list operations
 	// in the Stage namespaces the operation records name and says which they
 	// may see, and the clusters they were reviewed in: a record of another
@@ -418,7 +414,6 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerDeliveryOperations(api)
 	s.registerStatsOperations(api)
 	s.registerClusterOperations(api)
-	s.registerProducerOperations(api)
 	s.registerBlockOperations(api)
 	s.registerAgentPromptOperation(api)
 	// A live host registers only the refusal components of what it serves;

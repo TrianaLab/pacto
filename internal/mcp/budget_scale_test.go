@@ -162,6 +162,9 @@ func TestAgentBudgetBlocks(t *testing.T) {
 		last := fleet.EncodeCursor(strconv.Itoa(n-2), 0, fleet.QueryDigest(blockListArgs{}))
 		calls := []budgetCall{{"pacto_block_list", map[string]any{}}, {"pacto_block_list", map[string]any{"cursor": last}}, {"pacto_block_get", map[string]any{"ref": pgRef}}}
 		for _, d := range blockGetDetails {
+			if d == "install" {
+				continue // a producer's detail: pgRef is an offering (TestBlockGetInstallParity reads one)
+			}
 			calls = append(calls, budgetCall{"pacto_block_get", map[string]any{"ref": pgRef, "detail": d}})
 		}
 		for _, c := range calls {

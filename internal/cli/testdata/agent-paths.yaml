@@ -63,7 +63,6 @@ fleet-versions: {tool: pacto_fleet_versions}
 get-diff: {tool: pacto_impact}
 get-fleet-clusters: {tool: pacto_fleet_clusters}
 get-fleet-clusters-install: {person-only: MemberRequestNeedsPerson}
-get-fleet-producers: {tool: pacto_block_get} # detail install, per producer
 get-global-graph: {tool: pacto_fleet_graph}
 get-service: {tool: pacto_fleet_get}
 get-service-dependents: {tool: pacto_fleet_graph}

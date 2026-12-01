@@ -1,13 +1,14 @@
 // What makes the offerings (515-S5b), as words the Data sources and offering pages show:
-// a producer's state per cluster, what installing it takes at this installation's
-// level and the producer an offering names per environment. The data is /api/fleet/producers
-// (api.fleetProducers); the #600 port draws it. The UI word is "what makes it";
+// a producer's state per cluster, what installing it takes at this installation's level,
+// its cloud identity and the producer an offering names per environment. The data is
+// GET /api/block/get: detail install for a producer (api.blockInstall), detail schema
+// for an offering's field help (api.blockSchemaFields) and the summary for an offering's
+// producers (api.blockGet); the #600 port draws it. The UI word is "what makes it";
 // "producer" stays the word of the commands it prints.
-import type { ProducerList } from './api.ts';
+import type { BlockDetail, InstallDetail } from './api.ts';
 import { shortDigest } from './format.ts';
 
-type Producer = NonNullable<ProducerList['producers']>[number];
-type Cluster = NonNullable<Producer['clusters']>[number];
+type Cluster = NonNullable<InstallDetail['clusters']>[number];
 type Identity = NonNullable<Cluster['identity']>;
 
 /** The block's title on Data sources and the offering page. */
@@ -15,20 +16,19 @@ export const PRODUCERS_TITLE = 'What makes it';
 
 const STATE_WORDS: Record<Cluster['state'], string> = { installed: 'installed', missing: 'missing', unread: 'not read' };
 
-/** stateChip is a producer's state on one cluster as a named chip: "eu-prod: missing, needed".
+/** stateChip is a producer's state on one cluster as a named chip: "eu-prod: missing".
  *  An unread inventory is "not read", never installed. */
 export function stateChip(c: Cluster): string {
-  const needed = c.needed && c.state !== 'installed' ? ', needed' : '';
-  return `${c.member}: ${STATE_WORDS[c.state]}${needed}`;
+  return `${c.member}: ${STATE_WORDS[c.state]}`;
 }
 
-/** installText is what installing p on c takes at level: the installer applies a published
+/** installText is what installing d on c takes at d's level: the installer applies a published
  *  producer (platform), a person applies the manifests (govern), an agent follows the prompt
  *  (observe). It never names a credential: the cluster's own credentials stay with the person. */
-export function installText(level: ProducerList['level'], p: Producer, c: Cluster): string {
-  switch (level) {
+export function installText(d: InstallDetail, c: Cluster): string {
+  switch (d.level) {
     case 'platform':
-      return `Once ${p.name} ${p.version} is published the producer installer installs it on ${c.member}; plan it with pacto block plan producer/${p.name}`;
+      return `Once ${d.name} ${d.version} is published the producer installer installs it on ${c.member}; plan it with pacto block plan producer/${d.name}`;
     case 'govern':
       return `Apply the manifests this prints on ${c.member} with that cluster's own credentials: ${c.next}`;
     default:
@@ -41,10 +41,10 @@ export function identityLine(id: Identity): string {
   return [id.cloud, id.source, id.principal].filter(Boolean).join(' ');
 }
 
-/** policyState says whether a policy was generated: unknown kinds fail the check closed. */
+/** policyState says whether a policy was generated: what was not read fails the check closed. */
 export function policyState(id: Identity): string {
   return id.unknown?.length
-    ? `No policy: no action row for ${id.unknown.join(' and ')}, so the check fails`
+    ? `No policy: ${id.unknown.join(' and ')} was not read, so the check fails`
     : 'Generated from the offerings that use it';
 }
 
@@ -55,14 +55,16 @@ export function refLabel(ref: string): string {
   return digest ? `${name} · ${shortDigest(digest)}` : name;
 }
 
-/** offeringProducers is the producer an offering names per environment, as labels;
- *  empty when it names none. */
-export function offeringProducers(list: ProducerList, offering: string): { environment: string; label: string; ref: string }[] {
-  const o = list.offerings?.find((x) => x.offering === offering);
-  return (o?.producers ?? []).map((e) => ({ environment: e.environment, label: refLabel(e.producer), ref: e.producer }));
+/** offeringProducers is the producer an offering names per environment, as labels, from its
+ *  summary; a producer a detection observed reads for every environment. Empty when it names none. */
+export function offeringProducers(b: BlockDetail): { environment: string; label: string; ref: string }[] {
+  return (b.requires ?? [])
+    .filter((r) => r.kind === 'producer')
+    .flatMap((r) => (r.environments?.length ? r.environments : ['every environment']).map((environment) =>
+      ({ environment, label: r.ref ? refLabel(r.ref) : `${r.name} (observed)`, ref: r.ref ?? '' })));
 }
 
 /** rendersOnWords is where an offering's claims render, in words. */
-export function rendersOnWords(r: string): string {
+export function rendersOnWords(r: string | undefined): string {
   return r === 'control-plane' ? 'renders on the control plane' : 'renders on the workload cluster';
 }

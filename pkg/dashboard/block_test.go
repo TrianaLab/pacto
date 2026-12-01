@@ -125,8 +125,8 @@ func TestBlockGetRoute(t *testing.T) {
 	if d := get(""); d.Name != "pg" || len(d.Setup) != 1 || d.Schema != nil {
 		t.Errorf("summary = %+v", d)
 	}
-	if d := get("&detail=schema"); d.Schema["type"] != "object" {
-		t.Errorf("schema = %+v", d.Schema)
+	if d := get("&detail=schema"); d.Schema["type"] != "object" || d.SchemaFields == nil || d.SchemaFields.Completeness != "complete" {
+		t.Errorf("schema = %+v %+v", d.Schema, d.SchemaFields)
 	}
 	want := map[string]any{}
 	_ = json.Unmarshal(block.InputSchema(testBlock(t, "x")), &want)
@@ -148,6 +148,37 @@ func TestBlockGetRoute(t *testing.T) {
 	expectStatus(t, base+"/api/block/get?detail=setup&provider=gcp&ref="+url.QueryEscape(seenRef), http.StatusUnprocessableEntity)
 	expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/hidden:1.0.0@sha256:d"), http.StatusNotFound)
 	expectStatus(t, blockHost(t, false)+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/gone:1.0.0@sha256:d"), http.StatusNotFound)
+}
+
+// TestBlockGetNarrowsItsDetail: path and limit page detail schema; install
+// reads a producer only; cluster narrows install and path pages schema.
+func TestBlockGetNarrowsItsDetail(t *testing.T) {
+	base := blockHost(t, true)
+	var d BlockDetail
+	getJSON(t, base+"/api/block/get?detail=schema&path=storageGi&limit=5&ref="+url.QueryEscape(seenRef), http.StatusOK, &d)
+	if d.SchemaFields == nil || len(d.SchemaFields.Fields) != 1 || d.SchemaFields.Fields[0].Path != "storageGi" {
+		t.Errorf("schema storageGi = %+v", d.SchemaFields)
+	}
+	for _, q := range []string{"&detail=install", "&detail=schema&cluster=hub", "&path=storageGi", "&detail=schema&path=nope"} {
+		expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusUnprocessableEntity)
+	}
+}
+
+// TestBlockViewNamesProducersPerEnvironment: an offering's producer
+// requirements carry the environments they make it in, or the detection
+// that observed them, and the view says where its claims render.
+func TestBlockViewNamesProducersPerEnvironment(t *testing.T) {
+	b := testBlock(t, "reg.io/acme/pg")
+	b.Requires = []block.Requirement{{Kind: block.RequirementProducer, Name: "production", Ref: "reg.io/p@sha256:a", Environments: []string{"production"}},
+		{Kind: block.RequirementProducer, Name: "cnpg", Observed: "k8s:db/cnpg"}}
+	b.Files[block.ProducersFile] = []byte("producers: {production: \"reg.io/p@sha256:a\"}\nrendersOn: control-plane\n")
+	v := blockViewOf(b)
+	if v.RendersOn != "control-plane" || v.Requires[0].Environments[0] != "production" || v.Requires[1].Observed != "k8s:db/cnpg" {
+		t.Fatalf("%+v", v)
+	}
+	if blockViewOf(testBlock(t, "reg.io/acme/pg")).RendersOn != "" {
+		t.Fatal("a block with no producers file renders somewhere")
+	}
 }
 
 func jsonEqual(a, b any) bool {

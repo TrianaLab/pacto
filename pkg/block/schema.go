@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -117,6 +118,33 @@ type SchemaPage struct {
 	Next    string        `json:"next,omitempty"`
 	Partial string        `json:"partial,omitempty"`
 	Version string        `json:"schemaVersion,omitempty"`
+}
+
+// SchemaDetail is one page of a block's field details as pacto block get
+// --detail schema, pacto_block_get {detail: schema} and GET
+// /api/block/get?detail=schema answer it: when it was read, whether the
+// block's parameters and its kind's schema were read whole, the version of
+// that schema and the cursor of the next page.
+type SchemaDetail struct {
+	Fields        []FieldDetail `json:"fields"`
+	Next          string        `json:"next,omitempty" doc:"The cursor of the next page; absent on the last one"`
+	AsOf          string        `json:"asOf"`
+	Completeness  string        `json:"completeness" enum:"complete,partial" doc:"partial when the block's parameters or its kind's schema were not read whole"`
+	Partial       string        `json:"partial,omitempty" doc:"What was not read whole, when completeness is partial"`
+	SchemaVersion string        `json:"schemaVersion,omitempty"`
+}
+
+// SchemaDetail is [Kernel.Schema] stamped with now and its completeness.
+func (k *Kernel) SchemaDetail(ctx context.Context, r Ref, field string, page Page, now time.Time) (SchemaDetail, error) {
+	p, err := k.Schema(ctx, r, field, page)
+	if err != nil {
+		return SchemaDetail{}, err
+	}
+	out := SchemaDetail{Fields: p.Fields, Next: p.Next, AsOf: now.UTC().Format(time.RFC3339), Completeness: completenessComplete, Partial: p.Partial, SchemaVersion: p.Version}
+	if p.Partial != "" {
+		out.Completeness = completenessPartial
+	}
+	return out, nil
 }
 
 // references are the reference pages the schema sources Pacto owns

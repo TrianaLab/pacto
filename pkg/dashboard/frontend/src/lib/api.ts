@@ -91,8 +91,12 @@ export type ProvidersResult = JSON200<'fleet-providers'>;
 export type ProductMeta = ProductOverview['meta'];
 /** The member clusters of a hub: approved, pending and removed, with the counts a reader may not see. */
 export type ClusterJoinList = components['schemas']['Delivery.ClusterJoinList'];
-/** What makes the offerings: producers per cluster, their cloud identity and the producer per environment. */
-export type ProducerList = JSON200<'get-fleet-producers'>;
+/** One building block, or with detail one view of it (GET /api/block/get). */
+export type BlockDetail = JSON200<'block-get'>;
+/** What installing a producer takes per member, its cloud identity included (detail install). */
+export type InstallDetail = NonNullable<BlockDetail['install']>;
+/** One page of a block's field details from its kind's schema (detail schema). */
+export type SchemaFields = NonNullable<BlockDetail['schemaFields']>;
 export type ClusterJoinState = components['schemas']['Delivery.ClusterJoinState'];
 /** A cluster the hub's GitOps or cluster managers know, matched to a member only by a UID it states. */
 export type ClusterCandidate = components['schemas']['Delivery.ClusterCandidate'];
@@ -533,15 +537,15 @@ export const api = {
       throw e;
     }
   },
-  /** What makes the offerings; null when this host reads no producers (404). */
-  fleetProducers: async (): Promise<ProducerList | null> => {
-    try {
-      return await unwrap(client.GET('/api/fleet/producers'));
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) return null;
-      throw e;
-    }
-  },
+  /** One pinned block: its summary, an offering's producer per environment included. */
+  blockGet: (ref: string): Promise<BlockDetail> =>
+    unwrap(client.GET('/api/block/get', { params: { query: { ref } } })),
+  /** What installing the producer ref pins takes per member, only cluster when set. */
+  blockInstall: async (ref: string, cluster?: string): Promise<InstallDetail | undefined> =>
+    (await unwrap(client.GET('/api/block/get', { params: { query: { ref, detail: 'install', cluster } } }))).install,
+  /** One page of the field details of the block ref pins, narrowed to path. */
+  blockSchemaFields: async (ref: string, path?: string, cursor?: string): Promise<SchemaFields | undefined> =>
+    (await unwrap(client.GET('/api/block/get', { params: { query: { ref, detail: 'schema', path, cursor } } }))).schemaFields,
   /** The YAML that installs the Pacto chart on every member through the engine from. */
   fleetClusterInstall: (from: 'argocd' | 'flux'): Promise<string> =>
     unwrap(client.GET('/api/fleet/clusters/install', { params: { query: { from } }, parseAs: 'text' })),
