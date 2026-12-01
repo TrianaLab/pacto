@@ -1423,7 +1423,10 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 		Watched: o.namespaces, Key: key, Keychain: kc, Insecure: oci.EnvInsecureRegistries(), Reader: mgr.GetAPIReader(),
 		OnPush:      func(r detect.PushResult) { recordPush(r); closeFirstPush() },
 		OwnerPolicy: readOwnerPolicy(o.ownerPolicy),
-		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository})
+		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository,
+		// ponytail: the dashboard's delivery namespace, else the default; a
+		// delivery namespace set only on delivery.namespace carries no ladder.
+		DeliveryNamespace: cmp.Or(o.dashboardDeliveryNS, core.PolicyNamespace)})
 	if err != nil {
 		return nil, nil, err
 	}

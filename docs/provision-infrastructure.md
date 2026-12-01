@@ -108,8 +108,7 @@ version, configuration and values per environment, and an adapter provisions
 the resource from it. The core holds no provider code: the Crossplane mapper
 behind [inferred offerings](inferred-offerings.md) and the
 [first-party adapter](first-party-adapter.md) are optional operator parts,
-and the [starter catalog](starter-catalog.md) is one optional source of
-offerings beside your own.
+and the [starter catalog](starter-catalog.md) is one optional offering source.
 
 The request takes three steps: edit the contract, publish it and promote it.
 `pacto_edit` with `add_configuration_refs` returns them before anything else

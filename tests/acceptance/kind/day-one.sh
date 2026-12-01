@@ -28,7 +28,7 @@
 #   6. registry is the one delivery value: the budget reads delivery values 1
 #      (registry), no promoter runs (delivery stays opt-in) and the
 #      installation advertises exactly its three push prefixes;
-#   7. the repository holds a 2-line pacto.yaml and the 5-line caller pacto ci
+#   7. the repository holds a 2-line pacto.yaml and the 15-line caller pacto ci
 #      init writes, both within budget;
 #   8. pacto ci --publish publishes payments 1.0.0 with a derived publish
 #      section, the image taken from the running workload, and the publish
@@ -428,7 +428,9 @@ else
   printf 'service:\n  {name: payments, owner: {team: team-payments}}\n' > "$REPO/payments/pacto.yaml"
 fi
 "$PACTO" ci init "$REPO" >/dev/null || fail "pacto ci init failed"
-cmp -s "$REPO/.github/workflows/pacto.yml" "$_PACTO_ROOT/examples/ci/github/pacto.yml" \
+# The example shows a release build's pin as a placeholder; this pacto pins the major.
+unpin() { sed -E 's#(uses: trianalab/pacto@).*#\1REF#' "$1"; }
+cmp -s <(unpin "$REPO/.github/workflows/pacto.yml") <(unpin "$_PACTO_ROOT/examples/ci/github/pacto.yml") \
   || fail "the caller pacto ci init wrote differs from examples/ci/github/pacto.yml"
 budget contract "$REPO/payments/pacto.yaml"
 budget caller "$REPO/.github/workflows/pacto.yml"
@@ -451,7 +453,7 @@ PLAN="$(cd "$REPO" && reg "$PACTO" ci --registry "$REG_HOST/acme" --output-forma
 echo "$PLAN" > "$WORK/plan.json"
 # Outside GitHub Actions there is no OIDC token, and deriving the first
 # version needs the publisher identity; the action then signs with the
-# repository's sign-key secret (pacto-actions ci.yml), as this rerun does.
+# action's sign-key input (action.yml), as this rerun does.
 SIGNED_BY="keyless (OIDC)"
 if ! PUBLISHED="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" 2>&1)"; then
   grep -q 'no OIDC token' <<<"$PUBLISHED" || { echo "$PLAN" >&2; echo "$PUBLISHED" >&2; fail "pacto ci --publish failed"; }

@@ -692,9 +692,45 @@ pacto ci [root] [flags]
       --trusted-root string                Sigstore trusted root JSON the registry revisions' signatures are verified with, as an installation with a private Sigstore sets delivery.publishers.trustedRoot (default: public-good Sigstore)
 ```
 
+### `pacto ci comment`
+
+Reads the plan pacto ci --output-format json wrote and prints the pull request comment: the verdict, who the change affects, an impact diagram, what changed in the contract, readiness and compliance, refusals, an agent prompt and links to the dashboard, its Audit log when the dashboard serves one, and the run. It reads only the plan, never the pull request.
+
+--mode auto (the default) prints nothing when no contract changed and one line when the change is safe and affects no consumer; always prints the whole comment; off prints nothing. Every text a pull request can shape is printed as code, and the comment stays under 65 000 characters, dropping detail sections first.
+
+--post shows it on the pull request instead of printing it: one sticky comment updated in place on every push, inline suggestions on the pacto.yaml lines the pull request changed, a check run named Pacto with an annotation per suggestion and refusal, and the step summary. It reads GITHUB_REPOSITORY, GITHUB_EVENT_PATH and GH_TOKEN or GITHUB_TOKEN, edits only comments --author wrote, and on a fork pull request writes the summary and workflow-command annotations only. An API error is reported and never fails the step: the gate decides the job.
+
+```
+pacto ci comment <plan.json> [flags]
+```
+
+**Examples:**
+
+```
+  # Render the comment for a plan
+  pacto ci --output-format json > plan.json
+  pacto ci comment plan.json --dashboard-url https://pacto.acme.io --commit "$GITHUB_SHA"
+
+  # Post it on the pull request from a GitHub Actions job
+  pacto ci comment plan.json --post --path services
+```
+
+**Flags:**
+
+```
+      --author string          with --post, the login whose comments Pacto updates and deletes (default "github-actions[bot]")
+      --commit string          the commit the plan checked, printed as its first 7 characters
+      --dashboard-url string   the Pacto dashboard URL the comment links to and the agent prompt connects to over MCP
+  -h, --help[=true|false]      help for comment
+      --mode string            how much to print: auto, always or off (default "auto")
+      --path string            with --post, the folder pacto ci ran over, relative to the repository root
+      --post[=true|false]      post the comment, inline suggestions and the Pacto check run to the pull request of the GitHub Actions run
+      --run-url string         the CI run that holds the plan artifact
+```
+
 ### `pacto ci init`
 
-Writes the CI caller that runs pacto ci into the repository at dir (default .). With a .github folder it writes .github/workflows/pacto.yml, five lines that call the pacto-actions reusable workflow pinned by commit. With .gitlab-ci.yml it adds the pacto-actions GitLab component to its include list, or moves the commit of the entry already there, and leaves every other byte of the file as it was. --platform picks one when the repository has both or neither.
+Writes the CI caller that runs pacto ci into the repository at dir (default .). With a .github folder it writes .github/workflows/pacto.yml, fifteen lines that call trianalab/pacto, pinned by commit: a plan job on pull requests that can comment and write a check run, and a publish job on the default branch, the only one that can push to the registry and sign. A release of pacto pins the action of its own release; any other build pins the action's major tag. With .gitlab-ci.yml it adds the pacto-actions GitLab component to its include list, or moves the commit of the entry already there, and leaves every other byte of the file as it was. --platform picks one when the repository has both or neither.
 
 pacto ci init writes into the working tree only: you review and commit the file. An existing GitHub caller with other content is replaced only with --force. With --output-format json, content is the whole file written or to write and lines counts the lines of the caller it adds.
 

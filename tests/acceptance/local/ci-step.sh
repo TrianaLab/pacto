@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The one-step CI acceptance (#525), no cluster and no Docker. It proves #452
 # decision 1's pactification budget (every pacto.yaml of the demo monorepo at
-# most 2 lines, every caller pacto ci init writes at most 5) and that pacto ci
+# most 2 lines, every caller pacto ci init writes at most 15) and that pacto ci
 # and examples/ci/any-ci.sh exit with the same plan code: 0 clear, 1 blocked,
 # 2 unverified. The budget rule itself lives in tests/acceptance/budgetcheck,
 # which the kind day-one journey calls too.
@@ -91,8 +91,10 @@ echo "== pacto ci init writes once =="
 cp -R "$ROOT/examples/demo/monorepo" "$WORK/repo"
 mkdir -p "$WORK/repo/.github"
 out="$(pacto ci init "$WORK/repo")"
-assert_contains "$out" "wrote .github/workflows/pacto.yml (5 lines):" "the GitHub caller is written"
-if cmp -s "$WORK/repo/.github/workflows/pacto.yml" "$ROOT/examples/ci/github/pacto.yml"; then pass "the written caller is examples/ci/github/pacto.yml"; else fail "the written caller differs from examples/ci/github/pacto.yml"; fi
+assert_contains "$out" "wrote .github/workflows/pacto.yml (15 lines):" "the GitHub caller is written"
+# The example shows a release build's pin as a placeholder; this pacto pins the major.
+unpin() { sed -E 's#(uses: trianalab/pacto@).*#\1REF#' "$1"; }
+if cmp -s <(unpin "$WORK/repo/.github/workflows/pacto.yml") <(unpin "$ROOT/examples/ci/github/pacto.yml"); then pass "the written caller is examples/ci/github/pacto.yml"; else fail "the written caller differs from examples/ci/github/pacto.yml"; fi
 out="$(pacto ci init "$WORK/repo")"
 assert_contains "$out" ".github/workflows/pacto.yml is up to date" "a second run leaves it as it is"
 

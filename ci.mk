@@ -367,7 +367,7 @@ test-acceptance-kind-delivery-environments:
 # sees the running workloads as inferred services within one fleet refresh with
 # no Pacto CR, takes registry as its one delivery value with no promoter running,
 # and declares a service whose pacto.yaml has 2 lines through pacto ci --publish
-# and a 5-line CI caller. tests/acceptance/budgetcheck holds the rule.
+# and a 15-line CI caller. tests/acceptance/budgetcheck holds the rule.
 test-acceptance-kind-day-one:
 	bash tests/acceptance/kind/day-one.sh
 

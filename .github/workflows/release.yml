@@ -1345,6 +1345,14 @@ jobs:
           TAG: v${{ needs.detect.outputs.core_version }}
           SRC: ${{ needs.detect.outputs.source_sha }}
         run: bash release/orchestrator/finalize-release.sh "$TAG" "$SRC"
+      # `uses: trianalab/pacto@vN` resolves the major tag, so it follows the
+      # release just finalized, forward only and at the transaction's source
+      # commit. Held by TestTheMajorTagMovesOnlyOnRelease.
+      - name: Move the action's major tag (last)
+        env:
+          TAG: v${{ needs.detect.outputs.core_version }}
+          SRC: ${{ needs.detect.outputs.source_sha }}
+        run: bash release/orchestrator/move-major-tag.sh "$TAG" "$SRC"
 
   # A release that fired and published nothing must not report success. Twice now a
   # run has gone green while the whole Kubernetes line skipped, and a green no-op is

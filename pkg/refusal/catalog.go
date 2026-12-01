@@ -84,6 +84,10 @@ const (
 	SignerUnavailable           Code = "SignerUnavailable"
 	BuilderMissing              Code = "BuilderMissing"
 	CheckoutNotClean            Code = "CheckoutNotClean"
+	DependencyRangeBroken       Code = "DependencyRangeBroken"
+	GuaranteeUnmet              Code = "GuaranteeUnmet"
+	ConsumerPolicyFailed        Code = "ConsumerPolicyFailed"
+	RangePolicyFailed           Code = "RangePolicyFailed"
 
 	// Apply family: what a Stage's applier refuses to apply.
 	ManifestRefused        Code = "ManifestRefused"
@@ -266,6 +270,7 @@ const (
 	nextStatus    = "pacto delivery status"
 	nextCreate    = "pacto init --from <golden path>"
 	nextProvision = "pacto delivery explain <operation>"
+	impactNext    = "pacto impact <old> <new>, then keep what the consumers use or coordinate with their owners"
 	nextInUse     = "pacto block get <ref>, then move or retire what uses it"
 )
 
@@ -351,6 +356,10 @@ var catalog = []Entry{
 	{Code: SignerUnavailable, Family: FamilyPublish, Meaning: "Pacto checked the signer the publish uses and it cannot sign here, or its key file would be published inside the bundle", Next: "make the signing key or the OIDC token available, with the key outside the contract directory", MCP: "pacto_publish_plan"},
 	{Code: BuilderMissing, Family: FamilyPublish, Meaning: "Pacto checked the builders of the artifacts still to build and one is not available here", Next: "install the builder or publish where it runs", MCP: "pacto_publish_plan"},
 	{Code: CheckoutNotClean, Family: FamilyPublish, Meaning: "Pacto checked the Git checkout and it has uncommitted changes to tracked files, which the stamped revision would not hold", Next: "commit the changes or pass --revision", MCP: "pacto_publish_plan"},
+	{Code: DependencyRangeBroken, Family: FamilyPublish, Meaning: "Pacto checked each running consumer's compatibility range against the new version and one rejects it", Next: impactNext, MCP: "pacto_impact"},
+	{Code: GuaranteeUnmet, Family: FamilyPublish, Meaning: "Pacto checked the guarantees each running consumer declares it requires and the new revision does not meet one", Next: impactNext, MCP: "pacto_impact"},
+	{Code: ConsumerPolicyFailed, Family: FamilyPublish, Meaning: "Pacto checked each running consumer's contract against the changed service's new policy and one fails it", Next: impactNext, MCP: "pacto_impact"},
+	{Code: RangePolicyFailed, Family: FamilyPublish, Meaning: "Pacto checked the BREAKING change against the range policy the run set with --policy and a fail rule holds it", Next: "give each consumer the reason names a compatibility range, describe the caller in a contract, or set that rule to warn", MCP: "pacto_impact"},
 
 	// apply
 	{Code: ManifestRefused, Family: FamilyApply, Meaning: "Pacto checked the manifests of the version and the applier refused them", Next: nextExplain, MCP: explain},

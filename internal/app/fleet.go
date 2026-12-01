@@ -156,6 +156,9 @@ type FleetOptions struct {
 	extraSources []fleet.Source
 	// indexSrc is the organization index impact reads, nil for none.
 	indexSrc *indexSource
+	// ladders, when set, gets the installation ladder each verified target
+	// snapshot carries, by cluster; pacto ci reads promotions from it.
+	ladders map[string]delivery.EnvironmentsView
 }
 
 // hasTargetInput reports whether o names a source of targets: a cluster, a
