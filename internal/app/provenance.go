@@ -277,15 +277,7 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 	v, signers, commit, err := publish.CheckPublisherRead(ctx, p.reg, tm, needsTLog(tm), repo, digest, service, "", t.rules, t.source, pins, t.operator)
 	invalid, keyHint := false, ""
 	if len(signers) == 0 && v.Verdict == delivery.VerdictUnknown {
-		// No keyless signer verified: the operator's key may be the only one,
-		// else a key this installation does not hold may have signed.
-		id, ok := p.operatorKeySigned(ctx, t.operator, repo, digest)
-		if ok {
-			v = delivery.OperatorRefusal(id)
-		} else {
-			keyHint = publish.KeyHint(ctx, p.reg, repo, digest)
-		}
-		invalid = !ok && errors.Is(err, publish.ErrSignatureInvalid)
+		v, invalid, keyHint = p.noKeylessSigner(ctx, t.operator, repo, digest, v, err)
 	}
 	sig = signatureOf(v, t.expect, commit, sig)
 	sig.Invalid = invalid
@@ -311,6 +303,17 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 		sig.Reason = strings.TrimSuffix(sig.Reason, ".") + ". " + capReason(upperFirst(note)+".")
 	}
 	return sig, verifiedSigners(signers, t.classes)
+}
+
+// noKeylessSigner judges repo@digest when no keyless signer verified: the
+// operator's key may be the only one, else a key this installation does not
+// hold may have signed (keyHint names it). invalid says a signature is there
+// and verifies under nothing (err from the publisher read).
+func (p *ProvenanceChecker) noKeylessSigner(ctx context.Context, operator *delivery.TrustedKey, repo, digest string, v delivery.PublisherVerdict, err error) (delivery.PublisherVerdict, bool, string) {
+	if id, ok := p.operatorKeySigned(ctx, operator, repo, digest); ok {
+		return delivery.OperatorRefusal(id), false, ""
+	}
+	return v, errors.Is(err, publish.ErrSignatureInvalid), publish.KeyHint(ctx, p.reg, repo, digest)
 }
 
 // operatorKeySigned reports whether the installation operator's key k
