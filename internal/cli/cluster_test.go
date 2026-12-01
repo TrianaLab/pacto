@@ -261,7 +261,7 @@ func TestClusterListPrintsEveryPart(t *testing.T) {
 	}}
 	b.Reset()
 	printClusterList(&b, l)
-	for _, want := range []string{"aaaa0000-6666  approved  by provision:pacto-delivery/pr-482-provision-x on t  environment pr-482 from oci://o@sha256:1\n","bbbb0000 (uid)  bbbb0000-1111  pending  a|b\n", "eu-prod ()  cccc0000-2222  approved  key sha256:k  by " + alice + " on t\n",
+	for _, want := range []string{"aaaa0000-6666  approved  by provision:pacto-delivery/pr-482-provision-x on t  environment pr-482 from oci://o@sha256:1\n", "bbbb0000 (uid)  bbbb0000-1111  pending  a|b\n", "eu-prod ()  cccc0000-2222  approved  key sha256:k  by " + alice + " on t\n",
 		"dddd0000-3333  pending  may replace eu-prod\n", "eeee0000-4444  pending  snapshot stale from 2026-11-17T10:00:00Z\n",
 		"ffff0000-5555  pending  snapshot unavailable\n"} {
 		if !strings.Contains(b.String(), want) {

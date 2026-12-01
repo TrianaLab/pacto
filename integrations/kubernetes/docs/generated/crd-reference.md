@@ -142,6 +142,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.environment.action` | `string` | yes |  | `create`, `update`, `delete` |  |
 | `status.environment.expires` | `string` | no |  |  |  |
 | `status.environment.lifetime` | `string` | no |  |  |  |
+| `status.environment.offering` | `string` | no |  |  |  |
 | `status.environment.offeringDigest` | `string` | no |  |  |  |
 | `status.environment.owner` | `string` | no |  |  |  |
 | `status.environment.values` | `string` | no |  |  |  |
