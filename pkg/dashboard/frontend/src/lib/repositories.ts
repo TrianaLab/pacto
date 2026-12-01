@@ -8,7 +8,7 @@ import type { WireDef } from './figure.ts';
 import { countOf } from './format.ts';
 
 type Tally = components['schemas']['Fleet.RepositoryTally'];
-export type RepositoryTone = 'ok' | 'err' | 'warn' | 'neutral';
+type RepositoryTone = 'ok' | 'err' | 'warn' | 'neutral';
 
 const CALLER_WORD: Record<string, string> = {
   old: 'CI on an old version (pacto-actions)',
@@ -55,9 +55,9 @@ export function badgeSnippet(origin: string, service: string, metric: string, re
 }
 
 /** One segment of the Services repository lens: its URL value, words, count and query. */
-export interface RepositorySegment { key: string; label: string; n: number; tone: RepositoryTone; query: RepositoryQuery }
+interface RepositorySegment { key: string; label: string; n: number; tone: RepositoryTone; query: RepositoryQuery }
 /** The repository filters of GET /api/fleet/entities a lens segment sets. */
-export interface RepositoryQuery { caller?: 'old' | 'workflow' | 'none' | 'unknown'; plan?: 'blocked' | 'unverified'; noCi?: boolean }
+interface RepositoryQuery { caller?: 'old' | 'workflow' | 'none' | 'unknown'; plan?: 'blocked' | 'unverified'; noCi?: boolean }
 
 /**
  * repositorySegments is the lens's segmented filter over a repository tally: the
@@ -95,7 +95,7 @@ export function repositoryKeyOf(url: string): string {
 
 /** The owners and services a repository figure names on each side; the rest is "N more". */
 // ponytail: four a side keeps the figure under the 20-mark rule (nodes plus wires).
-export const MAX_REPOSITORY_MARKS = 4;
+const MAX_REPOSITORY_MARKS = 4;
 
 interface NamedRef { key: string; label?: string; href?: string; status?: string }
 

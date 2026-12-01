@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { callerWord, planTone, planWord, badgeSnippet, repositorySegments, repositoryQuery, repositoryKeyOf, repositoryFigureModel, BADGE_METRICS, MAX_REPOSITORY_MARKS } from './repositories.ts';
+import { callerWord, planTone, planWord, badgeSnippet, repositorySegments, repositoryQuery, repositoryKeyOf, repositoryFigureModel, BADGE_METRICS } from './repositories.ts';
 
 describe('repository words', () => {
   it('says every caller in words, and unknown is never connected', () => {
@@ -91,8 +91,8 @@ describe('repositoryFigureModel', () => {
   const refs = (n: number, p: string) => Array.from({ length: n }, (_, i) => ({ key: `${p}${i}`, label: `${p}${i}` }));
   it('names at most four a side and counts the rest, within the 20-mark figure rule', () => {
     const m = repositoryFigureModel('x', refs(7, 'o'), refs(9, 's'), 240);
-    expect(m.owners).toHaveLength(MAX_REPOSITORY_MARKS);
-    expect(m.services).toHaveLength(MAX_REPOSITORY_MARKS);
+    expect(m.owners).toHaveLength(4);
+    expect(m.services).toHaveLength(4);
     expect(m.ownersMore).toBe(3);
     expect(m.servicesMore).toBe(236);
     // Nodes (both sides and the hub) plus one wire each.
