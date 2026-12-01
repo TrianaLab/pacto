@@ -120,8 +120,7 @@ func leafParams(params schemax.Doc) []param {
 // ponytail: type, enum and bounds; a pattern or length is not compared.
 func wider(p, f map[string]any) (why, closest string) {
 	if f == nil {
-		// ponytail: a bound field the schema read lacks is not compared;
-		// the offering row reads its producer's schema with 515-S5b.
+		// ponytail: a bound field the schema read lacks is not compared.
 		return "", ""
 	}
 	if values := fixed(p); values != nil {
