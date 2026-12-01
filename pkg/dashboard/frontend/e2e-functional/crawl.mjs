@@ -144,7 +144,7 @@ async function crawlRoute(ctx, r, vp) {
         rec.editable = v1 !== v0; rec.eff = rec.editable ? 'value' : 'none'; dirty = true;
       } else {
         // a click control (button, chip, tab, in-dialog link, canvas)
-        if (c.kind === 'canvas') { const bb = await el.boundingBox(); if (bb) await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); } else await el.click({ timeout: 2000 });
+        if (c.kind === 'canvas') { const bb = await el.boundingBox(); if (bb) await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); } else { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); await el.click({ timeout: 2000 }); }
         dirty = true; await p.waitForTimeout(450);
         const fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         const got = [fx.nav && 'nav', fx.dom && 'dom', fx.scroll && 'scroll', fx.focus && 'focus', api && 'api', dl && 'download', pop && 'popup'].filter(Boolean);
@@ -213,16 +213,20 @@ for (const x of results) {
   const m = MOCK[`${x.route}@${x.vp}`]?.[x.key];
   // the mockup itself could not exercise this control, or it did nothing there either: same behaviour, no finding
   if (m && (m.eff === 'error' || m.eff === 'none') && (x.err || x.eff === 'none')) continue;
+  // a control under an overlay the route itself opens (the drill of home-drill, the accept drawer) is not reachable by
+  // design while that overlay is open; a row re-rendered between listing and exercising is not a finding either
+  if (x.err && /covered by .* in #(drill-root|dlg-root)|covered by div\.drawer|vanished before/.test(x.err)) continue;
   if (x.err) { F(x, 'the control can be exercised', x.err); continue; }
   if (x.eff === 'none') F(x, m ? `an effect (the mockup: ${m.eff})` : 'an observable effect', /text|select|slider|toggle/.test(x.kind) ? 'the value does not change' : 'nothing happened');
   if (m?.suggest && !x.suggest) F(x, 'suggestions when a prefix is typed (the mockup suggests)', 'no suggestions');
 }
 // a field the mockup edits on this route must exist and edit on the real build
-for (const r of routes) for (const vp of VPS) for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
+for (const r of routes) for (const vp of VPS) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
   if (!/^(text|select|slider|toggle)$/.test(m.kind) || !m.editable) continue;
   const leaf = key.split(' > ').pop(); // a dialog field is the same field whatever the label of the button that opened it
-  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && x.key.split(' > ').pop() === leaf)) F({ route: r.id, vp: vp.w, key }, `the field ${key} (editable on the mockup)`, 'missing');
-}
+  if (said.has(leaf)) continue; said.add(leaf); // the same dialog field opened from several buttons is one finding
+  if (!realKeys.has(`${r.id}@${vp.w}|${key}`) && !results.some((x) => x.route === r.id && x.vp === vp.w && x.key.split(' > ').pop() === leaf)) F({ route: r.id, vp: vp.w, key: leaf }, `the field ${key} (editable on the mockup)`, 'missing');
+} }
 const fid = (f) => `${f.route}@${f.vp} ${f.key}`;
 const known = (f) => KNOWN.find((k) => new RegExp(k.match).test(fid(f)) && (!k.got || new RegExp(k.got).test(f.got)));
 let hard = 0; const hitKnown = new Set();
