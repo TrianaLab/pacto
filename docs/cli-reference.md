@@ -276,6 +276,9 @@ pacto block list [flags]
 
   # The objects Pacto manages, before an operator upgrade relabels them
   pacto block list --touched --relation managed -o json
+
+  # The objects Pacto touches in production whose name holds orders
+  pacto block list --touched --environment production --q orders
 ```
 
 **Flags:**
@@ -283,10 +286,13 @@ pacto block list [flags]
 ```
       --consumable[=true|false]   list only the offerings you may consume (implies --kind offering)
       --cursor string             the cursor the previous page printed
+      --environment string        with --touched, keep only the objects of this environment
   -h, --help[=true|false]         help for list
+      --installation string       with --touched, list the objects of this installation; another installation's objects are not read yet, which the page says as partial
       --kind string               list only blocks of this kind (service, offering, golden-path)
       --limit int                 the most blocks on one page (at most 50)
   -o, --output string             output: text or json (default "text")
+      --q string                  keep only the blocks or objects whose name holds this text, ignoring case
       --registry string           the registry whose organization index is listed, as host/path
       --relation string           with --touched, list only this relation: managed, adopted, wrapped or observed
       --source string             list only blocks from this source: installation or catalogs
@@ -418,9 +424,11 @@ pacto block plan <kind>[/<name>] [flags]
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
+      --reset stringArray                a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
+      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
@@ -513,9 +521,11 @@ pacto block publish [<kind>[/<name>]] [flags]
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
+      --reset stringArray                a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
+      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
@@ -604,11 +614,13 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
+      --reset stringArray                a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more
       --sandbox[=true|false]             also start a test instance of the offering that expires on its own, on the Stage --stage names
+      --set stringArray                  a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --stage string                     with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref>, revision:<digest> or adopt-live
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
