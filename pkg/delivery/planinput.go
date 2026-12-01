@@ -56,8 +56,9 @@ type PlanSources interface {
 // by an actor of class. Only a promote reads beyond the operation itself,
 // apart from the To revision of any other pointer move: its contract version
 // is what a version-matching verify gate checks (Plan.ToVersion). With inspect
-// (ClassPolicy.ManifestInspector), a promote's deploy artifact is inspected,
-// but only when pacto.manifests asks: never here.
+// (ClassPolicy.ManifestInspector), pacto.manifests judges a promote's deploy
+// artifact. The artifacts of a promote or a rollback are read only when
+// PlanFor asks, for that gate or the objects diff: never here.
 func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec, stage StageObject, class ActorClass, now time.Time, inspect bool) (PlanInput, error) {
 	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Namespace: stage.Metadata.Namespace, Class: class,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
@@ -72,6 +73,7 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 		assembleRamp(ctx, src, stage, &in)
 		return in, nil
 	}
+	inspectSides(src, stage, &in)
 	// A rollback a person or agent raised is projected onto the graph too
 	// (rollbackImpact); the promoter's own rollbacks read only both versions,
 	// the running one naming the team a question after release is asked of.
@@ -87,9 +89,6 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 		if in.Upstream, in.UpstreamErr, err = src.Upstream(ctx, stage); err != nil {
 			return in, err
 		}
-		if inspect && spec.Params.To != "" {
-			in.Manifests = func(ctx context.Context) ManifestInspection { return src.Manifests(ctx, stage, spec.Params.To) }
-		}
 	}
 	in.From, in.To = src.Revisions(ctx, stage, spec.Params.From, spec.Params.To)
 	if spec.Type == TypePromote {
@@ -102,6 +101,20 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in.Candidates = src.Describe
 	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, src.Members(ctx, stage.Spec.Environment, KnownEnvironments(in.Stages)))
 	return in, err
+}
+
+// inspectSides lets a promote or a rollback read the deploy artifacts of
+// both sides, for pacto.manifests and the objects diff: lazily, so only a
+// plan that is not rejected reads them (PlanFor).
+func inspectSides(src PlanSources, stage StageObject, in *PlanInput) {
+	spec := in.Spec
+	if spec.Type != TypePromote && spec.Type != TypeRollback || spec.Params.To == "" {
+		return
+	}
+	in.Manifests = func(ctx context.Context) ManifestInspection { return src.Manifests(ctx, stage, spec.Params.To) }
+	if spec.Params.From != "" {
+		in.FromManifests = func(ctx context.Context) ManifestInspection { return src.Manifests(ctx, stage, spec.Params.From) }
+	}
 }
 
 // provisionBase is the revision the Stage's last succeeded provision handed

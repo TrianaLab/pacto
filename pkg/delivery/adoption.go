@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"gopkg.in/yaml.v3"
 )
 
 // Declarative adoption: two annotations a person commits next to an Argo CD
@@ -92,6 +95,82 @@ func ParseDeclaration(o DeclaredObject, annotations map[string]string, selected,
 		return AdoptionGate, DeclaredBySelector, nil
 	}
 	return AdoptionObserve, "", nil
+}
+
+// adoptionAPI is the API group and version of each kind that carries a
+// declaration.
+var adoptionAPI = map[string]string{
+	KindApplication:   "argoproj.io/v1alpha1",
+	KindKustomization: fluxKustomizeAPI,
+	KindHelmRelease:   fluxHelmAPI,
+}
+
+// DeclarationPatch is the YAML merge patch a person commits next to o to
+// declare step: it changes metadata.annotations only, and observe removes
+// both keys.
+func DeclarationPatch(o DeclaredObject, step AdoptionStep) string {
+	annotations := map[string]any{AnnotationGate: nil, AnnotationDelivery: nil}
+	switch step {
+	case AdoptionGate:
+		annotations[AnnotationGate] = DeclaredGateImpact
+	case AdoptionOCI:
+		delete(annotations, AnnotationGate)
+		annotations[AnnotationDelivery] = DeliveryOCI
+	}
+	return objectYAML(o, map[string]any{"annotations": annotations}, nil)
+}
+
+// objectYAML is o as a YAML document holding its identity, meta merged into
+// its metadata and spec when set.
+func objectYAML(o DeclaredObject, meta, spec map[string]any) string {
+	m := map[string]any{"name": o.Name, "namespace": o.Namespace}
+	for k, v := range meta {
+		m[k] = v
+	}
+	doc := map[string]any{"apiVersion": adoptionAPI[o.Kind], "kind": o.Kind, "metadata": m}
+	if spec != nil {
+		doc["spec"] = spec
+	}
+	b, _ := yaml.Marshal(doc) // plain data; marshalling cannot fail
+	return string(b)
+}
+
+// parentLabels are the Flux labels naming the Kustomization or HelmRelease
+// that applied an object.
+var parentLabels = []string{"kustomize.toolkit.fluxcd.io/name", "kustomize.toolkit.fluxcd.io/namespace",
+	"helm.toolkit.fluxcd.io/name", "helm.toolkit.fluxcd.io/namespace"}
+
+// ParentOf is the reconciler that applies the declared object self from Git,
+// when a strong signal names one other than self: an Argo CD tracking id
+// naming another Application, the Flux labels naming another Kustomization
+// or HelmRelease, or a controller ownerReference of kind ApplicationSet. It
+// never reads managedFields or the instance label: the applier's own
+// controllers write those on self, so they would name a parent nearly
+// everywhere. Two signals naming different reconcilers are a parent too.
+func ParentOf(o workloadmanager.Object, self DeclaredObject) (workloadmanager.Manager, bool) {
+	strong := workloadmanager.Object{Group: cmp.Or(o.Group, groupOf(adoptionAPI[self.Kind])), Kind: self.Kind,
+		Namespace: self.Namespace, Name: self.Name, Labels: map[string]string{}, Annotations: map[string]string{}}
+	for _, k := range parentLabels {
+		if v, ok := o.Labels[k]; ok {
+			strong.Labels[k] = v
+		}
+	}
+	if v, ok := o.Annotations["argocd.argoproj.io/tracking-id"]; ok {
+		strong.Annotations["argocd.argoproj.io/tracking-id"] = v
+	}
+	if o.Controller != nil && o.Controller.Kind == "ApplicationSet" {
+		strong.Controller = o.Controller
+	}
+	m := workloadmanager.Detect(strong)
+	switch {
+	case m.Name == workloadmanager.Ambiguous:
+		return m, true
+	case m.OwnerName == "":
+		return workloadmanager.Manager{}, false
+	case m.OwnerKind == self.Kind && m.OwnerName == self.Name && (m.OwnerNamespace == self.Namespace || m.Name == workloadmanager.ArgoCD && m.OwnerNamespace == ""):
+		return workloadmanager.Manager{}, false
+	}
+	return m, true
 }
 
 // invalidDeclaration is the refusal of value at annotation key of o.

@@ -35,7 +35,7 @@ func ExplainOperation(op *OperationObject, stage *StageObject) *Explanation {
 		e.Verdicts = append(e.Verdicts, ExplainedVerdict{Verdict: v, Rerun: RerunHint(v)})
 	}
 	if s.Plan != nil {
-		e.Order = s.Plan.Order
+		e.Order, e.Objects = s.Plan.Order, s.Plan.Objects
 	}
 	e.Stage = StageNow{Name: op.Spec.Stage}
 	if stage != nil {

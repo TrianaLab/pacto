@@ -104,8 +104,11 @@ type Explanation struct {
 	} `json:"status"`
 	Verdicts []ExplainedVerdict `json:"verdicts"`
 	// Order is what must move first, from the plan the promoter admitted.
-	Order *Order   `json:"order,omitempty"`
-	Stage StageNow `json:"stage"`
+	Order *Order `json:"order,omitempty"`
+	// Objects is what the operation applies differently, from the plan the
+	// promoter admitted.
+	Objects *ObjectsDiff `json:"objects,omitempty"`
+	Stage   StageNow     `json:"stage"`
 }
 
 // ExplainedVerdict is a verdict and how to run its citation again.

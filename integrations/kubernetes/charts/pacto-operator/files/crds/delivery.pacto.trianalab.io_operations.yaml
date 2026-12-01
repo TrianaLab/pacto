@@ -473,6 +473,104 @@ spec:
                     type: string
                   intentDigest:
                     type: string
+                  objects:
+                    description: |-
+                      Objects is what a promote or a rollback applies differently from
+                      what runs now: added, removed and changed objects, and what Pacto
+                      could not compare.
+                    properties:
+                      added:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      addedCount:
+                        type: integer
+                      changed:
+                        items:
+                          description: |-
+                            ObjectChange is an object both sides apply with different content, and the
+                            paths that differ.
+                          properties:
+                            object:
+                              description: ObjectRef names one Kubernetes object a
+                                revision applies.
+                              properties:
+                                kind:
+                                  type: string
+                                name:
+                                  type: string
+                                namespace:
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
+                            paths:
+                              items:
+                                type: string
+                              maxItems: 20
+                              type: array
+                          required:
+                          - object
+                          type: object
+                        maxItems: 50
+                        type: array
+                      changedCount:
+                        type: integer
+                      completeness:
+                        type: string
+                      removed:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      removedCount:
+                        type: integer
+                      unchanged:
+                        type: integer
+                      unknown:
+                        description: |-
+                          Unknown says, per object or per document, what Pacto could not
+                          compare: never counted as unchanged.
+                        items:
+                          type: string
+                        maxItems: 50
+                        type: array
+                      unknownCount:
+                        type: integer
+                    required:
+                    - addedCount
+                    - changedCount
+                    - completeness
+                    - removedCount
+                    - unchanged
+                    - unknownCount
+                    type: object
                   order:
                     description: |-
                       Order says what must move first when a consumer running in this
@@ -1633,6 +1731,104 @@ spec:
                     type: string
                   intentDigest:
                     type: string
+                  objects:
+                    description: |-
+                      Objects is what a promote or a rollback applies differently from
+                      what runs now: added, removed and changed objects, and what Pacto
+                      could not compare.
+                    properties:
+                      added:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      addedCount:
+                        type: integer
+                      changed:
+                        items:
+                          description: |-
+                            ObjectChange is an object both sides apply with different content, and the
+                            paths that differ.
+                          properties:
+                            object:
+                              description: ObjectRef names one Kubernetes object a
+                                revision applies.
+                              properties:
+                                kind:
+                                  type: string
+                                name:
+                                  type: string
+                                namespace:
+                                  type: string
+                              required:
+                              - kind
+                              - name
+                              type: object
+                            paths:
+                              items:
+                                type: string
+                              maxItems: 20
+                              type: array
+                          required:
+                          - object
+                          type: object
+                        maxItems: 50
+                        type: array
+                      changedCount:
+                        type: integer
+                      completeness:
+                        type: string
+                      removed:
+                        items:
+                          description: ObjectRef names one Kubernetes object a revision
+                            applies.
+                          properties:
+                            kind:
+                              type: string
+                            name:
+                              type: string
+                            namespace:
+                              type: string
+                          required:
+                          - kind
+                          - name
+                          type: object
+                        maxItems: 50
+                        type: array
+                      removedCount:
+                        type: integer
+                      unchanged:
+                        type: integer
+                      unknown:
+                        description: |-
+                          Unknown says, per object or per document, what Pacto could not
+                          compare: never counted as unchanged.
+                        items:
+                          type: string
+                        maxItems: 50
+                        type: array
+                      unknownCount:
+                        type: integer
+                    required:
+                    - addedCount
+                    - changedCount
+                    - completeness
+                    - removedCount
+                    - unchanged
+                    - unknownCount
+                    type: object
                   order:
                     description: |-
                       Order says what must move first when a consumer running in this

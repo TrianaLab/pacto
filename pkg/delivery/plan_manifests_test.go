@@ -156,8 +156,13 @@ func TestPlanWithoutInspectorUnchanged(t *testing.T) {
 		base := in
 		base.Manifests = nil
 		got, want := PlanFor(context.Background(), in), PlanFor(context.Background(), base)
-		if !reflect.DeepEqual(got, want) || reads != 0 {
-			t.Fatalf("the flag off plans as before: %+v vs %+v (reads %d)", got, want, reads)
+		// The artifact is read once, for the objects diff alone.
+		if got.Objects == nil || reads != 1 {
+			t.Fatalf("the flag off reads the artifact once, for the objects diff: %+v (reads %d)", got.Objects, reads)
+		}
+		got.Objects, reads = nil, 0
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("the flag off plans as before: %+v vs %+v", got, want)
 		}
 	}
 	// On, with nothing to inspect (no closure), the plan is the same too.
@@ -174,22 +179,24 @@ func TestPlanWithoutInspectorUnchanged(t *testing.T) {
 	base.InspectManifests = false
 	got, want := PlanFor(context.Background(), in), PlanFor(context.Background(), base)
 	got.Verdicts = slices.DeleteFunc(got.Verdicts, func(v Verdict) bool { return v.Gate == GateManifests })
-	if !reflect.DeepEqual(got, want) {
+	if !reflect.DeepEqual(got, want) || reads != 2 { // once per plan: the gate and the diff share the read
 		t.Fatalf("pass: %+v vs %+v", got, want)
 	}
 }
 
-func TestRollbackNeverInspects(t *testing.T) {
+func TestRollbackRunsNoManifestsGate(t *testing.T) {
 	src := &fakeSources{from: rev(dB, c2, bundle("payments", "1.1.0")), to: rev(dA, c1, bundle("payments", "1.0.0")), inspection: refusedInspection}
 	stage := StageObject{Metadata: ObjectMeta{Namespace: "prod"}, Spec: stageSpec(), Status: StageStatus{Pointer: dB}}
 	rb := OperationSpec{Type: TypeRollback, Stage: "payments-prod", Facet: FacetPointer, Params: Params{From: dB, To: dA}}
 	in, err := AssemblePlanInput(context.Background(), src, rb, stage, ClassAgent, now, true)
-	if err != nil || in.Manifests != nil || !in.InspectManifests {
-		t.Fatalf("a rollback gets no inspection: %+v %v", in, err)
+	if err != nil || src.inspected != 0 {
+		t.Fatalf("assembling a rollback reads no artifact: %v", err)
 	}
-	PlanFor(context.Background(), in)
-	if src.inspected != 0 {
-		t.Fatal("a rollback reads no artifact")
+	// A rollback reads both artifacts for its objects diff and never judges
+	// them: no pacto.manifests verdict, whatever the artifact holds.
+	p := PlanFor(context.Background(), in)
+	if src.inspected != 2 || p.Objects == nil || slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Gate == GateManifests }) {
+		t.Fatalf("a rollback: read %d, %+v", src.inspected, p)
 	}
 	if in, _ := AssemblePlanInput(context.Background(), src, promote(dA, ""), stage, ClassAgent, now, true); in.Manifests != nil {
 		t.Fatal("a promote with no target reads no artifact")

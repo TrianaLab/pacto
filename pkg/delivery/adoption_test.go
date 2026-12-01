@@ -13,6 +13,8 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+	"gopkg.in/yaml.v3"
 )
 
 var app = delivery.DeclaredObject{Kind: delivery.KindApplication, Namespace: "payments", Name: "payments"}
@@ -197,5 +199,97 @@ func TestTargetSnapshotBodyUnchangedByAdoptions(t *testing.T) {
 	body, _ := json.Marshal(delivery.NewTargetSnapshotStatement(delivery.TargetSnapshot{Cluster: snapCluster}))
 	if strings.Contains(string(body), "adoption") {
 		t.Fatal(string(body))
+	}
+}
+
+func TestDeclarationPatchRoundTrips(t *testing.T) {
+	for _, step := range []delivery.AdoptionStep{delivery.AdoptionObserve, delivery.AdoptionGate, delivery.AdoptionOCI} {
+		for _, o := range []delivery.DeclaredObject{app, {Kind: delivery.KindKustomization, Namespace: "p", Name: "k"}, {Kind: delivery.KindHelmRelease, Namespace: "p", Name: "h"}} {
+			var patch struct {
+				APIVersion string `yaml:"apiVersion"`
+				Kind       string
+				Metadata   struct {
+					Name, Namespace string
+					Annotations     map[string]*string
+				}
+			}
+			if err := yaml.Unmarshal([]byte(delivery.DeclarationPatch(o, step)), &patch); err != nil {
+				t.Fatal(err)
+			}
+			if patch.Kind != o.Kind || patch.Metadata.Name != o.Name || patch.Metadata.Namespace != o.Namespace || patch.APIVersion == "" {
+				t.Fatalf("%s %s: %+v", o.Kind, step, patch)
+			}
+			// Applied as a merge patch over both keys set to other values.
+			anns := map[string]string{delivery.AnnotationGate: "x", delivery.AnnotationDelivery: "y", "keep": "me"}
+			for k, v := range patch.Metadata.Annotations {
+				if v == nil {
+					delete(anns, k)
+				} else {
+					anns[k] = *v
+				}
+			}
+			if got, _, r := delivery.ParseDeclaration(o, anns, false, false); got != step || r != nil || anns["keep"] != "me" {
+				t.Fatalf("%s %s: %v %v %v", o.Kind, step, got, r, anns)
+			}
+		}
+	}
+}
+
+func TestParentOfArgoTrackingFluxLabelsAndApplicationSet(t *testing.T) {
+	cases := map[string]struct {
+		o    workloadmanager.Object
+		kind string
+		name string
+	}{
+		"argo tracking": {workloadmanager.Object{Annotations: map[string]string{"argocd.argoproj.io/tracking-id": "root:argoproj.io/Application:payments/payments"}}, "Application", "root"},
+		"flux kustomization": {workloadmanager.Object{Labels: map[string]string{"kustomize.toolkit.fluxcd.io/name": "flux-system",
+			"kustomize.toolkit.fluxcd.io/namespace": "flux-system"}}, "Kustomization", "flux-system"},
+		"flux helmrelease": {workloadmanager.Object{Labels: map[string]string{"helm.toolkit.fluxcd.io/name": "apps",
+			"helm.toolkit.fluxcd.io/namespace": "flux-system"}}, "HelmRelease", "apps"},
+		"applicationset": {workloadmanager.Object{Controller: &workloadmanager.OwnerRef{Kind: "ApplicationSet", Name: "all"}}, "ApplicationSet", "all"},
+	}
+	for name, c := range cases {
+		m, ok := delivery.ParentOf(c.o, app)
+		if !ok || m.OwnerKind != c.kind || m.OwnerName != c.name {
+			t.Errorf("%s: %+v %v", name, m, ok)
+		}
+	}
+	two := workloadmanager.Object{Controller: &workloadmanager.OwnerRef{Kind: "ApplicationSet", Name: "all"},
+		Labels: map[string]string{"kustomize.toolkit.fluxcd.io/name": "a", "kustomize.toolkit.fluxcd.io/namespace": "b"}}
+	if m, ok := delivery.ParentOf(two, app); !ok || m.Name != workloadmanager.Ambiguous {
+		t.Fatalf("two parents: %+v %v", m, ok)
+	}
+}
+
+func TestParentOfIgnoresTheObjectItself(t *testing.T) {
+	for _, id := range []string{"payments_payments:argoproj.io/Application:payments/payments", "payments:argoproj.io/Application:payments/payments"} {
+		o := workloadmanager.Object{Annotations: map[string]string{"argocd.argoproj.io/tracking-id": id}}
+		if m, ok := delivery.ParentOf(o, app); ok {
+			t.Errorf("%s: %+v", id, m)
+		}
+	}
+	k := delivery.DeclaredObject{Kind: delivery.KindKustomization, Namespace: "p", Name: "k"}
+	o := workloadmanager.Object{Labels: map[string]string{"kustomize.toolkit.fluxcd.io/name": "k", "kustomize.toolkit.fluxcd.io/namespace": "p"}}
+	if m, ok := delivery.ParentOf(o, k); ok {
+		t.Fatalf("itself: %+v", m)
+	}
+	// Another controller, a malformed tracking id and the tracking id of
+	// another object name no parent.
+	for _, o := range []workloadmanager.Object{{Controller: &workloadmanager.OwnerRef{Kind: "Deployment", Name: "x"}},
+		{Annotations: map[string]string{"argocd.argoproj.io/tracking-id": "garbage"}},
+		{Annotations: map[string]string{"argocd.argoproj.io/tracking-id": "root:apps/Deployment:payments/api"}}} {
+		if m, ok := delivery.ParentOf(o, app); ok {
+			t.Errorf("%+v: %+v", o, m)
+		}
+	}
+}
+
+func TestParentOfIgnoresTheApplierOwnFieldManagers(t *testing.T) {
+	o := workloadmanager.Object{Labels: map[string]string{"app.kubernetes.io/instance": "payments"},
+		Managers: []workloadmanager.FieldManager{{Manager: "argocd-application-controller"}, {Manager: "kustomize-controller"}, {Manager: "helm-controller"}}}
+	for _, self := range []delivery.DeclaredObject{app, {Kind: delivery.KindKustomization, Namespace: "p", Name: "k"}} {
+		if m, ok := delivery.ParentOf(o, self); ok {
+			t.Errorf("%s: %+v", self.Kind, m)
+		}
 	}
 }

@@ -866,6 +866,11 @@ type Plan struct {
 	// plan after it ships.
 	// +optional
 	Provision *ProvisionPlan `json:"provision,omitempty"`
+	// Objects is what a promote or a rollback applies differently from
+	// what runs now: added, removed and changed objects, and what Pacto
+	// could not compare.
+	// +optional
+	Objects *ObjectsDiff `json:"objects,omitempty"`
 }
 
 // Precedent is what the records attached to a version say happened to it.

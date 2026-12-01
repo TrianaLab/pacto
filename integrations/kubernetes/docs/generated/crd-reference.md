@@ -159,6 +159,28 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.from` | `string` | no |  |  |  |
 | `status.plan.impactDigest` | `string` | no |  |  | ImpactDigest is the sha256 of the pkg/impact answer the floor came from. |
 | `status.plan.intentDigest` | `string` | yes |  |  |  |
+| `status.plan.objects` | `object` | no |  |  | Objects is what a promote or a rollback applies differently from what runs now: added, removed and changed objects, and what Pacto could not compare. |
+| `status.plan.objects.added` | `[]object` | no |  |  |  |
+| `status.plan.objects.added[].kind` | `string` | yes |  |  |  |
+| `status.plan.objects.added[].name` | `string` | yes |  |  |  |
+| `status.plan.objects.added[].namespace` | `string` | no |  |  |  |
+| `status.plan.objects.addedCount` | `integer` | yes |  |  |  |
+| `status.plan.objects.changed` | `[]object` | no |  |  |  |
+| `status.plan.objects.changed[].object` | `object` | yes |  |  | ObjectRef names one Kubernetes object a revision applies. |
+| `status.plan.objects.changed[].object.kind` | `string` | yes |  |  |  |
+| `status.plan.objects.changed[].object.name` | `string` | yes |  |  |  |
+| `status.plan.objects.changed[].object.namespace` | `string` | no |  |  |  |
+| `status.plan.objects.changed[].paths` | `[]string` | no |  |  |  |
+| `status.plan.objects.changedCount` | `integer` | yes |  |  |  |
+| `status.plan.objects.completeness` | `string` | yes |  |  |  |
+| `status.plan.objects.removed` | `[]object` | no |  |  |  |
+| `status.plan.objects.removed[].kind` | `string` | yes |  |  |  |
+| `status.plan.objects.removed[].name` | `string` | yes |  |  |  |
+| `status.plan.objects.removed[].namespace` | `string` | no |  |  |  |
+| `status.plan.objects.removedCount` | `integer` | yes |  |  |  |
+| `status.plan.objects.unchanged` | `integer` | yes |  |  |  |
+| `status.plan.objects.unknown` | `[]string` | no |  |  | Unknown says, per object or per document, what Pacto could not compare: never counted as unchanged. |
+| `status.plan.objects.unknownCount` | `integer` | yes |  |  |  |
 | `status.plan.order` | `object` | no |  |  | Order says what must move first when a consumer running in this environment does not accept the new version. Pacto only says it: it never moves another service itself. |
 | `status.plan.order.moveFirst` | `[]object` | yes |  |  | MoveFirst names every consumer running in this environment whose declared range does not accept the new version. |
 | `status.plan.order.moveFirst[].accepts` | `string` | no |  |  | Accepts is the range that version declares on the provider. |

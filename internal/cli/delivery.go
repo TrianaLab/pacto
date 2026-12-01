@@ -343,6 +343,7 @@ func printPlan(w io.Writer, p delivery.PlanAnswer) {
 		printVerdict(w, "  ", v)
 	}
 	printPlanManifests(w, p)
+	printObjectsDiff(w, p.Objects)
 	printPlanProvision(w, p.Provision)
 	if p.Question != "" {
 		_, _ = fmt.Fprintf(w, "question:  %s\n", p.Question)
@@ -429,6 +430,28 @@ func printPlanManifests(w io.Writer, p delivery.PlanAnswer) {
 		for _, item := range strings.Split(c[k], "; ") {
 			_, _ = fmt.Fprintf(w, "%-11s%s\n", k+":", item)
 		}
+	}
+}
+
+// maxPrintedChanges is how many changed objects a plan prints.
+const maxPrintedChanges = 5
+
+// printObjectsDiff prints the objects diff in one line, then up to
+// maxPrintedChanges changed objects with their paths and what was not
+// compared.
+func printObjectsDiff(w io.Writer, d *delivery.ObjectsDiff) {
+	if d == nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "diff:      %s\n", d.Line())
+	for _, c := range d.Changed[:min(len(d.Changed), maxPrintedChanges)] {
+		_, _ = fmt.Fprintf(w, "  changed  %s: %s\n", c.Object, strings.Join(c.Paths, ", "))
+	}
+	if more := d.ChangedCount - min(len(d.Changed), maxPrintedChanges); more > 0 {
+		_, _ = fmt.Fprintf(w, "  changed  and %d more\n", more)
+	}
+	for _, u := range d.Unknown[:min(len(d.Unknown), maxPrintedChanges)] {
+		_, _ = fmt.Fprintf(w, "  unknown  %s\n", u)
 	}
 }
 
@@ -751,6 +774,7 @@ func newDeliveryExplainCommand(v *viper.Viper, d deps) *cobra.Command {
 					printExplainedVerdict(w, x)
 				}
 				printOrder(w, e.Order)
+				printObjectsDiff(w, e.Objects)
 				printStageNow(w, e.Stage)
 				return nil
 			}, nil)

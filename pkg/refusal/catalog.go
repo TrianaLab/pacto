@@ -206,6 +206,15 @@ const (
 	AdoptionDeclarationInvalid Code = "AdoptionDeclarationInvalid"
 	GateNotReachable           Code = "GateNotReachable"
 	SourceOwnedByParent        Code = "SourceOwnedByParent"
+	// Adoption plan: why Pacto cannot plan the OCI switch of a declared
+	// application.
+	ApplierOutsideStageNamespace Code = "ApplierOutsideStageNamespace"
+	SourceNotMediated            Code = "SourceNotMediated"
+	NoSignedBundle               Code = "NoSignedBundle"
+	DeliveryNotEnabled           Code = "DeliveryNotEnabled"
+	ReadOnlyProfile              Code = "ReadOnlyProfile"
+	SourceURLHasCredentials      Code = "SourceURLHasCredentials"
+	SourceNotAllowedByProject    Code = "SourceNotAllowedByProject"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -463,6 +472,13 @@ var catalog = []Entry{
 	{Code: AdoptionDeclarationInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the adoption annotations of an Argo CD Application, a Flux Kustomization or a Flux HelmRelease and one holds a value Pacto does not accept; Pacto gates the object and switches nothing", Next: "set pacto.trianalab.io/gate: impact or pacto.trianalab.io/delivery: oci in Git, or remove the annotation", MCP: "pacto_block_plan"},
 	{Code: GateNotReachable, Family: FamilyDelivery, Meaning: "Pacto checked how Argo CD renders a declared Application and it renders without the Pacto plugin, so the impact gate cannot run in the render", Next: "render the Application with the Pacto plugin, or add the PreSync impact Job from the GitOps guide", MCP: "pacto_impact"},
 	{Code: SourceOwnedByParent, Family: FamilyDelivery, Meaning: "Pacto checked who writes the field it would change on a declared Argo CD Application, Flux Kustomization or Flux HelmRelease and another manager, such as the object's parent in Git, owns it, so Pacto leaves it alone", Next: "commit the change in the parent that applies the object, in Git, or remove the field from the parent so Pacto may set it", MCP: readOnly},
+	{Code: ApplierOutsideStageNamespace, Family: FamilyDelivery, Meaning: "Pacto checked where the declared application lives and it is outside the namespace of the workload it applies, where its Stage lives, so the promoter may not switch it", Next: "move the Application to the workload namespace (Applications in any namespace) with the YAML the plan prints, in Git", MCP: "pacto_block_plan"},
+	{Code: SourceNotMediated, Family: FamilyDelivery, Meaning: "Pacto checked the values the declared application selects and it cannot carry them to the signed bundle", Next: "select one values file of the chart, or one Kustomize overlay, for the environment, in Git", MCP: "pacto_block_plan"},
+	{Code: NoSignedBundle, Family: FamilyDelivery, Meaning: "Pacto checked the registry for a signed deploy artifact of the version the application runs and found none an accepted publisher signed", Next: "publish the version the application runs with pacto ci --publish", MCP: "pacto_block_plan"},
+	{Code: DeliveryNotEnabled, Family: FamilyDelivery, Meaning: "Pacto checked the installation and delivery is off, so nothing moves the application to its signed bundle", Next: "helm upgrade with delivery.enabled=true", MCP: "pacto_block_plan"},
+	{Code: ReadOnlyProfile, Family: FamilyDelivery, Meaning: "Pacto checked the installation and it runs under profile observe, which writes nothing outside its namespace", Next: "helm upgrade with profile=default and delivery.enabled=true", MCP: "pacto_block_plan"},
+	{Code: SourceURLHasCredentials, Family: FamilyDelivery, Meaning: "Pacto checked the source URL it would sign into the plan and it carries a user, a query or a fragment, which may hold a credential", Next: "move the credential to the Argo CD repository Secret or the Flux secretRef, in Git", MCP: "pacto_block_plan", NoClosest: true},
+	{Code: SourceNotAllowedByProject, Family: FamilyDelivery, Meaning: "Pacto checked the AppProject of the declared Application and its sourceRepos do not allow the signed bundle's OCI repository", Next: "add the OCI repository to the AppProject's sourceRepos, in Git", MCP: "pacto_block_plan"},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

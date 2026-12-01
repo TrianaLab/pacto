@@ -180,6 +180,13 @@ ControllerOutOfBounds
 AdoptionDeclarationInvalid
 GateNotReachable
 SourceOwnedByParent
+ApplierOutsideStageNamespace
+SourceNotMediated
+NoSignedBundle
+DeliveryNotEnabled
+ReadOnlyProfile
+SourceURLHasCredentials
+SourceNotAllowedByProject
 NotForThisCluster
 RequestExpired
 AmbiguousStage

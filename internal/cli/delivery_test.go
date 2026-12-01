@@ -969,3 +969,30 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 		}
 	}
 }
+
+// TestPrintPlanObjectsDiff: a plan prints its objects diff in one line, then
+// at most five changed objects with their paths, the rest counted, and what
+// Pacto did not compare.
+func TestPrintPlanObjectsDiff(t *testing.T) {
+	d := &delivery.ObjectsDiff{AddedCount: 1, ChangedCount: 7, UnknownCount: 1, Completeness: "partial", Unknown: []string{"ConfigMap prod/x: its content is not readable on both sides"}}
+	for i := range 6 {
+		d.Changed = append(d.Changed, delivery.ObjectChange{Object: delivery.ObjectRef{Kind: "Deployment", Namespace: "prod", Name: fmt.Sprint("d", i)}, Paths: []string{"spec.replicas", "spec.paused"}})
+	}
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Type: delivery.TypePromote, Objects: d}})
+	for _, want := range []string{"diff:      1 added, 0 removed, 7 changed, 1 unknown (partial)\n", "  changed  Deployment prod/d0: spec.replicas, spec.paused\n",
+		"  changed  and 2 more\n", "  unknown  ConfigMap prod/x: its content is not readable on both sides\n"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("want %q in\n%s", want, b.String())
+		}
+	}
+	if strings.Contains(b.String(), "prod/d5") {
+		t.Fatalf("more than five changed objects printed:\n%s", b.String())
+	}
+	b.Reset()
+	printObjectsDiff(&b, nil)
+	printObjectsDiff(&b, &delivery.ObjectsDiff{Unchanged: 2, Completeness: "complete"})
+	if b.String() != "diff:      0 added, 0 removed, 0 changed, 0 unknown (complete)\n" {
+		t.Fatal(b.String())
+	}
+}

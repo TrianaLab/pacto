@@ -167,6 +167,9 @@ type PlanInput struct {
 	// so pacto.manifests calls it only once pacto.published did not fail and
 	// pacto.applier passed (AssemblePlanInput sets it lazily).
 	Manifests func(ctx context.Context) ManifestInspection
+	// FromManifests inspects the deploy artifact of From, for the objects
+	// diff of a promote or a rollback; nil leaves From unread.
+	FromManifests func(ctx context.Context) ManifestInspection
 	// Running is the consumer contract reference running in the Stage's
 	// environment (RunningRevision) for a provision, and RunningWhy why it
 	// is unknown.
@@ -215,6 +218,10 @@ type PlanInput struct {
 // It is pure apart from in.Candidates, and the promoter runs the same function
 // when it admits the operation and again before it moves the pointer.
 func PlanFor(ctx context.Context, in PlanInput) Plan {
+	if in.Manifests != nil {
+		// pacto.manifests and the objects diff read To once.
+		in.Manifests = once(in.Manifests)
+	}
 	p := Plan{
 		IntentDigest: IntentDigest(in.Spec, in.Stage),
 		Type:         in.Spec.Type,
@@ -258,13 +265,56 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		sourceFloor(in, &p)
 		routeToServiceTeam(in, &p)
 	}
-	holdForRecords(in, &p)
-	p.Predicted = predict(in, &p)
+	conclude(ctx, in, &p)
+	return p
+}
+
+// conclude predicts p and, for a promote or a rollback that is not refused,
+// diffs the objects both sides apply.
+func conclude(ctx context.Context, in PlanInput, p *Plan) {
+	holdForRecords(in, p)
+	p.Predicted = predict(in, p)
 	if p.Predicted == PredictRejected {
 		// A refused change never reaches a person: nobody is asked anything.
 		p.Floor, p.Question = Floor{}, ""
+		return
 	}
-	return p
+	if in.Spec.Type == TypePromote || in.Spec.Type == TypeRollback {
+		p.Objects = objectsDiff(ctx, in)
+	}
+}
+
+// once is f called at most once: the first call's context reads, later calls
+// get its answer.
+func once(f func(context.Context) ManifestInspection) func(context.Context) ManifestInspection {
+	var ins *ManifestInspection
+	return func(ctx context.Context) ManifestInspection {
+		if ins == nil {
+			v := f(ctx)
+			ins = &v
+		}
+		return *ins
+	}
+}
+
+// objectsDiff is what To applies differently from From, compared whole
+// document by whole document: nil when To is not inspected. With no From
+// everything To applies is added; a From Pacto does not read leaves every
+// object unknown.
+func objectsDiff(ctx context.Context, in PlanInput) *ObjectsDiff {
+	if in.Manifests == nil {
+		return nil
+	}
+	var from DiffSide
+	switch {
+	case in.Spec.Params.From == "":
+	case in.FromManifests == nil:
+		from.Unread = []string{"Pacto did not read what " + short(in.Spec.Params.From) + " applies"}
+	default:
+		from = in.FromManifests(ctx).Side()
+	}
+	d := DiffObjects(from, in.Manifests(ctx).Side(), true)
+	return &d
 }
 
 // previewProvision is what provisioning will plan once the promote ships To
