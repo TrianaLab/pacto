@@ -122,11 +122,21 @@ func TestBlockGetRoute(t *testing.T) {
 		getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusOK, &d)
 		return d
 	}
-	if d := get(""); d.Name != "pg" || len(d.Setup) != 1 || d.Schema != nil {
+	if d := get(""); d.Name != "pg" || len(d.Setup) != 1 || d.Fields != nil {
 		t.Errorf("summary = %+v", d)
 	}
-	if d := get("&detail=schema"); d.Schema["type"] != "object" {
-		t.Errorf("schema = %+v", d.Schema)
+	first := get("&detail=schema&pageSize=1")
+	if len(first.Fields) != 1 || first.NextCursor == "" {
+		t.Errorf("schema = %+v", first)
+	}
+	if d := get("&detail=schema&pageSize=1&cursor=" + first.NextCursor); len(d.Fields) != 1 || d.Fields[0].Path == first.Fields[0].Path || d.NextCursor != "" {
+		t.Errorf("schema page 2 = %+v", d)
+	}
+	if d := get("&detail=schema&path=storageGi"); len(d.Fields) != 1 || d.Fields[0].Path != "storageGi" {
+		t.Errorf("schema storageGi = %+v", d)
+	}
+	for _, q := range []string{"&detail=code&path=storageGi", "&detail=schema&path=region&cursor=" + first.NextCursor, "&detail=schema&path=nope"} {
+		expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusUnprocessableEntity)
 	}
 	want := map[string]any{}
 	_ = json.Unmarshal(block.InputSchema(testBlock(t, "x")), &want)
@@ -154,6 +164,56 @@ func jsonEqual(a, b any) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
+}
+
+// TestBlockListTouchedRoute: with touched a local dashboard lists the
+// objects Pacto touches, narrowed as the kernel narrows them; a shared one
+// lists none, and relation without touched is refused (A38).
+func TestBlockListTouchedRoute(t *testing.T) {
+	var page BlockList
+	getJSON(t, blockHost(t, false)+"/api/block/list?touched=true&relation=managed&q=db", http.StatusOK, &page)
+	if len(page.Objects) != 0 || page.Partial == "" {
+		t.Errorf("touched = %+v", page)
+	}
+	getJSON(t, blockHost(t, false)+"/api/block/list?touched=true&installation=eu-child", http.StatusOK, &page)
+	if page.Partial == "" {
+		t.Errorf("installation = %+v", page)
+	}
+	reg := &testBlocks{}
+	inv := touchedObjects{{Name: "orders-db", Relation: block.RelationManaged, Environment: "prod"}, {Name: "orders-cache", Relation: block.RelationManaged, Environment: "dev"}}
+	local := mapServer(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Blocks: block.NewKernel(block.Options{Registry: reg, Inventory: inv})})
+	getJSON(t, local+"/api/block/list?touched=true&environment=prod", http.StatusOK, &page)
+	if len(page.Objects) != 1 || page.Objects[0].Name != "orders-db" {
+		t.Errorf("environment = %+v", page)
+	}
+	getJSON(t, local+"/api/block/list?touched=true&pageSize=1", http.StatusOK, &page)
+	if len(page.Objects) != 1 || page.NextCursor == "" {
+		t.Errorf("paged = %+v", page)
+	}
+	down := mapServer(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Blocks: block.NewKernel(block.Options{Registry: reg, Inventory: touchedDown{}})})
+	expectStatus(t, down+"/api/block/list?touched=true", http.StatusServiceUnavailable)
+	expectStatus(t, blockHost(t, true)+"/api/block/list?touched=true", http.StatusForbidden)
+	expectStatus(t, blockHost(t, false)+"/api/block/list?relation=managed", http.StatusUnprocessableEntity)
+	expectStatus(t, blockHost(t, false)+"/api/block/list?environment=prod", http.StatusUnprocessableEntity)
+	expectStatus(t, blockHost(t, false)+"/api/block/list?touched=true&relation=managed", http.StatusOK)
+}
+
+// touchedObjects answers its objects as one page.
+type touchedObjects []block.TouchedObject
+
+func (o touchedObjects) Touched(_ context.Context, q block.ListQuery) (block.TouchedPage, error) {
+	page := block.TouchedPage{Objects: append([]block.TouchedObject{}, o...)}
+	if len(o) > q.Limit {
+		page.Objects, page.Next = page.Objects[:q.Limit], "1"
+	}
+	return page, nil
+}
+
+// touchedDown is an inventory that cannot be read.
+type touchedDown struct{}
+
+func (touchedDown) Touched(context.Context, block.ListQuery) (block.TouchedPage, error) {
+	return block.TouchedPage{}, errors.New("apiserver down")
 }
 
 // TestBlockCheckRoute: a wrong value answers its parameter code at its
@@ -220,6 +280,33 @@ func (f *fakeBlockWriter) Publish(_ *http.Request, w *DeclareWorkload, p block.P
 	return block.Ref{Repo: "reg.io/acme/" + p.Change.Name, Version: "draft-1"}, w == nil, f.err
 }
 
+func (f *fakeBlockWriter) Test(_ *http.Request, w *DeclareWorkload, p block.Plan) (block.Report, error) {
+	f.got, f.subjects = append(f.got, p), append(f.subjects, w)
+	return block.Report{Ref: block.Ref{Repo: "reg.io/acme/" + p.Name}, Verdict: block.VerdictIncomplete}, f.err
+}
+
+// TestBlockTestDraftRoute: with change and intentDigest the suite runs on
+// the draft of the change the viewer planned, through the writer; exactly
+// one of ref and intentDigest, a draft needs its change and a dashboard
+// that plans nothing tests no draft (A37).
+func TestBlockTestDraftRoute(t *testing.T) {
+	w := &fakeBlockWriter{}
+	k := block.NewKernel(block.Options{})
+	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: k, BlockWrites: w})
+	in := BlockChangeInput{Kind: "service", Name: "pay", Start: map[string]any{"workload": "pay"}}
+	var rep BlockReport
+	postJSON(t, base+"/api/block/test", BlockTestInput{Change: &in, IntentDigest: "sha256:i"}, http.StatusOK, &rep)
+	if rep.Ref != "reg.io/acme/pay" || rep.Verdict != block.VerdictIncomplete || w.got[0].IntentDigest != "sha256:i" || w.got[0].Change.Name != "pay" {
+		t.Fatalf("draft = %+v, %+v", rep, w.got)
+	}
+	for _, body := range []BlockTestInput{{}, {Ref: seenRef, IntentDigest: "sha256:i"}, {IntentDigest: "sha256:i"}, {Change: &BlockChangeInput{Kind: "service", Start: map[string]any{"nope": 1}}, IntentDigest: "x"}} {
+		postJSON(t, base+"/api/block/test", body, http.StatusUnprocessableEntity, nil)
+	}
+	w.err = refusal.StalePlan("intentDigest", "sha256:i", "sha256:j")
+	postJSON(t, base+"/api/block/test", BlockTestInput{Change: &in, IntentDigest: "sha256:i"}, http.StatusUnprocessableEntity, nil)
+	postJSON(t, blockHost(t, false)+"/api/block/test", BlockTestInput{Change: &in, IntentDigest: "sha256:i"}, http.StatusForbidden, nil)
+}
+
 // TestBlockWriteRoutes: plan and publish register only with a writer,
 // answer an identified caller only, decode the change as pacto_block_plan
 // does (a bad start is ArgumentInvalid at start) and publish the reviewed
@@ -240,6 +327,12 @@ func TestBlockWriteRoutes(t *testing.T) {
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusOK, &pub)
 	if pub.Ref != "oci://reg.io/acme/pay:draft-1" || !pub.Draft || w.got[0].IntentDigest != "sha256:i" || w.got[0].Change.Edit.Accept[0].Field != "f" {
 		t.Fatalf("published = %+v, %+v", pub, w.got)
+	}
+	// edit reaches the change as paths set and keys reset (A36, DM-28).
+	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: BlockChangeInput{Kind: "ladder", Name: "default",
+		Edit: map[string]any{"environments.dev.offerings": []any{"pg"}, "reset": []any{"x"}}}, IntentDigest: "sha256:i"}, http.StatusOK, nil)
+	if e := w.got[len(w.got)-1].Change.Edit; e == nil || e.Set["environments.dev.offerings"] == nil || len(e.Reset) != 1 {
+		t.Fatalf("edit = %+v", e)
 	}
 	postJSON(t, base+"/api/block/plan", BlockChangeInput{Kind: "service", Start: map[string]any{"nope": 1}}, http.StatusUnprocessableEntity, nil)
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: BlockChangeInput{Kind: "service", Start: map[string]any{"nope": 1}}, IntentDigest: "x"}, http.StatusUnprocessableEntity, nil)

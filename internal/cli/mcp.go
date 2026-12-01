@@ -262,6 +262,11 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 		bc, err := blockCallerFor(ctx, svc, req, c, app.CatalogSource{}, cmd.ErrOrStderr())
 		bc.Accept = accept
 		return app.WithBlockCaller(ctx, bc), err
+	}, Sandbox: func(ctx context.Context, namespace, name, class string) (context.Context, error) {
+		c, _, err := deliveryClient(cmd, d)
+		bc := app.BlockCallerOf(ctx)
+		bc.Sandbox = app.BlockSandbox{Delivery: c, Namespace: namespace, Stage: name, Class: class}
+		return app.WithBlockCaller(ctx, bc), err
 	}}
 }
 

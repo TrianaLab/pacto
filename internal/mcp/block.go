@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -25,6 +26,10 @@ type BlockMode struct {
 	// the caller for change c (its cluster client and signer); nil passes
 	// ctx as it is.
 	Caller func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error)
+	// Sandbox, when set, is ctx carrying the Stage namespace/name a test's
+	// sandbox instance lands on, asking for class; nil starts no sandbox
+	// on a Stage (over HTTP a caller would borrow the server's cluster).
+	Sandbox func(ctx context.Context, namespace, name, class string) (context.Context, error)
 	// scope, when set, is the bundle repositories the caller's view of the
 	// fleet holds a revision of: a block from any other is hidden.
 	scope func(ctx context.Context, req *mcpsdk.CallToolRequest) (map[string]bool, error)
@@ -95,15 +100,28 @@ func viewOfBlock(b block.Block) blockView {
 }
 
 type blockListArgs struct {
-	Kind     string `json:"kind"`
-	Registry string `json:"registry"`
+	Kind         string `json:"kind"`
+	Registry     string `json:"registry"`
+	Touched      bool   `json:"touched"`
+	Relation     string `json:"relation"`
+	Q            string `json:"q"`
+	Environment  string `json:"environment"`
+	Installation string `json:"installation"`
 	pageArgs
+}
+
+// query is the kernel listing a names at page p.
+func (a blockListArgs) query(p block.Page) block.ListQuery {
+	return block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry, Touched: a.Touched, Relation: block.Relation(a.Relation), Q: a.Q,
+		Environment: a.Environment, Installation: a.Installation, Cursor: p.Cursor, Limit: p.Limit}
 }
 
 type blockGetArgs struct {
 	Ref      string `json:"ref"`
 	Detail   string `json:"detail"`
 	Provider string `json:"provider"`
+	Path     string `json:"path"`
+	pageArgs
 }
 
 type blockCheckArgs struct {
@@ -112,8 +130,12 @@ type blockCheckArgs struct {
 	Environments map[string]map[string]any `json:"environments"`
 }
 
-type blockRefArgs struct {
-	Ref string `json:"ref"`
+type blockTestArgs struct {
+	Ref          string `json:"ref"`
+	IntentDigest string `json:"intent_digest"`
+	Sandbox      bool   `json:"sandbox"`
+	Stage        string `json:"stage"`
+	Class        string `json:"class"`
 }
 
 type blockPublishArgs struct {
@@ -130,11 +152,15 @@ type blockPlanView struct {
 	Files        map[string]string `json:"files,omitempty"`
 	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
 	IntentDigest string            `json:"intentDigest,omitempty"`
-	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	// Render is the objects the draft writes at its defaults, every secret
+	// value scrubbed: the test render a person reviews before publishing.
+	Render   []block.Object    `json:"render,omitempty"`
+	Refusals []refusal.Refusal `json:"refusals,omitempty"`
 }
 
 func viewOfPlan(p block.Plan) blockPlanView {
-	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest, Refusals: p.Refusals}
+	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest,
+		Render: p.Render, Refusals: p.Refusals}
 	for name, data := range p.Files {
 		if v.Files == nil {
 			v.Files = map[string]string{}
@@ -180,16 +206,22 @@ func (s *blockPlans) get(caller, digest string) (block.Plan, bool) {
 // registerBlockTools adds the block tools: the reads always, plan and
 // publish when b writes.
 func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
-	k := b.Kernel
 	listTool := &mcpsdk.Tool{
 		Name:        "pacto_block_list",
 		Annotations: readOnly(true),
 		Description: "List the building blocks a registry's organization index holds (services, offerings, golden paths and every kind " +
 			"a story registers), one page at a time, in the index's order: pass a page's nextCursor as cursor with the same arguments for the next. A page reads the registry live, so it is never pinned: " +
-			"pinned is false and a page can shift when the index changes. partial says why a page may miss blocks.",
+			"pinned is false and a page can shift when the index changes. partial says why a page may miss blocks. touched lists instead the " +
+			"objects Pacto touches, by relation: managed (Pacto wrote them), adopted or wrapped (ownership moved to Pacto) and observed (Pacto only reads them), " +
+			"read with this server's own cluster credentials, so only a stdio server lists them.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
-			"kind":     {Type: "string", Description: "List only blocks of this kind"},
-			"registry": {Type: "string", Description: "The registry whose organization index is listed, as host/path"},
+			"kind":         {Type: "string", Description: "List only blocks of this kind"},
+			"registry":     {Type: "string", Description: "The registry whose organization index is listed, as host/path"},
+			"touched":      {Type: "boolean", Description: "List the objects Pacto touches instead of blocks"},
+			"relation":     {Type: "string", Enum: []string{"managed", "adopted", "wrapped", "observed"}, Description: "With touched, list only objects of this relation"},
+			"q":            {Type: "string", Description: "Keep only the blocks or objects whose name holds this text, ignoring case"},
+			"environment":  {Type: "string", Description: "With touched, keep only the objects of this environment"},
+			"installation": {Type: "string", Description: "With touched, list the objects of this installation; another installation's objects are not read yet, which the answer says in partial"},
 		}), nil),
 	}
 	addTool(server, listTool, budgeted(listTool.Name, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockListArgs) (*mcpsdk.CallToolResult, any, error) {
@@ -199,14 +231,17 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 		Name:        "pacto_block_get",
 		Annotations: readOnly(true),
 		Description: "Read one published block by its pinned reference: its kind, outputs, requirements and setup providers. " +
-			"detail answers one view instead: schema (its closed parameters), input_schema (the JSON Schema of the values a consumer " +
+			"detail answers one view instead: schema (its fields, one page at a time in the schema's order, each with its type, bounds, default, " +
+			"deprecation, the field it binds to and its reference page; path narrows the page to one field and the fields under it, and a page's " +
+			"nextCursor passed as cursor with the same ref and path reads the next), input_schema (the JSON Schema of the values a consumer " +
 			"sends, every sensitive value a Secret reference), setup (the providers, or with provider that provider's steps), " +
 			"code (its declarations as published), graph (what it produces and requires) or suite (its own checks).",
-		InputSchema: inputSchema(map[string]property{
+		InputSchema: inputSchema(withPageProps(map[string]property{
 			"ref":      {Type: "string", Description: "The block's reference, oci://repo:version@digest"},
 			"detail":   {Type: "string", Enum: blockGetDetails, Description: "The one view to answer; the summary when absent"},
 			"provider": {Type: "string", Description: "With detail setup: the provider whose setup steps to answer"},
-		}, []string{"ref"}),
+			"path":     {Type: "string", Description: "With detail schema: the field to explain and the fields under it, such as storageGi"},
+		}), []string{"ref"}),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockGetArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockGet(ctx, req, b, a)
 	})
@@ -227,19 +262,21 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_test",
 		Annotations: readOnly(true),
-		Description: "Run a published block's conformance suite: identity and signature, a closed and bounded parameter space, tiers, " +
+		Description: "Run a block's conformance suite: identity and signature, a closed and bounded parameter space, tiers, " +
 			"defaults, sensitive values, outputs, requirements and composition. A check that does not run keeps the verdict incomplete, " +
-			"never passed.",
+			"never passed. Name a published block by ref, or the draft of a plan you made with pacto_block_plan by its intent_digest. " +
+			"sandbox also starts a test instance of a published offering on the Stage stage names, which expires on its own: the answer's " +
+			"Sandbox.Operation names the provision Operation, read with pacto_delivery_get. An agent starts one only when every producer " +
+			"declares cost: none; any other sandbox is for a person to start.",
 		InputSchema: inputSchema(map[string]property{
-			"ref": {Type: "string", Description: "The block's reference, oci://repo:version@digest"},
-		}, []string{"ref"}),
-	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockRefArgs) (*mcpsdk.CallToolResult, any, error) {
-		ref, err := b.visible(ctx, req, a.Ref)
-		if err != nil {
-			return nil, nil, err
-		}
-		r, err := jsonResult(k.Test(ctx, ref, block.TestOptions{}))
-		return r, nil, err
+			"ref":           {Type: "string", Description: "The block's reference, oci://repo:version@digest; or intent_digest"},
+			"intent_digest": {Type: "string", Description: "The intentDigest of a plan you made with pacto_block_plan, to test its draft; or ref"},
+			"sandbox":       {Type: "boolean", Description: "Also start a test instance of the offering on stage, which expires on its own"},
+			"stage":         {Type: "string", Description: "With sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one"},
+			"class":         {Type: "string", Description: "With sandbox, the class the test instance asks for; needed when the offering declares no default class"},
+		}, nil),
+	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockTestArgs) (*mcpsdk.CallToolResult, any, error) {
+		return blockTest(ctx, req, b, plans, a)
 	})
 	if b.Writes || b.Plans {
 		registerBlockPlan(server, b, plans)
@@ -256,8 +293,9 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 		Annotations: readOnly(true),
 		Description: "Plan one change of a building block and write nothing: the exact declarations it would publish, the codes that need " +
 			"a person and the intent digest pacto_block_publish takes. start says where a new draft comes from (" + block.StartKeys + "); " +
-			"values, environments and accept edit a block, checked against the block they fill (block). action is edit (the default), " +
-			"delete or retire. Values are typed JSON, never key=value.",
+			"values, environments and accept edit a block, checked against the block they fill (block); edit sets fields of a document kind by " +
+			"path, such as a ladder's environments.<env>.offerings. action is edit (the default), delete or retire. Values are typed JSON, never key=value. " +
+			"The answer's render is the objects the draft writes at its defaults, every secret value scrubbed.",
 		InputSchema: inputSchema(map[string]property{
 			"kind":         {Type: "string", Description: "The block's kind, such as service, offering or golden-path"},
 			"name":         {Type: "string", Description: "The block's name"},
@@ -273,6 +311,8 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"environments": {Type: "object", Description: "Per environment, the values set there: {<environment>: {<key>: <value>}}"},
 			"accept":       {Type: "array", Items: "object", Description: "The dependency ranges accepted: [{field, range}]; an empty field accepts every proposed range"},
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
+			"edit": {Type: "object", Description: "Fields of the kind's document set by dotted path, {<path>: <value>}; a ladder takes " +
+				strings.Join(block.LadderEditPaths, ", ") + ". Its key reset lists the keys dropped back to their defaults, on a kind that reads what runs (settings)"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
 		}, []string{"kind"}),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
@@ -310,20 +350,17 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		}
 	}
 	digest := fleet.QueryDigest(a)
-	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry}
-	var err error
-	if q.Limit, err = fleet.PageSize(a.PageSize); err != nil {
+	p, err := livePage(a.pageArgs, digest)
+	if err != nil {
 		return nil, nil, err
 	}
-	if a.Cursor != "" {
-		if q.Cursor, err = fleet.CursorSnapshot(a.Cursor); err == nil {
-			_, err = fleet.DecodeCursor(a.Cursor, q.Cursor, digest)
-		}
-		if err != nil {
-			return nil, nil, err
-		}
+	if a.Touched {
+		return blockTouched(ctx, bm, a.query(p), scope != nil, digest)
 	}
-	page, err := bm.Kernel.List(ctx, q)
+	if a.Relation != "" {
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "relation", "relation filters the objects Pacto touches: add touched")
+	}
+	page, err := bm.Kernel.List(ctx, a.query(p))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -353,12 +390,91 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 	return r, nil, err
 }
 
+// livePage is the page a live listing's call asks for: its size, and the
+// kernel's own position its cursor carries for the arguments digest names.
+// ponytail: the position rides in the cursor's snapshot field, since a live
+// listing pins no snapshot.
+func livePage(a pageArgs, digest string) (block.Page, error) {
+	var p block.Page
+	var err error
+	if p.Limit, err = fleet.PageSize(a.PageSize); err != nil || a.Cursor == "" {
+		return p, err
+	}
+	if p.Cursor, err = fleet.CursorSnapshot(a.Cursor); err == nil {
+		_, err = fleet.DecodeCursor(a.Cursor, p.Cursor, digest)
+	}
+	return p, err
+}
+
+// blockSchemaPage is one page of the fields of the block r pins (C45):
+// each field's type, bounds, default, the field it binds to and its
+// reference page, narrowed to a.path and the fields under it.
+func blockSchemaPage(ctx context.Context, k *block.Kernel, r block.Ref, a blockGetArgs) (any, error) {
+	digest := fleet.QueryDigest(a)
+	p, err := livePage(a.pageArgs, digest)
+	if err != nil {
+		return nil, err
+	}
+	page, err := k.Schema(ctx, r, a.Path, p)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"ref": r.String(), "fields": page.Fields, "schemaVersion": page.Version, "asOf": time.Now().UTC().Format(time.RFC3339),
+		"completeness": fleet.CompletenessComplete}
+	if page.Partial != "" {
+		out["partial"], out["completeness"] = page.Partial, fleet.CompletenessPartial
+	}
+	if page.Next != "" {
+		out["nextCursor"] = fleet.EncodeCursor(page.Next, 0, digest)
+	}
+	return out, nil
+}
+
+// blockTouched is one page of the objects Pacto touches. A server whose
+// callers' views narrow the blocks (over HTTP) lists none: the inventory
+// reads with this server's own cluster credentials, which a caller would
+// borrow.
+func blockTouched(ctx context.Context, bm *BlockMode, q block.ListQuery, viewed bool, digest string) (*mcpsdk.CallToolResult, any, error) {
+	if viewed {
+		return nil, nil, refusal.New(refusal.ExecuteNeedsStdio, "touched", "over HTTP the objects Pacto touches are not listed, since they are read with "+
+			"this server's cluster credentials: list them with pacto mcp --transport stdio beside you, or with pacto block list --touched on your machine")
+	}
+	page, err := bm.Kernel.Touched(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := struct {
+		Objects    []block.TouchedObject `json:"objects"`
+		NextCursor string                `json:"nextCursor,omitempty"`
+		Partial    string                `json:"partial,omitempty"`
+		Pinned     bool                  `json:"pinned"`
+		// Total is null: a live inventory says no total.
+		Total *int `json:"total"`
+	}{Objects: append([]block.TouchedObject{}, page.Objects...), Partial: page.Partial}
+	if page.Next != "" {
+		out.NextCursor = fleet.EncodeCursor(page.Next, 0, digest)
+	}
+	r, err := jsonResult(out)
+	return r, nil, err
+}
+
 // blockGet is the block a.ref pins, as its summary or the one view detail
 // names.
 func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a blockGetArgs) (*mcpsdk.CallToolResult, any, error) {
 	r, err := bm.visible(ctx, req, a.Ref)
 	if err != nil {
 		return nil, nil, err
+	}
+	switch {
+	case a.Detail == "schema":
+		out, err := blockSchemaPage(ctx, bm.Kernel, r, a)
+		if err != nil {
+			return nil, nil, err
+		}
+		res, err := jsonResult(out)
+		return res, nil, err
+	case a.Path != "" || a.Cursor != "" || a.PageSize != 0:
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "path", "path, cursor and page_size page the fields of detail schema")
 	}
 	b, idx, err := bm.Kernel.Get(ctx, r)
 	if err != nil {
@@ -367,8 +483,6 @@ func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a
 	ref := b.Ref.String()
 	var out any
 	switch a.Detail {
-	case "schema":
-		out = map[string]any{"ref": ref, "schema": b.Params}
 	case "input_schema":
 		out = map[string]any{"ref": ref, "inputSchema": json.RawMessage(block.InputSchema(b))}
 	case "setup":
@@ -401,6 +515,62 @@ func blockSetup(b block.Block, idx block.SetupIndex, provider string) (any, erro
 		return nil, refusal.New(refusal.ArgumentInvalid, "provider", "the block has no setup steps for "+provider+"; it has them for: "+strings.Join(idx.Providers, ", "))
 	}
 	return map[string]any{"ref": b.Ref.String(), "provider": provider, "steps": string(b.Files["docs/setup/"+provider+".md"])}, nil
+}
+
+// blockTest runs the suite on the block a.ref pins or on the draft of the
+// caller's plan a.intent_digest names, and starts the sandbox a asks for,
+// always as an agent.
+func blockTest(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, plans *blockPlans, a blockTestArgs) (*mcpsdk.CallToolResult, any, error) {
+	opts := block.TestOptions{Sandbox: a.Sandbox, Approval: block.Approval{Agent: true}}
+	var p block.Plan
+	var err error
+	switch {
+	case (a.Ref == "") == (a.IntentDigest == ""):
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "ref", "name exactly one of ref (a published block) and intent_digest (the draft of a plan you made)")
+	case a.IntentDigest != "":
+		user, _ := callerOf(ctx, req)
+		var ok bool
+		if p, ok = plans.get(user, a.IntentDigest); !ok {
+			return nil, nil, refusal.New(refusal.IntentRequired, "intent_digest", "no plan of yours has this intent digest here: plan the change with pacto_block_plan and pass its intentDigest")
+		}
+		if ctx, err = b.withCaller(ctx, p.Change, opts.Approval); err != nil {
+			return nil, nil, err
+		}
+	}
+	if ctx, err = b.sandboxOn(ctx, a); err != nil {
+		return nil, nil, err
+	}
+	var rep block.Report
+	if a.IntentDigest != "" {
+		rep = b.Kernel.TestPlan(ctx, p, opts)
+	} else {
+		ref, err := b.visible(ctx, req, a.Ref)
+		if err != nil {
+			return nil, nil, err
+		}
+		rep = b.Kernel.Test(ctx, ref, opts)
+	}
+	r, err := jsonResult(rep)
+	return r, nil, err
+}
+
+// sandboxOn is ctx with the Stage a's sandbox lands on; stage and class
+// go only with sandbox, and a server that starts no sandbox on a Stage
+// refuses one.
+func (b *BlockMode) sandboxOn(ctx context.Context, a blockTestArgs) (context.Context, error) {
+	ns, name, ok := strings.Cut(a.Stage, "/")
+	switch {
+	case !a.Sandbox && (a.Stage != "" || a.Class != ""):
+		return ctx, refusal.New(refusal.ArgumentInvalid, "sandbox", "stage and class say where and how a sandbox runs: add sandbox")
+	case !a.Sandbox:
+		return ctx, nil
+	case !ok || ns == "" || name == "" || strings.Contains(name, "/"):
+		return ctx, refusal.New(refusal.ArgumentInvalid, "stage", "name the Stage the sandbox runs on as <namespace>/<name>")
+	case b.Sandbox == nil:
+		return ctx, refusal.New(refusal.ExecuteNeedsStdio, "sandbox", "this server starts no sandbox, since it would propose it with its own cluster credentials: "+
+			"start it with pacto mcp --transport stdio beside you, or with pacto block test --sandbox on your machine")
+	}
+	return b.Sandbox(ctx, ns, name, a.Class)
 }
 
 // blockCheck is block.Check over the values a gives the block a.ref pins.

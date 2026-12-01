@@ -49,6 +49,13 @@ type KindSpec struct {
 	Person func(Change) []refusal.Code
 	// AuditPredicate is the predicate type of the record a publish writes.
 	AuditPredicate string
+	// EditPaths are the dotted paths of the kind's document a change sets
+	// with Edit.Set, each <name> one segment; none takes no Set.
+	EditPaths []string
+	// Live says the kind's planner reads what runs: a draft may start from
+	// the running values (Start.AdoptLive) and reset keys to their
+	// defaults (Edit.Reset).
+	Live bool
 	// NA is why a baseline field does not apply, by field name.
 	NA map[string]string
 	// Pending is the story that fills the row; "" once filled.
@@ -88,7 +95,7 @@ func Kinds() []KindSpec {
 			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
 			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		pending(KindEnvironmentOffering, SchemaProducerCRD, refusal.BlockInUse, "515-S13"),
-		pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"),
+		withEditPaths(pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"), LadderEditPaths),
 		pending(KindPolicy, SchemaGateType, refusal.BlockInUse, "511-S9"),
 		pending(KindAgentAccess, SchemaToolList, "", "511-S9"),
 		pending(KindSettings, SchemaSettings, "", "511-S9"),
@@ -99,6 +106,18 @@ func Kinds() []KindSpec {
 		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
 		pending(KindPlacement, SchemaSettings, refusal.EnvironmentInUse, "511-S9"),
 	}
+}
+
+// LadderEditPaths are the paths of the platform map a ladder change sets
+// (DM-28): the offerings and upstreams of an environment, the path and the
+// gates of a named ladder, and the assignment rules.
+var LadderEditPaths = []string{"environments.<env>.offerings", "environments.<env>.upstreams", "ladders.<ladder>.path",
+	"ladders.<ladder>.gates.<segment>", "assignments"}
+
+// withEditPaths is s taking Edit.Set at paths.
+func withEditPaths(s KindSpec, paths []string) KindSpec {
+	s.EditPaths = paths
+	return s
 }
 
 // pending is a row a later story fills: a kind with no in-use code is one

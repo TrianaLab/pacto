@@ -55,6 +55,9 @@ type Start struct {
 	External      *ExternalRef
 	UpgradeOrigin *Ref
 	Revision      *Ref
+	// AdoptLive starts the draft from the running values of what the kind
+	// declares (its live settings), for a kind whose row says Live.
+	AdoptLive bool
 	// Skeleton is the language a golden-path start creates the service
 	// in, among the path's skeletons; empty picks the only one.
 	Skeleton string
@@ -74,7 +77,7 @@ func (s *Start) Name() string {
 		set  bool
 	}{{"scratch", s.Scratch != nil}, {"workload", s.Workload != nil}, {"inferred", s.Inferred != nil}, {"wrap", s.Wrap != nil},
 		{"golden-path", s.GoldenPath != nil}, {"catalog", s.Catalog != nil}, {"import", s.Import != nil}, {"external", s.External != nil},
-		{"upgrade-origin", s.UpgradeOrigin != nil}, {"revision", s.Revision != nil}} {
+		{"upgrade-origin", s.UpgradeOrigin != nil}, {"revision", s.Revision != nil}, {"adopt-live", s.AdoptLive}} {
 		if n.set {
 			return n.name
 		}
@@ -106,6 +109,12 @@ type Edit struct {
 	Accept       []AcceptRange
 	Overlay      []byte
 	Block        *Ref
+	// Set sets fields of the kind's document by dotted path (a ladder's
+	// environments.<env>.offerings), each path one the kind's row lists in
+	// EditPaths; Reset drops the keys back to their defaults, for a kind
+	// whose row says Live.
+	Set   map[string]any
+	Reset []string
 }
 
 // Change is one change to a block: its kind and name, the registry it is
@@ -239,6 +248,21 @@ type ListQuery struct {
 	Limit      int
 	Touched    bool
 	Relation   Relation
+	// Q keeps the blocks, or touched objects, whose name holds it, ignoring
+	// case.
+	Q string
+	// Environment and Installation narrow the touched objects to one
+	// environment (its environment label) and one installation.
+	Environment, Installation string
+}
+
+// narrowsTouched is why a block listing takes no environment or
+// installation.
+const narrowsTouched = "environment and installation narrow the objects Pacto touches: list them with touched"
+
+// named is whether name holds q's text, ignoring case.
+func (q ListQuery) named(name string) bool {
+	return strings.Contains(strings.ToLower(name), strings.ToLower(q.Q))
 }
 
 // State is how far a listed block got: built (a published version), draft
@@ -329,6 +353,10 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		return Plan{}, err
 	}
 	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
+	if r := shapeOf(spec, c); r != nil {
+		p.Refusals = []refusal.Refusal{*r}
+		return p, r
+	}
 	switch {
 	case removes(c):
 		if r := k.inUse(ctx, spec, c); r != nil {
@@ -558,6 +586,10 @@ func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
 		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "state", "no state "+string(q.State)+": use built, draft or inferred")
 	case q.Source != "" && q.Source != SourceInstallation && q.Source != SourceCatalogs:
 		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "source", "no source "+string(q.Source)+": use installation or catalogs")
+	case q.Environment != "":
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "environment", narrowsTouched)
+	case q.Installation != "":
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "installation", narrowsTouched)
 	case q.Consumable && q.Kind != "" && q.Kind != KindOffering:
 		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "consumable", "only offerings are consumed: list --kind offering --consumable")
 	case q.Source == SourceCatalogs:
@@ -571,7 +603,9 @@ func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
 	if q.Limit <= 0 || q.Limit > MaxListPage {
 		q.Limit = MaxListPage
 	}
-	return k.o.Registry.List(ctx, q)
+	page, err := k.o.Registry.List(ctx, q)
+	page.Blocks = slices.DeleteFunc(page.Blocks, func(b Block) bool { return !q.named(b.Name) })
+	return page, err
 }
 
 // Get is the block r pins and the providers it has setup steps for.

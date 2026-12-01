@@ -427,6 +427,17 @@ func TestBlockListTouchedCLI(t *testing.T) {
 	if _, _, err = w.run(t, "list", "--relation", "managed"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
+	// --q and --environment narrow the page; --installation names one the
+	// inventory does not read (A38).
+	if out, _, err = w.run(t, "list", "--touched", "--q", "INVOICES", "--environment", "", "-o", "json"); err != nil || got.Q != "INVOICES" || !strings.Contains(out, `"name": "invoices"`) {
+		t.Fatalf("q: %v %+v %s", err, got, out)
+	}
+	if out, _, err = w.run(t, "list", "--touched", "--installation", "eu-child", "-o", "json"); err != nil || !strings.Contains(out, "another installation") {
+		t.Fatalf("installation: %v %s", err, out)
+	}
+	if _, _, err = w.run(t, "list", "--environment", "prod"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
 	if _, _, err = w.run(t, "list", "--touched", "--relation", "owned"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
@@ -784,6 +795,13 @@ func TestMCPBlockToolsOverStdio(t *testing.T) {
 	if !strings.Contains(out, `"draft":true`) || !w.approval.Agent || w.approval.OnBehalfOf != "ana" || *w.published.Start.Workload != "billing/orders" {
 		t.Fatalf("%s %+v", out, w.approval)
 	}
+	// A stdio server lands a sandbox on the Stage named through this
+	// machine's delivery client (A37).
+	res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_test",
+		Arguments: map[string]any{"ref": "oci://r/pg:1.0.0@sha256:p", "sandbox": true, "stage": "team-a/dev"}})
+	if err != nil || strings.Contains(res.Content[0].(*mcpsdk.TextContent).Text, string(refusal.ExecuteNeedsStdio)) {
+		t.Fatalf("sandbox over stdio: %v %+v", err, res)
+	}
 	if err := cmd.Flags().Set("transport", "http"); err != nil {
 		t.Fatal(err)
 	}
@@ -815,6 +833,21 @@ func TestBlockVariablesGoWithAGoldenPathStart(t *testing.T) {
 	}
 	a.start = "golden-path:oci://r/p:1.0.0@sha256:p"
 	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "reading /nope.yaml") {
+		t.Fatal(err)
+	}
+}
+
+// TestBlockSetResetAndAdoptLive: --set reaches the change as a path set,
+// its value read as JSON or else as the string typed, --reset as the keys
+// reset and --start adopt-live as the live start (A36, DM-28).
+func TestBlockSetResetAndAdoptLive(t *testing.T) {
+	a := blockArgs{set: []string{"environments.dev.offerings=[\"pg\"]", "ladders.default.path=dev"}, reset: []string{"replicas"}, start: "adopt-live"}
+	c, err := a.change("ladder/default")
+	if err != nil || !c.Start.AdoptLive || c.Edit.Set["ladders.default.path"] != "dev" || len(c.Edit.Set["environments.dev.offerings"].([]any)) != 1 || c.Edit.Reset[0] != "replicas" {
+		t.Fatalf("%v %+v %+v", err, c.Start, c.Edit)
+	}
+	a = blockArgs{set: []string{"no-value"}}
+	if _, err := a.change("ladder/default"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
 }

@@ -76,6 +76,24 @@ func (b dashboardBlocks) Publish(r *http.Request, w *dashboard.DeclareWorkload, 
 	return ref, true, err
 }
 
+// Test implements dashboard.BlockWriter: the suite on the draft of p,
+// planned again for the person as Plan plans it.
+func (b dashboardBlocks) Test(r *http.Request, w *dashboard.DeclareWorkload, p block.Plan) (block.Report, error) {
+	if !b.d.id.auth.Local() {
+		call, err := b.shared(r, w, p.Change)
+		if err != nil {
+			return block.Report{}, err
+		}
+		return b.k.TestPlan(call.ctx, p, block.TestOptions{}), nil
+	}
+	ctx, c, err := b.caller(r, p.Change, block.Approval{})
+	if err != nil {
+		return block.Report{}, err
+	}
+	p.Change = c
+	return b.k.TestPlan(ctx, p, block.TestOptions{}), nil
+}
+
 // auditBlock logs one block publish: who, the kind and what was written.
 func auditBlock(ctx context.Context, who string, c block.Change, ref block.Ref) {
 	logging.LoggerFromContext(ctx).Info("declaration written", slog.String("via", "dashboard"), slog.String("verb", "block-publish"),

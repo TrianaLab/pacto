@@ -36,17 +36,20 @@ type blockArgs struct {
 	envValues     []string
 	// accept names, with a workload start, the dependencies whose proposed
 	// range is accepted, else the proposed fields an accept edit accepts.
-	accept   []string
-	proposed bool
-	upgrade  bool
-	req      app.DeclareRequest
-	acc      app.AcceptOptions
-	catalog  app.CatalogSource
+	accept []string
+	// set and reset are the document paths an edit sets (path=value) and
+	// the keys it resets to their defaults.
+	set, reset []string
+	proposed   bool
+	upgrade    bool
+	req        app.DeclareRequest
+	acc        app.AcceptOptions
+	catalog    app.CatalogSource
 }
 
 // register adds the shared flags to f.
 func (a *blockArgs) register(f *pflag.FlagSet) {
-	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>")
+	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref>, revision:<digest> or adopt-live")
 	f.StringVar(&a.block, "block", "", "the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters")
 	f.StringVar(&a.action, "action", "", "what the change does to the block: edit (the default), delete or retire")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
@@ -67,6 +70,8 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from "+backstageTokenEnv)
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>")
 	f.StringArrayVar(&a.accept, "accept", nil, "with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more")
+	f.StringArrayVar(&a.set, "set", nil, "a field of the kind's document set by dotted path, as <path>=<value> (the value read as JSON, else as a string), such as a ladder's environments.<env>.offerings; repeat it for more")
+	f.StringArrayVar(&a.reset, "reset", nil, "a key dropped back to its default, on a kind that reads what runs (settings); repeat it for more")
 	f.BoolVar(&a.proposed, "proposed", false, "with no start, accept every dependency range the service's newest published version proposes")
 	f.StringVar(&a.acc.Break, "break", "", "with no start, accept the break this provider version announces, as <provider>@<version>")
 	f.StringVar(&a.acc.From, "from", "", "with --break, the provider's checkout or oci:// ref to read an unpublished break from")
@@ -115,10 +120,12 @@ func parseBlockStart(s, offering, repo string) (*block.Start, error) {
 			return nil, refusal.New(refusal.ArgumentInvalid, "--start", "reading the wrap source "+ref+": "+err.Error())
 		}
 		return &block.Start{Wrap: &w}, nil
+	case "adopt-live":
+		return &block.Start{AdoptLive: true}, nil
 	case "":
 		return nil, nil
 	}
-	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog:, import:, upgrade-origin: or revision:")
+	return nil, refusal.New(refusal.ArgumentInvalid, "--start", "no start "+name+": use scratch, workload:, inferred:, wrap:, golden-path:, external:, catalog:, import:, upgrade-origin:, revision: or adopt-live")
 }
 
 // readValues decodes a YAML or JSON file into out, through JSON so numbers
@@ -162,6 +169,9 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path; the other starts read theirs from the cluster or the ref")
 	}
 	c.Edit = edit
+	if err == nil {
+		err = a.paths(&c)
+	}
 	if start == nil && (a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "") {
 		a.accepts(&c) // no start: the change accepts on the service the name names
 	}
@@ -238,6 +248,31 @@ func (a *blockArgs) edit() (*block.Edit, error) {
 		e.Environments[env] = vals
 	}
 	return a.filling(e), nil
+}
+
+// paths adds to c's edit the document paths --set sets and the keys
+// --reset resets.
+func (a *blockArgs) paths(c *block.Change) error {
+	if len(a.set) == 0 && len(a.reset) == 0 {
+		return nil
+	}
+	if c.Edit == nil {
+		c.Edit = &block.Edit{}
+	}
+	c.Edit.Reset = a.reset
+	for _, kv := range a.set {
+		key, raw, ok := strings.Cut(kv, "=")
+		if !ok || key == "" {
+			return refusal.New(refusal.ArgumentInvalid, "--set", kv+" is no <path>=<value>")
+		}
+		var v any = raw
+		_ = json.Unmarshal([]byte(raw), &v) // ponytail: a value that is no JSON is the string as typed
+		if c.Edit.Set == nil {
+			c.Edit.Set = map[string]any{}
+		}
+		c.Edit.Set[key] = v
+	}
+	return nil
 }
 
 // filling is e filling the block --block names, nil when e sets nothing.
@@ -352,7 +387,10 @@ type blockPlanView struct {
 	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
 	Notes        []block.Note      `json:"notes,omitempty"`
 	IntentDigest string            `json:"intentDigest,omitempty"`
-	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	// Render is the objects the draft writes at its defaults, every secret
+	// value scrubbed.
+	Render   []block.Object    `json:"render,omitempty"`
+	Refusals []refusal.Refusal `json:"refusals,omitempty"`
 	// Declare and Accept are the engine's own plan, when it drafted one:
 	// every range, who signs, the cluster read's coverage and the drafts.
 	Declare *app.DeclarePlan `json:"declare,omitempty"`
@@ -366,7 +404,7 @@ type blockPlanView struct {
 // viewOfPlan is p as pacto block plan prints it, with the engine's own plan.
 func viewOfPlan(p block.Plan, seen *app.BlockSeen) blockPlanView {
 	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: p.Change, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, IntentDigest: p.IntentDigest, Refusals: p.Refusals, Declare: seen.DeclarePlan, Accept: seen.AcceptPlan}
+		Notes: p.Notes, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Declare: seen.DeclarePlan, Accept: seen.AcceptPlan}
 	if seen.DeclarePlan != nil {
 		v.PullRequest = seen.DeclarePlan.PullRequest
 	}
@@ -523,6 +561,7 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 		return err
 	}
 	printEnginePlan(w, p, seen)
+	printRender(w, p.Render)
 	if err == nil && p.IntentDigest != "" && (seen.DeclarePlan == nil || seen.DeclarePlan.Unchanged == "") {
 		_, _ = fmt.Fprintf(w, "nothing was written: run pacto block publish with the same arguments and --intent %s\n", p.IntentDigest)
 	}
@@ -557,6 +596,19 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	}
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
+	}
+}
+
+// printRender prints the objects the draft writes at its defaults, one
+// line each.
+func printRender(w io.Writer, objs []block.Object) {
+	for _, o := range objs {
+		meta, _ := o["metadata"].(map[string]any)
+		name, _ := meta["name"].(string)
+		if ns, _ := meta["namespace"].(string); ns != "" {
+			name = ns + "/" + name
+		}
+		_, _ = fmt.Fprintf(w, "renders: %v %s\n", o["kind"], name)
 	}
 }
 
