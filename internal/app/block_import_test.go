@@ -256,6 +256,26 @@ func TestImportHeldUnverifiedSignature(t *testing.T) {
 	refusedWith(t, err, p, refusal.BlockSignatureUnverified)
 }
 
+// TestImportPublisherKinds: a publisher listing kinds is trusted only for
+// those, and a producer package only from a publisher that lists producer.
+func TestImportPublisherKinds(t *testing.T) {
+	e := newImportEnv(t)
+	only := func(kinds ...block.Kind) context.Context {
+		return e.trusting(t, block.Publisher{Key: e.vendorPEM, Kinds: kinds})
+	}
+	p, err := e.svc.BlockKernel().PlanChange(only(block.KindGoldenPath), e.change(e.src, ""))
+	refusedWith(t, err, p, refusal.BlockSignatureUnverified)
+	if acc := acceptanceOf(t, e.plan(t, only(block.KindOffering), e.change(e.src, ""))); acc.TrustedBy != trustedBySettings {
+		t.Fatalf("%+v", acc)
+	}
+	if _, refused := e.svc.judgeImport(e.ctx(t), e.src, block.KindProducer); len(refused) != 1 || refused[0].Code != refusal.BlockSignatureUnverified {
+		t.Fatalf("a producer package trusted by a publisher that lists no kinds: %+v", refused)
+	}
+	if j, refused := e.svc.judgeImport(only(block.KindProducer), e.src, block.KindProducer); len(refused) != 0 || j.trustedBy != trustedBySettings {
+		t.Fatalf("%+v %+v", j, refused)
+	}
+}
+
 // TestImportRerunsSuite: a block whose default is outside its own range is
 // refused here with DefaultOutOfRange, though its publisher's verdict
 // says it passed.
@@ -666,7 +686,7 @@ func TestCatalogDefaultSignerJudgesEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
-	caller := BlockCaller{Facts: block.Facts{Read: true, Trust: &block.Trust{Publishers: []block.Publisher{{Key: pem}}}},
+	caller := BlockCaller{Facts: block.Facts{Read: true, Trust: &block.Trust{Publishers: []block.Publisher{{Key: pem, Kinds: packKinds}}}},
 		Declare: DeclareRequest{Signing: declareSigning{TrustedRoot: writeTemp(t, "root.json", string(ss.RootJSON))}}}
 	p, err := e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), caller), e.change())
 	if err != nil || !strings.HasPrefix(rows(t, p).SignedBy, externalcatalog.DefaultSigner) {

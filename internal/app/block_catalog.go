@@ -156,7 +156,11 @@ func (pl catalogPlanner) importEntries(ctx context.Context, pack catalogpack.Pac
 	ctx = WithBlockCaller(ctx, caller)
 	for _, e := range pack.Entries {
 		ref := block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()}
-		if _, refused := pl.s.judgeImport(ctx, ref, e.Kind != catalogpack.KindPackage); len(refused) > 0 {
+		kind, ok := catalogKinds[e.Kind]
+		if !ok { // a package: Decode admits no other kind
+			kind = block.KindProducer
+		}
+		if _, refused := pl.s.judgeImport(ctx, ref, kind); len(refused) > 0 {
 			return refused
 		}
 	}

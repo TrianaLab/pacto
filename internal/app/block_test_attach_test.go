@@ -117,7 +117,7 @@ func TestGetNewestVerdictPerSigner(t *testing.T) {
 		t.Fatalf("%+v", b.Provenance)
 	}
 	e.failing(importReg{layer: true})
-	if got := newestVerdict(e.svc.blockVerdicts(e.ctx(t), e.src)); got != "unknown" {
+	if got := newestVerdict(e.svc.blockVerdicts(e.ctx(t), e.src, block.KindOffering)); got != "unknown" {
 		t.Fatal(got)
 	}
 }

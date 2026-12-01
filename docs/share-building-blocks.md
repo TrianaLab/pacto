@@ -50,6 +50,7 @@ blocks:
         -----BEGIN PUBLIC KEY-----
         ...
         -----END PUBLIC KEY-----
+      kinds: [offering, producer]
   catalogs:
     - name: a
       ref: ghcr.io/platform-a/catalogs/a:1.0.0
@@ -58,7 +59,10 @@ blocks:
 ```
 
 A publisher is a keyless identity with its issuer, or a PEM public key. An
-empty list trusts nobody, so every import waits for a person. The chart
+optional `kinds` list limits the block kinds it is trusted for. A producer
+package installs controllers in the cluster, so Pacto trusts one only from
+a publisher whose `kinds` lists `producer`. An empty list trusts nobody, so
+every import waits for a person. The chart
 renders both lists into the ConfigMap `<release>-blocks`, at most 32
 publishers and 16 catalogs; the
 [Helm reference](integrations/kubernetes/helm-reference.md) list each

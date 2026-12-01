@@ -407,7 +407,7 @@ func TestCatalogVerifiesKeylessPack(t *testing.T) {
 	// installation's own list trusts: a pack's signer vouches for no entry.
 	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
 	caller := BlockCaller{RunTrust: RunTrust{Publisher: id, Issuer: iss}, Declare: DeclareRequest{Signing: declareSigning{TrustedRoot: rootPath}},
-		Facts: block.Facts{Read: true, Trust: &block.Trust{Publishers: []block.Publisher{{Key: pem}}}}}
+		Facts: block.Facts{Read: true, Trust: &block.Trust{Publishers: []block.Publisher{{Key: pem, Kinds: packKinds}}}}}
 	p, err := k.PlanChange(WithBlockCaller(t.Context(), caller), e.change())
 	if err != nil || rows(t, p).SignedBy != id+" from "+iss {
 		t.Fatal(err, string(p.Declarations))
@@ -716,3 +716,7 @@ func TestCatalogKeptRevisionUnreadableRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// packKinds are the kinds a catalog pack's entries are: a vendor trusted
+// for them all, producer packages included.
+var packKinds = []block.Kind{block.KindOffering, block.KindGoldenPath, block.KindProducer}

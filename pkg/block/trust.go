@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -24,11 +25,24 @@ const (
 )
 
 // Publisher is one publisher an installation trusts: a keyless identity
-// with its OIDC issuer, or a PEM public key.
+// with its OIDC issuer, or a PEM public key. Kinds, when set, are the only
+// block kinds it is trusted for.
 type Publisher struct {
 	Identity string `json:"identity,omitempty" yaml:"identity,omitempty"`
 	Issuer   string `json:"issuer,omitempty" yaml:"issuer,omitempty"`
 	Key      string `json:"key,omitempty" yaml:"key,omitempty"`
+	Kinds    []Kind `json:"kinds,omitempty" yaml:"kinds,omitempty"`
+}
+
+// Judges reports whether p is trusted for a block of kind k: one of the
+// kinds it lists, or, when it lists none, every kind but a producer
+// package, which runs controllers in the cluster and so is trusted only
+// from a publisher that names producer.
+func (p Publisher) Judges(k Kind) bool {
+	if len(p.Kinds) == 0 {
+		return k != KindProducer
+	}
+	return slices.Contains(p.Kinds, k)
 }
 
 // Catalog is one catalog an installation reads: its name, its OCI
@@ -95,6 +109,15 @@ func (t Trust) Validate() error {
 
 func (p Publisher) validate() error {
 	keyless := p.Identity != "" || p.Issuer != ""
+	known := Kinds()
+	if len(p.Kinds) > len(known) {
+		return fmt.Errorf("kinds: %d listed, more than the %d block kinds", len(p.Kinds), len(known))
+	}
+	for _, k := range p.Kinds {
+		if !slices.ContainsFunc(known, func(s KindSpec) bool { return s.Kind == k }) {
+			return fmt.Errorf("kinds: %q is not a block kind", k)
+		}
+	}
 	switch {
 	case keyless && p.Key != "":
 		return errors.New("names both a keyless identity and a key: give one")

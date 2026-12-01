@@ -53,7 +53,21 @@ tests:
     template: templates/blocks-configmap.yaml
     set:
       blocks.publishers:
-        - {identity: ana@acme.com, issuer: 'https://accounts.google.com', kinds: [offering]}
+        - {identity: ana@acme.com, issuer: 'https://accounts.google.com', kind: offering}
+    asserts:
+      - failedTemplate: {errorPattern: "publishers"}
+  - it: a publisher's kinds render beside it
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.publishers:
+        - {identity: ana@acme.com, issuer: 'https://accounts.google.com', kinds: [producer, offering]}
+    asserts:
+      - matchRegex: {path: 'data["blocks.yaml"]', pattern: 'kinds:\n  - producer\n  - offering'}
+  - it: the schema refuses a kind that is no block kind
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.publishers:
+        - {identity: ana@acme.com, issuer: 'https://accounts.google.com', kinds: [cluster]}
     asserts:
       - failedTemplate: {errorPattern: "publishers"}
   - it: the schema refuses a publisher with no key and no identity

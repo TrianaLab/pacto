@@ -63,14 +63,14 @@ func (cs blockCatalogs) Entries(ctx context.Context, c block.Catalog) ([]block.B
 // them (TrustTrusted, or the code that would hold it), and the publisher's
 // suite verdict, shown and never used.
 func (cs blockCatalogs) Judge(ctx context.Context, b *block.Block) {
-	signedBy, _, r := cs.s.importSigner(ctx, b.Ref)
+	signedBy, _, r := cs.s.importSigner(ctx, b.Ref, b.Kind)
 	b.Provenance.Publisher, b.Provenance.Trust = signedBy, block.TrustTrusted
 	if r != nil {
 		b.Provenance.Trust = string(r.Code)
 	} else {
 		b.Provenance.Signer = signedBy
 	}
-	b.Provenance.Verdict = cs.s.publisherVerdict(ctx, b.Ref)
+	b.Provenance.Verdict = cs.s.publisherVerdict(ctx, b.Ref, b.Kind)
 }
 
 // catalogEntryRef is the pinned reference of the entry ref names as

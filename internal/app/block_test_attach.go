@@ -57,19 +57,19 @@ func (s *Service) AttachBlockTest(ctx context.Context, rep block.Report) (string
 	return attachSigned(ctx, s.env().publishRegistry(), &c.Signer, blockTestType, body, rep.Ref.Repo, rep.Ref.Digest)
 }
 
-// blockVerdicts are the newest suite verdict on r of each signer the
-// caller trusts, by signer: a block-test referrer no trusted signature
+// blockVerdicts are the newest suite verdict on r, a block of kind, of
+// each signer the caller trusts for kind, by signer: a block-test referrer no trusted signature
 // verifies, or that names another digest, is not shown.
 // ponytail: newest is the latest At the record states, which its signer
 // signed; at most maxImportReferrers records are read.
-func (s *Service) blockVerdicts(ctx context.Context, r block.Ref) ([]block.Verdict, error) {
+func (s *Service) blockVerdicts(ctx context.Context, r block.Ref, kind block.Kind) ([]block.Verdict, error) {
 	caller := BlockCallerOf(ctx)
 	reg := s.store(caller.Declare)
 	refs, err := reg.Referrers(ctx, r.Repo, r.Digest, blockTestType)
 	if err != nil {
 		return nil, err
 	}
-	verifiers, rerr := s.trustedVerifiers(caller)
+	verifiers, rerr := s.trustedVerifiers(caller, kind)
 	if rerr != nil {
 		return nil, rerr
 	}

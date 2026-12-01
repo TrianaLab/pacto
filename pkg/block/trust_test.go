@@ -107,3 +107,28 @@ func TestTrustBounds(t *testing.T) {
 		t.Fatalf("33 publishers: %v", err)
 	}
 }
+
+// TestPublisherKinds: a publisher with no kinds is trusted for every kind
+// but a producer package; one that lists kinds only for those.
+func TestPublisherKinds(t *testing.T) {
+	all := Publisher{Identity: "a", Issuer: "i"}
+	if !all.Judges(KindOffering) || all.Judges(KindProducer) {
+		t.Fatalf("no kinds: offering %v producer %v", all.Judges(KindOffering), all.Judges(KindProducer))
+	}
+	prod := Publisher{Identity: "a", Issuer: "i", Kinds: []Kind{KindProducer}}
+	if !prod.Judges(KindProducer) || prod.Judges(KindOffering) {
+		t.Fatalf("producer only: producer %v offering %v", prod.Judges(KindProducer), prod.Judges(KindOffering))
+	}
+	got, err := ParseTrust([]byte("publishers:\n  - {identity: a, issuer: b, kinds: [producer, offering]}\n"))
+	if err != nil || len(got.Publishers[0].Kinds) != 2 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for name, raw := range map[string]string{
+		"unknown kind": "publishers:\n  - {identity: a, issuer: b, kinds: [cluster]}\n",
+		"too many":     "publishers:\n  - {identity: a, issuer: b, kinds: [" + strings.Repeat("offering, ", len(Kinds())) + "offering]}\n",
+	} {
+		if _, err := ParseTrust([]byte(raw)); err == nil || !strings.Contains(err.Error(), "kinds") {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+}

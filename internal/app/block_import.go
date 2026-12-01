@@ -130,7 +130,7 @@ func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, i
 // signer judged, the suite run on it here and the overlay checked to only
 // narrow. The declarations are the acceptance; the files add the overlay.
 func (s *Service) importEntry(ctx context.Context, ref block.Ref, catalog, registry, name string, overlay []byte) (block.Plan, importDraftOf, error) {
-	j, refused := s.judgeImport(ctx, ref, true)
+	j, refused := s.judgeImport(ctx, ref, block.KindOffering)
 	if len(refused) == 0 {
 		var more []refusal.Refusal
 		j.b.Overlay, more = overlayDoc(overlay)
@@ -218,19 +218,20 @@ func personCodes(refused []refusal.Refusal) []refusal.Code {
 	return out
 }
 
-// judgeImport pins ref, judges its signer and, for a bundle, runs the
+// judgeImport pins ref, judges its signer by the publishers trusted for
+// kind and, for a bundle (every kind but a producer package), runs the
 // suite on it: every failed check refuses with its own code. The
 // publisher's verdict is read for display only.
-func (s *Service) judgeImport(ctx context.Context, ref block.Ref, bundle bool) (importJudged, []refusal.Refusal) {
+func (s *Service) judgeImport(ctx context.Context, ref block.Ref, kind block.Kind) (importJudged, []refusal.Refusal) {
 	src, r := s.pinImport(ctx, ref)
 	if r != nil {
 		return importJudged{src: ref}, []refusal.Refusal{*r}
 	}
 	j := importJudged{src: src}
-	if j.signedBy, j.trustedBy, r = s.importSigner(ctx, src); r != nil {
+	if j.signedBy, j.trustedBy, r = s.importSigner(ctx, src, kind); r != nil {
 		return j, []refusal.Refusal{*r}
 	}
-	if !bundle {
+	if kind == block.KindProducer {
 		return j, nil
 	}
 	k := s.BlockKernel()
@@ -281,14 +282,14 @@ func (s *Service) pinImport(ctx context.Context, ref block.Ref) (block.Ref, *ref
 // at all.
 // ponytail: a signature by a public key nobody listed cannot be verified
 // without that key, so it reads as unverified, never as untrusted.
-func (s *Service) importSigner(ctx context.Context, src block.Ref) (string, string, *refusal.Refusal) {
+func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Kind) (string, string, *refusal.Refusal) {
 	caller := BlockCallerOf(ctx)
 	at := src.String()
 	if !caller.Facts.Read && caller.RunTrust.empty() {
 		return "", "", importNotTrusted(at, at+" is held: the trust list could not be read, so whether its publisher is trusted is unknown")
 	}
 	reg := s.store(caller.Declare)
-	verifiers, err := s.trustedVerifiers(caller)
+	verifiers, err := s.trustedVerifiers(caller, kind)
 	if err != nil {
 		return "", "", err
 	}
@@ -326,11 +327,11 @@ type namedVerifier struct {
 	verify   publish.BundleVerifier
 }
 
-// trustedVerifiers are the publishers caller trusts: its run's own trust,
-// then the installation's list. A keyless publisher is judged under the
+// trustedVerifiers are the publishers caller trusts for kind: its run's
+// own trust, then the entries of the installation's list that judge kind. A keyless publisher is judged under the
 // caller's trusted root (public-good Sigstore's by default), read only
 // when one is listed.
-func (s *Service) trustedVerifiers(caller BlockCaller) ([]namedVerifier, *refusal.Refusal) {
+func (s *Service) trustedVerifiers(caller BlockCaller, kind block.Kind) ([]namedVerifier, *refusal.Refusal) {
 	var out []namedVerifier
 	run := caller.RunTrust
 	if run.Key != "" {
@@ -346,7 +347,11 @@ func (s *Service) trustedVerifiers(caller BlockCaller) ([]namedVerifier, *refusa
 		pubs = append(pubs, block.Publisher{Identity: run.Publisher, Issuer: run.Issuer})
 	}
 	if caller.Facts.Trust != nil {
-		pubs = append(pubs, caller.Facts.Trust.Publishers...)
+		for _, p := range caller.Facts.Trust.Publishers {
+			if p.Judges(kind) {
+				pubs = append(pubs, p)
+			}
+		}
 	}
 	for i, p := range pubs {
 		by := trustedBySettings
@@ -386,8 +391,8 @@ func publisherVerifier(caller BlockCaller, p block.Publisher) (string, publish.B
 // publisherVerdict is the newest verdict a signer the caller trusts
 // attached to src (blockVerdicts): shown beside the local verdict, never
 // used for it.
-func (s *Service) publisherVerdict(ctx context.Context, src block.Ref) string {
-	return newestVerdict(s.blockVerdicts(ctx, src))
+func (s *Service) publisherVerdict(ctx context.Context, src block.Ref, kind block.Kind) string {
+	return newestVerdict(s.blockVerdicts(ctx, src, kind))
 }
 
 // Publish copies the planned import by digest with its signature
