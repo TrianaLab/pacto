@@ -6,8 +6,9 @@
   import { onMount, onDestroy, untrack, type Snippet } from 'svelte';
   import { FleetMapStore, type GroupBy, type MapScope } from '../data/api/map.ts';
   import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform } from '../../lib/fleetMap/render';
-  import { Camera, L1, L2, L3, LEVEL_NAMES, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
-  import type { Lens } from '../../lib/fleetMap/lens';
+  import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
+  import { circleAt } from '../../lib/fleetMap/hit';
+  import { groupCount, type Lens, type MapGroup } from '../../lib/fleetMap/lens';
   import RenderRail from './RenderRail.svelte';
   import { focus, focusService, exitFocus } from './focus.svelte.ts';
   import { focusView, renderFocus, hitFocus, edgeTip, type FocusFrame } from '../../lib/fleetMap/focus';
@@ -39,7 +40,8 @@
   let pedges: PlacedEdge[] = [];
   // the mockup's selection panel (showPanel/hidePanel) and hover tip (hoverAt/showTip/hideTip)
   let sel = $state<PlacedNode | null>(null);
-  let tip = $state<{ l: number; t: number; n: PlacedNode } | null>(null);
+  let tip = $state<{ l: number; t: number; n?: PlacedNode; g?: MapGroup } | null>(null);
+  let hoverGroup: string | null = null;
   const STATUS: Record<string, string> = { ok: 'Compliant', Compliant: 'Compliant', warn: 'Warning', Warning: 'Warning', err: 'Not compliant', NonCompliant: 'Not compliant', Invalid: 'Not compliant', unknown: 'Unknown', Unknown: 'Unknown', reference: 'Reference', Reference: 'Reference', NotEvaluated: 'Not judged' };
   const COL: Record<string, string> = { Compliant: 'ok', Warning: 'warn', 'Not compliant': 'err', Unknown: 'neutral', Reference: 'info', 'Not judged': 'info' };
   const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : STATUS[n.status ?? ''] ?? 'Unknown');
@@ -47,7 +49,18 @@
   const neighbours = (p: PlacedNode) => ({ out: pedges.filter((e) => e.a === p).map((e) => e.b), inc: pedges.filter((e) => e.b === p).map((e) => e.a) });
   const openNode = (n: PlacedNode['node']) => (location.hash = svcLink({ name: nameOf(n), external: n.external }));
   const openSvc = (p: PlacedNode) => openNode(p.node);
-  const hitAt = (sx: number, sy: number) => { const [wx, wy] = toWorld(cam.view, sx, sy); return placed.find((p) => p.vis && (p.x - wx) ** 2 + (p.y - wy) ** 2 < (8 / cam.view.k) ** 2) ?? null; };
+  // the mockup's nodeAt and groupAt: the Groups level draws no service, so a service is hit from Services on (the nearest
+  // drawn one), and a group bubble only on Groups, where a click zooms into it
+  const hitAt = (sx: number, sy: number) => {
+    if (level(gapOf(cam.view.k)) < 1) return null;
+    const [wx, wy] = toWorld(cam.view, sx, sy); const r = Math.max(NODE_R * 2.2, 7 / cam.view.k);
+    let best: PlacedNode | null = null, bd = r * r;
+    for (const p of placed) { const d = (p.x - wx) ** 2 + (p.y - wy) ** 2; if (p.vis && d < bd) { bd = d; best = p; } }
+    return best;
+  };
+  const groupAt = (sx: number, sy: number) => { if (level(gapOf(cam.view.k)) > 0) return null; const [wx, wy] = toWorld(cam.view, sx, sy); return circleAt(store.answer?.groups ?? [], wx, wy); };
+  function flyToGroup(g: MapGroup) { cam.go(viewFor(vp, g.x, g.y, clampK(Math.max(Math.min((vp.w - 80) / (2 * g.r), (vp.h - 120) / (2 * g.r)), kForGap(L1 * 1.3)), fitk))); request(); }
+  const groupMatch = (g: MapGroup) => { const s = g.match?.services, d = g.match?.dependencies; const a = (k: 'matched' | 'expectedOnly' | 'observedOnly' | 'insufficient') => (s?.[k] ?? 0) + (d?.[k] ?? 0); return { matched: a('matched'), eno: a('expectedOnly'), one: a('observedOnly'), ins: a('insufficient') }; };
 
   // focus mode (the mockup's focusService/exitFocus): the diagram has its own space, so entering saves the map's view
   // and leaving puts it back; the cards fade in from the centre over 240 ms
@@ -115,7 +128,7 @@
       edges.push(...placeEdges(pg, ns));
     }
     pedges = edges;
-    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, mode: problems ? { kind: 'problems' } as never : undefined });
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, mode: problems ? { kind: 'problems' } as never : undefined });
     const g = inView.length === 1 ? inView[0] : null;
     const c = g ? g.label || g.key : '';
     if (c !== (crumbs[0] ?? '')) crumbs = c ? [c] : []; // a new array every frame re-rendered the breadcrumb on every frame
@@ -155,7 +168,12 @@
       etip = h.edge ? { l: Math.max(8, Math.min(x + 14, vp.w - 300)), t: Math.max(8, Math.min(y + 14, vp.h - 150)), e: edgeTip(h.edge, focus.L.asOf) } : null;
       return;
     }
-    if (!drag) { const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; const n = hitAt(x, y); tip = n ? { l: Math.max(8, Math.min(x + 14, vp.w - 260)), t: Math.max(8, Math.min(y + 14, vp.h - 120)), n } : null; cv.style.cursor = n ? 'pointer' : ''; return; }
+    if (!drag) {
+      const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top;
+      const n = hitAt(x, y) ?? undefined, g = n ? undefined : groupAt(x, y) ?? undefined;
+      if ((g?.key ?? null) !== hoverGroup) { hoverGroup = g?.key ?? null; request(); }
+      tip = n || g ? { l: Math.max(8, Math.min(x + 14, vp.w - 260)), t: Math.max(8, Math.min(y + 14, vp.h - 120)), n, g } : null; cv.style.cursor = n || g ? 'pointer' : ''; return;
+    }
     tip = null;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
@@ -168,11 +186,14 @@
     if (!d || d.moved) return;
     const r = cv.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    // in focus a click opens the card, Shift moves the focus to it; on the map Shift focuses, a click selects
+    // the mockup's clickAt: in focus a click opens the card and Shift moves the focus to it; on the map a click opens the
+    // service and Shift focuses it; on the Groups level a click on a group zooms into it; a click on nothing deselects
     if (focus.L) { const n = ffr && hitFocus(focus.L, ffr, x, y).node; if (n) { if (e.shiftKey && n.key !== focus.L.focus.key) void focusService(n.key, { hops: focus.L.hops }); else openNode(n); } return; }
     const n = hitAt(x, y);
-    if (n && e.shiftKey) { void focusService(n.node.key); return; }
-    sel = n;
+    if (n) { if (e.shiftKey) void focusService(n.node.key); else openSvc(n); return; }
+    const g = groupAt(x, y);
+    if (g) { tip = null; hoverGroup = null; flyToGroup(g); return; }
+    sel = null;
   }
   function dbl(e: MouseEvent) { const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; if (focus.L) { const n = ffr && hitFocus(focus.L, ffr, x, y).node; if (n) openNode(n); return; } const n = hitAt(x, y); if (n) openSvc(n); }
   // the mockup's wheel step (a pinch, a wheel with ctrlKey, steps harder); line and page deltas read as pixels
@@ -246,7 +267,7 @@
   {@render queue?.()}
   <div class="graph">
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-    <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map. Plus and minus zoom, arrow keys pan, 0 fits the fleet, slash focuses Find, Enter opens the selected service, Escape returns." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => { tip = null; etip = null; }} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
+    <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map. Plus and minus zoom, arrow keys pan, 0 fits the fleet, slash focuses Find, Enter opens the selected service, Escape returns." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => { tip = null; etip = null; if (hoverGroup) { hoverGroup = null; request(); } }} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
     <div class="hud">
       <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if FL}<button type="button" onclick={() => exitFocus()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><button type="button" onclick={() => exitFocus()}>{FL.group}</button><span class="sep" aria-hidden="true">›</span><bdi>{focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${nameOf(FL.focus)}` : nameOf(FL.focus)}</bdi>{:else if crumbs.length}<button type="button" onclick={fit}>{groupBy === 'team' ? 'All teams' : groupBy === 'cluster' ? 'All clusters' : groupBy === 'environment' ? 'All environments' : 'All domains'}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><span aria-current="location">{c}</span>{/each}{/if}</nav>
       <div class="ladder" role="group" aria-label="Level of detail" id="ladder" hidden={!!FL}>
@@ -275,7 +296,7 @@
       <dt>Depended on by</dt><dd>{v.in ?? nb.inc.length}{#if nb.inc.length}<ul>{#each nb.inc.slice(0, 5) as x (x.node.key)}<li><button type="button" onclick={() => (sel = x)}>{nameOf(x.node)}</button></li>{/each}</ul>{#if nb.inc.length > 5}<span class="more">and {nb.inc.length - 5} more</span>{/if}{:else}<span class="more">none in view</span>{/if}</dd>
     </dl>
     <button type="button" class="btn primary open" onclick={() => sel && openSvc(sel)}>Open {v.external ? 'external system' : 'service'}</button>{/if}</aside>
-    <div id="tip" hidden={!tip && !etip} style={etip ? `left:${etip.l}px;top:${etip.t}px` : tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if etip}{@const t = etip.e}<b>{t.title}</b>{#if t.problem}<span class={t.problem.sev === 2 ? 'e' : 'w'}>! {t.problem.text}</span><br>{/if}{#each t.lines as ln, i (i)}{#if i}<br>{/if}{ln}{/each}{:else if tip}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}{/if}</div>
+    <div id="tip" hidden={!tip && !etip} style={etip ? `left:${etip.l}px;top:${etip.t}px` : tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if etip}{@const t = etip.e}<b>{t.title}</b>{#if t.problem}<span class={t.problem.sev === 2 ? 'e' : 'w'}>! {t.problem.text}</span><br>{/if}{#each t.lines as ln, i (i)}{#if i}<br>{/if}{ln}{/each}{:else if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{fmt(groupCount(g, lens))} services{#if g.attention.errors} · <span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings} · <span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}{/if}</div>
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || `${LEVEL_NAMES[lv]} level`}</div>
   </div>
   <RenderRail {items} {by} bind:open={railOpen} />

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
-import { feedPage, hrefOf, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage } from './home.ts';
+import { feedPage, hrefOf, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -80,6 +80,15 @@ describe('home data: sections', () => {
     expect(drillItems('checks:orders:runtime', items)?.items).toHaveLength(2);
     expect(drillItems('held:orders', items)).toBeNull();
   });
+
+  it('opens the bare range alias of the mockup on the first dependency outside its range, and reads its callers by service key', async () => {
+    const range = { category: 'out-of-range', severity: 'warning', code: 'DEPENDENCY_RANGE_UNSATISFIED', summary: 's', label: 'billing depends on ledger', service: 'billing', reason: '', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
+    expect(drillItems('range', [range])).toMatchObject({ svc: 'billing', dim: 'deps', items: [range] });
+    expect(drillItems('range', [])).toBeNull();
+    const spy = vi.spyOn(api, 'fleetNeighborhood').mockResolvedValue({ edges: [] } as never);
+    await drillNeighborhood('billing');
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', key: 'billing' }));
+  });
 });
 
 describe('home data: the palette index', () => {
@@ -136,5 +145,15 @@ describe('home data: the teams list and the List fold', () => {
     const r = await listPage('pa', 2);
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], text: 'pa', offset: 50, limit: 50 }));
     expect(r).toEqual({ total: 120, rows: [{ name: 'pay', href: '#/services/pay', status: 'err', inferred: false, team: 'payments', domain: '' }] });
+  });
+
+  it('narrows the fine search to your team as viewScope, never as the target scope', async () => {
+    const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 0, entities: [] } as never);
+    scope.teams = ['payments']; scope.keys = ['team:payments'];
+    location.hash = '#/';
+    await listPage('', 1);
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ viewScope: 'teams', teams: 'team:payments' }));
+    expect(spy.mock.calls[0][0]).not.toHaveProperty('scope');
+    scope.teams = []; scope.keys = [];
   });
 });

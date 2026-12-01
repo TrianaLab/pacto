@@ -127,7 +127,8 @@ const ST_OF: Record<string, string> = { Compliant: 'ok', Warning: 'warn', NonCom
 // listPage reads one page of 50 services for the List fold's fine search, in the address's scope
 export async function listPage(text: string, page: number): Promise<ListPage> {
   const sq = scopeQuery();
-  const r = await cached(`home:list:${sq.scope ?? ''}:${sq.teams ?? ''}:${text}:${page}`, () => api.fleetEntities({ kinds: ['service'], text: text || undefined, sort: 'health', offset: (page - 1) * 50, limit: 50, ...sq }));
+  // fleet-entities names the reader scope viewScope: its scope is the target scope, which teams is not
+  const r = await cached(`home:list:${sq.scope ?? ''}:${sq.teams ?? ''}:${text}:${page}`, () => api.fleetEntities({ kinds: ['service'], text: text || undefined, sort: 'health', offset: (page - 1) * 50, limit: 50, viewScope: sq.scope, teams: sq.teams }));
   return {
     total: r.total,
     rows: (r.entities ?? []).map((e) => ({ name: e.label, href: hrefOf(e.href), status: ST_OF[e.status ?? ''] ?? 'unknown', inferred: e.declaration === 'inferred', team: e.owner ?? '', domain: e.domain ?? '' })),
@@ -161,14 +162,16 @@ export function problemsOf(items: AttItem[]): Problem[] {
 }
 // drillItems: the findings a drill key names, out of the attention list
 export function drillItems(key: string, items: AttItem[]): { svc: string; dim: string; label: string; items: AttItem[] } | null {
-  const [type, svc, d0] = key.split(':');
+  const [type, s0, d0] = key.split(':');
+  // the mockup's short alias: a bare range opens the first service with a dependency outside its range
+  const svc = s0 || (type === 'range' ? items.find((it) => it.category === 'out-of-range') : undefined)?.service;
   if (!['checks', 'range'].includes(type) || !svc) return null;
   const dim = type === 'range' ? 'deps' : d0;
   const hit = items.filter((it) => svcOf(it) === svc && (!dim || (DIM[it.category] ?? [it.category])[0] === dim) && (type !== 'range' || it.category === 'out-of-range'));
   const lbl = Object.values(DIM).find(([d]) => d === dim)?.[1] ?? dim ?? 'its checks';
   return { svc, dim: dim ?? '', label: lbl, items: hit };
 }
-export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: `service:${svc}`, direction: 'both', depth: 1, maxNodes: 40 }));
+export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
 
 // ── The palette's index (the mockup's paletteIndex over the server's entity search) ──
 // Each keystroke waits 200 ms, then asks fleet-entities for the text; the hits join the palette's items under the

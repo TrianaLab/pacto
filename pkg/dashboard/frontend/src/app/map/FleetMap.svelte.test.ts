@@ -6,6 +6,8 @@ import FleetMap from './FleetMap.svelte';
 import { FleetMapStore } from '../data/api/map.ts';
 import { mapAnswer, nodesPage, recordingContext } from '../../lib/fleetMap/testkit';
 import { reactiveProps } from '../../testkit.svelte.ts';
+import { fitView, toScreen } from '../../lib/fleetMap/view';
+import { focus, exitFocus } from './focus.svelte.ts';
 
 let ctx = recordingContext();
 let done = () => {};
@@ -71,5 +73,71 @@ describe('FleetMap scope', () => {
     props.scope = {};
     flushSync(); await tick();
     expect(map).toHaveBeenCalledTimes(2);
+  });
+});
+
+// The mockup's clickAt (#600): a click on a service opens it, Shift focuses it, a double click opens it, and on the Groups
+// level (which draws no service) a click on a group zooms into it. The port used to select a hidden service at the Groups
+// level and only ever open the side panel, so a click on the Home map's default view did nothing a reader could see.
+describe('FleetMap click', () => {
+  const VP = { w: 800, h: 500 };
+  async function mountMap(over: Parameters<typeof mapAnswer>[1] = {}, focusFetch = vi.fn()) {
+    const answer = mapAnswer('snap-1', over);
+    const store = new FleetMapStore({ map: async () => answer, nodes: async (q) => nodesPage(q.group, [{}]), focus: focusFetch });
+    const target = document.body.appendChild(document.createElement('div'));
+    const c = mount(FleetMap, { target, props: { store, groupBy: 'domain', scope: {}, lens: 'both', problems: false, fs: false, items: [] } });
+    done = () => { exitFocus(false); unmount(c); target.remove(); done = () => {}; };
+    await vi.waitFor(() => expect(store.answer).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 400)); // the fit glides in over 240 ms
+    for (let i = 0; i < 5; i++) await tick();
+    flushSync();
+    // where a world point is on screen in the fitted view
+    const at = (x: number, y: number) => toScreen(fitView(answer.bounds!, VP), x, y);
+    return { target, cv: target.querySelector('canvas#cv')!, at };
+  }
+  const click = (cv: Element, [x, y]: [number, number], init: MouseEventInit = {}) => {
+    cv.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y, bubbles: true, ...init }));
+    cv.dispatchEvent(new MouseEvent('pointerup', { clientX: x, clientY: y, bubbles: true, ...init }));
+  };
+  const current = (t: Element) => t.querySelector('#ladder [aria-current="step"]')?.textContent;
+
+  it('opens the service under a click and keeps the panel closed', async () => {
+    const { cv, target, at } = await mountMap();
+    expect(current(target)).not.toBe('Groups');
+    click(cv, at(0, 0)); // payments-0 sits on the payments group's centre
+    expect(location.hash).toBe('#/services/payments-0');
+    expect((target.querySelector('#panel') as HTMLElement).hidden).toBe(true);
+  });
+
+  it('opens the service under a double click', async () => {
+    const { cv, at } = await mountMap();
+    const [x, y] = at(0, 0);
+    cv.dispatchEvent(new MouseEvent('dblclick', { clientX: x, clientY: y, bubbles: true }));
+    expect(location.hash).toBe('#/services/payments-0');
+  });
+
+  it('focuses the service under a Shift click', async () => {
+    const focusFetch = vi.fn(async () => { throw new Error('offline'); });
+    const { cv, at } = await mountMap({}, focusFetch);
+    click(cv, at(0, 0), { shiftKey: true });
+    await vi.waitFor(() => expect(focusFetch).toHaveBeenCalledWith(expect.objectContaining({ service: 'payments-0' })));
+    expect(location.hash).toBe('#/');
+  });
+
+  it('zooms into the group under a click on the Groups level, and opens nothing', async () => {
+    // a wide fleet fits on the Groups level, where the services are not drawn
+    const { cv, target, at } = await mountMap({ bounds: { minX: -40, minY: -40, maxX: 2000, maxY: 40 } });
+    expect(current(target)).toBe('Groups');
+    const [x, y] = at(0, 0);
+    cv.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));
+    flushSync();
+    expect(target.querySelector('#tip')?.textContent).toContain('Click to zoom in');
+    click(cv, [x, y]);
+    expect(location.hash).toBe('#/');
+    await new Promise((r) => setTimeout(r, 400));
+    for (let i = 0; i < 3; i++) await tick();
+    flushSync();
+    expect(current(target)).not.toBe('Groups');
+    expect(focus.L).toBeNull();
   });
 });
