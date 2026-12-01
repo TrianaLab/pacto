@@ -155,6 +155,14 @@ block_plan() {
   (cd "$WORK" && reg "$PACTO" block plan "environment-offering/$name" --registry "$REG_HOST/acme" \
     --detected "k8s:$NS/$DETECTED" -o json "$@" 2>&1) || true
 }
+# block_publish NAME [ARGS...] — pacto block publish environment-offering/NAME
+# with no intent (it plans, then publishes), read with the operator's
+# detection; prints its output and keeps its exit status.
+block_publish() {
+  local name="$1"; shift
+  (cd "$WORK" && reg "$PACTO" block publish "environment-offering/$name" --registry "$REG_HOST/acme" \
+    --detected "k8s:$NS/$DETECTED" -o json "$@" 2>&1)
+}
 # env_targets OFFERING — the targets pacto fleet entity reads for OFFERING.
 env_targets() {
   reg "$PACTO" fleet entity offering "$1" --discover "$REG_HOST/acme" --local "" --detected "k8s:$NS/$DETECTED" \
@@ -568,7 +576,9 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
     local env="$1" code="$2"; shift 2
     p="$(block_plan "$env" "$@")"
     grep -q "$code" <<<"$p" || fail "pacto block plan environment-offering/$env $* was not refused $code: $p"
-    echo "  $env: $code"
+    p="$(block_publish "$env" "$@")" && fail "pacto block publish environment-offering/$env $* published a refused plan: $p"
+    grep -q "$code" <<<"$p" || fail "pacto block publish environment-offering/$env $* was not refused $code: $p"
+    echo "  $env: $code at plan and at publish"
     unchanged "$before" "$code"
   }
   refused_at_plan eu-prod ProviderConfigMissing
