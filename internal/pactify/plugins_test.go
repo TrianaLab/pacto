@@ -3,6 +3,7 @@ package pactify
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -254,5 +255,29 @@ func TestTemplatePluginsRefusedUnverifiedUnderTrust(t *testing.T) {
 	signed := fleet.CreationStep{Status: fleet.StepStatusDone, Detail: "signed by platform"}
 	if _, err := createWithPlugins(t, "", &Template{RunPlugins: []string{"dockerfile"}, TrustConfigured: true, Signature: signed, Run: runFunc()}, false); err != nil {
 		t.Errorf("verified: %v", err)
+	}
+}
+
+// TestTemplateSensitiveFiles: a plugin's CI workflow is listed apart and
+// written only once a person confirms it; a file the folder already holds
+// is not; a file outside the folder refuses the creation.
+func TestTemplateSensitiveFiles(t *testing.T) {
+	run := runFunc(plugin.GeneratedFile{Path: ".github/workflows/ci.yaml", Content: "on: push\n"}, plugin.GeneratedFile{Path: "Dockerfile", Content: "FROM x\n"})
+	dir := writeTree(t, filepath.Join(t.TempDir(), "gift-cards"), map[string]string{"Dockerfile": "FROM mine\n"})
+	r, err := createWithPlugins(t, dir, &Template{RunPlugins: []string{"dockerfile"}, Run: run}, false)
+	if !strings.Contains(fmt.Sprint(err), "only a person approves") || !slices.Equal(r.Sensitive, []string{".github/workflows/ci.yaml"}) {
+		t.Fatalf("unconfirmed: %v %v", r, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".github/workflows/ci.yaml")); err == nil {
+		t.Error("an unconfirmed sensitive file was written")
+	}
+	if _, err = createWithPlugins(t, dir, &Template{RunPlugins: []string{"dockerfile"}, Run: run, ConfirmSensitive: func([]string) bool { return true }}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (&planner{r: &Result{}}).addFile("the golden path", "/etc/hosts", nil); !strings.Contains(fmt.Sprint(err), "cannot write") {
+		t.Errorf("escape: %v", err)
+	}
+	if Copied("template/variables.schema.json") || Copied("PACTO.YAML") || !Copied("README.md") {
+		t.Error("Copied")
 	}
 }

@@ -190,7 +190,7 @@ func TestMCPClustersReviewsSignedInCallers(t *testing.T) {
 	expect(t, len(l.Clusters) == 0 && l.Hidden == 1 && !l.CanApprove, "bob may not: %+v", l)
 }
 
-// TestClusterListSurfacesAgree: pacto cluster list, pacto_cluster_list and
+// TestClusterListSurfacesAgree: pacto cluster list, pacto_fleet_clusters and
 // GET /api/fleet/clusters answer one list alike.
 func TestClusterListSurfacesAgree(t *testing.T) {
 	e := newClusterEnv(t, capabilities.ReferrersNative)
@@ -206,7 +206,7 @@ func TestClusterListSurfacesAgree(t *testing.T) {
 		Src:  func(context.Context) (*fleet.Query, error) { return fleet.NewQuery(&fleet.FleetSnapshot{}), nil },
 		Opts: pactomcp.FleetOptions{Clusters: func(ctx context.Context) (delivery.ClusterJoinList, error) { return fixed(ctx), nil }}}})
 	expect(t, err == nil, "mcp: %v", err)
-	tool, isErr := callText(t, sessionOn(t, server), "pacto_cluster_list", map[string]any{})
+	tool, isErr := callText(t, sessionOn(t, server), "pacto_fleet_clusters", map[string]any{})
 	expect(t, !isErr, "call: %s", tool)
 	o := dashboard.Options{ClusterJoins: func(ctx context.Context) (delivery.ClusterJoinList, error) { return fixed(ctx), nil }}
 	route := routeBody(t, dashboard.NewServer(o).APIHandler(), t.Context(), "/api/fleet/clusters")

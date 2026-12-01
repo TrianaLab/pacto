@@ -280,7 +280,7 @@ func (s *DetectionSource) result(ctx context.Context) (detect.Result, error) {
 // writtenByOperator reports whether obj carries the operator's label and
 // manager owns its data key.
 func writtenByOperator(obj *unstructured.Unstructured, key, manager string) bool {
-	if obj.GetLabels()[detect.ManagedByLabel] != detect.ManagedBy {
+	if !detect.IsManagedBy(obj.GetLabels()[detect.ManagedByLabel]) {
 		return false
 	}
 	for _, mf := range obj.GetManagedFields() {

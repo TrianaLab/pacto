@@ -1,0 +1,126 @@
+{{- /*
+Envoy Gateway, cert-manager and external-dns under idp.gateway.install,
+idp.certManager.install and idp.externalDNS.install (profile idp, never
+hardened). The chart renders no
+Flux object: a first install with idp.flux.install renders the Flux CRDs in
+this same release, and Helm maps every object before it creates one. The
+operator applies, once Flux is served, an OCIRepository pinned by digest and a
+HelmRelease per product in the release namespace, and the GatewayClasses
+pacto and pacto-internal once Envoy Gateway is served. The chart renders:
+- <fullname>-idp-installer, the ServiceAccount those HelmReleases run as (the
+  chart's Flux runs helm-controller with --default-service-account=default).
+  It installs the workloads of the three upstream charts: CRDs, namespaces,
+  webhook configurations and admission policies, ServiceAccounts, Deployments,
+  Services, ConfigMaps and hook Jobs. Helm keeps its release Secrets in the
+  release namespace, the only namespace where the installer touches Secrets.
+  It holds no RBAC verb: Kubernetes lets an account create a role only when it
+  holds every right the role grants (Secrets cluster-wide among them) or may
+  escalate and bind, and the chart renders neither
+  (TestNoRenderGrantsImpersonate, TestNoClusterRoleGrantsSecrets). Each
+  HelmRelease's post-renderer drops the upstream RBAC and this chart creates
+  it from files/<product>/rbac.yaml (templates/idp/upstream-rbac.yaml), so
+  the person who installs this chart grants it;
+- the operator's rights: the OCIRepository and HelmRelease kinds in the
+  release namespace under profile idp, so a value turned off still removes
+  its HelmRelease; with idp.gateway.install, EnvoyProxies there and the
+  GatewayClasses pacto and pacto-internal by name (create cannot be scoped by
+  name).
+*/}}
+{{- $fullname := include "pacto-operator.fullname" . }}
+{{- $name := printf "%s-idp-installer" $fullname }}
+{{- $labels := include "pacto-operator.labels" . }}
+{{- $operator := include "pacto-operator.serviceAccountName" . }}
+{{- $verbs := "[get, list, watch, create, update, patch, delete]" }}
+{{- if or (include "pacto-operator.idpGateway" .) (include "pacto-operator.idpCertManager" .) (include "pacto-operator.idpExternalDNS" .) }}
+{{ include "pacto-operator.serviceAccount" (dict "name" $name "namespace" .Release.Namespace "labels" $labels "sa" dict) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [namespaces, serviceaccounts, services, configmaps]
+    verbs: {{ $verbs }}
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: {{ $verbs }}
+  # Helm's wait reads a Deployment's ReplicaSets and Pods (and a hook Job's
+  # Pods) to tell whether it is ready.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: {{ $verbs }}
+  - apiGroups: [apiextensions.k8s.io]
+    resources: [customresourcedefinitions]
+    verbs: {{ $verbs }}
+  - apiGroups: [admissionregistration.k8s.io]
+    resources: [mutatingwebhookconfigurations, validatingwebhookconfigurations, validatingadmissionpolicies, validatingadmissionpolicybindings]
+    verbs: {{ $verbs }}
+---
+{{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" $name "labels" $labels "serviceAccount" $name "serviceAccountNamespace" .Release.Namespace) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: {{ $verbs }}
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" $name "namespace" .Release.Namespace "labels" $labels "serviceAccount" $name "serviceAccountNamespace" .Release.Namespace) }}
+{{- end }}
+{{- if and (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-idp-installs
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [source.toolkit.fluxcd.io]
+    resources: [ocirepositories]
+    verbs: [get, create, patch, delete]
+  - apiGroups: [helm.toolkit.fluxcd.io]
+    resources: [helmreleases]
+    verbs: [get, create, patch, delete]
+  {{- if include "pacto-operator.idpGateway" . }}
+  - apiGroups: [gateway.envoyproxy.io]
+    resources: [envoyproxies]
+    verbs: [get, create, patch]
+  {{- end }}
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-idp-installs" $fullname) "namespace" .Release.Namespace "labels" $labels "serviceAccount" $operator "serviceAccountNamespace" .Release.Namespace) }}
+{{- if include "pacto-operator.idpGateway" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-idp-gatewayclasses
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gatewayclasses]
+    verbs: [create]
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gatewayclasses]
+    verbs: [get, patch]
+    resourceNames: [pacto, pacto-internal]
+---
+{{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" (printf "%s-idp-gatewayclasses" $fullname) "labels" $labels "serviceAccount" $operator "serviceAccountNamespace" .Release.Namespace) }}
+{{- end }}
+{{- end }}

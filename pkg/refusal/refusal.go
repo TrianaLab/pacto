@@ -107,6 +107,17 @@ func MeaningsDocument() map[string]any {
 	return map[string]any{"$id": CatalogVersion, "codes": codes}
 }
 
+// CodesOf is every code of family f, in catalog order.
+func CodesOf(f Family) []Code {
+	var out []Code
+	for _, e := range catalog {
+		if e.Family == f {
+			out = append(out, e.Code)
+		}
+	}
+	return out
+}
+
 // Parse is s as a catalog code; false when this catalog holds no such code.
 func Parse(s string) (Code, bool) {
 	e, ok := Lookup(Code(s))

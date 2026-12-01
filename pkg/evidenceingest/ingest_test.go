@@ -893,9 +893,10 @@ func TestHandleTargetsProvisioning(t *testing.T) {
 		t.Errorf("no provisioning records: schema %q, provisioning %+v, want v2 and none", body.SchemaVersion, body.Provisioning)
 	}
 
+	expires := fixedNow().Add(72 * time.Hour).UTC()
 	stated := evidence.NewResourceProvisioned(evidence.SubjectRef{Kind: "configuration", Name: "db"},
 		evidence.ProvisionedObservation{Provider: "acme-db", ExternalRef: "orders-db", Phase: evidence.PhaseReady, Environment: "production",
-			UsageNotReported: true, Mismatches: []string{"spec.storageGi"}},
+			UsageNotReported: true, Mismatches: []string{"spec.storageGi"}, ExpiresAt: &expires, Reason: "renewal pending"},
 		evidence.Provenance{Collector: "platform-adapter", DetectedAt: fixedNow().Add(-time.Minute)})
 	set := provisionedSet("ghcr.io/a/orders/production/db", before, stated)
 	if _, err := a.Accept(context.Background(), signedEnvelopeBytes(t, priv, 2, "e2", set)); err != nil {
@@ -916,7 +917,7 @@ func TestHandleTargetsProvisioning(t *testing.T) {
 	want := ProvisioningDTO{Subject: "ghcr.io/a/orders/production/db", Service: "orders", Domain: "ghcr.io/a", Digest: "sha256:" + strings.Repeat("b", 64),
 		ContractRef: ordersRef, Producer: "env-a", ProducerKeyID: "env-a-2026", Kind: "configuration", Name: "db", Environment: "production",
 		Provider: "acme-db", ExternalRef: "orders-db", Phase: "Ready", Outcome: "Observed", EvidenceAt: before, AcceptedAt: fixedNow(),
-		UsageNotReported: true, Mismatches: []string{"spec.storageGi"}}
+		UsageNotReported: true, Mismatches: []string{"spec.storageGi"}, ExpiresAt: &expires, Reason: "renewal pending"}
 	if len(body.Provisioning) != 1 || !reflect.DeepEqual(body.Provisioning[0], want) {
 		t.Errorf("provisioning = %+v, want %+v", body.Provisioning, want)
 	}

@@ -8,9 +8,9 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
-// clustersInstructions describe pacto_cluster_list; they are part of the
+// clustersInstructions describe pacto_fleet_clusters; they are part of the
 // fleet text only when the tool is registered.
-const clustersInstructions = "pacto_cluster_list lists the member clusters that joined this hub through the registry: approved members, " +
+const clustersInstructions = "pacto_fleet_clusters lists the member clusters that joined this hub through the registry: approved members, " +
 	"pending clusters with why each is pending and removed members. Only an approved member's services, targets and workloads are in the fleet; " +
 	"a pending or removed cluster is in no other answer. A member's environments are inferred and say where they came from. " +
 	"Its candidates are the clusters the hub's Argo CD, Flux, Cluster API, OCM or Rancher know: inferred, matched to a member only by a UID the cluster states, never by name, " +
@@ -23,7 +23,7 @@ type ClustersProvider func(ctx context.Context) (delivery.ClusterJoinList, error
 
 func clusterListTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
-		Name: "pacto_cluster_list",
+		Name: "pacto_fleet_clusters",
 		Description: "List the member clusters that joined this hub through the registry, the pending ones and those removed, with each " +
 			"member's state, display name and its source, advertised environments, key fingerprint and, for a caller who may approve clusterjoins, group " +
 			"mappings (issuer, rules, approvedBy, approvedAt), inventory environments and the candidate clusters the hub's GitOps and cluster managers know " +
@@ -35,7 +35,7 @@ func clusterListTool() *mcpsdk.Tool {
 	}
 }
 
-// clusterListHandler answers pacto_cluster_list from p.
+// clusterListHandler answers pacto_fleet_clusters from p.
 func clusterListHandler(p ClustersProvider) mcpsdk.ToolHandlerFor[map[string]any, any] {
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, _ map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		l, err := p(ctx)

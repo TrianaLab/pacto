@@ -1,0 +1,105 @@
+{{- /*
+The installation's lists under profile idp (idp.allowed), for the reference
+compositions, which re-check every value they read against them: a raw XR
+outside the lists composes nothing. Names, issuer URLs, client IDs and the
+client Secret's name and key; never a secret value. Beside them, the operator
+chart a member environment installs (idp.member: at this chart's version or
+its digest, over plain HTTP from an insecure registry, with the platform's
+extra values) and the publisher rule a child installation inherits.
+Crossplane's ServiceAccount may get only these two ConfigMaps and the listed
+client Secrets, by name.
+*/}}
+{{- if include "pacto-operator.idp" . }}
+{{- $fullname := include "pacto-operator.fullname" . }}
+{{- $labels := include "pacto-operator.labels" . }}
+{{- $idp := .Values.idp | default dict }}
+{{- $a := dig "allowed" dict $idp }}
+{{- $providers := list }}
+{{- $secrets := list }}
+{{- range ($a.identityProviders | default list) }}
+{{- $p := dict "name" .name "issuer" .issuer "clientID" .clientID "clientSecretName" .clientSecret.name "clientSecretKey" .clientSecret.key "namespaces" (.namespaces | default list) }}
+{{- with .jwksURI }}{{- $_ := set $p "jwksURI" . }}{{- end }}
+{{- $providers = append $providers $p }}
+{{- $secrets = append $secrets .clientSecret.name }}
+{{- end }}
+{{- $memberChart := dig "member" "chart" "oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator" $idp }}
+{{- /* ponytail: Crossplane's ServiceAccount is upstream's crossplane, in this release's namespace when the chart installs it and in crossplane-system otherwise. */}}
+{{- $crossplaneNS := ternary .Release.Namespace "crossplane-system" (dig "crossplane" "install" false $idp) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-idp-allowed
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+data:
+  domains: |
+    {{- $a.domains | default list | toYaml | nindent 4 }}
+  issuers: |
+    {{- $a.issuers | default list | toYaml | nindent 4 }}
+  identityProviders: |
+    {{- $providers | toYaml | nindent 4 }}
+  models: |
+    {{- $a.models | default list | toYaml | nindent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-idp-member
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+data:
+  chart: {{ $memberChart | quote }}
+  version: {{ .Chart.Version | quote }}
+  {{- with dig "member" "chartDigest" "" $idp }}
+  digest: {{ . | quote }}
+  {{- end }}
+  {{- if has (regexReplaceAll "/.*$" (trimPrefix "oci://" $memberChart) "") (.Values.insecureRegistries | default list) }}
+  insecure: "true"
+  {{- end }}
+  {{- /* The publisher rule a child installation (the pacto offering) inherits. */}}
+  {{- with dig "publishers" "registry" "" (.Values.delivery | default dict) }}
+  publishersRegistry: {{ . | quote }}
+  publishersBranch: {{ dig "publishers" "defaultBranch" "main" $.Values.delivery | quote }}
+  {{- end }}
+  {{- with dig "member" "values" dict $idp }}
+  values: |
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-idp-allowed-read
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [{{ $fullname }}-idp-allowed, {{ $fullname }}-idp-member]
+    verbs: [get]
+  {{- with $secrets | uniq }}
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: {{ toJson . }}
+    verbs: [get]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-idp-allowed-read
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-idp-allowed-read
+subjects:
+  - kind: ServiceAccount
+    name: crossplane
+    namespace: {{ $crossplaneNS }}
+{{- end }}

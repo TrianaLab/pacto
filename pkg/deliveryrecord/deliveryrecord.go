@@ -163,8 +163,10 @@ type Fetched struct {
 // names that operation: an unsigned convenience that only narrows what is
 // read. Nothing is verified: the caller opens each, and [Reader.Reject]s
 // what does not verify so it never takes the bound again. It returns at most
-// max, picked in listing order (the time a statement claims is unverified,
-// so it never picks) and then sorted newest first by that claimed time, and
+// max, picked newest first by the manifest's AnnAt (digest breaks a tie;
+// records without one keep listing order after those with one; the time a
+// statement claims is unverified and never picks) and then sorted newest
+// first by that claimed time, and
 // says when more matched (cut), so a caller says the bound was reached. A
 // listing or fetch failure is an error, never no record. What each manifest
 // and tag names is remembered, as [Reader.List] does, so a later call
@@ -204,6 +206,9 @@ func (r *Reader) listPredicate(ctx context.Context, repo *remote.Repository, str
 			matched = append(matched, k)
 		}
 	}
+	// ponytail: AnnAt is unsigned, as in ListRefusals: a writer can claim any
+	// time and push older records past the bound. Page by time if that matters.
+	slices.SortStableFunc(matched, func(a, b string) int { return newestAt(heads[a].at, heads[b].at, a, b) })
 	cut := len(matched) > max
 	out := make([]Fetched, 0, min(max, len(matched)))
 	for _, k := range matched[:min(max, len(matched))] {
@@ -215,6 +220,16 @@ func (r *Reader) listPredicate(ctx context.Context, repo *remote.Repository, str
 	}
 	slices.SortStableFunc(out, func(a, b Fetched) int { return cmp.Compare(claimedTime(b.Bundle), claimedTime(a.Bundle)) })
 	return out, cut, nil
+}
+
+// newestAt orders records newest first by their AnnAt values at and bt,
+// breaking a tie by the manifest digests a and b; two records without
+// AnnAt keep their order.
+func newestAt(at, bt, a, b string) int {
+	if c := cmp.Compare(bt, at); c != 0 || at == "" {
+		return c
+	}
+	return cmp.Compare(a, b)
 }
 
 // headsKey is where ListPredicate remembers the heads of predicate records on
@@ -308,7 +323,9 @@ func (r *Reader) readHeads(ctx context.Context, repo *remote.Repository, key str
 // is nil when it is not one bundle layer, or too large to be a record.
 type head struct {
 	predicate, uid, subject string
-	layer                   *ocispec.Descriptor
+	// at is the manifest's AnnAt, "" without one.
+	at    string
+	layer *ocispec.Descriptor
 	// rejected is set by [Reader.Reject].
 	rejected bool
 }
@@ -325,7 +342,7 @@ func readHead(ctx context.Context, repo *remote.Repository, d ocispec.Descriptor
 	}
 	var m ocispec.Manifest
 	_ = json.Unmarshal(raw, &m) // a manifest that does not decode is no record
-	h := head{predicate: m.Annotations[AnnPredicateType], uid: m.Annotations[AnnUID]}
+	h := head{predicate: m.Annotations[AnnPredicateType], uid: m.Annotations[AnnUID], at: m.Annotations[AnnAt]}
 	if m.Subject != nil {
 		h.subject = m.Subject.Digest.String()
 	}

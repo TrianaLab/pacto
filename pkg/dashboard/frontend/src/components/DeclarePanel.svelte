@@ -9,7 +9,7 @@
   import ProvenanceMark from './ProvenanceMark.svelte';
   import RefusalNotice from './RefusalNotice.svelte';
 
-  // Declare an inferred service: what pacto declare would publish, read with the
+  // Declare an inferred service: what pacto block plan service --start workload:<name> would publish, read with the
   // person's own cluster credentials, and what they can do with it here. Essentials
   // first (version, deploy, signer, one row per range with an accept checkbox), then
   // the two files and the drafts, collapsed. The plan is asked for only once the

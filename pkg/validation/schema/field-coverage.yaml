@@ -311,6 +311,91 @@ fields:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.plugins[].options/valid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.plugins[].options/invalid
       e2e: []
+  service.template.ladder:
+    meaning: The ladder services created from the golden path follow; pactoVersion 2.6.
+    runtime: static-only
+    evidence: 'none: Pacto reads it at creation and in the fleet'
+    rule: 'schema: slug pattern, at most 63 characters'
+    outcomes: SCHEMA_VIOLATION
+    limitations: the platform map stores the assignment rule; a created contract never names its ladder
+    tests:
+      unit:
+      - pkg/validation/template_test.go:TestValidateTemplateSkeletons
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.ladder/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.ladder/invalid
+      e2e: []
+  service.template.skeletons:
+    meaning: The languages a service created from the golden path may start from; pactoVersion 2.6.
+    runtime: static-only
+    evidence: 'none: Pacto reads it at creation and in the fleet'
+    rule: 'schema: 1 to 16 items'
+    outcomes: SCHEMA_VIOLATION
+    limitations: pacto init --from --language picks one
+    tests:
+      unit:
+      - pkg/validation/template_test.go:TestValidateTemplateSkeletons
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons/invalid
+      e2e: []
+  service.template.skeletons[]:
+    meaning: One skeleton entry.
+    runtime: static-only
+    evidence: 'none: Pacto reads it at creation and in the fleet'
+    rule: 'schema: object with id and ref'
+    outcomes: SCHEMA_VIOLATION when not an object
+    limitations: a remote skeleton is not fetched by validation
+    tests:
+      unit:
+      - pkg/validation/template_test.go:TestValidateTemplateSkeletons
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[]/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[]/invalid
+      e2e: []
+  service.template.skeletons[].id:
+    meaning: The skeleton id, the value of --language.
+    runtime: static-only
+    evidence: 'none: Pacto reads it at creation and in the fleet'
+    rule: 'schema: slug pattern, at most 63 characters; cross-field: unique in the list'
+    outcomes: SCHEMA_VIOLATION; DUPLICATE_TEMPLATE_SKELETON
+    limitations: none
+    tests:
+      unit:
+      - pkg/validation/template_test.go:TestValidateTemplateSkeletons
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].id/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].id/invalid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].id/duplicate
+      e2e: []
+  service.template.skeletons[].name:
+    meaning: The language as people read it.
+    runtime: static-only
+    evidence: 'none: Pacto reads it at creation and in the fleet'
+    rule: 'schema: 1 to 63 characters without control characters'
+    outcomes: SCHEMA_VIOLATION
+    limitations: shown to the person creating the service
+    tests:
+      unit:
+      - pkg/validation/template_test.go:TestValidateTemplateSkeletons
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].name/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].name/invalid
+      e2e: []
+  service.template.skeletons[].ref:
+    meaning: Where the skeleton files are, a bundle folder, an oci:// reference pinned by digest or a git repository pinned by commit.
+    runtime: static-only
+    evidence: 'none: Pacto reads it at creation and in the fleet'
+    rule: 'schema: skeletons/<id>, oci://...@sha256:<64 hex> or https://...#<40 hex>'
+    outcomes: SCHEMA_VIOLATION
+    limitations: a tag or branch is refused; validation does not fetch it
+    tests:
+      unit:
+      - pkg/validation/template_test.go:TestValidateTemplateSkeletons
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].ref/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].ref/invalid
+      e2e: []
   service.origin:
     meaning: The golden path the service was created from; declared provenance, pactoVersion 2.4 only.
     runtime: static-only
@@ -355,6 +440,20 @@ fields:
       integration:
       - tests/integration/field_coverage_test.go:TestFieldCoverage/service.origin.digest/valid
       - tests/integration/field_coverage_test.go:TestFieldCoverage/service.origin.digest/invalid
+      e2e: []
+  service.origin.skeleton:
+    meaning: The skeleton the service started from; pactoVersion 2.6.
+    runtime: static-only
+    evidence: 'none: Pacto reads it at creation and in the fleet'
+    rule: 'schema: slug pattern, at most 63 characters'
+    outcomes: SCHEMA_VIOLATION
+    limitations: declared provenance, not attested
+    tests:
+      unit:
+      - pkg/validation/template_test.go:TestValidateTemplateSkeletons
+      integration:
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.origin.skeleton/valid
+      - tests/integration/field_coverage_test.go:TestFieldCoverage/service.origin.skeleton/invalid
       e2e: []
   service.external:
     meaning: Canonical identity of the external system the contract describes; pactoVersion 2.5.

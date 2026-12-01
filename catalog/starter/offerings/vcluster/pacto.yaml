@@ -1,0 +1,37 @@
+# The vcluster offering: a virtual Kubernetes cluster per environment, run
+# in the environment's namespace with no cloud account and provisioned from
+# the Composition its class names (the vcluster package in the same
+# catalog). Inside it runs the member baseline: the Pacto operator at the
+# host's version with Flux, the gateway and cert-manager. The resource
+# publishes its kubeconfig Secret and token issuer and, with ttlHours, when
+# it expires.
+pactoVersion: "2.6"
+service:
+  name: vcluster
+  version: 1.0.0
+  offering: vcluster
+  summary: Virtual Kubernetes clusters with the Pacto member baseline, for previews and environments with no cloud account
+  owner:
+    team: platform
+workload: service
+state:
+  type: stateful
+  persistence:
+    scope: local
+    durability: persistent
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets, how it reaches the virtual cluster and what runs inside it

@@ -24,6 +24,10 @@ if gh release view "$TAG" >/dev/null 2>&1; then
     gh release upload "$TAG" "${OUT}"/* --clobber
   fi
 else
-  gh release create "$TAG" --title "$TAG" --target "$SHA" --generate-notes "${OUT}"/*
+  # The header reads well on the Marketplace listing; GitHub appends the
+  # generated notes below it.
+  MAJOR="${TAG%%.*}"
+  NOTES="Use it in GitHub Actions: \`uses: trianalab/pacto@${MAJOR}\`. Run \`pacto ci init\` to write the workflow that calls it."
+  gh release create "$TAG" --title "$TAG" --target "$SHA" --notes "$NOTES" --generate-notes "${OUT}"/*
 fi
 echo "finalized release ${TAG}"

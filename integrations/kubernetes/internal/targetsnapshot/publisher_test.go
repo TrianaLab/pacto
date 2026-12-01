@@ -393,3 +393,42 @@ func TestTargetPublisherCarriesExtensionReports(t *testing.T) {
 		t.Fatalf("snapshot %+v, evidence %+v %v", s, col, err)
 	}
 }
+
+// TestTargetPublisherCarriesTheLadder: the snapshot carries the declared and
+// confirmed rungs the promoter publishes in the delivery namespace, and no
+// ladder when none is set, the ConfigMap is missing or malformed.
+func TestTargetPublisherCarriesTheLadder(t *testing.T) {
+	view := `{"declared":[{"name":"production","upstream":"dev","source":"chart","provenance":"declared"},{"name":"dev","source":"chart","provenance":"declared"}],` +
+		`"confirmed":[{"name":"qa","source":"namespace","provenance":"confirmed"}],"repository":"reg.example/acme/approvals","notes":["a note"]}`
+	cm := func(body string) client.Object {
+		return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: core.EnvironmentsConfigMap}, Data: map[string]string{"view.json": body}}
+	}
+	for name, c := range map[string]struct {
+		ns   string
+		objs []client.Object
+		want int
+		log  bool
+	}{
+		"published": {"pacto-delivery", []client.Object{cm(view)}, 3, false},
+		"no ns":     {"", []client.Object{cm(view)}, -1, false},
+		"missing":   {"pacto-delivery", nil, -1, false},
+		"malformed": {"pacto-delivery", []client.Object{cm("{")}, -1, true},
+	} {
+		e := newTargetsEnv(t, fakeReader(append(snapshotObjects(), c.objs...)...))
+		e.p.DeliveryNamespace = c.ns
+		if err := e.p.publish(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		s, bundle := e.pushed(t)
+		switch {
+		case c.want < 0 && s.Ladder != nil:
+			t.Errorf("%s: %+v", name, s.Ladder)
+		case c.want >= 0 && (s.Ladder == nil || len(s.Ladder.Declared)+len(s.Ladder.Confirmed) != c.want || s.Ladder.Repository != "" || s.Ladder.Notes != nil):
+			t.Errorf("%s: %+v", name, s.Ladder)
+		case strings.Contains(string(bundle), "approvals"):
+			t.Errorf("%s: the ladder carried more than its rungs", name)
+		case strings.Contains(e.logged(), "installation ladder not read") != c.log:
+			t.Errorf("%s: logs %s", name, e.logged())
+		}
+	}
+}

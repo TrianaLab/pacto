@@ -67,8 +67,10 @@ process (dashboard and test client).
 
 The tests fail when a request fails, when the auditors' apiserver requests per
 dashboard request exceed the budget (about one and a half times the counts
-below) or when the p95 of any view exceeds 1 second, at either size and any
-number of callers; the promoter when a promote costs more than 25 apiserver
+below) or when the p95 of any view exceeds 1.5 seconds, at either size and any
+number of callers. The request count is the primary budget, the same on any
+machine; a p95 over the 1 second target is logged, since wall time follows the
+runner; the promoter when a promote costs more than 25 apiserver
 requests, when it makes more than 5 apiserver requests per second at rest or
 when the burst of 200 takes longer than 45 seconds.
 

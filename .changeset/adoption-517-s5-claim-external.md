@@ -2,14 +2,15 @@
 "@pacto/core": minor
 ---
 
-Give an external system an owner without touching Git. `pacto claim <identity>
---owner <team>` plans, then with `--yes` publishes a declared contract with
+Give an external system an owner without touching Git. `pacto block plan
+service --start external:<identity> --owner <team>` plans, then `pacto block
+publish` with the same arguments publishes a declared contract with
 `service.external` and `service.owner.team` to `<registry>/<name>`, signed
 keyless by you; its `pacto.inferred.yaml` declaration names `inferredFrom:
 external:<identity>`. Naming the first owner takes a default approver of the
-installation's owner policy. The MCP tool `pacto_declare` takes
-`service: external:<identity>` with `owner` and `name` and writes a draft a
-person accepts with `pacto claim --from-draft`, and the External page on the
+installation's owner policy. The MCP tool `pacto_block_plan` takes
+the start `external: {identity}` with `owner` and `name`, `pacto_block_publish` writes a draft a
+person accepts with `pacto block publish --from-draft`, and the External page on the
 dashboard gains an Owner line with a **Claim** button. After a claim the
 declared contract wins: the external record carries `claim`, explain says
 `EXTERNAL_CLAIMED`, impact names the claimed contract and `INFERRED_PROVIDER`

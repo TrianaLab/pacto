@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -21,9 +22,34 @@ const conformanceDir = "../block/testdata"
 // test that pins it there; the parameters gate and the kernel never see
 // them.
 var planElsewhere = map[string]string{
-	"unknown environment":              "TestProvisionEnvironmentNotDeclaredRefused",
-	"raw claim in the deploy artifact": "TestRawInfraRefusedOnlyUnderIDP",
-	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
+	"unknown environment":                                  "TestProvisionEnvironmentNotDeclaredRefused",
+	"raw claim in the deploy artifact":                     "TestRawInfraRefusedOnlyUnderIDP",
+	"golden path signature unverified":                     "internal/app TestCreateUnverifiedPathHeld",
+	"golden path upgrade conflict":                         "internal/app TestUpgradeOriginMergesAndReportsConflicts",
+	"sensitive template file":                              "internal/app TestCreateHoldsSensitiveFilesForAPerson",
+	"offering without producer":                            "pkg/block TestOfferingWithoutProducerAtPublish",
+	"producer not found":                                   "pkg/block TestProducerNotFound",
+	"producer version missing":                             "pkg/block TestProducerVersionMissing",
+	"name taken":                                           "pkg/block TestNameTakenByAnotherBlock",
+	"name invalid":                                         "pkg/block TestNameInvalidReplacesTemplateName",
+	"slot required":                                        "pkg/block TestResolveSlots",
+	"slot type mismatch":                                   "pkg/block TestResolveSlots",
+	"default out of range":                                 "pkg/block TestDefaultOutsideNodeIsDefaultOutOfRange",
+	"bundled offering unavailable in a ladder environment": "pkg/block TestBundledOfferingUnavailableOnLadder",
+	"offering in use":                                      "pkg/block TestDeleteInUseRefusedWithCode",
+	"version in use":                                       "pkg/block TestRetireVersionInUse",
+	"golden path in use":                                   "pkg/block TestGoldenPathDeleteInUseRetireAllowed",
+	"ladder in use":                                        "pending 511-S9",
+	"placement in use":                                     "pending 511-S9",
+	"catalog in use":                                       "pending 515-S14",
+	"block in use":                                         "pending 515-S5b",
+	"unbound parameter":                                    "pkg/block TestUnboundParameterNotDeclared",
+	"parameter wider than its field":                       "pkg/block TestWiderThanBoundIsOutOfRange",
+	"privileged field tunable":                             "pkg/block TestPrivilegedTunableIsTierNotTunable",
+	"privileged field exposed":                             "pkg/block TestPrivilegedEnumNeedsPerson",
+	"offering reference not pinned":                        "TestUnpinnedRefSameCodeCheckAndGate",
+	"restore over a non-empty namespace":                   "TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects",
+	"restore into another namespace":                       "TestRestoreTargetBounds",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged
@@ -49,6 +75,14 @@ func (g conformanceRegistry) List(context.Context, block.ListQuery) (block.ListP
 	return block.ListPage{}, nil
 }
 
+func (g conformanceRegistry) Head(context.Context, string) (string, error) {
+	return "", nil
+}
+
+func (g conformanceRegistry) Previous(context.Context, block.Ref) (block.Ref, error) {
+	return block.Ref{}, nil
+}
+
 // readConformance reads a file of the conformance fixtures.
 func readConformance(t *testing.T, rel string) []byte {
 	t.Helper()
@@ -59,15 +93,15 @@ func readConformance(t *testing.T, rel string) []byte {
 	return data
 }
 
-// conformanceOffering is the pg fixture as a resolved configuration ref and
-// as the block the kernel resolves.
-func conformanceOffering(t *testing.T) (validation.ResolvedConfigRef, block.Block) {
+// conformanceOffering is the offering fixture dir (pg, or a row's own) as a
+// resolved configuration ref and as the block the kernel resolves.
+func conformanceOffering(t *testing.T, dir string) (validation.ResolvedConfigRef, block.Block) {
 	t.Helper()
-	o, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/pg/pacto.yaml"))))
+	o, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/"+dir+"/pacto.yaml"))))
 	if err != nil {
 		t.Fatal(err)
 	}
-	schema := string(readConformance(t, "conformance/pg/schema.json"))
+	schema := string(readConformance(t, "conformance/"+dir+"/schema.json"))
 	fsys := fstest.MapFS{"schema.json": {Data: []byte(schema)}}
 	r := validation.ResolvedConfigRef{Name: "database", Ref: "oci://reg.example/offerings/postgresql@sha256:pg", Provider: o, Offering: o,
 		OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "schema.json", Schema: compileSchema(schema)}
@@ -75,7 +109,7 @@ func conformanceOffering(t *testing.T) (validation.ResolvedConfigRef, block.Bloc
 	if why != "" {
 		t.Fatal(why)
 	}
-	return r, block.Block{Ref: block.Ref{Repo: "reg.example/offerings/postgresql", Version: "16.1.0", Digest: "sha256:pg"}, Kind: block.KindOffering, Name: "postgresql", Params: doc}
+	return r, block.Block{Ref: block.Ref{Repo: "reg.example/offerings/" + o.Service.Offering, Version: o.Service.Version, Digest: "sha256:pg"}, Kind: block.KindOffering, Name: o.Service.Offering, Params: doc}
 }
 
 // fixtureValues are the database values a fixture sets inline and in its
@@ -97,10 +131,36 @@ func fixtureValues(t *testing.T, fixture string) (inline map[string]any, product
 	return inline, production
 }
 
+// gateFixture loads a conformance fixture, asserts the delivery parameters
+// gate answers only the row's plan code for it, and returns the offering and
+// values the kernel is then asked to plan with.
+func gateFixture(t *testing.T, fixture, plan string, lists *validation.AllowedLists) (offering block.Block, inline map[string]any, production any) {
+	t.Helper()
+	c, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/"+fixture+"/pacto.yaml"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, offering := conformanceOffering(t, "pg")
+	if c.Service.Offering != "" {
+		r, offering = conformanceOffering(t, fixture)
+	} else {
+		inline, production = fixtureValues(t, fixture)
+	}
+	var gate []string
+	for _, n := range parameterNotes(r, nil, inline, production, "production", lists) {
+		gate = append(gate, string(n.code))
+	}
+	if len(gate) == 0 || slices.ContainsFunc(gate, func(c string) bool { return c != plan }) {
+		t.Fatalf("the parameters gate answered %v, the table says %s", gate, plan)
+	}
+	return offering, inline, production
+}
+
 // TestConformancePlan: every row the plan layer sees gets its plan code
 // from both the delivery parameters gate and Kernel.PlanChange, the same
 // code at both; the acceptance rows are judged by the kernel from the
-// facts, and the rows another gate answers name the test that pins them.
+// facts, and the rows another gate answers name the test that pins them. A
+// row whose fixture is an offering consumes it with no values.
 func TestConformancePlan(t *testing.T) {
 	var doc struct {
 		Rows []struct{ Name, Fixture, Plan string }
@@ -108,7 +168,8 @@ func TestConformancePlan(t *testing.T) {
 	if err := contract.DecodeYAML(readConformance(t, "conformance.yaml"), &doc); err != nil {
 		t.Fatal(err)
 	}
-	r, offering := conformanceOffering(t)
+	// The installation lists the fixtures' closed fields are judged against.
+	lists := &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}}
 	facts := map[string]block.Facts{
 		"offering not accepted":       {Consumable: []string{"redis"}, Read: true},
 		"offering acceptance unknown": {Consumable: []string{"redis"}},
@@ -120,20 +181,14 @@ func TestConformancePlan(t *testing.T) {
 		t.Run(row.Name, func(t *testing.T) {
 			var inline map[string]any
 			var production any
+			_, offering := conformanceOffering(t, "pg")
 			if row.Fixture != "" {
-				inline, production = fixtureValues(t, row.Fixture)
-				var gate []string
-				for _, n := range parameterNotes(r, inline, production, "production") {
-					gate = append(gate, string(n.code))
-				}
-				if len(gate) == 0 || slices.ContainsFunc(gate, func(c string) bool { return c != row.Plan }) {
-					t.Fatalf("the parameters gate answered %v, the table says %s", gate, row.Plan)
-				}
+				offering, inline, production = gateFixture(t, row.Fixture, row.Plan, lists)
 			} else if _, ok := facts[row.Name]; !ok {
 				t.Fatalf("row %q has no fixture, no facts and no gate that pins it", row.Name)
 			}
 			k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: conformancePlanner{}}, Registry: conformanceRegistry{offering},
-				Facts: func(context.Context) block.Facts { return facts[row.Name] }})
+				Facts: func(context.Context) block.Facts { f := facts[row.Name]; f.Allowed = lists; return f }})
 			edit := &block.Edit{Block: &offering.Ref, Values: inline}
 			if m, ok := production.(map[string]any); ok {
 				edit.Environments = map[string]map[string]any{"production": m}
@@ -147,5 +202,34 @@ func TestConformancePlan(t *testing.T) {
 				t.Fatalf("Kernel.PlanChange answered %v, the table says %s", codes, row.Plan)
 			}
 		})
+	}
+}
+
+// TestUnpinnedRefSameCodeCheckAndGate: the conformance fixture's tag-only
+// offering reference is OfferingRefNotPinned from the check pacto check
+// runs (block.UnpinnedOfferings, refused under the platform profile), from
+// the provision gate (Unknown, held) and from Kernel.PlanChange.
+func TestUnpinnedRefSameCodeCheckAndGate(t *testing.T) {
+	c, err := contract.Parse(strings.NewReader(string(readConformance(t, "conformance/unpinned/pacto.yaml"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, offering := conformanceOffering(t, "pg")
+	r.Ref = c.Configurations[0].Ref
+	found, refused := block.UnpinnedOfferings(c, validation.ConfigRefs{"database": r}, block.Facts{Profile: block.ProfilePlatform})
+	if !refused || len(found) != 1 || found[0].Code != refusal.OfferingRefNotPinned {
+		t.Fatalf("check: %v %v", refused, found)
+	}
+	to := consumer(c2, "", r)
+	in := provisionIn(Revision{}, to)
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Unknown || v.Citation["code"] != string(refusal.OfferingRefNotPinned) {
+		t.Fatalf("gate: %+v", v)
+	}
+	unpinned := offering.Ref
+	unpinned.Digest = ""
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: conformancePlanner{}}, Registry: conformanceRegistry{offering}})
+	p, _ := k.PlanChange(t.Context(), block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Block: &unpinned}})
+	if len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.OfferingRefNotPinned || p.IntentDigest != "" {
+		t.Fatalf("kernel: %+v", p)
 	}
 }

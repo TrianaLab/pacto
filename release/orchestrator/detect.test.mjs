@@ -65,7 +65,7 @@ test('unchanged transaction on a later commit does NOT re-release', () => {
 
 // ---- component selection matrix ----
 
-const CORE = ['core', 'cli', 'dashboard-image', 'dashboard-contract-bundle', 'demo-bundles', 'demo-compose', 'external-catalog'];
+const CORE = ['core', 'cli', 'dashboard-image', 'dashboard-contract-bundle', 'demo-bundles', 'demo-compose', 'external-catalog', 'starter-catalog'];
 const K8S = ['k8s-module', 'operator-image', 'operator-chart', 'k8s-docs'];
 
 test('core-only release selects only the core group', () => {
@@ -73,6 +73,7 @@ test('core-only release selects only the core group', () => {
   assert.deepEqual(d.changedGroups, ['core']);
   assert.ok(d.changedUnits.every((u) => CORE.includes(u)));
   assert.ok(!d.changedUnits.some((u) => K8S.includes(u)));
+  assert.ok(d.changedUnits.includes('starter-catalog'), 'a core-only release still publishes the starter catalog');
 });
 
 test('kubernetes-only release selects only the kubernetes group', () => {

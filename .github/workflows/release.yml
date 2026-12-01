@@ -380,7 +380,7 @@ jobs:
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: dashboard-digests-*
@@ -400,15 +400,15 @@ jobs:
           # children and the adapter records the INDEX digest. index: annotations carry the
           # provenance verify-oci.sh adopt reads on a crash-window resume (children also carry
           # the same --label provenance). cosign signs only on publish/adopt.
-          refs=""
-          for d in /tmp/digests/*; do refs="$refs ghcr.io/trianalab/pacto/dashboard@sha256:$(basename "$d")"; done
+          refs=()
+          for d in /tmp/digests/*; do refs+=("ghcr.io/trianalab/pacto/dashboard@sha256:$(basename "$d")"); done
           out="$(bash release/orchestrator/publish-oci-unit.sh dashboard-image "$REF" "$VER" -- \
             docker buildx imagetools create \
               --annotation index:org.opencontainers.image.title=pacto-dashboard \
               --annotation "index:org.opencontainers.image.version=$VER" \
               --annotation "index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
               --annotation "index:org.opencontainers.image.revision=$SRC" \
-              -t "$REF"$refs)"
+              -t "$REF" "${refs[@]}")"
           echo "$out"
           # Sign and attest the digest the adapter recorded, never a second read of the tag.
           digest="$(printf '%s\n' "$out" | sed -n 's/.*(\(sha256:[0-9a-f]\{64\}\)).*/\1/p' | tail -n1)"
@@ -477,7 +477,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Install syft
-        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - name: Install crane
         uses: ./.github/actions/setup-crane
       - name: Install ORAS
@@ -545,7 +545,7 @@ jobs:
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -568,6 +568,79 @@ jobs:
           if [ "$remote" != "$EXPECTED" ]; then
             echo "::error::$REF is $remote, the embedded default is $EXPECTED; refusing to sign"; exit 1
           fi
+          cosign sign --yes "${REF}@${EXPECTED}"
+
+  # pacto-publishes: starter-catalog
+  # The starter catalog pack (catalog/starter): the pack at the core version and
+  # each entry at its own version, signed keyless. Its needs hold no kubernetes
+  # publisher, so a core-only release publishes it too. A published entry
+  # version never changes: check runs the block conformance suite and refuses an
+  # entry whose bytes differ from what is published at its version (or a
+  # registry it cannot read) before anything is pushed. The pack carries no
+  # provenance annotations, so its digest computed at the source SHA is its
+  # identity: the adapter decides resume by it, and cosign signs exactly it.
+  starter-catalog:
+    needs: [detect, ledger-init]
+    if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'starter-catalog')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # id-token signs the pack and every entry keyless.
+      id-token: write
+    env:
+      PACTO_LEDGER_REPO: ghcr.io/trianalab/pacto-release-ledger
+      PACTO_RELEASE_TXN: ${{ needs.detect.outputs.transaction_id }}
+      PACTO_ALLOW_PROD: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.detect.outputs.source_sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Warm the module cache (retried)
+        run: bash release/scripts/retry.sh go mod download
+      - name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
+      - name: Install crane
+        uses: ./.github/actions/setup-crane
+      - name: Install ORAS
+        uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish (shared adapter) and sign the expected digests
+        env:
+          REF: ghcr.io/trianalab/pacto/starter-catalog:${{ needs.detect.outputs.core_version }}
+          VER: ${{ needs.detect.outputs.core_version }}
+          PACTO_REGISTRY_USERNAME: ${{ github.actor }}
+          PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The upstream charts the compositions pin by digest and that publish no
+          # OCI chart, mirrored byte for byte before the pack that pins them.
+          PACTO_ALLOW_PROD=1 bash release/mirror/push.sh push ghcr.io/trianalab/pacto/mirror
+          go run ./cmd/gencatalogpack check --version "$VER"
+          go run ./cmd/gencatalogpack build --out "$RUNNER_TEMP/pack" --version "$VER"
+          EXPECTED="$(go run ./cmd/gencatalogpack check --digest-only --version "$VER")"
+          case "$EXPECTED" in sha256:????????????????????????????????????????????????????????????????) ;;
+            *) echo "::error::gencatalogpack printed no digest: $EXPECTED"; exit 1 ;; esac
+          PACTO_EXPECT_DIGEST="$EXPECTED" bash release/orchestrator/publish-oci-unit.sh starter-catalog "$REF" "$VER" -- \
+            go run ./cmd/gencatalogpack push --version "$VER"
+          remote="$(bash release/orchestrator/verify-oci.sh --digest "$REF")"
+          if [ "$remote" != "$EXPECTED" ]; then
+            echo "::error::$REF is $remote, the pack built at the source SHA is $EXPECTED; refusing to sign"; exit 1
+          fi
+          # ponytail: an entry unchanged since an earlier release is signed again; skip
+          # entries that already carry a release signature if the referrers grow too many.
+          jq -r '.entries[].ref' "$RUNNER_TEMP/pack/pack.json" | while read -r entry; do
+            cosign sign --yes "$entry"
+          done
           cosign sign --yes "${REF}@${EXPECTED}"
 
   # pacto-publishes: demo-bundles
@@ -893,7 +966,7 @@ jobs:
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: ${{ env.UNIT }}-digests-*
@@ -914,15 +987,15 @@ jobs:
           # provenance verify-oci.sh adopt reads on a crash-window resume (each child also
           # carries the same --label provenance). Images + charts use cosign's legacy
           # bundle format (Artifact Hub indexes the .sig tag). Sign only on publish/adopt.
-          refs=""
-          for d in /tmp/digests/*; do refs="$refs $IMAGE_REPO@sha256:$(basename "$d")"; done
+          refs=()
+          for d in /tmp/digests/*; do refs+=("$IMAGE_REPO@sha256:$(basename "$d")"); done
           out="$(bash release/orchestrator/publish-oci-unit.sh "$UNIT" "$REF" "$VER" -- \
             docker buildx imagetools create \
               --annotation "index:org.opencontainers.image.title=$IMAGE_TITLE" \
               --annotation "index:org.opencontainers.image.version=$VER" \
               --annotation "index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
               --annotation "index:org.opencontainers.image.revision=$SRC" \
-              -t "$REF"$refs)"
+              -t "$REF" "${refs[@]}")"
           echo "$out"
           # Sign and attest the digest the adapter recorded, never a second read of the tag.
           digest="$(printf '%s\n' "$out" | sed -n 's/.*(\(sha256:[0-9a-f]\{64\}\)).*/\1/p' | tail -n1)"
@@ -1045,7 +1118,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install crane
@@ -1198,7 +1271,7 @@ jobs:
   # also attests SLSA build provenance for every binary and checksums.txt before it
   # creates the Release.
   release:
-    needs: [detect, core-tag, core-ready, ledger-init, dashboard-image-build, dashboard-image, dashboard-contract-bundle, external-catalog, demo-bundles, demo-compose, k8s-module, operator-image-build, operator-image, operator-chart, delivery-image-build, delivery-image, docs]
+    needs: [detect, core-tag, core-ready, ledger-init, dashboard-image-build, dashboard-image, dashboard-contract-bundle, external-catalog, starter-catalog, demo-bundles, demo-compose, k8s-module, operator-image-build, operator-image, operator-chart, delivery-image-build, delivery-image, docs]
     if: >-
       always() && needs.detect.outputs.release == 'true' &&
       contains(fromJSON(needs.detect.outputs.units_json), 'cli') &&
@@ -1235,7 +1308,7 @@ jobs:
       - name: Warm the module cache (retried)
         run: bash release/scripts/retry.sh go mod download
       - name: Install syft
-        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - name: Build reproducible binaries + checksums + SBOM
         env:
           TAG: v${{ needs.detect.outputs.core_version }}
@@ -1282,6 +1355,14 @@ jobs:
           TAG: v${{ needs.detect.outputs.core_version }}
           SRC: ${{ needs.detect.outputs.source_sha }}
         run: bash release/orchestrator/finalize-release.sh "$TAG" "$SRC"
+      # `uses: trianalab/pacto@vN` resolves the major tag, so it follows the
+      # release just finalized, forward only and at the transaction's source
+      # commit. Held by TestTheMajorTagMovesOnlyOnRelease.
+      - name: Move the action's major tag (last)
+        env:
+          TAG: v${{ needs.detect.outputs.core_version }}
+          SRC: ${{ needs.detect.outputs.source_sha }}
+        run: bash release/orchestrator/move-major-tag.sh "$TAG" "$SRC"
 
   # A release that fired and published nothing must not report success. Twice now a
   # run has gone green while the whole Kubernetes line skipped, and a green no-op is
@@ -1303,6 +1384,7 @@ jobs:
       - dashboard-image
       - dashboard-contract-bundle
       - external-catalog
+      - starter-catalog
       - demo-bundles
       - demo-compose
       - k8s-module

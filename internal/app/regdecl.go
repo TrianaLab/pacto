@@ -143,7 +143,7 @@ func declarationPolicy(signers []delivery.PersonSigner, unread string) *fleet.De
 
 // policyFor is the policy asker is judged with: the installation's, else
 // (none read) one that allows asker, a person public-good Sigstore vouches
-// for, as pacto declare lets them declare.
+// for, as pacto block publish lets them declare.
 func (t *declarationTrust) policyFor(asker contract.InferredSigner) *fleet.DeclarationSignerPolicy {
 	if t.policy != nil {
 		return t.policy

@@ -1,0 +1,154 @@
+# Class valkey of Cache: the official Valkey Helm chart in the XR's
+# namespace, installed by Flux from an OCIRepository pinned by digest, with
+# the first server the primary and the others its replicas. It composes the
+# ServiceAccount <name>-installer with a Role and RoleBinding (a Flux
+# helm-controller run with --default-service-account names no account, so
+# every HelmRelease names its own), a generated password in the Secret
+# <name>-valkey-auth (key password) that the chart reads for the ACL user
+# default, and the chart's NetworkPolicy, which admits only pods of the same
+# namespace. The chart and the image are pinned by digest; the comments
+# name the release each digest was read from.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: valkey
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Cache}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $installer := printf "%s-installer" $name }}
+            {{- $auth := printf "%s-valkey-auth" $name }}
+            {{- $key := "password" }}
+            {{- /* Valkey 9.1.3, the appVersion of chart 1.0.0. */}}
+            {{- $image := "docker.io/valkey/valkey:9.1.3@sha256:3add1a336a920ea54770a001ab6feb3da5fceea96a40373a3a2cd469b815f0b7" }}
+            {{- $repo := regexFind "^[^:]+" $image }}
+            {{- $ready := dict }}
+            {{- range $r := list "source" "release" }}
+            {{- $_ := set $ready $r "False" }}
+            {{- with index $observed $r }}
+            {{- if eq (getResourceCondition "Ready" .).Status "True" }}{{ $_ := set $ready $r "True" }}{{ end }}
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $auth }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: auth
+                gotemplating.fn.crossplane.io/ready: "True"
+                # Generated once: later renders read the observed Secret back.
+            type: Opaque
+            data:
+              {{- with index $observed "auth" }}
+              {{ $key }}: {{ index .resource.data $key }}
+              {{- else }}
+              {{ $key }}: {{ randAlphaNum 32 | b64enc }}
+              {{- end }}
+            ---
+            apiVersion: v1
+            kind: ServiceAccount
+            metadata:
+              name: {{ $installer }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: installer
+                gotemplating.fn.crossplane.io/ready: "True"
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
+            metadata:
+              name: {{ $installer }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: installer-role
+                gotemplating.fn.crossplane.io/ready: "True"
+            rules:
+              - apiGroups: ["", apps, policy, networking.k8s.io]
+                resources: ["*"]
+                verbs: ["*"]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata:
+              name: {{ $installer }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: installer-binding
+                gotemplating.fn.crossplane.io/ready: "True"
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $installer }}}
+            subjects:
+              - {kind: ServiceAccount, name: {{ $installer }}, namespace: {{ $ns }}}
+            ---
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata:
+              name: {{ $name }}-valkey
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: source
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "source" | quote }}
+            spec:
+              # valkey chart 1.0.0, published by valkey-io/valkey-helm.
+              url: oci://ghcr.io/valkey-io/valkey-helm/valkey
+              ref: {digest: sha256:22dcc76637fdfb67c9cfbc9fd01776a84db59831eee0f7c2447a314a7adbc555}
+              layerSelector: {mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip, operation: copy}
+              interval: 1h
+            ---
+            apiVersion: helm.toolkit.fluxcd.io/v2
+            kind: HelmRelease
+            metadata:
+              name: {{ $name }}-valkey
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: release
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "release" | quote }}
+            spec:
+              serviceAccountName: {{ $installer }}
+              releaseName: {{ $name }}
+              interval: 10m
+              chartRef: {kind: OCIRepository, name: {{ $name }}-valkey}
+              values:
+                fullnameOverride: {{ $name }}
+                image:
+                  registry: ""
+                  repository: {{ $repo }}
+                  tag: {{ trimPrefix (printf "%s:" $repo) $image | quote }}
+                # One StatefulSet whatever the count, so a change of replicas
+                # never moves the primary's data.
+                replica: {enabled: true, replicas: {{ $spec.replicas }}}
+                auth:
+                  enabled: true
+                  usersExistingSecret: {{ $auth }}
+                  aclUsers: {default: {permissions: "~* &* +@all", passwordKey: {{ $key }}}}
+                extraConfig: |
+                  maxmemory {{ $spec.memoryMiB }}mb
+                  maxmemory-policy {{ $spec.evictionPolicy }}
+                  appendonly {{ if $spec.persistence }}yes{{ else }}no{{ end }}
+                resources:
+                  requests: {memory: {{ printf "%dMi" (add (int $spec.memoryMiB) 64) | quote }}}
+                  limits: {memory: {{ printf "%dMi" (add (int $spec.memoryMiB) 64) | quote }}}
+                persistence:
+                  enabled: {{ $spec.persistence }}
+                  size: {{ printf "%dMi" (mul (int $spec.memoryMiB) 2) | quote }}
+                networkPolicy:
+                  enabled: true
+                  allowExternal: false
+                  extraIngress:
+                    - from: [{podSelector: {}}]
+                      ports: [{port: 6379}]
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Cache
+            status:
+              host: {{ printf "%s.%s.svc" $name $ns }}
+              port: 6379
+              passwordSecretName: {{ $auth }}

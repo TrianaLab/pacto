@@ -1,46 +1,123 @@
 package ci
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"gopkg.in/yaml.v3"
 )
 
-func TestCallerGitHubWithinBudget(t *testing.T) {
-	path, content := Caller("github")
-	if path != ".github/workflows/pacto.yml" || Lines(content) != 5 {
-		t.Fatalf("path %q, %d lines:\n%s", path, Lines(content), content)
+// dev is a development build: it pins the action's major tag.
+var dev = Build{Version: "dev"}
+
+// release is the build of v4.6.1 from its release commit.
+var release = Build{Version: "v4.6.1", Commit: "0123456789abcdef0123456789abcdef01234567"}
+
+// callerJobs is the GitHub caller b writes, parsed.
+func callerJobs(t *testing.T, b Build) (top map[string]any, jobs map[string]struct {
+	If          string            `yaml:"if"`
+	Permissions map[string]string `yaml:"permissions"`
+	Steps       []map[string]any  `yaml:"steps"`
+}) {
+	t.Helper()
+	_, content := Caller("github", b)
+	var doc struct {
+		Permissions map[string]any `yaml:"permissions"`
+		Jobs        map[string]struct {
+			If          string            `yaml:"if"`
+			Permissions map[string]string `yaml:"permissions"`
+			Steps       []map[string]any  `yaml:"steps"`
+		} `yaml:"jobs"`
 	}
-	if !strings.Contains(content, "permissions: {contents: read, packages: write, id-token: write, pull-requests: write}\n") {
-		t.Fatalf("the caller grants another map:\n%s", content)
+	if err := yaml.Unmarshal([]byte(content), &doc); err != nil {
+		t.Fatalf("parse:\n%s\n%v", content, err)
+	}
+	return doc.Permissions, doc.Jobs
+}
+
+// TestCallerIsFifteenLines: two jobs of six lines under on, permissions and
+// jobs, the size #452's pactification budget counts.
+func TestCallerIsFifteenLines(t *testing.T) {
+	for _, b := range []Build{dev, release} {
+		if path, content := Caller("github", b); path != ".github/workflows/pacto.yml" || Lines(content) != 15 {
+			t.Fatalf("path %q, %d lines:\n%s", path, Lines(content), content)
+		}
+	}
+}
+
+func TestCallerPermissionsAreLeast(t *testing.T) {
+	top, jobs := callerJobs(t, release)
+	if top == nil || len(top) != 0 {
+		t.Errorf("workflow permissions %v, want {}", top)
+	}
+	want := map[string]map[string]string{
+		"plan":    {"contents": "read", "packages": "read", "pull-requests": "write", "checks": "write"},
+		"publish": {"contents": "read", "packages": "write", "id-token": "write"},
+	}
+	if len(jobs) != 2 {
+		t.Fatalf("jobs %v", jobs)
+	}
+	for name, perms := range want {
+		if !maps.Equal(jobs[name].Permissions, perms) {
+			t.Errorf("%s permissions %v, want %v", name, jobs[name].Permissions, perms)
+		}
+	}
+	// A pull-request run never reaches the job that can publish or sign.
+	if jobs["plan"].If != "github.event_name == 'pull_request'" || !strings.Contains(jobs["publish"].If, "refs/heads/{0}', github.event.repository.default_branch") {
+		t.Errorf("plan if %q, publish if %q", jobs["plan"].If, jobs["publish"].If)
+	}
+}
+
+func TestCallerPinsTheReleaseCommit(t *testing.T) {
+	_, content := Caller("github", release)
+	want := "      - uses: trianalab/pacto@" + release.Commit + " # v4.6.1\n"
+	if strings.Count(content, want) != 2 {
+		t.Fatalf("want two %q:\n%s", want, content)
+	}
+	_, jobs := callerJobs(t, release)
+	for name, j := range jobs {
+		if len(j.Steps) != 1 || j.Steps[0]["uses"] != "trianalab/pacto@"+release.Commit {
+			t.Errorf("%s steps %v", name, j.Steps)
+		}
+	}
+}
+
+func TestCallerDevBuildPinsTheMajor(t *testing.T) {
+	for _, b := range []Build{
+		dev,
+		{Version: "v4.6.1-rc.1", Commit: release.Commit}, // a pre-release
+		{Version: "v4.6.1", Commit: "abc"},               // no full commit
+		{Version: "4.6.1", Commit: release.Commit},       // no v
+	} {
+		if got := b.ActionRef(); got != "trianalab/pacto@"+moduleMajor || !regexp.MustCompile(`^v[0-9]+$`).MatchString(moduleMajor) {
+			t.Errorf("%+v: %q", b, got)
+		}
 	}
 }
 
 func TestCallerGitLabWithinBudget(t *testing.T) {
-	path, content := Caller("gitlab")
+	path, content := Caller("gitlab", dev)
 	if path != ".gitlab-ci.yml" || Lines(content) != 2 || content != "include:\n  - remote: "+GitLabIncludeURL()+"\n" {
 		t.Fatalf("path %q, %d lines:\n%s", path, Lines(content), content)
 	}
 }
 
 func TestCallerUnknownPlatform(t *testing.T) {
-	if path, content := Caller("jenkins"); path != "" || content != "" {
+	if path, content := Caller("jenkins", dev); path != "" || content != "" {
 		t.Fatalf("path %q, content %q", path, content)
 	}
 }
 
-func TestCallerRefIsFullSHA(t *testing.T) {
-	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(ActionsSHA) {
-		t.Fatalf("ActionsSHA %q is not a commit SHA", ActionsSHA)
+func TestGitLabComponentRefIsFullSHA(t *testing.T) {
+	if !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(GitLabComponentSHA) {
+		t.Fatalf("GitLabComponentSHA %q is not a commit SHA", GitLabComponentSHA)
 	}
-	_, content := Caller("github")
-	if !strings.HasSuffix(content, "/.github/workflows/ci.yml@"+ActionsSHA+" # "+ActionsTag+"\n") {
-		t.Fatalf("the uses: line does not pin the SHA with the tag comment:\n%s", content)
-	}
-	if !strings.Contains(GitLabIncludeURL(), "/"+ActionsSHA+"/templates/pacto.yml") {
+	if !strings.Contains(GitLabIncludeURL(), "/"+GitLabComponentSHA+"/templates/pacto.yml") {
 		t.Fatalf("the include URL does not pin the SHA: %s", GitLabIncludeURL())
 	}
 }
@@ -51,11 +128,17 @@ func TestLinesCountsNonBlank(t *testing.T) {
 	}
 }
 
+// examplePin is the uses: ref the guide's GitHub example shows: a release
+// build writes its own commit and version there.
+const examplePin = "<commit-sha> # vX.Y.Z"
+
 // TestCallerExamplesAreCurrent: the callers the guide includes are what
-// pacto ci init writes. PACTO_UPDATE_CI_EXAMPLES=1 rewrites them.
+// pacto ci init writes, a release build's pin replaced by examplePin.
+// PACTO_UPDATE_CI_EXAMPLES=1 rewrites them.
 func TestCallerExamplesAreCurrent(t *testing.T) {
 	for platform, file := range map[string]string{"github": "github/pacto.yml", "gitlab": "gitlab/.gitlab-ci.yml"} {
-		_, content := Caller(platform)
+		_, content := Caller(platform, release)
+		content = strings.ReplaceAll(content, release.Commit+" # "+release.Version, examplePin)
 		golden := filepath.Join("..", "..", "examples", "ci", file)
 		if os.Getenv("PACTO_UPDATE_CI_EXAMPLES") == "1" {
 			if err := os.MkdirAll(filepath.Dir(golden), 0o755); err != nil {

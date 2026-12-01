@@ -113,7 +113,7 @@ adds its software templates as inferred golden paths:
   `pacto_fleet_entities` with `template: only`; `--declaration inferred` keeps
   only those;
 - never signed, never counted and never offered by `pacto init --from`,
-  `pacto_create` or Create service until a person
+  `pacto_block_plan` or Create service until a person
   [accepts one](backstage-catalog.md#accept-a-template-as-a-golden-path).
 
 ## Create a service
@@ -153,10 +153,10 @@ writes anything. A configuration reference it cannot resolve fails with
 holds a `pacto.yaml` is refused and any other file there is left as it is. A
 path or plugin that gives a file under `.git` or a private key is refused.
 
-An agent creates a service the same way with `pacto_create` and `from`,
-`owner`, `domain`, `values`, `set`, `run_plugins`, `delivery` and `dry_run`.
-`from` works only when `pacto mcp` runs over stdio, beside the agent and under
-its own credentials.
+An agent plans a service the same way with `pacto_block_plan`, kind
+`golden-path`, start `golden_path`, `name`, `owner` and the offering values,
+when `pacto mcp` runs over stdio, beside the agent and under its own
+credentials.
 
 ## Create a service from the dashboard or an agent
 
@@ -178,8 +178,9 @@ Infrastructure comes only through offerings, checked against their closed
 parameter spaces. With Backstage configured, **Open in Backstage** comes
 first. Without a registry, the page shows only **Run it yourself**.
 
-An agent calls `pacto_create_service` on the dashboard's `/mcp`: it plans with
-`dry_run` and writes only a `draft-<n>`, which a person signs.
+An agent plans the same service with `pacto_block_plan` over
+`pacto mcp --transport stdio`, and `pacto_block_publish` writes only a
+`draft-<n>`, which a person signs.
 
 Both review the caller for `create` on `services.pacto.trianalab.io`, named by
 the service, in the namespace the caller names. Nothing records that namespace
@@ -200,8 +201,7 @@ refusals.
 
 `--delivery` also plans the Pacto resource from the new contract, as
 [`pacto init --delivery`](pactify.md#4-connect-the-service-to-your-cluster)
-does, with `--registry-secret` and `--insecure-registry`. An agent
-passes `delivery` to `pacto_create`. It needs a path that publishes manifests
+does, with `--registry-secret` and `--insecure-registry`. It needs a path that publishes manifests
 under `publish.deploy`. Without it, the delivery step says `unknown` and names
 the missing field. The demo's `http-service` path publishes no manifests, so it
 plans none. Pacto creates each environment's Stage once delivery is on.

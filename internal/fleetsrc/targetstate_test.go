@@ -342,6 +342,8 @@ provisioning:
     phase: Ready
     observedAt: 2026-07-29T09:40:00Z
     producer: platform-adapter
+    expiresAt: 2026-08-03T09:40:00Z
+    reason: renewal pending
   - service: orders
     digest: sha256:o
     kind: dependency
@@ -358,7 +360,9 @@ provisioning:
 	}
 	want := fleet.RawProvisioning{Service: "orders", Domain: "ghcr.io/acme", Digest: "sha256:o", Kind: "configuration", Name: "db",
 		Environment: "production", Provider: "aws", ExternalRef: "orders-db", Phase: "Ready", Outcome: "Observed",
-		Producer: "platform-adapter", ObservedAt: time.Date(2026, 7, 29, 9, 40, 0, 0, time.UTC)}
+		Producer: "platform-adapter", ObservedAt: time.Date(2026, 7, 29, 9, 40, 0, 0, time.UTC), Reason: "renewal pending"}
+	expires := time.Date(2026, 8, 3, 9, 40, 0, 0, time.UTC)
+	want.ExpiresAt = &expires
 	if got := col.Provisioning[0]; !reflect.DeepEqual(got, want) {
 		t.Errorf("first = %+v, want %+v", got, want)
 	}

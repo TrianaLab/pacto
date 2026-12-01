@@ -48,7 +48,7 @@ echo "== TRANSACTION SELECTION: drive the REAL orchestrator (detect.mjs) per sce
 # coordinated and recovery each decide the correct unit set. This is the same
 # detect.mjs release.yml runs; the release.yml job `if:` selection over these
 # units is separately gated by tests/release/dag_test.go.
-CORE_UNITS="core,cli,dashboard-image,dashboard-contract-bundle,demo-bundles,demo-compose,external-catalog"
+CORE_UNITS="core,cli,dashboard-image,dashboard-contract-bundle,demo-bundles,demo-compose,external-catalog,starter-catalog"
 K8S_UNITS="k8s-module,operator-image,operator-chart,delivery-image,k8s-docs"
 mk_txn() { # <id> <groups-csv> <units-csv> <ready 0|1> -> transaction json
   python3 - "$@" <<'PY'
@@ -209,7 +209,7 @@ echo "   verify MISMATCH refused (fail closed)"
 
 echo "== ITEM 2: parallel per-unit records lose nothing; idempotent; conflict fails =="
 CTX="dryrun-conc-$(git -C "$ROOT" rev-parse --short HEAD)"; led init "$CTX" "$SHA" "$MSHA" >/dev/null
-CUNITS="core cli dashboard-image dashboard-contract-bundle demo-bundles demo-compose external-catalog k8s-module operator-image operator-chart delivery-image k8s-docs"
+CUNITS="core cli dashboard-image dashboard-contract-bundle demo-bundles demo-compose external-catalog starter-catalog k8s-module operator-image operator-chart delivery-image k8s-docs"
 i=0
 for u in $CUNITS; do i=$((i+1)); led record "$CTX" "$u" "coord/$u" "1.0.0" "sha256:$(printf '%064x' $((i*7)))" complete >/dev/null 2>&1 & done
 wait
@@ -369,6 +369,27 @@ out="$(PACTO_RELEASE_TXN="$ETXN2" PACTO_EXPECT_DIGEST="$EXPECTED" adapter extern
 case "$out" in *identical*) ;; *) echo "   FAIL: a resumed catalog publish read '$out', want identical"; exit 1;; esac
 echo "   catalog resume without a ledger record: identical by digest ($EXPECTED)"
 
+echo "== starter-catalog: the pack at the core version, its entries at their own versions =="
+# The plan names the unit with its coordinate at the core version, and the
+# transaction selection above put it in the core-only set. Publish it the way
+# release.yml does: check (suite + immutability), the shared adapter with the
+# digest computed at the source SHA, then check again: every entry identical.
+SCPLAN="$(jq -r '.groups.core.artifacts[] | select(.unit == "starter-catalog") | "\(.coordinate):\(.tag)"' "$ROOT/release/release-plan.json")"
+[ "$SCPLAN" = "ghcr.io/trianalab/pacto/starter-catalog:$CORE" ] || { echo "   FAIL: the plan lists the starter catalog as '$SCPLAN', want ghcr.io/trianalab/pacto/starter-catalog:$CORE"; exit 1; }
+echo "   plan: starter-catalog -> $SCPLAN"
+SCBASE="$REG/pacto"; SCREF="$SCBASE/starter-catalog:$DV"
+scpack() { ( cd "$ROOT" && PACTO_INSECURE_REGISTRIES="$REG" go run ./cmd/gencatalogpack "$@" --base "$SCBASE" --version "$DV" ); }
+SCEXP="$(scpack check --digest-only)"
+scpack check >/dev/null
+STXN="dryrun-starter-$(git -C "$ROOT" rev-parse --short HEAD)"; led init "$STXN" "$SHA" "$MSHA" >/dev/null
+( cd "$ROOT" && PACTO_RELEASE_TXN="$STXN" PACTO_EXPECT_DIGEST="$SCEXP" PACTO_INSECURE_REGISTRIES="$REG" \
+    adapter starter-catalog "$SCREF" "$DV" -- go run ./cmd/gencatalogpack push --base "$SCBASE" --version "$DV" >/dev/null )
+[ "$(led digest "$STXN" starter-catalog)" = "$SCEXP" ] || { echo "   FAIL: the pack was not recorded at $SCEXP"; exit 1; }
+out="$(scpack check)"
+n="$(printf '%s\n' "$out" | grep -c '^identical ')"
+[ "$n" = "$(yq '.entries | length' "$ROOT/catalog/starter/catalog.yaml")" ] || { echo "   FAIL: after the publish, check read $n entries identical:"; printf '%s\n' "$out"; exit 1; }
+echo "   starter catalog published at $SCEXP, $n entries identical on re-check"
+
 echo "== PARTIAL FAILURE + RESUME: go tags in an isolated clone =="
 CLONE="$WORK/clone"; git clone -q "$ROOT" "$CLONE"
 # Disposable bare origin so tag pushes never touch the real repo.
@@ -385,6 +406,19 @@ if ( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/pub
   echo "   FAIL: an immutable tag was moved"; exit 1
 fi
 echo "   immutable tag move refused"
+# The action's major tag never moves for a pre-release, follows a final
+# release's commit, and a resume is a no-op.
+( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/move-major-tag.sh" "v$DV" "$CSHA" ) \
+  | grep -q "not a final release" || { echo "   FAIL: a pre-release moved the major tag"; exit 1; }
+# A version no real tag holds: the clone carries the local repository's tags.
+FV="999.0.0"; MAJ="v999"
+( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/publish-go-tag.sh" "v$FV" "$CSHA" >/dev/null )
+( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/move-major-tag.sh" "v$FV" "$CSHA" >/dev/null )
+[ "$(git -C "$CLONE" ls-remote origin "refs/tags/$MAJ" | awk '{print $1}')" = "$CSHA" ] \
+  || { echo "   FAIL: $MAJ does not name the release commit"; exit 1; }
+( cd "$CLONE" && PACTO_TAG_REMOTE=origin bash "$ROOT/release/orchestrator/move-major-tag.sh" "v$FV" "$CSHA" ) \
+  | grep -q "nothing to do" || { echo "   FAIL: moving $MAJ again is not a no-op"; exit 1; }
+echo "   $MAJ moved to the release commit, resume idempotent"
 
 echo "== simulated GitHub Release payload (finalized last, from real assets) =="
 python3 - "$DIST/checksums.txt" "$CORE" "$SHA" "$WORK/release.json" <<'PY'

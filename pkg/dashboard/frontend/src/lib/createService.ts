@@ -102,10 +102,13 @@ export function fieldKey(offering: string, path: string, env = ''): string {
 /** The environment input of the per-environment fold. */
 export const ENV_FIELD = fieldKey('', '', '*');
 
-// mcpOffering is the offering a refusal's pacto_create_service fragment sets, or ''.
+// mcpOffering is the offering a refusal's pacto_block_plan fragment sets, or '':
+// the key under values, or under the one environment of environments.
 function mcpOffering(mcp: string | undefined): string {
   try {
-    const o = JSON.parse(mcp || '{}')?.offerings?.[0]?.offering;
+    const a = JSON.parse(mcp || '{}');
+    const values = a?.values ?? Object.values(a?.environments ?? {})[0];
+    const o = values && typeof values === 'object' ? Object.keys(values)[0] : undefined;
     return typeof o === 'string' ? o : '';
   } catch {
     return '';

@@ -1,0 +1,158 @@
+# Class oidc of OIDCAuth: an Envoy Gateway SecurityPolicy that targets the
+# HTTPRoute of the named route and sends users to the identity provider to
+# sign in, and the provider's client secret copied into the XR's namespace
+# as <name>-oidc-client. With claims, the policy also verifies the ID token
+# against the provider's jwksURI and admits only matching users.
+#
+# It never trusts its input: it reads the installation's lists from the
+# operator chart's ConfigMap pacto-operator-idp-allowed in
+# pacto-operator-system (the chart installed as release pacto-operator in
+# that namespace) and composes nothing for an identity provider outside the
+# list, for a namespace the provider's entry does not list (so a raw XR
+# cannot copy another team's client secret), when the lists or the client
+# secret cannot be read, or when Envoy Gateway's SecurityPolicy API is not
+# served. It sets condition Composed to False with the reason, and the XR
+# reads Ready False. Another gateway implementation brings its own oidc-auth
+# Composition.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: oidc
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: OIDCAuth}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $idp := dict }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else }}
+            {{- range fromYaml (dig "resource" "data" "identityProviders" "[]" (index $lists 0)) }}
+            {{- if eq (toString .name) $spec.identityProvider }}{{ $idp = . }}{{ end }}
+            {{- end }}
+            {{- if not $idp }}
+            {{- $reason = "IdentityProviderNotAllowed" }}
+            {{- $message = printf "identity provider %s is outside the installation's allowed identity providers" $spec.identityProvider }}
+            {{- else if not (has $ns (default (list) $idp.namespaces)) }}
+            {{- $reason = "NamespaceNotAllowed" }}
+            {{- $message = printf "identity provider %s may not be used from namespace %s: its entry in idp.allowed.identityProviders does not list it" $spec.identityProvider $ns }}
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+              api: {apiVersion: apiextensions.k8s.io/v1, kind: CustomResourceDefinition, matchName: securitypolicies.gateway.envoyproxy.io}
+              {{- if not $reason }}
+              secret: {apiVersion: v1, kind: Secret, matchName: {{ $idp.clientSecretName }}, namespace: pacto-operator-system}
+              {{- end }}
+            {{- $secret := "" }}
+            {{- if not $reason }}
+            {{- with getExtraResources . "secret" }}
+            {{- $secret = dig "resource" "data" (toString $idp.clientSecretKey) "" (index . 0) }}
+            {{- end }}
+            {{- if not (getExtraResources . "api") }}
+            {{- $reason = "SecurityPolicyNotServed" }}
+            {{- $message = "Envoy Gateway SecurityPolicy API not served" }}
+            {{- else if not $secret }}
+            {{- $reason = "ClientSecretUnread" }}
+            {{- $message = printf "the client secret of identity provider %s (Secret pacto-operator-system/%s, key %s) cannot be read" $spec.identityProvider $idp.clientSecretName $idp.clientSecretKey }}
+            {{- else if and $spec.claims (not $idp.jwksURI) }}
+            {{- $reason = "JWKSUnknown" }}
+            {{- $message = printf "claims need the jwksURI of identity provider %s in idp.allowed.identityProviders" $spec.identityProvider }}
+            {{- end }}
+            {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: OIDCAuth
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            {{- $ready := "False" }}
+            {{- with index $observed "policy" }}
+            {{- range dig "resource" "status" "ancestors" (list) . }}
+            {{- range (default (list) .conditions) }}
+            {{- if and (eq .type "Accepted") (eq .status "True") }}{{ $ready = "True" }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              - {type: Composed, status: "True", reason: Composed}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $name }}-oidc-client
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: client-secret
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              client-secret: {{ $secret }}
+            ---
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: SecurityPolicy
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: policy
+                gotemplating.fn.crossplane.io/ready: {{ $ready | quote }}
+            spec:
+              targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ $spec.route }}}]
+              oidc:
+                provider: {issuer: {{ $idp.issuer | quote }}}
+                clientID: {{ $idp.clientID | quote }}
+                clientSecret: {name: {{ $name }}-oidc-client}
+                {{- if $spec.claims }}
+                cookieNames: {idToken: {{ $name }}-id-token}
+                {{- end }}
+              {{- if $spec.claims }}
+              jwt:
+                providers:
+                  - name: {{ $idp.name }}
+                    issuer: {{ $idp.issuer | quote }}
+                    remoteJWKS: {uri: {{ $idp.jwksURI | quote }}}
+                    extractFrom: {cookies: [{{ $name }}-id-token]}
+              authorization:
+                defaultAction: Deny
+                rules:
+                  - action: Allow
+                    principal:
+                      jwt:
+                        provider: {{ $idp.name }}
+                        claims:
+                          {{- range $spec.claims }}
+                          - {name: {{ .name | quote }}, values: {{ toJson .values }}}
+                          {{- end }}
+              {{- end }}
+            {{- end }}

@@ -105,6 +105,10 @@ type PlanInput struct {
 	To        Revision
 	// Snapshot is the operational graph the impact pre-gate projects onto.
 	Snapshot *fleet.FleetSnapshot
+	// StatusValues are the configuration values the listed Pactos' status
+	// records, by revision digest and configuration name (see
+	// [StatusValues]): another service's revision in Snapshot carries none.
+	StatusValues map[string]map[string]map[string]any
 	// Class is the actor class of whoever raises the operation.
 	Class ActorClass
 	// RequireOwnerTeam is the promoter's ClassPolicy.RequireOwnerTeam: the
@@ -175,12 +179,20 @@ type PlanInput struct {
 	// From.
 	ProvisionBase    *Revision
 	ProvisionBaseWhy string
+	// RestoreTarget is a restore's target namespace as the reader sees it
+	// (PlanSources.Namespace); nil when it was not read.
+	RestoreTarget *NamespaceView
 	// Offerings are the signature checks of the offerings a provision's
 	// configuration references name (PlanSources.Offerings).
 	Offerings []OfferingRevision
 	// ProvisionedWhy says why the provisioning reports folded into Snapshot
 	// are not complete; "" when every report source was read.
 	ProvisionedWhy string
+	// Allowed are the lists of the installation the Stage runs in (the
+	// promoter's --allowed-* flags) that a provision's values are judged
+	// against; nil when none was read, which leaves every field closed
+	// against one unchecked (a person decides).
+	Allowed *validation.AllowedLists
 	// Production are the rungs that end the installation ladder
 	// (EnvironmentsView.Production), each one production; nil when the
 	// ladder is unknown, and then a provision outside development, staging
@@ -241,6 +253,9 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		routeToServiceTeam(in, &p)
 	case TypeProvision:
 		planProvisionOp(in, &p)
+		routeToServiceTeam(in, &p)
+	case TypeRestore:
+		planRestoreOp(in, &p)
 		routeToServiceTeam(in, &p)
 	}
 	holdForRecords(in, &p)
@@ -356,6 +371,9 @@ func planRefusal(in PlanInput) string {
 	case in.Spec.Type == TypePromote && slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
 		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
 	}
+	if why := restoreRefusal(in.Spec); why != "" {
+		return why
+	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
 }
 
@@ -467,7 +485,16 @@ func predict(in PlanInput, p *Plan) Prediction {
 	if frozen {
 		p.Conflicts = append(p.Conflicts, "StageFrozen: "+in.Status.FrozenReason)
 	}
+	// The promoter raises a provision only for a revision it can tell is
+	// running; one it cannot tell at admission (a Pacto re-evaluating, a
+	// pointer the Stage just moved) waits until it reads again.
+	unknownRunning := HandsOffIntent(in.Spec.Type) && in.Spec.Params.Sandbox == nil && in.RunningWhy != ""
+	if unknownRunning {
+		p.Conflicts = append(p.Conflicts, "Pacto cannot tell the revision running in "+in.Stage.Environment+" yet: "+in.RunningWhy)
+	}
 	switch {
+	case unknownRunning:
+		return PredictWaits
 	case p.Floor.Human:
 		return PredictHeld
 	case frozen:

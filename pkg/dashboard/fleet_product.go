@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -56,6 +57,7 @@ func (s *Server) registerProductOperations(api huma.API) {
 		Summary: "Bounded neighborhood", Tags: []string{"Fleet"},
 		Description: "Returns the focus entity's bounded local neighborhood across the expected, observed and differences knowledge views, with graph-ready nodes and edges.",
 	}, s.fleetNeighborhood)
+	s.registerRelatedOperation(api)
 	s.registerMapOperations(api)
 
 	huma.Register(api, huma.Operation{
@@ -146,8 +148,12 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 		// class and outsideContract apply only to external systems, as on the CLI and MCP.
 		kinds = []string{string(fleet.KindExternal)}
 	}
+	var installations []fleet.InstallationInput
+	if in.Consumable {
+		installations = fleet.DeclaredInstallations(ctx, s.opts.InstallationConfig)
+	}
 	res, err := q.Entities(fleet.EntityFilter{
-		Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
+		Installations: installations, Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
 		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
 		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract,
@@ -502,6 +508,10 @@ func (s *Server) stubProvidersForSchemaExport() {
 	s.opts.ClusterInstall = func(context.Context, string) ([]byte, error) { return nil, errors.New("schema export only") }
 	s.opts.Declare = schemaDeclarer{}
 	s.opts.CreateService = schemaCreator{}
+	// The block write routes call the writer only inside their handlers, so a
+	// nil BlockWriter embedded in a struct registers them with no method to keep.
+	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), struct{ BlockWriter }{}
+	s.opts.AgentPrompt = func(string, map[string]string) (string, error) { return "", errors.New("schema export only") }
 }
 
 // schemaCreator registers both create-service routes for the schema export.

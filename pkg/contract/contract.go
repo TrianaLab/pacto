@@ -238,6 +238,22 @@ type Service struct {
 // that pacto init --from copies into a new service. It may be empty.
 type Template struct {
 	Plugins []TemplatePlugin `yaml:"plugins,omitempty" json:"plugins,omitempty"`
+	// Ladder is the ladder the services created from the path follow
+	// (pactoVersion 2.6); the platform map stores the assignment.
+	Ladder string `yaml:"ladder,omitempty" json:"ladder,omitempty"`
+	// Skeletons are the languages a service created from the path may
+	// start from (pactoVersion 2.6).
+	Skeletons []TemplateSkeleton `yaml:"skeletons,omitempty" json:"skeletons,omitempty"`
+}
+
+// TemplateSkeleton is one language a golden path offers: its id (the
+// value of --language), its name and where its files are, a folder of the
+// bundle (skeletons/<id>), an oci:// reference pinned by digest or a git
+// repository pinned by commit.
+type TemplateSkeleton struct {
+	ID   string `yaml:"id" json:"id"`
+	Name string `yaml:"name,omitempty" json:"name,omitempty"`
+	Ref  string `yaml:"ref" json:"ref"`
 }
 
 // TemplatePlugin is a generate plugin a golden path offers to run when a
@@ -253,6 +269,8 @@ type TemplatePlugin struct {
 type Origin struct {
 	Ref    string `yaml:"ref" json:"ref"`
 	Digest string `yaml:"digest" json:"digest"`
+	// Skeleton is the skeleton the service started from (pactoVersion 2.6).
+	Skeleton string `yaml:"skeleton,omitempty" json:"skeleton,omitempty"`
 }
 
 // Interface describes a service interface declaration.

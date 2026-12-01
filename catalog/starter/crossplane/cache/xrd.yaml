@@ -1,0 +1,59 @@
+# A Valkey cache for one service, served from its namespace. Status names
+# the host, the port and the Secret holding the password.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: caches.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: cache
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: Cache, plural: caches}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A Valkey cache for one service, served from its namespace.
+          properties:
+            spec:
+              type: object
+              properties:
+                memoryMiB:
+                  type: "integer"
+                  description: "The memory the cache keeps, in MiB."
+                  minimum: 64
+                  maximum: 8192
+                  default: 256
+                replicas:
+                  type: "integer"
+                  description: "How many Valkey servers run: the first is the primary, the others replicate it."
+                  minimum: 1
+                  maximum: 5
+                  default: 1
+                persistence:
+                  type: "boolean"
+                  description: "Whether the cache writes an append-only file to a volume, set once."
+                  default: false
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: persistence is set once}
+                evictionPolicy:
+                  type: "string"
+                  description: "What the cache evicts when it is full."
+                  enum: ["allkeys-lru", "allkeys-lfu", "volatile-lru", "volatile-ttl", "noeviction"]
+                  default: "allkeys-lru"
+            status:
+              type: object
+              properties:
+                host:
+                  type: string
+                  description: The host of the primary.
+                port:
+                  type: integer
+                  description: The port of the primary.
+                passwordSecretName:
+                  type: string
+                  description: The Secret holding the password, key password.

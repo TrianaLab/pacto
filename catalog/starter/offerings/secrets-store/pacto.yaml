@@ -1,0 +1,48 @@
+# The secrets-store offering: the keys a service reads from a secret
+# backend, synced into one Secret in its namespace by External Secrets
+# Operator. The class names the backend; outputs are the Secret name and
+# its keys, never a value.
+pactoVersion: "2.6"
+service:
+  name: secrets-store
+  version: 1.0.0
+  offering: secrets-store
+  summary: Secrets from OpenBao or a cloud secret manager, synced into the service's namespace by External Secrets Operator
+  owner:
+    team: platform
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-external-secrets readiness claim checks it.
+  - name: external-secrets
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 90
+      description: What a consumer gets, the Secret it reads and how a key reaches it
+    - id: setup-external-secrets
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: External Secrets Operator runs and the backend is reachable through workload identity; the check at the end of the setup steps passes

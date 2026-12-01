@@ -638,14 +638,14 @@ func printExplainDeclaration(w io.Writer, result *app.ExplainResult) {
 	switch d := result.Declaration; {
 	case d == nil:
 	case d.State == contract.DeclarationDraft:
-		from, accept := declarationFrom(d.InferredFrom), "pacto declare "+result.Name
+		from, accept := declarationFrom(d.InferredFrom), "pacto block plan service --start workload:"+result.Name
 		if _, _, _, ok := contract.InferredFromOffering(d.InferredFrom); ok {
 			accept = "pacto block plan offering/" + result.Name + " --start inferred:<ref>"
 		}
 		if id, ok := contract.InferredFromExternal(d.InferredFrom); ok {
-			accept = "pacto claim " + id
+			accept = "pacto block plan service --start external:" + id
 			if result.Name != inferredcontract.ServiceName(fleet.ExternalKey(id)) {
-				accept += " --name " + result.Name
+				accept = "pacto block plan service/" + result.Name + " --start external:" + id
 			}
 		}
 		_, _ = fmt.Fprintf(w, "\nDraft by %s for %s (asserted) from %s, awaiting a person: accept it with %s --from-draft <tag>; %s\n",

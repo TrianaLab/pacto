@@ -218,7 +218,7 @@ func TestWrapReadyAfterThreeMatches(t *testing.T) {
 func TestWrapNeverReadyWithAComposedResourceMissing(t *testing.T) {
 	obj := composedObject(WrapObserve, deployment(3, "web:1"), deployment(3, "web:1"))
 	e := wrapEnv(t, obj)
-	e.compose(obj, map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "name": "gone"})
+	e.compose(obj, map[string]any{"apiVersion": "kubernetes.m.crossplane.io/v1alpha1", "kind": "Object", "name": "gone"})
 	for range wrapMatches + 1 {
 		e.tick()
 	}
@@ -227,6 +227,22 @@ func TestWrapNeverReadyWithAComposedResourceMissing(t *testing.T) {
 	}
 	st, err := e.runner.wrapState(t.Context(), e.object(), nil)
 	if err != nil || st.observed || !st.wrapped {
+		t.Fatalf("state %+v, %v", st, err)
+	}
+}
+
+// TestWrapReadsOnlyWhatAWrapComposes: a kind no wrap composes (a ConfigMap
+// an offering composes itself) is never read, so the adapter, which may not
+// read it, still compares the wrap and still deletes the composite.
+func TestWrapReadsOnlyWhatAWrapComposes(t *testing.T) {
+	obj := composedObject(WrapObserve, deployment(3, "web:1"), deployment(3, "web:1"))
+	e := wrapEnv(t, obj)
+	e.compose(obj, map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "name": "db"})
+	e.dyn.PrependReactor("get", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("configmaps is forbidden")
+	})
+	st, err := e.runner.wrapState(t.Context(), e.object(), nil)
+	if err != nil || !st.wrapped || !st.observed {
 		t.Fatalf("state %+v, %v", st, err)
 	}
 }
@@ -245,7 +261,7 @@ func TestWrapObserveReadFailures(t *testing.T) {
 	e3 := wrapEnv(t, composedObject(WrapObserve, deployment(3, "web:1"), deployment(3, "web:1")))
 	n := 0
 	e3.dyn.PrependReactor("list", "compositeresourcedefinitions", func(k8stesting.Action) (bool, runtime.Object, error) {
-		if n++; n > 1 { // the intents' read passes, the wraps' fails
+		if n++; n > 2 { // the sweep's and the intents' reads pass, the wraps' fails
 			return true, nil, boom
 		}
 		return false, nil, nil

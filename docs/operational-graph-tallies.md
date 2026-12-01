@@ -10,7 +10,7 @@ tally counts only what your view sees.
 
 ## Entity list aggregate
 
-The dashboard's entity list and the TUI carry an aggregate over the complete
+The dashboard's entity list carries an aggregate over the complete
 matched population, computed before paging:
 
 | Tally | Partitions | Buckets |
@@ -91,7 +91,7 @@ Overview reads as "Resources through offerings: 3 of 7". The
 outside contract, and `pacto fleet entities --outside-contract` (MCP
 `outside_contract`) lists those systems.
 
-Two paths lead into a contract, both through `pacto claim --offering` or the
+Two paths lead into a contract, both through `pacto block publish service --start external:<identity> --offering` or the
 External page: join an offering that already has providers, or propose a new
 one. The claim records the offering as intent in
 `run.pacto.external.offering`, never as `service.offering`, and joining an
@@ -186,6 +186,7 @@ sidebar badge counts only items above `info`.
 | `health` | `HEALTH_FAILING`, a target whose own health check is failing | warning |
 | `provisioning` | `PROVISIONING_FAILED`, a provider reports a resource Failed | error |
 | `provisioning` | `PROVISIONING_STALE`, the last report about the current revision is stale | warning |
+| `provisioning` | `PROVISIONING_EXPIRING`, the provider says the resource expires within 14 days, or it expired | warning within 14 days, error once past |
 | `unknown` | the cause: `COLLECTION_FAILED`, `HEALTH_FAILING`, `EVIDENCE_STALE`, `OBSERVATION_UNSUPPORTED`, `EVIDENCE_INSUFFICIENT` or `EVIDENCE_MISSING`, else `UNKNOWN` | warning |
 | `stale` | `STALE_EVIDENCE` | warning |
 | `unknown`, `stale` | `EXTENSION_UNREPORTED`, no fresh producer report on an extension capability of a revision in use | warning |
@@ -223,11 +224,11 @@ named only when the answering server registers it.
   `MISSING_READINESS`, `DEPENDENCY_RANGE_UNSATISFIED`, `GOLDEN_PATH_DEPLOYED`,
   `INFERRED_REPLACED`, an `UNCONTRACTED_CALLER` with no workload Pacto can
   name and a range that excludes a provider's successor.
-- `declare` (`pacto_declare`, `pacto declare <workload> --namespace <ns>`) on
+- `declare` (`pacto_block_plan`, `pacto block plan service --start workload:<workload> --namespace <ns>`) on
   an inferred service's `INFERRED_PROVIDER` and an `UNCONTRACTED_CALLER` whose
   workload Pacto can name. The dashboard links it to the inferred service's
   [Declare panel](dashboard-service-page.md#declare-an-inferred-service).
-- `claim` (`pacto_declare`, `pacto claim <identity> --owner <team>`) on
+- `claim` (`pacto_block_plan`, `pacto block plan service --start external:<identity> --owner <team>`) on
   `UNOWNED_EXTERNAL` and an unclaimed external system's `INFERRED_PROVIDER`
   ([claim an external system](inferred-contracts.md#claim-an-external-system)).
   A claimed one's `INFERRED_PROVIDER` carries `edit-contract`, to point the
@@ -241,7 +242,7 @@ none.
 
 ## Freshness
 
-`pacto fleet`, `pacto mcp`, `pacto tui` and `pacto impact` mark target
+`pacto fleet`, `pacto mcp` and `pacto impact` mark target
 evidence older than 24 hours as stale by default, like the dashboard.
 `--freshness 0` skips the check, and every answer then carries the
 `FRESHNESS_NOT_EVALUATED` limitation, so a stale count of zero never reads as

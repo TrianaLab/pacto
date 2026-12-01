@@ -138,7 +138,7 @@
         "template": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Marks this contract as a golden path (pactoVersion 2.4): an organization's starting point that pacto init --from and pacto_create copy into a new service. service.summary describes it.",
+          "description": "Marks this contract as a golden path (pactoVersion 2.4): an organization's starting point that pacto init --from and pacto_block_plan (kind golden-path, start golden_path) copy into a new service. service.summary describes it.",
           "properties": {
             "plugins": {
               "type": "array",
@@ -176,6 +176,47 @@
                   }
                 }
               }
+            },
+            "ladder": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+              "maxLength": 63,
+              "description": "The ladder services created from this golden path follow (pactoVersion 2.6). Publishing the path writes its origin assignment rule into the platform map; the service's contract never names its ladder."
+            },
+            "skeletons": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "description": "The languages a service created from this golden path may start from (pactoVersion 2.6). pacto init --from --language picks one; its files are copied into the new service.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "ref"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+                    "maxLength": 63,
+                    "description": "The skeleton's id, the value of --language (for example go, python, java, node or dotnet)."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63,
+                    "pattern": "^[^\u0000-\u001f\u007f-\u009f]+$",
+                    "description": "The language as people read it, for example .NET."
+                  },
+                  "ref": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^(skeletons/[a-z0-9]([a-z0-9-]*[a-z0-9])?|oci://[^@\\s]+@sha256:[a-f0-9]{64}|https://[^#\\s]+#[a-f0-9]{40})$",
+                    "description": "Where the skeleton's files are: a folder of this bundle (skeletons/<id>), an oci:// reference pinned by digest or an https:// git repository pinned by a full commit (#<40 hex>). A tag or branch is never accepted."
+                  }
+                }
+              }
             }
           }
         },
@@ -205,6 +246,12 @@
               "type": "string",
               "pattern": "^sha256:[a-f0-9]{64}$",
               "description": "The content digest of the golden path bundle, as pacto.lock records it."
+            },
+            "skeleton": {
+              "type": "string",
+              "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+              "maxLength": 63,
+              "description": "The skeleton of the golden path the service started from (pactoVersion 2.6), the id an upgrade merges again."
             }
           }
         }

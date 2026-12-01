@@ -195,6 +195,11 @@ service:
 | `plugins[].name` | string | Yes | Pattern: `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, at most 63 characters. Pacto runs the `pacto-plugin-<name>` binary it finds. Listed once: a repeat reports `DUPLICATE_TEMPLATE_PLUGIN` |
 | `plugins[].description` | string | No | 1 to 200 characters on one line with no control characters |
 | `plugins[].options` | map of string | No | At most 32 entries, each value at most 1024 characters. Passed to the plugin |
+| `ladder` | string | No | `"2.6"`. Pattern: `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, at most 63 characters. The ladder the services created from the path follow. The platform map stores the assignment, so a created service's contract never names it |
+| `skeletons` | array | No | `"2.6"`. 1 to 16 languages a service may start from. `pacto init --from --language <id>` picks one |
+| `skeletons[].id` | string | Yes | Pattern: `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, at most 63 characters, such as `go`, `python`, `java`, `node` or `dotnet`. Listed once: a repeat reports `DUPLICATE_TEMPLATE_SKELETON` |
+| `skeletons[].name` | string | No | 1 to 63 characters with no control characters, such as `.NET` |
+| `skeletons[].ref` | string | Yes | A folder of the bundle (`skeletons/<id>`), an `oci://` reference pinned by digest or an `https://` git repository pinned by a full commit (`#<40 hex>`). A tag or a branch is refused |
 
 - `service.summary` describes the golden path.
 - Creation removes the path's `service.offering`, and the
@@ -221,8 +226,9 @@ service:
 |-------|------|----------|-------------|
 | `ref` | string | Yes | 1 to 512 characters with no control characters. An `oci://` reference or a directory path: any other scheme or an `oci://` reference that does not parse reports `INVALID_ORIGIN_REF` |
 | `digest` | string | Yes | Pattern: `^sha256:[a-f0-9]{64}$`. The content digest of the golden path bundle, as `pacto.lock` records it |
+| `skeleton` | string | No | `"2.6"`. The id of the skeleton the service started from, which an upgrade merges again |
 
-- `pacto init --from` and `pacto_create` write it, and the graph shows it
+- `pacto init --from` and `pacto_block_plan` with start `golden_path` write it, and the graph shows it
   labelled declared.
 - A golden path derived from another golden path sets both fields.
 - Changes to either field are non-breaking

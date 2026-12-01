@@ -1,0 +1,47 @@
+# The kind baseline (KB-S7-1, 27i): one entry per row of block.Kinds().
+# conformance names, per layer, the row of pkg/block/testdata/conformance.yaml
+# that layer answers for the kind, or "n/a: <reason>"; parity names the
+# surface_parity_test row of the command that plans the kind; e2e names the
+# kind script under tests/acceptance/kind or "pending: <story>". A kind
+# whose row is pending names the story that fills it and nothing else.
+# TestEveryKindMeetsTheBaseline reads this file; a story that fills a row
+# replaces its pending line with the cells.
+kinds:
+  service:
+    conformance:
+      check: out of range
+      plan: out of range
+      publish: version in use
+      admission: raw claim applied by hand in a guarded namespace
+      after_apply: out of range
+    parity: block plan <kind>[/<name>]
+    e2e: delivery.sh
+  offering:
+    conformance:
+      check: required parameter missing
+      plan: offering not accepted
+      publish: offering in use
+      admission: raw claim applied by hand in a guarded namespace
+      after_apply: out of range
+    parity: block plan <kind>[/<name>]
+    e2e: crossplane-provisioning.sh
+  golden-path:
+    conformance:
+      check: "n/a: a golden path has no consumer values to check"
+      plan: golden path signature unverified
+      publish: golden path in use
+      admission: "n/a: a golden path writes nothing to a cluster"
+      after_apply: "n/a: a golden path writes nothing to a cluster"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 515-S11"
+  environment-offering: {pending: 515-S13}
+  ladder: {pending: 511-S9}
+  policy: {pending: 511-S9}
+  agent-access: {pending: 511-S9}
+  settings: {pending: 511-S9}
+  adoption: {pending: 511-S9}
+  source: {pending: 515-S14}
+  producer: {pending: 515-S5b}
+  cluster-member: {pending: 515-S14}
+  catalog: {pending: 515-S14}
+  placement: {pending: 511-S9}

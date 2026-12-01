@@ -156,6 +156,7 @@ Snapshot sources carry:
 | `TARGET_SNAPSHOT_INVALID` | Missing (a pinned tag), a bad signature, a cluster other than its tag, an unknown predicate or an `asOf` in the future; not used, `unavailable` |
 | `TARGET_SNAPSHOT_BOUND` | More than 32 cluster tags, a snapshot over 8 MiB or the 20 second read timeout; `partial` or `unavailable` |
 | `TARGET_SNAPSHOT_SCOPED` | The publishing operator watches only the namespaces the message names (`controller.watchNamespaces`), so any other namespace is unknown; `partial` |
+| `ladder` | The installation ladder's declared and confirmed rungs, which the operator reads in the delivery namespace. `pacto ci` states what merging triggers from it when a key scoped to the cluster verified a fresh snapshot; clusters whose ladders differ leave it unknown, and no such snapshot falls back to the current cluster |
 | Text line | `pacto fleet status` and `pacto fleet snapshot` print one per source, such as `Source targets-<uid> (target-snapshot): available, ref <repository>@<digest>, signed by <signer>, asOf <time>`; `unverified` replaces the signer when no trust entry verified it, and a source that is not available ends with its reason |
 
 ### Observed calls under a restricted view
@@ -268,6 +269,8 @@ provisioning:
     outcome: Observed              # the default; any other outcome carries no phase
     producer: platform-adapter
     observedAt: 2026-11-06T09:00:00Z
+    expiresAt: 2026-12-06T09:00:00Z # optional: when it stops being usable unless renewed
+    reason: renewal pending        # optional: why it is not Ready, in the provider's words
 ```
 
 The file is unsigned, so every surface shows its reports as unverified. See

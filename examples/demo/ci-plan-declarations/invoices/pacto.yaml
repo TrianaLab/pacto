@@ -1,4 +1,4 @@
-# What ines declared for invoices with pacto declare, before the repository
+# What ines declared for invoices with pacto block publish, before the repository
 # had a pacto.yaml: the owner and the range she accepted on ledger.
 pactoVersion: "2.5"
 service:
