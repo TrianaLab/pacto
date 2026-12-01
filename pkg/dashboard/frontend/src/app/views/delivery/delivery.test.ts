@@ -45,9 +45,9 @@ const route = (h: string): Route => { const [p, q = ''] = h.split('?'); return {
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('the Delivery data layer', () => {
-  it('reads the environment graph from the ladders: shared environments once, upstreams over every ladder, the rest after', () => {
+  it('reads the environment graph from the ladders in promotion order: shared environments once, upstreams over every ladder, the rest after', () => {
     const { rungs, ladders } = graphOf(ENV);
-    expect(rungs.map((r) => r.id)).toEqual(['dev', 'staging', 'prod', 'data', 'lab']);
+    expect(rungs.map((r) => r.id)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
     expect(rungs.find((r) => r.id === 'prod')!.ups).toEqual(['staging', 'data']);
     expect(rungs.find((r) => r.id === 'data')!.source).toBe('inferred');
     expect(ladders[0].gates['staging>prod'].map((g) => g.label)).toEqual(['readiness 70', 'person']);
@@ -287,7 +287,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#dl-ans')!.textContent).toBe('→2 moving⧗1 at a gate▲0 held1 need you');
     expect(document.querySelector('#lm-h')!.textContent).toBe('Environments in promotion order · 2 ladders');
     // the metro map: each environment one station, one legend entry per ladder, the list for phones
-    expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'prod', 'data', 'lab']);
+    expect([...document.querySelectorAll('.mt-map .mt-st.lm-n')].map((n) => (n as HTMLElement).dataset.env)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
     expect([...document.querySelectorAll('.mt-leg .mt-lb')].map((b) => (b as HTMLElement).dataset.mhl)).toEqual(['dev>staging>prod', 'dev>data>prod']);
     expect(document.querySelectorAll('.mt-list .mt-sb[data-mst]').length).toBe(5);
     expect(document.querySelectorAll('.mt-lines .mt-l path.mt-p').length).toBe(4);
@@ -337,8 +337,15 @@ describe('Delivery pages', () => {
     await settle();
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Where is it now?', 'What happens when you act']);
     expect([...document.querySelectorAll('.actions [data-act]')].map((b) => b.textContent)).toEqual(['Approve', 'Hold']);
-    expect(document.querySelector('.ph-actions [data-act]')!.textContent).toBe('Withdraw request');
+    // Withdraw opens the delete-lifecycle dialog: impact, the change as Code, a prompt and the withdraw behind the kit's confirm
+    const del = document.querySelector<HTMLButtonElement>('.ph-actions .ph-del[data-del]')!;
+    expect(del.textContent).toBe('Withdraw request');
+    del.click(); flushSync();
+    expect(ui.dialog?.kind).toBe('custom');
     expect(document.querySelector('.code-btn')).not.toBeNull();
+    unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...decisionOf(OP, modelOf(ENV, INBOX), ENV, null), withdrawn: true }, id: 'payments-promote-2' } }); await settle();
+    expect(document.querySelector('.del-st')!.textContent).toContain('Withdraw request: done');
+    expect(document.querySelector('.ph-del')).toBeNull();
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: null, id: 'nope' } }); await settle();
     expect(document.querySelector('.empty b')!.textContent).toBe('No decision nope');
   });

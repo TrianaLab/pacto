@@ -72,8 +72,13 @@ export function graphOf(env: Env): { rungs: Rung[]; ladders: Ladder[] } {
   const add = (id: string) => { if (id && !ids.includes(id)) ids.push(id); };
   ladders.forEach((l) => l.path.forEach(add));
   (env.environments ?? []).forEach((r) => add(r.environment));
+  // promotion order: an environment after every one it promotes from, else in the order read (a cycle keeps the read order)
+  const ups = new Map(ids.map((id) => [id, new Set<string>()]));
+  ladders.forEach((l) => l.path.forEach((v, i) => { if (i) ups.get(v)!.add(l.path[i - 1]); }));
+  const order: string[] = [];
+  for (const left = [...ids]; left.length;) { const i = left.findIndex((id) => [...ups.get(id)!].every((u) => order.includes(u))); order.push(...left.splice(Math.max(0, i), 1)); }
   const rows = env.environments ?? [];
-  const rungs = ids.map((id): Rung => {
+  const rungs = order.map((id): Rung => {
     const on = ladders.filter((l) => l.path.includes(id));
     const first = on[0];
     // one target per place, its worst state
@@ -273,7 +278,7 @@ export type Station = { name: string; sub: string; state: string };
 export type DecisionM = {
   ns: string; name: string; title: string; svc: string; ver: string; env: string; stage: string; asOf: string;
   st: 'waiting' | 'done' | 'failed' | 'moving'; status: string; why: string; where: Station[]; plan: string[]; impact: string;
-  facts: [string, string][]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; op: NonNullable<DeliveryOperation['operation']>;
+  facts: [string, string][]; whyYou: string; refusal: string; acts: [string, string][]; withdraw: string; withdrawn: boolean; op: NonNullable<DeliveryOperation['operation']>;
   // the change page that reads who breaks (fleet-impact), when the plan names the versions it moves between
   breaks: string;
 };
@@ -339,7 +344,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   return {
     ns, name, title, svc, ver, env: where0, stage: op.spec.stage, asOf: env.asOf, st, status, why: A.explanation?.summary || s.message || s.question || mv?.reason || '', where,
     plan: waiting ? [`${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(s.times?.approvalDeadline ? [`If nobody decides by ${s.times.approvalDeadline.slice(0, 16).replace('T', ' ')}, it concludes Expired and nothing changes on the Stage`] : [])] : [], impact: plan?.floor?.consumers?.length ? `${plan.floor.consumers.length} consumers move with it.` : 'No consumer is listed as moving with it.',
-    facts, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', op,
+    facts, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
     breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
   };
 }
@@ -570,6 +575,8 @@ async function ladderConfirm(id: string): Promise<Done> {
 }
 
 // The kit's data-act hook: delivery answers its own ids and passes every other id on.
+// del:withdraw:<ns>/<name> is the Withdraw of the delete-lifecycle dialog on a decision page: the same withdraw.
 const prevPlan = actions.plan, prevConfirm = actions.confirm;
-actions.plan = async (id) => (id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? decisionPlan(id) : parseP(id) ? promotePlan(id) : prevPlan(id));
-actions.confirm = async (id) => (id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id));
+const undel = (id: string) => (id.startsWith('del:withdraw:') ? id.slice(4) : id);
+actions.plan = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? decisionPlan(id) : parseP(id) ? promotePlan(id) : prevPlan(id); };
+actions.confirm = async (i) => { const id = undel(i); return id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id); };
