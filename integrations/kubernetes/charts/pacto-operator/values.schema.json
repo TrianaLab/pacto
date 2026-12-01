@@ -342,6 +342,15 @@
         "caConfigMap": {
           "type": "string",
           "description": "ConfigMap holding ca.crt, the CAs the hub's certificate may chain to."
+        },
+        "publicURL": {
+          "type": "string",
+          "description": "The https:// URL a cluster an environment offering produces dials this hub at; empty uses the first dashboard Ingress host.",
+          "pattern": "^(https://.+)?$"
+        },
+        "publicCAConfigMap": {
+          "type": "string",
+          "description": "The name of the ConfigMap holding ca.crt for publicURL that the organization provisions in each produced cluster."
         }
       }
     },

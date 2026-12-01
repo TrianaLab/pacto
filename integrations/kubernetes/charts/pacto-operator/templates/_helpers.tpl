@@ -592,6 +592,12 @@ Controller arguments derived from values
 - --crossplane-adapter-image={{ (include "pacto-operator.image" (dict "ctx" . "image" .Values.delivery.image) | fromYaml).image }}
 - --crossplane-adapter-records-repository={{ include "pacto-operator.delivery.streamsRepository" . }}
 - --crossplane-adapter-recorder-trust={{ include "pacto-operator.crossplaneAdapter.recorderTrust" . }}
+{{- with include "pacto-operator.hubPublicURL" . }}
+- --hub-public-url={{ . }}
+{{- end }}
+{{- with dig "publicCAConfigMap" "" (.Values.hub | default dict) }}
+- --hub-public-ca-configmap={{ . }}
+{{- end }}
 {{- with dig "providerRepositories" list $a }}
 - --crossplane-adapter-provider-repositories={{ join "," . }}
 {{- end }}
@@ -822,6 +828,17 @@ it renders no new flag, rule or Role.
 {{- $e := dig "environments" dict .Values.delivery -}}
 {{- if and $e (dig "enabled" false $e) }}true{{ end -}}
 {{- end }}
+
+{{/*
+The URL a cluster an environment offering produces dials this hub at:
+hub.publicURL, else the first dashboard Ingress host over https, else empty.
+*/}}
+{{- define "pacto-operator.hubPublicURL" -}}
+{{- $hub := .Values.hub | default dict }}
+{{- if $hub.publicURL }}{{ $hub.publicURL }}
+{{- else if and .Values.dashboard.ingress.enabled .Values.dashboard.ingress.hosts }}{{ printf "https://%s" (first .Values.dashboard.ingress.hosts).host }}
+{{- end }}
+{{- end -}}
 
 {{/*
 "true" when the promoter creates the namespaces of the installation ladder:

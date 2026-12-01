@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -253,8 +254,8 @@ func PlanEnvironment(in EnvironmentInput) ProvisionPlan {
 // environmentChange is the change from what exists to what is wanted, and
 // false when nothing changes.
 func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wanted bool) (ProvisionChange, bool) {
-	c := ProvisionChange{Configuration: "environment", Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespace,
-		Name: ResourceName("", in.Name, "environment", in.Name), DeletionPolicy: DeletionOrphan}
+	c := ProvisionChange{Configuration: fleet.EnvironmentUse, Produces: envoffering.ProducesCluster, Namespace: EnvironmentNamespace,
+		Name: ResourceName("", in.Name, fleet.EnvironmentUse, in.Name), DeletionPolicy: DeletionOrphan}
 	if in.Offering.Contract != nil {
 		c.Offering = in.Offering.Contract.Service.Offering
 		c.Stateful = in.Offering.Contract.State != nil && in.Offering.Contract.State.Type == contract.StateStateful
@@ -271,6 +272,7 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 		return c, true
 	}
 	c.OfferingRepository, _, c.OfferingDigest = contract.SplitOCIRef(owner.Offering.Ref)
+	c.Class, _ = in.values()[schemax.ClassProperty].(string) // the class the declaration sets, as a configuration sets one
 	if in.Created == nil {
 		c.Action = ProvisionCreate
 		return c, true

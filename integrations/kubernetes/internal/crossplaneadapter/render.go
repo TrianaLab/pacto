@@ -117,8 +117,7 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 	// The paths are fixed and spec is a map, so setting a string never fails.
 	_ = unstructured.SetNestedField(obj.Object, change.Class, f.compositionRef...)
 	if f.secretRef != nil {
-		_ = unstructured.SetNestedField(obj.Object,
-			delivery.ResourceName(svc.Domain, svc.Name, change.Configuration, env), f.secretRef...)
+		_ = unstructured.SetNestedField(obj.Object, connectionSecret(change, svc, env), f.secretRef...)
 	}
 	return obj, nil
 }

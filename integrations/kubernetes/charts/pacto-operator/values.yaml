@@ -207,6 +207,14 @@ hub:
   # -- ConfigMap in the release namespace holding `ca.crt`, the PEM CAs the
   # hub's certificate may chain to beside the system pool.
   caConfigMap: ""
+  # -- The https:// URL a cluster an environment offering produces dials this
+  # hub at, written to the EnvironmentConfig `pacto-member-baseline` (profile
+  # idp). Empty uses the first dashboard Ingress host.
+  publicURL: ""
+  # -- The name of the ConfigMap holding `ca.crt` for `publicURL` that the
+  # organization provisions in each produced cluster. Empty means the hub's
+  # certificate chains to a public CA.
+  publicCAConfigMap: ""
 
 clusterInventory:
   # -- List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher

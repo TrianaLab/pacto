@@ -459,3 +459,12 @@ func TestEnvironmentFloorFromPolicy(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 }
+
+// TestPlanEnvironmentCarriesClass: the class the declaration sets selects
+// the composition, as it does for a service's configuration.
+func TestPlanEnvironmentCarriesClass(t *testing.T) {
+	in := unattendedIn(accepted("payments", now, preview("pr-482", later, map[string]any{"class": "small"})))
+	if p := PlanEnvironment(*in.Environment); len(p.Changes) != 1 || p.Changes[0].Class != "small" {
+		t.Fatalf("plan %+v", p)
+	}
+}

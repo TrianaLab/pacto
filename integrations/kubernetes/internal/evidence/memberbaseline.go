@@ -1,0 +1,102 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package evidence
+
+import (
+	"context"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+)
+
+// MemberBaselineName is the one EnvironmentConfig the operator writes: what
+// a composition that produces a cluster reads to install the member
+// baseline in it.
+const MemberBaselineName = "pacto-member-baseline"
+
+// EnvironmentConfigGVK is the kind of the member baseline, the only
+// Crossplane kind the operator writes.
+var EnvironmentConfigGVK = schema.GroupVersionKind{Group: "apiextensions.crossplane.io", Version: "v1beta1", Kind: "EnvironmentConfig"}
+
+// MemberBaseline is what a produced cluster's member Pacto needs from its
+// hub: where the hub is, its registry and chart version, and the names (never
+// the data) of what the organization provisions in the produced cluster: the
+// hub's CA ConfigMap, the registry pull Secret and the Sigstore trusted root
+// Secret. PublisherIdentities are the hub's publisher trust inputs, public,
+// so the member accepts the same publishers.
+type MemberBaseline struct {
+	HubURL, Registry, CAConfigMap, ChartVersion, RegistryPullSecret string
+	// PublishersRegistry, PublishersDefaultBranch and PublishersPolicy are
+	// delivery.publishers.registry, defaultBranch and policy.
+	PublishersRegistry, PublishersDefaultBranch, PublishersPolicy string
+	// TrustedRoot is whether the hub verifies publishers against a private
+	// Sigstore root; the member then reads it from delivery.TrustedRootSecretName.
+	TrustedRoot bool
+}
+
+// data is the EnvironmentConfig's data: names and public values only.
+func (b MemberBaseline) data() map[string]any {
+	d := map[string]any{"hubURL": b.HubURL, "registry": b.Registry, "caConfigMap": b.CAConfigMap,
+		"chartVersion": b.ChartVersion, "registryPullSecret": b.RegistryPullSecret,
+		"publisherIdentities": map[string]any{"registry": b.PublishersRegistry, "defaultBranch": b.PublishersDefaultBranch,
+			"policy": b.PublishersPolicy},
+		"trustedRootRef": map[string]any{}}
+	if b.TrustedRoot {
+		d["trustedRootRef"] = map[string]any{"secret": delivery.TrustedRootSecretName}
+	}
+	return d
+}
+
+// syncMemberBaseline writes the member baseline while the adapter is on and
+// the cluster serves EnvironmentConfig, and deletes it otherwise. It touches
+// only an EnvironmentConfig it labelled: one someone else wrote under the
+// name is left alone. It returns the note the provisioner row carries: a
+// failure is a note, never an error, so it holds back nothing else; the next
+// sync tries again.
+func (r *Reconciler) syncMemberBaseline(ctx context.Context, on bool) string {
+	a := r.Adapter
+	if a.Baseline == nil {
+		return ""
+	}
+	failed := func(err error) string { return "the member baseline could not be synced: " + reason(err) }
+	cur := &unstructured.Unstructured{}
+	cur.SetGroupVersionKind(EnvironmentConfigGVK)
+	served, err := a.Served(EnvironmentConfigGVK.GroupVersion().String())
+	switch {
+	case err != nil:
+		return failed(err)
+	case !served:
+		return "" // nothing to write or delete
+	}
+	err = r.APIReader.Get(ctx, client.ObjectKey{Name: MemberBaselineName}, cur)
+	switch {
+	case err != nil && !apierrors.IsNotFound(err):
+		return failed(err)
+	case err == nil && cur.GetLabels()[delivery.ManagedLabel] != delivery.ManagedBy:
+		return "the EnvironmentConfig " + MemberBaselineName + " was not written by Pacto, so the member baseline is left as it is"
+	case !on && err == nil:
+		if err := r.Delete(ctx, cur); client.IgnoreNotFound(err) != nil {
+			return failed(err)
+		}
+		return ""
+	case !on:
+		return ""
+	}
+	want := &unstructured.Unstructured{Object: map[string]any{"data": a.Baseline.data()}}
+	want.SetGroupVersionKind(EnvironmentConfigGVK)
+	want.SetName(MemberBaselineName)
+	want.SetLabels(map[string]string{delivery.ManagedLabel: delivery.ManagedBy})
+	if err := r.apply(ctx, client.ApplyConfigurationFromUnstructured(want)); err != nil {
+		return failed(err)
+	}
+	return "member baseline written to EnvironmentConfig " + MemberBaselineName
+}

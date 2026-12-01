@@ -15,6 +15,7 @@ import (
 	"slices"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
@@ -80,11 +81,34 @@ func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *place
 		st.unread = append(st.unread, "the environment operations: "+err.Error())
 		return
 	}
-	for _, name := range environmentNames(st.accepted, r.EnvironmentOfferings, ops) {
+	names := environmentNames(st.accepted, r.EnvironmentOfferings, ops)
+	if len(names) > 0 {
+		r.ensureEnvironmentNamespace(ctx, st)
+	}
+	for _, name := range names {
 		if err := r.raiseEnvironment(ctx, name, st, ops[name]); err != nil {
 			st.missed = append(st.missed, "the provision operation of environment "+name+": "+err.Error())
 		}
 	}
+}
+
+// ensureEnvironmentNamespace creates delivery.EnvironmentNamespace, where
+// the adapter writes the composites of environments, labelled as a
+// namespace Pacto manages so the namespace guard covers it. Pacto never
+// deletes it.
+func (r *EnvironmentReconciler) ensureEnvironmentNamespace(ctx context.Context, st *placementState) {
+	if st.namespaces[delivery.EnvironmentNamespace] {
+		return
+	}
+	n := &corev1.Namespace{}
+	n.SetName(delivery.EnvironmentNamespace)
+	n.SetLabels(map[string]string{delivery.ManagedLabel: delivery.ManagedBy})
+	n.SetAnnotations(map[string]string{delivery.KeepAnnotation: "true"})
+	if why := r.createOwned(ctx, &st.state, n, kindNamespace, delivery.ServiceRef{}, ""); why != "" {
+		st.missed = append(st.missed, why)
+		return
+	}
+	st.namespaces[delivery.EnvironmentNamespace] = true
 }
 
 // environmentNames are the environments to look at: declared on an

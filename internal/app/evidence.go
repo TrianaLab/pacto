@@ -256,6 +256,9 @@ type ProvisionedOptions struct {
 	// Reason is why it is not Ready, in the provider's words.
 	ExpiresAt *time.Time
 	Reason    string
+	// Cluster is the identity of the cluster an environment offering
+	// produced, nil for any other resource.
+	Cluster *evidence.ProducedCluster
 }
 
 // ProvisionedEvidence builds the EvidenceSet a platform adapter reports: the
@@ -272,7 +275,8 @@ func (s *Service) ProvisionedEvidence(opts ProvisionedOptions) (evidence.Evidenc
 	return finishResourceReport(set, evidence.ResourceProvisioned, use, opts.Environment, opts.Outcome, func(prov evidence.Provenance) (evidence.Observation, error) {
 		return evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: opts.Provider,
 			ExternalRef: opts.ExternalRef, Phase: evidence.ProvisionPhase(opts.Phase), Environment: opts.Environment,
-			UsageNotReported: opts.UsageNotReported, Mismatches: opts.Mismatches, ExpiresAt: opts.ExpiresAt, Reason: opts.Reason}, prov), nil
+			UsageNotReported: opts.UsageNotReported, Mismatches: opts.Mismatches, ExpiresAt: opts.ExpiresAt, Reason: opts.Reason,
+			Cluster: opts.Cluster}, prov), nil
 	})
 }
 

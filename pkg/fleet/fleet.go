@@ -2067,6 +2067,9 @@ type ProvisioningRecord struct {
 	// stops being usable unless renewed, and why it is not Ready.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	Reason    string     `json:"reason,omitempty"`
+	// Cluster is the report's identity of the cluster an environment
+	// offering produced; nil for any other resource.
+	Cluster *evidence.ProducedCluster `json:"cluster,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed
 	// the report to from the unrestricted snapshot (see reportCluster).
 	cluster string

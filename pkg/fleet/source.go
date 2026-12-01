@@ -410,6 +410,7 @@ type RawProvisioning struct {
 	Wrap                         string
 	ExpiresAt                    *time.Time
 	Reason                       string
+	Cluster                      *evidence.ProducedCluster
 }
 
 // RawExtension is one producer's report on the extension capability Ref that

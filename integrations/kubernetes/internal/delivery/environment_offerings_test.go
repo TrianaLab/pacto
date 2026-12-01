@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -98,7 +99,12 @@ const (
 func (w *envWorld) raise() *placementState {
 	w.t.Helper()
 	accepted, _ := w.envs.lastDeclared()
-	st := &placementState{accepted: accepted, complete: true}
+	st := &placementState{accepted: accepted, complete: true, namespaces: map[string]bool{}}
+	list := &corev1.NamespaceList{}
+	must(w.t, w.c.List(context.Background(), list))
+	for _, n := range list.Items {
+		st.namespaces[n.Name] = true
+	}
 	w.envs.raiseEnvironments(context.Background(), st)
 	return st
 }
@@ -244,7 +250,7 @@ func TestDroppedDeclarationRaisesDeleteThatWaits(t *testing.T) {
 	w := newEnvWorld(t)
 	w.applied("pr-482", "created", 1, delivery.EnvironmentApplied{Action: delivery.ProvisionCreate, Lifetime: contract.EnvironmentTemporary,
 		Expires: envLater, OfferingDigest: "sha256:4b2a", Values: `{"size":2}`})
-	w.envs.raiseEnvironments(context.Background(), &placementState{complete: false})
+	w.envs.raiseEnvironments(context.Background(), &placementState{complete: false, namespaces: map[string]bool{}})
 	if n := len(w.envOps("pr-482")); n != 1 {
 		t.Fatalf("a partial pass deleted: %d operations", n)
 	}
@@ -330,5 +336,29 @@ func TestLastDeclaredWithNoReconciler(t *testing.T) {
 	var r *EnvironmentReconciler
 	if _, read := r.lastDeclared(); read {
 		t.Fatal("no reconciler read declarations")
+	}
+}
+
+// TestRaiseEnvironmentCreatesItsNamespace: the first environment creates
+// the namespace the adapter writes composites in, labelled as one Pacto
+// manages; a failed create is reported and the operation still raised.
+func TestRaiseEnvironmentCreatesItsNamespace(t *testing.T) {
+	w := newEnvWorld(t, payments090("ci@acme", delivery.ClassCI, pr482(envLater, 2)))
+	w.fails["create/*v1.Namespace"] = true
+	if st := w.raise(); len(st.missed) != 1 || !strings.Contains(st.missed[0], "Namespace "+delivery.EnvironmentNamespace) || len(w.envOps("pr-482")) != 1 {
+		t.Fatalf("missed %v", st.missed)
+	}
+	w.fails["create/*v1.Namespace"] = false
+	if st := w.raise(); len(st.missed) != 0 || len(st.state.Objects) != 1 {
+		t.Fatalf("missed %v, state %+v", st.missed, st.state)
+	}
+	n := &corev1.Namespace{}
+	must(t, w.c.Get(context.Background(), client.ObjectKey{Name: delivery.EnvironmentNamespace}, n))
+	if n.Labels[delivery.ManagedLabel] != delivery.ManagedBy || n.Annotations[delivery.KeepAnnotation] != "true" {
+		t.Fatalf("namespace %+v", n.ObjectMeta)
+	}
+	// Once it exists the next pass leaves it.
+	if st := w.raise(); len(st.missed) != 0 || len(st.state.Objects) != 0 {
+		t.Fatalf("missed %v, state %+v", st.missed, st.state)
 	}
 }

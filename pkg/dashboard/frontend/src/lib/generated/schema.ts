@@ -3986,6 +3986,12 @@ export interface components {
             /** Format: int64 */
             required: number;
         };
+        "Evidence.ProducedCluster": {
+            kubeconfigSecret: string;
+            memberKeyID: string;
+            oidcIssuer: string;
+            uid: string;
+        };
         "Evidence.UsageCost": {
             amount: string;
             currency: string;
@@ -6789,6 +6795,7 @@ export interface components {
         "Fleet.ProvisioningRecord": {
             /** Format: date-time */
             acceptedAt?: string;
+            cluster?: components["schemas"]["Evidence.ProducedCluster"];
             digest: string;
             domain?: string;
             environment?: string;

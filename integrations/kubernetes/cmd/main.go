@@ -1127,6 +1127,9 @@ type adapterOptions struct {
 	image, records, trust string
 	providerRepos         string
 	resources             component.Resources
+	// hubPublicURL and hubPublicCA are what a member environment dials the
+	// hub at and the ConfigMap it reads the hub's CAs from there.
+	hubPublicURL, hubPublicCA string
 }
 
 func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
@@ -1145,6 +1148,12 @@ func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 		"Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; "+
 			"empty is the installation registry.")
 	bindResourceFlags(fs, &a.resources, "crossplane-adapter", "Crossplane provider adapter")
+	fs.StringVar(&a.hubPublicURL, "hub-public-url", "",
+		"With --crossplane-adapter-auto: the https:// URL a cluster an environment offering produces dials this hub at, "+
+			"written to the EnvironmentConfig pacto-member-baseline the composition reads.")
+	fs.StringVar(&a.hubPublicCA, "hub-public-ca-configmap", "",
+		"With --crossplane-adapter-auto: the name of the ConfigMap holding ca.crt for --hub-public-url that the "+
+			"organization provisions in a produced cluster; empty means the hub's certificate chains to a public CA.")
 }
 
 // evidenceComponents are the Evidence Server's gate and URL (evidenceGate) and the provider adapter (newAdapter).
@@ -1185,7 +1194,19 @@ func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
 	return &evidence.Adapter{Fullname: fullname, Image: a.image, RecordsRepository: a.records,
 		RecorderTrust: client.ObjectKey{Namespace: ns, Name: name}, Registry: o.registry,
 		ProviderRepos: strings.FieldsFunc(a.providerRepos, func(r rune) bool { return r == ',' }),
-		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources}, nil
+		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources, Baseline: memberBaseline(o)}, nil
+}
+
+// memberBaseline is what a cluster an environment offering produces reads
+// to install its member Pacto: names and public values only. The pull
+// Secret is named as the organization provisions it there, without the
+// hub's namespace.
+func memberBaseline(o *options) *evidence.MemberBaseline {
+	_, pull, _ := strings.Cut(o.registryPullSecret, "/")
+	return &evidence.MemberBaseline{HubURL: o.adapter.hubPublicURL, Registry: o.registry,
+		CAConfigMap: o.adapter.hubPublicCA, ChartVersion: o.chartVersion, RegistryPullSecret: pull,
+		PublishersRegistry: o.publishersRegistry, PublishersDefaultBranch: o.publishersBranch,
+		PublishersPolicy: o.publishersPolicy, TrustedRoot: o.trustedRoot != ""}
 }
 
 // evidenceGate is the Evidence Server's gate under --evidence-server-auto (nil otherwise) and the URL the
