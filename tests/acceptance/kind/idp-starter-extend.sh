@@ -112,8 +112,8 @@ drop() {
   for t in $(index_tags "$1"); do oras manifest delete --plain-http --force "$LREG/acme/pacto-index:$t" >/dev/null; done
   [ "$(repo_tags "$1")" = '[]' ] && [ -z "$(index_tags "$1")" ] || fail "deleting $1 left tags $(repo_tags "$1") or index entries $(index_tags "$1")"
 }
-# configuration_of NAME — the Crossplane Configuration installing the copied package NAME.
-configuration_of() { kubectl get configurations.pkg.crossplane.io -o json | jq -r --arg p "/crossplane/$1:" '.items[] | select(.spec.package | contains($p)) | .metadata.name'; }
+# configuration_of NAME — the Configuration installing the package NAME, pinned by tag or by digest.
+configuration_of() { kubectl get configurations.pkg.crossplane.io -o json | jq -r --arg n "$1" '.items[] | select(.spec.package | test("/crossplane/" + $n + "[:@]")) | .metadata.name'; }
 xrd_gone() { ! kubectl get "compositeresourcedefinitions.apiextensions.crossplane.io/$1" >/dev/null 2>&1; }
 # xr_reason KIND NAME REASON — the XR reads Composed False with REASON and Ready False.
 xr_reason() {
