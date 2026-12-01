@@ -23,12 +23,16 @@ const (
 // (a name or a pkg: purl, with a semver range or =<exact version>). Status
 // keeps only the items with one of these statuses; Running keeps only the
 // revisions a target runs. MaxScanAge is how old a scan may be before it
-// reads scanTooOld; zero is vuln.DefaultMaxScanAge.
+// reads scanTooOld; zero is vuln.DefaultMaxScanAge. Offset and Limit page
+// the items; a zero Limit reads every item. A surface's cursor digests the
+// query with Offset and Limit zero, so every surface pages the same list.
 type AffectedQuery struct {
 	Query      string
 	Status     []string
 	Running    bool
 	MaxScanAge time.Duration
+	Offset     int
+	Limit      int
 }
 
 // AffectedAnswer answers an [AffectedQuery] over every revision the viewer
@@ -41,7 +45,9 @@ type AffectedAnswer struct {
 	AsOf         time.Time       `json:"asOf"`
 	Completeness Completeness    `json:"completeness" enum:"complete,partial"`
 	Summary      AffectedSummary `json:"summary"`
+	Total        int             `json:"total" doc:"The items the status filter keeps, over every page"`
 	Items        []AffectedItem  `json:"items"`
+	NextOffset   *int            `json:"-"`
 }
 
 // AffectedSummary counts the revisions in scope by status (before the
@@ -126,6 +132,9 @@ func (q *Query) Affected(aq AffectedQuery) (AffectedAnswer, error) {
 	if err != nil {
 		return AffectedAnswer{}, &InvalidQueryError{Field: "query", Value: aq.Query, Reason: err.Error()}
 	}
+	if err := validatePaging(aq.Limit, aq.Offset); err != nil {
+		return AffectedAnswer{}, err
+	}
 	if aq.MaxScanAge < 0 {
 		return AffectedAnswer{}, &InvalidQueryError{Field: "maxScanAge", Value: aq.MaxScanAge.String(), Reason: "must not be negative"}
 	}
@@ -154,6 +163,13 @@ func (q *Query) Affected(aq AffectedQuery) (AffectedAnswer, error) {
 		if len(aq.Status) == 0 || slices.Contains(aq.Status, it.Status) {
 			out.Items = append(out.Items, it)
 		}
+	}
+	out.Total = len(out.Items)
+	out.Items = out.Items[min(aq.Offset, out.Total):]
+	if aq.Limit > 0 && len(out.Items) > aq.Limit {
+		out.Items = out.Items[:aq.Limit]
+		next := aq.Offset + aq.Limit
+		out.NextOffset = &next
 	}
 	return out, nil
 }

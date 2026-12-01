@@ -70,6 +70,7 @@ var toolUse = map[string]string{
 		"Use pacto_fleet_entity instead when you need the revision's contract, configuration or policy.",
 	"pacto_fleet_search":   "Use it when you look services up by text, owner or status. Use pacto_fleet_entities instead when you need other kinds or totals.",
 	"pacto_fleet_status":   "Use it when you need the services and targets that fail a check, each with its code. Use pacto_fleet_attention instead when you triage by severity with next steps.",
+	"pacto_fleet_affected": "Use it when you need which services a vulnerability or a package range affects and who to tell. Use pacto_fleet_entity instead when you need one service's security state.",
 	"pacto_fleet_versions": "Use it when you pick a provider version of an offering that satisfies a range. Use pacto_fleet_entity instead when you need the offering's providers and consumers.",
 	"pacto_impact": "Use it when you need which consumers a change from one revision to another affects before it ships. " +
 		"Use pacto_check instead when you only validate one contract.",

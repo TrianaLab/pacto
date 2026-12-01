@@ -36,6 +36,7 @@ delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
 fleet-accept: {tool: pacto_block_plan}
 fleet-accept-execute: {tool: pacto_block_publish}
+fleet-affected: {tool: pacto_fleet_affected}
 fleet-attention: {tool: pacto_fleet_attention}
 fleet-create-service: {tool: pacto_block_plan}
 fleet-create-service-accept: {tool: pacto_block_publish}

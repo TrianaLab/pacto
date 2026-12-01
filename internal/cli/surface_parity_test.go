@@ -107,7 +107,7 @@ var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), de
 func detailRows() []surfaceRow {
 	var out []surfaceRow
 	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status",
-		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions",
+		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_affected",
 		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
 		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust"} {
 		out = append(out, surfaceRow{MCP: tool + ".detail", Reason: whyDetail})
@@ -192,6 +192,8 @@ func fleetDetailRows() []surfaceRow {
 			{"", "pacto_fleet_revision_document.path", "GET /api/fleet/revisions/document?path", "the CLI reads a bundle's documents with pacto doc on the bundle itself"},
 		},
 		alike("fleet versions", "pacto_fleet_versions", "GET /api/fleet/versions", "", "provider", "range"),
+		[]surfaceRow{{"fleet affected <query>", "pacto_fleet_affected.query", "GET /api/fleet/affected?query", ""}},
+		alike("fleet affected", "pacto_fleet_affected", "GET /api/fleet/affected", "", "status", "running", "max-scan-age", "cursor", "page-size"),
 		// The dashboard view each matches is the linked selection of #600's context bar.
 		alike("fleet explain", "pacto_fleet_explain", "GET /api/fleet/related", "", "kind", "list", "detail", "cursor", "page-size"),
 		changeTopicRows(),
@@ -1353,6 +1355,7 @@ var jsonRuns = map[string][]string{
 	"fleet snapshot":          {},
 	"fleet status":            {},
 	"fleet versions":          {"payments"},
+	"fleet affected":          {"CVE-2026-0001"},
 	"impact":                  {"does-not-exist", "does-not-exist-either"},
 	"init":                    {"--plan", "."},
 	"migrate":                 {"--dry-run", "does-not-exist"},

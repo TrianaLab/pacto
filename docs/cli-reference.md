@@ -2042,6 +2042,25 @@ pacto fleet [flags]
       --trusted-root string           Sigstore trusted root JSON the registry revisions' signatures are verified with, as an installation with a private Sigstore sets delivery.publishers.trustedRoot (default: public-good Sigstore)
 ```
 
+### `pacto fleet affected`
+
+Lists every revision that carries what &lt;query&gt; names, a vulnerability (a CVE or GHSA id, matched against signed scans) or a package range (name@range or a pkg: purl, matched against signed SBOMs), with where each runs, its owner and the services that depend on it. A revision a VEX statement clears reads notAffected; one with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. Affected first, running first, then severity.
+
+```
+pacto fleet affected <query> [flags]
+```
+
+**Flags:**
+
+```
+      --cursor string           continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
+  -h, --help[=true|false]       help for affected
+      --max-scan-age duration   how old a scan may be before it reads scanTooOld (0 = 168h0m0s)
+      --page-size int           items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
+      --running[=true|false]    only revisions a target runs
+      --status strings          only items with these statuses: affected, underInvestigation, unknown, notAffected, notFound
+```
+
 ### `pacto fleet attention`
 
 Lists what needs attention, most severe first, each item with its reason and next step. --category undeclared lists runtime calls no contract declares and callers with no contract. --category lifecycle lists services that use a deprecated or past-sunset provider, or whose range refuses its successor. --category unowned lists services and external systems with no owner; an external system ranks by how many services use it.
@@ -2990,6 +3009,7 @@ The arguments each fleet query tool takes. Arguments are optional unless marked:
 | `pacto_fleet_neighborhood` | `service` (**required**): a service name or key, then `direction` (`dependencies`, `dependents` or `both`, the default), `depth`, `views` (comma-separated `expected`, `observed` and `differences`; empty means `expected,observed`), `max_nodes` and `max_edges` |
 | `pacto_fleet_map` | `group_by` (`domain`, the default, `team` or `environment`); or `group` (a group key the map names), then `environment` (outside the `environment` grouping), `offset` and `limit`; or `focus` (a service name or key), then `hops` (`1`, the default, or `2`) |
 | `pacto_fleet_versions` | `offering` (**required**), then `provider` (a key, or a name only one domain uses) and `range` (a semver range; each version then carries `rangeStatus` and each provider its `latestCompatible` version) |
+| `pacto_fleet_affected` | `query` (**required**): a vulnerability id such as `CVE-2026-0001`, or `package@range` (a name or a `pkg:` purl, with a semver range or `=<exact version>`); then `status` (a list of `affected`, `underInvestigation`, `unknown`, `notAffected` and `notFound`), `running`, `max_scan_age` (a duration, default `168h`), `cursor` and `page_size` |
 | `pacto_fleet_revision_document` | `key` and `path` (**both required**): a revision key and a document path its docs list |
 | `pacto_impact` | `old_ref` and `new_ref`, plus `include_observed` and `traces`; or `running` with `new_ref` alone; or `event` (`unavailable`, `removed` or `regressed`) with `service`, plus `revision` for `regressed` |
 | `pacto_stats` | `registry` (stdio only), `since` and `until` (`30d`, `12h`, a date or RFC 3339; default the last 30 days), `by` (`service`, `owner`, `domain`, `repository` or `environment`), `service` and `kinds` (comma-separated run-record kinds, for example `diff,impact`). It appears with `--fleet` over stdio, and over HTTP only when the server was started with `--stats-read-registry` |

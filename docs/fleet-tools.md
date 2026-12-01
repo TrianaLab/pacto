@@ -219,6 +219,7 @@ the note says where that answer lives instead.
 | How do I hand a problem, a whole scope or a decision to an agent? | `pacto fleet status --agent-prompt`, `pacto fleet explain --agent-prompt` | prompts `fix_problem`, `fix_all_in_scope` and `prepare_decision` | `GET /api/agent-prompt` | One copy-ready prompt with the task alone. A code only a person clears becomes a decision the agent prepares and never takes |
 | What does an agent need to know to work with Pacto? | `pacto skills` | `pacto://agent-context` | - | The docs site hosts the same text as [llms.txt](llms.txt); the resource lists only the tools its own server serves |
 | Which versions of this offering exist? | `pacto fleet versions` | `pacto_fleet_versions` | `GET /api/fleet/versions` | |
+| Which revisions does this vulnerability or package range affect, and who depends on them? | `pacto fleet affected` | `pacto_fleet_affected` | `GET /api/fleet/affected` | A revision with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear |
 | What does a document in this revision say? | `pacto doc` | `pacto_fleet_revision_document` | `GET /api/fleet/revisions/document` | The CLI reads the bundle itself |
 | What is the whole read model? | `pacto fleet snapshot` | - | `GET /api/fleet/snapshot` | MCP answers through the fleet tools |
 | Which services should Backstage show? | `pacto export backstage` | - | `GET /api/backstage/entities` | YAML for a Backstage catalog location, outside the OpenAPI document; agents read the same services through the fleet tools |

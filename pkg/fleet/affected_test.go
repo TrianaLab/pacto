@@ -298,6 +298,7 @@ func TestAffectedBadQueryIsArgumentInvalid(t *testing.T) {
 		"query":      {Query: "openssl@not a range"},
 		"maxScanAge": {Query: "CVE-2026-0001", MaxScanAge: -time.Hour},
 		"status":     {Query: "CVE-2026-0001", Status: []string{"safe"}},
+		"offset":     {Query: "CVE-2026-0001", Offset: -1},
 	} {
 		_, err := q.Affected(aq)
 		var bad *InvalidQueryError
@@ -337,5 +338,23 @@ func TestAffectedUnderInvestigationAndRunsInBound(t *testing.T) {
 func TestServiceOwnerOfUnknownService(t *testing.T) {
 	if got := securityFleet(t).serviceOwner("nowhere"); got != "" {
 		t.Errorf("owner = %q", got)
+	}
+}
+
+// A page keeps the order and the summary of the whole answer; the last page
+// has no next offset, and an offset past the end is an empty page.
+func TestAffectedPaged(t *testing.T) {
+	q := securityFleet(t)
+	whole := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001"})
+	first := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001", Limit: 2})
+	if first.Total != len(whole.Items) || first.NextOffset == nil || *first.NextOffset != 2 || !slices.Equal(secLines(first), secLines(whole)[:2]) || first.Summary.Unknown != whole.Summary.Unknown {
+		t.Fatalf("first page = %v total %d next %v", secLines(first), first.Total, first.NextOffset)
+	}
+	rest := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001", Offset: 2})
+	if rest.NextOffset != nil || !slices.Equal(secLines(rest), secLines(whole)[2:]) {
+		t.Errorf("rest = %v", secLines(rest))
+	}
+	if past := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001", Offset: 99}); len(past.Items) != 0 || past.Items == nil {
+		t.Errorf("past the end = %#v", past.Items)
 	}
 }

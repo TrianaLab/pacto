@@ -96,6 +96,7 @@ func budgetCalls(t *testing.T, q *fleet.Query) []budgetCall {
 		{"pacto_fleet_map", map[string]any{}},
 		{"pacto_fleet_map", map[string]any{"group": m.Groups[0].Key}},
 		{"pacto_fleet_overview", map[string]any{}},
+		{"pacto_fleet_affected", map[string]any{"query": "openssl@*"}},
 	}
 }
 

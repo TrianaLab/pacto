@@ -568,6 +568,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/affected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Revisions a vulnerability affects
+         * @description Lists every revision, in your view, that a vulnerability (matched against signed scans) or a package range (matched against signed SBOMs) affects: where each runs, its owner and the services that depend on it. A revision a trusted VEX statement clears reads notAffected; one with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. The summary counts every status before the status filter; a page continues with nextCursor.
+         */
+        get: operations["fleet-affected"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/attention": {
         parameters: {
             query?: never;
@@ -4081,6 +4101,83 @@ export interface components {
         "Finding.SubjectRef": {
             kind: string;
             name: string;
+        };
+        "Fleet.AffectedConsumer": {
+            owner?: string;
+            service: string;
+        };
+        "Fleet.AffectedConsumers": {
+            items: components["schemas"]["Fleet.AffectedConsumer"][] | null;
+            /** Format: int64 */
+            total: number;
+        };
+        "Fleet.AffectedItem": {
+            consumers: components["schemas"]["Fleet.AffectedConsumers"];
+            /**
+             * @description vex when a trusted VEX statement takes the finding off (status notAffected); exception when a person accepted it (status stays affected)
+             * @enum {string}
+             */
+            coveredBy?: "vex" | "exception";
+            fixedIn?: string;
+            /** Format: date-time */
+            lastScan?: string;
+            owner?: string;
+            /** @description The matching packages, at most 10 */
+            packages?: components["schemas"]["Vuln.Package"][] | null;
+            /**
+             * @description Why the status is unknown
+             * @enum {string}
+             */
+            reason?: "noSbom" | "notScanned" | "scanTooOld" | "evidenceUnsigned" | "evidenceUnreadable" | "sbomTooLarge" | "versionUnreadable";
+            revision: components["schemas"]["Fleet.AffectedRevision"];
+            runsIn: components["schemas"]["Fleet.AffectedTarget"][] | null;
+            /** Format: int64 */
+            runsInTotal: number;
+            scanner?: string;
+            service: string;
+            serviceKey: string;
+            /** @enum {string} */
+            severity?: "critical" | "high" | "medium" | "low" | "unknown";
+            /** @enum {string} */
+            status: "affected" | "underInvestigation" | "unknown" | "notAffected" | "notFound";
+            /** @description The trusted VEX statement that speaks about the finding */
+            vex?: components["schemas"]["Fleet.AffectedVEX"];
+        };
+        "Fleet.AffectedRevision": {
+            digest?: string;
+            key: string;
+            version?: string;
+        };
+        "Fleet.AffectedSummary": {
+            /** Format: int64 */
+            affected: number;
+            /** Format: int64 */
+            consumers: number;
+            /** Format: int64 */
+            notAffected: number;
+            /** Format: int64 */
+            notFound: number;
+            /** Format: int64 */
+            owners: number;
+            /** Format: int64 */
+            services: number;
+            /** Format: int64 */
+            underInvestigation: number;
+            /** Format: int64 */
+            unknown: number;
+            unknownByReason?: {
+                [key: string]: number;
+            };
+        };
+        "Fleet.AffectedTarget": {
+            cluster?: string;
+            environment?: string;
+            target: string;
+        };
+        "Fleet.AffectedVEX": {
+            justification?: string;
+            /** @enum {string} */
+            status: "notAffected" | "affected" | "fixed" | "underInvestigation";
         };
         "Fleet.AllowedPerInstallation": {
             /** @description The installation, by the id of the cluster its operator runs in */
@@ -8608,6 +8705,24 @@ export interface components {
             values?: components["schemas"]["Schemax.Property"][] | null;
             valuesAreCurrent?: boolean;
         };
+        ProductAffected: {
+            /** Format: date-time */
+            asOf: string;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            items: components["schemas"]["Fleet.AffectedItem"][] | null;
+            /** @enum {string} */
+            kind: "vulnerability" | "package";
+            /** @description The cursor of the next page; absent on the last page */
+            nextCursor?: string;
+            query: string;
+            summary: components["schemas"]["Fleet.AffectedSummary"];
+            /**
+             * Format: int64
+             * @description The items the status filter keeps, over every page
+             */
+            total: number;
+        };
         ProductAttentionItem: {
             /** @description The inferred service of an uncontracted caller, when Pacto sees its workload */
             caller?: components["schemas"]["ProductRef"];
@@ -11352,6 +11467,12 @@ export interface components {
             /** Format: int64 */
             unknown: number;
         };
+        "Vuln.Package": {
+            ecosystem?: string;
+            name: string;
+            purl?: string;
+            version?: string;
+        };
         "Vuln.Summary": {
             /** Format: int64 */
             exceptions: number;
@@ -13273,6 +13394,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AcceptExecuteAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-affected": {
+        parameters: {
+            query: {
+                /** @description A vulnerability id such as CVE-2026-0001, or package@range such as openssl@<3.0.8 or a pkg: purl */
+                query: string;
+                /** @description Only items with these statuses */
+                status?: ("affected" | "underInvestigation" | "unknown" | "notAffected" | "notFound")[] | null;
+                /** @description Only revisions a target runs */
+                running?: boolean;
+                /** @description How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default 168h) */
+                maxScanAge?: string;
+                /** @description nextCursor of an earlier page with the same parameters; it answers while the snapshot holds the same content */
+                cursor?: string;
+                /** @description Items per page (0 = 50, at most 500) */
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductAffected"];
                 };
             };
             /** @description Error */
