@@ -139,16 +139,6 @@ YAML
   eventually 60 may_approve "$1" || fail "edit does not let $1 create an Approval: the chart's -edit role was not aggregated"
 }
 
-# approve_with_cli OP [USER] — USER (default carol) records the decision OP's
-# plan asks for with pacto delivery approve, in the cluster, signed in through
-# delivery-lib.sh's person_kubeconfig (approver ran person_init).
-approve_with_cli() {
-  local who="${2:-carol}"
-  reg env KUBECONFIG="$(person_kubeconfig "$who" "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
-    --decision "$(field "$APP_NS" "$1" plan.floor.decision)" --note "the kind run approves" >/dev/null \
-    || fail "$who could not approve $APP_NS/$1"
-}
-
 # settle OP — wait for OP to conclude, carol approving it once when it is
 # held: the step it belongs to proves something else.
 settle() {
@@ -157,7 +147,9 @@ settle() {
     concluded "$APP_NS" "$1" && return 0
     if held "$APP_NS" "$1" && [ -z "$(kubectl -n "$APP_NS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$1" '.items[] | select(.spec.operation == $o) | .metadata.name')" ]; then
       echo "  $1 is held ($(field "$APP_NS" "$1" plan.question)): carol approves"
-      approve_with_cli "$1"
+      reg env KUBECONFIG="$(person_kubeconfig carol "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
+        --decision "$(field "$APP_NS" "$1" plan.floor.decision)" --note "the kind run approves" >/dev/null \
+        || fail "carol could not approve $APP_NS/$1"
     fi
     [ "$i" = 80 ] || sleep 3
   done
@@ -524,8 +516,9 @@ create() {
 c() { local n="C_$1_${2//./_}"; echo "${!n:-}"; }
 d() { local n="D_$1_${2//./_}"; echo "${!n:-}"; }
 # flux NAME [LEVEL] — the deployer account, the OCIRepository the Stage NAME-staging
-# moves and the Kustomization that applies it, in $APP_NS, and the Stage
-# (stage_create, agent-lib.sh), starting at LEVEL (default auto-nonbreaking).
+# moves and the Kustomization that applies it, in $APP_NS, and the Stage moving
+# it to the deploy artifacts under $REG_HOST/acme/apps/NAME, starting at
+# LEVEL (default auto-nonbreaking).
 flux() {
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
@@ -572,8 +565,19 @@ spec:
   serviceAccountName: $1-deployer
   wait: true
   timeout: 2m
+---
+apiVersion: delivery.pacto.trianalab.io/v1
+kind: Stage
+metadata: {name: $1-staging, namespace: $APP_NS}
+spec:
+  service: {name: $1}
+  environment: staging
+  applyRef: {kind: OCIRepository, name: $1}
+  workload: {kind: Deployment, name: $1}
+  candidates: {registry: {repository: "$REG_HOST/acme/apps/$1"}}
+  startLevel: ${2:-auto-nonbreaking}
+  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
 YAML
-  stage_create "$APP_NS" "$1" staging "${2:-auto-nonbreaking}"
 }
 # release NAME VERSION — tag the deploy artifact of NAME VERSION with its version.
 release() { oras tag --plain-http "$LREG/acme/apps/$1@$(d "$1" "$2")" "$2" >/dev/null || fail "tagging $1 $2 failed"; }

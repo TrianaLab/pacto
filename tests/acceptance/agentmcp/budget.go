@@ -42,10 +42,10 @@ func LoadBudgets(path string) (Budgets, error) {
 	return b, nil
 }
 
-// For is tool's cap: with detail full the table's full-answer default, else
+// capFor is tool's cap: with detail full the table's full-answer default, else
 // its row's bytes (the answer default for a row with none). A tool the table
 // lists as no read has no cap (0): write tools are measured, never capped.
-func (b Budgets) For(tool string, full bool) int {
+func (b Budgets) capFor(tool string, full bool) int {
 	bytes, ok := b.reads[tool]
 	switch {
 	case !ok:

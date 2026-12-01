@@ -310,13 +310,13 @@ func TestLoadBudgetsReadsCommittedTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := b.For("pacto_fleet_entities", false); got != 8192 {
+	if got := b.capFor("pacto_fleet_entities", false); got != 8192 {
 		t.Fatalf("pacto_fleet_entities %d, #624 states 8192", got)
 	}
-	if got := b.For("pacto_fleet_entities", true); got != 65536 {
+	if got := b.capFor("pacto_fleet_entities", true); got != 65536 {
 		t.Fatalf("detail full %d", got)
 	}
-	if got := b.For("pacto_delivery_operation_propose", false); got != 0 {
+	if got := b.capFor("pacto_delivery_operation_propose", false); got != 0 {
 		t.Fatalf("a write tool is uncapped, got %d", got)
 	}
 }
@@ -327,7 +327,7 @@ func TestLoadBudgetsDefaultsARowWithoutBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := LoadBudgets(path)
-	if err != nil || b.For("defaulted", false) != 8192 || b.For("write", false) != 0 {
+	if err != nil || b.capFor("defaulted", false) != 8192 || b.capFor("write", false) != 0 {
 		t.Fatalf("%+v %v", b, err)
 	}
 	if _, err := LoadBudgets(filepath.Join(t.TempDir(), "none.json")); err == nil {

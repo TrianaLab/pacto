@@ -114,7 +114,7 @@ func (s *Session) Call(ctx context.Context, tool string, args any) (Answer, erro
 	if err != nil {
 		return Answer{}, fmt.Errorf("%s: %w", tool, err)
 	}
-	budget := s.budgets.For(tool, isFull(args))
+	budget := s.budgets.capFor(tool, isFull(args))
 	s.Calls = append(s.Calls, Call{Tool: tool, Bytes: len(whole), Budget: budget, Over: budget > 0 && len(whole) > budget,
 		Unbudgeted: budget == 0 && s.readOnly[tool]})
 	a := Answer{IsError: res.IsError}

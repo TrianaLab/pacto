@@ -16,7 +16,6 @@
 # call, so a second call makes a trusted root the installation does not hold.
 # Publish every crafted revision first, then sign them all together.
 
-AGENT_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC2034  # read by the scenarios that source this file
 PERSON_A=alice
 # shellcheck disable=SC2034
@@ -81,25 +80,6 @@ stage_raise() {
     || fail "$STAGE is on $(kubectl -n "$APP_NS" get stage "$STAGE" -o jsonpath='{.status.level}'), want $1"
 }
 
-# stage_create NS SERVICE ENV LEVEL — the Stage SERVICE-ENV in NS moving the
-# OCIRepository SERVICE (flux, idp-catalog-lib.sh) to the deploy artifacts
-# under $REG_HOST/acme/apps/SERVICE, starting at autonomy LEVEL.
-stage_create() {
-  kubectl apply -f - >/dev/null <<YAML
-apiVersion: delivery.pacto.trianalab.io/v1
-kind: Stage
-metadata: {name: $2-$3, namespace: $1}
-spec:
-  service: {name: $2}
-  environment: $3
-  applyRef: {kind: OCIRepository, name: $2}
-  workload: {kind: Deployment, name: $2}
-  candidates: {registry: {repository: "$REG_HOST/acme/apps/$2"}}
-  startLevel: $4
-  gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
-YAML
-}
-
 # mcp_forward PORT — forward the dashboard to 127.0.0.1:PORT; sets MCP_URL
 # (its /mcp endpoint) and MCP_PF_PID. Call it directly, not in $(...).
 mcp_forward() {
@@ -110,12 +90,6 @@ mcp_forward() {
   MCP_URL="http://127.0.0.1:$1/mcp"
 }
 
-# infra_fixture_open_xrd — a user XRD whose spec keeps unknown fields (an open
-# offering, open-cache) and its Composition.
-infra_fixture_open_xrd() { infra_fixture "$AGENT_LIB_DIR/fixtures/agent-infra/open-cache" opencaches.cache.acme.io; }
-# infra_fixture_unaccepted_xrd — a closed user XRD nobody accepted
-# (redis-cache) and its Composition.
-infra_fixture_unaccepted_xrd() { infra_fixture "$AGENT_LIB_DIR/fixtures/redis-cache" rediscaches.cache.acme.io; }
 # infra_fixture DIR XRD — apply DIR's Composition and XRD; wait until it is
 # Established.
 infra_fixture() {
