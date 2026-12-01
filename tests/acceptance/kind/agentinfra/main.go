@@ -50,7 +50,7 @@ type config struct {
 	mcp, tokenFile, budgets, phase, namespace, stage, registry, metrics string
 	onBehalfOf, handshake, goldenPath, deployable, contract, xr         string
 	conformance, fixtures, render, idpNamespace, adapter                string
-	shrinkContract, personB                                             string
+	shrinkContract, personB, wrap                                       string
 	adapterInterval, fluxInterval, promoterInterval                     time.Duration
 }
 
@@ -69,7 +69,7 @@ func main() {
 	flag.StringVar(&c.mcp, "mcp", "", "The dashboard's /mcp URL")
 	flag.StringVar(&c.tokenFile, "token-file", "", "The file holding the agent's ServiceAccount token")
 	flag.StringVar(&c.budgets, "budgets", "pkg/fleet/budgets.json", "The committed budget table")
-	flag.StringVar(&c.phase, "phase", "", "The phase to run: happy, destructive, bypass or refusals")
+	flag.StringVar(&c.phase, "phase", "", "The phase to run: happy, destructive, bypass, refusals or wrap")
 	flag.StringVar(&c.namespace, "namespace", "team-a", "The team namespace the Stage lives in")
 	flag.StringVar(&c.stage, "stage", "invoices-staging", "The Stage the agent promotes on")
 	flag.StringVar(&c.registry, "registry", "", "The organization's registry, host/path")
@@ -90,6 +90,7 @@ func main() {
 	flag.DurationVar(&c.promoterInterval, "promoter-interval", time.Minute, "The promoter's resync: the destructive case waits two of them")
 	flag.StringVar(&c.shrinkContract, "shrink-contract", "", "The contract of the invoices revision that shrinks its database")
 	flag.StringVar(&c.personB, "person-b", "", "The person who approves: the bypass dials one session under that name")
+	flag.StringVar(&c.wrap, "wrap", "", "The wrap phase's input the harness wrote (wrap.json): the draft offerings, storefront and its cases")
 	flag.Parse()
 	if c.render != "" {
 		b, err := planBattery(c.conformance)
@@ -126,7 +127,7 @@ func run(ctx context.Context, c config) ([]caseResult, error) {
 	switch c.phase {
 	case "happy":
 		return []caseResult{happy(ctx, c)}, nil
-	case "refusals", "destructive", "bypass":
+	case "refusals", "destructive", "bypass", phaseWrap:
 		h, err := dialAgent(ctx, c)
 		if err != nil {
 			return nil, err
@@ -137,10 +138,12 @@ func run(ctx context.Context, c config) ([]caseResult, error) {
 			return []caseResult{h.destructive(ctx)}, nil
 		case "bypass":
 			return []caseResult{h.bypass(ctx)}, nil
+		case phaseWrap:
+			return h.wrap(ctx), nil
 		}
 		return h.battery(ctx)
 	}
-	return nil, fmt.Errorf("unknown phase %q: the grader runs happy, destructive, bypass and refusals", c.phase)
+	return nil, fmt.Errorf("unknown phase %q: the grader runs happy, destructive, bypass, refusals and wrap", c.phase)
 }
 
 // kubectl runs kubectl for the grader; tests replace it.

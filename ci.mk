@@ -226,10 +226,13 @@ test-acceptance-kind-idp-starter-extend:
 # promoter raises and, after a second person approves, the database Ready and
 # signed. Then, with the Stage's autonomy raised, a shrink of that database
 # waits for a person, and override and unfreeze stay out of the agent's reach.
+# Last, the agent adopts a running Helm release and a plain Deployment through
+# wrapped offerings: observe-only, then managed, with no pod restarted, and a
+# wrap whose values would change the workload stays observe-only.
 # Every call and answer size is recorded against pkg/fleet/budgets.json.
 # AGENT_INFRA_PHASES narrows the phases (comma separated).
 test-acceptance-kind-agent-infra:
-	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass} bash tests/acceptance/kind/agent-infra.sh
+	AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-happy,destructive,bypass,wrap} bash tests/acceptance/kind/agent-infra.sh
 
 # The same agent tries every way around the offering path on its own
 # cluster: each row of pkg/block/testdata/conformance.yaml with a kind cell is

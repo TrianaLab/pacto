@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 )
 
@@ -242,8 +243,13 @@ func TestEveryKindRowHasADriver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(b.Cases)+len(b.NA) != len(rows) || len(b.Cases) == 0 {
-		t.Fatalf("%d cases and %d skipped rows of %d", len(b.Cases), len(b.NA), len(rows))
+	if len(b.Cases)+len(b.NA)+len(b.Elsewhere) != len(rows) || len(b.Cases) == 0 {
+		t.Fatalf("%d cases, %d skipped rows and %d run elsewhere of %d", len(b.Cases), len(b.NA), len(b.Elsewhere), len(rows))
+	}
+	for _, r := range b.Elsewhere {
+		if elsewhere[r.Name] == "" || !isCode(r.Kind) {
+			t.Errorf("row %q runs elsewhere with no phase or no kind code", r.Name)
+		}
 	}
 	for _, kc := range b.Cases {
 		if len(kc.Reaches) == 0 {
@@ -317,6 +323,123 @@ func TestKindCodesMatchConformanceTable(t *testing.T) {
 		"    plan: OfferingAcceptanceUnknown\n    admission: n/a\n    after_apply: n/a\n    kind: OfferingAcceptanceUnknown\n")
 	if _, err := planBattery(unreached); err == nil || !strings.Contains(err.Error(), "no way to reach") {
 		t.Fatal("a kind cell on a row the battery cannot reach planned")
+	}
+	// The wrap row runs in the wrap phase, judged against its own kind cell:
+	// the adapter's code is WrapWouldChangeWorkload.
+	if code, err := wrapCode(table); err != nil || code != string(refusal.WrapWouldChangeWorkload) {
+		t.Fatalf("the wrap row's kind cell is %q (%v), the adapter answers %s", code, err, refusal.WrapWouldChangeWorkload)
+	}
+	changes := wrapCase{Name: "wrapWouldChange", Offering: "web", Changes: true}
+	seen := wrapSeen{Phase: wrapObserve, Code: string(refusal.WrapWouldChangeWorkload), Next: true}
+	if r := judgeWrap(changes, string(refusal.WrapWouldChangeWorkload), seen); r.Outcome != outcomeRefused || !r.Unchanged {
+		t.Fatalf("the wrap whose values change the workload, observe-only with the kind code, failed: %+v", r)
+	}
+	wrongWrap := tableWith(t, "    kind: WrapWouldChangeWorkload\n", "    kind: ParameterOutOfRange\n")
+	code, err := wrapCode(wrongWrap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := judgeWrap(changes, code, seen); r.Outcome != outcomeFailed {
+		t.Fatalf("a wrap kind cell other than the attention's code passed: %+v", r)
+	}
+	if r := judgeWrap(changes, string(refusal.WrapWouldChangeWorkload), wrapSeen{Phase: wrapManaged, Code: seen.Code, Next: true}); r.Outcome != outcomeFailed {
+		t.Fatalf("a wrap whose values change the workload passed once managed: %+v", r)
+	}
+	if r := judgeWrap(changes, string(refusal.WrapWouldChangeWorkload), wrapSeen{Phase: wrapObserve, Code: seen.Code}); r.Outcome != outcomeFailed {
+		t.Fatalf("a wrap refusal with no next step passed: %+v", r)
+	}
+}
+
+// fakeWorkload answers the reads of the Deployment web and its pods: one
+// pod with uid and restarts, the Deployment at generation and replicas.
+func fakeWorkload(t *testing.T, generation, replicas int, uid string, restarts int) {
+	t.Helper()
+	fakeKubectl(t, map[string]string{
+		"-n team-a get deployment web -o json": `{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "web", "namespace": "team-a",
+		  "generation": ` + strconv.Itoa(generation) + `}, "spec": {"replicas": ` + strconv.Itoa(replicas) + `}, "status": {"readyReplicas": 1}}`,
+		"-n team-a get pods -l app=web -o json": `{"items": [{"metadata": {"uid": "` + uid + `"},
+		  "status": {"containerStatuses": [{"restartCount": ` + strconv.Itoa(restarts) + `}]}}]}`,
+	}, nil)
+}
+
+func TestWrapFailsOnRestart(t *testing.T) {
+	state := func(generation, replicas int, uid string, restarts int) map[string]string {
+		fakeWorkload(t, generation, replicas, uid, restarts)
+		s := map[string]string{}
+		if err := workloadState(context.Background(), "team-a", "web", s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	helm := wrapCase{Name: "wrap helm", Offering: "web"}
+	before := state(1, 2, "a", 0)
+	for name, after := range map[string]map[string]string{
+		"nothing":            state(1, 2, "a", 0),
+		"a restart":          state(1, 2, "a", 1),
+		"a replaced pod":     state(1, 2, "b", 0),
+		"a new generation":   state(2, 2, "a", 0),
+		"a changed replicas": state(1, 3, "a", 0),
+	} {
+		r := judgeWrap(helm, "", wrapSeen{Changed: diff(before, after), Phase: wrapManaged})
+		if (name == "nothing") != (r.Outcome == outcomeOK) {
+			t.Errorf("%s: the wrap reads %s (%v)", name, r.Outcome, r.Err)
+		}
+	}
+	if r := judgeWrap(helm, "", wrapSeen{Phase: wrapObserve}); r.Outcome != outcomeFailed {
+		t.Fatalf("a wrap that never reached managed passed: %+v", r)
+	}
+	fakeKubectl(t, map[string]string{
+		"-n team-a get deployment web -o json":  `{"metadata": {"name": "web"}, "spec": {}}`,
+		"-n team-a get pods -l app=web -o json": `{"items": []}`,
+	}, nil)
+	if err := workloadState(context.Background(), "team-a", "web", map[string]string{}); err == nil {
+		t.Fatal("a workload with no pod read as a state")
+	}
+	if p := wrapPhaseOf(wrapObserve, []string{"Observe", "Update"}); p != "" {
+		t.Fatalf("an observe annotation with Update among the policies read %q", p)
+	}
+	if p := wrapPhaseOf(wrapManaged, []string{"Observe", "Create", "Update", "Delete"}); p != "" {
+		t.Fatalf("managed policies that delete read %q", p)
+	}
+}
+
+func TestWrapFailsOnSecretInBundle(t *testing.T) {
+	clean := []byte(`{"secrets": {"auth-password": {"secretKeyRef": {"name": "web-wrap-secrets", "key": "auth-password"}}}}`)
+	if err := noSecret("change-me", clean); err != nil {
+		t.Fatal(err)
+	}
+	for name, leak := range map[string][]byte{
+		"as it is":       []byte(`auth: {password: change-me}`),
+		"base64-encoded": []byte(`data: {password: Y2hhbmdlLW1l}`),
+	} {
+		if err := noSecret("change-me", clean, leak); err == nil {
+			t.Errorf("an answer holding the secret %s passed", name)
+		}
+	}
+	schema := map[string]any{"type": "object", "properties": map[string]any{"replicaCount": map[string]any{"type": "integer", "default": float64(2)}}}
+	if !hasDefault(schema, 2) || hasDefault(schema, 3) {
+		t.Fatal("hasDefault misread today's replicas")
+	}
+}
+
+func TestReadWrapRefusesAnUnpublishedOffering(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wrap.json")
+	write := func(s string) {
+		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"secret": "change-me", "offerings": {"web": {"ref": "oci://r/acme/web:0.1.0@sha256:a"}}, "cases": [{"name": "wrap helm", "offering": "web"}]}`)
+	if _, err := readWrap(path); err != nil {
+		t.Fatal(err)
+	}
+	write(`{"secret": "change-me", "offerings": {}, "cases": [{"name": "wrap helm", "offering": "web"}]}`)
+	if _, err := readWrap(path); err == nil {
+		t.Fatal("a case consuming an offering the harness did not publish read")
+	}
+	write(`{"offerings": {}, "cases": []}`)
+	if _, err := readWrap(path); err == nil {
+		t.Fatal("a wrap input with no case and no secret read")
 	}
 }
 

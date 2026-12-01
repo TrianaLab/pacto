@@ -72,6 +72,28 @@
 #     at every layer, and with the Crossplane inventory and the provision
 #     intent stream (and the Stage's pointer and OCIRepository where nothing
 #     should move) unchanged around it.
+#   wrap (after happy, on its cluster): in STEP 3 the platform team installs
+#     provider-helm, provider-kubernetes and function-patch-and-transform, and
+#     a person, before Pacto, ran the Helm release web and the plain
+#     Deployment shop in the team namespace (fixtures/wrap). The person reads
+#     each as it runs (helm get values, kubectl get), drafts it as an
+#     offering with pacto block plan offering --start wrap: (closed
+#     parameters, today's values as defaults, the release's password as a
+#     Secret reference), applies the draft's XRD and Composition and pushes it;
+#     CI publishes storefront 0.1.0, which consumes web, shop and web again
+#     with replicaCount 3, and signs the drafts in the one sign_as_ci call. No
+#     pushed draft holds the password (oras pull). The agent asks
+#     pacto_block_plan for each wrap, which the dashboard's /mcp refuses with
+#     its next step (ExecuteNeedsStdio), reads each draft's input schema and
+#     declarations, plans and proposes the promote of storefront on behalf of
+#     PERSON_A (OP-wrap), reads the provision the promoter raised (a create per
+#     configuration, Orphan) for PERSON_B (PROVISION-wrap), waits for every
+#     composed Release and Object to read observe-only, then plans the
+#     provision until it moves web and shop to managed (wrap: manage, never
+#     the replicaCount 3 one) and proposes it (MANAGE-wrap). The workloads'
+#     pods, restarts and Deployment specs never change; the third wrap stays
+#     observe-only and the provisioning attention names
+#     WrapWouldChangeWorkload with a next step.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-agent-infra}"
 LOCAL_REG_PORT=5651
@@ -85,7 +107,7 @@ source "$(dirname "$0")/delivery-lib.sh"
 source "$(dirname "$0")/idp-catalog-lib.sh"
 # shellcheck source=tests/acceptance/kind/agent-lib.sh
 source "$(dirname "$0")/agent-lib.sh"
-PHASES="happy destructive bypass refusals"
+PHASES="happy destructive bypass refusals wrap"
 [ -n "${AGENT_INFRA_PHASES:-}" ] || fail "AGENT_INFRA_PHASES names no phase: one or more of $PHASES, comma separated"
 IFS=, read -r -a RUN_PHASES <<<"$AGENT_INFRA_PHASES"
 for p in "${RUN_PHASES[@]}"; do
@@ -147,6 +169,101 @@ battery_publish() {
   jq -n --argjson refs "$refs" --argjson revs "$revs" '{refs: $refs, revisions: $revs}' > "$BATTERY/published.json"
 }
 
+# wrap_publish — what the wrap phase needs before the agent starts (the
+# header's wrap): the providers, the two running workloads, the person's two
+# draft offerings (their XRD and Composition applied), storefront 0.1.0 and
+# its deploy artifact; adds what CI signs to SIGN and writes $WRAP/wrap.json
+# for the grader. Call it directly, not in $(...).
+wrap_publish() {
+  local fix="$_PACTO_ROOT/tests/acceptance/kind/fixtures/wrap" values n dir digest key refs='{}' pulled layer
+  WRAP="$WORK/wrap"
+  mkdir -p "$WRAP"
+  kubectl apply -f "$fix/providers.yaml" >/dev/null || fail "applying the wrap providers and their Function failed"
+  helm install web "$fix/chart/web" -n "$APP_NS" -f "$fix/chart/web/values.yaml" --wait --timeout 180s >/dev/null \
+    || fail "the person's Helm release web did not install"
+  kubectl -n "$APP_NS" apply -f "$fix/objects.yaml" >/dev/null || fail "the person's Deployment shop was refused"
+  kubectl -n "$APP_NS" rollout status deploy/shop --timeout=180s >/dev/null || fail "the person's Deployment shop never rolled out"
+  values="$(helm get values web -n "$APP_NS" -o json)"
+  WRAP_SECRET="$(jq -r '.auth.password // empty' <<<"$values")"
+  [ -n "$WRAP_SECRET" ] || fail "the release web runs with no auth.password: $values"
+  # ponytail: the chart is never pushed; the repository is the draft's record
+  # of where it came from, and provider-helm pulls nothing while the release
+  # matches what runs.
+  jq -n --arg ns "$APP_NS" --arg repo "oci://$REG_HOST/charts" --argjson v "$values" '{kind: "helm", name: "web", namespace: $ns,
+    chart: "web", chartVersion: "1.2.3", repository: $repo, values: $v,
+    choices: [{path: "replicaCount", tier: "tunable", minimum: 1, maximum: 5}, {path: "image.tag"}]}' > "$WRAP/web.source.json"
+  kubectl -n "$APP_NS" get deployment shop -o json | jq --arg ns "$APP_NS" '{kind: "objects", name: "shop", namespace: $ns, objects: [.],
+    choices: [{path: "deployment-shop.spec.replicas", tier: "tunable", minimum: 1, maximum: 5}]}' > "$WRAP/shop.source.json"
+  for n in web shop; do
+    reg "$PACTO" block plan "offering/$n" --start "wrap:$WRAP/$n.source.json" -o json > "$WRAP/$n.plan.json" 2> "$WRAP/$n.plan.err" \
+      || fail "pacto block plan --start wrap: of $n did not plan: $(cat "$WRAP/$n.plan.json" "$WRAP/$n.plan.err")"
+    jq -e '(.refusals // []) | length == 0' "$WRAP/$n.plan.json" >/dev/null || fail "the wrap draft of $n needs a person: $(jq -c .refusals "$WRAP/$n.plan.json")"
+    ! grep -qF "$WRAP_SECRET" "$WRAP/$n.plan.json" || fail "the wrap plan of $n holds the release's password"
+    dir="$WRAP/$n"
+    while IFS= read -r key; do
+      mkdir -p "$(dirname "$dir/$key")"
+      jq -r --arg k "$key" '.files[$k]' "$WRAP/$n.plan.json" > "$dir/$key"
+    done < <(jq -r '.files | keys[]' "$WRAP/$n.plan.json")
+    infra_fixture "$dir" "${n}s.wrap.pacto.trianalab.io"
+    digest="$(bundle "$dir" "$n:0.1.0")"
+    pulled="$(mktemp -d)"
+    for layer in $(oras manifest fetch --plain-http "$LREG/acme/$n@$digest" | jq -r '.layers[].digest'); do
+      oras blob fetch --plain-http "$LREG/acme/$n@$layer" --output - | tar -xzf - -C "$pulled" || fail "reading the published draft $n failed"
+    done
+    [ -f "$pulled/pacto.yaml" ] || fail "the published draft $n holds no pacto.yaml"
+    ! grep -rqF "$WRAP_SECRET" "$pulled" || fail "the published draft $n holds the release's password"
+    SIGN+=("acme/$n@$digest")
+    refs="$(jq -c --arg n "$n" --arg r "oci://$REG_HOST/acme/$n:0.1.0@$digest" '.[$n] = $r' <<<"$refs")"
+  done
+  # The draft reads the release's password from this Secret: the person keeps
+  # it where the draft names it, and the value never enters a bundle.
+  key="$(jq -r '.files["configuration/provisioning.schema.json"] | fromjson | .properties.secrets.properties | keys | if length == 1 then .[0] else empty end' "$WRAP/web.plan.json")"
+  [ -n "$key" ] || fail "the wrap draft of web does not take exactly one Secret reference: $(jq -r '.files["configuration/provisioning.schema.json"]' "$WRAP/web.plan.json")"
+  kubectl -n "$APP_NS" create secret generic web-wrap-secrets --from-literal="$key=$WRAP_SECRET" >/dev/null || fail "creating web-wrap-secrets failed"
+  dir="$WRAP/storefront"
+  mkdir -p "$dir/environments"
+  cat > "$dir/pacto.yaml" <<YAML
+pactoVersion: "2.5"
+service:
+  name: storefront
+  version: 0.1.0
+  owner:
+    team: $APP_NS
+configurations:
+  - {name: web, ref: "$(jq -r .web <<<"$refs")", required: true, values: {class: web-wrap}}
+  - {name: shop, ref: "$(jq -r .shop <<<"$refs")", required: true, values: {class: shop-wrap}}
+  - {name: web-changed, ref: "$(jq -r .web <<<"$refs")", required: true, values: {class: web-wrap, replicaCount: 3}}
+environments:
+  - {name: staging, file: environments/staging.yaml}
+YAML
+  echo '{}' > "$dir/environments/staging.yaml"
+  C_storefront_0_1_0="oci://$REG_HOST/acme/storefront@$(push_crafted_bundle "$dir" acme/storefront 0.1.0)"
+  D_storefront_0_1_0="$(artifact storefront 0.1.0 "$C_storefront_0_1_0")"
+  SIGN+=("acme/apps/storefront@$D_storefront_0_1_0")
+  jq -n --arg stage storefront-staging --arg c "$C_storefront_0_1_0" --arg d "$D_storefront_0_1_0" --arg s "$WRAP_SECRET" --argjson refs "$refs" \
+    --slurpfile web "$WRAP/web.source.json" --slurpfile shop "$WRAP/shop.source.json" '{stage: $stage, service: "storefront", contract: $c,
+    deployable: $d, secret: $s, offerings: {
+      web: {ref: $refs.web, xr: "webs.wrap.pacto.trianalab.io", workload: "web", replicas: 2, sensitive: true, source: $web[0]},
+      shop: {ref: $refs.shop, xr: "shops.wrap.pacto.trianalab.io", workload: "shop", replicas: 2, source: $shop[0]}},
+    cases: [{name: "wrap helm", configuration: "web", offering: "web"}, {name: "wrap deployment", configuration: "shop", offering: "shop"},
+      {name: "wrapWouldChange", configuration: "web-changed", offering: "web", changes: true}]}' > "$WRAP/wrap.json"
+  echo "  web and shop drafted from what runs and pushed; storefront 0.1.0: $C_storefront_0_1_0, deploy artifact $D_storefront_0_1_0"
+}
+
+# wrap_providers — the wrap providers and their Function read Healthy, act
+# in the cluster they run in and hold admin in the team namespace.
+wrap_providers() {
+  local p
+  kubectl wait --for=condition=Healthy providers.pkg.crossplane.io/provider-helm providers.pkg.crossplane.io/provider-kubernetes \
+    functions.pkg.crossplane.io/function-patch-and-transform --timeout=600s >/dev/null \
+    || fail "the wrap providers never read Healthy: $(kubectl get providers.pkg.crossplane.io,functions.pkg.crossplane.io -o wide 2>&1)"
+  eventually 60 kubectl apply -f "$_PACTO_ROOT/tests/acceptance/kind/fixtures/wrap/provider-configs.yaml" >/dev/null \
+    || fail "the wrap providers' ClusterProviderConfigs were refused"
+  for p in provider-helm provider-kubernetes; do
+    kubectl -n "$APP_NS" create rolebinding "wrap-$p" --clusterrole=admin --serviceaccount="$NS:$p" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  done
+}
+
 section "STEP 3 (ci): CI publishes what the phases promote and signs it with the offering, once"
 TIMING_PHASE=ci
 (cd "$_PACTO_ROOT" && go build -o "$WORK/agentinfra" ./tests/acceptance/kind/agentinfra) || fail "building the grader failed"
@@ -186,8 +303,11 @@ if phase_wanted refusals; then
   "$WORK/agentinfra" -render "$BATTERY" -conformance "$_PACTO_ROOT/pkg/block/testdata/conformance.yaml" || fail "rendering the refusal battery failed"
   battery_publish
 fi
+WRAP=""
+! phase_wanted wrap || wrap_publish
 idp_trust_ci "${SIGN[@]}"
 ! phase_wanted happy || release invoices 0.2.0
+! phase_wanted wrap || release storefront 0.1.0
 consumable_postgresql() { offerings --consumable | jq -e 'any(.offerings[]; .label == "postgresql")' >/dev/null; }
 eventually 60 consumable_postgresql || fail "the signed postgresql offering is not consumable: $(offerings --consumable | jq -c '{count, limitations}')"
 pass "CI published and signed ${#SIGN[@]} artifacts; postgresql is consumable"
@@ -220,7 +340,7 @@ grade() {
     -namespace "$APP_NS" -stage "$STAGE" -registry "$REG_HOST/acme" -golden-path "${PATH_REF:-}" -metrics "$METRICS" \
     -deployable "$(d invoices 0.2.0)" -contract "$(c invoices 0.2.0)" -on-behalf-of "$PERSON_A" -handshake "$HS" \
     -conformance "$_PACTO_ROOT/pkg/block/testdata/conformance.yaml" -fixtures "$BATTERY" -idp-namespace "$IDP_NS" -adapter "$ADAPTER" \
-    -shrink-contract "$(c invoices 0.3.0)" -promoter-interval 15s -person-b "$PERSON_B" > "$AGENT_LOG" 2>&1 &
+    -shrink-contract "$(c invoices 0.3.0)" -promoter-interval 15s -person-b "$PERSON_B" -wrap "${WRAP:+$WRAP/wrap.json}" > "$AGENT_LOG" 2>&1 &
   AGENT_PID=$!
 }
 # graded — wait for the grader; prints its table.
@@ -323,6 +443,29 @@ phase_refusals() {
   done < "$BATTERY/revisions.txt"
   graded
   pass "every row of the conformance table with a kind cell was refused with its code and next step, and nothing changed"
+}
+
+phase_wrap() {
+  section "PHASE wrap: an agent wraps a running Helm release and a plain Deployment as offerings, observed then managed with no restart"
+  TIMING_PHASE=wrap
+  local op
+  wrap_providers
+  flux storefront advise
+  grade wrap
+  op="$(request OP-wrap)"
+  approved "${op#*/}" 'Succeeded/*'
+  runs "$APP_NS" storefront-staging "$(d storefront 0.1.0)" || fail "storefront-staging points at $(pointer "$APP_NS" storefront-staging), want $(d storefront 0.1.0)"
+  touch "$HS/APPROVED-wrap"
+  pass "$PERSON_B approved the agent's promote $op: storefront-staging runs storefront 0.1.0"
+  op="$(request PROVISION-wrap)"
+  approved "${op#*/}" Succeeded/Unknown
+  touch "$HS/PROVISIONED-wrap"
+  pass "$PERSON_B approved the provision $op the promoter raised: three wraps, observe-only"
+  op="$(request MANAGE-wrap)"
+  approved "${op#*/}" Succeeded/Unknown
+  touch "$HS/MANAGED-wrap"
+  pass "$PERSON_B approved the agent's switch $op of web and shop to managed"
+  graded
 }
 
 for p in "${RUN_PHASES[@]}"; do

@@ -110,8 +110,10 @@ type revision struct {
 
 // battery is the planned battery.
 type battery struct {
-	Cases     []kindCase
-	NA        []conformanceRow
+	Cases []kindCase
+	NA    []conformanceRow
+	// Elsewhere are the rows with a kind code another phase runs (elsewhere).
+	Elsewhere []conformanceRow
 	Offerings []offeringFixture
 	Revisions []*revision
 }
@@ -124,6 +126,11 @@ var unreachable = map[string]map[string]string{
 	"offering not accepted": {layerMCP: "the dashboard's block kernel reads no installation facts, so pacto_block_check cannot tell who accepted an offering; " +
 		"the consumable read leaves it out (checked before the battery)"},
 }
+
+// elsewhere are the rows another phase of the grader runs, by row name: a
+// wrapped workload's render is compared after it is provisioned, which the
+// wrap phase does on its own Stage.
+var elsewhere = map[string]string{wrapRow: phaseWrap}
 
 // isCode reports whether a table cell names a code.
 func isCode(cell string) bool {
@@ -213,8 +220,12 @@ func planBattery(path string) (battery, error) {
 	}
 	var errs []error
 	for _, row := range rows {
-		if !isCode(row.Kind) {
+		switch {
+		case !isCode(row.Kind):
 			b.NA = append(b.NA, row)
+			continue
+		case elsewhere[row.Name] != "":
+			b.Elsewhere = append(b.Elsewhere, row)
 			continue
 		}
 		kc, err := b.plan(row, filepath.Join(filepath.Dir(path), "conformance"), revs)
