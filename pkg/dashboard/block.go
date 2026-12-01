@@ -206,6 +206,7 @@ type BlockPlan struct {
 	IntentDigest string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
 	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	Grade        string            `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
 }
 
 type blockPlanInput struct{ Body BlockChangeInput }
@@ -295,7 +296,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		if err != nil {
 			return nil, planError(err, p.Refusals)
 		}
-		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Refusals: p.Refusals}
+		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Refusals: p.Refusals, Grade: p.Grade()}
 		for _, code := range p.NeedsPerson {
 			out.NeedsPerson = append(out.NeedsPerson, string(code))
 		}

@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -36,7 +37,11 @@ type parityPlanner struct{}
 func (parityPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	data, _ := json.Marshal(c) // plain data
 	sum := sha256.Sum256(data)
-	return block.Plan{Declarations: data, IntentDigest: "sha256:" + hex.EncodeToString(sum[:])}, nil
+	p := block.Plan{Declarations: data, IntentDigest: "sha256:" + hex.EncodeToString(sum[:])}
+	if c.Start != nil && c.Start.Import != nil { // an import grades against the copy the registry holds
+		p.Diff = diff.Result{Classification: diff.Breaking, Changes: []diff.Change{{Path: "service.version"}}}
+	}
+	return p, nil
 }
 
 func (parityPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
@@ -64,6 +69,7 @@ type planAnswer struct {
 	Declarations string            `json:"declarations"`
 	IntentDigest string            `json:"intentDigest"`
 	Refusals     []refusal.Refusal `json:"refusals"`
+	Grade        string            `json:"grade"`
 }
 
 // blockSurfaces are pacto block plan, a stdio pacto_block_plan and a
@@ -344,9 +350,13 @@ func TestImportParity(t *testing.T) {
 			args[k] = v
 		}
 		same(t, tc.name, cli, s.mcp(t, args), s.route(t, args))
-		if refused := len(cli.Refusals) > 0; refused == tc.ok || (tc.ok && cli.IntentDigest == "") {
+		if refused := len(cli.Refusals) > 0; refused == tc.ok || (tc.ok && (cli.IntentDigest == "" || cli.Grade != "BREAKING")) {
 			t.Errorf("%s: %+v", tc.name, cli)
 		}
+	}
+	text, _, _ := runRoot(t, s.d, nil, "block", "plan", "offering/pg", "--registry", "reg.io/acme", "--start", "import:reg.io/other/pg:2.0.0@sha256:i")
+	if !strings.Contains(text, "grade: BREAKING\n") {
+		t.Error(text)
 	}
 }
 
@@ -446,4 +456,27 @@ func (s *blockSurfaces) catalogAnswers(t *testing.T) (cli, mcp, route listAnswer
 		t.Fatal(err, w.Body)
 	}
 	return cli, mcp, route
+}
+
+// rootCatalogs records the trusted root the caller verifies catalogs with.
+type rootCatalogs struct{ root *string }
+
+func (c rootCatalogs) Entries(ctx context.Context, _ block.Catalog) ([]block.Block, error) {
+	*c.root = app.BlockCallerOf(ctx).Declare.Signing.TrustedRoot
+	return nil, nil
+}
+
+func (rootCatalogs) Judge(context.Context, *block.Block) {}
+
+// TestCatalogListTrustedRoot: pacto block list --trusted-root verifies the
+// catalogs with that Sigstore trusted root, as an installation on a private
+// Sigstore needs.
+func TestCatalogListTrustedRoot(t *testing.T) {
+	var root string
+	trust := &block.Trust{Catalogs: []block.Catalog{{Name: "a", Ref: "vendor.io/catalogs/a:1.0.0"}}}
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Catalogs: rootCatalogs{&root},
+		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Trust: trust} }})
+	if _, stderr, err := runRoot(t, s.d, nil, "block", "list", "--source", "catalogs", "--trusted-root", "/etc/sigstore/root.json"); err != nil || root != "/etc/sigstore/root.json" {
+		t.Fatalf("root %q: %v %s", root, err, stderr)
+	}
 }

@@ -390,6 +390,8 @@ type blockPlanView struct {
 	Notes        []block.Note      `json:"notes,omitempty"`
 	IntentDigest string            `json:"intentDigest,omitempty"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	// Grade is how the declarations grade against the block's head.
+	Grade string `json:"grade,omitempty"`
 	// Declare and Accept are the engine's own plan, when it drafted one:
 	// every range, who signs, the cluster read's coverage and the drafts.
 	Declare *app.DeclarePlan `json:"declare,omitempty"`
@@ -403,7 +405,7 @@ type blockPlanView struct {
 // viewOfPlan is p as pacto block plan prints it, with the engine's own plan.
 func viewOfPlan(p block.Plan, seen *app.BlockSeen) blockPlanView {
 	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: p.Change, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, IntentDigest: p.IntentDigest, Refusals: p.Refusals, Declare: seen.DeclarePlan, Accept: seen.AcceptPlan}
+		Notes: p.Notes, IntentDigest: p.IntentDigest, Refusals: p.Refusals, Grade: p.Grade(), Declare: seen.DeclarePlan, Accept: seen.AcceptPlan}
 	if seen.DeclarePlan != nil {
 		v.PullRequest = seen.DeclarePlan.PullRequest
 	}
@@ -577,6 +579,9 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	}
 	if len(p.Declarations) > 0 {
 		_, _ = fmt.Fprintf(w, "plan: %s %s\n%s", p.Kind, p.Name, p.Declarations)
+	}
+	if g := p.Grade(); g != "" {
+		_, _ = fmt.Fprintf(w, "grade: %s\n", g)
 	}
 	for _, code := range p.NeedsPerson {
 		_, _ = fmt.Fprintf(w, "needs a person: %s\n", code)

@@ -296,6 +296,7 @@ pacto block list [flags]
       --source string          where to list from: index (the organization index) or catalogs (the catalogs the installation reads) (default "index")
       --touched[=true|false]   list the objects Pacto touches instead of blocks
       --trust-file string      a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
+      --trusted-root string    with --source catalogs, the Sigstore trusted root JSON keyless catalog and publisher signatures are verified with (default: public-good Sigstore)
 ```
 
 ### `pacto block plan`

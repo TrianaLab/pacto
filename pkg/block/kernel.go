@@ -159,6 +159,16 @@ type Plan struct {
 	plannerIntent string
 }
 
+// Grade is how p's declarations grade against the head of the block's
+// repository (BREAKING, POTENTIAL_BREAKING or NON_BREAKING), "" when the
+// planner graded nothing.
+func (p Plan) Grade() string {
+	if len(p.Diff.Changes) == 0 {
+		return ""
+	}
+	return p.Diff.Classification.String()
+}
+
 // Approval is who publishes a plan: a person signs, an agent writes a
 // draft on behalf of OnBehalfOf that a person accepts.
 type Approval struct {

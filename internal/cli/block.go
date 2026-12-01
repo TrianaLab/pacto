@@ -72,7 +72,7 @@ func blockJSON(v *viper.Viper, output string) bool {
 
 func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var q block.ListQuery
-	var kind, relation, output, trustFile string
+	var kind, relation, output, trustFile, trustedRoot string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the blocks a registry's organization index or the installation's catalogs hold, one page at a time",
@@ -101,7 +101,9 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 			if err != nil {
 				return err
 			}
-			cmd.SetContext(app.WithBlockCaller(cmd.Context(), app.BlockCaller{Facts: facts}))
+			caller := app.BlockCaller{Facts: facts}
+			caller.Declare.Signing.TrustedRoot = trustedRoot
+			cmd.SetContext(app.WithBlockCaller(cmd.Context(), caller))
 			if q.Touched {
 				return listTouched(cmd, v, output, d.blockKernel(svc), q)
 			}
@@ -155,6 +157,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	f.StringVar(&relation, "relation", "", "with --touched, list only this relation: managed, adopted, wrapped or observed")
 	f.StringVarP(&output, "output", "o", "text", "output: text or json")
 	trustFileFlag(f, &trustFile)
+	f.StringVar(&trustedRoot, "trusted-root", "", "with --source catalogs, the Sigstore trusted root JSON keyless catalog and publisher signatures are verified with (default: public-good Sigstore)")
 	return cmd
 }
 

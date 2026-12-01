@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -320,5 +321,15 @@ func TestKernelCheckValues(t *testing.T) {
 	}
 	if got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestPlanGrade(t *testing.T) {
+	if g := (Plan{}).Grade(); g != "" {
+		t.Errorf("an ungraded plan grades %q", g)
+	}
+	p := Plan{Diff: diff.Result{Classification: diff.Breaking, Changes: []diff.Change{{Path: "service.version"}}}}
+	if g := p.Grade(); g != "BREAKING" {
+		t.Errorf("grade %q", g)
 	}
 }

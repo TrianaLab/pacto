@@ -1681,6 +1681,11 @@ export interface components {
             files?: {
                 [key: string]: string;
             };
+            /**
+             * @description How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded
+             * @enum {string}
+             */
+            grade?: "BREAKING" | "POTENTIAL_BREAKING" | "NON_BREAKING";
             /** @description What POST /api/block/publish takes, with the same change */
             intentDigest?: string;
             kind: string;
