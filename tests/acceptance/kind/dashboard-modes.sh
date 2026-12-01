@@ -176,14 +176,6 @@ mcp_mint="$(grep -oE "export PACTO_TOKEN=\\\$\(kubectl -n $NS create token pacto
 mcp_mint="${mcp_mint#export PACTO_TOKEN=\$(}"
 read -ra mcp_cmd <<<"${mcp_mint%)}"
 PACTO_TOKEN="$("${mcp_cmd[@]}")"
-PS4='+ $(date +%T.%N) '; set -x # DIAG(1c hang)
-# DIAG(1c hang): which request stalls, and whether 1b's port-forward still answers.
-for probe in "GET /health" "GET /mcp" "POST-empty /mcp" "POST-bare /mcp"; do
-  m="${probe%% *}" p="${probe#* }" a=()
-  case "$m" in POST-empty) a=(-X POST -d '') ;; POST-bare) a=(-X POST) ;; esac
-  echo "  diag $probe: $(curl -s --max-time 10 -o /dev/null -w '%{http_code}' "${a[@]}" "http://127.0.0.1:3000$p"; echo " exit=$?")"
-done
-cat "/tmp/pf-3000.log" 2>/dev/null | sed 's/^/  diag pf: /' || true
 hdr="$(curl -s --max-time 60 -D - -o /dev/null -X POST "$MCP" | tr -d '\r')"
 grep -q '^HTTP/[0-9.]* 401' <<<"$hdr" && grep -qi '^www-authenticate: Bearer .*resource_metadata=' <<<"$hdr" \
   || fail "an MCP call without a token is not a 401 that names its metadata: $hdr"
@@ -201,7 +193,6 @@ other="$(kubectl -n "$NS" create token pacto-viewer --duration 10m)"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $other" -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "$MCP")" = 401 ] \
   || fail "a pacto-viewer token minted for another audience reached /mcp"
-set +x # DIAG(1c hang)
 kill "$DASH_PF" 2>/dev/null || true
 pass "/mcp asks for a token and names its metadata; the NOTES token lists the fleet reads, no delivery and no approve, and is fleet-only; a token for another audience is refused"
 

@@ -122,9 +122,6 @@ all_listed() {
     '([.offerings[] | select(.declaration != "inferred") | .label] | sort) as $got
      | ($want - $got) == [] and all(.offerings[] | select(.declaration != "inferred"); (.publishers | length) > 0 and all(.publishers[]; startswith("key:")))' >/dev/null
 }
-# DIAG(STEP 4 hang): how long one read takes and what it says.
-_t=$SECONDS; _o="$(offerings 2>&1)"; _e="$(reg "$PACTO" fleet offerings --discover "$REG_HOST/acme" --local "" --output-format json 2>&1 >/dev/null | head -c 2000)"
-echo "  diag: one offerings read took $((SECONDS-_t))s: $(jq -c '[.offerings[]? | {label, declaration, publishers}], .limitations' <<<"$_o" 2>&1 | head -c 3000) stderr: $_e"
 # Fifteen offerings: the fleet reads each copied row before it lists it.
 eventually 180 all_listed || fail "pacto fleet offerings does not list every starter offering declared with its publisher: $(offerings | jq -c '[.offerings[] | {label, declaration, publishers}]')"
 pass "every starter offering is declared, publisher $(offerings | jq -r '[.offerings[] | select(.label == "postgresql") | .publishers[]][0]')"

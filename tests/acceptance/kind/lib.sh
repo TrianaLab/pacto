@@ -668,7 +668,7 @@ pf() {
   fi
   for _ in $(seq 1 60); do
     if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
-      kubectl -n "$NS" port-forward "$target" "${lport}:${rport}" >>"/tmp/pf-${lport}.log" 2>&1 &
+      kubectl -n "$NS" port-forward "$target" "${lport}:${rport}" >/dev/null 2>&1 &
       pid=$!
     fi
     if curl -sS -o /dev/null --max-time 3 "http://127.0.0.1:${lport}/" 2>/dev/null; then
