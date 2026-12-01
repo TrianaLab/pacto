@@ -2791,6 +2791,7 @@ export interface components {
             name?: string;
             /** @enum {string} */
             nameSource?: "approval" | "node-label" | "context" | "file" | "uid";
+            provision?: components["schemas"]["Delivery.JoinProvision"];
             publicKey?: string;
             reason?: string;
             record?: string;
@@ -2842,6 +2843,8 @@ export interface components {
             expires?: string;
             /** @description The lifetime declared: temporary or persistent */
             lifetime?: string;
+            /** @description The offering reference the environment names */
+            offering?: string;
             /** @description The digest of the offering the composite renders */
             offeringDigest?: string;
             /** @description The team that owns the environment */
@@ -2971,6 +2974,13 @@ export interface components {
             name: string;
             source: string;
         };
+        "Delivery.JoinProvision": {
+            environment: string;
+            offering?: string;
+            offeringDigest?: string;
+            operation: string;
+            record?: string;
+        };
         "Delivery.JoinRequests": {
             environments: string[] | null;
             issuers: string[] | null;
@@ -3055,7 +3065,7 @@ export interface components {
             confirmedBy?: string;
             policy?: string;
             /** @enum {string} */
-            source: "policy" | "advertised" | "unconfirmed";
+            source: "policy" | "advertised" | "unconfirmed" | "provisioned";
             unplaced?: components["schemas"]["Delivery.UnplacedMember"][] | null;
         };
         "Delivery.MemberPlan": {
@@ -4177,6 +4187,8 @@ export interface components {
              * @enum {string}
              */
             nameSource?: "approval" | "node-label" | "context" | "file" | "uid";
+            /** @description The environment whose offering produced this cluster, when the hub joined it automatically as that environment's member. Absent otherwise. */
+            producedBy?: components["schemas"]["Fleet.EnvironmentRef"];
             /** @description The source that reported the name; empty when this process read it itself. */
             reportedBy?: string;
         };
@@ -4211,6 +4223,8 @@ export interface components {
              * @enum {string}
              */
             nameSource?: "approval" | "node-label" | "context" | "file" | "uid";
+            /** @description The environment whose offering produced this cluster, when the hub joined it automatically as that environment's member. Absent otherwise. */
+            producedBy?: components["schemas"]["Fleet.EnvironmentRef"];
             /** @description The source that reported the name; empty when this process read it itself. */
             reportedBy?: string;
             /** @description Every source that reported this cluster id. */
@@ -4238,6 +4252,8 @@ export interface components {
              * @enum {string}
              */
             nameSource?: "approval" | "node-label" | "context" | "file" | "uid";
+            /** @description The environment whose offering produced this cluster, when the hub joined it automatically. Absent otherwise. */
+            producedBy?: components["schemas"]["Fleet.EnvironmentRef"];
             /**
              * @description The worst status of the sources that reported the cluster.
              * @enum {string}
@@ -4741,6 +4757,14 @@ export interface components {
             targetsHidden?: boolean;
             /** @description Consumer targets that report they cannot reach it, bounded */
             unreachable?: components["schemas"]["Fleet.EntityRef"][] | null;
+        };
+        "Fleet.EnvironmentRef": {
+            /** @description The environment. */
+            name: string;
+            /** @description The offering the environment names. */
+            offering?: string;
+            /** @description The digest of the offering revision its provision rendered. */
+            revision?: string;
         };
         "Fleet.EnvironmentResult": {
             /** @description Inferred: expires is at or before this answer's asOf. Nothing is deleted */

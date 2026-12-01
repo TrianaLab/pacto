@@ -256,10 +256,12 @@ func TestClusterListPrintsEveryPart(t *testing.T) {
 		{UID: "dddd0000-3333", Name: "eu-prod", State: delivery.JoinPending, MayReplace: &delivery.ClusterRef{UID: "cccc0000-2222", Name: "eu-prod"}},
 		{UID: "eeee0000-4444", Name: "ap-dev", State: delivery.JoinPending, Status: fleet.SourceStale, SnapshotAsOf: "2026-11-17T10:00:00Z"},
 		{UID: "ffff0000-5555", Name: "ap-old", State: delivery.JoinPending, Status: fleet.SourceUnavailable},
+		{UID: "aaaa0000-6666", Name: "pr-482", State: delivery.JoinApproved, Approver: "provision:pacto-delivery/pr-482-provision-x", ApprovedAt: "t",
+			Provision: &delivery.JoinProvision{Environment: "pr-482", Offering: "oci://o@sha256:1", Operation: "pacto-delivery/pr-482-provision-x"}},
 	}}
 	b.Reset()
 	printClusterList(&b, l)
-	for _, want := range []string{"bbbb0000 (uid)  bbbb0000-1111  pending  a|b\n", "eu-prod ()  cccc0000-2222  approved  key sha256:k  by " + alice + " on t\n",
+	for _, want := range []string{"aaaa0000-6666  approved  by provision:pacto-delivery/pr-482-provision-x on t  environment pr-482 from oci://o@sha256:1\n","bbbb0000 (uid)  bbbb0000-1111  pending  a|b\n", "eu-prod ()  cccc0000-2222  approved  key sha256:k  by " + alice + " on t\n",
 		"dddd0000-3333  pending  may replace eu-prod\n", "eeee0000-4444  pending  snapshot stale from 2026-11-17T10:00:00Z\n",
 		"ffff0000-5555  pending  snapshot unavailable\n"} {
 		if !strings.Contains(b.String(), want) {

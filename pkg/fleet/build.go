@@ -722,9 +722,15 @@ func clusterSet(results []sourceResult, sources []Source) clusterIndex {
 	idx := clusterIndex{resolved: map[string]Cluster{}, problems: make([][]Limitation, len(sources)), clusterless: make([][]TargetKey, len(sources)), conflicts: make([][]TargetKey, len(sources))}
 	claims := map[string]*clusterNameClaim{}
 	reporters := map[string][]string{}
+	produced := map[string]*EnvironmentRef{}
 	for i, r := range results {
 		if r.err != nil || r.col == nil {
 			continue
+		}
+		// Only a source's own cluster says what produced it, never a target.
+		if c := r.col.Cluster; c != nil && c.ProducedBy != nil && produced[c.ID] == nil {
+			ref := *c.ProducedBy
+			produced[c.ID] = &ref
 		}
 		invalid := 0
 		for _, c := range sourceClusters(r.col) {
@@ -740,7 +746,7 @@ func clusterSet(results []sourceResult, sources []Source) clusterIndex {
 		}
 	}
 	for id, srcs := range reporters {
-		cl := Cluster{ID: id, Name: id[:min(8, len(id))], NameSource: ClusterNameFromUID}
+		cl := Cluster{ID: id, Name: id[:min(8, len(id))], NameSource: ClusterNameFromUID, ProducedBy: produced[id]}
 		if c := claims[id]; c != nil {
 			cl.Name, cl.NameSource, cl.ReportedBy = c.name, c.nameSource, c.reportedBy
 		}

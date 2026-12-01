@@ -586,6 +586,8 @@ describe('placementSourceLabel', () => {
     expect(placementSourceLabel({ source: 'policy' })).toBe('From a signed placement rule');
     expect(placementSourceLabel({ source: 'unconfirmed' })).toBe('Proposed from advertised environments');
     expect(placementSourceLabel({ source: 'advertised', confirmedBy: 'oidc:bob@acme.com' })).toBe('Confirmed by oidc:bob@acme.com');
+    expect(placementSourceLabel({ source: 'provisioned', confirmedBy: 'provision:pacto-delivery/pr-482-provision-x' }))
+      .toBe('Produced for this environment, joined by provision:pacto-delivery/pr-482-provision-x');
   });
 });
 

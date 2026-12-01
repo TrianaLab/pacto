@@ -305,6 +305,19 @@ func runPromoter(args []string) error {
 	return startPromoter(mgr, user)
 }
 
+// addJoinProvisioner runs j, reading the provisioning reports of the
+// Evidence Server at evidenceURL, when both it and j's targets repository
+// are set: the recorder then joins the clusters environment offerings
+// produce.
+func addJoinProvisioner(mgr ctrl.Manager, j *delivery.JoinProvisioner, evidenceURL string) error {
+	if j.Repository == "" || evidenceURL == "" {
+		return nil
+	}
+	j.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+	j.Now, j.Log = time.Now, ctrl.Log.WithName("join-provisioner")
+	return mgr.Add(j)
+}
+
 // namespacedName parses namespace/name; empty is the zero name.
 func namespacedName(s string) (types.NamespacedName, error) {
 	ns, name, ok := strings.Cut(s, "/")
@@ -526,6 +539,12 @@ func runRecorder(args []string) error {
 	signerCM := fs.String("signer-configmap", "",
 		"namespace/name of the ConfigMap the recorder publishes its public identity and --trust-config in, "+
 			"for a provider adapter to verify this cluster's provision intents. Empty publishes none.")
+	targetsRepo := fs.String("targets-repository", "",
+		"The <registry>/pacto-targets repository members publish to: with --evidence-url, the recorder joins the "+
+			"cluster an environment offering produced as a member once the adapter reports it Ready, and removes it "+
+			"once its environment is retired. Empty joins none.")
+	evidenceURL := fs.String("evidence-url", "", "The Evidence Server whose provisioning reports bind a produced "+
+		"cluster's key (with --targets-repository). Empty joins none.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	_ = fs.Parse(args)
@@ -563,7 +582,11 @@ func runRecorder(args []string) error {
 		return err
 	}
 	approvalsRepo := cmp.Or(*approvals, *streams+"-approvals")
-	scope, keychain := writerScope(*registry, *streams, approvalsRepo)
+	writes := []string{*streams, approvalsRepo}
+	if *targetsRepo != "" {
+		writes = append(writes, *targetsRepo)
+	}
+	scope, keychain := writerScope(*registry, writes...)
 	store := &delivery.RecordStore{Streams: *streams, Approvals: approvalsRepo, Verify: verify,
 		Options: ocireferrer.Options{Keychain: keychain, Insecure: oci.EnvInsecureRegistries(), Scope: scope}}
 	// The registry reads the revision a provision renders, for the values
@@ -578,6 +601,11 @@ func runRecorder(args []string) error {
 		recorder.Events = &delivery.Events{Sink: *sink, Source: "/pacto-delivery/" + clusterID}
 	}
 	if err := recorder.SetupWithManager(mgr); err != nil {
+		return err
+	}
+	joins := &delivery.JoinProvisioner{Client: mgr.GetClient(), ClusterID: clusterID, Repository: *targetsRepo,
+		Registry: store.Options, Signer: signer, Verify: verify, Policy: policy}
+	if err := addJoinProvisioner(mgr, joins, *evidenceURL); err != nil {
 		return err
 	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {

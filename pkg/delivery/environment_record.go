@@ -32,6 +32,8 @@ type EnvironmentApplied struct {
 	// +optional
 	Owner string `json:"owner,omitempty" doc:"The team that owns the environment"`
 	// +optional
+	Offering string `json:"offering,omitempty" doc:"The offering reference the environment names"`
+	// +optional
 	OfferingDigest string `json:"offeringDigest,omitempty" doc:"The digest of the offering the composite renders"`
 	// +optional
 	Values string `json:"values,omitempty" doc:"The offering values the composite renders, as canonical JSON"`
@@ -47,7 +49,7 @@ func EnvironmentAppliedOf(in EnvironmentInput, plan ProvisionPlan) (EnvironmentA
 	c := plan.Changes[0]
 	out := EnvironmentApplied{Action: c.Action, OfferingDigest: c.OfferingDigest}
 	if o := in.owner(); o != nil && c.Action != ProvisionDelete {
-		out.Lifetime, out.Expires, out.Owner = o.Lifetime, o.Expires, o.Owner
+		out.Lifetime, out.Expires, out.Owner, out.Offering = o.Lifetime, o.Expires, o.Owner, o.Offering.Ref
 		out.Values = encodedValues(in.values())
 	}
 	return out, true

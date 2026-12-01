@@ -70,7 +70,8 @@ func TestEnvironmentAppliedOf(t *testing.T) {
 	in := *envIn("pr-482", accepted("payments", now, preview("pr-482", later, map[string]any{"size": 2}))).Environment
 	plan := PlanEnvironment(in)
 	got, ok := EnvironmentAppliedOf(in, plan)
-	if !ok || got.Action != ProvisionCreate || got.Lifetime != "temporary" || got.Expires != later || got.Owner != "team-payments" || got.Values != `{"size":2}` {
+	if !ok || got.Action != ProvisionCreate || got.Lifetime != "temporary" || got.Expires != later || got.Owner != "team-payments" || got.Values != `{"size":2}` ||
+		got.Offering == "" {
 		t.Errorf("create = %+v, %v", got, ok)
 	}
 	if _, ok := EnvironmentAppliedOf(in, ProvisionPlan{}); ok {

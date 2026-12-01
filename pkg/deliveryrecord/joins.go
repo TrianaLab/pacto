@@ -56,7 +56,13 @@ type JoinRead struct {
 	OpenKey func(delivery.TrustedKey) (func([]byte) error, error)
 	// Open opens a pacto-targets repository with the registry credentials.
 	Open func(path string) (*remote.Repository, error)
-	Now  time.Time
+	// Provisioned reads, once per read and only when a join record names a
+	// provision, the trust the hub recorder's key verifies such a record
+	// with and the provisioning reports that bind a produced cluster's key;
+	// why says why they could not be read. Nil reads none, so no such
+	// record counts.
+	Provisioned func(ctx context.Context) (trust *delivery.TrustConfig, reports []fleet.RawProvisioning, why string)
+	Now         time.Time
 }
 
 // ReadJoins lists every cluster that publishes to in.Repository and where it
@@ -90,6 +96,18 @@ type joinRead struct {
 	// otherMappings counts the verified group mappings that name another
 	// hub or cluster.
 	otherMappings int
+	// provOnce reads prov, what provision join records are judged with.
+	provOnce sync.Once
+	prov     provisionRead
+}
+
+// provisionRead is what a read judges provision join records with: the
+// verifier of the hub recorder's key, the provisioning reports, or why
+// they could not be read.
+type provisionRead struct {
+	verify  delivery.Verifier
+	reports []fleet.RawProvisioning
+	why     string
 }
 
 // clusterNote is a limitation that counts clusters: its message has one %s,
@@ -115,6 +133,8 @@ var (
 	noteMappingsSkipped = clusterNote{fleet.LimitationTargetSnapshotInvalid, "%s have group mapping records that were not counted", false}
 	noteOnceApproved    = clusterNote{fleet.LimitationSourcePartial, "members a person approved are pending again (a key changed or the approval no longer counts): " +
 		"%s, so consumers there are unknown", true}
+	noteProvisionUnread = clusterNote{fleet.LimitationSourceUnavailable, "the recorder key or provisioning reports that judge the automatic joins of %s " +
+		"could not be read, so those joins are not counted", true}
 )
 
 // note adds a limitation, and makes the list partial when uncertain.
@@ -141,7 +161,7 @@ func (jr *joinRead) noteCluster(n clusterNote, uid string) {
 // flushClusterNotes adds one limitation per per-cluster note, with its count.
 func (jr *joinRead) flushClusterNotes() {
 	for _, n := range []clusterNote{noteRecordsUnread, noteRecordsCut, noteReviewFailed, noteReviewForbidden, noteForks, noteSnapshotUnread,
-		noteMappingsUnread, noteMappingsCut, noteMappingsSkipped, noteOnceApproved} {
+		noteMappingsUnread, noteMappingsCut, noteMappingsSkipped, noteOnceApproved, noteProvisionUnread} {
 		if c := len(jr.perCluster[n]); c > 0 {
 			jr.note(n.code, fmt.Sprintf(n.message, plural(c, "cluster")), n.uncertain)
 		}
@@ -270,6 +290,9 @@ func (jr *joinRead) readRecords(ctx context.Context, uid string) {
 // record that does not verify is rejected, so it never takes the bound again;
 // one whose approver may not approve is not, since a grant can be added.
 func (jr *joinRead) judge(ctx context.Context, uid string, f Fetched) delivery.VerifiedJoin {
+	if p := provisionOf(f.Bundle); p != nil {
+		return jr.judgeProvision(ctx, uid, f, *p)
+	}
 	if jr.in.PolicyWhy != "" {
 		return delivery.VerifiedJoin{Ref: f.Manifest, Why: "a join record was not counted: " + jr.in.PolicyWhy}
 	}
@@ -297,6 +320,72 @@ func (jr *joinRead) judge(ctx context.Context, uid string, f Fetched) delivery.V
 		v.Counted, v.Why = false, what+" by "+v.User+" was not counted: "+v.User+" may not approve clusterjoins"
 	}
 	return v
+}
+
+// provisionOf is the provision a join record names, read before its
+// signature is checked only to route it; nil for a person's record.
+func provisionOf(bundle []byte) *delivery.JoinProvision {
+	st, err := delivery.OpenClusterJoin(bundle, func([]byte) error { return nil })
+	if err != nil {
+		return nil
+	}
+	return st.Predicate.Provision
+}
+
+// judgeProvision verifies f, a join record of uid naming provision p, and
+// asks whether it counts: the hub recorder's key signed it for p's
+// environment stream and, for an approval, the newest verified report of
+// that environment is Ready and names uid and the key the record approves
+// (delivery.ProducedClusterWhy). It needs no approver signer and no review:
+// no person signed it. A record that does not verify is rejected.
+func (jr *joinRead) judgeProvision(ctx context.Context, uid string, f Fetched, p delivery.JoinProvision) delivery.VerifiedJoin {
+	const not = "an automatic join was not counted: "
+	v := delivery.VerifiedJoin{Ref: f.Manifest}
+	pr := jr.provisioned(ctx)
+	if pr.why != "" {
+		v.Why = not + pr.why
+		jr.noteCluster(noteProvisionUnread, uid)
+		return v
+	}
+	st, err := delivery.OpenClusterJoin(f.Bundle, func(b []byte) error { return pr.verify(delivery.EnvironmentStream(jr.in.Hub, p.Environment), 0, b) })
+	if err != nil {
+		jr.in.Records.Reject(delivery.ClusterJoinStream(uid), delivery.PredicateClusterJoin, f.Manifest)
+		v.Why = not + err.Error()
+		return v
+	}
+	v.Record, v.User, v.Verified, v.Counted = st.Predicate, st.Predicate.Approver, true, true
+	v.SignedAt, _ = time.Parse(time.RFC3339, st.Predicate.At) // the recorder's clock: the key that signed it is trusted
+	if v.Record.Hub != jr.in.Hub || v.Record.Decision != delivery.JoinApprove {
+		return v // another hub's is counted there; a removal needs no report
+	}
+	if why := delivery.ProducedClusterWhy(pr.reports, p.Environment, uid, v.Record.KeyID); why != "" {
+		v.Counted, v.Why = false, not+why
+	}
+	return v
+}
+
+// provisioned reads, once, what provision join records are judged with.
+func (jr *joinRead) provisioned(ctx context.Context) provisionRead {
+	jr.provOnce.Do(func() {
+		if jr.in.Provisioned == nil {
+			jr.prov.why = "this reader reads no recorder key or provisioning reports"
+			return
+		}
+		trust, reports, why := jr.in.Provisioned(ctx)
+		switch {
+		case why != "":
+			jr.prov.why = why
+		case trust == nil:
+			jr.prov.why = "no recorder key is known"
+		default:
+			var err error
+			if jr.prov.verify, err = trust.Verifier(jr.in.OpenKey); err != nil {
+				jr.prov.why = "the recorder key cannot verify: " + err.Error()
+			}
+			jr.prov.reports = reports
+		}
+	})
+	return jr.prov
 }
 
 // supersededJoins are the records of uid's join stream that can never decide

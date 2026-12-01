@@ -788,6 +788,18 @@ type Cluster struct {
 	// ReportedBy is the id of the source that reported Name, empty when this
 	// process read the name itself.
 	ReportedBy string `json:"reportedBy,omitempty" doc:"The source that reported the name; empty when this process read it itself."`
+	// ProducedBy is the environment whose offering produced this cluster,
+	// when the hub's recorder joined it as that environment's member.
+	ProducedBy *EnvironmentRef `json:"producedBy,omitempty" doc:"The environment whose offering produced this cluster, when the hub joined it automatically as that environment's member. Absent otherwise."`
+}
+
+// EnvironmentRef names the environment that produced a cluster: the
+// environment, the offering reference and the offering revision (digest)
+// its provision rendered.
+type EnvironmentRef struct {
+	Name     string `json:"name" doc:"The environment."`
+	Offering string `json:"offering,omitempty" doc:"The offering the environment names."`
+	Revision string `json:"revision,omitempty" doc:"The digest of the offering revision its provision rendered."`
 }
 
 // ClusterRecord is one cluster a snapshot knows, with every source that
