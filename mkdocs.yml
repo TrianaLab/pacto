@@ -218,6 +218,7 @@ nav:
       - Provision infrastructure through contracts: provision-infrastructure.md
       - Provision with the first-party adapter: first-party-adapter.md
       - Start IDP mode with the starter catalog: starter-catalog.md
+      - Share building blocks between installations: share-building-blocks.md
       - Expose a service over HTTPS: expose-a-service.md
       - Create a service from a golden path: golden-paths.md
       - Building blocks: building-blocks.md
@@ -348,3 +349,4 @@ nav:
       - changelog.md
       - Abandoned releases: maintainers/releases-abandoned.md
       - MCP tool review: maintainers/mcp-tool-review.md
+      - Registry index: maintainers/registry-index.md
