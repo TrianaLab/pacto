@@ -326,6 +326,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: render differs from its golden
+    kinds: [offering]
+    fixture: ""
+    input: "an offering whose Composition renders its fixtures unlike the golden committed beside it: RenderDiffers from pacto block test check 9 wherever a renderer runs it (TestRenderDiffFails; gencatalogpack check, TestGencatalogpackRunsRender)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: slot required
     kinds: [service, offering]
     fixture: ""

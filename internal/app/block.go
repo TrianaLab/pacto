@@ -24,7 +24,7 @@ import (
 // planners (service, offering, golden path), its registry and who uses a
 // block in the caller's fleet view.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, Catalogs: blockCatalogs{s},
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, Catalogs: blockCatalogs{s}, Render: s.BlockRender,
 		Facts: func(ctx context.Context) block.Facts { return BlockCallerOf(ctx).Facts }})
 }
 
@@ -159,6 +159,8 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 		out.ParamsUnread = cmp.Or(out.ParamsUnread, "whether an import narrows "+r.String()+" is unknown: "+err.Error())
 	}
 	out.Overlay = ov
+	verdicts, err := g.s.blockVerdicts(ctx, r)
+	out.Provenance.Verdicts, out.Provenance.Verdict = verdicts, newestVerdict(verdicts, err)
 	return out, nil
 }
 

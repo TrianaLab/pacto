@@ -195,8 +195,8 @@ func TestRollbackReadsTheVersionBefore(t *testing.T) {
 }
 
 // TestNoAdapterChecksAreNotApplicable: a kind no adapter applies has no
-// re-apply or rollback (n/a), which never makes a report incomplete: only
-// the check not run yet (9) keeps it from passing.
+// render, re-apply or rollback (n/a), which never makes a report
+// incomplete: it passes.
 func TestNoAdapterChecksAreNotApplicable(t *testing.T) {
 	b := Block{Ref: pinned("reg.io/acme/paths/http"), Kind: KindGoldenPath, Name: "http", Version: "1.0.0", Provenance: Provenance{Signer: "ci@acme"}}
 	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Renderer: fakeRenderer(goodRender),
@@ -211,7 +211,7 @@ func TestNoAdapterChecksAreNotApplicable(t *testing.T) {
 			notRun = append(notRun, c.Check)
 		}
 	}
-	if rep.Verdict != VerdictIncomplete || !slices.Equal(notRun, []int{9}) {
+	if rep.Verdict != VerdictPassed || rep.Checks[8].Verdict != VerdictNotApplicable || notRun != nil {
 		t.Fatalf("%s %v", rep.Verdict, notRun)
 	}
 }

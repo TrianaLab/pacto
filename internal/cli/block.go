@@ -403,6 +403,7 @@ func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 	var a blockArgs
 	var planFile string
 	var opts block.TestOptions
+	var attach bool
 	cmd := &cobra.Command{
 		Use:   "test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>",
 		Short: "Run a published block's conformance suite, or a reviewed plan's",
@@ -410,10 +411,11 @@ func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 signature, a closed and bounded parameter space, tiers, defaults, sensitive
 values, outputs and requirements, composition and that the files of the
 block's own checks are in the bundle (Pacto never runs them). Then it
+renders the block's fixtures against the golden render committed beside it,
 renders every parameter at its minimum, default and maximum, re-applies and
 rolls back the render as a dry run and checks every object carries the
 block's labels; without a renderer or an applier those checks do not run,
-and a kind no adapter applies has no re-apply or rollback (n/a).
+and a kind no adapter applies has no render, re-apply or rollback (n/a).
 
 With --intent (or --plan) and the arguments of pacto block plan, it tests
 the draft that plan would publish, refused when the plan moved since you
@@ -421,9 +423,16 @@ reviewed it. --sandbox also starts a test instance that expires on its own.
 
 A check that does not run, or cannot be judged on what was read (a signature
 nobody verified), keeps the verdict incomplete, never passed. A failed check
-exits 1.`,
+exits 1.
+
+--attach signs the report of a published block with your signer and attaches
+it to the block's digest as a referrer. An installation that imports the
+block shows that verdict beside its own and never uses it.`,
 		Example: `  # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
+
+  # Test it and publish the signed verdict for the installations that import it
+  pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --attach --sign-key cosign.key
 
   # Test the plan you reviewed, and start a sandbox instance of it
   pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:... --sandbox`,
@@ -434,12 +443,14 @@ exits 1.`,
 				if len(args) == 0 {
 					return refusal.New(refusal.ArgumentInvalid, "<ref>", "name the block to test by its pinned reference, or a plan with --intent or --plan")
 				}
-				facts, err := a.facts(cmd.Context(), svc)
-				if err != nil {
+				var err error
+				if rep, err = a.testRef(cmd, svc, d, block.ParseRef(args[0]), opts, attach); err != nil {
 					return err
 				}
-				rep = d.blockKernel(svc).Test(app.WithBlockCaller(cmd.Context(), app.BlockCaller{Facts: facts}), block.ParseRef(args[0]), opts)
 			} else {
+				if attach {
+					return refusal.New(refusal.ArgumentInvalid, "--attach", "only a published block's verdict is attached: test it by its pinned reference")
+				}
 				p, err := a.publishPlan(planFile, args)
 				if err != nil {
 					return err
@@ -459,7 +470,28 @@ exits 1.`,
 	f.StringVar(&planFile, "plan", "", "the plan pacto block plan -o json printed, to test its draft")
 	f.StringVar(&a.req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused")
 	f.BoolVar(&opts.Sandbox, "sandbox", false, "also start a test instance of the block that expires on its own")
+	f.BoolVar(&attach, "attach", false, "sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict")
 	return cmd
+}
+
+// testRef tests the published block r and, with attach, attaches the
+// signed report to its digest.
+func (a *blockArgs) testRef(cmd *cobra.Command, svc *app.Service, d deps, r block.Ref, opts block.TestOptions, attach bool) (block.Report, error) {
+	facts, err := a.facts(cmd.Context(), svc)
+	if err != nil {
+		return block.Report{}, err
+	}
+	ctx := app.WithBlockCaller(cmd.Context(), app.BlockCaller{Facts: facts, Declare: a.signingReq(cmd, d)})
+	rep := d.blockKernel(svc).Test(ctx, r, opts)
+	if !attach {
+		return rep, nil
+	}
+	digest, err := d.attachBlockTest(svc, ctx, rep)
+	if err != nil {
+		return rep, err
+	}
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "attached the signed verdict %s to %s\n", digest, rep.Ref.String())
+	return rep, nil
 }
 
 // printBlockTest prints a test report: a failed check, or a refused

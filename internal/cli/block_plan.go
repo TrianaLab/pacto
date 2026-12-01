@@ -235,12 +235,19 @@ func (a *blockArgs) filling(e block.Edit) (*block.Edit, error) {
 	return &e, nil
 }
 
-// caller is the BlockCaller the change runs with: the flags' declare
-// request, signing with a person's login prompted on stderr.
-func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block.Change) (app.BlockCaller, error) {
+// signingReq is the declare request the flags name, whose login prompts on
+// stderr.
+func (a *blockArgs) signingReq(cmd *cobra.Command, d deps) app.DeclareRequest {
 	req := a.req
 	req.Signing.Prompt = func(s string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), s) }
 	req.Signing.FreshLogin = d.freshLogin
+	return req
+}
+
+// caller is the BlockCaller the change runs with: the flags' declare
+// request, signing with a person's login prompted on stderr.
+func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block.Change) (app.BlockCaller, error) {
+	req := a.signingReq(cmd, d)
 	if c.Start.Name() == "workload" {
 		req.Accept = a.accept
 	}

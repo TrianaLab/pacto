@@ -202,6 +202,9 @@ type Options struct {
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
 	Renderer Renderer
 	Applier  Applier
+	// Render renders a block's fixtures against its committed golden for
+	// suite check 9; nil leaves the check not run (see [RenderFunc]).
+	Render RenderFunc
 	// Sandbox is filled by 515-S5b, which proposes the instance through
 	// the provisioning seam; until then no sandbox starts.
 	Sandbox Sandbox

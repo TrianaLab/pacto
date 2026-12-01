@@ -329,9 +329,12 @@ func PackRef(base string, p catalogpack.Pack) string {
 // Test runs the block conformance suite (pacto block test) on every bundle
 // entry of the pack, each read from the pack at its digest, and fails on
 // any failed check. A check that does not run (no signature is verified at
-// build time) keeps a report incomplete, never failed.
-func (b *Built) Test(ctx context.Context) ([]block.Report, error) {
-	k := app.NewService(builtStore{b}, nil).BlockKernel()
+// build time) keeps a report incomplete, never failed. render runs check
+// 9 (nil leaves it not run).
+func (b *Built) Test(ctx context.Context, render block.RenderFunc) ([]block.Report, error) {
+	svc := app.NewService(builtStore{b}, nil)
+	svc.BlockRender = render
+	k := svc.BlockKernel()
 	var reports []block.Report
 	var errs []error
 	for _, e := range b.Pack.Entries {

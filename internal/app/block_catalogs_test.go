@@ -45,9 +45,7 @@ func (e *importEnv) listCatalogs(t *testing.T, ctx context.Context) block.ListPa
 func TestCatalogSourceListsEntries(t *testing.T) {
 	e := newImportEnv(t)
 	row := e.signedCatalog(t)
-	if _, err := publish.Attach(t.Context(), e.reg, blockTestType, []byte(`{"Verdict":"passed"}`), e.host+"/vendor/catalog/postgresql", e.pg); err != nil {
-		t.Fatal(err)
-	}
+	e.verdictBy(t, e.host+"/vendor/catalog/postgresql", e.pg, block.VerdictPassed, "2026-11-01T00:00:00Z", e.vendor)
 	page := e.listCatalogs(t, e.reading(t, []block.Catalog{row}, block.Publisher{Key: e.vendorPEM}))
 	if len(page.Blocks) != 2 || page.Partial != "" || len(page.Limitations) != 0 {
 		t.Fatalf("%+v", page)

@@ -263,9 +263,7 @@ func TestImportRerunsSuite(t *testing.T) {
 	e := newImportEnv(t)
 	repo := e.host + "/platform-a/offerings/cache"
 	ref := block.Ref{Repo: repo, Digest: e.pushDir(t, repo, "1.0.0", filepath.Join(conformanceDir, "conformance", "default-out-of-range"), e.vendor)}
-	if _, err := publish.Attach(t.Context(), e.reg, blockTestType, []byte(`{"Verdict":"passed"}`), repo, ref.Digest); err != nil {
-		t.Fatal(err)
-	}
+	e.verdictBy(t, repo, ref.Digest, block.VerdictPassed, "2026-11-01T00:00:00Z", e.vendor)
 	c := e.change(ref, "")
 	c.Name = "cache"
 	p, err := e.svc.BlockKernel().PlanChange(e.ctx(t), c)
@@ -281,9 +279,7 @@ func TestImportIgnoresPublisherVerdict(t *testing.T) {
 	if acc.PublisherVerdict != "none" || acc.LocalVerdict == "" || acc.LocalVerdict == block.VerdictFailed {
 		t.Fatalf("%+v", acc)
 	}
-	if _, err := publish.Attach(t.Context(), e.reg, blockTestType, []byte(`{"Verdict":"failed"}`), e.src.Repo, e.src.Digest); err != nil {
-		t.Fatal(err)
-	}
+	e.verdictBy(t, e.src.Repo, e.src.Digest, block.VerdictFailed, "2026-11-01T00:00:00Z", e.vendor)
 	if acc := acceptanceOf(t, e.plan(t, e.ctx(t), e.change(e.src, ""))); acc.PublisherVerdict != block.VerdictFailed || acc.LocalVerdict == block.VerdictFailed {
 		t.Fatalf("%+v", acc)
 	}
@@ -609,9 +605,7 @@ func TestImportPublishWritesNothingHalf(t *testing.T) {
 	}
 	e.failing(importReg{})
 	p = e.plan(t, ctx, e.change(e.src, ""))
-	if _, err := publish.Attach(t.Context(), e.reg, blockTestType, []byte(`{"Verdict":"passed"}`), e.src.Repo, e.src.Digest); err != nil {
-		t.Fatal(err)
-	}
+	e.verdictBy(t, e.src.Repo, e.src.Digest, block.VerdictPassed, "2026-11-01T00:00:00Z", e.vendor)
 	if _, err := k.Publish(ctx, p, block.Approval{}); !isRefusal(err, refusal.PlanStale) {
 		t.Fatal(err)
 	}

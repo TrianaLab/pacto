@@ -638,6 +638,34 @@ func TestBlockTest(t *testing.T) {
 	}
 }
 
+// TestBlockTestAttach: --attach attaches the signed report of a published
+// block and says where; an attach that fails exits with its error, and a
+// plan's draft has no digest to attach to.
+func TestBlockTestAttach(t *testing.T) {
+	w := &blockWorld{}
+	var got block.Report
+	attachErr := error(nil)
+	d := w.deps()
+	d.attachBlockTest = func(_ *app.Service, _ context.Context, rep block.Report) (string, error) {
+		got = rep
+		return "sha256:verdict", attachErr
+	}
+	_, errOut, err := runRoot(t, d, nil, "block", "test", fakeRef, "--attach")
+	if err != nil || got.Ref.Digest != "sha256:pg" || !strings.Contains(errOut, "attached the signed verdict sha256:verdict to r/acme/offerings/pg:1.0.0@sha256:pg") {
+		t.Fatalf("%v %q %+v", err, errOut, got)
+	}
+	attachErr = errors.New("no signer")
+	if _, _, err := runRoot(t, d, nil, "block", "test", fakeRef, "--attach"); err == nil || err.Error() != "no signer" {
+		t.Fatal(err)
+	}
+	if _, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--attach"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	if _, _, err := w.run(t, "test", fakeRef, "--detected", filepath.Join(t.TempDir(), "none.yaml"), "--trust-file", filepath.Join(t.TempDir(), "none.yaml")); err == nil {
+		t.Fatal("an unreadable trust file tested")
+	}
+}
+
 // fakeSandbox starts sandbox-1, or answers err.
 type fakeSandbox struct{ err error }
 

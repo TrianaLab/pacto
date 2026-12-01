@@ -533,10 +533,11 @@ Runs the conformance suite on the block the reference pins: its identity and
 signature, a closed and bounded parameter space, tiers, defaults, sensitive
 values, outputs and requirements, composition and that the files of the
 block's own checks are in the bundle (Pacto never runs them). Then it
+renders the block's fixtures against the golden render committed beside it,
 renders every parameter at its minimum, default and maximum, re-applies and
 rolls back the render as a dry run and checks every object carries the
 block's labels; without a renderer or an applier those checks do not run,
-and a kind no adapter applies has no re-apply or rollback (n/a).
+and a kind no adapter applies has no render, re-apply or rollback (n/a).
 
 With --intent (or --plan) and the arguments of pacto block plan, it tests
 the draft that plan would publish, refused when the plan moved since you
@@ -545,6 +546,10 @@ reviewed it. --sandbox also starts a test instance that expires on its own.
 A check that does not run, or cannot be judged on what was read (a signature
 nobody verified), keeps the verdict incomplete, never passed. A failed check
 exits 1.
+
+--attach signs the report of a published block with your signer and attaches
+it to the block's digest as a referrer. An installation that imports the
+block shows that verdict beside its own and never uses it.
 
 ```
 pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest> [flags]
@@ -556,6 +561,9 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
   # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 
+  # Test it and publish the signed verdict for the installations that import it
+  pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --attach --sign-key cosign.key
+
   # Test the plan you reviewed, and start a sandbox instance of it
   pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:... --sandbox
 ```
@@ -565,6 +573,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 ```
       --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
       --action string                    what the change does to the block: edit (the default), delete or retire
+      --attach[=true|false]              sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
       --break string                     with no start, accept the break this provider version announces, as <provider>@<version>

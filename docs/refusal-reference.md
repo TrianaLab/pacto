@@ -97,6 +97,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `RawInfraInArtifact` | Pacto checked the artifact for raw infrastructure objects and found some | move the infrastructure into an offering and consume it from the contract | `pacto_delivery_explain` |
 | `OtherEnvironmentValues` | Pacto checked the values the applier renders and they belong to another environment | publish the version with values for this environment | `pacto_delivery_explain` |
 | `ObjectNotLabeled` | Pacto checked the labels of an object it writes and one of the labels that tie it to its block, service and environment is missing | add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto | `pacto_delivery_explain` |
+| `RenderDiffers` | Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ | fix the render, or commit the new golden render when the change is meant | `pacto_block_test` |
 
 ## Provision
 

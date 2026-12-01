@@ -237,7 +237,7 @@ func (s *Service) judgeImport(ctx context.Context, ref block.Ref, bundle bool) (
 	}
 	j.b = b
 	j.report = k.Test(ctx, src, block.TestOptions{})
-	j.verdict = s.publisherVerdict(ctx, src)
+	j.verdict = b.Provenance.Verdict
 	var out []refusal.Refusal
 	for _, c := range j.report.Checks {
 		if c.Verdict == block.VerdictFailed {
@@ -379,26 +379,11 @@ func publisherVerifier(caller BlockCaller, p block.Publisher) (string, publish.B
 	return p.Identity + " from " + p.Issuer, publish.PolicyVerifier(signing.Policy{Identity: p.Identity, Issuer: p.Issuer, Root: tm, Tlog: root == ""}), nil
 }
 
-// publisherVerdict is the verdict the newest block-test referrer of src
-// carries, "none" when it has none: shown beside the local verdict, never
+// publisherVerdict is the newest verdict a signer the caller trusts
+// attached to src (blockVerdicts): shown beside the local verdict, never
 // used for it.
-// ponytail: the referrer's own signature is not judged; the verdict is
-// display only, and the local suite decides.
 func (s *Service) publisherVerdict(ctx context.Context, src block.Ref) string {
-	reg := s.store(BlockCallerOf(ctx).Declare)
-	refs, err := reg.Referrers(ctx, src.Repo, src.Digest, blockTestType)
-	if err != nil {
-		return "unknown"
-	}
-	verdict := "none"
-	for _, d := range refs[:min(len(refs), maxImportReferrers)] {
-		raw, _, err := reg.Layer(ctx, src.Repo, d)
-		var rep block.Report
-		if err == nil && json.Unmarshal(raw, &rep) == nil && rep.Verdict != "" {
-			verdict = rep.Verdict
-		}
-	}
-	return verdict
+	return newestVerdict(s.blockVerdicts(ctx, src))
 }
 
 // Publish copies the planned import by digest with its signature

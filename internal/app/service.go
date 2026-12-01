@@ -17,6 +17,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contractview"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/doc"
@@ -44,6 +45,10 @@ type Service struct {
 	// --owner-policy). Empty reads the policy from the signed target
 	// snapshots beside the registry.
 	OwnerPolicyPath string
+	// BlockRender renders a block's fixtures against its committed golden
+	// for suite check 9 (gencatalogpack's crossplane render); nil leaves
+	// the check not run.
+	BlockRender block.RenderFunc
 
 	// sys holds the side effects the methods reach for; read it through env.
 	sys sysDeps

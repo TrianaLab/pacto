@@ -174,13 +174,20 @@ type Trust struct {
 // Trust, how the installation judges the entry's publisher (TrustTrusted,
 // or the code that would hold its import); and Verdict, the publisher's own
 // suite verdict, shown beside the local one and never used for it.
+// Verdicts, read with the block, are the newest verdict of each signer the
+// installation trusts.
 type Provenance struct {
 	Origin            Origin
 	Signer, Publisher string
 	Catalog           string
 	Trust             string
 	Verdict           string
+	Verdicts          []Verdict `json:",omitempty"`
 }
+
+// Verdict is one signer's suite verdict on a block, from the newest
+// block-test referrer it signed (At, RFC 3339): shown, never used.
+type Verdict struct{ Signer, Verdict, At string }
 
 // Facts are the installation facts a check reads, given explicitly so the
 // same input gives the same answer on every surface.
