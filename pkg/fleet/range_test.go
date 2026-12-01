@@ -202,3 +202,29 @@ func TestCheckRangeUnknownCompatibility(t *testing.T) {
 		}
 	}
 }
+
+// TestRangeAttentionOncePerProblem: every revision of a service declares its
+// dependencies again, so a range two revisions share is one attention item,
+// never one per revision (#600: the Home rail listed it three times).
+func TestRangeAttentionOncePerProblem(t *testing.T) {
+	svc := func(name, version string, deps ...contract.Dependency) RawRevision {
+		c := &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: name, Version: version, Owner: contract.Owner{Team: "t"}}, Dependencies: deps}
+		return RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Digest: "sha256:" + name + version}
+	}
+	dep := contract.Dependency{Name: "ledger", Compatibility: "^2.0.0"}
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, NewMemorySource("local", "local", &Collection{Revisions: []RawRevision{
+		svc("ledger", "1.6.2"), svc("reporting", "1.0.0", dep), svc("reporting", "1.1.0", dep),
+	}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	for _, it := range NewQuery(snap).unresolvedAttention() {
+		if it.Service == "reporting" && it.Category == categoryOutOfRange {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("reporting's out-of-range dependency on ledger is %d attention items, want 1", n)
+	}
+}

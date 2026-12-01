@@ -1672,6 +1672,9 @@ func (q *Query) revisionAttention(r *ContractRevision) []AttentionItem {
 // dead pseudo-edge.
 func (q *Query) unresolvedAttention() []AttentionItem {
 	var out []AttentionItem
+	// Each revision of a service declares its dependencies again, so the same
+	// problem arrives once per revision that declares it: it is one item.
+	seen := map[[4]string]bool{}
 	for i := range q.snap.Relationships {
 		rel := q.snap.Relationships[i]
 		// Dependencies only: the unresolved and out-of-range attention judges dependencies.
@@ -1682,9 +1685,10 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 		// whose revision declares the dependency.
 		svc := q.snap.Services[rel.FromService]
 		code, reason, category, ok := q.dependencyProblem(rel, svc)
-		if !ok {
+		if !ok || seen[[4]string{string(rel.FromService), rel.To, code, reason}] {
 			continue
 		}
+		seen[[4]string{string(rel.FromService), rel.To, code, reason}] = true
 		item := AttentionItem{Entity: serviceEntityRef(svc), Service: string(rel.FromService), Label: svc.Name + " depends on " + rel.To, Severity: severityWarning,
 			Code: code, Category: category, Reason: reason}
 		if category == categoryUnresolved {
