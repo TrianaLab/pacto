@@ -111,11 +111,7 @@ func main() {
 	// verify and conclude.
 	// After each step the views are asked to read again (pacto:refresh), so
 	// the change page moves with the promoter instead of at the next poll.
-	refresh := func() {
-		if g := js.Global(); g.Get("dispatchEvent").Type() == js.TypeFunction { // not in the Node smoke
-			g.Call("dispatchEvent", g.Get("Event").New("pacto:refresh"))
-		}
-	}
+	refresh := func() { dispatch("pacto:refresh") }
 	d, err := newDemoDelivery(time.Now, func(f func()) {
 		time.AfterFunc(1500*time.Millisecond, func() { f(); refresh() })
 	})
@@ -124,6 +120,14 @@ func main() {
 	}
 	// ?org=large or flat picks Delivery's organization profile (source_delivery_org.go).
 	d.useOrg(js.Global().Get("__pactoOrg").String())
+	// search-indexer keeps moving region by region (source_delivery_rollout.go).
+	// Its steps ask for pacto:moved, which the page reads only while Live is on.
+	d.rollout(func(f func()) {
+		time.AfterFunc(1500*time.Millisecond, func() {
+			f()
+			dispatch("pacto:moved")
+		})
+	})
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
 	d.wire(&opts)
 	// Declare an inferred service from its page (source_declare.go): nobody
@@ -235,5 +239,13 @@ func demoImpactProvider(byRef map[string]*contract.Bundle) func(context.Context,
 			IncludeObserved:  includeObserved,
 			InferredProvider: inferred,
 		}), nil
+	}
+}
+
+// dispatch fires event on the page's window; not in the Node smoke, which has
+// no dispatchEvent.
+func dispatch(event string) {
+	if g := js.Global(); g.Get("dispatchEvent").Type() == js.TypeFunction {
+		g.Call("dispatchEvent", g.Get("Event").New(event))
 	}
 }

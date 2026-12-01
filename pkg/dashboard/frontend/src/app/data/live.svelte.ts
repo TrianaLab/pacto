@@ -61,6 +61,10 @@ export function startLive() {
   // A host whose state moves outside the page (the browser demo's promoter after each step, or a switch of person)
   // dispatches pacto:refresh: the page reads again now, as a new snapshot would, not at the next poll.
   window.addEventListener('pacto:refresh', () => { forceTick(true); void loadInbox(); });
+  // pacto:moved is a move nobody on the page asked for (the browser demo's search-indexer, every step): it lands only while
+  // Live is on, and only on Delivery, where the moves are drawn.
+  // ponytail: a route prefix, not a per-view subscription; widen it when another view draws the moves.
+  window.addEventListener('pacto:moved', () => { if (!poll.paused && location.hash.startsWith('#/delivery')) forceTick(true); });
   void liveTick();
 }
 

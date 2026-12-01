@@ -1125,13 +1125,14 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 	}
 }
 
-// TestDemoFourLadders: the metro map's demo draws four ladders (#600 P37d):
+// TestDemoFiveLadders: the metro map's demo draws five ladders (#600 P37d):
 // the installation ladder test then prod, notification-worker's, which starts
-// at the edge cluster's staging Stage it reads records from, and checkout's
-// two region forks, which pay-agent shares, each step with its gates;
+// at the edge cluster's staging Stage it reads records from, checkout's
+// two region forks, which pay-agent shares, and search-indexer's climb
+// through both regions (source_delivery_rollout.go), each step with its gates;
 // checkout 1.9.0 waits for a person at the gate into prod-us, and pay-agent
 // 1.0.0 at the gates into both regions.
-func TestDemoFourLadders(t *testing.T) {
+func TestDemoFiveLadders(t *testing.T) {
 	_, h := demoServer(t)
 	var out struct {
 		Ladders []dashboard.DeliveryLadder `json:"ladders"`
@@ -1144,7 +1145,7 @@ func TestDemoFourLadders(t *testing.T) {
 	for _, l := range out.Ladders {
 		ids = append(ids, l.ID)
 	}
-	if !slices.Equal(ids, []string{"test>prod", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod"}) || out.Ladders[0].Provenance != "declared" {
+	if !slices.Equal(ids, []string{"test>prod", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod", "test>prod-eu>prod-us"}) || out.Ladders[0].Provenance != "declared" {
 		t.Fatalf("ladders %v", ids)
 	}
 	edge := out.Ladders[3].Segments[0]
@@ -1208,7 +1209,7 @@ func TestDemoOrgProfiles(t *testing.T) {
 	if got := ladders("flat"); len(got) != 0 {
 		t.Fatalf("flat: ladders %+v", got)
 	}
-	if got := ladders(""); len(got) != 4 {
+	if got := ladders(""); len(got) != 5 {
 		t.Fatalf("default: %d ladders", len(got))
 	}
 }

@@ -76,6 +76,10 @@ type demoDelivery struct {
 	// hold (source_provisioning.go).
 	provisionRefused []dashboard.ProvisionRefusal
 	n                int
+	// rolled counts the versions rolloutService published; rollLater runs
+	// each of its steps (source_delivery_rollout.go).
+	rolled    int
+	rollLater func(func())
 
 	key     ed25519.PrivateKey
 	keyHint string
@@ -264,6 +268,7 @@ func (d *demoDelivery) ownPaths() {
 	notify.Spec.Candidates = delivery.Candidates{UpstreamRecords: &delivery.RemoteStage{Repository: "registry.example/edge/records", Stream: "edge-cluster/staging/notification-worker"}}
 	notify.Status.Conditions = []delivery.Condition{ready}
 	d.stages = append(d.stages, audit, notify)
+	d.rolloutStages()
 }
 
 // detectAppliers writes every Stage's status.applier, as the stage reconciler
@@ -990,8 +995,8 @@ var undeclared = delivery.FindingView{Code: "DEPENDENCY_UNDECLARED", Severity: "
 // verdict and the Stage's own checks (pay-agent's evals, run by the story's
 // signing runner). in names the operation, if any, and the facet.
 func (d *demoDelivery) checks(env, svc, digest string, in delivery.GateInput, at time.Time) []delivery.Verdict {
-	v := versionOf(svc, digest)
-	r, _ := story.Revision(svc, v)
+	r := d.Describe(context.Background(), d.stage(env, svc), digest)
+	v := r.Bundle.Contract.Service.Version
 	var findings []delivery.FindingView
 	if svc == "payments" && v == "2.4.2" {
 		findings = append(findings, undeclared)
@@ -1433,6 +1438,9 @@ func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 
 func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, digest string) delivery.Revision {
 	if r, ok := selfRevision(st.Spec.Service.Name, digest); ok {
+		return r
+	}
+	if r, ok := rolloutRevision(st.Spec.Service.Name, digest); ok {
 		return r
 	}
 	r, err := story.Revision(st.Spec.Service.Name, versionOf(st.Spec.Service.Name, digest))

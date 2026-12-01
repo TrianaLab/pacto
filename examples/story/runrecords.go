@@ -63,7 +63,9 @@ type StatsEvent struct {
 // StatsServices is the demo's topology: the story services on test then prod,
 // checkout's and pay-agent's prod-eu and prod-us fed by test, audit-log's prod Stage fed by
 // new artifacts, notification-worker's prod Stage fed by another cluster's
-// records and receipts, whose Stages Pacto created, on test then prod.
+// records, receipts, whose Stages Pacto created, on test then prod, and
+// search-indexer, which climbs test, prod-eu then prod-us while the tab is
+// open (the demo's source_delivery_rollout.go).
 func StatsServices() []StatsService {
 	var out []StatsService
 	for _, name := range []string{"payments", "checkout", "orders", "fraud", "pay-agent"} {
@@ -98,6 +100,11 @@ func StatsServices() []StatsService {
 		StatsService{Name: "receipts", Stages: []StatsStage{
 			{Namespace: Test, Name: "receipts", Environment: Test, Upstream: "artifact"},
 			{Namespace: Prod, Name: "receipts", Environment: Prod, Upstream: "stage:" + Test + "/receipts"},
+		}},
+		StatsService{Name: "search-indexer", Stages: []StatsStage{
+			{Namespace: Test, Name: "search-indexer", Environment: Test, Upstream: "artifact"},
+			{Namespace: "prod-eu", Name: "search-indexer", Environment: "prod-eu", Upstream: "stage:" + Test + "/search-indexer"},
+			{Namespace: "prod-us", Name: "search-indexer", Environment: "prod-us", Upstream: "stage:prod-eu/search-indexer"},
 		}})
 }
 
@@ -438,6 +445,10 @@ func storyEvents() []StatsEvent {
 		// until its service-wide raise: alice approves one in test, then in prod.
 		held(promote(ago(9, 8), "receipts", Test, -1, -1), 20*time.Minute, Alice),
 		held(promote(ago(9, 6), "receipts", Prod, -1, -1), 20*time.Minute, Alice),
+		// search-indexer climbs its regions with no person on any step.
+		promote(ago(9, 5), "search-indexer", Test, -1, -1),
+		promote(ago(9, 4), "search-indexer", "prod-eu", -1, -1),
+		promote(ago(9, 3), "search-indexer", "prod-us", -1, -1),
 		// fraud publishes for the first time.
 		publishRun(ago(8, 10), "fraud", -1, 0),
 		promote(ago(8, 8), "fraud", Test, -1, 0),
