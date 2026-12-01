@@ -27,14 +27,14 @@ test.describe('create a service from a golden path', () => {
     await appReady(page);
     await page.goto('/#/fleet/services/http-service');
     const panel = page.getByTestId('create-service');
-    await panel.getByTestId('create-name').fill('invoices', { timeout: T });
+    await panel.getByTestId('create-name').fill('invoice-runs', { timeout: T });
     await panel.getByTestId('create-owner').fill('billing');
     await panel.getByTestId('create-namespace').fill('team-billing');
     await panel.getByTestId('create-review').focus();
     await page.keyboard.press('Enter');
-    await expect(panel.getByTestId('create-plan-heading')).toHaveText('Plan: invoices 0.1.0', { timeout: T });
+    await expect(panel.getByTestId('create-plan-heading')).toHaveText('Plan: invoice-runs 0.1.0', { timeout: T });
     await expect(panel.getByTestId('create-plan-heading')).toBeFocused();
-    await expect(panel.getByTestId('create-plan')).toContainText('demo.pacto.local/invoices');
+    await expect(panel.getByTestId('create-plan')).toContainText('demo.pacto.local/invoice-runs');
     await expect(panel.getByTestId('create-signature')).toHaveText('signature Unknown');
     await expect(panel.getByTestId('create-signer')).toContainText('the demo has no sign-in');
     await expect(panel.locator('[data-testid="create-offering"][data-offering="postgresql"]')).toContainText('17.0.0');
@@ -55,7 +55,7 @@ test.describe('create a service from a golden path', () => {
     await appReady(page);
     await page.goto('/#/fleet/services/http-service');
     const panel = page.getByTestId('create-service');
-    await panel.getByTestId('create-name').fill('invoices', { timeout: T });
+    await panel.getByTestId('create-name').fill('invoice-runs', { timeout: T });
     await panel.getByTestId('create-namespace').fill('team-billing');
     await panel.getByTestId('create-review').click();
     await panel.locator('[data-testid="create-param"][data-field="storageGi"] input').first().fill('2000', { timeout: T });

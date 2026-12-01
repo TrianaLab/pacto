@@ -62,6 +62,18 @@ func newDemoDeclarer(who func(*http.Request) string) *demoDeclarer {
 	return &demoDeclarer{who: who, drafts: map[string][]demoDraft{}, claims: map[fleet.ExternalKey]demoClaim{}}
 }
 
+// seedDrafts gives legacy-billing the drafts the story left waiting for its
+// owner: one from CI, one an agent proposed and one from bob that requests
+// the payments-service range, so the Drafts panel opens on real work.
+func (d *demoDeclarer) seedDrafts() {
+	key := string(fleet.NewServiceKey(fleet.K8sCaller(prodClusterID, "shop", "Deployment", "legacy-billing")))
+	for i, dr := range []demoDraft{{onBehalfOf: "ci-bot"}, {onBehalfOf: "pacto-agent"}, {onBehalfOf: "bob@acme.io", accept: []string{"payments-service"}}} {
+		dr.tag = fmt.Sprintf("draft-%d", i+1)
+		dr.digest = digestOf(key + "\n" + dr.tag)
+		d.drafts[key] = append(d.drafts[key], dr)
+	}
+}
+
 // CanWrite implements dashboard.Declarer: the demo saves drafts in the tab.
 func (*demoDeclarer) CanWrite() bool { return true }
 
@@ -160,6 +172,18 @@ func draftAnswer(w dashboard.DeclareWorkload, dr demoDraft) *dashboard.DeclareAc
 		cmd = templateCommand(w, "")
 	}
 	return &dashboard.DeclareAcceptAnswer{Published: repo + "@" + dr.digest, Tag: dr.tag, Draft: true, Command: cmd + " --from-draft " + dr.tag}
+}
+
+// demoAcceptPlan is the demo's plan for "Accept all proposed ranges": the
+// cluster read proposes ranges only for inferred workloads, which have no
+// published version to attach an acceptance to, so a declared service
+// answers that nothing is proposed, with the command a person runs against
+// a real registry. It never signs and never writes.
+func demoAcceptPlan(_ context.Context, _ fleet.ServiceKey, rev *fleet.ContractRevision, _ string) (dashboard.AcceptPlanAnswer, error) {
+	name := rev.Contract.Service.Name
+	r := refusal.New(refusal.AcceptNothingProposed, "service", name+" proposes no range to accept: the demo publishes no inferred record").
+		WithCLI("pacto block plan service/" + contract.OCIScheme + demoDeclareRegistry + "/" + name + " --proposed")
+	return dashboard.AcceptPlanAnswer{Refusal: dashboard.AcceptRefused(r)}, nil
 }
 
 // AcceptOffer implements dashboard.Declarer: the demo plans no

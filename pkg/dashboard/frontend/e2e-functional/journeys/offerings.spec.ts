@@ -1,7 +1,7 @@
 // Offerings and golden paths: request an offering with edited values, accept an inferred one, author and retire,
 // create a service from a golden path, accept a template (#600 M12b; use-cases.yaml UC-OFFER-*, UC-GP-*).
 import { test, expect } from '@playwright/test';
-import { open, view, title, api, known, suggest, ctl, act, unknownEntity, refusedWithReason } from './lib';
+import { open, view, title, api, known, suggest, ctl, act, unknownEntity, refusedWithReason, codeOf } from './lib';
 
 const OFFER = 'postgresql'; // a declared offering with tunable parameters (names.mjs: the mockup's postgresql)
 const INFERRED = 'xbucket'; // the inferred offering waiting for review (names.mjs: kafka-topic)
@@ -50,8 +50,8 @@ test.describe('UC-OFFER-ACCEPT', () => {
   });
   test('[UC-OFFER-ACCEPT] edge: accepting an unknown service or executing without the planned intent is refused with a code', async ({ page }) => {
     await open(page, '#/offerings');
-    await known('D-28', async () => refusedWithReason(await api(page, 'POST', '/api/fleet/accept', { serviceKey: 'service:no-such-e2e' })));
-    await known('D-28', async () => refusedWithReason(await api(page, 'POST', '/api/fleet/accept/execute', { serviceKey: 'service:no-such-e2e', intentDigest: 'sha256:00', mode: 'sign' })));
+    refusedWithReason(await api(page, 'POST', '/api/fleet/accept', { serviceKey: 'service:no-such-e2e' }));
+    refusedWithReason(await api(page, 'POST', '/api/fleet/accept/execute', { serviceKey: 'service:no-such-e2e', intentDigest: 'sha256:00', mode: 'sign' }));
   });
 });
 
@@ -90,7 +90,8 @@ test.describe('UC-GP-CREATE', () => {
     const taken = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'payments-service', namespace: 'payments' });
     const bad = await api(page, 'POST', '/api/fleet/services', { path: GP, name: 'Bad Name!', namespace: 'payments' });
     refusedWithReason(bad);
-    await known('D-29', async () => { const refused = taken.status >= 400 || (Array.isArray(taken.body?.plan?.refusals) && taken.body.plan.refusals.length > 0) || (Array.isArray(taken.body?.refusals) && taken.body.refusals.length > 0); expect(refused, `a taken name is refused (ServiceExists): ${JSON.stringify(taken.body).slice(0, 160)}`).toBe(true); });
+    expect(taken.body?.plan, `a taken name is never planned: ${JSON.stringify(taken.body).slice(0, 160)}`).toBeFalsy();
+    expect(codeOf(taken.body?.refusal), 'a taken name is refused with ServiceExists').toBe('ServiceExists');
   });
 });
 

@@ -138,7 +138,9 @@ func main() {
 	// refolds the narrative fleet with every claimed revision of the tab.
 	declarer := newDemoDeclarer(func(r *http.Request) string { return d.State(r).User })
 	declarer.claimed = refold(src, partners, byRef, &cur, refresh)
+	declarer.seedDrafts()
 	opts.Declare = declarer
+	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.
 	opts.CreateService = newDemoCreator(func(r *http.Request) string { return d.State(r).User })

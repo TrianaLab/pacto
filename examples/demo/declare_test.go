@@ -508,3 +508,57 @@ func TestDemoDeclareTemplateDraft(t *testing.T) {
 		t.Fatalf("from draft %q %q", a.Command, a.PRCLI)
 	}
 }
+
+// The accept routes are served: a declared service answers that nothing is
+// proposed, with the command; an unknown one is a 404 problem on both.
+func TestDemoAcceptPlanRoutes(t *testing.T) {
+	who := "alice@acme.io"
+	q := fleet.NewQuery(demoFleet(t))
+	state := func(*http.Request) dashboard.AuthState {
+		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who}
+	}
+	h := demoHandler(dashboard.Options{
+		Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Auth: &dashboard.Auth{Login: true, State: state},
+		Declare: newDemoDeclarer(func(*http.Request) string { return who }), AcceptPlan: demoAcceptPlan,
+	})
+	var a dashboard.AcceptPlanAnswer
+	post(t, h, "/api/fleet/accept", map[string]string{"serviceKey": string(fleet.NewServiceKey("payments-service"))}, &a)
+	if a.Refusal == nil || a.Refusal.Code != "AcceptNothingProposed" || !strings.Contains(a.Refusal.CLI, "--proposed") {
+		t.Fatalf("%+v", a)
+	}
+	for _, p := range []string{"/api/fleet/accept", "/api/fleet/accept/execute"} {
+		body := `{"serviceKey":"service:no-such","intentDigest":"sha256:00","mode":"sign"}`
+		if p == "/api/fleet/accept" {
+			body = `{"serviceKey":"service:no-such"}`
+		}
+		req := httptest.NewRequest(http.MethodPost, p, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-CSRF-Token", "browser-demo")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "detail") {
+			t.Errorf("%s: %d %s", p, rec.Code, rec.Body)
+		}
+	}
+}
+
+// TestDemoSeededDrafts: legacy-billing opens with three drafts, newest
+// first; bob's requests the payments-service range and loads its own plan.
+func TestDemoSeededDrafts(t *testing.T) {
+	who := "alice@example.com"
+	q := fleet.NewQuery(demoFleet(t))
+	d := newDemoDeclarer(func(*http.Request) string { return who })
+	d.seedDrafts()
+	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Declare: d,
+		Auth: &dashboard.Auth{Login: true, State: func(*http.Request) dashboard.AuthState {
+			return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who}
+		}}})
+	a := plan(t, h, dashboard.DeclareInput{})
+	if a.DraftsTotal != 3 || a.Drafts[0].Tag != "draft-3" || a.Drafts[0].OnBehalfOf != "bob@acme.io" || !slices.Equal(a.Drafts[0].Requested, []string{"payments-service ^2.1.0"}) {
+		t.Fatalf("%+v", a.Drafts)
+	}
+	got := plan(t, h, dashboard.DeclareInput{FromDraft: &dashboard.DraftRef{Tag: "draft-3", Digest: a.Drafts[0].Digest}})
+	if got.Refusal != nil || got.Plan == nil || !strings.HasSuffix(got.Command, "--from-draft draft-3") {
+		t.Fatalf("%+v", got)
+	}
+}
