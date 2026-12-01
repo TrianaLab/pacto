@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -132,4 +136,34 @@ func demoProviderConfigs(cluster string) []fleet.ProviderConfigObservation {
 	row.Federation = envoffering.FederationOf(row.Source)
 	return []fleet.ProviderConfigObservation{{Cluster: cluster, AsOf: demoNow().Add(-2 * time.Minute), IDP: true,
 		Kinds: []string{envoffering.KindOf(row.APIVersion, row.Kind)}, Rows: []envoffering.ProviderConfigRow{row}}}
+}
+
+// demoRetiredEnv is the persistent environment checkout-web 0.8.0 declared
+// and its newest accepted revision no longer does.
+const demoRetiredEnv = "pr-301"
+
+// demoDeliveryNamespace is where the promoter raises environment
+// operations, which have no Stage.
+const demoDeliveryNamespace = "pacto-system"
+
+// heldEnvironmentDelete raises the delete of pr-301 the promoter planned
+// when no accepted revision declared it any more: pr-301 was created
+// persistent, so the delete is no declared expiry and waits for a person
+// (EnvironmentDeleteNeedsPerson). Planned with delivery.PlanFor, as the
+// promoter's EnvironmentReconciler plans it.
+func (d *demoDelivery) heldEnvironmentDelete() {
+	in := delivery.EnvironmentInput{Name: demoRetiredEnv, Now: d.clock(), Created: &delivery.EnvironmentCreation{
+		Lifetime: contract.EnvironmentPersistent, OfferingDigest: "sha256:4b2a9c1e6d0f7a3b8c5e2d9f1a4b7c0e3d6f9a2b5c8e1d4f7a0b3c6e9d2f5a8b"}}
+	spec := delivery.OperationSpec{Type: delivery.TypeProvision, Environment: demoRetiredEnv, Facet: delivery.FacetProvision,
+		Actor: delivery.Actor{User: story.Promoter.User}}
+	p := delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Class: delivery.ClassController, Environment: &in, Now: in.Now})
+	spec.Params.PlanDigest = delivery.ProvisionPlanDigest(p.Provision.Changes)
+	spec.Reason = p.Provision.Changes[0].Action + " environment " + demoRetiredEnv + ": " + p.Provision.Changes[0].Reason
+	spec.IntentDigest = delivery.IntentDigest(spec, delivery.StageSpec{})
+	p.IntentDigest = spec.IntentDigest
+	at := stamp(d.clock())
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: demoDeliveryNamespace, Name: demoRetiredEnv + "-provision-7f3c1",
+		UID: "op-env-" + demoRetiredEnv, CreationTimestamp: at, Labels: map[string]string{delivery.EnvironmentOperationLabel: demoRetiredEnv}}, Spec: spec}
+	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, p.Verdicts, at, delivery.PhaseHeld, p.Question
+	d.ops = append(d.ops, o)
 }

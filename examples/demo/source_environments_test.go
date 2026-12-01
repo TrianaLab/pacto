@@ -1,8 +1,11 @@
 package main
 
 import (
+	"slices"
 	"testing"
+	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -52,5 +55,27 @@ func TestDemoOfferingTargets(t *testing.T) {
 	}
 	if states["prod-eu"].State != fleet.TargetUnavailable || states["prod-eu"].Code != string(refusal.ProviderConfigMissing) || states["dev-eu"].State != fleet.TargetAvailable {
 		t.Errorf("targets = %+v", states)
+	}
+}
+
+// TestDemoEnvironmentDeleteHeld: the delete of pr-301, which no accepted
+// revision declares any more and which was created persistent, waits for
+// a person with EnvironmentDeleteNeedsPerson.
+func TestDemoEnvironmentDeleteHeld(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := d.op(demoDeliveryNamespace, demoRetiredEnv+"-provision-7f3c1")
+	if o == nil || o.Spec.Stage != "" || o.Spec.Environment != demoRetiredEnv || o.Status.Phase != delivery.PhaseHeld || !o.Status.Plan.Floor.Human {
+		t.Fatalf("operation = %+v", o)
+	}
+	if c := o.Status.Plan.Provision.Changes; len(c) != 1 || c[0].Action != delivery.ProvisionDelete {
+		t.Errorf("changes = %+v", c)
+	}
+	if !slices.ContainsFunc(o.Status.Verdicts, func(v delivery.Verdict) bool {
+		return v.Gate == delivery.GateDestructive && v.Citation["code"] == string(refusal.EnvironmentDeleteNeedsPerson)
+	}) {
+		t.Errorf("verdicts = %+v", o.Status.Verdicts)
 	}
 }

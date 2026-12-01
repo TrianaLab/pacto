@@ -220,6 +220,21 @@ your credentials is you to the cluster. Have the agent fill `on_behalf_of` on
 person cannot also approve the change, which keeps two people on every
 change.
 
+## Environments built from an offering
+
+An agent drafts a preview environment by editing the contract:
+`pacto_edit` with `add_environments` and an `offering` of
+`{ref, compatibility, values}` names the accepted offering that produces the
+environment's cluster. `pacto_block_plan` with kind `environment-offering`
+and the environment's name shows the provision Operation, its gates and
+whether a person must approve it, and `pacto_block_publish` raises it. The
+fleet tools read the environment as an entity of kind `environment`:
+`pacto_fleet_entities` lists it when asked, and `pacto_fleet_explain` answers
+its declarations, its offering, its targets and the cluster it produced. A
+person approves production, a target outside the unattended list and every
+delete that is not a declared expiry. See
+[Environment compositions](environment-compositions.md).
+
 ## What keeps it safe
 
 - **An agent never approves.** In delivery mode it can ask for a change, and

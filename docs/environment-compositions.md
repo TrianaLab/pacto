@@ -7,6 +7,40 @@ reports Ready it joins the hub as a member. The starter catalog ships one
 environment offering, `vcluster`, which runs on any cluster with no cloud
 account. Cloud compositions live on this page only: copy one and adapt it.
 
+## Declare and plan an environment
+
+A service asks for a preview in its contract (`pactoVersion: "2.6"`):
+
+```yaml
+environments:
+  - name: pr-482
+    lifetime: temporary
+    expires: "2026-11-30T18:00:00Z"
+    offering:
+      ref: oci://ghcr.io/acme/environment-vcluster@sha256:<digest>
+      compatibility: ^1.0.0
+      values: {target: in-cluster}
+```
+
+Once the platform accepts that revision, plan and publish the environment as
+a block:
+
+```sh
+pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
+pacto block publish environment-offering/pr-482 --registry ghcr.io/acme
+```
+
+The plan is one provision Operation with the offering pinned, its values
+checked against the offering's closed parameters and the impact and
+destructive gates. A temporary, non-production environment on a target in
+`idp.environments.unattendedTargets`, or on one that needs no ProviderConfig,
+proceeds with no person; production, a rung and any other target wait for a
+person. An agent drafts the same request with `pacto_edit add_environments`
+and `pacto_block_plan`. A rung of the installation ladder comes from the chart
+value `delivery.environments.offerings` instead
+([Delivery reference: environments](integrations/kubernetes/delivery-environments.md#rungs-built-from-offerings)).
+An environment nothing declares is refused with `EnvironmentNotDeclared`.
+
 ## What every environment offering exposes
 
 Pacto reads version 1 of the cluster interface and checks it when the
@@ -42,6 +76,8 @@ Pacto creates verify against the same root. The vcluster composition
 composes nothing while the Secret it names cannot be read
 (`TrustedRootUnread`).
 
+## Keys, chart and kubeconfig of a produced cluster
+
 A produced cluster provisions its own offerings, such as an `http-route` or a
 `certificate`, only when its recorder and Evidence Server have keys. Set
 `hub.memberRecorderKeySecret` and `hub.memberEvidenceTrustSecret` and provision
@@ -57,6 +93,16 @@ composes nothing (`MemberChartUnpinned`). The admin kubeconfig and its copy
 `<environment>-kubeconfig` stay in the namespace of the composite, where
 Pacto reads no Secret; the composition binds only its installer
 ServiceAccount there.
+
+## The vcluster reference composition
+
+The [starter catalog](starter-catalog.md) ships `vcluster`: a virtual cluster
+inside the hub, so it needs no cloud account and no ProviderConfig. Its one
+target, `in-cluster`, maps to none. The composition installs vcluster and the
+member baseline inside it through Flux: the Pacto operator as a member, the
+gateway and the certificates, so a service previewed there can expose an
+`http-route` with a `certificate`. Accept it like any other offering from the
+catalog.
 
 ## A managed cluster in a cloud account
 
@@ -154,3 +200,21 @@ ServiceAccount: create an IAM OIDC identity provider for the issuer URL, a
 role with that policy whose trust policy names the provider's ServiceAccount
 as `sub`, and a ProviderConfig with `credentials.source: IRSA` that the
 provider's DeploymentRuntimeConfig annotates with the role ARN.
+
+Pacto writes only Kubernetes claims, the EnvironmentConfig
+`pacto-member-baseline` and join records. It never holds cloud credentials.
+
+## What retires and what orphans
+
+When a temporary environment's `expires` passes, the promoter plans its
+delete and runs it with no person when every declaration that shares it is
+temporary and expired, it was created temporary and it is not production.
+Every other delete, such as a persistent environment a revision stops
+declaring, waits for a person (`EnvironmentDeleteNeedsPerson`). Stateful
+resources the composition created are orphaned (`deletionPolicy: Orphan`),
+so their data stays in the provider's account. After the composite is gone the
+produced cluster leaves the hub as a member.
+
+Every code above is in the [refusal reference](refusal-reference.md#provision).
+For the provision Operation itself, see
+[Provision infrastructure through contracts](provision-infrastructure.md).

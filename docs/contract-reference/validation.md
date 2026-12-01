@@ -283,10 +283,10 @@ A stage with no error and an unchecked value set reports
 
 `pacto validate` and `pacto_check` also add an `ENVIRONMENT_EXPIRED` warning to
 this stage for each temporary environment whose `expires` is at or before the
-clock of the run. The stage keeps its status, and the verdict does not change
-with the date. Validation deletes nothing for an expired environment: remove
-it with `pacto_edit remove_environments` or move `expires`. For one built
-from an offering the warning says its retirement is planned. The fleet, the
+clock of the run. The stage keeps its status and verdict. Validation deletes
+nothing: remove the environment with `pacto_edit remove_environments` or move
+`expires`. For one built from an
+offering the warning says its retirement is planned. The fleet, the
 delivery gate and `pacto doc` never report this warning.
 
 ---
