@@ -288,7 +288,7 @@ pacto block list [flags]
 ```
       --cursor string          the cursor the previous page printed
   -h, --help[=true|false]      help for list
-      --kind string            list only blocks of this kind (service, offering, golden-path)
+      --kind string            list only blocks of this kind (service, offering, golden-path, or source for the data source instances of --registry)
       --limit int              the most blocks on one page (at most 50)
   -o, --output string          output: text or json (default "text")
       --registry string        the registry whose organization index is listed, as host/path

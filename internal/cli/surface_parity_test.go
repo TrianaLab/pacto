@@ -106,7 +106,7 @@ var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), de
 func detailRows() []surfaceRow {
 	var out []surfaceRow
 	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status",
-		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions",
+		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_cost",
 		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
 		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust"} {
 		out = append(out, surfaceRow{MCP: tool + ".detail", Reason: whyDetail})
@@ -191,6 +191,11 @@ func fleetDetailRows() []surfaceRow {
 			{"", "pacto_fleet_revision_document.path", "GET /api/fleet/revisions/document?path", "the CLI reads a bundle's documents with pacto doc on the bundle itself"},
 		},
 		alike("fleet versions", "pacto_fleet_versions", "GET /api/fleet/versions", "", "provider", "range"),
+		alike("fleet cost", "pacto_fleet_cost", "GET /api/fleet/cost", "", "by"),
+		[]surfaceRow{
+			{"fleet cost --page-size", "pacto_fleet_cost.page_size", "GET /api/fleet/cost?limit", ""},
+			{"fleet cost --cursor", "pacto_fleet_cost.cursor", "GET /api/fleet/cost?offset", "the dashboard pages with an offset, the CLI and MCP with a cursor"},
+		},
 		// The dashboard view each matches is the linked selection of #600's context bar.
 		alike("fleet explain", "pacto_fleet_explain", "GET /api/fleet/related", "", "kind", "list", "detail", "cursor", "page-size"),
 		changeTopicRows(),
@@ -608,7 +613,6 @@ func blockRows() []surfaceRow {
 			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "draft", "delivery-trust"),
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
-		alike("block plan", "", "", why, "trust"),
 		alike("block plan", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
 		alike("block plan", "", "", whyAcceptUnsigned, "accept-unsigned"),
 		alike("block publish", "", "", whyAcceptUnsigned, "accept-unsigned"),
@@ -620,8 +624,8 @@ func blockRows() []surfaceRow {
 		alike("block list", "", "", "the objects Pacto touches (Kernel.Touched) are listed from the CLI", "touched", "relation"),
 		alike("block plan", "", "", whySchema+"; on the block the start pins", "explain"),
 		alike("block check", "", "", whyProfile, "profile"),
-		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "start", "timestamp-url", "trust", "trusted-root", "values", "values-json", "version", "overlay", "trust-publisher", "trust-issuer", "trust-key"),
-		alike("block publish", "", "", why, "trust", "overlay"),
+		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "start", "timestamp-url", "trusted-root", "values", "values-json", "version", "overlay", "trust-publisher", "trust-issuer", "trust-key"),
+		alike("block publish", "", "", why, "overlay"),
 		alike("block publish", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
 		alike("block list", "", "", whyTrustFile, "trust-file"),
 		alike("block plan", "", "", whyTrustFile, "trust-file"),
@@ -1291,6 +1295,7 @@ var jsonRuns = map[string][]string{
 	"block check":             {"does-not-exist"},
 	"block get":               {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"block list":              {},
+	"fleet cost":              {},
 	"block plan":              {"service", "--start", "external:stripe"},
 	"block publish":           {"service", "--start", "external:stripe"},
 	"block test":              {"oci://127.0.0.1:1/acme/x:1.0.0"},
