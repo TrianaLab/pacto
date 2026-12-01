@@ -359,6 +359,9 @@ pacto block plan <kind>[/<name>] [flags]
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
+  # Plan a change to Pacto's own settings, the whole values document
+  pacto block plan settings --values settings.yaml --registry ghcr.io/acme --detected k8s:pacto-system/pacto-operator-detected
+
   # Preview moving the Application payments to its signed OCI bundle
   pacto block plan adoption/payments -n payments --step oci
 
@@ -454,6 +457,9 @@ pacto block publish [<kind>[/<name>]] [flags]
 
   # Declare a running workload, accepting the proposed range of ledger, signed by you
   pacto block publish service --start workload:billing/invoices --registry ghcr.io/acme --accept ledger
+
+  # Publish the settings plan an agent prepared, signed by you
+  pacto block publish settings --values settings.yaml --registry ghcr.io/acme --intent sha256:...
 
   # Accept a draft an agent wrote for a workload
   pacto block publish service --start workload:invoices --registry ghcr.io/acme --from-draft draft-3

@@ -150,7 +150,7 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		return c, nil
 	}
 	edit, err := a.edit()
-	if edit != nil && edit.Block == nil && start.Name() != "golden-path" {
+	if strayValues(c.Kind, start, edit) {
 		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path; the other starts read theirs from the cluster or the ref")
 	}
 	c.Edit = edit
@@ -169,6 +169,17 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		}
 	}
 	return c, err
+}
+
+// wholeDocumentKinds take their values as the kind's whole document, with
+// no block or start to fill.
+var wholeDocumentKinds = []block.Kind{block.KindSettings, block.KindPolicy, block.KindAgentAccess, block.KindLadder}
+
+// strayValues says edit sets values that fill nothing: no block is named,
+// the start is no golden path and the kind's values are not its whole
+// document.
+func strayValues(kind block.Kind, start *block.Start, edit *block.Edit) bool {
+	return edit != nil && edit.Block == nil && start.Name() != "golden-path" && !slices.Contains(wholeDocumentKinds, kind)
 }
 
 // accepting says c is an accept edit.
@@ -421,6 +432,9 @@ block get --detail schema --path does.`,
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
+  # Plan a change to Pacto's own settings, the whole values document
+  pacto block plan settings --values settings.yaml --registry ghcr.io/acme --detected k8s:pacto-system/pacto-operator-detected
+
   # Preview moving the Application payments to its signed OCI bundle
   pacto block plan adoption/payments -n payments --step oci
 
@@ -564,6 +578,9 @@ provider announces, and --from-draft an acceptance draft an agent wrote.`,
 
   # Declare a running workload, accepting the proposed range of ledger, signed by you
   pacto block publish service --start workload:billing/invoices --registry ghcr.io/acme --accept ledger
+
+  # Publish the settings plan an agent prepared, signed by you
+  pacto block publish settings --values settings.yaml --registry ghcr.io/acme --intent sha256:...
 
   # Accept a draft an agent wrote for a workload
   pacto block publish service --start workload:invoices --registry ghcr.io/acme --from-draft draft-3

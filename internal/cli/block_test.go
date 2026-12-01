@@ -90,7 +90,8 @@ func (w *blockWorld) deps() deps {
 	d := defaultDeps()
 	d.blockKernel = func(*app.Service) *block.Kernel {
 		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
-		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p},
+		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p,
+			block.KindSettings: p, block.KindPolicy: p, block.KindAgentAccess: p, block.KindLadder: p},
 			Registry: fakeRegistry{}, Sandbox: w.sandbox, Inventory: w.inventory, Facts: func(context.Context) block.Facts {
 				return block.Facts{Read: true, Trust: &block.Trust{Signers: []string{"ana@acme.com"}}}
 			}})
@@ -200,6 +201,21 @@ func TestBlockCLIValues(t *testing.T) {
 	if _, _, err := w.run(t, "plan", "golden-path/invoices", "--start", "golden-path:r/p:1@sha256:p", "--values-json", `{"pg":{"storageGi":41}}`); err != nil ||
 		w.planned.Edit.Values["pg"].(map[string]any)["storageGi"] != float64(41) {
 		t.Fatal(err, w.planned.Edit)
+	}
+}
+
+// TestBlockCLIWholeDocumentValues: settings, policy, agent access and the ladder plan the values as their whole
+// document, with no block or start; a service's values still fill a named block.
+func TestBlockCLIWholeDocumentValues(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	for _, kind := range []string{"settings", "policy", "agent-access", "ladder"} {
+		if _, _, err := w.run(t, "plan", kind, "--values-json", `{"replicaCount":2}`); err != nil || w.planned.Edit.Values["replicaCount"] != float64(2) {
+			t.Fatalf("%s: %v %+v", kind, err, w.planned.Edit)
+		}
+	}
+	if _, _, err := w.run(t, "plan", "service/stripe", "--start", "external:stripe", "--values-json", `{"a":1}`); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
 	}
 }
 
