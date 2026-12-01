@@ -389,7 +389,7 @@ SB_OP="$(jq -r '.Sandbox.Operation // empty' <<<"$sandbox_out" 2>/dev/null || tr
 SB_EXPIRES="$(jq -r '.Sandbox.Expires // empty' <<<"$sandbox_out" 2>/dev/null || true)"
 [ -n "$SB_OP" ] && [ -n "$SB_EXPIRES" ] || fail "pacto block test --sandbox started no sandbox: $(jq -c '.Sandbox // .' <<<"$sandbox_out" 2>/dev/null || echo "$sandbox_out")"
 settle "$SB_OP" || fail "the sandbox $SB_OP never concluded: $(field "$APP_NS" "$SB_OP" phase) $(field "$APP_NS" "$SB_OP" reason)"
-wait_concluded "$APP_NS" "$SB_OP" Succeeded/Unknown
+wait_concluded "$APP_NS" "$SB_OP" Succeeded/Unverified
 SB_XR="$(kubectl -n "$APP_NS" get operation "$SB_OP" -o json | jq -r '.status.plan.provision.changes[0].name')"
 sb_labelled() { xr postgresqls "$SB_XR" | jq -e '.metadata.labels["pacto.trianalab.io/expires"] // empty' >/dev/null 2>&1; }
 eventually 200 sb_labelled || fail "the sandbox XR $SB_XR was not created with pacto.trianalab.io/expires: $(xr postgresqls "$SB_XR" | jq -c .metadata)"

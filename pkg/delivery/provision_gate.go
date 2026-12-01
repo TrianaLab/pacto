@@ -190,20 +190,13 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 			msg: "configuration " + r.Name + " names offering " + slug + " by " + r.Ref + ", which pins no digest; run pacto lock"}}
 	}
 	for _, fsys := range []fs.FS{r.OfferingFS, r.ProviderFS} {
-		if inferredBundle(fsys) {
+		if validation.UnacceptedOffering(fsys) {
 			return []note{{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>",
 				"offering " + slug + " of configuration " + r.Name + " is inferred, so nobody accepted its parameters"}}
 		}
 	}
 	out := acceptanceNotes(in, r, slug)
 	return append(out, dependencyNotes(in, r, slug)...)
-}
-
-// inferredBundle reports whether fsys holds an inferred record, or one Pacto
-// cannot read: an accepted offering ships none (the declare engine drops it).
-func inferredBundle(fsys fs.FS) bool {
-	rec, err := contract.ReadInferredRecord(fsys)
-	return rec != nil || err != nil
 }
 
 // acceptanceNotes judges the signature check of the offering r names with

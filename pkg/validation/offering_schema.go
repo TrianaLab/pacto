@@ -33,7 +33,23 @@ func offeringSchemaDoc(fsys fs.FS, path string, result *ValidationResult) (doc a
 // unreadable one never makes a finding milder.
 func inferredOffering(fsys fs.FS) bool {
 	rec, err := contract.ReadInferredRecord(fsys)
-	return err == nil && rec != nil && rec.Declaration == nil &&
+	return err == nil && undeclaredOffering(rec)
+}
+
+// UnacceptedOffering reports whether the bundle in fsys is an offering
+// nobody accepted the parameters of: one Pacto inferred and no person
+// declared, or one whose inferred record does not read. A declared
+// offering keeps its record (state declared), so a record alone accepts or
+// refuses nothing.
+func UnacceptedOffering(fsys fs.FS) bool {
+	rec, err := contract.ReadInferredRecord(fsys)
+	return err != nil || undeclaredOffering(rec)
+}
+
+// undeclaredOffering reports whether rec infers service.offering and no
+// person declared it (a draft is a proposal, not a declaration).
+func undeclaredOffering(rec *contract.InferredRecord) bool {
+	return rec != nil && (rec.Declaration == nil || rec.Declaration.State != contract.DeclarationDeclared) &&
 		slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return f.Field == "service.offering" })
 }
 

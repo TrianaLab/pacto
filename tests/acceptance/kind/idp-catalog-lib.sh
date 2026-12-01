@@ -195,7 +195,7 @@ wait_prov() {
   eventually 120 has_prov "$1" "$2" || fail "no provision of $1 to $2 appeared: $(ops "$APP_NS" | jq -c '[.items[] | {n: .metadata.name, t: .spec.type, to: .spec.params.to, p: .status.phase}]')"
   prov "$1" "$2" | head -1
 }
-plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status.plan | {provision, verdicts, floor, question}'; }
+plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status | {provision: .plan.provision, verdicts: .plan.verdicts, floor: .plan.floor, question}'; }
 
 # The coordinates every starter scenario shares: the team namespaces, the
 # promoter's namespace, the allowed domain and its demo host, Dex's issuer,
@@ -622,12 +622,12 @@ deliver() {
   runs "$APP_NS" "$1-staging" "$(d "$1" "$2")" || fail "$1-staging points at $(pointer "$APP_NS" "$1-staging"), want $(d "$1" "$2")"
 }
 # provisioned NAME VERSION — the provision Operation of NAME VERSION
-# concludes Succeeded/Unknown (handed to the adapter); prints it.
+# concludes Succeeded/Unverified (handed to the adapter); prints it.
 provisioned() {
   local p
   p="$(wait_prov "$1-staging" "$(c "$1" "$2")")"
   settle "$p" >&2 || true
-  wait_concluded "$APP_NS" "$p" Succeeded/Unknown >&2
+  wait_concluded "$APP_NS" "$p" Succeeded/Unverified >&2
   echo "$p"
 }
 xr() { kubectl -n "$APP_NS" get "$1.$GROUP" "$2" -o json 2>/dev/null; }

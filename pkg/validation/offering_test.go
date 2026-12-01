@@ -233,7 +233,7 @@ func TestOfferingRefToSchemaLibraryIsTierChecked(t *testing.T) {
 		t.Fatalf("got %+v", st.Errors)
 	}
 	// An inferred offering on the chain leaves the values unverified.
-	offering.FS = fstest.MapFS{contract.InferredRecordFile: {Data: []byte("format: pacto.inferred/v1\n")}}
+	offering.FS = fstest.MapFS{contract.InferredRecordFile: {Data: inferredOfferingRecord}}
 	refs, _ = ResolveConfigRefs(t.Context(), c, fsys, ConfigRefOptions{Resolver: r})
 	if st = EnvironmentStageWith(c, fsys, refs); st.Status != StageSkip {
 		t.Fatalf("inferred: got %+v", st)
@@ -274,7 +274,7 @@ func TestChainedRefToOfferingIsTierChecked(t *testing.T) {
 }
 
 func TestInferredOfferingValuesStayUnverified(t *testing.T) {
-	for name, record := range map[string]string{"record": "format: pacto.inferred/v1\n", "unreadable record": "format: nope\n"} {
+	for name, record := range map[string]string{"record": string(inferredOfferingRecord), "unreadable record": "format: nope\n"} {
 		inferred := offeringBundle("postgresql", "postgresql", offeringSchema, fstest.MapFS{contract.InferredRecordFile: {Data: []byte(record)}})
 		c, fsys := offeringConsumer(baseValues(), "{}\n", "database: {storageGB: 100, replica: 2}\n")
 		st, _ := runOffering(t, c, fsys, inferred)
@@ -459,7 +459,7 @@ func TestOfferingSchema(t *testing.T) {
 		"unresolved":  {Name: "database", Ref: offeringRef, Offering: pg().Contract, Err: errors.New("registry down")},
 		"no offering": {Name: "database", Ref: offeringRef, Schema: refs["database"].Schema},
 		"inferred": {Name: "database", Ref: offeringRef, Offering: pg().Contract, Schema: refs["database"].Schema,
-			OfferingFS: fstest.MapFS{contract.InferredRecordFile: {Data: []byte("format: pacto.inferred/v1\n")}}},
+			OfferingFS: fstest.MapFS{contract.InferredRecordFile: {Data: inferredOfferingRecord}}},
 	} {
 		if doc, why := OfferingSchema(r); doc != nil || why == "" {
 			t.Errorf("%s = %v %q", name, doc, why)
