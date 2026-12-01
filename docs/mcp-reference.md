@@ -100,6 +100,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_fleet_revision_document` | 8192 | 100 | 100 | the generated fleet publishes no document: one document a revision lists, as published |
 | mcp | `pacto_block_list` | 8192 | 100 | 100 |  |
 | mcp | `pacto_block_get` | 8192 | 100 | 100 |  |
+| mcp | `pacto_block_plan` | 8192 | 100 | 150 | measured for kind environment-offering: the planner reads every newest accepted revision's declarations |
 | mcp | `pacto_stats` | 8192 | 100 | 100 | with metric: one page of the records behind a number; the registry read is bounded apart |
 | cli | `fleet search` | 53248 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet get` | 20480 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |

@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -99,7 +100,7 @@ const (
 // surfaceRows maps every CLI flag, MCP argument and dashboard parameter of
 // the fleet, delivery, impact and contract surfaces to its concept. A story
 // that adds one adds its row here in the same commit.
-var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows(), detailRows())
+var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), deliveryRows(), deliveryWriteRows(), deliveryViewRows(), authoringRows(), statsRows(), publishRows(), evidenceRows(), ciRows(), declareRows(), claimRows(), offeringRows(), acceptRows(), clusterRows(), createServiceRows(), blockRows(), environmentRows(), detailRows())
 
 // detailRows map the detail argument of every MCP read budgeted answers:
 // it raises the agent's answer cap, which the other surfaces do not have.
@@ -627,6 +628,21 @@ func blockRows() []surfaceRow {
 	)
 }
 
+// environmentRows map an environment built from an offering: planned and
+// published as a block of kind environment-offering, read as a fleet
+// entity of kind environment, declared with pacto_edit add_environments.
+func environmentRows() []surfaceRow {
+	const why = "an environment a service's newest accepted revision declares on an offering that produces a cluster, planned as one Stage-less provision operation; " +
+		"values that differ from the declaration are a what-if with no intent digest"
+	return []surfaceRow{
+		{"block plan environment-offering/<name>", "pacto_block_plan", "POST /api/block/plan", why},
+		{"block publish environment-offering/<name>", "pacto_block_publish", "POST /api/block/publish", why},
+		{"fleet entity <kind>", "pacto_fleet_entity", "GET /api/fleet/entities/{kind}",
+			"kind environment: pacto fleet entity environment <name> and pacto fleet explain environment/<name> answer its declarations, offering, provisioning, join, readiness and services"},
+		{"", "pacto_edit", "", whyNoEdit + "; add_environments with offering declares an environment built from an offering and bumps the contract to 2.6"},
+	}
+}
+
 // acceptRows map the dashboard accept routes and the accept edit of pacto
 // block plan and publish (no start): pacto_block_plan.accept, an empty
 // field accepting every proposed range.
@@ -1040,6 +1056,9 @@ func (s surfaces) exists(kind, cell string) bool {
 		if s.cli[cell] {
 			return true
 		}
+		if path, ok := blockKindCell(cell); ok {
+			return strings.Contains(s.commands[path], "<kind>[/<name>]")
+		}
 		path, arg, _ := strings.Cut(cell, " <")
 		if arg != "" {
 			return strings.Contains(s.commands[path], "<"+arg)
@@ -1055,6 +1074,17 @@ func (s surfaces) exists(kind, cell string) bool {
 	default:
 		return s.http[cell] || hasPrefixKey(s.http, cell+"?") || hasPrefixKey(s.http, cell+" body.")
 	}
+}
+
+// blockKindCell splits a CLI cell that names one registered block kind,
+// such as "block plan environment-offering/<name>", into its command path.
+func blockKindCell(cell string) (path string, ok bool) {
+	i := strings.LastIndex(cell, " ")
+	kind, name, found := strings.Cut(cell[i+1:], "/")
+	if i < 0 || !found || name != "<name>" {
+		return "", false
+	}
+	return cell[:i], slices.ContainsFunc(block.Kinds(), func(s block.KindSpec) bool { return string(s.Kind) == kind })
 }
 
 func hasPrefixKey(m map[string]bool, prefix string) bool {
@@ -1171,6 +1201,8 @@ func TestSurfaceParameterMapping(t *testing.T) {
 	// The check itself: one row less is a named failure.
 	dropped := slices.DeleteFunc(slices.Clone(surfaceRows), func(r surfaceRow) bool { return r.MCP == "pacto_fleet_entities.owner_key" })
 	expect(t, slices.Contains(mappingProblems(s, dropped), "MCP: pacto_fleet_entities.owner_key is in no row"), "a dropped row goes unnoticed")
+	expect(t, s.exists("CLI", "block plan environment-offering/<name>") && !s.exists("CLI", "block plan nope/<name>") && !s.exists("CLI", "fleet get environment-offering/<name>"),
+		"a cell that names a block kind is checked against the registered kinds and the command's <kind>")
 }
 
 // agentPathRe is how a dashboard capability with no MCP cell says why: a
