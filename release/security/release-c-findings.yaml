@@ -273,3 +273,216 @@
   # VersionConflict when the target cannot serve them
   # (TestProducerDowngradeRefusesStrandedStorageVersion); mutation: remove
   # the check, the test goes red. Then close as fixed.
+# --- Phase P2: kind baseline B, gates, settings, agent access and operations ---
+# 511-S9 (gate, settings, agent-access, ladder-as-block, placement and
+# operation block kinds; pkg/block/kinds.go:91-95 and :100 are pending rows)
+# is not on this branch, so most rows below are verified for what is present
+# and stay open with the exact checks to rerun after 511-S9 merges.
+- id: S-01
+  source: kind-baseline
+  severity: high
+  actor: A10
+  scenario: A gate provider got the promoter's gate input on an internal address, or answered without bound -> requests into the cluster network, or a padded 64 MiB answer read in full (and passed) by the promoter.
+  owner: 511-S9
+  files: [pkg/delivery/gate.go:342, pkg/delivery/gate.go:389, pkg/delivery/mira.go:27, pkg/delivery/model.go:228, pkg/netguard/netguard.go]
+  status: open
+  fix: d213ef057
+  tests:
+    - pkg/delivery.TestGatesReadAnAnswerOverOneMiBAsUnknown
+    - pkg/delivery.TestRunChecks
+    - pkg/delivery.TestGatesRefuseInternalAddresses
+    - pkg/netguard.TestControlRefusesInternalAddresses
+  mutation: TestGatesReadAnAnswerOverOneMiBAsUnknown run on the code before d213ef057 (maxAnswer 64 MiB, no over-bound refusal) went red (a 1 MiB padded Pass read as Pass); the dial-time leg's mutation is SEC-C-001's.
+  # Gate leg present: a Stage check names a provider, never a URL (a URL is a
+  # name nobody configured: Unknown, TestRunChecks); providers are refused on
+  # internal addresses at dial time (SEC-C-001, SEC-C-006, SEC-C-007); a
+  # verdict answer is bounded to 1 MiB and one over it is Unknown (fixed
+  # here; a Mira page of 10000 spans stays bounded at 64 MiB since its rows
+  # are counted, never kept). Re-check after 511-S9 merges: a gate block
+  # (kind policy, pkg/block/kinds.go:92) references provider: <name> and a
+  # URL in a block is ParameterNotDeclared: add the conformance row in
+  # pkg/block/testdata/conformance.yaml for a URL in a gate block and run
+  # pkg/block.TestConformance; mutation: accept a url key in the gate block
+  # schema, the row goes red. The source and Helm legs are P3's.
+- id: S-06
+  source: kind-baseline
+  severity: high
+  actor: A2
+  scenario: Settings self-adoption copied chart values into a published settings artifact -> Dex and OIDC client secrets readable by anyone with registry pull.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/values.yaml:466, integrations/kubernetes/charts/pacto-operator/values.schema.json]
+  status: open
+  # Present on the branch: the chart takes every credential by Secret
+  # reference (clientSecretRef, signClientSecretRef, ociSecrets,
+  # registryPullSecret, credentialsSecret), never as a literal value, and
+  # there is no settings declaration or self-adoption yet (R-7 absent: no
+  # writeOnly in values.schema.json). Re-check after 511-S9 merges: every
+  # credential key in values.schema.json is writeOnly; the settings planner
+  # refuses a literal (ParameterSensitive); self-adoption writes
+  # secretKeyRef; schemax.SensitiveValue scans before push. Write
+  # TestSelfAdoptionPublishesNoSecret (chart values with Dex and OIDC
+  # secrets, assert the pushed artifact bytes contain neither) and
+  # TestSettingsLiteralSecretRefused; mutation: remove the scan, the first
+  # goes red.
+- id: S-07
+  source: kind-baseline
+  severity: critical
+  actor: A9
+  scenario: The person who asked for a change, or an agent naming itself or that person, approved it; or the promoter's bind reached a role other than the deployer's -> self-approval and elevation without a second person.
+  owner: 511-S9
+  files: [pkg/delivery/lifecycle.go:137, pkg/delivery/lifecycle.go:173, integrations/kubernetes/internal/delivery/admission.go:72, integrations/kubernetes/charts/pacto-operator/templates/delivery/rbac.yaml:144]
+  status: open
+  tests:
+    - pkg/delivery.TestAdmitPrincipal
+    - pkg/delivery.TestApprovalOwnChangeBeforeAccess
+    - pkg/delivery.TestNamedPersonMayNotApproveUnderAnotherSpelling
+    - integrations/kubernetes/internal/delivery.TestAdmissionRefusesAgentWithoutPrincipal
+    - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
+    - chart:tests/delivery_environments_test.yaml#under idp the promoter binds the deployer ClusterRole alone, which holds namespaced workload kinds only
+  mutation: the AskedBy and samePerson cases disabled in askerMay and AdmitPrincipal turn TestAdmitPrincipal, TestApprovalOwnChangeBeforeAccess and TestNamedPersonMayNotApproveUnderAnotherSpelling red; resourceNames dropped from the bind rule in delivery/rbac.yaml turns the delivery_environments, no_impersonate and rbac_inventory helm cases red.
+  # Present on the branch: the requester and an agent acting for the
+  # requester cannot approve (OwnChange, SelfPrincipal, under any spelling);
+  # break-glass is an identity class (a group in delivery.identities), the
+  # only class that overrides; the promoter's one bind is limited to the
+  # -deployer ClusterRole by resourceNames and no render grants escalate,
+  # impersonate or another bind. Re-check after 511-S9 merges: the
+  # break-glass operation is the only elevation, the toggle only enables, a
+  # change-window override reuses it with two approvals, expiry is durable
+  # and enforced on start. Write TestBreakGlassIsTheOnlyElevation
+  # (architecture: no other code creates RoleBindings to elevated roles),
+  # TestBreakGlassExpiryEnforcedOnStart and
+  # TestOperationOnBehalfOfApproverIsSelfPrincipal; mutation: drop the start
+  # sweep, the expiry test goes red. Then close as fixed.
+- id: S-08
+  source: kind-baseline
+  severity: critical
+  actor: A1
+  scenario: An agent-access change widened an agent's tools or namespaces through a rollback by digest, edit.reset or a contract or golden path declaring an agent block, without a person -> an agent granted itself write tools.
+  owner: 511-S9
+  files: [pkg/block/kinds.go:93]
+  status: open
+  # Absent on the branch: KindAgentAccess is a pending row
+  # (pkg/block/kinds.go:93, 511-S9) and no agent grant is read anywhere, so
+  # no path widens one. Re-check after 511-S9 merges: KindSpec.Person for
+  # agent-access computes effective tools and namespaces before and after
+  # (rollback by digest, edit.reset, a contract or golden path declaring an
+  # agent block); an unreadable grant reads read-only; the mockup's
+  # "authoring means every tool" is absent. Write
+  # TestAgentScopeWideningNeedsPersonOnRollbackResetAndAgentBlock (three
+  # cases) and TestUnreadableGrantIsReadOnly; mutation: compare changed keys
+  # only, the rollback case goes red.
+- id: S-12
+  source: kind-baseline
+  severity: high
+  actor: A2
+  scenario: An impact gate set to allow on unknown, or a fleet source that is down, let a change ship whose consumers Pacto cannot see -> an unseen consumer broken without a person.
+  owner: 511-S9
+  files: [pkg/delivery/plan.go:1199, pkg/delivery/model.go:264]
+  status: open
+  tests:
+    - pkg/delivery.TestImpactGateUnresolvedConfigRef
+    - pkg/delivery.TestPlanUnreconciledConsumerMakesTheGraphPartial
+    - pkg/delivery.TestMembersNeverLowerTheFloor
+  mutation: the partial-graph case in unseenConsumersOf disabled turns TestImpactGateUnresolvedConfigRef, TestPlanUnreconciledConsumerMakesTheGraphPartial, TestMembersNeverLowerTheFloor and TestOrderOnAFirstVersionAndAPartialGraph red.
+  # Present on the branch: the Stage's impact gate has one setting,
+  # declaredConsumersOnly (pkg/delivery/model.go:264), and no value lets an
+  # unknown pass; a partial graph (a source down or unread) is Unknown with
+  # a person's AcceptUnknown floor. Re-check after 511-S9 merges: the
+  # impact gate block's values are hold and hold-and-notify only and its
+  # schema has no allow: add a schema case rejecting unknown: allow and a
+  # gate evaluation with the fleet source down that holds; mutation: add
+  # allow back, the schema case goes red.
+- id: S-15
+  source: kind-baseline
+  severity: medium
+  actor: A2
+  scenario: A scale-override set replicas outside the contract range or quota, or fought a self-healing applier, or outlived its window -> unbounded scale or a flapping workload.
+  owner: 511-S9
+  files: [pkg/delivery/types.go]
+  status: open
+  # Absent on the branch: there is no scale-override operation. Re-check
+  # after 511-S9 merges: scale-override binds spec.replicas only, narrowed
+  # to the contract range and the quota; under govern it refuses
+  # ApplierConflict when self-heal would revert; its expiry is durable.
+  # Write TestScaleOverrideBounds, TestScaleOverrideRefusedUnderSelfHeal and
+  # an expiry-on-start case; mutation: drop the quota bound, the first goes
+  # red.
+- id: S-16
+  source: kind-baseline
+  severity: medium
+  actor: A9
+  scenario: Lowering the write-scale level shrank RBAC before the objects Pacto manages were handed over -> orphaned objects nobody may write.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/values.schema.json]
+  status: open
+  # Absent on the branch: there is no write-scale level (observe, govern,
+  # platform). Re-check after 511-S9 merges: lowering the level lists the
+  # managed objects and refuses BlockInUse until they are released or a
+  # person confirms, and RBAC shrinks only after handover. Write
+  # TestWriteScaleDowngradeHandsOverFirst; mutation: shrink first, it goes
+  # red.
+- id: S-19
+  source: kind-baseline
+  severity: high
+  actor: A11
+  scenario: With the registry down or a newer declaration unverifiable, the operator fell back to chart defaults -> settings, ladder, agent access or gates silently widened.
+  owner: 511-S9
+  files: [integrations/kubernetes/internal/delivery/environments.go:322, integrations/kubernetes/internal/delivery/environments.go:360, integrations/kubernetes/internal/delivery/publishers.go:508]
+  status: open
+  tests:
+    - integrations/kubernetes/internal/delivery.TestRecordListingFailureKeepsLastLadder
+    - integrations/kubernetes/internal/delivery.TestPolicyMovedTagUnverifiedKeepsDigest
+  mutation: keepLast made to return an empty ladder read turns TestRecordListingFailureKeepsLastLadder red.
+  # Present on the branch: the installation ladder keeps the last ladder
+  # read in full, marked partial, when its records cannot be listed or
+  # reviewed, and the delivery publishers policy keeps the verified digest
+  # when its tag moves to something unverified or older. Re-check after
+  # 511-S9 merges: the operator caches the newest verified digest of the
+  # settings, ladder, agent-access and gate declarations; registry down or a
+  # newer declaration unverifiable keeps it and reports Unknown; it never
+  # uses chart defaults for sensitive-person keys. Write
+  # TestSettingsKeepLastVerifiedOnRegistryLoss and
+  # TestUnverifiableDeclarationIgnored; mutation: fall back to defaults,
+  # both go red.
+- id: S-24
+  source: kind-baseline
+  severity: medium
+  actor: A11
+  scenario: A gate's policy bundle referenced by tag -> a registry writer swaps the policy a gate evaluates.
+  owner: 511-S9
+  files: [pkg/block/kinds.go:92]
+  status: open
+  # Absent on the branch: there are no gate policy bundles (the policy kind
+  # is pending, pkg/block/kinds.go:92). The delivery publishers policy is
+  # referenced by tag but signed, verified and kept against an older one
+  # (S-19's TestPolicyMovedTagUnverifiedKeepsDigest). Re-check after 511-S9
+  # merges: a gate policy bundle is referenced by digest only (@sha256:);
+  # add a schema case and a planner case refusing a tag; mutation: accept
+  # tags, both go red.
+- id: S-25
+  source: kind-baseline
+  severity: low
+  actor: n/a
+  scenario: A change window in free-text time -> a window evaluated in the promoter's timezone, open at the wrong hour around a DST change.
+  owner: 511-S9
+  files: [internal/ci/plan.go:166, internal/app/ci_promotions.go:144]
+  status: open
+  # Present on the branch only as the CI comment's change window gate, which
+  # is never judged (always "?"); no change window is evaluated. Re-check
+  # after 511-S9 merges: a change window carries an IANA timezone and the
+  # schema refuses free text. Write TestChangeWindowRequiresIANATimezone and
+  # a DST boundary case; mutation: drop the timezone, both go red.
+- id: S-26
+  source: kind-baseline
+  severity: high
+  actor: A1
+  scenario: rotate-secret wrote the new value into its operation record or a log, or a partial rotation could not resume -> a secret in a signed record, or consumers left on the old secret.
+  owner: 511-S9
+  files: [pkg/delivery/types.go]
+  status: open
+  # Absent on the branch: there is no rotate-secret operation. Re-check
+  # after 511-S9 merges: rotate-secret never writes the value into a record
+  # or log, tracks the consumers it restarted and resumes a partial
+  # rotation. Write TestRotateSecretRecordHasNoValue (scan the record bytes
+  # for the new value) and a partial-rotation resume case; mutation: log the
+  # value, the first goes red.
