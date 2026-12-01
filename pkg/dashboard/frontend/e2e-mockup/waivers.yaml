@@ -152,3 +152,73 @@ waivers:
     expires: 2026-12-31
     landmarks:
       - {id: developer-uses, anyFold: true}
+  # The entity pages (phase M5) draw every block and action of the mockup; these rows are the demo organization's data,
+  # which is smaller than the mockup's and immutable once published. Each part is proven on a richer answer by the entity
+  # pages' vitest (src/app/data/api/entity.test.ts, "the mockup frame on every entity page"). The M11 demo profile at scale
+  # gives the demo these shapes and deletes the rows.
+  # payments-service claims one offering (postgresql), not three: "Infrastructure 1 claim", a shorter block, so What Pacto
+  # did and Needs attention sit above the fold. It runs on fewer than 12 targets (no pager), no runtime problem reaches
+  # its attention list (no Message owner) and it claims no bucket. The as-of month is the demo's read time, not Nov 22.
+  - route: service
+    owner: 600-M11 the demo profile at scale gives a service the mockup's claims, targets and runtime problems
+    added: 2026-12-01
+    expires: 2026-12-31
+    landmarks:
+      - { id: infrastructure-claims, real: 'h2:Infrastructure claim' }
+      - { id: pacto-did, anyFold: true }
+      - { id: needs-attention, anyFold: true }
+      - { id: cost, real: 'h2:Cost last days · from OpenCost · as of Dec' }
+    actions: [Delete claim bucket, Message owner, Previous page, Next page]
+  # legacy-billing has no declaration draft in the demo, so the Drafts fold has no Accept and nothing to withdraw; its
+  # Declare fold lists fewer proposed fields, so the Audit log sits above the fold.
+  - route: service-inferred
+    owner: 600-M11 the demo profile gives legacy-billing a draft waiting for its owner
+    added: 2026-12-01
+    expires: 2026-12-31
+    landmarks: [{ id: audit-log, anyFold: true }]
+    actions: [Accept]
+  - route: service-declare
+    owner: 600-M11 the demo profile gives legacy-billing a draft waiting for its owner
+    added: 2026-12-01
+    expires: 2026-12-31
+    actions: [Accept, Withdraw draft]
+  # payments-service claims no bucket and its contract declares no metadata value named confidential.
+  - route: contract
+    owner: 600-M11 the demo profile at scale gives a service the mockup's claims and metadata
+    added: 2026-12-01
+    expires: 2026-12-31
+    actions: [Delete claim bucket, Copy confidential]
+  # The mockup's revision is shipping-quote-3 4.0.0, a name and version with digits, which the parity probe drops from its
+  # headings; the demo's shipping-rates 2.0.0 keeps its name. Its 2.0.0 is published (a digest, not "not published") and
+  # declares no confidential metadata.
+  - route: revision
+    owner: 600-M11 the demo profile gives a service an unpublished, held revision
+    added: 2026-12-01
+    expires: 2026-12-31
+    landmarks:
+      - { id: offer-need, real: 'h2:What does shipping-rates offer, and what does it need?' }
+      - { id: audit-log, real: 'h2:Audit log about shipping-rates' }
+    actions: [Copy not published, Copy confidential]
+  # The mockup's target carries a workload label whose value is billing; the demo's payments-service target does not.
+  - route: target
+    owner: 600-M11 the demo profile at scale gives a target the mockup's workload labels
+    added: 2026-12-01
+    expires: 2026-12-31
+    actions: [Copy billing]
+  # payments-team has no change held on a Stage (no Approve, Confirm placement or Details), owns fewer than 24 services
+  # (no pager) and its services have no event in the demo's registries ("Audit log about payments-team").
+  - route: owner
+    owner: 600-M11 the demo profile at scale gives a team held changes, many services and their history
+    added: 2026-12-01
+    expires: 2026-12-31
+    landmarks:
+      - { id: pacto-did, anyFold: true }
+      - { id: needs-attention, anyFold: true }
+      - { id: audit-log, real: 'h2:Audit log about payments-team' }
+    actions: [Approve, Details, Confirm placement, Previous page, Next page]
+  # The demo's payments domain has fewer services with errors than the mockup's shipping, so its Audit log sits above the fold.
+  - route: domain
+    owner: 600-M11 the demo profile at scale gives a domain the mockup's services
+    added: 2026-12-01
+    expires: 2026-12-31
+    landmarks: [{ id: audit-log, anyFold: true }]

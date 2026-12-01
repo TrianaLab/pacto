@@ -28,11 +28,11 @@ describe('the port router', () => {
   });
 
   it('shows the not-yet state with the same place on the current dashboard for an unported area', () => {
-    const r = route('#/services/payments-service?tab=x');
+    const r = route('#/sources/acme?tab=x');
     expect(r.kind).toBe('notyet');
     if (r.kind === 'notyet') {
-      expect(r.legacy).toBe('./#/fleet/services/payments-service');
-      expect(r.route.seg).toEqual(['services', 'payments-service']);
+      expect(r.legacy).toBe('./#/fleet/sources/acme');
+      expect(r.route.seg).toEqual(['sources', 'acme']);
       expect(r.route.query.get('tab')).toBe('x');
     }
     expect(legacyHref('/delivery/history')).toBe('./#/delivery/history');
@@ -61,6 +61,7 @@ describe('the port router', () => {
     expect(route('#/golden-paths/http-service/create')).toMatchObject({ kind: 'area', key: '/golden-paths/http-service/create' });
     expect(route('#/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
     expect(route('#/fleet/golden-paths')).toEqual({ kind: 'redirect', to: '#/offerings?tab=golden-paths' });
+    expect(route('#/fleet/golden-paths/http-service/create?x=1')).toEqual({ kind: 'redirect', to: '#/golden-paths/http-service/create?x=1' });
   });
 
   it('keys a page without its pins and drill', () => {

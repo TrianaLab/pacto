@@ -1,0 +1,7 @@
+<script lang="ts">
+  // The mockup's copyable(): a value in mono with its full text in title and a copy button.
+  import { copyText } from '../../ui.svelte.ts';
+  let { full, shown }: { full: string; shown?: string } = $props();
+</script>
+
+<span class="cp"><span class="mono" title={full}>{shown ?? full}</span><button type="button" class="cpb" data-copy={full} aria-label="Copy {full}" onclick={(e) => { e.preventDefault(); void copyText(full, 'Copied ' + (full.length > 60 ? full.slice(0, 57) + '…' : full)); }}>⧉</button></span>
