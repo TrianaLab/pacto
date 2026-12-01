@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -13,7 +14,9 @@ import (
 // the caller may consume (OfferingNotAccepted, or OfferingAcceptanceUnknown
 // when the list was read partially and does not name it), then every value
 // is judged against the block's closed parameters, once and per
-// environment, with one code per mistake (see [validation.BlockFindings]).
+// environment (an environment the platform map says does not make the
+// offering available is OfferingNotAccepted at environments.<env>), with
+// one code per mistake (see [validation.BlockFindings]).
 // Each refusal's path is the field (values.<key> or
 // environments[<env>].values.<key>) and its closest value the nearest one
 // the schema accepts, never the refused value. nil means the values are
@@ -44,6 +47,13 @@ func Checked(_ context.Context, in Input) ([]refusal.Refusal, []Note) {
 	}
 	var out []refusal.Refusal
 	var notes []Note
+	if in.Block.Kind == KindOffering {
+		for _, env := range slices.Sorted(maps.Keys(in.Environments)) {
+			if r := in.Facts.Map.unavailable(env, in.Block.Name); r != nil {
+				out = append(out, *r)
+			}
+		}
+	}
 	for _, f := range validation.BlockFindings(in.Block.Params, in.Values, in.Environments, in.Refs, in.Facts.Allowed) {
 		if c, _ := refusal.Parse(string(f.Code)); slices.Contains(refusal.CodesOf(refusal.FamilyInfo), c) {
 			e, _ := refusal.Lookup(c)

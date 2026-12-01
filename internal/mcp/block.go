@@ -204,9 +204,10 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 		Description: "Read one published block by its pinned reference: its kind, outputs, requirements and setup providers. " +
 			"detail answers one view instead: schema (its closed parameters), input_schema (the JSON Schema of the values a consumer " +
 			"sends, every sensitive value a Secret reference), setup (the providers, or with provider that provider's steps), " +
-			"code (its declarations as published), graph (what it produces and requires) or suite (its own checks).",
+			"code (its declarations as published), graph (what it produces and requires; for a platform map, ref#<block path> such as " +
+			"#environments.staging.offerings.postgresql answers what the platform map says there) or suite (its own checks).",
 		InputSchema: inputSchema(map[string]property{
-			"ref":      {Type: "string", Description: "The block's reference, oci://repo:version@digest"},
+			"ref":      {Type: "string", Description: "The block's reference, oci://repo:version@digest, optionally #<block path> with detail graph"},
 			"detail":   {Type: "string", Enum: blockGetDetails, Description: "The one view to answer; the summary when absent"},
 			"provider": {Type: "string", Description: "With detail setup: the provider whose setup steps to answer"},
 		}, []string{"ref"}),
@@ -357,7 +358,11 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 // blockGet is the block a.ref pins, as its summary or the one view detail
 // names.
 func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a blockGetArgs) (*mcpsdk.CallToolResult, any, error) {
-	r, err := bm.visible(ctx, req, a.Ref)
+	pinned, focus, _ := strings.Cut(a.Ref, "#")
+	if focus != "" && a.Detail != "graph" {
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "detail", "a ref with a #focus is read with detail graph")
+	}
+	r, err := bm.visible(ctx, req, pinned)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -378,6 +383,13 @@ func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a
 		out = map[string]any{"ref": ref, "declarations": string(b.Files["pacto.yaml"])}
 	case "graph":
 		out = map[string]any{"ref": ref, "produces": b.Produces, "requires": b.Requires}
+		if focus != "" {
+			card, r := block.FocusOf(b, focus)
+			if r != nil {
+				return nil, nil, r
+			}
+			out = map[string]any{"ref": ref, "focus": focus, "card": card}
+		}
 	case "suite":
 		out = map[string]any{"ref": ref, "suite": b.Suite}
 	default:

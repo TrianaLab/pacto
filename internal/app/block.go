@@ -24,7 +24,8 @@ import (
 // own documents), its registry and who uses a
 // block in the caller's fleet view.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses})
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses,
+		Facts: func(ctx context.Context) block.Facts { return block.Facts{Map: BlockCallerOf(ctx).Map} }})
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
@@ -32,7 +33,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
 		block.KindAdoption: adoptionPlanner{}, block.KindSettings: documentPlanner{block.KindSettings}, block.KindPolicy: documentPlanner{block.KindPolicy},
-		block.KindAgentAccess: documentPlanner{block.KindAgentAccess}, block.KindLadder: documentPlanner{block.KindLadder}}
+		block.KindAgentAccess: documentPlanner{block.KindAgentAccess}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -47,6 +48,11 @@ type BlockCaller struct {
 	// Delivery is the delivery client an adoption plan reads the cluster
 	// with, as the caller; nil reads none.
 	Delivery *Delivery
+	// Map is the installation's platform map the caller read, which an
+	// offering's values per environment and a ladder plan are checked
+	// against; nil when none was (the signed declaration lands in 511-S9
+	// P13b).
+	Map *block.PlatformMap
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -89,5 +90,37 @@ func TestLadderKindRegistered(t *testing.T) {
 	}
 	if _, err := planDocument(t, block.KindLadder, map[string]any{"environments": []any{}, "ladders": []any{}}); refusedWith(err) != refusal.ParameterOutOfRange {
 		t.Errorf("an empty map: %v", err)
+	}
+}
+
+// TestLadderPlanRefusesRemovingAnOfferingInUse: a platform map that stops
+// listing an offering in an environment where a service still uses it is
+// OfferingInUse at environments.<env>.offerings.<offering>; one nothing
+// uses there is planned, and unreadable uses never read as unused.
+func TestLadderPlanRefusesRemovingAnOfferingInUse(t *testing.T) {
+	installed := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev", Offerings: []string{"postgresql", "redis"}}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev"}}}}
+	next := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev", Offerings: []string{}}}, Ladders: installed.Ladders}
+	uses := func(_ context.Context, _ block.Kind, r block.Ref) ([]block.Use, error) {
+		switch r.Repo {
+		case "reg.io/acme/postgresql":
+			return []block.Use{{Service: "orders"}, {Service: "billing", Environment: "production"}}, nil
+		case "reg.io/acme/redis":
+			return []block.Use{{Service: "cache", Environment: "production"}}, nil
+		}
+		return nil, errors.New("boom")
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &installed})
+	pl := ladderPlanner{documentPlanner{block.KindLadder}, uses}
+	p, err := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "acme", Registry: "reg.io/acme", Edit: &block.Edit{Values: next.Values()}})
+	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.OfferingInUse || p.Refusals[0].Path != "environments.dev.offerings.postgresql" {
+		t.Fatalf("%+v %v", p.Refusals, err)
+	}
+	if d := p.Detail.(DocumentPlan); !slices.Equal(d.Changed, []string{"environments"}) {
+		t.Errorf("diffed against the installed map: %+v", d)
+	}
+	p, _ = pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "acme", Registry: "reg.io/other", Edit: &block.Edit{Values: next.Values()}})
+	if len(p.Refusals) != 2 || p.Refusals[0].Code != refusal.OfferingInUse {
+		t.Errorf("unreadable uses: %+v", p.Refusals)
 	}
 }
