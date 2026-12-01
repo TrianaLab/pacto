@@ -154,19 +154,8 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		return c, err
 	}
 	c.Start = start
-	if a.language != "" {
-		if start.Name() != "golden-path" {
-			return c, refusal.New(refusal.ArgumentInvalid, "--language", "--language picks a golden path's skeleton: it goes with --start golden-path:<ref>")
-		}
-		start.Skeleton = a.language
-	}
-	if a.variables != "" {
-		if start.Name() != "golden-path" {
-			return c, refusal.New(refusal.ArgumentInvalid, "--variables", "--variables sets a golden path's template variables: it goes with --start golden-path:<ref>")
-		}
-		if err := readValues(a.variables, &start.Variables); err != nil {
-			return c, refusal.New(refusal.ArgumentInvalid, "--variables", "reading "+a.variables+": "+err.Error())
-		}
+	if err := a.goldenPathOptions(start); err != nil {
+		return c, err
 	}
 	edit, err := a.edit()
 	if edit != nil && edit.Block == nil && start.Name() != "golden-path" {
@@ -174,20 +163,46 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	}
 	c.Edit = edit
 	if start == nil && (a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "") {
-		// No start: the change accepts on the service the name names.
-		if c.Edit == nil {
-			c.Edit = &block.Edit{}
-		}
-		c.Edit.Accept = []block.AcceptRange{}
-		if a.proposed {
-			c.Edit.Accept = append(c.Edit.Accept, block.AcceptRange{})
-		}
-		for _, f := range a.accept {
-			field, rng, _ := strings.Cut(f, "=")
-			c.Edit.Accept = append(c.Edit.Accept, block.AcceptRange{Field: field, Range: rng})
-		}
+		a.accepts(&c) // no start: the change accepts on the service the name names
 	}
 	return c, err
+}
+
+// goldenPathOptions sets the skeleton (--language) and the template
+// variables (--variables) a golden-path start creates with; either one on
+// another start is ArgumentInvalid.
+func (a *blockArgs) goldenPathOptions(start *block.Start) error {
+	if a.language != "" {
+		if start.Name() != "golden-path" {
+			return refusal.New(refusal.ArgumentInvalid, "--language", "--language picks a golden path's skeleton: it goes with --start golden-path:<ref>")
+		}
+		start.Skeleton = a.language
+	}
+	if a.variables == "" {
+		return nil
+	}
+	if start.Name() != "golden-path" {
+		return refusal.New(refusal.ArgumentInvalid, "--variables", "--variables sets a golden path's template variables: it goes with --start golden-path:<ref>")
+	}
+	if err := readValues(a.variables, &start.Variables); err != nil {
+		return refusal.New(refusal.ArgumentInvalid, "--variables", "reading "+a.variables+": "+err.Error())
+	}
+	return nil
+}
+
+// accepts makes c an accept edit of the ranges --proposed and --accept name.
+func (a *blockArgs) accepts(c *block.Change) {
+	if c.Edit == nil {
+		c.Edit = &block.Edit{}
+	}
+	c.Edit.Accept = []block.AcceptRange{}
+	if a.proposed {
+		c.Edit.Accept = append(c.Edit.Accept, block.AcceptRange{})
+	}
+	for _, f := range a.accept {
+		field, rng, _ := strings.Cut(f, "=")
+		c.Edit.Accept = append(c.Edit.Accept, block.AcceptRange{Field: field, Range: rng})
+	}
 }
 
 // accepting says c is an accept edit.

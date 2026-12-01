@@ -32,15 +32,18 @@ func TestChangeArgsChange(t *testing.T) {
 	if err != nil || c.Edit.Block.Repo != "r/pg" || c.Edit.Accept[0].Range != "^1" || string(c.Edit.Overlay) != `{"x":true}` {
 		t.Fatalf("%v %+v", err, c.Edit)
 	}
-	// language picks the golden path's skeleton, and goes with no other start.
-	c, err = ChangeArgs{Start: json.RawMessage(`{"golden_path":"oci://r/g:1@sha256:d"}`), Language: "go"}.Change()
+}
+
+// TestChangeArgsGoldenPathOptions: language picks a golden path's skeleton
+// and variables set its template variables; neither goes with another start.
+func TestChangeArgsGoldenPathOptions(t *testing.T) {
+	c, err := ChangeArgs{Start: json.RawMessage(`{"golden_path":"oci://r/g:1@sha256:d"}`), Language: "go"}.Change()
 	if err != nil || c.Start.Skeleton != "go" {
 		t.Fatalf("%v %+v", err, c.Start)
 	}
 	if _, err := (ChangeArgs{Start: json.RawMessage(`{"workload":"w"}`), Language: "go"}).Change(); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
-	// variables set the golden path's template variables, with no other start.
 	c, err = ChangeArgs{Start: json.RawMessage(`{"golden_path":"oci://r/g:1@sha256:d"}`), Variables: map[string]any{"replicas": 3}}.Change()
 	if err != nil || c.Start.Variables["replicas"] != 3 {
 		t.Fatalf("%v %+v", err, c.Start)

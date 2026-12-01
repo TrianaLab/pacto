@@ -149,6 +149,7 @@ kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextens
 # The Compositions as published, their chart mirror read from the in-cluster
 # registry at the same digest.
 for c in small standard; do
+  echo "---" # the files start with comments, not a separator: one document each
   sed -e "s|url: oci://ghcr.io/trianalab/pacto/mirror/\(.*\)|url: oci://$REG_HOST/mirror/\1\n              insecure: true|" "$PKG/composition-vcluster-$c.yaml"
 done | kubectl apply -f - >/dev/null
 kubectl wait --for=condition=Healthy functions.pkg.crossplane.io --all --timeout=300s >/dev/null \
