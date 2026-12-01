@@ -36,8 +36,12 @@ type AdoptionInput struct {
 	ProjectRead        bool
 	Values             ValuesSelection
 	Candidate          *AdoptionCandidate
-	Live               []ManifestObject
-	LiveDocs           func(ManifestObject) (map[string]any, bool)
+	// CandidateUnread says why the signed bundle was not read (a reader
+	// that cannot verify publishers): the target stays unknown and refuses
+	// nothing, and the approver is told the operator reads it.
+	CandidateUnread string
+	Live            []ManifestObject
+	LiveDocs        func(ManifestObject) (map[string]any, bool)
 	// LiveUnread says why the live objects are not all read (an inventory
 	// Pacto may not list).
 	LiveUnread []string
@@ -61,8 +65,9 @@ type AdoptionCandidate struct {
 
 // AdoptionPlan is the plan of one adoption step: the declaration to commit
 // (a sentence and its patch), the Stage that carries the switch, the source
-// switch, the objects diff, the AppProject check, impact, who approves, the
-// applier, how to revert, the YAML to commit instead when Pacto may not
+// switch (with the publisher who signed its bundle), the objects diff, the AppProject check, impact, who approves, the
+// applier, how to revert, the open adopt or release Operation that carries
+// it (Operation, once the operator raised one), the YAML to commit instead when Pacto may not
 // switch the object itself (Commit), and why it refuses.
 type AdoptionPlan struct {
 	Declaration  string             `json:"declaration"`
@@ -70,7 +75,9 @@ type AdoptionPlan struct {
 	Object       DeclaredObject     `json:"object"`
 	Step         AdoptionStep       `json:"step"`
 	Stage        string             `json:"stage,omitempty"`
+	Operation    string             `json:"operation,omitempty"`
 	Source       *SourceSwitch      `json:"source,omitempty"`
+	Publisher    string             `json:"publisher,omitempty"`
 	Values       string             `json:"values,omitempty"`
 	Objects      *ObjectsDiff       `json:"objects,omitempty"`
 	Project      string             `json:"project,omitempty"`
@@ -145,6 +152,9 @@ func planSwitch(in AdoptionInput, p *AdoptionPlan) {
 		}
 		sw.To = SourceRef{Kind: "oci", URL: "oci://" + strings.TrimPrefix(c.URL, "oci://"), Revision: c.Digest, Path: path}
 		p.Impact = impactClear
+		if c.Signed {
+			p.Publisher = c.Publisher
+		}
 	} else {
 		p.Impact = unknownWord
 	}
@@ -407,6 +417,10 @@ func checkMediated(in AdoptionInput, p *AdoptionPlan) {
 
 func checkSigned(in AdoptionInput, p *AdoptionPlan) {
 	if p.Step != AdoptionOCI {
+		return
+	}
+	if in.Candidate == nil && in.CandidateUnread != "" {
+		p.Approval += "; " + in.CandidateUnread
 		return
 	}
 	if c := in.Candidate; c == nil || !c.Signed {

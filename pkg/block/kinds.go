@@ -90,7 +90,12 @@ func Kinds() []KindSpec {
 		pending(KindPolicy, SchemaGateType, refusal.BlockInUse, "511-S9"),
 		pending(KindAgentAccess, SchemaToolList, "", "511-S9"),
 		pending(KindSettings, SchemaSettings, "", "511-S9"),
-		pending(KindAdoption, SchemaContract, refusal.BlockInUse, "511-S9"),
+		{Kind: KindAdoption, Document: adoptionDocument, Adapter: "none", Person: destructive, SchemaSource: SchemaContract,
+			NA: map[string]string{"Schema": "the declaration is two annotation keys pkg/delivery spells; the document names the object and the step",
+				"Bindings": "an adoption plan takes no parameters", "Suite": noOwnSuite,
+				"InUse":  "a person removes the annotation in Git; nothing uses an adoption plan",
+				"Writes": "a plan writes nothing; the operator switches the source through the adopt operation", "RBAC": grantsNothing,
+				"AuditPredicate": "nothing is published: a person commits the declaration"}},
 		pending(KindSource, SchemaConnector, refusal.BlockInUse, "515-S14"),
 		pending(KindProducer, SchemaProducerCRD, refusal.BlockInUse, "515-S5b"),
 		pending(KindClusterMember, SchemaChartValues, refusal.BlockInUse, "515-S14"),
@@ -98,6 +103,14 @@ func Kinds() []KindSpec {
 		pending(KindPlacement, SchemaSettings, refusal.EnvironmentInUse, "511-S9"),
 	}
 }
+
+// adoptionDocument is the closed document of an adoption plan: which
+// declared object (its kind and namespace beside the block's name) and the
+// step to plan (the next one when absent).
+var adoptionDocument = []byte(`{"type":"object","additionalProperties":false,"properties":{` +
+	`"kind":{"type":"string","enum":["Application","Kustomization","HelmRelease"]},` +
+	`"namespace":{"type":"string","maxLength":63},` +
+	`"step":{"type":"string","enum":["gate","oci","revert"]}}}`)
 
 // pending is a row a later story fills: a kind with no in-use code is one
 // a person revokes or replaces, never one in use.

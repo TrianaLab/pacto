@@ -502,3 +502,14 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: adoption target ambiguous
+    kinds: [adoption]
+    fixture: ""
+    input: "pacto block plan adoption/payments where an Application and a Kustomization are both named payments"
+    form: n/a
+    mcp: AdoptionTargetAmbiguous
+    check: n/a
+    plan: AdoptionTargetAmbiguous
+    admission: n/a
+    after_apply: n/a
+    kind: n/a

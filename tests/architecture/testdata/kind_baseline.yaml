@@ -39,7 +39,15 @@ kinds:
   policy: {pending: 511-S9}
   agent-access: {pending: 511-S9}
   settings: {pending: 511-S9}
-  adoption: {pending: 511-S9}
+  adoption:
+    conformance:
+      check: "n/a: an adoption plan takes no consumer values to check"
+      plan: adoption target ambiguous
+      publish: "n/a: nothing is published: a person commits the declaration in Git"
+      admission: "n/a: the adopt and release admission exceptions are pinned by helm-unittest and the admission envtest"
+      after_apply: "n/a: the operator reports the switch in the Stage's Adopted condition"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 511-S9 P14"
   source: {pending: 515-S14}
   producer: {pending: 515-S5b}
   cluster-member: {pending: 515-S14}

@@ -292,8 +292,15 @@ pacto block list [flags]
 
 Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering or
-golden-path; the name is the block's.
+digest pacto block publish binds to. The kind is service, offering,
+golden-path or adoption; the name is the block's.
+
+adoption/&lt;name&gt; previews the declaration a person commits next to an Argo CD
+Application, a Flux Kustomization or a Flux HelmRelease (--kind, -n) for the
+step --step names (gate, oci or revert; default the next one) and the plan it
+produces: the source switch, the objects diff, who approves and how to revert.
+-o patch prints the patch alone and --out writes it to a file. Nothing is
+published and nothing in the cluster changes: a person commits the patch.
 
 Starts: workload:&lt;name&gt; declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -352,6 +359,12 @@ pacto block plan <kind>[/<name>] [flags]
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
+  # Preview moving the Application payments to its signed OCI bundle
+  pacto block plan adoption/payments -n payments --step oci
+
+  # Write the patch that declares the impact gate, to commit next to the Application
+  pacto block plan adoption/payments -n payments --step gate --out payments-gate.yaml
+
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
 
@@ -379,18 +392,21 @@ pacto block plan <kind>[/<name>] [flags]
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
       --explain string                   explain the field at this path of the block the start pins, planning nothing
       --folder string                    with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
+      --force[=true|false]               with --out: overwrite the file when it exists
       --from string                      with --break, the provider's checkout or oci:// ref to read an unpublished break from
       --from-draft string                accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>
       --fulcio-url string                Fulcio to get the signing certificate from (default "https://fulcio.sigstore.dev")
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for plan
       --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
+      --kind string                      with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
       --offering string                  with external:, the platform offering the external system joins
       --oidc-client-id string            OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string           OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-  -o, --output string                    output: text, yaml (the declarations alone) or json (default "text")
+      --out string                       with adoption/<name>: write the patch to commit to this local file
+  -o, --output string                    output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the patch to commit alone) (default "text")
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
@@ -401,6 +417,7 @@ pacto block plan <kind>[/<name>] [flags]
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
       --signer string                    with catalog:, the keyless identity the catalog must be signed by (default: the Pacto release workflow)
       --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
+      --step string                      with adoption/<name>: the step to plan, gate, oci or revert (default: the next one)
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)

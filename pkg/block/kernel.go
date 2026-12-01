@@ -154,6 +154,10 @@ type Plan struct {
 	// value scrubbed; nil with no renderer.
 	Render   []Object
 	Refusals []refusal.Refusal
+	// Detail is the planner's own plan when it says more than the
+	// declarations (an adoption's source switch and objects diff), which
+	// every surface answers whole; nil for none.
+	Detail any
 	// plannerIntent is the planner's own intent digest, before the kernel
 	// bound the head and facts to it.
 	plannerIntent string

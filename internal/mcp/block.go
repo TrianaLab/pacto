@@ -131,10 +131,13 @@ type blockPlanView struct {
 	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
 	IntentDigest string            `json:"intentDigest,omitempty"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	// Detail is the planner's own plan, such as an adoption's.
+	Detail any `json:"detail,omitempty"`
 }
 
 func viewOfPlan(p block.Plan) blockPlanView {
-	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest, Refusals: p.Refusals}
+	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest,
+		Refusals: p.Refusals, Detail: p.Detail}
 	for name, data := range p.Files {
 		if v.Files == nil {
 			v.Files = map[string]string{}

@@ -29,7 +29,8 @@ func (s *Service) BlockKernel() *block.Kernel {
 // blockPlanners are the planners of the kinds this service plans, each a
 // thin caller of the engine that planned the kind before the kernel.
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
-	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s}}
+	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
+		block.KindAdoption: adoptionPlanner{}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -41,6 +42,9 @@ type BlockCaller struct {
 	Accept  AcceptOptions
 	// Catalog is whose signature a catalog start's pack must carry.
 	Catalog CatalogSource
+	// Delivery is the delivery client an adoption plan reads the cluster
+	// with, as the caller; nil reads none.
+	Delivery *Delivery
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen

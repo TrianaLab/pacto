@@ -55,13 +55,14 @@ func TestPlanAdoptionArgoGitToOCI(t *testing.T) {
 		Stage: "payments-staging",
 		Source: &SourceSwitch{From: SourceRef{Kind: "git", URL: "https://git.acme.internal/payments.git", Revision: "main", Path: "deploy/"},
 			To: SourceRef{Kind: "oci", URL: "oci://ghcr.io/acme/payments-deploy", Revision: bundleDigest, Path: "."}},
-		Objects:  &ObjectsDiff{Unchanged: 1, Completeness: "complete"},
-		Project:  "allowed",
-		Impact:   "clear",
-		Approval: "1 person (production follows in its own Stage)",
-		Applier:  "Argo CD (unchanged)",
-		Revert:   "remove the annotation; Pacto plans the return to the git source",
-		AsOf:     "2026-11-24T10:07:12Z", Completeness: "complete",
+		Publisher: "acme-ci",
+		Objects:   &ObjectsDiff{Unchanged: 1, Completeness: "complete"},
+		Project:   "allowed",
+		Impact:    "clear",
+		Approval:  "1 person (production follows in its own Stage)",
+		Applier:   "Argo CD (unchanged)",
+		Revert:    "remove the annotation; Pacto plans the return to the git source",
+		AsOf:      "2026-11-24T10:07:12Z", Completeness: "complete",
 	}
 	if !reflect.DeepEqual(p, want) {
 		t.Fatalf("got  %+v\nwant %+v", p, want)
@@ -162,6 +163,13 @@ func TestPlanAdoptionNeedsSignedBundle(t *testing.T) {
 	in.Candidate, in.Bundle = nil, nil
 	p := PlanAdoption(in)
 	if !slices.Equal(planCodes(p), []refusal.Code{refusal.NoSignedBundle}) || p.Impact != "unknown" || p.Completeness != "partial" || p.Objects.Completeness != "partial" {
+		t.Fatalf("%+v", p)
+	}
+	// A reader that cannot verify publishers leaves the bundle unknown: no
+	// refusal, a partial plan and an approver told who reads it.
+	in.CandidateUnread = "the operator reads the signed bundle"
+	p = PlanAdoption(in)
+	if len(p.Refusals) != 0 || p.Impact != "unknown" || p.Completeness != "partial" || p.Publisher != "" || !strings.HasSuffix(p.Approval, "; the operator reads the signed bundle") {
 		t.Fatalf("%+v", p)
 	}
 }

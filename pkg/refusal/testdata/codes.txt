@@ -189,6 +189,7 @@ SourceURLHasCredentials
 SourceNotAllowedByProject
 PromotionOwned
 AdoptionSourceMismatch
+AdoptionTargetAmbiguous
 NotForThisCluster
 RequestExpired
 AmbiguousStage

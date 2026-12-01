@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -38,6 +39,8 @@ type blockArgs struct {
 	req      app.DeclareRequest
 	acc      app.AcceptOptions
 	catalog  app.CatalogSource
+	// adopt are the adoption plan's flags, registered on pacto block plan.
+	adopt adoptArgs
 }
 
 // register adds the shared flags to f.
@@ -142,6 +145,10 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		return c, err
 	}
 	c.Start = start
+	if c.Kind == block.KindAdoption {
+		c.Edit = a.adopt.edit(a.req.Namespace)
+		return c, nil
+	}
 	edit, err := a.edit()
 	if edit != nil && edit.Block == nil && start.Name() != "golden-path" {
 		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path; the other starts read theirs from the cluster or the ref")
@@ -221,6 +228,9 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		req.Accept = a.accept
 	}
 	bc, err := blockCallerFor(cmd.Context(), svc, req, c)
+	if err == nil && c.Kind == block.KindAdoption {
+		bc.Delivery, _, err = deliveryClient(cmd, d)
+	}
 	if err == nil && c.Start.Name() == "golden-path" {
 		bc.Declare.Create, err = a.goldenPathCreate(cmd, svc)
 	}
@@ -318,12 +328,14 @@ type blockPlanView struct {
 	Refusal *refusal.Refusal `json:"refusal,omitempty"`
 	// PullRequest is the pull request --pr would open.
 	PullRequest *app.PRPlan `json:"pullRequest,omitempty"`
+	// Detail is the planner's own plan, such as an adoption's.
+	Detail any `json:"detail,omitempty"`
 }
 
 // viewOfPlan is p as pacto block plan prints it, with the engine's own plan.
 func viewOfPlan(p block.Plan, seen *app.BlockSeen) blockPlanView {
 	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: p.Change, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, IntentDigest: p.IntentDigest, Refusals: p.Refusals, Declare: seen.DeclarePlan, Accept: seen.AcceptPlan}
+		Notes: p.Notes, IntentDigest: p.IntentDigest, Refusals: p.Refusals, Declare: seen.DeclarePlan, Accept: seen.AcceptPlan, Detail: p.Detail}
 	if seen.DeclarePlan != nil {
 		v.PullRequest = seen.DeclarePlan.PullRequest
 	}
@@ -344,8 +356,15 @@ func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Short: "Plan a change to a block: the exact declarations it would publish, writing nothing",
 		Long: `Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering or
-golden-path; the name is the block's.
+digest pacto block publish binds to. The kind is service, offering,
+golden-path or adoption; the name is the block's.
+
+adoption/<name> previews the declaration a person commits next to an Argo CD
+Application, a Flux Kustomization or a Flux HelmRelease (--kind, -n) for the
+step --step names (gate, oci or revert; default the next one) and the plan it
+produces: the source switch, the objects diff, who approves and how to revert.
+-o patch prints the patch alone and --out writes it to a file. Nothing is
+published and nothing in the cluster changes: a person commits the patch.
 
 Starts: workload:<name> declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -396,6 +415,12 @@ block get --detail schema --path does.`,
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
+  # Preview moving the Application payments to its signed OCI bundle
+  pacto block plan adoption/payments -n payments --step oci
+
+  # Write the patch that declares the impact gate, to commit next to the Application
+  pacto block plan adoption/payments -n payments --step gate --out payments-gate.yaml
+
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
 
@@ -407,6 +432,9 @@ block get --detail schema --path does.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.change(args[0])
+			if err == nil {
+				err = a.adopt.check(c, a.output)
+			}
 			if err != nil {
 				return err
 			}
@@ -421,10 +449,12 @@ block get --detail schema --path does.`,
 			if dp := bc.Seen.DeclarePlan; err == nil && bc.Declare.PR && dp != nil {
 				err = (&exportPR{d: d, req: bc.Declare, gitHost: bc.Declare.GitHost}).resolve(cmd.Context(), dp)
 			}
-			return printBlockPlan(cmd, v, a.output, p, bc.Seen, err)
+			return a.adopt.write(cmd, p, printBlockPlan(cmd, v, a.output, p, bc.Seen, err))
 		},
 	}
 	a.register(cmd.Flags())
+	a.adopt.register(cmd.Flags())
+	cmd.Flags().Lookup("output").Usage = "output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the patch to commit alone)"
 	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
 	return cmd
 }
@@ -459,7 +489,7 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 		view := viewOfPlan(p, seen)
 		view.Refusal, _ = refusal.As(err)
 		return printJSONExit(cmd, view, err)
-	case output == "yaml":
+	case output == "yaml" || output == "patch":
 		_, _ = w.Write(p.Declarations)
 		if p.IntentDigest != "" {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "intent: %s\n", p.IntentDigest)
@@ -483,6 +513,10 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 		return
 	case seen.AcceptPlan != nil:
 		printAcceptPlan(w, seen.AcceptPlan)
+		return
+	}
+	if ap, ok := p.Detail.(*delivery.AdoptionPlan); ok {
+		printAdoptionPlan(w, ap)
 		return
 	}
 	if len(p.Declarations) > 0 {

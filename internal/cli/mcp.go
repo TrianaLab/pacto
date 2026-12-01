@@ -261,6 +261,9 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
 		bc, err := blockCallerFor(ctx, svc, req, c)
 		bc.Accept = accept
+		if err == nil && c.Kind == block.KindAdoption {
+			bc.Delivery, _, err = deliveryClient(cmd, d)
+		}
 		return app.WithBlockCaller(ctx, bc), err
 	}}
 }
