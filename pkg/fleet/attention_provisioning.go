@@ -89,6 +89,11 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	case st.Conformance == conformanceMismatch:
 		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
 			" differs from its request at "+strings.Join(st.Mismatches, ", ")
+	case st.Wired == wiredNo:
+		// No new code: an unwired Secret is the provisioning family's
+		// nonconformance, with its own reason line.
+		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningNonconformant, "Workload does not read its connection Secret",
+			" is Ready, and no workload of "+consumer.Name+" references its connection Secret"
 	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
 		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
 	default:

@@ -6258,6 +6258,7 @@ export interface components {
         "Fleet.ProvisioningRecord": {
             /** Format: date-time */
             acceptedAt?: string;
+            connectionSecret?: string;
             digest: string;
             domain?: string;
             environment?: string;
@@ -6311,6 +6312,11 @@ export interface components {
             /** @description One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain */
             suggestion?: string;
             verified: boolean;
+            /**
+             * @description For an offering that gives its connection keys to the workload: yes when a workload of the consumer references the Secret the current signed report names, no when the consumer's workloads were read and none does, unknown when they could not be read in full; empty when no such report names a Secret
+             * @enum {string}
+             */
+            wired?: "yes" | "no" | "unknown";
             /**
              * @description For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource
              * @enum {string}
@@ -8879,6 +8885,11 @@ export interface components {
             /** @description One step a person may take when nothing reported provisioning: accept Crossplane's inferred offerings, or write an adapter. Empty when nothing is known for certain */
             suggestion?: string;
             verified: boolean;
+            /**
+             * @description For an offering that gives its connection keys to the workload: yes when a workload of the consumer references the Secret the current signed report names, no when the consumer's workloads were read and none does, unknown when they could not be read in full; empty when no such report names a Secret
+             * @enum {string}
+             */
+            wired?: "yes" | "no" | "unknown";
             /**
              * @description For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource
              * @enum {string}

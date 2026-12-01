@@ -36,6 +36,11 @@ type ProvisionIntentChange struct {
 	// for an offering whose producers file gives an identity output: the
 	// adapter sets the bound field to it and injects nothing.
 	ServiceAccount string `json:"serviceAccount,omitempty"`
+	// ConnectionSecret is the Secret, in the Stage's namespace, the
+	// resource's connection keys land in (ResourceName), set only when the
+	// offering gives its keys to the workload. The adapter reports it so the
+	// fleet can read whether the workload references it.
+	ConnectionSecret string `json:"connectionSecret,omitempty"`
 }
 
 // ProvisionIntent is delivery.pacto.trianalab.io/provision-intent/v1: the
@@ -185,6 +190,9 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 			}
 			ic.Values = r.values
 			ic.Creates, ic.ServiceAccount = intentOutputs(r.binding, serviceAccount)
+			if givesKeys(r.binding) {
+				ic.ConnectionSecret = ResourceName(svc.Domain, svc.Name, c.Configuration, plan.Environment)
+			}
 		}
 		p.Changes = append(p.Changes, ic)
 	}

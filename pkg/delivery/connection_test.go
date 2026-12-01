@@ -98,7 +98,8 @@ func TestIntentCarriesAllowlist(t *testing.T) {
 	}
 	to := invoicesRevision()
 	p, _ := ProvisionIntentOf("cid", svc, provisioned(t, to, Succeeded), to, "invoices-sa")
-	if p.Changes[0].Creates != nil || p.Changes[0].ServiceAccount != "" {
+	if p.Changes[0].Creates != nil || p.Changes[0].ServiceAccount != "" ||
+		p.Changes[0].ConnectionSecret != ResourceName("", "invoices", p.Changes[0].Configuration, p.Environment) {
 		t.Fatalf("no producers file: got %+v", p.Changes[0])
 	}
 }
@@ -108,7 +109,7 @@ func TestIntentCarriesAllowlist(t *testing.T) {
 func TestIdentityOutputBindsServiceAccount(t *testing.T) {
 	to := consumer(c2, "", withProducers(offeringRef(c3, pgSchema, false), "producers: {staging: "+pgProducer+"}\noutputs: {identity: {serviceAccountField: spec.sa}}\n"))
 	p, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, placed(t, to), to, "invoices")
-	if err != nil || p.Changes[0].ServiceAccount != "invoices" || ConnectionSecrets(ServiceRef{Name: "invoices"}, to, "staging") != nil {
+	if err != nil || p.Changes[0].ServiceAccount != "invoices" || p.Changes[0].ConnectionSecret != "" || ConnectionSecrets(ServiceRef{Name: "invoices"}, to, "staging") != nil {
 		t.Fatalf("got %+v %v", p, err)
 	}
 }

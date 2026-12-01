@@ -403,6 +403,9 @@ type RawProvisioning struct {
 	UsageNotReported             bool
 	Mismatches                   []string
 	Wrap                         string
+	// ConnectionSecret is the Secret the provider writes the connection
+	// keys to (see [evidence.ProvisionedObservation]).
+	ConnectionSecret string
 }
 
 // RawExtension is one producer's report on the extension capability Ref that

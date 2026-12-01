@@ -91,6 +91,9 @@ func (st ProvisioningStatus) Text() string {
 	if st.Conformance != "" {
 		parts = append(parts, "conformance: "+st.Conformance+" ("+strings.Join(st.Mismatches, ", ")+")")
 	}
+	if st.Wired != "" {
+		parts = append(parts, "wired: "+st.Wired)
+	}
 	s := strings.Join(parts, "  ")
 	if st.Reason != "" {
 		s += ": " + st.Reason

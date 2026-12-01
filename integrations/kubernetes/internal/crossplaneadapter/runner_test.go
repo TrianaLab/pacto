@@ -342,6 +342,19 @@ func TestRunnerReportsReadyWithUsageNotReported(t *testing.T) {
 	}
 }
 
+// TestRunnerReportsConnectionSecret: the report names the connection Secret
+// the intent names, so the fleet can read whether the workload references it.
+func TestRunnerReportsConnectionSecret(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.Changes[0].ConnectionSecret = "invoices-database-staging"
+	e.push(e.key, p)
+	e.tick()
+	if got := provisioned(t, e.reports()[0]); got.ConnectionSecret != "invoices-database-staging" {
+		t.Fatalf("report %+v", got)
+	}
+}
+
 func TestRunnerReportsMismatch(t *testing.T) {
 	e := newAdapterEnv(t)
 	// The composition defaults the size: the object reads 10, not 20.

@@ -195,6 +195,11 @@ type ProvisionedObservation struct {
 	// (Mismatches holds the paths) or has matched fewer times than the
 	// provider needs, WrapReadyToManage once it matched every time.
 	Wrap string `json:"wrap,omitempty"`
+	// ConnectionSecret is the name of the Secret the provider writes the
+	// resource's connection keys to in the consumer's namespace, set only when
+	// the offering gives its keys to the workload. The fleet reads from it
+	// whether the workload references that Secret. A name, never a value.
+	ConnectionSecret string `json:"connectionSecret,omitempty"`
 }
 
 // The wrap states of a provisioning report about a wrapped workload.
@@ -223,6 +228,13 @@ const (
 )
 
 func validSlug(s string) bool { return len(s) <= maxSlugBytes && slugPattern.MatchString(s) }
+
+// secretNamePattern is the DNS subdomain rule a Kubernetes Secret name follows.
+var secretNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
+
+func validSecretName(s string) bool {
+	return len(s) <= maxExternalRefBytes && secretNamePattern.MatchString(s)
+}
 
 // ValidEnvironment reports whether s is a valid environment name in a provisioning report.
 func ValidEnvironment(s string) bool { return validSlug(s) }
@@ -257,6 +269,8 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
 	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage:
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
+	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
+		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
 	}
 	for _, m := range p.Mismatches {
 		if !mismatchPath.MatchString(m) {
