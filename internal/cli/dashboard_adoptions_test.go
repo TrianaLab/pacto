@@ -37,20 +37,29 @@ func adoptionsClient(namespaces ...string) dynamic.Interface {
 	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists, objs...)
 }
 
-// TestDashboardAdoptionsReviewsTheReader: a shared dashboard asks, per kind
-// and namespace, whether the reader may list; a local one lists as the
-// kubeconfig user; a shared one without a reviewer refuses.
-func TestDashboardAdoptionsReviewsTheReader(t *testing.T) {
+func sharedAdoptionsIdentity() *dashboardIdentity {
 	dyn := adoptionsClient("payments", "vault")
-	id := &dashboardIdentity{auth: authn.NewOpen(), cluster: &rest.Config{}, newClient: func(*rest.Config) (dynamic.Interface, error) { return dyn, nil },
+	return &dashboardIdentity{auth: authn.NewOpen(), cluster: &rest.Config{}, newClient: func(*rest.Config) (dynamic.Interface, error) { return dyn, nil },
 		state: func(context.Context) authn.State {
 			return authn.State{SignedIn: true, Person: authn.Person{User: "alice"}}
 		}}
+}
+
+// TestDashboardAdoptionsRefusesWithoutReviewer: a shared dashboard without a
+// reviewer refuses rather than listing as itself.
+func TestDashboardAdoptionsRefusesWithoutReviewer(t *testing.T) {
 	r := httptest.NewRequest("GET", "/api/delivery/adoptions", nil)
 	var de *dashboard.DeliveryError
-	if _, err := id.adoptions(r, ""); !errors.As(err, &de) || de.Status != 403 {
+	if _, err := sharedAdoptionsIdentity().adoptions(r, ""); !errors.As(err, &de) || de.Status != 403 {
 		t.Fatalf("no reviewer: %v", err)
 	}
+}
+
+// TestDashboardAdoptionsReviewsTheReader: a shared dashboard asks, per kind
+// and namespace, whether the reader may list; a visitor is the anonymous user.
+func TestDashboardAdoptionsReviewsTheReader(t *testing.T) {
+	id := sharedAdoptionsIdentity()
+	r := httptest.NewRequest("GET", "/api/delivery/adoptions", nil)
 	var asked []string
 	id.viewer = authn.NewViewer(oneReview(func(_ context.Context, p authn.Person, ns string, res authn.ResourceAttributes) (bool, error) {
 		asked = append(asked, p.User+" "+res.Group+"/"+res.Resource+" "+res.Verb+" "+ns)
@@ -68,7 +77,14 @@ func TestDashboardAdoptionsReviewsTheReader(t *testing.T) {
 	if _, err := id.adoptions(r, ""); err != nil || len(asked) == 0 || asked[0][:len(authn.Anonymous.User)] != authn.Anonymous.User {
 		t.Fatalf("a visitor is the anonymous user: %v %v", asked, err)
 	}
-	local := &dashboardIdentity{auth: authn.NewLocal(), cluster: &rest.Config{}, newClient: id.newClient}
+}
+
+// TestDashboardAdoptionsLocal: a local dashboard lists as the kubeconfig
+// user, refuses without a client and wires the route.
+func TestDashboardAdoptionsLocal(t *testing.T) {
+	r := httptest.NewRequest("GET", "/api/delivery/adoptions", nil)
+	dyn := adoptionsClient("payments", "vault")
+	local := &dashboardIdentity{auth: authn.NewLocal(), cluster: &rest.Config{}, newClient: func(*rest.Config) (dynamic.Interface, error) { return dyn, nil }}
 	if l, err := local.adoptions(r, ""); err != nil || len(l.Adoptions) != 2 || l.Completeness != "complete" {
 		t.Fatalf("local: %+v %v", l, err)
 	}
