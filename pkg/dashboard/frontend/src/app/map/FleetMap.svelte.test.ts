@@ -5,6 +5,7 @@ import { mount, unmount, flushSync } from 'svelte';
 import FleetMap from './FleetMap.svelte';
 import { FleetMapStore } from '../data/api/map.ts';
 import { mapAnswer, nodesPage, recordingContext } from '../../lib/fleetMap/testkit';
+import { reactiveProps } from '../../testkit.svelte.ts';
 
 let ctx = recordingContext();
 let done = () => {};
@@ -28,7 +29,7 @@ describe('FleetMap wheel', () => {
     const map = vi.fn(async () => mapAnswer());
     const store = new FleetMapStore({ map, nodes: async (q) => nodesPage(q.group, [{}]) });
     const target = document.body.appendChild(document.createElement('div'));
-    const c = mount(FleetMap, { target, props: { store, groupBy: 'domain', lens: 'both', problems: false, fs: false, items: [] } });
+    const c = mount(FleetMap, { target, props: { store, groupBy: 'domain', scope: {}, lens: 'both', problems: false, fs: false, items: [] } });
     done = () => { unmount(c); target.remove(); done = () => {}; };
     await vi.waitFor(() => expect(store.answer).not.toBeNull());
     await new Promise((r) => setTimeout(r, 400)); // the fit glides in over 240 ms
@@ -50,5 +51,25 @@ describe('FleetMap wheel', () => {
     await tick();
     expect(k() / k1).toBeCloseTo(Math.exp(-3 * 16 * 0.0018), 3);
     expect(map).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('FleetMap scope', () => {
+  it('reloads the map for the scope the picker moves to (your team to Everything), and fits it', async () => {
+    const map = vi.fn(async (q: { scope?: string }) => mapAnswer('snap-1', q.scope ? { groups: mapAnswer().groups!.slice(0, 1) } : {}));
+    const store = new FleetMapStore({ map, nodes: async (q) => nodesPage(q.group, [{}]) });
+    const props = reactiveProps({ store, groupBy: 'domain' as const, scope: { scope: 'teams', teams: 'team:payments' } as { scope?: 'teams'; teams?: string }, lens: 'both' as const, problems: false, fs: false, items: [] });
+    const target = document.body.appendChild(document.createElement('div'));
+    const c = mount(FleetMap, { target, props });
+    done = () => { unmount(c); target.remove(); done = () => {}; };
+    await vi.waitFor(() => expect(store.answer?.groups).toHaveLength(1));
+    props.scope = {};
+    flushSync();
+    await vi.waitFor(() => expect(store.answer?.groups).toHaveLength(2));
+    expect(map.mock.calls.map((q) => q[0].scope ?? 'fleet')).toEqual(['teams', 'fleet']);
+    // the same scope again (a lens or group change rebuilds the object) reads nothing new
+    props.scope = {};
+    flushSync(); await tick();
+    expect(map).toHaveBeenCalledTimes(2);
   });
 });

@@ -22,7 +22,7 @@
   import { focus, focusService, exitFocus } from '../../map/focus.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { SCOPE } from '../../kit/scope.ts';
-  import { problemsOf, type HomeExtra } from '../../data/api/home.ts';
+  import { problemsOf, scopeQuery, type HomeExtra } from '../../data/api/home.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
   import { fmt, plural, withQ, asOfText } from '../../kit/kit.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
@@ -71,6 +71,7 @@
   // the platform and its decisions first, coverage folded), as the mockup's renderView does
   const hash = $derived('#' + route.path + '?' + route.query.toString());
   const sc = $derived((void hash, SCOPE.get()));
+  const sq = $derived((void hash, scopeQuery()));
   const fleet = $derived(sc === 'fleet');
   // the mockup's meMap/enterMe: Home with Me or My teams (and #/me) is the calm map beside your queue; its stylesheet hides
   // the answer, the tiles, the legend and the rail under body.me-mode, and the class never outlives Home
@@ -148,7 +149,7 @@
 
   <p class="summary" id="summary"><b>{fmt(T?.services ?? 0)}</b> services · <b>{fmt(T?.externals ?? 0)}</b> external · <b>{groups}</b> {({ domain: 'domains', team: 'teams', cluster: 'clusters', env: 'environments' } as Record<string, string>)[group]}<span class="visually-hidden">, {({ both: 'expected and observed', expected: 'expected (declared in contracts)', observed: 'observed and inferred' })[lens]}</span></p>
 
-  <FleetMap {store} {groupBy} {lens} problems={only} {fs} {items}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} />{/if}{/snippet}</FleetMap>
+  <FleetMap {store} {groupBy} scope={sq} {lens} problems={only} {fs} {items}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} />{/if}{/snippet}</FleetMap>
 
   <div class="legend" id="legend">
     <span><i style="--bg:var(--c-ok)"></i>Compliant</span>

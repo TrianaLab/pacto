@@ -4,11 +4,10 @@
   // node pages from fleet-map-nodes through the map adapter) with the renderer lib/fleetMap already ports from the map
   // mockup: render, the minimap and the view math. Zoom, pan, the level ladder and fit are the mockup's handlers.
   import { onMount, onDestroy, untrack, type Snippet } from 'svelte';
-  import { FleetMapStore, type GroupBy } from '../data/api/map.ts';
+  import { FleetMapStore, type GroupBy, type MapScope } from '../data/api/map.ts';
   import { render, readPalette, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, clampK, fitK, fitView, gapOf, kForGap, level, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import type { Lens } from '../../lib/fleetMap/lens';
-  import { scopeQuery } from '../data/api/home.ts';
   import RenderRail from './RenderRail.svelte';
   import { focus, focusService, exitFocus } from './focus.svelte.ts';
   import { focusView, renderFocus, hitFocus, edgeTip, type FocusFrame } from '../../lib/fleetMap/focus';
@@ -20,8 +19,9 @@
   import type { ProductAttentionList } from '../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
 
-  type Props = { store: FleetMapStore; groupBy: GroupBy; lens: Lens; problems: boolean; fs: boolean; items: Item[]; queue?: Snippet };
-  let { store, groupBy, lens, problems, fs, items, queue }: Props = $props();
+  // scope is the address's Showing (home.ts scopeQuery): the page passes it so the map reloads when the picker moves it
+  type Props = { store: FleetMapStore; groupBy: GroupBy; scope: MapScope; lens: Lens; problems: boolean; fs: boolean; items: Item[]; queue?: Snippet };
+  let { store, groupBy, scope, lens, problems, fs, items, queue }: Props = $props();
   let railOpen = $state(false);
   const by = $derived(Object.fromEntries(['error', 'warning', 'info'].map((s) => [s, items.filter((it) => it.severity === s)])) as Record<string, Item[]>);
 
@@ -196,14 +196,15 @@
   }
   function miniDown(e: PointerEvent) { const t = miniT; if (!t) return; cam.go(viewFor(vp, (e.offsetX - t.ox) / t.s, (e.offsetY - t.oy) / t.s, cam.view.k)); request(); }
 
-  // the answer for the grouping and the scope of the address; a new answer fits the fleet once
+  // the answer for the grouping and the scope of the address; a new grouping or scope fits the fleet once, a new
+  // snapshot keeps the view
   let fitted = '';
+  const scopeKey = $derived(`${scope.scope ?? ''}:${scope.teams ?? ''}`);
   $effect(() => {
-    const g = groupBy;
-    void store.load(g, '', scopeQuery()).then(() => {
+    const k = `${groupBy}|${scopeKey}`;
+    void store.load(groupBy, '', untrack(() => scope)).then(() => {
       resize();
-      const k = `${g}|${store.snapshotId}`;
-      if (fitted.split('|')[0] !== g || !fitted) { fit(); fitted = k; } else request();
+      if (fitted !== k) { fit(); fitted = k; } else request();
     });
   });
   $effect(() => { void lens; void problems; void railOpen; request(); });
