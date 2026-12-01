@@ -143,7 +143,7 @@ jobs:
     routes: [delivery, services]
     names: [invoices]
     globals: [lmModel, orgLadder]
-    real: 'REAL=1: orgLadder and lmModel are hooks.ts hands on the read the map drew; the cases are the demo ladders (test>prod-us, and build>integration>batch-soak>prod at org=large) and the chip checkout@1.9.0'
+    real: 'REAL=1: orgLadder and lmModel are hooks.ts hands on the read the map drew; the cases are the demo ladders (test>prod-us, and build>integration>batch-soak>prod at org=large) and the chip checkout@1.9.0; the live change is one the check approves for alice, followed through waiting, moving and verifying on its ladder'
     arrives:
       - owner: 'Service pages, with the entity pages port (M5)'
         checks: 'the service page says which ladder it follows (LadLine)'

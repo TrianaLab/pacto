@@ -39,11 +39,25 @@ for (const org of ['', 'large']) for (const [w, h] of [[1440, 900], [390, 844]])
   if (ENV.REAL) ENV.arrives('Service pages, with the entity pages port (M5)', `${tag} service page says which ladder it follows`); else { await p.goto(BASE + '#/services/' + SVC); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(600); ok(FOLLOWS.test((await p.locator('.lad-line').first().textContent({ timeout: 8000 }).catch(() => '')) || ''), `${tag} service page says which ladder it follows`); }
   // the live demo change follows its ladder's path, one step at a time
   await p.goto(BASE.replace('live=0', 'live=1') + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
-  // the real build has no simulation: each live tick lands a new snapshot (__liveTick) and the changes are where the read puts them
-  const seen = ENV.REAL ? await p.evaluate(async () => { const out = new Map(); for (let i = 0; i < 24; i++) { window.__liveTick(true); await new Promise((r) => setTimeout(r, 400)); const X = window.lmModel(); for (const t of X?.toks || []) { const el = document.querySelector(`[data-tok="${CSS.escape(t.id)}"]`); const e = el?.closest('[data-env]')?.dataset.env; if (e) (out.get(t.id) || out.set(t.id, { lad: t.lad, envs: new Set() }).get(t.id)).envs.add(e); } }
-    const X = window.lmModel(); const best = [...out.values()].sort((a, b) => b.envs.size - a.envs.size)[0]; const lad = best && X.L.ladders.find((l) => l.id === best.lad); return { path: lad?.path || [], seen: best ? [...best.envs] : [] }; })
+  // the real build has no simulation: a change moves when a person decides it. The check approves a change waiting for this
+  // person (the demo signs in as alice, of team payments) and follows that change, by its operation, through 24 live ticks
+  // (__liveTick lands a new snapshot each time): every place the map draws it must be on its own ladder, and it must pass
+  // at least 3 steps there (waiting at the gate, moving through it, verifying inside the environment). The demo's ladders
+  // join two environments, so a step here is a position on the ladder, not a third environment.
+  const seen = ENV.REAL ? await p.evaluate(async () => {
+    const where = (X, key) => { const t = X?.toks.find((x) => x.key === key); const env = t && X.L.rungs[t.k]?.id;
+      return t && [...document.querySelectorAll(`#lm-host [data-tok="${CSS.escape(t.id)}"]`)].some((el) => el.closest('[data-env]')?.dataset.env === env) ? { env, step: `${t.st}@${t.at}` } : null; };
+    const X0 = window.lmModel(); const t0 = X0?.toks.find((t) => t.you && t.st === 'waiting' && t.lad);
+    if (!t0) return { path: [], seen: [], steps: ['no change waits for this person'] };
+    const lad = X0.L.ladders.find((l) => l.id === t0.lad); const envs = new Set(); const steps = new Set();
+    const note = (w) => { if (w) { envs.add(w.env); steps.add(w.step); } };
+    note(where(X0, t0.key));
+    const r = await fetch(`/api/delivery/operations/${encodeURIComponent(t0.ns)}/${encodeURIComponent(t0.name)}/decision`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision: 'approve' }) });
+    if (!r.ok) return { path: lad?.path || [], seen: [], steps: [`approve refused: ${r.status}`] };
+    for (let i = 0; i < 24; i++) { window.__liveTick(true); await new Promise((res) => setTimeout(res, 400)); note(where(window.lmModel(), t0.key)); }
+    return { path: lad?.path || [], seen: [...envs], steps: [...steps] }; })
     : await p.evaluate(async () => { LIVE.paused = false; Object.assign(DLV_SIM, { k: 0, phase: 'node', wave: 1 }); lmRefresh(); const sim = () => { const t = lmModel().toks.find((x) => x.sim); return t; }; const lad = orgLadder().ladders.find((l) => l.id === sim().lad); const out = []; for (let i = 0; i < 24; i++) { lmTick(); const t = sim(); const el = document.querySelector(`[data-tok="${t.id}"]`); out.push(el?.closest('[data-env]')?.dataset.env); } return { path: lad.path, seen: [...new Set(out)] }; });
-  ok(seen.seen.every((e) => seen.path.includes(e)) && seen.seen.length >= 3, `${tag} live change stays on its ladder ${seen.path.join('→')}: visited ${seen.seen.join(',')}`);
+  ok(seen.seen.length > 0 && seen.seen.every((e) => seen.path.includes(e)) && (ENV.REAL ? seen.steps.length >= 3 : seen.seen.length >= 3), `${tag} live change stays on its ladder ${seen.path.join('→')}: visited ${seen.seen.join(',')}${ENV.REAL ? ' through ' + seen.steps.join(',') : ''}`);
   ok(!errs.length, `${tag} no page errors ${errs.join('|')}`);
 }
 console.log(fails.length ? `FAILS ${fails.length}` : 'ALL PASS'); await b.close();
