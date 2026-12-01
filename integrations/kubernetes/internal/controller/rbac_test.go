@@ -523,3 +523,75 @@ func TestAdapterAggregatesOnlyPerXRDEditRoles(t *testing.T) {
 		t.Errorf("a vendored Crossplane role carries %s: the adapter would aggregate it", nsEdit)
 	}
 }
+
+// installGroups are the Crossplane API groups whose writes install code into the cluster: a provider,
+// function or configuration package, or an XRD and the Composition that composes it.
+var installGroups = []string{"pkg.crossplane.io", "apiextensions.crossplane.io"}
+
+// helperInstallRule is one flow-style rule in a chart helper that names an install group, with its verbs.
+var helperInstallRule = regexp.MustCompile(`apiGroups:\s*\[[^\]]*(?:pkg|apiextensions)\.crossplane\.io[^\]]*\][^}\n]*verbs:\s*\[([^\]]*)\]`)
+
+// TestCoreHoldsNoInstallRBAC (KB-S5-2, sec-c S-03): no Role or ClusterRole the chart renders for Pacto,
+// read with every feature on, and no rule of the generated manager role grants more than get, list and
+// watch on an install group. The vendored Crossplane chart under files/ is bound only to Crossplane's own
+// ServiceAccounts and is not read here.
+func TestCoreHoldsNoInstallRBAC(t *testing.T) {
+	check := func(where string, r rbacRule) {
+		if !slices.ContainsFunc(r.APIGroups, func(g string) bool { return slices.Contains(installGroups, g) || g == "*" }) {
+			return
+		}
+		for _, v := range r.Verbs {
+			if v = strings.Trim(strings.TrimSpace(v), `"'`); !slices.Contains([]string{"get", "list", "watch"}, v) {
+				t.Errorf("%s grants %q on %v %v", where, v, r.APIGroups, r.Resources)
+			}
+		}
+	}
+	if templateRules(t, check) == 0 {
+		t.Fatal("no chart rule was read")
+	}
+	for _, d := range readRoles(t, "../../config/rbac/role.yaml", false) {
+		for _, r := range d.Rules {
+			check("config/rbac/role.yaml", r)
+		}
+	}
+	helpers, _ := filepath.Glob(filepath.Join(chartTemplates, "_*.tpl"))
+	if len(helpers) == 0 {
+		t.Fatal("no chart helper found")
+	}
+	for _, h := range helpers {
+		data, err := os.ReadFile(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range helperInstallRule.FindAllSubmatch(data, -1) {
+			check(filepath.Base(h), rbacRule{APIGroups: installGroups, Verbs: strings.Split(string(m[1]), ",")})
+		}
+	}
+}
+
+// templateRules calls visit on every rule of every RBAC template, read with every feature on, and
+// returns how many it read.
+func templateRules(t *testing.T, visit func(where string, r rbacRule)) int {
+	t.Helper()
+	read := 0
+	for _, tpl := range rbacTemplates(t) {
+		data, err := os.ReadFile(filepath.Join(chartTemplates, tpl))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dec := yaml.NewDecoder(bytes.NewReader(chartDirective.ReplaceAll(data, nil)))
+		for {
+			var d rbacDoc
+			if err := dec.Decode(&d); errors.Is(err, io.EOF) {
+				break
+			} else if err != nil {
+				t.Fatalf("parse templates/%s: %v", tpl, err)
+			}
+			for _, r := range d.Rules {
+				read++
+				visit("templates/"+tpl+" "+d.Kind, r)
+			}
+		}
+	}
+	return read
+}
