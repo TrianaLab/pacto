@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
-import { load, factsOf, ARRIVES, stepOf, goalOf, mapOf, mapYaml, type PlatformMap } from './arrives.ts';
+import { load, factsOf, ARRIVES, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
@@ -90,10 +90,16 @@ describe('the arrives-with routes (M10)', () => {
 
   it('reads the registries, the installation and what Pacto found; vulnerabilities and repositories read nothing', async () => {
     api.audit.mockResolvedValue({ registries: [{ registry: 'ghcr.io/o', state: 'unknown', events: 0 }], facets: { kinds: [{ value: 'contract', count: 3 }] }, total: 3, hidden: 1, ...meta });
-    expect((await load(at('#/build/registry'))).registry).toMatchObject({ total: 3, hidden: 1, kinds: [{ value: 'contract', count: 3 }] });
+    const reg = await load(at('#/build/registry'));
+    expect(reg.registry).toMatchObject({ total: 3, hidden: 1, kinds: [{ value: 'contract', count: 3 }] });
+    expect(reg.cur).toMatchObject({ k: 'contract', t: 'Contracts' });
+    expect(api.audit).toHaveBeenLastCalledWith({ kind: ['contract'], limit: 6 });
     api.fleetOverview.mockResolvedValue({ summary: { services: 9, inferredServices: 4, goldenPaths: 2 }, meta });
     api.fleetProviders.mockRejectedValue(new Error('down'));
-    expect((await load(at('#/welcome'))).found).toEqual({ services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta });
+    api.fleetEntities.mockRejectedValue(new Error('down'));
+    const w = await load(at('#/welcome'));
+    expect(w.found).toEqual({ services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta });
+    expect(w.breaks).toBeNull();
     expect(await load(at('#/vulnerabilities/CVE-1'))).toEqual({});
     expect(await load(at('#/repositories/github.com/o/r'))).toEqual({});
   });
@@ -116,10 +122,90 @@ describe('the arrives-with routes (M10)', () => {
     expect(draw('#/settings')).toContain('data-arrives="511-S9"');
     expect(draw('#/vulnerabilities/CVE-1')).toContain('data-arrives="515-S15"');
     expect(draw('#/repositories/github.com/o/r')).toContain('data-arrives="508-S9"');
-    expect(draw('#/build/new?goal=gate&step=2')).toContain('data-arrives="510-S10"');
+    expect(draw('#/build/new?goal=gate&step=2')).toContain('data-arrives="511-S9"');
     const h = draw('#/build?list=1', { map: mapOf({ ...ENV, ladders: [{ ...ENV.ladders[0], name: '<img src=x>' }], ...meta } as never), cat: null });
     expect(h).toContain('&lt;img src=x&gt;');
     expect(h).not.toContain('<img src=x>');
     expect(h).toContain('Pacto could not read the catalog: its offerings are unknown, not none.');
+  });
+
+  const CAT = { offerings: [{ n: 'xbucket', key: 'offering:xbucket', v: '', prov: 'inferred', pub: 'crossplane', src: 'xbuckets.acme.io', xrd: true, fixed: [], tune: [{ k: 'class', kind: 'enum', vals: ['s', 'm'] }], life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: 'ghcr.io/acme/xbucket@sha256:aa' }],
+    offTotal: 1, inferredOff: 1, golden: [{ n: 'springboot', key: 'template:default/springboot', v: '', prov: 'inferred', pub: 'backstage', sig: '', created: 0, acceptable: true }], gpTotal: 1, asOf: meta.asOf, partial: false, limits: [] };
+
+  it('lists what Pacto found as the start the kernel plans, and parses running releases', () => {
+    expect(cfFound('offer', CAT as never)).toMatchObject([{ id: 'xbucket', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' }, params: ['class'] }]);
+    expect(cfFound('golden-path', CAT as never)).toMatchObject([{ id: 'springboot', start: { inferred: 'default/springboot' } }]);
+    expect(cfFound('offer', null)).toEqual([]);
+    expect(releaseOf('hub / shop / redis')).toEqual({ cluster: 'hub', ns: 'shop', name: 'redis' });
+    expect(releaseOf('shop/Deployment/redis')).toEqual({ cluster: 'unknown', ns: 'shop', name: 'redis' });
+    expect(cfErrs(cfNew('offer')).map((e) => e.code)).toEqual(['ArgumentInvalid', 'NameInvalid']);
+  });
+
+  it('reads the catalog, the releases and the teams for a create goal the kernel plans', async () => {
+    api.fleetEntities.mockImplementation(async (q: { kinds?: string[] }) => ({ entities: q.kinds?.[0] === 'target' ? [{ label: 'hub / shop / redis', key: 't' }] : q.kinds?.[0] === 'owner' ? [{ label: 'payments', key: 'o' }] : [], count: 0, total: 0, meta }));
+    const p = await load(at('#/build/new?goal=offer&step=1'));
+    expect(p.releases).toEqual([{ cluster: 'hub', ns: 'shop', name: 'redis' }]);
+    expect(p.teams).toEqual(['payments']);
+    expect(await load(at('#/build/new?goal=gate&step=1'))).toEqual({});
+  });
+
+  it('opens step 1 with the gate note when a later step has nothing picked', () => {
+    sessionStorage.clear();
+    const app = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=offer&step=2'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    expect(document.body.querySelector('#cf-h')?.textContent).toBe('What do you want to offer?');
+    expect(document.body.querySelector('.cf-gatenote')).toBeTruthy();
+    expect([...document.body.querySelectorAll('.cf-rail h2')].map((h) => h.textContent)).toEqual(['Teams will see', 'One request creates', 'Available in', 'Checks']);
+    unmount(app);
+  });
+
+  it('plans the picked offering through POST /api/block/plan and publishes the plan you reviewed', async () => {
+    sessionStorage.clear();
+    api.blockPlan.mockResolvedValue({ kind: 'offering', name: 'xbucket', declarations: 'kind: Offering', intentDigest: 'sha256:i', refusals: [] });
+    api.blockPublish.mockResolvedValue({ ref: 'oci://reg/xbucket:0.1.0', draft: true });
+    const one = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: ['payments'] } });
+    flushSync();
+    (document.body.querySelector('[data-cfpick="found|xbucket"]') as HTMLButtonElement).click();
+    flushSync();
+    expect((document.body.querySelector('[data-cff="name"]') as HTMLInputElement).value).toBe('xbucket');
+    unmount(one);
+    document.body.innerHTML = '';
+    const four = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
+    await vi.waitFor(() => expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(false));
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'offering', name: 'xbucket', version: '0.1.0', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' } });
+    (document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('oci://reg/xbucket:0.1.0'));
+    expect(api.blockPublish).toHaveBeenCalledWith(expect.objectContaining({ kind: 'offering', intentDigest: 'sha256:i' }));
+    expect(document.body.querySelector('#cf-h')?.textContent).toContain('waits for a person to accept it');
+    unmount(four);
+  });
+
+  it('shows the refusal a plan answers and keeps Publish off', async () => {
+    sessionStorage.setItem('pacto-cf', JSON.stringify({ ...cfNew('offer'), name: 'xbucket', pick: cfFound('offer', CAT as never)[0] }));
+    api.blockPlan.mockRejectedValue(new ApiError(422, 'xbucket 0.1.0 is not above the newest', 'VersionConflict'));
+    const app = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=offer&step=4'), cat: CAT, releases: [], teams: [] } });
+    await vi.waitFor(() => expect(document.body.querySelector('#cf-blk')?.textContent).toContain('VersionConflict'));
+    expect((document.body.querySelector('[data-cfpublish]') as HTMLButtonElement).disabled).toBe(true);
+    unmount(app);
+  });
+
+  it('forks the registry into one repository per artifact kind and folds referrers into records', () => {
+    expect(reposOf([{ value: 'contract', count: 9 }, { value: 'signature', count: 4 }, { value: 'decision', count: 2 }, { value: 'offering', count: 1 }]).map((r) => [r.k, r.t, r.count]))
+      .toEqual([['contract', 'Contracts', 9], ['offering', 'Offerings', 1], ['records', 'Records and evidence', 6]]);
+    expect(repoPath([{ registry: 'ghcr.io', repository: 'acme/billing', object: 'billing', kind: 'contract' }, { registry: 'ghcr.io', repository: 'acme/invoices', object: 'invoices', kind: 'contract' }])).toBe('ghcr.io/acme/<service>');
+    expect(repoPath([{ registry: 'r', repository: 'platform/map', kind: 'ladder' }])).toBe('r/platform/map');
+  });
+
+  it('suggests what Pacto found on the welcome page and previews who a breaking change would reach', () => {
+    const app = mount(Page, { target: document.body, props: { route: at('#/welcome'), found: { services: 9, inferred: 4, goldenPaths: 2, providers: [], ...meta }, cat: CAT,
+      breaks: { name: 'ledger', version: '2.1.0', next: '3.0.0', key: 'service:ledger', consumers: [{ name: 'billing', href: '#/services/billing' }], total: 1 } } });
+    flushSync();
+    expect([...document.body.querySelectorAll('.welcome-sug a.btn')].map((a) => a.textContent)).toEqual(['Use xbucket', 'Use Production gate', 'Use Authoring scope']);
+    expect(document.body.querySelector('.welcome-sug a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=xbucket');
+    expect(document.body.textContent).toContain('ledger 3.0.0');
+    (document.body.querySelector('[data-createm]') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(7);
+    unmount(app);
   });
 });

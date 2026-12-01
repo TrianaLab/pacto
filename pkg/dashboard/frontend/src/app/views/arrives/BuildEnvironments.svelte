@@ -9,6 +9,7 @@
   import Arrives from './Arrives.svelte';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
+  import { openDialog } from '../../ui.svelte.ts';
   import { mFocus } from '../delivery/delivery.ts';
   import { CF_STEPS, ARRIVES, mapYaml, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
@@ -24,7 +25,7 @@
 </script>
 
 <Crumb parts={[['Your platform', '#/build'], ['Environments']]} />
-<div class="ph"><h1>Environments</h1><span class="asof">{map ? `${plural(map.ladders.length, 'ladder')} · ${plural(map.rungs.length, 'environment')}` : 'Ladders unknown'}</span><span class="ph-actions"><AgentPrompt {spec} /></span></div>
+<div class="ph"><h1>Environments</h1><span class="asof">{map ? `${plural(map.ladders.length, 'ladder')} · ${plural(map.rungs.length, 'environment')}` : 'Ladders unknown'}</span><span class="ph-actions"><AgentPrompt {spec} />{#if map}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => openDialog({ kind: 'code', code: { title: 'platform-map', ref: 'pacto block plan ladder/platform-map', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan', files: [{ name: 'platform-map.yaml', kind: 'declarations, read-only until ladders are planned', text: mapYaml(map!) }] } })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span></div>
 <ol class="pipe" aria-label="Build steps">{#each CF_STEPS as s, i (s)}<li class={i === 1 ? 'cur' : i < 1 ? 'done' : ''}><span class="pn">{i < 1 ? '✓' : i + 1}</span>{s}</li>{/each}</ol>
 <p class="purpose">Environments, the ladders through them and who follows each.</p>
 {#if !map}<div class="empty"><b>Pacto could not read the environments</b>The ladders and environments are unknown, not none.</div>
@@ -48,6 +49,5 @@
       <p class="more">{ladIn(r).length ? `On ${ladIn(r).map((l) => l.name).join(', ')}` : 'On no ladder'}</p>
     </section>{/each}</div>{:else}<p class="more">No environment declares a Stage yet.</p>{/if}
     {#if map.completeness !== 'complete'}<p class="more">Partial: an environment on a cluster Pacto did not read is unknown.</p>{/if}</section>
-  <section class="sec" aria-labelledby="edc-h"><h2 id="edc-h" class="h4">Declarations <span class="more">read-only until ladders are planned</span></h2><pre class="code">{mapYaml(map)}</pre></section>
 {/if}
 <section class="sec" aria-labelledby="edh-h"><h2 id="edh-h" class="h4">History and what Pacto writes</h2><Arrives a="history" /></section>
