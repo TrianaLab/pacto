@@ -35,6 +35,9 @@
   let owner = $state(untrack(() => scope.teams[0] ?? ''));
   let namespace = $state('');
   let repository = $state('');
+  // the skeletons the golden path offers (pacto init --from --language); none means its only one
+  const skels = $derived(t?.skeletons ?? []);
+  let language = $state(untrack(() => t?.skeletons?.[0]?.id ?? ''));
   let busy = $state(false);
   let error = $state('');
   let plan = $state<CreateServiceAnswer | null>(null);
@@ -46,7 +49,7 @@
     : gp.contract && t?.instantiate ? { title: gp.d.entity.label, ref: t.instantiate.ref, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }] } : null);
 
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: svc.trim() || 'my-service', goal: `Create a new service from the golden path ${gp!.d.entity.label} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [`golden path ${gp!.d.entity.label} ${ver}, ${sig}`, ...(t.requirements.items ?? []).map((r) => `requests ${r.offering}`)], steps: ['Ask for the service name and the owning team.', 'Run the command with the golden path reference.', 'A person publishes the first contract; CI publishes every change after it.'] }) : null);
-  const inputs = () => ({ path: gp!.d.entity.key, name: svc.trim(), owner: owner.trim() || undefined, namespace: namespace.trim(), repository: repository.trim() || undefined });
+  const inputs = () => ({ path: gp!.d.entity.key, name: svc.trim(), owner: owner.trim() || undefined, namespace: namespace.trim(), repository: repository.trim() || undefined, language: language || undefined });
   const keep = (intent: string) => `pacto-create:${intent}`;
 
   async function ask(intentDigest?: string) {
@@ -75,7 +78,7 @@
     if (!p.write.available) { error = p.write.reason || 'This dashboard cannot write the service; run the command below instead'; return; }
     if (p.signing.mode !== 'fresh-login') return write('draft', p);
     const back = `#/golden-paths/${encodeURIComponent(name)}/create?signed=${encodeURIComponent(p.plan.intentDigest)}`;
-    try { sessionStorage.setItem(keep(p.plan.intentDigest), JSON.stringify({ svc, owner, namespace, repository })); } catch { /* the person fills the form again */ }
+    try { sessionStorage.setItem(keep(p.plan.intentDigest), JSON.stringify({ svc, owner, namespace, repository, language })); } catch { /* the person fills the form again */ }
     if (hostSignsIn()) signIn(back, true);
     else if (p.signTicket) location.assign(`/auth/sign?ticket=${encodeURIComponent(p.signTicket)}&return=${encodeURIComponent(location.pathname + back)}`);
     else error = p.signing.reason || 'Signing needs a sign-in with the identity provider';
@@ -86,10 +89,11 @@
     const signed = route.query.get('signed');
     if (!signed || !gp) return;
     untrack(() => run(async () => {
-      let kept: { svc: string; owner: string; namespace: string; repository: string } | null = null;
+      let kept: { svc: string; owner: string; namespace: string; repository: string; language?: string } | null = null;
       try { kept = JSON.parse(sessionStorage.getItem(keep(signed)) || 'null'); } catch { kept = null; }
       if (!kept) return;
       ({ svc, owner, namespace, repository } = kept);
+      language = kept.language ?? language;
       const p = await ask(signed);
       if (!p.signedIn) { error = 'Your signing login expired or was used: publish and sign again'; return; }
       if (p.plan?.intentDigest !== signed) { error = 'The plan changed while you signed in, so publish and sign again'; return; }
@@ -127,7 +131,7 @@
   <Fig question="What will exist after you publish?" answer="The first contract of a new service, under your identity: declared at 0.1.0 with nothing delivered.">
     <div class="flow"><Station name="{gp.d.entity.label} {ver}" sub="golden path · {sig}" state={sig === 'signed' ? 'ok' : 'unknown'} /><span class="arrow"></span><Station name="{svc.trim() || 'your service'} 0.1.0" sub="contract in {plan?.plan?.bundleRepo || repository.trim() || 'the registry'}" state="inferred" /><span class="arrow dash"></span><Station name="Stages" sub="nothing delivered yet" state="unknown" /></div>
   </Fig>
-  <div class="card"><div class="form"><label class="fld"><span>Golden path</span><select><option>{gp.d.entity.label} {ver} ({sig})</option></select></label><label class="fld"><span>Name</span><input bind:value={svc} autocomplete="off" spellcheck="false" placeholder="my-service"></label><label class="fld"><span>Owner</span><input bind:value={owner} autocomplete="off" spellcheck="false" placeholder="your team"><small>You must belong to it</small></label><label class="fld"><span>Namespace</span><input bind:value={namespace} autocomplete="off" spellcheck="false" placeholder="where you are reviewed"><small>Pacto reviews your right to create services there</small></label><label class="fld"><span>Repository</span><input bind:value={repository} autocomplete="off" spellcheck="false" placeholder="the registry and the service name"></label></div><dl class="kv gp-where"><dt>Generates</dt><dd>{(t.plugins ?? []).map((p) => p.name).join(', ') || 'the contract only'}</dd><dt>Requests</dt><dd>{(t.requirements.items ?? []).map((r) => r.offering).join(', ') || 'no offering'}</dd></dl>
+  <div class="card"><div class="form"><label class="fld"><span>Golden path</span><select><option>{gp.d.entity.label} {ver} ({sig})</option></select></label><label class="fld"><span>Name</span><input bind:value={svc} autocomplete="off" spellcheck="false" placeholder="my-service"></label><label class="fld"><span>Language</span><select data-gplang="1" bind:value={language} disabled={skels.length < 2} title={skels.length ? undefined : 'This golden path declares no skeletons: the service starts from its own files'}>{#each skels as k (k.id)}<option value={k.id}>{k.name || k.id}</option>{:else}<option value="">the golden path's own files</option>{/each}</select><small>From the skeletons this path offers</small></label><label class="fld"><span>Owner</span><input bind:value={owner} autocomplete="off" spellcheck="false" placeholder="your team"><small>You must belong to it</small></label><label class="fld"><span>Namespace</span><input bind:value={namespace} autocomplete="off" spellcheck="false" placeholder="where you are reviewed"><small>Pacto reviews your right to create services there</small></label><label class="fld"><span>Repository</span><input bind:value={repository} autocomplete="off" spellcheck="false" placeholder="the registry and the service name"></label></div><dl class="kv gp-where"><dt>Generates</dt><dd>{(t.plugins ?? []).map((p) => p.name).join(', ') || 'the contract only'}</dd><dt>Requests</dt><dd>{(t.requirements.items ?? []).map((r) => r.offering).join(', ') || 'no offering'}</dd></dl>
     {#if error}<p class="callout warn" role="alert">{error}</p>{/if}
     {#if refusals.length}<ul class="callout warn" role="alert">{#each refusals as r, i (i)}<li><b class="mono">{r.code}</b> {r.message}{#if r.closest}{' '}(closest: {r.closest}){/if}</li>{/each}</ul>{/if}
     <div class="actions" style="margin-top:var(--sp-3)"><button class="btn primary" type="button" data-gpub="1" disabled={busy} onclick={publish}>Publish 0.1.0</button><button class="btn" type="button" disabled={busy} onclick={download}>Download zip</button>{#if ap}<AgentPrompt spec={ap} />{/if}</div></div>

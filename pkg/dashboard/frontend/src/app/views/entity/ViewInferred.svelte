@@ -36,8 +36,16 @@
   // Declare signs as the person (their fresh login) or saves a draft; the server refuses what it cannot do and says why.
   async function declare(mode: 'sign' | 'draft', fromDraft?: { tag: string; digest: string }) {
     if (!plan) return;
+    const accept = m.fields.filter(on).map((f) => f.path.replace(/^dependencies\./, ''));
     try {
-      const r = await api.fleetDeclareAccept({ serviceKey: m.key, intentDigest: plan.intentDigest, mode, accept: m.fields.filter(on).map((f) => f.path.replace(/^dependencies\./, '')), ...(fromDraft ? { fromDraft } : {}) });
+      // a draft is accepted by its own plan, read again with the ranges the person keeps
+      let intentDigest = plan.intentDigest;
+      if (fromDraft) {
+        const d = await api.fleetDeclare({ serviceKey: m.key, fromDraft, accept });
+        if (d.refusal || !d.plan) return toast(d.refusal?.message || `Pacto has no plan for ${fromDraft.tag}`);
+        intentDigest = d.plan.intentDigest;
+      }
+      const r = await api.fleetDeclareAccept({ serviceKey: m.key, intentDigest, mode, accept, ...(fromDraft ? { fromDraft } : {}) });
       if (r.refusal) return toast(r.refusal.message || 'Pacto refused the declaration');
       forget();
       toast(r.draft ? `Saved ${r.tag || 'a draft'}. The owner sees it under Drafts.` : `Declared ${m.name} ${version}${r.published ? ': ' + r.published : ''}`);
@@ -48,7 +56,7 @@
 </script>
 
 <Crumb parts={[[m.name]]} />
-<div class="ph"><h1 class="inferred-h"><bdi>{m.name}</bdi></h1><span class="st unk"><i></i>Inferred</span><span class="asof">no contract describes it<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+<div class="ph"><h1 class="inferred-h"><bdi>{m.name}</bdi></h1><span class="st unk"><i></i>Inferred</span><span class="asof">no contract describes it<AsOf asOf={m.meta.asOf} /></span><span class="ph-actions"><a class="btn primary" href="#/services/{encodeURIComponent(m.name)}?declare=1">Declare it</a><DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
 <Fig question="What did Pacto see, and what would a contract say?" answer="{n === 1 ? 'One source points' : `${n} sources point`} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>
 <Fold title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open={q().get('declare') === '1'}>
   {#if plan}<div class="cards">{#each m.fields as f (f.path)}<label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label>{/each}</div>

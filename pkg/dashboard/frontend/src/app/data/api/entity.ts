@@ -321,7 +321,8 @@ export async function loadContract(name: string, version?: string) {
   const s = await detail('service', r.key);
   const svc = s && isServiceDetail(s) ? s.service : undefined;
   if (!version) revKey = svc?.currentRevision?.key;
-  if (!revKey) return { name, version, candidates: [] };
+  // an inferred service has no contract yet: say so, never "not found" for a service that runs
+  if (!revKey) return { name, version, candidates: [], inferred: s?.entity.declaration === 'inferred' };
   const d = await detail('revision', revKey);
   if (!d || !isRevisionDetail(d)) return { name, version, candidates: [] };
   const code = await codeFor(`${name} ${d.revision.version ?? ''}`.trim(), revKey, `pacto fleet get revision:${name}@${d.revision.version ?? ''}`);
