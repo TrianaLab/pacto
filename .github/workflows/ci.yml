@@ -199,6 +199,9 @@ jobs:
               - 'internal/fleetsrc/**'
               - 'internal/k8sclient/**'
               - 'cmd/pacto/**'
+              # The adoption plan pacto block plan adoption/<app> reads: the
+              # adoption-* kind shards drive it.
+              - 'internal/app/adoption*.go'
               # pacto export helm and its renderer: the export-helm kind shard
               # round-trips them.
               - 'internal/cli/export*.go'
@@ -562,7 +565,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [delivery-environments, crossplane-provisioning, observe, idp-starter, idp-starter-extend, idp-starter-vcluster, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence export-helm]
+        scenario: [delivery-environments, crossplane-provisioning, adoption-argocd, observe, adoption-flux, idp-starter, idp-starter-extend, idp-starter-vcluster, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence export-helm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -588,7 +591,9 @@ jobs:
       # and tags the deploy artifacts it ships; idp-starter tags the catalog pack and
       # publishes the deploy artifacts it ships.
       # observe publishes the manifests its Argo CD Applications pull.
-      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'observe') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter')
+      # adoption-* resolve what pacto ci --publish pushed and read the signed
+      # adoptions statement.
+      - if: startsWith(matrix.scenario, 'adoption-') || contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'observe') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter')
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       # The idp-starter scenarios build the starter catalog's packages with the
       # crossplane CLI (gencatalogpack push).
