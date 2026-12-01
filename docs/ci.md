@@ -363,6 +363,9 @@ folder shows and signs it; see [Publish from CI](publish-from-ci.md).
   operator [links the running workload](integrations/kubernetes/linked-workloads.md)
   to its contract however you deploy it, and `pacto impact` counts that
   workload as a consumer.
+- To find the repositories with no CI connected, record each one's last
+  plan and add a README badge, see
+  [Connect your CI and add a badge](ci-badges.md).
 
 ## A breaking change you need to ship { #ship-a-breaking-change }
 
