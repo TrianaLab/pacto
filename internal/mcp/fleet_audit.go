@@ -33,7 +33,7 @@ type fleetAuditArgs struct {
 	Since      string `json:"since"`
 	Until      string `json:"until"`
 	Match      string `json:"match"`
-	Limit      int    `json:"limit"`
+	PageSize   int    `json:"page_size"`
 	Cursor     string `json:"cursor"`
 }
 
@@ -44,7 +44,7 @@ func fleetAuditTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_audit",
 		Description: "Read the Audit log: artifacts and referrers across every connected registry, filtered and paged newest first. Read-only. " +
-			"Every answer carries asOf, completeness, each registry's state, the facets and hidden.",
+			"Every answer carries asOf, completeness, each registry's state, the facets and hidden. Page with the answer's nextCursor as cursor, newest first.",
 		Annotations: readOnly(true),
 		InputSchema: inputSchema(map[string]property{
 			"registry":   list("registry hosts"),
@@ -57,7 +57,7 @@ func fleetAuditTool() *mcpsdk.Tool {
 			"since":      {Type: "string", Description: "RFC 3339 time, inclusive"},
 			"until":      {Type: "string", Description: "RFC 3339 time, exclusive"},
 			"match":      {Type: "string", Description: "A digest, or name@version, the events contain"},
-			"limit":      {Type: "integer", Description: fmt.Sprintf("Events per page (default %d, at most %d)", auditlog.DefaultLimit, maxAuditTool)},
+			"page_size":  {Type: "integer", Description: fmt.Sprintf("Events per page (default %d, at most %d)", auditlog.DefaultLimit, maxAuditTool)},
 			"cursor":     {Type: "string", Description: "The next cursor of the previous page"},
 		}, nil),
 	}
@@ -88,9 +88,18 @@ func fleetAuditHandler(src FleetQuerySource, view FleetView, rd *auditlog.Reader
 		if err != nil {
 			return nil, nil, err
 		}
-		r, err := jsonResult(p)
+		r, err := jsonResult(auditAnswer{Page: p, NextCursor: p.Next})
 		return r, nil, err
 	}
+}
+
+// auditAnswer is an Audit log page as every paged tool answers: the next
+// page's cursor under nextCursor. Next shadows the page's own field, left
+// empty so the cursor is said once.
+type auditAnswer struct {
+	auditlog.Page
+	Next       string `json:"next,omitempty"`
+	NextCursor string `json:"nextCursor,omitempty"`
 }
 
 func auditNames(q *fleet.Query) map[string]bool {
@@ -112,7 +121,7 @@ func (a fleetAuditArgs) filter() (auditlog.Filter, error) {
 		return out
 	}
 	f := auditlog.Filter{Registries: split(a.Registry), Repositories: split(a.Repository), Kinds: split(a.Kind), Actions: split(a.Action),
-		Actors: split(a.Actor), Objects: split(a.Object), Verdicts: split(a.Verdict), Match: a.Match, Limit: max(0, min(a.Limit, maxAuditTool)), Cursor: a.Cursor}
+		Actors: split(a.Actor), Objects: split(a.Object), Verdicts: split(a.Verdict), Match: a.Match, Limit: max(0, min(a.PageSize, maxAuditTool)), Cursor: a.Cursor}
 	for _, t := range []struct {
 		name, v string
 		to      *time.Time

@@ -1,0 +1,15 @@
+{
+  "tools": [
+    {
+      "name": "answer",
+      "description": "Answer a question with the agent's model; replace it with the agent's own tools",
+      "inputSchema": {
+        "type": "object",
+        "required": ["question"],
+        "properties": {
+          "question": {"type": "string", "maxLength": 4096}
+        }
+      }
+    }
+  ]
+}

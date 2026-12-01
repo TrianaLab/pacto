@@ -1,0 +1,46 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// heldPlanner holds every plan for a person, as the golden-path planner
+// holds a path whose signature no template key verified.
+type heldPlanner struct{}
+
+func (heldPlanner) Plan(context.Context, block.Change) (block.Plan, error) {
+	r := refusal.New(refusal.BlockSignatureUnverified, "r/p@sha256:p", "the golden path r/p has no verified signature; it is held for a person")
+	return block.Plan{NeedsPerson: []refusal.Code{r.Code}, Refusals: []refusal.Refusal{*r}}, r
+}
+
+func (heldPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
+	return block.Ref{}, nil
+}
+
+// TestBlockPlanHeldForAPerson: a held golden-path create prints the code
+// that needs a person, no intent digest and exits 1, as text and as JSON.
+func TestBlockPlanHeldForAPerson(t *testing.T) {
+	noKube(t)
+	d := defaultDeps()
+	d.blockKernel = func(*app.Service) *block.Kernel {
+		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindGoldenPath: heldPlanner{}}})
+	}
+	args := []string{"block", "plan", "golden-path/invoices", "--start", "golden-path:r/p:1@sha256:p", "--registry", "r/acme"}
+	out, _, err := runRoot(t, d, nil, args...)
+	if !isCode(err, refusal.BlockSignatureUnverified) || !strings.Contains(out, "needs a person: BlockSignatureUnverified") || strings.Contains(out, "intent:") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, _, err = runRoot(t, d, nil, append(args, "-o", "json")...)
+	var v blockPlanView
+	if jerr := json.Unmarshal([]byte(out), &v); jerr != nil || err == nil || !slices.Equal(v.NeedsPerson, []refusal.Code{refusal.BlockSignatureUnverified}) || v.IntentDigest != "" {
+		t.Fatalf("%v %v %+v\n%s", err, jerr, v, out)
+	}
+}

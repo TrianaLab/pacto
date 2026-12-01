@@ -36,16 +36,8 @@ published, and commit the caller `pacto ci init` writes:
 --8<-- "examples/ci/github/pacto.yml"
 ```
 
-To post the plan on the pull request as well, add one line:
-
-```yaml
-jobs:
-  pacto:
-    uses: TrianaLab/pacto-actions/.github/workflows/ci.yml@<sha> # v2.0.0
-    with: {comment: true}
-```
-
-The publish job builds with Docker on the runner. A service built with ko,
+The plan job posts the plan on the pull request when a contract changed. The
+publish job builds with Docker on the runner. A service built with ko,
 Jib or buildpacks builds in a job of your own and pins its image by digest in
 its manifests, which `pacto ci --publish` then uses without a build. See
 [GitHub Actions](github-actions.md) for every input.

@@ -235,3 +235,11 @@ func TestPublish_LeaseError(t *testing.T) {
 		t.Fatalf("err = %v, want boom", err)
 	}
 }
+
+// The agent writes the new managed-by value; the operator's readers match it
+// and the value earlier agents wrote.
+func TestKubesinkWritesNewManagedByValue(t *testing.T) {
+	if got := Labels()[LabelManagedBy]; got != "pacto" {
+		t.Errorf("managed-by = %q, want pacto", got)
+	}
+}

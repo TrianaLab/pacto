@@ -47,9 +47,16 @@ schema:
   "service.template.plugins[].name": {today: "ServiceEntity / Golden path plugins", home: {page: golden-path, section: plugins}}
   "service.template.plugins[].description": {today: "ServiceEntity / Golden path plugins", home: {page: golden-path, section: plugins}}
   "service.template.plugins[].options": {today: "ServiceEntity / Golden path plugins", home: {page: golden-path, section: plugins}}
+  "service.template.ladder": {today: "ServiceEntity / Golden path ladder", home: {page: golden-path, section: header}}
+  "service.template.skeletons": {container: its fields have their own entries}
+  "service.template.skeletons[]": {container: its fields have their own entries}
+  "service.template.skeletons[].id": {today: "ServiceEntity / Golden path ladder", home: {page: golden-path, section: header}}
+  "service.template.skeletons[].name": {today: "ServiceEntity / Golden path ladder", home: {page: golden-path, section: header}}
+  "service.template.skeletons[].ref": {today: "none", home: {page: golden-path, section: header}}
   "service.origin": {container: its fields have their own entries}
   "service.origin.ref": {today: "ServiceEntity / Origin fact", home: {page: service, section: header}}
   "service.origin.digest": {today: "none", home: {page: service, section: header}}
+  "service.origin.skeleton": {today: "none", home: {page: service, section: header}}
   "service.external": {today: "ExternalEntity / Header", home: {page: revision, section: header}}
   "service.owner": {container: its fields have their own entries}
   "service.owner.team": {today: "RevisionEntity / Facts / Owner", home: {page: revision, section: owner}}
@@ -267,6 +274,9 @@ api:
     "currentRevision.catalogEntry": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.consumable": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.unclaimed": {today: "none", home: {page: service, section: header}}
+    "currentRevision.noReadiness": {today: "none", home: {page: service, section: header}}
+    "currentRevision.publishers": {today: "none", home: {page: service, section: header}}
+    "currentRevision.publishersMore": {today: "none", home: {page: service, section: header}}
     "currentRevision.consumers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.contributedBy": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.created": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -386,6 +396,7 @@ api:
     "nextAction.verb": {today: "InferredServiceEntity / Declare this service", home: {page: service, section: attention}}
     "origin": {container: its fields have their own entries}
     "origin.digest": {today: "parent: ServiceEntity", home: {page: service, section: header}}
+    "origin.behind": {today: "ServiceEntity / Origin fact", home: {page: service, section: header}}
     "origin.goldenPath": {today: "ServiceEntity", home: {page: service, section: header}}
     "origin.provenance": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "origin.reason": {today: "ServiceEntity", home: {page: service, section: header}}
@@ -399,6 +410,9 @@ api:
     "ownerRevision.catalogEntry": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.consumable": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.unclaimed": {today: "none", home: {page: service, section: header}}
+    "ownerRevision.noReadiness": {today: "none", home: {page: service, section: header}}
+    "ownerRevision.publishers": {today: "none", home: {page: service, section: header}}
+    "ownerRevision.publishersMore": {today: "none", home: {page: service, section: header}}
     "ownerRevision.consumers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.contributedBy": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.created": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -536,6 +550,10 @@ api:
     "template.signature": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
     "template.signatureNote": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
     "template.unresolvedRequirements": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
+    "template.byRevision": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
+    "template.ladder": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
+    "template.noReadiness": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
+    "template.skeletons": {today: "parent: ServiceEntity", home: {page: service, section: golden-path}}
     "unresolvedDependencies": {container: its fields have their own entries}
     "unresolvedDependencies.count": {today: "parent: ServiceEntity", home: {page: service, section: focus}}
     "unresolvedDependencies.items": {today: "ServiceEntity", home: {page: service, section: focus}}
@@ -590,6 +608,9 @@ api:
     "currentRevision.catalogEntry": {today: "none", home: {page: revision, section: header}}
     "currentRevision.consumable": {today: "none", home: {page: revision, section: header}}
     "currentRevision.unclaimed": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.noReadiness": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.publishers": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.publishersMore": {today: "none", home: {page: revision, section: header}}
     "currentRevision.consumers": {today: "none", home: {page: revision, section: header}}
     "currentRevision.contributedBy": {today: "none", home: {page: revision, section: header}}
     "currentRevision.created": {today: "none", home: {page: revision, section: header}}
@@ -757,6 +778,9 @@ api:
     "next.catalogEntry": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.consumable": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.unclaimed": {today: "none", home: {page: revision, section: history}}
+    "next.noReadiness": {today: "none", home: {page: revision, section: history}}
+    "next.publishers": {today: "none", home: {page: revision, section: history}}
+    "next.publishersMore": {today: "none", home: {page: revision, section: history}}
     "next.consumers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.contributedBy": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.created": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -829,6 +853,9 @@ api:
     "previous.catalogEntry": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.consumable": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.unclaimed": {today: "none", home: {page: revision, section: history}}
+    "previous.noReadiness": {today: "none", home: {page: revision, section: history}}
+    "previous.publishers": {today: "none", home: {page: revision, section: history}}
+    "previous.publishersMore": {today: "none", home: {page: revision, section: history}}
     "previous.consumers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.contributedBy": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.created": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -917,6 +944,9 @@ api:
     "service.catalogEntry": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.consumable": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.unclaimed": {today: "none", home: {page: revision, section: header}}
+    "service.noReadiness": {today: "none", home: {page: revision, section: header}}
+    "service.publishers": {today: "none", home: {page: revision, section: header}}
+    "service.publishersMore": {today: "none", home: {page: revision, section: header}}
     "service.consumers": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.contributedBy": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.created": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
@@ -1084,6 +1114,9 @@ api:
     "revision.catalogEntry": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.consumable": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.unclaimed": {today: "none", home: {page: target, section: header}}
+    "revision.noReadiness": {today: "none", home: {page: target, section: header}}
+    "revision.publishers": {today: "none", home: {page: target, section: header}}
+    "revision.publishersMore": {today: "none", home: {page: target, section: header}}
     "revision.consumers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.contributedBy": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.created": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1136,6 +1169,9 @@ api:
     "service.catalogEntry": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.consumable": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.unclaimed": {today: "none", home: {page: target, section: header}}
+    "service.noReadiness": {today: "none", home: {page: target, section: header}}
+    "service.publishers": {today: "none", home: {page: target, section: header}}
+    "service.publishersMore": {today: "none", home: {page: target, section: header}}
     "service.consumers": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.contributedBy": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.created": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1378,6 +1414,15 @@ api:
     "signature.source": {today: "parent: ServiceEntity", home: {page: golden-path, section: provenance}}
     "signature.status": {today: "parent: ServiceEntity", home: {page: golden-path, section: provenance}}
     "signatureNote": {today: "ServiceEntity / Plugins", home: {page: golden-path, section: provenance}}
+    "byRevision": {container: its fields have their own entries}
+    "byRevision[].services": {today: "ServiceEntity / Services created from it", home: {page: golden-path, section: created}}
+    "byRevision[].version": {today: "ServiceEntity / Services created from it", home: {page: golden-path, section: created}}
+    "ladder": {today: "ServiceEntity / Golden path ladder", home: {page: golden-path, section: header}}
+    "noReadiness": {today: "ServiceEntity", home: {page: golden-path, section: header}}
+    "skeletons": {container: its fields have their own entries}
+    "skeletons[].id": {today: "ServiceEntity / Golden path ladder", home: {page: golden-path, section: header}}
+    "skeletons[].name": {today: "ServiceEntity / Golden path ladder", home: {page: golden-path, section: header}}
+    "skeletons[].ref": {today: "none", home: {page: golden-path, section: header}}
     "unresolvedRequirements": {container: its fields have their own entries}
     "unresolvedRequirements.count": {today: "parent: ServiceEntity / Requirements", home: {page: golden-path, section: requirements}}
     "unresolvedRequirements.items": {today: "ServiceEntity / Requirements", home: {page: golden-path, section: requirements}}
@@ -1446,6 +1491,9 @@ api:
     "caller.catalogEntry": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.consumable": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.unclaimed": {today: "none", home: {page: my-work, section: attention}}
+    "caller.noReadiness": {today: "none", home: {page: my-work, section: attention}}
+    "caller.publishers": {today: "none", home: {page: my-work, section: attention}}
+    "caller.publishersMore": {today: "none", home: {page: my-work, section: attention}}
     "caller.consumers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.contributedBy": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.created": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1500,6 +1548,9 @@ api:
     "entity.catalogEntry": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.consumable": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.unclaimed": {today: "none", home: {page: my-work, section: attention}}
+    "entity.noReadiness": {today: "none", home: {page: my-work, section: attention}}
+    "entity.publishers": {today: "none", home: {page: my-work, section: attention}}
+    "entity.publishersMore": {today: "none", home: {page: my-work, section: attention}}
     "entity.consumers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.contributedBy": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.created": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1937,6 +1988,9 @@ api:
     "owner.catalogEntry": {today: "none", home: {page: owner, section: team}}
     "owner.consumable": {today: "none", home: {page: owner, section: team}}
     "owner.unclaimed": {today: "none", home: {page: owner, section: team}}
+    "owner.noReadiness": {today: "none", home: {page: owner, section: team}}
+    "owner.publishers": {today: "none", home: {page: owner, section: team}}
+    "owner.publishersMore": {today: "none", home: {page: owner, section: team}}
     "owner.consumers": {today: "none", home: {page: owner, section: team}}
     "owner.contributedBy": {today: "none", home: {page: owner, section: team}}
     "owner.created": {today: "none", home: {page: owner, section: team}}

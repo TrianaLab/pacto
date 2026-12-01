@@ -38,8 +38,8 @@ describe('RefusalNotice', () => {
   });
 
   it('falls back to the released command and detail keys', () => {
-    const t = render({ error: { code: 'OwnerRequired', command: 'pacto declare --owner team-a', detail: 'name the team that owns it' } });
-    expect(t.querySelector('[data-testid="refusal-next"] .copyable')?.getAttribute('title')).toBe('pacto declare --owner team-a');
+    const t = render({ error: { code: 'OwnerRequired', command: 'pacto block plan service --start workload:cart --owner team-a', detail: 'name the team that owns it' } });
+    expect(t.querySelector('[data-testid="refusal-next"] .copyable')?.getAttribute('title')).toBe('pacto block plan service --start workload:cart --owner team-a');
     expect(text(t.querySelector('[data-testid="refusal-path"]'))).toBe('name the team that owns it');
     expect(t.querySelector('[data-testid="refusal-closest"]')).toBeNull();
     expect(t.querySelector('[data-testid="refusal-mcp"]')).toBeNull();
@@ -67,12 +67,12 @@ describe('RefusalNotice', () => {
   });
 
   it('hides the Next: line when the same command is already on screen', () => {
-    const t = render({ error: { code: 'OwnerRequired', cli: 'pacto declare', message: 'x' }, onScreen: 'pacto declare' });
+    const t = render({ error: { code: 'OwnerRequired', cli: 'pacto block plan', message: 'x' }, onScreen: 'pacto block plan' });
     expect(t.querySelector('[data-testid="refusal-next"]')).toBeNull();
   });
 
   it('wraps a long command and path, each whole in a title', () => {
-    const long = 'pacto declare ' + 'a'.repeat(200);
+    const long = 'pacto block plan service --start workload:' + 'a'.repeat(200);
     const path = 'p/'.repeat(100);
     const t = render({ error: { code: 'NotAllowed', cli: long, path, message: 'm' } });
     expect(t.querySelector('[data-testid="refusal-next"] .copyable')?.getAttribute('title')).toBe(long);

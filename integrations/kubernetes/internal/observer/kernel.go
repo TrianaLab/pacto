@@ -111,7 +111,7 @@ func (o *Observer) loadNodes(ctx context.Context, input CollectInput) (map[strin
 	// list is read-only here, so the cache hands out its own copies.
 	var nodes unversioned.NodeRuntimeObservationList
 	if err := o.client.List(ctx, &nodes, client.InNamespace(input.KernelEvidenceNamespace),
-		client.MatchingLabels(nodeagent.Labels()), client.UnsafeDisableDeepCopy); err != nil {
+		nodeagent.Owned(), client.UnsafeDisableDeepCopy); err != nil {
 		o.fail("kernel", fmt.Errorf("failed to list NodeRuntimeObservations: %w", err))
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func (o *Observer) loadNodes(ctx context.Context, input CollectInput) (map[strin
 	// when it changes. An agent that renews no Lease (an older one) still heartbeats through lastPublished.
 	var leases coordinationv1.LeaseList
 	if err := o.client.List(ctx, &leases, client.InNamespace(input.KernelEvidenceNamespace),
-		client.MatchingLabels(nodeagent.Labels()), client.UnsafeDisableDeepCopy); err != nil {
+		nodeagent.Owned(), client.UnsafeDisableDeepCopy); err != nil {
 		o.fail("kernel", fmt.Errorf("failed to list node agent Leases: %w", err))
 		return nil, err
 	}

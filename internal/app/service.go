@@ -17,6 +17,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contractview"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/doc"
@@ -31,9 +32,15 @@ import (
 type Service struct {
 	BundleStore  oci.BundleStore
 	PluginRunner PluginRunner
+	// Availability reads the platform map: the offerings each environment
+	// of each ladder offers. Nil reads none, so availability is unknown.
+	Availability func(context.Context) (block.Availability, error)
 	// Version is the running CLI version, recorded into pacto.lock provenance.
 	// Empty reads as "dev".
 	Version string
+	// GitCommit is the commit the running CLI was built from; empty when
+	// the build did not record one.
+	GitCommit string
 	// ExternalCatalogRef is the organization external catalog every local
 	// completion merges over the default, as oci://REPOSITORY@sha256:DIGEST
 	// (pacto init --external-catalog, PACTO_EXTERNAL_CATALOG). Empty is the
@@ -111,7 +118,7 @@ type sysDeps struct {
 	refusalRepo func(path string) (*remote.Repository, error)
 	// statsRepo opens the stats repository run records are read from.
 	statsRepo func(path string) (*remote.Repository, error)
-	// login is the person's interactive Sigstore login `pacto declare` signs with.
+	// login is the person's interactive Sigstore login `pacto block publish` signs with.
 	login func(context.Context, declareLogin) (string, error)
 }
 

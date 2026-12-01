@@ -500,3 +500,26 @@ func TestNoRenderGrantsImpersonate(t *testing.T) {
 		}
 	}
 }
+
+// TestAdapterAggregatesOnlyPerXRDEditRoles pins the adapter's aggregation to a label Crossplane really
+// writes: its RBAC manager labels each per-XRD edit role aggregate-to-edit AND aggregate-to-ns-edit
+// (internal/controller/rbac/definition/roles.go), and no role of the vendored Crossplane chart carries
+// aggregate-to-ns-edit, so the selector picks the per-XRD roles and never crossplane:aggregate-to-edit.
+// A label Crossplane never writes (the old rbac.crossplane.io/xrd) left the adapter with no XR right.
+func TestAdapterAggregatesOnlyPerXRDEditRoles(t *testing.T) {
+	const nsEdit = "rbac.crossplane.io/aggregate-to-ns-edit"
+	tpl, err := os.ReadFile(filepath.Join(chartTemplates, "idp/crossplane-adapter-rbac.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(tpl), "{key: "+nsEdit+`, operator: In, values: ["true"]}`) {
+		t.Errorf("the adapter ClusterRole does not select %s", nsEdit)
+	}
+	vendored, err := os.ReadFile("../../charts/pacto-operator/files/crossplane/crossplane.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(vendored), nsEdit) {
+		t.Errorf("a vendored Crossplane role carries %s: the adapter would aggregate it", nsEdit)
+	}
+}

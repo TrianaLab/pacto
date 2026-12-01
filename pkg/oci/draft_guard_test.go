@@ -7,7 +7,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/oci"
 )
 
-// draftTags is a bundle repository after `pacto declare --draft` ran twice:
+// draftTags is a bundle repository after `pacto block publish --draft` ran twice:
 // one published version and two write-once draft tags.
 var draftTags = []string{"draft-2", "1.0.0", "draft-1"}
 

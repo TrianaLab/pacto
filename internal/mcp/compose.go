@@ -25,6 +25,8 @@ type Modes struct {
 	Fleet    *FleetMode
 	Delivery *DeliveryMode
 	Bundle   *BundleMode
+	// Blocks serves the building-block tools over the kernel.
+	Blocks *BlockMode
 	// Transport is how the server answers (stdio or http), as
 	// pacto_capabilities reports it.
 	Transport string
@@ -36,6 +38,15 @@ type Modes struct {
 	// callers (a fleet-only server), so installation does not read it as
 	// absent.
 	DeliveryHidden bool
+	// State is what every server of this process shares (the snapshots
+	// cursors read); nil builds one for this server alone.
+	State *AgentState
+	// Feedback, when set, records each pacto_feedback report as a run
+	// record; nil keeps reports in the audit log only.
+	Feedback *FeedbackSink
+	// SessionID, when set, is the id of the one HTTP session this server
+	// answers: the session guard picks it before the session opens.
+	SessionID string
 	// publish is set by NewPublishServer, the one server that serves it.
 	publish bool
 }
@@ -44,6 +55,13 @@ type Modes struct {
 type FleetMode struct {
 	Src  FleetQuerySource
 	Opts FleetOptions
+	// Live: some source reads a system that changes while the server runs
+	// (Kubernetes, an Evidence Server, Mira or a registry). Only a live server
+	// serves the change topics and lets an agent subscribe to them.
+	Live bool
+	// Refresh is how often a live server reads Src while an agent
+	// subscribes; zero is 30 seconds.
+	Refresh time.Duration
 }
 
 // DeliveryMode serves the delivery tools for one caller. Writes registers
@@ -88,14 +106,48 @@ type BundleMode struct {
 // New builds one server: the contract tools a allows, then each active mode
 // in m and pacto_capabilities. Pacto's own tools register before the bundle's,
 // and the bundle cannot take a pacto_ name, so it never shadows one.
+//
+// A live fleet mode also serves the change topics and the subscribe
+// handlers; any other server declares no subscription.
 func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
-	server := newBareServer(version, instructionsFor(a, m))
-	registerTools(server, version, a, editOptions(a, m))
-	if m.Fleet != nil {
-		registerFleetTools(server, m.Fleet.Src, m.Fleet.Opts, servedBy(a, m))
+	state := m.State
+	if state == nil {
+		state = NewAgentState()
 	}
+	opts := mcpsdk.ServerOptions{Instructions: instructionsFor(a, m)}
+	if m.SessionID != "" {
+		opts.GetSessionID = func() string { return m.SessionID }
+	}
+	var server *mcpsdk.Server
+	var src FleetQuerySource
+	live := m.Fleet != nil && m.Fleet.Live
+	if m.Fleet != nil {
+		src = pinnedSource(m.Fleet.Src, state.pinned, time.Now)
+	}
+	// A live server with delivery follows what its own agent proposed and
+	// the refusals it may read, with its own credential.
+	var dw *deliveryWatch
+	if live && m.Delivery != nil {
+		dw = newDeliveryWatch(m.Delivery.API, m.Delivery.Reads)
+	}
+	if live {
+		state.hub.use(src, m.Fleet.Refresh)
+		opts.SubscribeHandler, opts.UnsubscribeHandler = state.hub.subscribeHandlers(&server, m.Fleet.Opts.View, dw)
+	}
+	server = newBareServer(version, opts)
+	registerTools(server, a, editOptions(a, m))
+	if m.Fleet != nil {
+		registerFleetTools(server, src, m.Fleet.Opts, servedBy(a, m))
+	}
+	if live {
+		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)
+	}
+	if m.Blocks != nil {
+		registerBlockTools(server, m.Blocks, state.blocks)
+	}
+	registerAgentFlows(server, src, m)
 	if m.Delivery != nil {
-		registerDelivery(server, m.Delivery.API, m.Delivery.Writes, m.Delivery.Refs, m.Delivery.Reads)
+		registerDelivery(server, m.Delivery.API, m.Delivery.Writes, m.Delivery.Refs, m.Delivery.Reads, dw)
 		if m.Delivery.Reads != nil {
 			registerDeliveryReads(server, m.Delivery.Reads)
 		}
@@ -105,14 +157,41 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 			return nil, err
 		}
 	}
+	registerFeedback(server, version, state.feedback, m.Feedback)
 	registerCapabilitiesTool(server, a, m)
 	return server, nil
+}
+
+// agentContextSentence points every server's agent at its agent context and
+// the flow prompts.
+const agentContextSentence = "Read " + agentContextURI + " for the model, the tools, the refusal codes and the safe flows. " +
+	"The prompts pacto_create_infrastructure, pacto_promote and pacto_investigate lead you through creating infrastructure from an offering, " +
+	"promoting through a Stage and investigating a problem."
+
+// registerAgentFlows adds what leads an agent through the common flows: the
+// flow resources over src and m's delivery reads, the prompts and the agent
+// context.
+func registerAgentFlows(server *mcpsdk.Server, src FleetQuerySource, m Modes) {
+	var view FleetView
+	if m.Fleet != nil {
+		view = m.Fleet.Opts.View
+	}
+	var reads DeliveryReads
+	if m.Delivery != nil {
+		reads = m.Delivery.Reads
+	}
+	registerFlows(server, src, view, reads)
+	registerPrompts(server)
+	registerAgentContext(server)
 }
 
 // instructionsFor joins the texts of the contract tools and of every active
 // mode, in registration order.
 func instructionsFor(a Authoring, m Modes) string {
 	parts := []string{baseFor(a)}
+	if m.Blocks != nil {
+		parts = append(parts, blockSentence(m.Blocks))
+	}
 	if m.Fleet != nil {
 		parts = append(parts, fleetInstructions)
 		if m.Fleet.Opts.Stats != nil {
@@ -134,10 +213,14 @@ func instructionsFor(a Authoring, m Modes) string {
 	if m.Bundle != nil {
 		parts = append(parts, capabilityInstructions(m.Bundle.Bundle, m.Bundle.Opts))
 	}
+	parts = append(parts, agentContextSentence)
+	if m.Fleet != nil && m.Fleet.Live {
+		parts = append(parts, "Subscribe to "+strings.Join(topicURIs(), ", ")+" to be notified of what changes.")
+	}
 	return strings.Join(append(parts, capabilitiesInstructions), "\n\n")
 }
 
-// editOptions is what pacto_edit and pacto_create add on a server with modes
+// editOptions is what pacto_edit adds on a server with modes
 // m: the edit's impact over the fleet snapshot (narrowed to the caller's view,
 // as pacto_impact is) when m serves pacto_impact, and the tools a and m
 // register. pacto_edit registers only over stdio, so the view has no token to
@@ -179,11 +262,16 @@ func heldVersion(view *fleet.ServiceView, version string) bool {
 }
 
 // servedBy reports whether a server with contract tools a and modes m
-// registers one of the tools an edit's chain or a next action names.
+// registers one of the tools an edit's chain or a next action names. A
+// next action's pacto_block_plan declares, claims or accepts, which a
+// server that plans only new contracts (Plans without Writes) refuses, so
+// only a block server that writes counts for it.
 func servedBy(a Authoring, m Modes) func(string) bool {
 	authoring := authoringNames(a)
 	return func(tool string) bool {
 		switch tool {
+		case "pacto_block_plan":
+			return m.Blocks != nil && m.Blocks.Writes
 		case "pacto_publish_plan", "pacto_publish":
 			return m.publish
 		case "pacto_delivery_operation_plan":
@@ -191,6 +279,6 @@ func servedBy(a Authoring, m Modes) func(string) bool {
 		case "pacto_impact":
 			return m.Fleet != nil && m.Fleet.Opts.Impact != nil
 		}
-		return slices.Contains(authoring, tool)
+		return slices.Contains(authoring, tool) || slices.Contains(blockToolNames(m.Blocks), tool)
 	}
 }

@@ -28,7 +28,7 @@
 #   6. registry is the one delivery value: the budget reads delivery values 1
 #      (registry), no promoter runs (delivery stays opt-in) and the
 #      installation advertises exactly its three push prefixes;
-#   7. the repository holds a 2-line pacto.yaml and the 5-line caller pacto ci
+#   7. the repository holds a 2-line pacto.yaml and the 15-line caller pacto ci
 #      init writes, both within budget;
 #   8. pacto ci --publish publishes payments 1.0.0 with a derived publish
 #      section, the image taken from the running workload, and the publish
@@ -79,20 +79,14 @@ case "$MODE" in person | agent) ;; *) fail "DAY_ONE_MODE=$MODE: want person or a
 # The tool names live here and in agent_create_contract only, so renaming a
 # tool is one edit. AGENT_FLEET_TOOLS must be listed before delivery is on,
 # AGENT_TOOLS after it, and AGENT_WRITE_TOOLS is exactly the set of listed
-# tools whose readOnlyHint is not true: the authoring write tool, the declare
-# planner the base serves over /mcp and the two delivery write tools an agent
-# gets. No tool may be named override or unfreeze.
-#
-# BLOCKED (Decision 13, reported to 510-S10 #624): the dashboard's /mcp is
-# remote, so it serves no pacto_create or pacto_check (internal/mcp/
-# capabilities.go authoringNames), and agent mode stops at the first tools/list.
-# It therefore has no ci.mk target and no ci-e2e-kind leg yet. 510-S10 P13b
-# swaps these arrays and agent_create_contract to pacto_block_plan and
-# pacto_block_check, then adds back test-acceptance-kind-day-one-agent
-# (DAY_ONE_MODE=agent KIND_CLUSTER=pacto-day-one-agent) and its matrix leg.
-AGENT_FLEET_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_create pacto_check)
-AGENT_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_create pacto_check pacto_delivery_caller pacto_delivery_status)
-AGENT_WRITE_TOOLS=(pacto_create pacto_declare pacto_delivery_cancel pacto_delivery_operation_propose)
+# tools whose readOnlyHint is not true: the feedback report and the two
+# delivery write tools an agent gets. The dashboard's /mcp is remote, so of
+# the block tools it serves the reads and pacto_block_plan, which drafts a new
+# contract and writes nothing; pacto_block_publish runs over stdio only. No
+# tool may be named override or unfreeze.
+AGENT_FLEET_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_block_plan pacto_block_check)
+AGENT_TOOLS=(pacto_fleet_search pacto_fleet_get pacto_block_plan pacto_block_check pacto_delivery_caller pacto_delivery_status)
+AGENT_WRITE_TOOLS=(pacto_feedback pacto_delivery_cancel pacto_delivery_operation_propose)
 AGENT_SA=day-one-agent
 AGENT_USER="system:serviceaccount:agents:$AGENT_SA"
 AGENT_TOKEN=
@@ -124,14 +118,16 @@ agent_tool_list() {
   echo "$list"
 }
 # agent_create_contract OWNER — the agent writes payments/pacto.yaml from the
-# contract document the authoring tool answers for a service with only a name
-# and an owner, in its declarations field (the pacto.yaml text).
+# plan pacto_block_plan answers for a new service with only a name and an
+# owner (kind service, start scratch): its declarations field is the
+# pacto.yaml text, and a plan with no refusals is a contract that checks.
 agent_create_contract() {
   local out doc
-  out="$(agent_ok pacto_create "$(jq -nc --arg o "$1" '{name: "payments", owner: $o, dry_run: true}')")"
+  out="$(agent_ok pacto_block_plan "$(jq -nc --arg o "$1" '{kind: "service", name: "payments", owner: $o, start: {scratch: {}}}')")"
   doc="$(jq -r '.declarations // empty' <<<"$out" 2>/dev/null || true)"
-  [ -n "$doc" ] || fail "pacto_create answered no pacto.yaml text for {name: payments, owner: $1}: $out"
-  printf '%s\n' "$doc" > "$REPO/payments/pacto.yaml"
+  [ -n "$doc" ] || fail "${AGENT_FLEET_TOOLS[2]} answered no pacto.yaml text for {name: payments, owner: $1}: $out"
+  jq -e '(.refusals // []) == []' <<<"$out" >/dev/null || fail "${AGENT_FLEET_TOOLS[2]} refused the new contract: $out"
+  printf '%s' "$doc" > "$REPO/payments/pacto.yaml"
 }
 
 REG_PF_PID=
@@ -375,19 +371,19 @@ if [ "$MODE" = agent ]; then
   agent_search() {
     local out
     out="$(agent_ok pacto_fleet_search "$(jq -nc --arg t "$1" '{text: $t}')")"
-    jq -e '.meta.asOf and .meta.completeness' >/dev/null <<<"$out" || fail "pacto_fleet_search carries no asOf or completeness: $out"
+    jq -e '.meta.asOf and .meta.completeness' >/dev/null <<<"$out" || fail "${AGENT_FLEET_TOOLS[0]} carries no asOf or completeness: $out"
     echo "$out"
   }
   agent_sees_inferred() {
     agent_search payments | jq -e 'any(.services[]; .name == "k8s:staging/Deployment/payments" and .declaration == "inferred")' >/dev/null
   }
-  eventually 20 agent_sees_inferred || fail "pacto_fleet_search never named payments inferred to the agent: $(agent_search payments)"
+  eventually 20 agent_sees_inferred || fail "${AGENT_FLEET_TOOLS[0]} never named payments inferred to the agent: $(agent_search payments)"
   SEARCH="$(agent_search payments)"
   # The negative control: the viewer above sees finance/ledger, the agent,
   # with no grant in finance, never does.
   LEDGER="$(agent_search ledger)"
   jq -e '.services == [] and ((.externals // []) == [])' <<<"$LEDGER" >/dev/null || fail "the agent sees ledger, in finance: $LEDGER"
-  pass "the agent's pacto_fleet_search names payments inferred (asOf $(jq -r .meta.asOf <<<"$SEARCH"), completeness $(jq -r .meta.completeness <<<"$SEARCH")) and finds no ledger, which the viewer sees in finance"
+  pass "the agent's ${AGENT_FLEET_TOOLS[0]} names payments inferred (asOf $(jq -r .meta.asOf <<<"$SEARCH"), completeness $(jq -r .meta.completeness <<<"$SEARCH")) and finds no ledger, which the viewer sees in finance"
 fi
 
 section "STEP 6: registry is the one delivery value, and no promoter runs"
@@ -428,20 +424,19 @@ mkdir -p "$REPO/.github"
 # approval counts. Both fit the two lines in flow style.
 if [ "$MODE" = agent ]; then
   agent_create_contract team-payments
-  # pacto_check reads the folder named by path, the agent's checkout.
-  CHECKED_CONTRACT="$(agent_ok pacto_check '{"path":"payments"}')"
-  jq -e '.valid == true' <<<"$CHECKED_CONTRACT" >/dev/null || fail "pacto_check does not read the agent's pacto.yaml valid: $CHECKED_CONTRACT"
 else
   printf 'service:\n  {name: payments, owner: {team: team-payments}}\n' > "$REPO/payments/pacto.yaml"
 fi
 "$PACTO" ci init "$REPO" >/dev/null || fail "pacto ci init failed"
-cmp -s "$REPO/.github/workflows/pacto.yml" "$_PACTO_ROOT/examples/ci/github/pacto.yml" \
+# The example shows a release build's pin as a placeholder; this pacto pins the major.
+unpin() { sed -E 's#(uses: trianalab/pacto@).*#\1REF#' "$1"; }
+cmp -s <(unpin "$REPO/.github/workflows/pacto.yml") <(unpin "$_PACTO_ROOT/examples/ci/github/pacto.yml") \
   || fail "the caller pacto ci init wrote differs from examples/ci/github/pacto.yml"
 budget contract "$REPO/payments/pacto.yaml"
 budget caller "$REPO/.github/workflows/pacto.yml"
 # MCP has no tool for pacto ci init: a person runs it once per repository,
 # and it is no step the developer repeats.
-[ "$MODE" = person ] || pass "the agent wrote payments/pacto.yaml through pacto_create and pacto_check read it valid; the caller is the file a person's one pacto ci init writes"
+[ "$MODE" = person ] || pass "the agent wrote payments/pacto.yaml from ${AGENT_FLEET_TOOLS[2]} with no refusal; the caller is the file a person's one pacto ci init writes"
 git -C "$REPO" add -A
 git -C "$REPO" -c user.email=ci@e.com -c user.name=ci commit -qm "payments"
 
@@ -458,7 +453,7 @@ PLAN="$(cd "$REPO" && reg "$PACTO" ci --registry "$REG_HOST/acme" --output-forma
 echo "$PLAN" > "$WORK/plan.json"
 # Outside GitHub Actions there is no OIDC token, and deriving the first
 # version needs the publisher identity; the action then signs with the
-# repository's sign-key secret (pacto-actions ci.yml), as this rerun does.
+# action's sign-key input (action.yml), as this rerun does.
 SIGNED_BY="keyless (OIDC)"
 if ! PUBLISHED="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" 2>&1)"; then
   grep -q 'no OIDC token' <<<"$PUBLISHED" || { echo "$PLAN" >&2; echo "$PUBLISHED" >&2; fail "pacto ci --publish failed"; }
@@ -509,8 +504,8 @@ if [ "$MODE" = agent ]; then
     agent_ok pacto_fleet_get '{"service":"payments"}' | jq -e '.meta.asOf and .meta.completeness
       and .service.declaration == "declared" and any(.revisions[]; .version == "1.0.0")' >/dev/null
   }
-  eventually 30 agent_sees_declared || fail "pacto_fleet_get never read payments declared at 1.0.0 for the agent: $(agent pacto_fleet_get '{"service":"payments"}')"
-  pass "the agent's pacto_fleet_get reads payments declared at 1.0.0, with asOf and completeness"
+  eventually 30 agent_sees_declared || fail "${AGENT_FLEET_TOOLS[1]} never read payments declared at 1.0.0 for the agent: $(agent ${AGENT_FLEET_TOOLS[1]} '{"service":"payments"}')"
+  pass "the agent's ${AGENT_FLEET_TOOLS[1]} reads payments declared at 1.0.0, with asOf and completeness"
 fi
 
 section "STEP 10: delivery on with the opt-in: profile idp and its Flux"
@@ -518,10 +513,11 @@ section "STEP 10: delivery on with the opt-in: profile idp and its Flux"
 # signing method, the recorder stays off (values.yaml), and the publisher rule
 # derived from delivery.publishers.registry needs none. The rest are harness
 # keys (budgetcheck harnessKeys): the images, the plain-HTTP registry, the
-# private Sigstore root and time.
+# private Sigstore root, the namespaces it is copied to and time.
 DNS=pacto-delivery
 helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set profile=idp --set idp.flux.install=true \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
+  --set "delivery.publishers.trustedRootNamespaces={staging,production}" \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
   --set "delivery.insecureRegistries[0]=$REG_HOST" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
   --wait --timeout 300s >/dev/null || fail "helm upgrade pacto with profile idp and its Flux did not roll out"

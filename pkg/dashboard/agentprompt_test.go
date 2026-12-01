@@ -1,0 +1,33 @@
+package dashboard
+
+import (
+	"net/http"
+	"net/url"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// TestAgentPromptRoute: the route hands every argument to the shared
+// templates and answers their text; a refused argument is a 422 with its
+// code, and no templates register no route.
+func TestAgentPromptRoute(t *testing.T) {
+	expectStatus(t, mapServer(t, Options{})+"/api/agent-prompt?name=fix_problem", http.StatusNotFound)
+	var got map[string]string
+	base := mapServer(t, Options{AgentPrompt: func(name string, args map[string]string) (string, error) {
+		got = args
+		if args["scope"] == "owner" && args["key"] == "" {
+			return "", refusal.New(refusal.ArgumentInvalid, "key", "key is required")
+		}
+		return name + " for " + args["code"], nil
+	}})
+	q := url.Values{"name": {"fix_problem"}, "code": {"PlanStale"}, "subject": {"service/payments"}, "field": {"f"}, "message": {"m"}, "next": {"n"},
+		"asOf": {"t"}, "completeness": {"partial"}}
+	var answer AgentPromptAnswer
+	getJSON(t, base+"/api/agent-prompt?"+q.Encode(), http.StatusOK, &answer)
+	if answer.Name != "fix_problem" || answer.Prompt != "fix_problem for PlanStale" || got["as_of"] != "t" || got["completeness"] != "partial" || got["subject"] != "service/payments" {
+		t.Fatalf("answer = %+v, args = %v", answer, got)
+	}
+	expectStatus(t, base+"/api/agent-prompt?name=fix_all_in_scope&scope=owner", http.StatusUnprocessableEntity)
+	expectStatus(t, base+"/api/agent-prompt?name=deploy", http.StatusUnprocessableEntity)
+}

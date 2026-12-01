@@ -1,12 +1,14 @@
 package fleet
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/lock"
 )
 
 // pluginPath is the http-service golden path naming a dockerfile plugin, also
@@ -84,10 +86,10 @@ func checkRequirements(t *testing.T, d *TemplateDetail) {
 func TestTemplateDetail_Instantiate(t *testing.T) {
 	pinned := "oci://ghcr.io/acme/http-service@sha256:" + strings.Repeat("a", 64)
 	tests := []struct {
-		name, requested, resolved, ref string
+		name, requested, resolved, ref, mcp string
 	}{
-		{"digest-pinned", "oci://ghcr.io/acme/http-service:1.0.0", pinned, pinned},
-		{"local directory", "file:///srv/paths/http-service", "", "/srv/paths/http-service"},
+		{"digest-pinned", "oci://ghcr.io/acme/http-service:1.0.0", pinned, pinned, "pacto_block_plan with kind golden-path, start golden_path: " + pinned + ", name and owner"},
+		{"local directory", "file:///srv/paths/http-service", "", "/srv/paths/http-service", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,13 +98,29 @@ func TestTemplateDetail_Instantiate(t *testing.T) {
 			rev.Provenance = &BundleProvenance{Signature: BundleSignature{Status: SignatureVerified, Signer: "platform@acme.dev", Issuer: "https://accounts.acme.dev"}}
 			d := goldenDetail(t, buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{rev}}), "http-service").Template
 			want := "pacto init <name> --from " + tt.ref + " --owner <team>"
-			if d.Instantiate == nil || d.Instantiate.Ref != tt.ref || d.Instantiate.CLI != want || !strings.Contains(d.Instantiate.MCP, "from: "+tt.ref) || d.InstantiateReason != "" {
+			if d.Instantiate == nil || d.Instantiate.Ref != tt.ref || d.Instantiate.CLI != want || d.Instantiate.MCP != tt.mcp || d.InstantiateReason != "" {
 				t.Errorf("instantiate = %+v, reason %q", d.Instantiate, d.InstantiateReason)
 			}
 			if d.Signature == nil || d.Signature.Status != SignatureVerified || d.Signature.Signer != "platform@acme.dev" {
 				t.Errorf("signature = %+v", d.Signature)
 			}
 		})
+	}
+}
+
+// TestTemplateDetailLadderAndSkeletons (DM-08): a golden path's detail
+// carries the ladder it assigns and the skeletons it offers, and its
+// command picks a language when it offers several.
+func TestTemplateDetailLadderAndSkeletons(t *testing.T) {
+	c := pluginPath()
+	c.Service.Template.Ladder = "data"
+	c.Service.Template.Skeletons = []contract.TemplateSkeleton{{ID: "go", Name: "Go", Ref: "skeletons/go"}, {ID: "python", Ref: "skeletons/python"}}
+	rev := ociRev(acme, c, pathFiles)
+	rev.ResolvedRef = "oci://ghcr.io/acme/http-service@sha256:" + strings.Repeat("a", 64)
+	d := goldenDetail(t, buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{rev}}), "http-service").Template
+	if d.Ladder != "data" || len(d.Skeletons) != 2 || d.Skeletons[0].Name != "Go" ||
+		!strings.HasSuffix(d.Instantiate.CLI, " --language <go|python>") || !strings.HasSuffix(d.Instantiate.MCP, " and language") {
+		t.Fatalf("%+v %+v", d, d.Instantiate)
 	}
 }
 
@@ -306,5 +324,37 @@ func TestGoldenPathDependencies(t *testing.T) {
 	}
 	if !labels["postgresql"] || !labels["orders"] || d.Summary.DeclaredDependencies != 2 {
 		t.Errorf("dependencies preview = %+v, declared %d", d.Dependencies.Items, d.Summary.DeclaredDependencies)
+	}
+}
+
+// TestOriginBehindAndRevisionUsage: a service whose origin is an older
+// revision than the newest of its golden path reads behind, with the
+// upgrade command; the golden path counts its services per revision.
+func TestOriginBehindAndRevisionUsage(t *testing.T) {
+	newer := fstest.MapFS{"README.md": {Data: []byte("# http-service 1.1\n")}}
+	hash, err := lock.HashFS(newer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vouchers := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "vouchers", Version: "0.1.0", Owner: contract.Owner{Team: "checkout"},
+		Origin: &contract.Origin{Ref: "oci://ghcr.io/acme/http-service:1.1.0", Digest: hash}}}
+	q := goldenFleet(t, ociRev(acme, templated("http-service", "1.1.0"), newer), ociRev(acme, vouchers, nil))
+	b := goldenDetail(t, q, "gift-cards").Origin.Behind
+	if b == nil || b.Version != "1.0.0" || b.Newest != "1.1.0" ||
+		b.Upgrade != "pacto block plan golden-path/gift-cards --start upgrade-origin:ghcr.io/acme/http-service:1.1.0 --dir <checkout of gift-cards>" {
+		t.Fatalf("behind = %+v", b)
+	}
+	if b := goldenDetail(t, q, "vouchers").Origin.Behind; b != nil {
+		t.Errorf("a service on the newest revision is behind: %+v", b)
+	}
+	d := goldenDetail(t, q, "http-service").Template
+	if want := []RevisionUsage{{"1.0.0", 1}, {"1.1.0", 1}}; !slices.Equal(d.ByRevision, want) {
+		t.Errorf("by revision = %+v", d.ByRevision)
+	}
+	if goldenDetail(t, goldenFleet(t), "gift-cards").Origin.Behind != nil {
+		t.Error("a service on the only revision is behind")
+	}
+	if q.behind(&ServiceRecord{}, &ContractRevision{ServiceKey: "nope"}) != nil {
+		t.Error("a golden path outside the view has no newest revision")
 	}
 }

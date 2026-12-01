@@ -446,6 +446,30 @@ func TestEvidenceServeClusterNameNeedsID(t *testing.T) {
 	}
 }
 
+func TestEvidenceProvisionedExpiryFlags(t *testing.T) {
+	ref := "oci://ghcr.io/acme/orders@sha256:" + strings.Repeat("a", 64)
+	base := []string{"evidence", "provisioned", "--contract", ref, "--configuration", "cert", "--provider", "acme-tls", "--phase", "Failed",
+		"--environment", "production", "--observed-at", "2026-11-06T10:00:00Z"}
+	out, err := runEvidence(t, append(base, "--expires-at", "2026-12-01T10:00:00Z", "--reason", "issuer refused the order")...)
+	if err != nil {
+		t.Fatalf("provisioned: %v", err)
+	}
+	var set evidence.EvidenceSet
+	if err := json.Unmarshal([]byte(out), &set); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	p, err := set.Observations[0].GetProvisionedObservation()
+	if err != nil || p.ExpiresAt == nil || !p.ExpiresAt.Equal(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)) || p.Reason != "issuer refused the order" {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+	if _, err := runEvidence(t, append(base, "--expires-at", "next week")...); err == nil || !strings.Contains(err.Error(), "--expires-at") {
+		t.Errorf("a malformed expiry: err = %v", err)
+	}
+	if _, err := runEvidence(t, append(base, "--reason", strings.Repeat("a", 257))...); err == nil {
+		t.Error("a 257-byte reason accepted")
+	}
+}
+
 func TestEvidenceProvisionedFlags(t *testing.T) {
 	ref := "oci://ghcr.io/acme/orders@sha256:" + strings.Repeat("a", 64)
 	base := []string{"evidence", "provisioned", "--contract", ref, "--configuration", "db", "--provider", "acme-db", "--phase", "Ready",

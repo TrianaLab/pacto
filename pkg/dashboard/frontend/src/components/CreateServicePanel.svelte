@@ -27,7 +27,7 @@
   // A created draft's review link names the draft (draftTag), its service (draftName)
   // and its repository when not the default (draftRepository): the form starts with
   // them and Review opens that draft.
-  let { pathKey = '', pathName = '', pathVersion = '', requested = [], canCreate = false, portalCreateURL = '', signed = '', draftName = '', draftTag = '', draftRepository = '', commands = undefined } = $props();
+  let { pathKey = '', pathName = '', pathVersion = '', requested = [], canCreate = false, portalCreateURL = '', signed = '', draftName = '', draftTag = '', draftRepository = '', commands = undefined, skeletons = [], ladder = '' } = $props();
   const uid = $props.id();
 
   let here = $state(false);
@@ -37,6 +37,9 @@
   let namespace = $state('');
   let repository = $state('');
   let revision = $state('');
+  // The language the service starts from: one of the path's skeletons, the first by default.
+  let language = $state('');
+  const chosen = $derived(language || skeletons[0]?.id || '');
   let once = $state({});
   let perEnv = $state({});
   let env = $state('');
@@ -78,7 +81,7 @@
   function inputs() {
     return {
       path: pathKey, name: name.trim(), owner: owner.trim() || undefined, namespace: namespace.trim(),
-      repository: repository.trim() || undefined, revision: revision.trim() || undefined,
+      repository: repository.trim() || undefined, revision: revision.trim() || undefined, language: chosen || undefined,
       offerings: offeringPicks(offerings, once, env.trim(), perEnv), fromDraft: draft || undefined,
     };
   }
@@ -130,7 +133,7 @@
     let kept = null;
     try { kept = JSON.parse(sessionStorage.getItem(keepKey(signed)) || 'null'); } catch { kept = null; }
     if (!kept) return;
-    ({ name, owner, namespace, repository, revision, once, perEnv, env, draft } = kept);
+    ({ name, owner, namespace, repository, revision, language = '', once, perEnv, env, draft } = kept);
     load({ intentDigest: signed }).then(() => {
       if (!p || !fresh) return;
       if (!answer.signedIn) movedText = 'Your signing login expired or was used: review and sign again';
@@ -140,7 +143,7 @@
 
   function startSign(e) {
     // The planned revision rides along, so the plan after the login is the one signed.
-    const kept = { name, owner, namespace, repository, revision: revision.trim() || p.revision, once, perEnv, env, draft };
+    const kept = { name, owner, namespace, repository, revision: revision.trim() || p.revision, language, once, perEnv, env, draft };
     try { sessionStorage.setItem(keepKey(p.intentDigest), JSON.stringify(kept)); } catch { /* the person fills the form again */ }
     if (hostSignsIn()) {
       e.preventDefault();
@@ -198,7 +201,7 @@
   <div class="cs-refusal" data-testid="create-refusal" data-code={r.code}>
     <p class="cs-p"><strong>{r.code}</strong>: <bdi>{r.message}</bdi>{#if closestText(r)}<span class="cs-closest" data-testid="create-closest">, {closestText(r)}</span>{/if}</p>
     {#if isCommand(r.cli)}<div class="cs-cmd"><span class="t-meta">CLI</span> <Copyable value={r.cli} label="CLI command" /></div>{:else if r.cli}<p class="cs-p" data-testid="create-next">Next: {r.cli}</p>{/if}
-    {#if r.mcp?.startsWith('{')}<div class="cs-cmd"><span class="t-meta">MCP</span> <Copyable value={`pacto_create_service ${r.mcp}`} label="MCP arguments" /></div>{/if}
+    {#if r.mcp?.startsWith('{')}<div class="cs-cmd"><span class="t-meta">MCP</span> <Copyable value={`pacto_block_plan ${r.mcp}`} label="MCP arguments" /></div>{/if}
   </div>
 {/snippet}
 
@@ -237,7 +240,7 @@
     {#each params(o) as x (x.path)}
       {@render valueInput(o, x, fieldKey(o.offering, x.path), once[o.offering]?.[x.path], setOnce)}
     {/each}
-    {#if moreText(params(o).length, o.parametersTotal, 'fields')}<p class="t-meta cs-p" data-testid="create-more-fields">{moreText(params(o).length, o.parametersTotal, 'fields')}: set them with pacto init --values or pacto_create_service</p>{/if}
+    {#if moreText(params(o).length, o.parametersTotal, 'fields')}<p class="t-meta cs-p" data-testid="create-more-fields">{moreText(params(o).length, o.parametersTotal, 'fields')}: set them with pacto init --values or pacto_block_plan</p>{/if}
     {#if o.guarantees?.length}
       <Fold title="Guarantees" level={5} meta={formatCount(o.guarantees.length)} testid="create-guarantees">
         {#each o.guarantees as g (g.interface)}<p class="cs-p"><bdi>{g.interface}</bdi>: {g.text}</p>{/each}
@@ -258,7 +261,15 @@
     {/if}
     {#if showForm}
       <form class="cs-form" onsubmit={review} novalidate data-testid="create-form">
-        <p class="cs-p cs-path">Golden path <bdi title={pathName}>{pathName}</bdi>{#if pathVersion}{' '}<span class="t-meta">{pathVersion}</span>{/if}</p>
+        <p class="cs-p cs-path">Golden path <bdi title={pathName}>{pathName}</bdi>{#if pathVersion}{' '}<span class="t-meta">{pathVersion}</span>{/if}{#if ladder}<span class="t-meta" data-testid="create-ladder">, follows the <bdi>{ladder}</bdi> ladder</span>{/if}</p>
+        {#if skeletons.length > 1}
+          <fieldset class="cs-wide cs-langs" data-testid="create-language">
+            <legend>Language</legend>
+            {#each skeletons as sk (sk.id)}
+              <label><input type="radio" name={`${uid}-language`} value={sk.id} checked={chosen === sk.id} onchange={() => (language = sk.id)} />{sk.name || sk.id}</label>
+            {/each}
+          </fieldset>
+        {/if}
         <label class="cs-field"><span>Name</span><input class="input" bind:value={name} required maxlength="63" autocomplete="off" aria-invalid={touched && fieldError.field === 'name' ? 'true' : undefined} aria-describedby={`${uid}-err`} data-testid="create-name" /></label>
         <label class="cs-field"><span>Owner team</span><input class="input" bind:value={owner} maxlength="253" autocomplete="off" aria-invalid={touched && fieldError.field === 'owner' ? 'true' : undefined} aria-describedby={`${uid}-err`} data-testid="create-owner" /></label>
         <label class="cs-field"><span>Namespace</span><input class="input" bind:value={namespace} required maxlength="63" autocomplete="off" aria-invalid={touched && fieldError.field === 'namespace' ? 'true' : undefined} aria-describedby={`${uid}-err`} data-testid="create-namespace" /></label>
@@ -401,6 +412,9 @@
   .cs-h { margin: 0; font-size: var(--text-base); }
   .cs-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18ch), 1fr)); align-items: end; gap: var(--sp-2); min-inline-size: 0; }
   .cs-path, .cs-wide { grid-column: 1 / -1; }
+  .cs-langs { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+  .cs-langs legend { padding: 0; color: var(--c-text-2); }
+  .cs-langs label { display: inline-flex; align-items: center; gap: var(--sp-1); }
   .cs-field { display: flex; flex-direction: column; gap: var(--sp-1); min-inline-size: 0; }
   .cs-field .input, .cs-param .input { inline-size: 100%; }
   .cs-facts { margin: 0; display: flex; flex-direction: column; }

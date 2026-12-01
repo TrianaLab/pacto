@@ -1,0 +1,44 @@
+# The postgresql offering: a PostgreSQL database per service, provisioned
+# from the Composition its class names (the postgresql package in the same
+# catalog), by the producer the platform team picked for the environment:
+# CloudNativePG in the cluster or Amazon RDS. A consumer names it in
+# configurations[].ref with the values configuration/provisioning.schema.json
+# accepts; class and version are set
+# once, storage and backup retention may change per environment.
+pactoVersion: "2.6"
+service:
+  name: postgresql
+  version: 1.0.0
+  offering: postgresql
+  summary: PostgreSQL databases run by CloudNativePG or Amazon RDS, as the platform picks per environment, with point-in-time recovery
+  owner:
+    team: platform
+workload: service
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 40
+      description: What a consumer gets, the outputs it reads and how to recover the database
+    - id: point-in-time-recovery
+      type: document
+      category: backup-recovery
+      status: done
+      evidence: docs/overview.md
+      weight: 60
+      description: Write-ahead log archive and daily base backups into a bucket, kept for backupRetentionDays

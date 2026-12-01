@@ -14,7 +14,7 @@ import (
 // snapshot checks evidence age with the dashboard's window unless told not to.
 func TestFleetFreshnessDefaultsToRecentWindow(t *testing.T) {
 	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
-	for _, path := range [][]string{{"fleet"}, {"mcp"}, {"tui"}, {"impact"}} {
+	for _, path := range [][]string{{"fleet"}, {"mcp"}, {"impact"}} {
 		cmd, _, err := root.Find(path)
 		if err != nil {
 			t.Fatalf("%v: %v", path, err)

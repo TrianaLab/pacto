@@ -356,6 +356,14 @@ func TestUnreadableOfferingSchemaIsUnverified(t *testing.T) {
 	}
 }
 
+// TestEnvironmentSecretReferencePasses: an environment that sets a
+// writeOnly field to a Secret reference gets no finding.
+func TestEnvironmentSecretReferencePasses(t *testing.T) {
+	if st := envProduction(t, "database: {password: {secretKeyRef: {name: pg, key: password}}}\n"); len(st.Errors) != 0 || len(st.Warnings) != 0 {
+		t.Fatalf("got %+v %+v", st.Errors, st.Warnings)
+	}
+}
+
 func TestParameterErrorNeverEchoesWriteOnlyValue(t *testing.T) {
 	st := envProduction(t, `database: {password: "short-secret"}`+"\n")
 	if codes(st) != string(finding.CodeParameterSensitive) {

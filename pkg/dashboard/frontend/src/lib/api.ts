@@ -605,7 +605,7 @@ export const api = {
   fleetImpactRefs: (old: string, next: string): Promise<JSON200<'fleet-impact'>> =>
     unwrap(client.GET('/api/fleet/impact', { params: { query: { old, new: next } } })),
   /** Plans "Accept all proposed ranges" for a service, or accepting one of its
-   *  acceptance drafts: the plan, the exact pacto accept command a person runs and
+   *  acceptance drafts: the plan, the exact pacto block plan service/<repository> command a person runs and
    *  what they can do with it here. The plan never signs and never writes. */
   fleetAccept: (serviceKey: string, fromDraft?: string): Promise<AcceptPlanAnswer> =>
     unwrap(client.POST('/api/fleet/accept', { body: fromDraft ? { serviceKey, fromDraft } : { serviceKey } })),

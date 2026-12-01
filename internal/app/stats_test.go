@@ -324,3 +324,27 @@ func TestServiceStatsRestrictedSaysCoverageWithheld(t *testing.T) {
 		t.Fatalf("stats = %+v err = %v", st, err)
 	}
 }
+
+// TestServiceStatsRecordsBehindOneNumber: the records behind a metric come
+// from the same scoped read as the totals, so a restricted caller lists only
+// its view and the hidden count stays the number's; an unknown metric is an
+// error.
+func TestServiceStatsRecordsBehindOneNumber(t *testing.T) {
+	t.Parallel()
+	s, path := statsService(t, nil, diffRecord("payments"), diffRecord("orders"))
+	st, recs, err := s.StatsRecords(t.Context(), StatsRequest{Registry: path, Query: statsWindow(), Now: statsClock, Metric: "breaking"})
+	if err != nil || len(recs) != 2 || st.Runs != 2 || st.Registry != path {
+		t.Fatalf("records = %d, stats = %+v, err = %v", len(recs), st, err)
+	}
+	scope := stats.Scope{Restricted: true, Names: []string{"payments"}, Place: func(name string) (stats.Placement, bool) { return stats.Placement{}, name == "payments" }}
+	_, recs, err = s.StatsRecords(t.Context(), StatsRequest{Registry: path, Query: statsWindow(), Scope: scope, Now: statsClock, Metric: "breaking"})
+	if err != nil || len(recs) != 1 || recs[0].Service != "payments" {
+		t.Fatalf("restricted records = %+v, err = %v", recs, err)
+	}
+	if _, _, err := s.StatsRecords(t.Context(), StatsRequest{Registry: path, Query: statsWindow(), Now: statsClock, Metric: "nope"}); err == nil {
+		t.Error("an unknown metric listed records")
+	}
+	if _, _, err := s.StatsRecords(t.Context(), StatsRequest{Registry: "127.0.0.1:1/nowhere", Query: statsWindow(), Now: statsClock, Metric: "breaking"}); err == nil {
+		t.Error("an unreadable repository listed records")
+	}
+}

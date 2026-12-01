@@ -3,7 +3,9 @@
 This page is for an engineer who wants an AI agent, such as Claude, Cursor
 or Copilot, to use Pacto. It covers how to connect the agent, what it can do
 and the limits that keep it safe. Every tool and input is listed
-in the [MCP reference](mcp-reference.md).
+in the [MCP reference](mcp-reference.md). Once it is connected,
+[Related context, change notices and flows](mcp-agent-flows.md) shows how
+the agent works with few calls and small answers.
 
 Words in links are defined in the [glossary](glossary.md): [MCP](glossary.md#mcp),
 [contract](glossary.md#contract), [bundle](glossary.md#bundle),
@@ -218,18 +220,21 @@ your credentials is you to the cluster. Have the agent fill `on_behalf_of` on
 person cannot also approve the change, which keeps two people on every
 change.
 
+Over HTTP, add `?scope=read-only` to the `/mcp` URL to drop the tools that ask
+for or cancel a change, even when the cluster counts the caller as an agent.
+`?scope=authoring` keeps what the cluster allows. Neither adds a tool the
+cluster does not allow.
+
 ## What keeps it safe
 
 - **An agent never approves.** In delivery mode it can ask for a change, and
   Pacto's checks and the owning team decide
   ([Who may approve](integrations/kubernetes/delivery.md#who-may-approve)).
   There is no approve tool.
-- **An agent's create is a draft.** `pacto_create_service` on `/mcp` leaves
-  a `draft-<n>` a person reviews and signs in the dashboard, and only after
-  the platform team grants the caller `create` on
-  `services.pacto.trianalab.io`; see
-  [Create a service from the dashboard or an agent](golden-paths.md#create-a-service-from-the-dashboard-or-an-agent).
-  The write sends back the plan's `intent_digest` and `revision`.
+- **An agent's write is a draft.** `pacto_block_publish` leaves a
+  `draft-<n>` a person reviews and signs; it writes only the plan
+  `pacto_block_plan` answered, by its `intent_digest`; see
+  [plan and publish a block](mcp-reference.md#plan-and-publish-a-block).
 - **Calls to your service are read-only by default.** Only `GET` and `HEAD`
   operations become tools unless you pass `--allow-writes`. Each call stops
   after 30 seconds and follows no redirect.
@@ -254,16 +259,18 @@ change.
   token (`--exchange-client-id`) and the API server names the caller, as the
   dashboard does. See
   [agents over the network](integrations/kubernetes/delivery-agents.md#agents-over-the-network).
-- **Over HTTP the only contract tool is `pacto_schema`.** `pacto_create`,
-  `pacto_edit` and `pacto_check` read and write the server's folders, read
-  its kubeconfig and follow refs with its registry credentials, so they run
-  beside the agent with `pacto mcp` over stdio.
+- **Over HTTP the only contract-file tool is `pacto_schema`.** `pacto_edit`
+  and `pacto_check` read and write the server's folders and follow refs with
+  its registry credentials, and every block plan but a new contract reads its
+  cluster, folders and registries, so they run beside the agent with
+  `pacto mcp` over stdio.
 
 ## Which tools exist
 
 | Tools | Mode | Read or write |
 |---|---|---|
-| `pacto_create`, `pacto_edit` | every mode but `--root`, over stdio only | Write contract files. `pacto_create` with `pactify: true` does what `pacto init` does for a folder or a cluster (see [Pactify a service](pactify.md)) |
+| `pacto_edit` | every mode but `--root`, over stdio only | Write contract files |
+| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` drafts only a new contract and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [Pactify a service](pactify.md)) |
 | `pacto_check` | every mode but `--root`, over stdio only | Read |
 | `pacto_schema` | every mode but `--root` | Read |
 | `pacto_capabilities` | every mode but `--root` | Read: what this server serves and who the caller is |

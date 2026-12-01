@@ -31,7 +31,8 @@ import { COHESION_ALLOWLIST } from './cohesionAllowlist.ts';
 
 const SRC = join(process.cwd(), 'src'); // vitest runs from the frontend package root
 
-const FETCH_ALLOW = ['lib/transport.ts'];
+// story/main.ts is the demo-only story build: it reads the demo's own version.json, never the backend.
+const FETCH_ALLOW = ['lib/transport.ts', 'story/main.ts'];
 const API_PATH_ALLOW = ['lib/transport.ts', 'lib/api.ts'];
 
 function sourceFiles(dir: string): string[] {
@@ -1207,5 +1208,34 @@ describe('one component per control', () => {
     for (const need of ['aria-haspopup="listbox"', 'role="listbox"', 'role="option"', 'aria-activedescendant', 'aria-expanded', 'Escape:', "'ArrowDown'", 'var(--z-dropdown)']) {
       expect(lb, need).toContain(need);
     }
+  });
+});
+
+/**
+ * Agent parity (Amendment A11): every operation a view calls through the
+ * generated SDK has an agent path in internal/cli/testdata/agent-paths.yaml,
+ * the map TestEveryUIOperationHasAnAgentPath holds to the dashboard OpenAPI
+ * and the MCP tools. A view cannot call an endpoint the map does not know.
+ */
+describe('agent parity', () => {
+  const spec = JSON.parse(readFileSync(join(SRC, 'lib/generated/openapi.json'), 'utf8')) as {
+    paths: Record<string, Record<string, { operationId?: string }>>;
+  };
+  const mapped = new Set(
+    readFileSync(join(process.cwd(), '../../../internal/cli/testdata/agent-paths.yaml'), 'utf8')
+      .split('\n')
+      .map((l) => /^([a-z][a-z-]*):/.exec(l)?.[1])
+      .filter((id): id is string => !!id),
+  );
+  const CALL = /\.(GET|POST|PUT|PATCH|DELETE)\(\s*['"`]([^'"`]+)['"`]/g;
+
+  it('uiCallsOnlyMappedOperations', () => {
+    const calls = files.flatMap((f) => [...f.body.matchAll(CALL)].map((m) => ({ rel: f.rel, method: m[1].toLowerCase(), path: m[2] })));
+    expect(calls.length).toBeGreaterThan(20);
+    const offenders = calls
+      .map((c) => ({ ...c, id: spec.paths[c.path]?.[c.method]?.operationId }))
+      .filter((c) => !c.id || !mapped.has(c.id))
+      .map((c) => `${c.rel}: ${c.method.toUpperCase()} ${c.path} (${c.id ?? 'no operation'})`);
+    expect(offenders, 'operations a view calls with no agent path in internal/cli/testdata/agent-paths.yaml').toEqual([]);
   });
 });

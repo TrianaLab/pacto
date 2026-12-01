@@ -250,7 +250,8 @@
     sg.source && `Checked by ${sg.source}, ${sg.bundles ?? 0} signature ${sg.bundles === 1 ? 'bundle' : 'bundles'}.`,
   ].filter(Boolean).join(' ') || 'No signature detail recorded.';
   const GP_FIELDS = df(P, 'template.createdServices', 'template.hiddenCreatedServices', 'template.hiddenRequirements', 'template.instantiate', 'template.instantiateReason',
-    'template.plugins', 'template.provenance', 'template.requirements', 'template.signature', 'template.signatureNote', 'template.unresolvedRequirements');
+    'template.plugins', 'template.provenance', 'template.requirements', 'template.signature', 'template.signatureNote', 'template.unresolvedRequirements',
+    'template.byRevision', 'template.ladder', 'template.noReadiness', 'template.skeletons');
   const COMPLETENESS_FIELDS = df(P, 'contractCompleteness.asOf', 'contractCompleteness.completeness', 'contractCompleteness.percentComplete', 'contractCompleteness.sections',
     'fields.count', 'fields.hidden', 'fields.items', 'fields.total', 'fields.truncated');
   const REPLACES_FIELDS = df(P, 'replaces[].at', 'replaces[].by', 'replaces[].from', 'replaces[].link', 'replaces[].revision', 'replaces[].signal', 'replaces[].target',
@@ -305,12 +306,15 @@
       </div>
     {/if}
     {#if origin}
-      <div class="se-fact" data-testid="service-origin" data-field="service.origin.ref service.origin.digest {df(P, 'origin.digest', 'origin.goldenPath', 'origin.provenance', 'origin.reason', 'origin.ref', 'origin.revision')}" title={origin.digest ? `Created from ${origin.ref} (${origin.digest})` : undefined}>
+      <div class="se-fact" data-testid="service-origin" data-field="service.origin.ref service.origin.digest service.origin.skeleton {df(P, 'origin.behind', 'origin.digest', 'origin.goldenPath', 'origin.provenance', 'origin.reason', 'origin.ref', 'origin.revision')}" title={origin.digest ? `Created from ${origin.ref} (${origin.digest})` : undefined}>
         <span class="se-k"><Glyph kind="golden-path" /> Created from</span>
         <IdentityBadge label="declared" tone="neutral" title="Its contract records this origin. Pacto did not observe the creation." describe />
         {#if origin.goldenPath}
           <EntityLink ref={origin.goldenPath} showStatus={false} showKind={false} />
           {#if origin.revision}<EntityLink ref={origin.revision} showStatus={false} showKind={false} />{/if}
+          {#if origin.behind}
+            <span class="se-note" data-testid="service-origin-behind" title={`On ${origin.behind.version}, newest ${origin.behind.newest}. Plan the upgrade: ${origin.behind.upgrade}`}>Behind its golden path ({origin.behind.newest} available)</span>
+          {/if}
         {:else}
           <code class="se-code">{origin.ref}</code>
           {#if origin.reason}<span class="se-note" title={origin.reason}>{plainIds(origin.reason)}</span>{/if}
@@ -418,7 +422,7 @@
       <GoldenPathFigure path={key} name={self} version={d.currentRevision?.version ?? ''} hidden={hiddenCreated} />
       <h3 class="t-subsection-title">Create a service from it</h3>
       <!-- Create service (515-S6): with createService false it shows only the commands, as always. -->
-      <CreateServicePanel pathKey={key} pathName={self} pathVersion={d.currentRevision?.version ?? ''} {requested} canCreate={createService && !!gp.instantiate?.ref?.includes('@sha256:')} {portalCreateURL} signed={createQuery.signed ?? ''}
+      <CreateServicePanel pathKey={key} pathName={self} skeletons={gp.skeletons ?? []} ladder={gp.ladder ?? ''} pathVersion={d.currentRevision?.version ?? ''} {requested} canCreate={createService && !!gp.instantiate?.ref?.includes('@sha256:')} {portalCreateURL} signed={createQuery.signed ?? ''}
         draftName={createQuery.name ?? ''} draftTag={createQuery.draft ?? ''} draftRepository={createQuery.repository ?? ''}>
         {#snippet commands()}
           <div class="se-create" data-testid="golden-path-create" data-field={df(GT, 'instantiate.cli', 'instantiate.mcp', 'instantiate.ref', 'instantiateReason')}>
@@ -429,12 +433,14 @@
               </div>
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
               <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.cli}</code></pre>
-              <div class="se-cmd">
-                <span class="se-k">MCP</span>
-                <Copyable value={gp.instantiate.mcp} label="MCP call" iconOnly />
-              </div>
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
-              <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.mcp}</code></pre>
+              {#if gp.instantiate.mcp}
+                <div class="se-cmd">
+                  <span class="se-k">MCP</span>
+                  <Copyable value={gp.instantiate.mcp} label="MCP call" iconOnly />
+                </div>
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
+                <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.mcp}</code></pre>
+              {/if}
               {#if gp.instantiate.ref?.includes('@sha256:')}
                 <p class="se-note">The command names the exact bytes shown here by digest. Set a trust config with --trust or PACTO_DELIVERY_TRUST to check the signature at creation.</p>
               {:else}
@@ -454,6 +460,13 @@
         {#if gp.signature && gp.signatureNote}<span class="se-note">{gp.signatureNote}</span>{/if}
         {#if gp.signature}<ProvenanceMark label="How Pacto checked the golden path's signature" text={signatureDetail(gp.signature)} />{/if}
       </div>
+      {#if gp.ladder || gp.skeletons?.length}
+        <div class="se-fact" data-testid="golden-path-ladder" data-field="service.template.ladder service.template.skeletons[].id service.template.skeletons[].name service.template.skeletons[].ref {df(GT, 'ladder', 'skeletons[].id', 'skeletons[].name', 'skeletons[].ref')}">
+          {#if gp.ladder}<span class="se-k">Ladder</span><span>{gp.ladder}</span>{/if}
+          {#if gp.skeletons?.length}<span class="se-k">Languages</span><span>{gp.skeletons.map((s) => s.name || s.id).join(', ')}</span>{/if}
+        </div>
+      {/if}
+      {#if gp.noReadiness}<p class="t-meta se-noready" data-testid="golden-path-no-readiness" data-field={df(GT, 'noReadiness')}>No readiness checks<ProvenanceMark label="No readiness checks" text="Services created from it start without readiness checks." /></p>{/if}
 
       <h3 class="t-subsection-title">Plugins</h3>
       {#if (gp.plugins ?? []).length}
@@ -503,6 +516,9 @@
       </PreviewSection>
       <!-- Outside the section so the hidden count shows when every created service is
            hidden; the section links to the full list itself only when it is truncated. -->
+      {#if gp.byRevision?.length}
+        <p class="se-hidden t-body-2" data-testid="golden-path-by-revision" data-field={df(GT, 'byRevision[].services', 'byRevision[].version')}>{gp.byRevision.map((u) => `${u.services} on ${u.version}`).join(', ')}</p>
+      {/if}
       {#if hiddenCreated || ((gp.createdServices?.count ?? 0) > 0 && !gp.createdServices?.truncated)}
         <p class="se-hidden t-body-2">
           {#if hiddenCreated}{hiddenCreated === 1 ? '1 service' : `${hiddenCreated} services`} you may not see.{/if}
@@ -838,6 +854,7 @@
   .tone-warn { --tone-c: var(--c-warn); }
   .se-gp { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: var(--sp-4); background: var(--c-surface); display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
   .se-gp h2, .se-gp h3 { margin: 0; }
+  .se-noready { display: flex; align-items: center; gap: var(--sp-1); margin: 0; }
   .se-gp-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
   .se-create { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
   .se-cmd { display: flex; align-items: center; gap: var(--sp-2); }

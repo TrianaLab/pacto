@@ -14,6 +14,16 @@ import (
 // DidYouMean returns ` (did you mean "x"?)` naming the candidate closest to
 // got, or "" when none is close enough to be a likely typo.
 func DidYouMean(got string, candidates []string) string {
+	best := Closest(got, candidates)
+	if best == "" {
+		return ""
+	}
+	return fmt.Sprintf(" (did you mean %q?)", best)
+}
+
+// Closest is the candidate closest to got, "" when none is close enough to
+// be a likely typo.
+func Closest(got string, candidates []string) string {
 	if got == "" {
 		return ""
 	}
@@ -23,10 +33,7 @@ func DidYouMean(got string, candidates []string) string {
 			best, bestDist = c, d
 		}
 	}
-	if best == "" {
-		return ""
-	}
-	return fmt.Sprintf(" (did you mean %q?)", best)
+	return best
 }
 
 // editDistance is the Levenshtein distance between a and b, by byte.
@@ -118,9 +125,16 @@ func Locate(raw []byte, path string) (line, column int) {
 // LocateSegments is [Locate] over a path already split into its keys and
 // indexes, so a key holding a dot is one segment.
 func LocateSegments(raw []byte, segments []string) (line, column int) {
+	line, column, _ = LocateDepth(raw, segments)
+	return line, column
+}
+
+// LocateDepth is [LocateSegments] with how many leading segments it found:
+// depth is len(segments) only when the whole path locates.
+func LocateDepth(raw []byte, segments []string) (line, column, depth int) {
 	var root yaml.Node
 	if yaml.Unmarshal(raw, &root) != nil || len(root.Content) == 0 {
-		return 0, 0
+		return 0, 0, 0
 	}
 	n := root.Content[0]
 	for _, part := range segments {
@@ -129,8 +143,9 @@ func LocateSegments(raw []byte, segments []string) (line, column int) {
 			break
 		}
 		line, column, n = next.key.Line, next.key.Column, next.value
+		depth++
 	}
-	return line, column
+	return line, column, depth
 }
 
 type located struct{ key, value *yaml.Node }

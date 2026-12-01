@@ -1,5 +1,12 @@
 package schemax
 
+import (
+	"regexp"
+	"slices"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
 // TierKeyword marks how far a consumer may change a field of an offering's
 // configuration schema per environment. Its value is TierTunable or
 // TierContract; JSON Schema validation ignores it.
@@ -31,7 +38,9 @@ func Tier(node map[string]any) string {
 // schema does not name in properties (an array item or an
 // additionalProperties value) is part of the deepest node reached. A node
 // that uses $ref, oneOf, anyOf or allOf is TierContract and undeclared: the
-// tier sits behind a reference Pacto does not follow.
+// tier sits behind a reference Pacto does not follow. An allOf whose members
+// only hold rules (if, then, else) is no such reference: it is how a schema
+// carries more than one coded rule (RefusalKeyword) on a node.
 //
 // ponytail: no $ref resolution, so a ref'd tunable field reads contract (the
 // safe direction); follow local refs if an offering needs them.
@@ -40,7 +49,7 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 	node, _ := doc.(map[string]any)
 	for i := 0; node != nil; i++ {
 		for _, k := range []string{"$ref", "oneOf", "anyOf", "allOf"} {
-			if _, ok := node[k]; ok {
+			if v, ok := node[k]; ok && (k != "allOf" || !onlyRules(v)) {
 				return TierContract, false
 			}
 		}
@@ -54,4 +63,111 @@ func TierAt(doc any, path []string) (tier string, declared bool) {
 		node, _ = props[path[i]].(map[string]any)
 	}
 	return tier, declared
+}
+
+// onlyRules is an allOf whose members hold nothing but if, then and else
+// (and their description): conditions on values, never a field's tier.
+func onlyRules(allOf any) bool {
+	members, _ := allOf.([]any)
+	for _, m := range members {
+		node, ok := m.(map[string]any)
+		if !ok {
+			return false
+		}
+		for k := range node {
+			if !slices.Contains([]string{"if", "then", "else", "description", "$comment"}, k) {
+				return false
+			}
+		}
+	}
+	return len(members) > 0
+}
+
+// AllowedKeyword closes a string field of an offering's configuration
+// schema against a list of the installation its environment targets: the
+// value must be in the list it names, one of AllowedListNames. JSON Schema
+// validation ignores it.
+const AllowedKeyword = "x-pacto-allowed"
+
+// The installation lists AllowedKeyword names. A host is allowed when it is
+// an allowed domain or under one; issuers, identity providers and models
+// match exactly. Models is the model classes an environment's installation
+// allows, so a model can be allowed in some environments only.
+const (
+	AllowedDomains           = "domains"
+	AllowedIssuers           = "issuers"
+	AllowedIdentityProviders = "identity-providers"
+	AllowedModels            = "models"
+)
+
+// AllowedListNames are the installation lists, append-only.
+var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders, AllowedModels}
+
+// DependencyKeyword names the offering (a slug) another configuration of
+// the same consumer must provide: the field's value is that
+// configuration's name. JSON Schema validation ignores it.
+const DependencyKeyword = "x-pacto-dependency"
+
+// RefusalKeyword, on a then subschema, names the refusal code a value that
+// fails that subschema gets instead of the generic one; the node's
+// description is the next step. Its value is a code of the parameters
+// family. JSON Schema validation ignores it.
+const RefusalKeyword = "x-pacto-refusal"
+
+// Allowed is the installation list node closes its value against, when it
+// names one of AllowedListNames.
+func Allowed(node map[string]any) (list string, ok bool) {
+	list, _ = node[AllowedKeyword].(string)
+	return list, slices.Contains(AllowedListNames, list)
+}
+
+// Dependency is the offering slug node's value must name a configuration
+// of, when it names a DNS label.
+func Dependency(node map[string]any) (offering string, ok bool) {
+	offering, _ = node[DependencyKeyword].(string)
+	return offering, dnsLabel.MatchString(offering)
+}
+
+// Refusal is the code and next step a value failing node gets, when node
+// names a code of the parameters family.
+func Refusal(node map[string]any) (code refusal.Code, next string, ok bool) {
+	s, _ := node[RefusalKeyword].(string)
+	code, _ = refusal.Parse(s)
+	if !slices.Contains(refusal.CodesOf(refusal.FamilyParameters), code) {
+		return "", "", false
+	}
+	next, _ = node["description"].(string)
+	return code, next, true
+}
+
+// dnsLabel is an RFC 1123 label.
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// RestoreKeyword, at the root of an offering's configuration schema, lists
+// the restores its producer offers: RestoreSnapshot, a named backup,
+// RestorePointInTime, a moment within a continuous log, and
+// RestoreNamespace, into another namespace than the backup came from. An
+// offering without it keeps no backup a restore operation can bring back.
+// JSON Schema validation ignores it.
+const RestoreKeyword = "x-pacto-restore"
+
+// The restore sources RestoreKeyword lists.
+const (
+	RestoreSnapshot    = "snapshot"
+	RestorePointInTime = "pointInTime"
+	RestoreNamespace   = "namespace"
+)
+
+// Restores is the restores doc, an offering's configuration schema,
+// lists under RestoreKeyword.
+func Restores(doc any) []string {
+	m, _ := doc.(map[string]any)
+	list, _ := m[RestoreKeyword].([]any)
+	var out []string
+	for _, v := range list {
+		if s, ok := v.(string); ok && (s == RestoreSnapshot || s == RestorePointInTime || s == RestoreNamespace) {
+			out = append(out, s)
+		}
+	}
+	return out
 }

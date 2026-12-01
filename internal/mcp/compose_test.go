@@ -12,6 +12,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
@@ -21,9 +23,10 @@ import (
 func composedModes(t *testing.T, writes bool) Modes {
 	t.Helper()
 	return Modes{
-		Fleet:    &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{Impact: stubImpact(nil, nil, nil), Stats: noStats, Clusters: noClusters}},
+		Fleet:    &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{Impact: stubImpact(nil, nil, nil), Stats: noStats, Clusters: noClusters, Audit: &auditlog.Reader{}}},
 		Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: writes, Reads: (&stubReads{}).reads},
 		Bundle:   &BundleMode{Bundle: shadowBundle(), Opts: CapabilityOptions{BaseURL: "http://x"}, Stderr: io.Discard},
+		Blocks:   &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true},
 	}
 }
 
@@ -33,8 +36,8 @@ func noClusters(context.Context) (delivery.ClusterJoinList, error) {
 }
 
 // noStats is a stats provider that answers an empty envelope.
-func noStats(context.Context, *auth.TokenInfo, *fleet.Query, *fleet.Query, StatsRequest) (*stats.Stats, error) {
-	return &stats.Stats{}, nil
+func noStats(context.Context, *auth.TokenInfo, *fleet.Query, *fleet.Query, StatsRequest) (*StatsAnswer, error) {
+	return &StatsAnswer{Stats: &stats.Stats{}}, nil
 }
 
 func TestComposedFleetDeliveryBundle(t *testing.T) {
@@ -47,7 +50,7 @@ func TestComposedFleetDeliveryBundle(t *testing.T) {
 		seen[tl.Name]++
 	}
 	for _, want := range []string{"pacto_schema", "pacto_fleet_get", "pacto_impact", "pacto_delivery_get",
-		"pacto_delivery_operation_propose", "lookup", "pacto_skill", "pacto_capabilities", "pacto_stats", "pacto_cluster_list"} {
+		"pacto_delivery_operation_propose", "lookup", "pacto_skill", "pacto_capabilities", "pacto_stats", "pacto_fleet_clusters"} {
 		if seen[want] != 1 {
 			t.Errorf("%s registered %d times, want once", want, seen[want])
 		}
@@ -96,10 +99,9 @@ func instructionCombos(t *testing.T) map[string]*mcpsdk.Server {
 		tr := map[bool]string{false: "stdio", true: "http"}[remote]
 		out["publish/"+tr] = NewPublishServer("test", nil, a)
 		// A fleet server whose stats provider is unset names no pacto_stats.
-		out[tr+"+declare"] = mustNew("test", Authoring{Remote: remote, Declare: stubDeclarer{}}, Modes{})
-		out[tr+"+accept"] = mustNew("test", Authoring{Remote: remote, Accept: stubAcceptor{}}, Modes{})
-		out[tr+"+declare+accept"] = mustNew("test", Authoring{Remote: remote, Declare: stubDeclarer{}, Accept: stubAcceptor{}}, Modes{})
-		out[tr+"+create-service"] = mustNew("test", Authoring{Remote: remote, Declare: stubDeclarer{}, CreateService: stubCreator{}}, Modes{})
+		k := block.NewKernel(block.Options{})
+		out[tr+"+blocks"] = mustNew("test", a, Modes{Blocks: &BlockMode{Kernel: k, Writes: !remote, Plans: remote}})
+		out[tr+"+block-reads"] = mustNew("test", a, Modes{Blocks: &BlockMode{Kernel: k}})
 		out[tr+"+fleet-without-stats"] = mustNew("test", a, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{Impact: stubImpact(nil, nil, nil)}}})
 		for mask := range 16 {
 			full := composedModes(t, mask&8 != 0)
@@ -131,14 +133,17 @@ var pactoName = regexp.MustCompile(`pacto_[a-z_]+`)
 // sentenceEnd splits instructions into sentences.
 var sentenceEnd = regexp.MustCompile(`[.!?](\s+|$)|\n+`)
 
-func TestInstructionsNameOnlyRegisteredTools(t *testing.T) {
+// TestInstructionsNameOnlyServedTools: every tool or prompt the
+// instructions name is one the server serves, or the sentence says which
+// server does; only a live server's instructions name the change topics.
+func TestInstructionsNameOnlyServedTools(t *testing.T) {
 	for name, server := range instructionCombos(t) {
 		session := catalogSession(t, server)
-		tools := toolNames(t, session)
+		served := servedNames(context.Background(), server)
 		for _, sentence := range sentenceEnd.Split(session.InitializeResult().Instructions, -1) {
 			for _, tool := range pactoName.FindAllString(sentence, -1) {
 				tool = strings.TrimRight(tool, "_")
-				if !tools[tool] && !strings.Contains(sentence, "pacto mcp --") {
+				if !served(tool) && !strings.Contains(sentence, "pacto mcp --") {
 					t.Errorf("%s: instructions name %s, which this server does not register, without saying which server does: %q", name, tool, sentence)
 				}
 			}
@@ -183,21 +188,18 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 		}
 	}
 	authoring, _ := json.Marshal(got["authoring"])
-	if string(authoring) != `["pacto_create","pacto_edit","pacto_check","pacto_schema"]` {
+	if string(authoring) != `["pacto_edit","pacto_check","pacto_schema",`+
+		`"pacto_block_list","pacto_block_get","pacto_block_check","pacto_block_test","pacto_block_plan","pacto_block_publish"]` {
 		t.Errorf("stdio authoring = %s", authoring)
 	}
 	remote := capabilitiesOf(t, Authoring{Remote: true}, Modes{Transport: "http"})
 	if authoring, _ := json.Marshal(remote["authoring"]); string(authoring) != `["pacto_schema"]` {
 		t.Errorf("remote authoring = %s", authoring)
 	}
-	// pacto_declare writes drafts over stdio and only plans over HTTP.
-	declared := capabilitiesOf(t, Authoring{Declare: stubDeclarer{}}, Modes{Transport: "stdio"})
-	if authoring, _ := json.Marshal(declared["authoring"]); string(authoring) != `["pacto_create","pacto_edit","pacto_check","pacto_schema","pacto_declare"]` || declared["writes"] != true {
-		t.Errorf("stdio declare authoring = %s, writes %v", authoring, declared["writes"])
-	}
-	declared = capabilitiesOf(t, Authoring{Remote: true, Declare: stubDeclarer{}}, Modes{Transport: "http"})
-	if authoring, _ := json.Marshal(declared["authoring"]); string(authoring) != `["pacto_schema","pacto_declare"]` || declared["writes"] != false {
-		t.Errorf("http declare authoring = %s, writes %v", authoring, declared["writes"])
+	// Over HTTP the block tools only plan new contracts: the server writes nothing.
+	blocks := capabilitiesOf(t, Authoring{Remote: true}, Modes{Transport: "http", Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true}})
+	if blocks["writes"] != false {
+		t.Errorf("http plan-only blocks write: %v", blocks["writes"])
 	}
 	t.Run("unreadable policy", capabilitiesUnreadablePolicy)
 	t.Run("remote callers", capabilitiesRemoteCallers)

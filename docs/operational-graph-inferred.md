@@ -260,7 +260,7 @@ dependencies of shop/cart (1 node(s)):
 ## When a declaration replaces an inferred service
 
 When a person declares a service from its inferred twin with
-[`pacto declare`](publishing.md#declare-a-running-service), the declared
+[`pacto block publish service --start workload:<name>`](publishing.md#declare-a-running-service), the declared
 bundle's `pacto.inferred.yaml` names that twin in `declaration.inferredFrom`.
 The fleet then shows one service: the inferred service stops being listed, its
 observed calls as caller and as callee resolve to the declared service, and
@@ -292,8 +292,8 @@ reported it).
 - **Attention.** Each hand-over raises an `INFERRED_REPLACED` item in the
   `knowledge` category that asks you to confirm the workload is the service.
   It carries no time and stays while the declaration holds.
-- **Fields.** `pacto fleet get`, `pacto fleet explain`, their MCP tools, the
-  TUI and the dashboard read `fields` for a service whose current revision
+- **Fields.** `pacto fleet get`, `pacto fleet explain`, their MCP tools and
+  the dashboard read `fields` for a service whose current revision
   carries a declaration or that replaced an inferred service through one: each
   field of the current revision as
   `declared`, `accepted` (with `by`, who signed the accepted declaration),

@@ -1,2 +1,0 @@
-{"acceptCLI":"pacto declare invoices --registry ghcr.io/acme --from-draft \u003ctag\u003e","executed":false,"intentDigest":"sha256:aaaa","plan":{"acceptCLI":"pacto declare invoices --registry ghcr.io/acme --from-draft \u003ctag\u003e","intentDigest":"sha256:aaaa","service":"invoices","state":"draft","version":"0.1.0"}}
---

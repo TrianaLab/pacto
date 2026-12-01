@@ -106,6 +106,11 @@ type Delivery struct {
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// TrustedRoot is the Sigstore trusted_root.json file CheckOfferings
+	// verifies offering signatures with, the installation's
+	// delivery.publishers.trustedRoot the promoter verifies with; empty is
+	// public-good Sigstore.
+	TrustedRoot string
 	// Provisioned reads the provisioning reports and why they are read in
 	// part; nil reads none, so the plan cannot tell who else uses a
 	// resource.
@@ -474,7 +479,7 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		in.Production, in.Ladder = view.Production(), view.Rungs()
 	}
 	plan := delivery.PlanFor(ctx, in)
-	if spec.Type == delivery.TypeProvision && plan.Provision != nil && spec.Params.PlanDigest == "" {
+	if delivery.HandsOffIntent(spec.Type) && plan.Provision != nil && spec.Params.PlanDigest == "" {
 		// The approval binds the exact changes, as on a provision the promoter raises.
 		spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
 		spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
@@ -531,7 +536,7 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 	ops, err := p.d.operationsWhere(ctx, stage.Metadata.Namespace, fields.AndSelectors(
 		fields.OneTermEqualSelector("spec.stage", stage.Metadata.Name), fields.OneTermEqualSelector("status.outcome", string(delivery.Succeeded))),
 		func(o delivery.OperationObject) bool {
-			return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision &&
+			return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision && o.Spec.Params.Sandbox == nil &&
 				o.Metadata.Annotations[delivery.NoIntentAnnotation] == ""
 		})
 	if err != nil {
@@ -544,6 +549,28 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 		}
 	}
 	return last, nil
+}
+
+// Namespace reads a restore's target namespace with the caller's own
+// credentials: what the caller may not read is unknown, never empty.
+func (p planSources) Namespace(ctx context.Context, name string) delivery.NamespaceView {
+	if _, err := p.d.Dynamic.Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).Get(ctx, name, metav1.GetOptions{}); err != nil {
+		if apierrors.IsNotFound(err) {
+			return delivery.NamespaceView{}
+		}
+		return delivery.NamespaceView{Why: err.Error()}
+	}
+	v := delivery.NamespaceView{Exists: true}
+	for _, k := range delivery.RestoreKinds {
+		l, err := p.d.Dynamic.Resource(schema.GroupVersionResource{Group: k.Group, Version: k.Version, Resource: k.Resource}).Namespace(name).List(ctx, metav1.ListOptions{})
+		if err != nil {
+			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + err.Error()}
+		}
+		for _, o := range l.Items {
+			v.Objects = append(v.Objects, k.Kind+"/"+o.GetName())
+		}
+	}
+	return v
 }
 
 func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, ref string) delivery.Revision {
@@ -579,9 +606,12 @@ func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, 
 // as the fleet checks a bundle's, judged under what the installation trusts
 // (InstallationTrust), so a client plan reads the acceptance the promoter
 // will. It returns d.
-func (d *Delivery) CheckOfferings() *Delivery {
-	p := NewProvenanceChecker()
-	p.Trust = d.InstallationTrust
+// Signatures are verified with TrustedRoot, so on a private Sigstore the
+// plan agrees with the promoter.
+func (d *Delivery) CheckOfferings() *Delivery { return d.checkOfferings(NewProvenanceChecker()) }
+
+func (d *Delivery) checkOfferings(p *ProvenanceChecker) *Delivery {
+	p.Trust, p.TrustedRoot = d.InstallationTrust, d.TrustedRoot
 	d.Offerings = offeringSignatures(p)
 	return d
 }
@@ -711,6 +741,9 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 	if err := delivery.CheckCorrelationID(req.CorrelationID); err != nil {
 		return delivery.OperationSpec{}, err
 	}
+	if req.Sandbox != nil && t.Facet != delivery.FacetProvision {
+		return delivery.OperationSpec{}, fmt.Errorf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ)
+	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, CorrelationID: req.CorrelationID,
 		Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
 	if req.OnBehalfOf != "" {
@@ -746,8 +779,21 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 		if req.From != "" {
 			p.From = req.From
 		}
+	case t.Facet == delivery.FacetProvision && req.Sandbox != nil:
+		if req.From != "" || req.To != "" {
+			return delivery.Params{}, errors.New("a sandbox provisions no consumer revision: name neither from nor to")
+		}
+		return delivery.Params{Sandbox: req.Sandbox}, nil
 	case t.Facet == delivery.FacetProvision:
-		return d.provisionParams(ctx, req, stage)
+		p, err := d.runningParams(ctx, req, stage)
+		if err == nil && p.From == "" {
+			p.From, err = planSources{d}.LastProvisioned(ctx, *stage)
+		}
+		return p, err
+	case t.Facet == delivery.FacetRestore:
+		p, err := d.runningParams(ctx, delivery.Request{To: req.To}, stage)
+		p.Restore = req.Restore
+		return p, err
 	case t.Facet == delivery.FacetPointer:
 		to, err := d.digest(ctx, stage, req.To)
 		if err != nil {
@@ -761,10 +807,10 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 	return p, nil
 }
 
-// provisionParams are a provision's from and to, as the promoter raises it:
-// to defaults to the contract revision running in the Stage's environment,
-// from to the one the Stage's last succeeded provision handed off.
-func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
+// runningParams are a provision's or restore's from and to: to defaults to
+// the contract revision running in the Stage's environment. A provision's
+// from defaults to the one the Stage's last succeeded provision handed off.
+func (d *Delivery) runningParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
 	p := delivery.Params{From: req.From, To: req.To}
 	if p.To == "" {
 		src := planSources{d}
@@ -781,13 +827,6 @@ func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, st
 			return p, fmt.Errorf("the revision running in %s is unknown: %s; name it with to <repository>@sha256:<digest> (--to on the CLI)", stage.Spec.Environment, why)
 		}
 		p.To = running
-	}
-	if p.From == "" {
-		from, err := planSources{d}.LastProvisioned(ctx, *stage)
-		if err != nil {
-			return p, err
-		}
-		p.From = from
 	}
 	return p, nil
 }

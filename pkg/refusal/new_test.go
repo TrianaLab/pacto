@@ -15,6 +15,9 @@ func TestNewFillsNextFromCatalog(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 	for _, e := range catalog {
+		if e.Family == FamilyInfo {
+			continue // a note never builds a refusal (TestInfoCodesNeverRefuse)
+		}
 		if r := New(e.Code, "p", "m"); r.CLI == "" {
 			t.Errorf("%s left with no next step", e.Code)
 		}
@@ -31,8 +34,8 @@ func TestNewPanicsOnUnknownCode(t *testing.T) {
 }
 
 func TestWithCLIReplacesNext(t *testing.T) {
-	r := New(NoRegistry, "--registry", "m").WithCLI("pacto declare x --registry ghcr.io/o").WithMCP(`pacto_declare {"dry_run":true}`).WithSubject("x")
-	if r.CLI != "pacto declare x --registry ghcr.io/o" || r.MCP != `pacto_declare {"dry_run":true}` || r.Subject != "x" {
+	r := New(NoRegistry, "--registry", "m").WithCLI("pacto block plan service --start workload:x --registry ghcr.io/o").WithMCP(`pacto_block_plan {"kind":"service"}`).WithSubject("x")
+	if r.CLI != "pacto block plan service --start workload:x --registry ghcr.io/o" || r.MCP != `pacto_block_plan {"kind":"service"}` || r.Subject != "x" {
 		t.Fatalf("got %+v", r)
 	}
 	// An empty value keeps what the catalog gave.
@@ -43,6 +46,9 @@ func TestWithCLIReplacesNext(t *testing.T) {
 
 func TestWithClosestNoOpOnScopeCodes(t *testing.T) {
 	for _, e := range catalog {
+		if e.Family == FamilyInfo {
+			continue
+		}
 		r := New(e.Code, "p", "m").WithClosest("hidden")
 		if e.NoClosest && r.Closest != "" {
 			t.Errorf("%s named a closest value", e.Code)

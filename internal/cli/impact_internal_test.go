@@ -20,7 +20,7 @@ import (
 )
 
 // The text output names each guarantee a consumer requires that the new
-// revision refuses, as the JSON `unmet` field and the TUI do.
+// revision refuses, as the JSON `unmet` field does.
 func TestPrintImpactResult_Unmet(t *testing.T) {
 	var buf bytes.Buffer
 	cmd := &cobra.Command{}

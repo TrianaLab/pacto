@@ -27,23 +27,13 @@ updates:
           - major
           - minor
           - patch
-      # Same story for Charm: bubbletea, bubbles and lipgloss share the v2
-      # model/renderer contract.
-      charm:
-        patterns:
-          - "charm.land/*"
-          - "github.com/charmbracelet/*"
-        update-types:
-          - major
-          - minor
-          - patch
       gomod-minor-patch:
         patterns:
           - "*"
         update-types:
           - minor
           - patch
-    # Majors outside the two pinned sets arrive one PR at a time, on purpose:
+    # Majors outside the pinned set arrive one PR at a time, on purpose:
     # each one is a read of a changelog, not a merge button.
 
   # "/" covers .github/workflows only; the composite actions under

@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/ci"
 )
 
@@ -30,8 +33,8 @@ func TestCIInitWritesGitHubCaller(t *testing.T) {
 	ciEnvOff(t)
 	dir := ciInitRepo(t, map[string]string{".github/dependabot.yml": "version: 2\n"})
 	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", dir)
-	_, content := ci.Caller("github")
-	if err != nil || out != "wrote .github/workflows/pacto.yml (5 lines):\n"+content+rekorNote+"\n" {
+	_, content := ci.Caller("github", ci.Build{})
+	if err != nil || out != "wrote .github/workflows/pacto.yml (15 lines):\n"+content+rekorNote+"\n" {
 		t.Fatalf("err %v, stdout:\n%s", err, out)
 	}
 	if got := readFile(t, filepath.Join(dir, ".github/workflows/pacto.yml")); got != content {
@@ -41,7 +44,7 @@ func TestCIInitWritesGitHubCaller(t *testing.T) {
 
 func TestCIInitUpToDate(t *testing.T) {
 	ciEnvOff(t)
-	_, content := ci.Caller("github")
+	_, content := ci.Caller("github", ci.Build{})
 	dir := ciInitRepo(t, map[string]string{".github/workflows/pacto.yml": content})
 	if out, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", dir); err != nil || out != ".github/workflows/pacto.yml is up to date\n" {
 		t.Fatalf("err %v, stdout %q", err, out)
@@ -66,7 +69,7 @@ func TestCIInitForceOverwrites(t *testing.T) {
 	if _, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", "--force", dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, content := ci.Caller("github"); readFile(t, filepath.Join(dir, ".github/workflows/pacto.yml")) != content {
+	if _, content := ci.Caller("github", ci.Build{}); readFile(t, filepath.Join(dir, ".github/workflows/pacto.yml")) != content {
 		t.Fatal("--force did not replace the caller")
 	}
 }
@@ -75,7 +78,7 @@ func TestCIInitEditsGitLab(t *testing.T) {
 	ciEnvOff(t)
 	dir := ciInitRepo(t, map[string]string{".gitlab-ci.yml": "# acme\nbuild:\n  script: [make]\n"})
 	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", dir)
-	_, content := ci.Caller("gitlab")
+	_, content := ci.Caller("gitlab", ci.Build{})
 	if err != nil || out != "added the pacto-actions include entry to .gitlab-ci.yml (2 lines):\n"+content {
 		t.Fatalf("err %v, stdout:\n%s", err, out)
 	}
@@ -99,7 +102,7 @@ func TestCIInitDryRunWritesNothing(t *testing.T) {
 	ciEnvOff(t)
 	dir := t.TempDir()
 	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", "--platform", "github", "--dry-run", dir)
-	if err != nil || !strings.HasPrefix(out, "would write .github/workflows/pacto.yml (5 lines):\n") {
+	if err != nil || !strings.HasPrefix(out, "would write .github/workflows/pacto.yml (15 lines):\n") {
 		t.Fatalf("err %v, stdout:\n%s", err, out)
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
@@ -112,7 +115,7 @@ func TestCIInitJSON(t *testing.T) {
 	dir := ciInitRepo(t, map[string]string{".gitlab-ci.yml": ""})
 	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", dir, "--output-format", "json")
 	doc := decode(t, out)
-	_, content := ci.Caller("gitlab")
+	_, content := ci.Caller("gitlab", ci.Build{})
 	if err != nil || len(doc) != 5 || doc["platform"] != "gitlab" || doc["path"] != ".gitlab-ci.yml" || doc["lines"] != 2.0 || doc["content"] != content || doc["written"] != true {
 		t.Fatalf("err %v, doc %v", err, doc)
 	}
@@ -242,5 +245,21 @@ func TestCIInitRefusesMissingDirAndEscape(t *testing.T) {
 	}
 	if got := readFile(t, outside); got != "a: 1\n" {
 		t.Fatalf("the file outside changed:\n%s", got)
+	}
+}
+
+// TestCIInitReleaseBuildPinsItsCommit: the build of a release writes the
+// action of that release, by the commit it was built from.
+func TestCIInitReleaseBuildPinsItsCommit(t *testing.T) {
+	ciEnvOff(t)
+	info := VersionInfo{Version: "v4.6.1", GitCommit: "0123456789abcdef0123456789abcdef01234567"}
+	root := newRootCommand(app.NewService(nil, nil), info, defaultDeps())
+	out := &bytes.Buffer{}
+	root.SetOut(out)
+	if err := Execute(context.Background(), root, []string{"ci", "init", "--platform", "github", "--dry-run", t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "- uses: trianalab/pacto@" + info.GitCommit + " # v4.6.1\n"; strings.Count(out.String(), want) != 2 {
+		t.Fatalf("want two %q:\n%s", want, out)
 	}
 }

@@ -38,11 +38,23 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := q.Entities(entityFilterFromCmd(cmd, optionalArg(args)))
+			f := entityFilterFromCmd(cmd, optionalArg(args))
+			format := v.GetString(outputFormatKey)
+			key := f
+			key.Limit, key.Offset = 0, 0
+			p, offset, limit, err := cliPage(cmd, q, key, f.Offset, f.Limit)
 			if err != nil {
 				return err
 			}
-			return printFleetEntities(cmd, res, v.GetString(outputFormatKey))
+			f.Offset, f.Limit = offset, limit
+			res, err := q.Entities(f)
+			if err != nil {
+				return err
+			}
+			if format == "json" {
+				return printJSON(cmd, p.answer(res, f.Offset+res.Count, res.NextOffset != nil))
+			}
+			return printFleetEntities(cmd, res, format)
 		},
 	}
 	f := cmd.Flags()
@@ -83,6 +95,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("source-health", "", "sources by health (available, partial, stale, unavailable, or incomplete for any of the last three)")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
+	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(fleet.EntityKinds()...))
 	_ = cmd.RegisterFlagCompletionFunc("class", staticCompletions(fleet.ExternalClasses()...))
 	_ = cmd.RegisterFlagCompletionFunc("readiness", staticCompletions("passing", "below-threshold", "expired", "not-declared"))
@@ -279,11 +292,23 @@ func newFleetAttentionCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := q.Attention(attentionFilterFromCmd(cmd))
+			f := attentionFilterFromCmd(cmd)
+			key := f
+			key.Limit, key.Offset = 0, 0
+			p, offset, limit, err := cliPage(cmd, q, key, f.Offset, f.Limit)
 			if err != nil {
 				return err
 			}
-			return printFleetAttention(cmd, res, v.GetString(outputFormatKey))
+			f.Offset, f.Limit = offset, limit
+			res, err := q.Attention(f)
+			if err != nil {
+				return err
+			}
+			if format := v.GetString(outputFormatKey); format != "json" {
+				return printFleetAttention(cmd, res, format)
+			}
+			fleet.KeepServedTools(res.Items, fleet.NoTools) // the CLI serves no MCP tool
+			return printJSON(cmd, p.answer(res, offset+res.Count, res.NextOffset != nil))
 		},
 	}
 	f := cmd.Flags()
@@ -300,6 +325,7 @@ func newFleetAttentionCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.Bool("stale-only", false, "only the items about stale evidence")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultAttentionLimit, fleet.MaxAttentionLimit))
 	f.Int("offset", 0, "result offset for paging")
+	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("category", staticCompletions(fleet.AttentionCategoriesList()...))
 	_ = cmd.RegisterFlagCompletionFunc("severity", staticCompletions("error", "warning", "info"))
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(fleet.EntityKinds()...))
@@ -728,6 +754,9 @@ func printOfferingProvider(w io.Writer, p fleet.OfferingProvider) {
 	if p.CurrentRevision != nil {
 		_, _ = fmt.Fprintf(w, "    current: %s\n", p.CurrentRevision.Label)
 	}
+	if p.Signature != nil {
+		_, _ = fmt.Fprintf(w, "    publisher: %s (signature %s)\n", p.Publisher, p.Signature.Status)
+	}
 	if l := lifecycleText(p.Lifecycle); l != "" {
 		_, _ = fmt.Fprintf(w, "    lifecycle: %s\n", l)
 	}
@@ -796,23 +825,38 @@ func printTemplateText(w io.Writer, summary string, t *fleet.TemplateDetail) {
 	if t.HiddenRequirements > 0 {
 		_, _ = fmt.Fprintf(w, "Hidden requirements: %d on services you may not see\n", t.HiddenRequirements)
 	}
-	if t.CreatedServices.Total > 0 || t.HiddenCreatedServices > 0 {
-		_, _ = fmt.Fprintln(w, "Created services:")
-		for _, c := range t.CreatedServices.Items {
-			_, _ = fmt.Fprintf(w, "  %s\n", c.Label)
-		}
-		if t.CreatedServices.Truncated {
-			_, _ = fmt.Fprintf(w, "  %d more\n", t.CreatedServices.Total-t.CreatedServices.Count)
-		}
-		if t.HiddenCreatedServices > 0 {
-			_, _ = fmt.Fprintf(w, "  %d created services you may not see\n", t.HiddenCreatedServices)
-		}
-	}
+	printCreatedServices(w, t)
 	if t.Instantiate != nil {
 		_, _ = fmt.Fprintf(w, "Create a service: %s\n", t.Instantiate.CLI)
 	} else {
 		_, _ = fmt.Fprintf(w, "Create a service: %s\n", t.InstantiateReason)
 	}
+}
+
+// printCreatedServices lists the services created from a golden path and
+// how many came from each revision.
+func printCreatedServices(w io.Writer, t *fleet.TemplateDetail) {
+	if t.CreatedServices.Total == 0 && t.HiddenCreatedServices == 0 {
+		return
+	}
+	_, _ = fmt.Fprintln(w, "Created services:")
+	for _, c := range t.CreatedServices.Items {
+		_, _ = fmt.Fprintf(w, "  %s\n", c.Label)
+	}
+	if t.CreatedServices.Truncated {
+		_, _ = fmt.Fprintf(w, "  %d more\n", t.CreatedServices.Total-t.CreatedServices.Count)
+	}
+	if t.HiddenCreatedServices > 0 {
+		_, _ = fmt.Fprintf(w, "  %d created services you may not see\n", t.HiddenCreatedServices)
+	}
+	var on []string
+	for _, u := range t.ByRevision {
+		on = append(on, fmt.Sprintf("%d on %s", u.Services, u.Version))
+	}
+	if len(on) > 0 {
+		_, _ = fmt.Fprintf(w, "  by revision: %s\n", strings.Join(on, ", "))
+	}
+
 }
 
 // signatureReason is what follows a signature status: the signer when it
@@ -840,6 +884,9 @@ func printOriginText(w io.Writer, o *fleet.OriginDetail, steps []fleet.CreationS
 			label = o.Revision.Label
 		}
 		_, _ = fmt.Fprintf(w, "  golden path: %s\n", label)
+		if b := o.Behind; b != nil {
+			_, _ = fmt.Fprintf(w, "  behind its golden path: on %s, newest %s (info); plan the upgrade: %s\n", b.Version, b.Newest, b.Upgrade)
+		}
 	} else {
 		_, _ = fmt.Fprintf(w, "  golden path: %s\n", orDash(o.Reason))
 	}
@@ -997,7 +1044,8 @@ func printChanges(w io.Writer, h fleet.ChangeHistoryPreview) {
 }
 
 // provisioningText renders one provisioning status: its phase, (unsigned) for
-// a report from an unsigned file and, for Unknown, why.
+// a report from an unsigned file, why (for Unknown, or in the provider's
+// words) and when the provider says the resource expires.
 func provisioningText(st fleet.ProvisioningStatus) string {
 	s := st.Phase
 	if st.Source != "" && !st.Verified {
@@ -1005,6 +1053,9 @@ func provisioningText(st fleet.ProvisioningStatus) string {
 	}
 	if st.Reason != "" {
 		s += ": " + st.Reason
+	}
+	if st.ExpiresAt != nil {
+		s += ", expires " + st.ExpiresAt.UTC().Format(time.RFC3339)
 	}
 	if st.Suggestion != "" {
 		s += "; " + st.Suggestion

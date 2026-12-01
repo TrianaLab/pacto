@@ -1,0 +1,23 @@
+# The organization's own postgresql offering: it replaces the copied starter
+# one under the same name, backed by its own XRD (xrd.yaml).
+# idp-starter-extend.sh pushes it signed with the organization's key after
+# deleting the copy, and a second catalog copy keeps it.
+pactoVersion: "2.6"
+service:
+  name: postgresql
+  version: 2.0.0
+  offering: postgresql
+  summary: PostgreSQL databases on the platform team's managed cluster
+  owner:
+    team: team-platform
+workload: service
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

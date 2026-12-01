@@ -2,12 +2,16 @@ package app
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -238,6 +242,41 @@ func TestProvenanceUnsignedAndUnknown(t *testing.T) {
 	other := sigtest.New(t)
 	publicGoodRoot = func(string) (root.TrustedMaterial, error) { return other.Root, nil }
 	wantStatus(t, checkerFor(reg).Check(t.Context(), "oci", ref, nil), fleet.SignatureUnknown, "No signature could be verified")
+}
+
+// TestProvenanceTrustedRootFile: with TrustedRoot set, a signature from a
+// private Sigstore is verified with that root, never public-good's.
+func TestProvenanceTrustedRootFile(t *testing.T) {
+	ss, s := ciSigstore(t)
+	reg := provenanceTestRegistry(t)
+	ref := pushSigned(t, reg, s)
+	other := sigtest.New(t)
+	publicGoodRoot = func(string) (root.TrustedMaterial, error) { return other.Root, nil }
+	file := filepath.Join(t.TempDir(), "trusted_root.json")
+	if err := os.WriteFile(file, ss.RootJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := checkerFor(reg)
+	c.TrustedRoot = file
+	wantStatus(t, c.Check(t.Context(), "oci", ref, nil), fleet.SignatureUnverified, "a person confirms it")
+}
+
+// TestProvenanceNamesAnUntrustedKey: a key the installation does not hold
+// signed the digest, as a publisher signs a catalog it hands out: the
+// signature cannot be checked, so it reads unknown, yet the publisher is
+// named by the key's hint.
+func TestProvenanceNamesAnUntrustedKey(t *testing.T) {
+	keylessSigstore(t)
+	reg := provenanceTestRegistry(t)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	ref := pushSigned(t, reg, signing.Keyed(kp, ""))
+	p := checkerFor(reg).Check(t.Context(), "oci", ref, nil)
+	hint := signing.Hint(pub)
+	wantStatus(t, p, fleet.SignatureUnknown, "Signed with the public key "+hint[:12])
+	if p.Signature.Signer != hint || fleet.PublisherLabel(p.Signature) != "key:"+hint[:12] {
+		t.Fatalf("signature %+v, label %q", p.Signature, fleet.PublisherLabel(p.Signature))
+	}
 }
 
 // TestSignatureOfInstallationSources: a rule, pin or policy accept is

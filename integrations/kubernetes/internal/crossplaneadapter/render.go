@@ -18,8 +18,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -27,6 +29,7 @@ import (
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
@@ -40,7 +43,14 @@ const (
 	LabelConfiguration = "pacto.trianalab.io/configuration"
 	LabelEnvironment   = "pacto.trianalab.io/environment"
 	LabelOffering      = "pacto.trianalab.io/offering"
+	// LabelExpires marks the object of a sandbox instance with when the
+	// adapter deletes it, in UTC as expiresLayout: a label value holds no
+	// colon, so RFC 3339 does not fit.
+	LabelExpires = "pacto.trianalab.io/expires"
 )
+
+// expiresLayout is the basic ISO 8601 form of LabelExpires.
+const expiresLayout = "20060102T150405Z"
 
 // The annotations of every object the adapter writes.
 const (
@@ -56,13 +66,32 @@ var (
 	// A Claim of a legacy (v1) XRD that names claimNames.
 	claimCompositionRef = []string{"spec", "compositionRef", "name"}
 	claimSecretRef      = []string{"spec", "writeConnectionSecretToRef", "name"}
-	// A namespaced XR of a v2 XRD.
+	// A namespaced XR of a v2 XRD. Crossplane v2 dropped XR connection
+	// Secrets (its Composition composes one) and its CRD prunes
+	// spec.crossplane.writeConnectionSecretToRef, so the XR names none.
 	xrCompositionRef = []string{"spec", "crossplane", "compositionRef", "name"}
-	xrSecretRef      = []string{"spec", "crossplane", "writeConnectionSecretToRef", "name"}
 )
 
 // classKey is the configuration value that selects the Composition.
 const classKey = "class"
+
+// restoreKey is where a restore change renders onto the claim: spec.restore
+// {snapshot | pointInTime, targetNamespace, record}. The offering's
+// Composition composes the restore from it (a Velero Restore, a
+// CloudNativePG recovery or an RDS restore, each into a new resource).
+const restoreKey = "restore"
+
+// restoreSpec is spec.restore for r.
+func restoreSpec(r delivery.RestoreParams) map[string]any {
+	m := map[string]any{"targetNamespace": r.TargetNamespace}
+	if r.Snapshot != "" {
+		m["snapshot"] = r.Snapshot
+	}
+	if r.PointInTime != "" {
+		m["pointInTime"] = r.PointInTime
+	}
+	return m
+}
 
 // Errors of Render.
 var (
@@ -79,7 +108,7 @@ var (
 // class selects the Composition only when it is listed there. values is the
 // rendered request; every value but the class goes under spec. The object
 // carries the labels of this use, its deletion policy and the intent seq and
-// record that wrote it, and names its connection Secret like the resource.
+// record that wrote it, and, for a Claim, names its connection Secret like the resource.
 func Render(change delivery.ProvisionChange, values map[string]any, classes []string, svc delivery.ServiceRef,
 	env string, seq int64, record string, xrds []unstructured.Unstructured) (*unstructured.Unstructured, error) {
 	f, err := formOf(change.Offering, xrds)
@@ -95,6 +124,9 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 			spec[k] = runtime.DeepCopyJSONValue(v) // values are JSON-decoded from the intent
 		}
 	}
+	if r := change.Restore; r != nil {
+		spec[restoreKey] = restoreSpec(*r)
+	}
 	obj := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
 	obj.SetAPIVersion(f.gvr.GroupVersion().String())
 	obj.SetKind(f.kind)
@@ -105,8 +137,10 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 		AnnotationIntentSeq: strconv.FormatInt(seq, 10), AnnotationIntentRecord: record})
 	// The paths are fixed and spec is a map, so setting a string never fails.
 	_ = unstructured.SetNestedField(obj.Object, change.Class, f.compositionRef...)
-	_ = unstructured.SetNestedField(obj.Object,
-		delivery.ResourceName(svc.Domain, svc.Name, change.Configuration, env), f.secretRef...)
+	if f.secretRef != nil {
+		_ = unstructured.SetNestedField(obj.Object,
+			delivery.ResourceName(svc.Domain, svc.Name, change.Configuration, env), f.secretRef...)
+	}
 	return obj, nil
 }
 
@@ -118,7 +152,7 @@ func Resource(offering string, xrds []unstructured.Unstructured) (schema.GroupVe
 }
 
 // form is what the XRD of an offering makes Render write: the resource and
-// kind, and the Composition and connection Secret paths.
+// kind, and the Composition and connection Secret path (a Claim only).
 type form struct {
 	gvr                       schema.GroupVersionResource
 	kind                      string
@@ -181,7 +215,7 @@ func shape(xrd *unstructured.Unstructured) (form, error) {
 	kind, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "kind")
 	plural, _, _ := unstructured.NestedString(xrd.Object, "spec", "names", "plural")
 	return form{gvr: schema.GroupVersionResource{Resource: plural}, kind: kind,
-		compositionRef: xrCompositionRef, secretRef: xrSecretRef}, nil
+		compositionRef: xrCompositionRef}, nil
 }
 
 // referenceableVersion is the name of the XRD version that is served and
@@ -210,6 +244,44 @@ func Labels(change delivery.ProvisionChange, svc delivery.ServiceRef, env string
 		LabelEnvironment:   labelValue(env),
 		LabelOffering:      labelValue(change.Offering),
 	}
+}
+
+// labelBlock adds the kernel's labelling contract to obj, the object written
+// for the offering change pins at version, serving svc in env: the
+// managed-by, block, block-version, service and environment labels and the
+// source annotation. It answers why obj could not be labelled whole (a
+// version the offering does not declare), "" when it was.
+func labelBlock(obj *unstructured.Unstructured, change delivery.ProvisionChange, svc delivery.ServiceRef, env, version string) string {
+	b := block.Block{Ref: block.Ref{Repo: change.OfferingRepository, Digest: change.OfferingDigest}, Name: change.Offering, Version: version}
+	want := block.Labels(b, svc.Name, env)
+	for k, v := range want {
+		want[k] = labelValue(v)
+	}
+	labels, ann := obj.GetLabels(), obj.GetAnnotations()
+	maps.Copy(labels, want)
+	maps.Copy(ann, block.Annotations(b))
+	obj.SetLabels(labels)
+	obj.SetAnnotations(ann)
+	if refused := block.CheckLabels([]block.Object{obj.Object}, want); len(refused) > 0 {
+		return refused[0].Error()
+	}
+	return ""
+}
+
+// labelExpires adds LabelExpires to obj when change is a sandbox instance's,
+// and answers why it could not (an expires that is no RFC 3339 time).
+func labelExpires(obj *unstructured.Unstructured, change delivery.ProvisionChange) string {
+	if change.Expires == "" {
+		return ""
+	}
+	at, err := time.Parse(time.RFC3339, change.Expires)
+	if err != nil {
+		return "the change's expires is no RFC 3339 time: " + change.Expires
+	}
+	labels := obj.GetLabels()
+	labels[LabelExpires] = at.UTC().Format(expiresLayout)
+	obj.SetLabels(labels)
+	return ""
 }
 
 // labelValue is v when it is a label value, else a 16-hex hash of it (a

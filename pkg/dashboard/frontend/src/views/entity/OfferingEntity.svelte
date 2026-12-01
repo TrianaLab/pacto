@@ -8,12 +8,15 @@
   import { inService } from '../../lib/identityContext.ts';
   import { declareTarget } from '../../lib/declare.ts';
   import { df, previewFields } from '../../lib/serviceCore.ts';
+  import { publisherTip } from '../../lib/publisher.ts';
   import EntityLink from '../../components/EntityLink.svelte';
   import NextActionLink from '../../components/NextActionLink.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
   import OwnershipFact from '../../components/OwnershipFact.svelte';
+  import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import PreviewSection from '../../components/PreviewSection.svelte';
   import Copyable from '../../components/Copyable.svelte';
+  import HelpTip from '../../components/HelpTip.svelte';
   import LifecycleBadge from '../../components/LifecycleBadge.svelte';
   import GuaranteeTerms from '../../components/GuaranteeTerms.svelte';
   import ConfigurationList from '../../components/ConfigurationList.svelte';
@@ -103,6 +106,8 @@
   const pickedRequest = $derived(pickedUse?.provisioning?.[picked?.i ?? -1] ?? null);
   // Every element names the offering fields it renders (field-homes.yaml, page offering).
   const O = 'ProductOfferingDetail';
+  // "Expose the UI" per provider card, off by default.
+  let expose = $state(/** @type {Record<string, boolean>} */ ({}));
 </script>
 
 <div class="offering-entity">
@@ -125,6 +130,7 @@
             <LifecycleBadge lifecycle={p.lifecycle} detail={false} />
           </div>
           {#if p.summary}<p class="oe-summary t-body-2">{p.summary}</p>{/if}
+          {#if p.publisher}<p class="oe-note oe-pub" class:oe-pub-verified={p.signature?.status === 'verified'} data-testid="provider-publisher"><span class="cell-clip" title={p.publisher}>Publisher <bdi>{p.publisher}</bdi></span><ProvenanceMark label={`Publisher: ${p.publisher}`} text={publisherTip(p.signature)} /></p>{/if}
           <OfferingAvailability availability={p.availability} compact />
           <!-- A provider accepted from an inferred offering: one line on whether its source object changed since. -->
           <!-- A confirmed drift is a warning; an unknown one keeps the neutral hatch of unknown. -->
@@ -168,12 +174,34 @@
           {/if}
           <div class="oe-col" data-testid="consume">
             {#if p.consume?.yaml}
+              {@const x = p.consume.exposeUI}
+              {@const exposed = !!x && !!expose[p.service?.key]}
+              {@const yaml = exposed ? x.yaml : p.consume.yaml}
               <div class="oe-row">
                 <span class="oe-caption">Add this to your contract to consume {key} from {self}.</span>
-                <Copyable value={p.consume.yaml} label="consume snippet" iconOnly />
+                <Copyable value={yaml} label="consume snippet" iconOnly />
               </div>
+              <!-- A provider with a web UI: off keeps it inside the cluster; on fills the ui slots
+                   from the catalog and shows the composite as one declaration (26e). -->
+              {#if x}
+                <label class="oe-note oe-expose"><input type="checkbox" data-testid="expose-ui" bind:checked={expose[p.service?.key]} /> Expose the UI</label>
+                {#if exposed}
+                  <div class="oe-col" data-testid="expose-ui-preview">
+                    <span class="oe-caption">The team gets <bdi class="oe-name">{x.url}</bdi>. The slots add:</span>
+                    <ul class="oe-slots">
+                      {#each x.slots ?? [] as s (s.slot)}
+                        <li data-testid="expose-ui-slot">
+                          <span class="oe-name">{s.slot}</span> <span class="oe-note">{s.offering} as {s.configuration}:</span> {s.adds}
+                          {#if !s.ref}<span class="oe-note">(no provider of {s.offering} on the platform: name one)</span>{/if}
+                          <HelpTip label={`Labels of ${s.slot}`} text={Object.entries(s.labels ?? {}).map(([k, v]) => `${k}=${v}`).join(', ')} ariaLabel={`Labels of the ${s.slot} slot`} />
+                        </li>
+                      {/each}
+                    </ul>
+                  </div>
+                {/if}
+              {/if}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long snippet scrolls sideways; focus lets a keyboard reader scroll it) -->
-              <pre class="consume-snippet" tabindex="0"><code>{p.consume.yaml}</code></pre>
+              <pre class="consume-snippet" tabindex="0"><code>{yaml}</code></pre>
             {:else}
               <span class="oe-note">Publish this provider to a registry to get a snippet.</span>
             {/if}
@@ -313,9 +341,14 @@
   .oe-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .oe-note, .oe-caption { color: var(--c-text-3); font-size: var(--text-sm); overflow-wrap: anywhere; }
   .oe-note { margin: 0; }
+  .oe-pub { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+  .oe-pub-verified { color: var(--c-text-2); }
+  .oe-pub .cell-clip { min-width: 0; }
   .oe-hatch { display: inline-block; inline-size: 0.75em; block-size: 0.75em; margin-inline-end: var(--sp-1); border-radius: 2px; vertical-align: middle; box-shadow: inset 0 0 0 1px var(--c-neutral); }
   .oe-arrow { color: var(--c-text-3); }
   /* The snippet scrolls by itself and never widens the page. */
+  .oe-expose { display: inline-flex; gap: var(--sp-1); align-items: center; }
+  .oe-slots { margin: 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-1); }
   .consume-snippet { margin: 0; padding: var(--sp-2) var(--sp-3); max-width: 100%; overflow-x: auto; background: var(--c-surface-inset); border: 1px solid var(--c-border); border-radius: var(--radius-sm); font-size: var(--text-sm); }
   .oe-foot { margin: 0; color: var(--c-text-3); }
   /* Adapter cards flow into as many columns as fit and stack in a narrow container. */

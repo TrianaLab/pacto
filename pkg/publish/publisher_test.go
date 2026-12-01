@@ -397,3 +397,28 @@ func TestProvenanceSignersSaysPartial(t *testing.T) {
 		t.Fatalf("a complete read: %+v %v", signers, err)
 	}
 }
+
+// TestKeyHintOnlyWhenEveryKeyNamesOne: the hint is returned for an artifact
+// only keys signed, never when a keyless signature, which may still verify,
+// sits beside the key one, nor with no signature at all.
+func TestKeyHintOnlyWhenEveryKeyNamesOne(t *testing.T) {
+	ss := testutil.New(t)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, err := signing.FromPrivateKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, reg := testRegistry(t, true)
+	repo, d := signed(t, host, reg, signing.Keyed(kp, ""))
+	if got := KeyHint(t.Context(), reg, repo, d); got != signing.Hint(pub) {
+		t.Errorf("key only: hint %q, want %q", got, signing.Hint(pub))
+	}
+	repo, d = signed(t, host, reg, signing.Keyed(kp, ""), ciSigner(t, ss, acmeSubject, acmeRepo))
+	if got := KeyHint(t.Context(), reg, repo, d); got != "" {
+		t.Errorf("key and keyless: hint %q, want none", got)
+	}
+	repo, d = signed(t, host, reg)
+	if got := KeyHint(t.Context(), reg, repo, d); got != "" {
+		t.Errorf("unsigned: hint %q, want none", got)
+	}
+}

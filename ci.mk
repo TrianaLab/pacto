@@ -13,8 +13,8 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind test-acceptance-kind-dashboard test-acceptance-kind-upgrade test-acceptance-kind-reconcile \
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
-       test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-day-one \
-       test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
+       test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
+       test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend ci-oci ci-gates docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run \
        verify-k8s-standalone ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
@@ -28,11 +28,13 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # tests/architecture holds the structural rules about the repository itself (core
 # must stay k8s-free, collector docs exist, fleet routes stay neutral, the OTel
 # path stays offline, the U+00A7 checker really rejects the glyph); tests/release
-# holds the one-publisher, demo-ref and release-plan gates. Both live under
-# /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get their own leg
-# here and an ALWAYS-run CI job — a gate that never runs is not a gate.
+# holds the one-publisher, demo-ref and release-plan gates; tests/catalog holds
+# the starter catalog's static checks (closed, tiered, pinned, no credential).
+# All live under /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get
+# their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
+# gate.
 ci-gates:
-	go test ./tests/architecture/... ./tests/release/...
+	go test ./tests/architecture/... ./tests/catalog/... ./tests/release/...
 
 # Static leg: engine + kubernetes integration static gates.
 ci-static: ci-static-engine
@@ -88,7 +90,7 @@ test-acceptance-local-runtime-docker:
 test-acceptance-local-runtime-run:
 	bash tests/acceptance/local/runtime-run.sh
 
-# pacto declare --pr against a throwaway Gitea and registry on ephemeral
+# pacto block publish --pr against a throwaway Gitea and registry on ephemeral
 # loopback ports: one real pull request holding both files (see the script's
 # header). A step of the ci-e2e-compose job, which has the Docker daemon.
 test-acceptance-declare-pr:
@@ -139,7 +141,8 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
 	test-acceptance-kind-delivery test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-lifecycle test-acceptance-kind-least-privilege \
 	test-acceptance-kind-profiles test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review \
-	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning
+	test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning \
+	test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend
 
 test-acceptance-kind-dashboard:
 	bash tests/acceptance/kind/dashboard-modes.sh
@@ -185,6 +188,35 @@ test-acceptance-kind-managed-resources:
 # nothing and turning the adapter off keeps every XR.
 test-acceptance-kind-crossplane-provisioning:
 	bash tests/acceptance/kind/crossplane-provisioning.sh
+
+# The starter catalog's vcluster environment composition on a real API server:
+# a VCluster XR in a consumer namespace runs vcluster through Flux with no
+# cloud account, exposes its kubeconfig Secret and token issuer, installs the
+# operator chart the host names (with Flux, Envoy Gateway and cert-manager)
+# inside it; deleting it uninstalls both releases and keeps the volume.
+test-acceptance-kind-idp-starter-vcluster:
+	bash tests/acceptance/kind/idp-starter-vcluster.sh
+
+# IDP mode with the starter catalog from an empty cluster: one helm install
+# with profile idp, Dex and the allowed lists, the catalog copied with pacto
+# block plan --start catalog: and pacto block publish, a service created from
+# a golden path gets a Ready PostgreSQL and an HTTPS route with a certificate
+# and an OIDC login in staging; an internal route stays on the internal proxy,
+# a held host and raw XRs outside the lists are refused and every refusal
+# leaves the cluster unchanged; an expiring certificate raises
+# PROVISIONING_EXPIRING.
+test-acceptance-kind-idp-starter:
+	bash tests/acceptance/kind/idp-starter.sh
+
+# Extending IDP mode with no Pacto change: with no catalog the operator runs
+# and the offering lists are empty and complete; the organization's own
+# offerings (an inferred XRD it accepts, one it pushes) are listed and
+# consumed like the copied starter ones; a starter offering is replaced and
+# another removed with registry and cluster operations, a second copy keeps
+# the replacement; NGINX Gateway Fabric replaces Envoy Gateway with the same
+# contract. The operator image and the chart keep their digests throughout.
+test-acceptance-kind-idp-starter-extend:
+	bash tests/acceptance/kind/idp-starter-extend.sh
 
 # Multi-cluster reads on two real API servers: one dashboard started with
 # --context on the runner reads two kind clusters (an alias context of the
@@ -335,9 +367,15 @@ test-acceptance-kind-delivery-environments:
 # sees the running workloads as inferred services within one fleet refresh with
 # no Pacto CR, takes registry as its one delivery value with no promoter running,
 # and declares a service whose pacto.yaml has 2 lines through pacto ci --publish
-# and a 5-line CI caller. tests/acceptance/budgetcheck holds the rule.
+# and a 15-line CI caller. tests/acceptance/budgetcheck holds the rule.
 test-acceptance-kind-day-one:
 	bash tests/acceptance/kind/day-one.sh
+
+# The same journey through MCP only: an agent's ServiceAccount does every step
+# a person types over the dashboard's /mcp, and the apiserver's audit log shows
+# it wrote no cluster object.
+test-acceptance-kind-day-one-agent:
+	DAY_ONE_MODE=agent KIND_CLUSTER=pacto-day-one-agent bash tests/acceptance/kind/day-one.sh
 
 # Delivery opt-in, gate-only under Kargo's CRDs, paused and helm uninstall.
 test-acceptance-kind-delivery-lifecycle:
@@ -409,7 +447,7 @@ gen-demo-transcripts:
 # then the demo transcripts, then every discovered integration's own generator
 # (via its integration.yaml documentation.generateCommand) so a future
 # integration is picked up with no change here.
-docs-generate: gen-cli-docs gen-demo-transcripts
+docs-generate: gen-cli-docs gen-agent-context gen-demo-transcripts
 	@for m in integrations/*/integration.yaml; do \
 		[ -f "$$m" ] || continue; \
 		cmd=$$(python3 -c "import yaml,sys; d=yaml.safe_load(open('$$m')) or {}; print((d.get('documentation') or {}).get('generateCommand',''))"); \
@@ -536,7 +574,7 @@ verify-k8s-standalone:
 # it loads a program into the kernel, so it is covered by `make test-ebpf` (a
 # privileged container) and the kind e2e shards, not by unit tests.
 # COVER_PKGS is the package set behind the 100% gate; `make coverage` reuses it.
-COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
+COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /cmd/gencatalogpack | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
 COVER_PKGS = $$($(COVER_LIST))
 
 # ENGINE_SHARD splits ci-engine over two CI runners (the ci-engine matrix in
@@ -615,6 +653,8 @@ ci-docs:
 	@echo "==> Checking CLI docs are up to date..."
 	@$(MAKE) gen-cli-docs
 	@git diff --exit-code docs/cli-reference.md docs/refusal-reference.md integrations/kubernetes/charts/pacto-operator/templates/delivery/_refusal-messages.tpl || (echo "CLI docs are out of date. Run 'make gen-cli-docs' and commit." && exit 1)
+	@$(MAKE) gen-agent-context
+	@git diff --exit-code docs/llms.txt || (echo "docs/llms.txt is out of date. Run 'make gen-agent-context' and commit." && exit 1)
 
 # Rebuild the committed dashboard UI from frontend source. Single source of truth
 # for the build incantation — reused by ci-ui-drift and the ui-rebuild workflow.

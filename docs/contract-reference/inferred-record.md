@@ -280,9 +280,9 @@ hidden: {services: 1, callers: 2}
 
 ### Declaration
 
-[`pacto declare`](../publishing.md#declare-a-running-service) adds a
+[`pacto block publish service --start workload:<name>`](../publishing.md#declare-a-running-service) adds a
 `declaration` block after `fields`, and so does
-[`pacto claim`](../inferred-contracts.md#claim-an-external-system). It says who
+[`pacto block publish service --start external:<identity>`](../inferred-contracts.md#claim-an-external-system). It says who
 declared the service, which workload or external system it came from and which
 proposed ranges the signer accepted.
 
@@ -365,7 +365,7 @@ example.
 
 ## When Pacto writes it
 
-- `pacto init` and the MCP tool `pacto_create` (with `pactify: true`) on a
+- `pacto init` and the MCP tool `pacto_block_plan` (start `scratch` with a `dir`) on a
   folder that holds a `pactoVersion: "2.5"` `pacto.yaml` say how many values
   it declares and how many Pacto completed. They write no file: the record is
   generated, so a committed copy would go stale on the next commit.

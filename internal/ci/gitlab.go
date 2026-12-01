@@ -99,7 +99,7 @@ func pactoActionsURL(item *yaml.Node) *yaml.Node {
 			}
 		}
 	}
-	if item.Kind == yaml.ScalarNode && strings.HasPrefix(item.Value, "https://raw.githubusercontent.com/"+ActionsRepo+"/") {
+	if item.Kind == yaml.ScalarNode && strings.HasPrefix(item.Value, "https://raw.githubusercontent.com/"+GitLabComponentRepo+"/") {
 		return item
 	}
 	return nil

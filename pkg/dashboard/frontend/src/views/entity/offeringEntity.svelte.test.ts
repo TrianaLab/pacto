@@ -115,6 +115,34 @@ describe('offering page', () => {
     done();
   });
 
+  it('Expose the UI swaps in the composite and shows the URL, the slots and their labels (26e)', async () => {
+    const composite = YAML + '  - name: secrets-store-ui-route\n';
+    const labels = { 'app.kubernetes.io/managed-by': 'pacto', 'pacto.trianalab.io/block': 'http-route' };
+    const exposeUI = { configuration: 'secrets-store', url: 'https://<host>', yaml: composite, slots: [
+      { slot: 'login', offering: 'oidc-auth', configuration: 'secrets-store-ui-login', adds: 'The login.', labels },
+      { slot: 'route', offering: 'http-route', configuration: 'secrets-store-ui-route', ref: 'oci://r', adds: 'Routes through the Gateway API', labels },
+    ] };
+    const base = provider('secrets-store');
+    const { target, done } = await render(detail({ providers: preview([provider('secrets-store', { consume: { ...base.consume, exposeUI } })]) }));
+    const c = target.querySelector('[data-testid="consume"]') as HTMLElement;
+    const box = c.querySelector('[data-testid="expose-ui"]') as HTMLInputElement;
+    // Off by default: the UI stays inside the cluster and the snippet is the plain one.
+    expect(box.checked).toBe(false);
+    expect(c.querySelector('[data-testid="expose-ui-preview"]')).toBeNull();
+    expect(c.querySelector('pre.consume-snippet code')?.textContent).toBe(YAML);
+    box.click();
+    flushSync();
+    expect(c.querySelector('pre.consume-snippet code')?.textContent).toBe(composite);
+    const preview_ = c.querySelector('[data-testid="expose-ui-preview"]') as HTMLElement;
+    expect(text(preview_)).toContain('The team gets https://<host>.');
+    const slots = Array.from(c.querySelectorAll('[data-testid="expose-ui-slot"]')) as HTMLElement[];
+    expect(text(slots[0])).toContain('login oidc-auth as secrets-store-ui-login: The login. (no provider of oidc-auth on the platform: name one)');
+    expect(text(slots[1])).toContain('route http-route as secrets-store-ui-route: Routes through the Gateway API');
+    expect(text(slots[1])).not.toContain('no provider');
+    expect(slots[1].querySelector('button')?.getAttribute('aria-label')).toBe('Labels of the route slot');
+    done();
+  });
+
   it('says how to get a snippet when the provider has no registry reference', async () => {
     const { target, done } = await render(detail({ providers: preview([provider('local-only', { consume: undefined })]) }));
     const c = target.querySelector('[data-testid="consume"]') as HTMLElement;
@@ -416,7 +444,7 @@ describe('offering page', () => {
   it('links only an uncontracted row with an inferred service to its Declare panel', async () => {
     const pa = provider('postgresql').service;
     const ghost = ref('service', 'default/k8s:shop/Deployment/legacy-billing', 'legacy-billing', { declaration: 'inferred' });
-    const declare = { verb: 'declare', cli: 'pacto declare legacy-billing --namespace shop' };
+    const declare = { verb: 'declare', cli: 'pacto block plan service --start workload:legacy-billing --namespace shop' };
     const { target, done } = await render(detail({
       observedConsumers: preview([
         { caller: 'k8s:shop/Deployment/legacy-billing', consumer: ghost, provider: pa, provenance: 'observed', uncontracted: true, nextAction: declare },
@@ -575,6 +603,25 @@ describe('adapters reporting', () => {
     expect(line(cards[1])[0].querySelector('.badge-neutral .hatch')).not.toBeNull();
     expect(line(cards[1])[0].querySelector('.badge-warn')).toBeNull();
     expect(line(cards[2])).toHaveLength(0);
+    done();
+  });
+
+  it('names who signed each provider with the publisher mark, muted unless verified', async () => {
+    const signed = provider('pg', { publisher: 'acme', signature: { status: 'verified', signer: 'https://github.com/acme/pg/.github/workflows/r.yml@refs/heads/main', issuer: 'https://token.actions.githubusercontent.com', bundles: 1 } });
+    const seeded = provider('pg-eu', { publisher: 'trianalab', signature: { status: 'unverified', signer: 'https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main', bundles: 1 } });
+    const bare = provider('pg-old');
+    const { target, done } = await render(detail({ providers: preview([signed, seeded, bare]) }));
+    const cards = Array.from(target.querySelectorAll('[data-testid="offering-provider"]'));
+    const line = (c: Element) => c.querySelector('[data-testid="provider-publisher"]') as HTMLElement | null;
+    expect(text(line(cards[0]))).toContain('Publisher acme');
+    expect(line(cards[0])!.classList.contains('oe-pub-verified')).toBe(true);
+    expect(line(cards[1])!.classList.contains('oe-pub-verified')).toBe(false);
+    expect(line(cards[2])).toBeNull();
+    const btn = line(cards[1])!.querySelector('.help-btn') as HTMLButtonElement;
+    btn.focus(); flushSync();
+    const tip = text(line(cards[1])!.querySelector('.prov-tip'));
+    expect(tip).toContain('Signed by https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main');
+    expect(tip).toContain('Signature unverified');
     done();
   });
 });
