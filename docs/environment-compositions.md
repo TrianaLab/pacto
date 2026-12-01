@@ -42,6 +42,15 @@ Pacto creates verify against the same root. The vcluster composition
 composes nothing while the Secret it names cannot be read
 (`TrustedRootUnread`).
 
+A produced cluster provisions its own offerings, such as an `http-route` or a
+`certificate`, only when its recorder and Evidence Server have keys. Set
+`hub.memberRecorderKeySecret` and `hub.memberEvidenceTrustSecret` and provision
+both Secrets in `pacto-environments`: the recorder's Ed25519 key (key
+`key.pem`) and the trusted producer public keys (`*.pub`). The baseline names
+them as `recorderKeyRef.secret` and `evidenceTrustRef.secret`, and the vcluster
+composition has vcluster sync both into the member by name, without reading
+them. Every produced cluster signs with that one recorder key.
+
 The member chart is pulled from OCI by digest only: set
 `idp.member.chartDigest` on the hub. Without it the vcluster composition
 composes nothing (`MemberChartUnpinned`). The admin kubeconfig and its copy

@@ -351,6 +351,14 @@
         "publicCAConfigMap": {
           "type": "string",
           "description": "The name of the ConfigMap holding ca.crt for publicURL that the organization provisions in each produced cluster."
+        },
+        "memberRecorderKeySecret": {
+          "type": "string",
+          "description": "The name of a Secret (key key.pem, an Ed25519 key) the organization provisions in pacto-environments for each produced cluster's delivery recorder."
+        },
+        "memberEvidenceTrustSecret": {
+          "type": "string",
+          "description": "The name of a Secret of trusted producer public keys the organization provisions in pacto-environments for each produced cluster's Evidence Server."
         }
       }
     },

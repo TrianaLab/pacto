@@ -127,6 +127,30 @@ func TestMemberBaselineCarriesPublisherTrust(t *testing.T) {
 	}
 }
 
+// The recorder key and the Evidence Server trust a produced cluster's own
+// provider adapter needs are named, never carried, and only when the
+// organization provisions them.
+func TestMemberBaselineNamesProvisioningSecrets(t *testing.T) {
+	r := baselineReconciler(t, interceptor.Funcs{})
+	refs := func() (map[string]any, map[string]any) {
+		t.Helper()
+		if err := r.Sync(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		data, _, _ := unstructured.NestedMap(baseline(t, r).Object, "data")
+		key, _ := data["recorderKeyRef"].(map[string]any)
+		trust, _ := data["evidenceTrustRef"].(map[string]any)
+		return key, trust
+	}
+	if key, trust := refs(); len(key) != 0 || len(trust) != 0 {
+		t.Fatalf("with none named: recorder key %v, evidence trust %v", key, trust)
+	}
+	r.Adapter.Baseline.RecorderKeySecret, r.Adapter.Baseline.EvidenceTrustSecret = "member-recorder-key", "member-evidence-trust"
+	if key, trust := refs(); key["secret"] != "member-recorder-key" || trust["secret"] != "member-evidence-trust" {
+		t.Fatalf("recorder key %v, evidence trust %v", key, trust)
+	}
+}
+
 // A baseline someone else wrote is left alone, and a failure is a note
 // on the row, never a failed sync.
 func TestMemberBaselineLeavesOthersAndNotesFailures(t *testing.T) {

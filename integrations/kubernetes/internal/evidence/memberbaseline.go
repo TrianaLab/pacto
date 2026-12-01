@@ -42,6 +42,13 @@ type MemberBaseline struct {
 	// TrustedRoot is whether the hub verifies publishers against a private
 	// Sigstore root; the member then reads it from delivery.TrustedRootSecretName.
 	TrustedRoot bool
+	// RecorderKeySecret and EvidenceTrustSecret name the Secrets the
+	// organization provisions in the produced cluster's namespace for its own
+	// provider adapter: the member recorder's Ed25519 key (key key.pem) and
+	// the member Evidence Server's trusted producer keys. Empty, the member
+	// runs no recorder key or Evidence Server of its own, so it provisions
+	// nothing.
+	RecorderKeySecret, EvidenceTrustSecret string
 }
 
 // data is the EnvironmentConfig's data: names and public values only.
@@ -50,11 +57,18 @@ func (b MemberBaseline) data() map[string]any {
 		"chartVersion": b.ChartVersion, "registryPullSecret": b.RegistryPullSecret,
 		"publisherIdentities": map[string]any{"registry": b.PublishersRegistry, "defaultBranch": b.PublishersDefaultBranch,
 			"policy": b.PublishersPolicy, "policySigners": b.PublishersPolicySigners},
-		"trustedRootRef": map[string]any{}}
-	if b.TrustedRoot {
-		d["trustedRootRef"] = map[string]any{"secret": delivery.TrustedRootSecretName}
-	}
+		"trustedRootRef":   secretRef(b.TrustedRoot, delivery.TrustedRootSecretName),
+		"recorderKeyRef":   secretRef(b.RecorderKeySecret != "", b.RecorderKeySecret),
+		"evidenceTrustRef": secretRef(b.EvidenceTrustSecret != "", b.EvidenceTrustSecret)}
 	return d
+}
+
+// secretRef is {secret: name} when named, else empty.
+func secretRef(named bool, name string) map[string]any {
+	if !named {
+		return map[string]any{}
+	}
+	return map[string]any{"secret": name}
 }
 
 // syncMemberBaseline writes the member baseline while the adapter is on and

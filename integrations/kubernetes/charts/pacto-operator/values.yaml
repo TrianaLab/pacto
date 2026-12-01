@@ -216,6 +216,17 @@ hub:
   # organization provisions in each produced cluster. Empty means the hub's
   # certificate chains to a public CA.
   publicCAConfigMap: ""
+  # -- The name of a Secret (key `key.pem`, a PKCS#8 PEM Ed25519 key) the
+  # organization provisions in `pacto-environments`, the namespace of each
+  # produced cluster, for that cluster's own delivery recorder. With
+  # `memberEvidenceTrustSecret` it lets a produced cluster provision its own
+  # offerings (its provider adapter runs). Every produced cluster signs with
+  # this one key. Empty: a produced cluster provisions nothing.
+  memberRecorderKeySecret: ""
+  # -- The name of a Secret of trusted producer public keys (`*.pub`) the
+  # organization provisions in `pacto-environments` for each produced
+  # cluster's own Evidence Server. Public keys only.
+  memberEvidenceTrustSecret: ""
 
 clusterInventory:
   # -- List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher

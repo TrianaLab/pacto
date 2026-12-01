@@ -598,6 +598,12 @@ Controller arguments derived from values
 {{- with dig "publicCAConfigMap" "" (.Values.hub | default dict) }}
 - --hub-public-ca-configmap={{ . }}
 {{- end }}
+{{- with dig "memberRecorderKeySecret" "" (.Values.hub | default dict) }}
+- --hub-member-recorder-key-secret={{ . }}
+{{- end }}
+{{- with dig "memberEvidenceTrustSecret" "" (.Values.hub | default dict) }}
+- --hub-member-evidence-trust-secret={{ . }}
+{{- end }}
 {{- with dig "providerRepositories" list $a }}
 - --crossplane-adapter-provider-repositories={{ join "," . }}
 {{- end }}

@@ -34,6 +34,26 @@ tests:
           path: spec.template.spec.containers[0].args
           content: --hub-public-ca-configmap=hub-ca
 
+  - it: the Secrets a produced cluster provisions with reach the operator by name
+    template: templates/deployment.yaml
+    set:
+      hub.memberRecorderKeySecret: member-recorder-key
+      hub.memberEvidenceTrustSecret: member-evidence-trust
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-member-recorder-key-secret=member-recorder-key
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --hub-member-evidence-trust-secret=member-evidence-trust
+
+  - it: with neither Secret the operator names none
+    template: templates/deployment.yaml
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: ^--hub-member-(recorder-key|evidence-trust)-secret=
+
   - it: with no publicURL the first dashboard Ingress host is the hub's URL
     template: templates/deployment.yaml
     set:

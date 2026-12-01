@@ -1130,6 +1130,10 @@ type adapterOptions struct {
 	// hubPublicURL and hubPublicCA are what a member environment dials the
 	// hub at and the ConfigMap it reads the hub's CAs from there.
 	hubPublicURL, hubPublicCA string
+	// memberRecorderKey and memberEvidenceTrust name the Secrets the
+	// organization provisions next to each produced cluster for its own
+	// provider adapter.
+	memberRecorderKey, memberEvidenceTrust string
 }
 
 func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
@@ -1154,6 +1158,13 @@ func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 	fs.StringVar(&a.hubPublicCA, "hub-public-ca-configmap", "",
 		"With --crossplane-adapter-auto: the name of the ConfigMap holding ca.crt for --hub-public-url that the "+
 			"organization provisions in a produced cluster; empty means the hub's certificate chains to a public CA.")
+	fs.StringVar(&a.memberRecorderKey, "hub-member-recorder-key-secret", "",
+		"With --crossplane-adapter-auto: the name of the Secret (key key.pem, a PKCS#8 PEM Ed25519 key) the "+
+			"organization provisions next to each produced cluster for its member recorder; empty means a produced "+
+			"cluster provisions nothing.")
+	fs.StringVar(&a.memberEvidenceTrust, "hub-member-evidence-trust-secret", "",
+		"With --crossplane-adapter-auto: the name of the Secret of trusted producer public keys the organization "+
+			"provisions next to each produced cluster for its member Evidence Server.")
 }
 
 // evidenceComponents are the Evidence Server's gate and URL (evidenceGate) and the provider adapter (newAdapter).
@@ -1213,7 +1224,8 @@ func memberBaseline(o *options) *evidence.MemberBaseline {
 	return &evidence.MemberBaseline{HubURL: o.adapter.hubPublicURL, Registry: o.registry,
 		CAConfigMap: o.adapter.hubPublicCA, ChartVersion: o.chartVersion, RegistryPullSecret: pull,
 		PublishersRegistry: o.publishersRegistry, PublishersDefaultBranch: o.publishersBranch,
-		PublishersPolicy: o.publishersPolicy, PublishersPolicySigners: string(signers), TrustedRoot: o.trustedRoot != ""}
+		PublishersPolicy: o.publishersPolicy, PublishersPolicySigners: string(signers), TrustedRoot: o.trustedRoot != "",
+		RecorderKeySecret: o.adapter.memberRecorderKey, EvidenceTrustSecret: o.adapter.memberEvidenceTrust}
 }
 
 // evidenceGate is the Evidence Server's gate under --evidence-server-auto (nil otherwise) and the URL the

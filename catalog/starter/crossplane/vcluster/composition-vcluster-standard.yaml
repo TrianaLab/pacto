@@ -27,6 +27,14 @@
 # root read from that Secret (key trusted_root.json) in the XR's namespace,
 # which the organization provisions there; the member's Pacto-created
 # OCIRepositories then verify against it (spec.verify.trustedRootSecretRef).
+# When the baseline also names the recorder key (recorderKeyRef.secret, key
+# key.pem) and the Evidence Server trust (evidenceTrustRef.secret) Secrets the
+# organization provisions in the XR's namespace, vcluster syncs both into the
+# member by name (pacto-delivery/pacto-recorder-key and
+# pacto-operator-system/pacto-operator-evidence-trust; the composition never
+# reads them), so the member's recorder, Evidence Server and provider adapter
+# run and it provisions its own offerings. The vcluster creates
+# pacto-delivery, so the synced key and the member chart never race for it.
 # A named trusted root that cannot be read composes nothing, condition
 # Composed False with reason TrustedRootUnread, so the member never trusts
 # other publishers than the hub. vcluster syncs the member's ConfigMaps
@@ -87,6 +95,9 @@ spec:
             {{- $hub := dict }}
             {{- with getExtraResources . "baseline" }}{{ $hub = dig "resource" "data" (dict) (index . 0) }}{{ end }}
             {{- $rootSecret := dig "trustedRootRef" "secret" "" $hub }}
+            {{- $recorderKey := dig "recorderKeyRef" "secret" "" $hub }}
+            {{- $evidenceTrust := dig "evidenceTrustRef" "secret" "" $hub }}
+            {{- $provisions := and $env $recorderKey $evidenceTrust }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources
@@ -152,6 +163,12 @@ spec:
             {{- if $env }}
             {{- $_ := set $idp "crossplane" (dict "install" true) }}
             {{- $_ := set $baseline "delivery" (dict "remote" (dict "allow" (dict "environments" (list $env)))) }}
+            {{- end }}
+            {{- if $provisions }}
+            {{- $_ := set (get $baseline "delivery") "namespace" "pacto-delivery" }}
+            {{- $_ := set (get $baseline "delivery") "createNamespace" false }}
+            {{- $_ := set (get $baseline "delivery") "recorder" (dict "signing" (dict "ed25519" (dict "secretName" "pacto-recorder-key"))) }}
+            {{- $_ := set $baseline "evidence" (dict "trust" (dict "existingSecret" "pacto-operator-evidence-trust")) }}
             {{- end }}
             {{- $uid := "" }}
             {{- $memberKey := "" }}
@@ -251,6 +268,15 @@ spec:
                 sync:
                   toHost:
                     configMaps: {all: true}
+                  {{- if $provisions }}
+                  fromHost:
+                    secrets:
+                      enabled: true
+                      mappings:
+                        byName:
+                          {{ printf "/%s" $recorderKey | quote }}: pacto-delivery/pacto-recorder-key
+                          {{ printf "/%s" $evidenceTrust | quote }}: pacto-operator-system/pacto-operator-evidence-trust
+                  {{- end }}
                 exportKubeConfig:
                   additionalSecrets:
                     - {name: {{ $admin }}, server: {{ printf "https://%s.%s.svc:443" $name $ns | quote }}}
@@ -261,6 +287,12 @@ spec:
                         apiVersion: v1
                         kind: Namespace
                         metadata: {name: {{ $ns }}}
+                        {{- if $provisions }}
+                        ---
+                        apiVersion: v1
+                        kind: Namespace
+                        metadata: {name: pacto-delivery}
+                        {{- end }}
                         ---
                         apiVersion: v1
                         kind: ServiceAccount
