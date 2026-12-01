@@ -44,6 +44,13 @@
 #   parent_refused            orders, which an app-of-apps parent applies,
 #                             plans SourceOwnedByParent and prints a patch
 #                             kubectl apply --dry-run=client accepts
+#   settings                  an agent's change to a sensitive-person key is
+#                             refused SettingNeedsPerson and publishes nothing;
+#                             alice publishes the same plan, signed keylessly,
+#                             and the operator applies it to
+#                             pacto-operator-settings and rolls its Deployment;
+#                             with Argo CD applying Pacto's release the plan is
+#                             the change as code and publish writes nothing
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-adoption-argo}"
 NS=pacto-system
@@ -84,7 +91,7 @@ dump_adoption() {
   kubectl -n "$GIT_NS" logs deploy/gitserver --tail=100 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
-trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_adoption; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_adoption; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; kill "${SS_PID:-}" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
 for t in oras jq helm curl openssl git; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
 
@@ -434,5 +441,65 @@ kubectl apply --dry-run=client -f "$patch" >/dev/null || fail "the printed patch
 [ "$(app_source "$APP_NS" orders)" = "$GIT_URL/payments.git@main:orders" ] || fail "planning changed orders: $(app_source "$APP_NS" orders)"
 pass "parent_refused: SourceOwnedByParent, and the patch to commit in platform passes kubectl apply --dry-run=client"
 
-kill "$REG_PF_PID" "${GIT_PF_PID:-}" 2>/dev/null || true
+section "LEG settings: an agent prepares a sensitive change, alice publishes it, the operator applies it"
+# A private Sigstore that serves while alice signs: the operator verifies her
+# declaration as an approver signer of this issuer and trusted root.
+SETTINGS_ISSUER=https://idp-settings.acme.test
+"$SIGN_BIN" -root "$WORK/settings-root.json" -serve "$WORK/sigstore.env" >"$WORK/sigstore.log" 2>&1 &
+SS_PID=$!
+sigstore_up() { [ -s "$WORK/sigstore.env" ]; }
+eventually 30 sigstore_up || fail "the private Sigstore never served: $(cat "$WORK/sigstore.log")"
+# shellcheck disable=SC1091  # written by keylesssign -serve above
+. "$WORK/sigstore.env"
+SIGNERS="$(jq -nc --arg i "$SETTINGS_ISSUER" --rawfile r "$WORK/settings-root.json" '[{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]')"
+helm upgrade pacto-operator "$OP_CHART" -n "$NS" --reuse-values --set-json "delivery.identities.signers=$SIGNERS" --wait --timeout 300s >/dev/null \
+  || fail "the operator did not take alice's approver signer"
+b64url() { printf '%s' "$1" | base64 | tr -d '=\n' | tr '/+' '_-'; }
+ALICE_TOKEN="e30.$(b64url "{\"sub\":\"alice@acme.test\",\"email\":\"alice@acme.test\",\"email_verified\":\"true\",\"iss\":\"$SETTINGS_ISSUER\"}").sig"
+VALUES="$(jq -nc --argjson s "$SIGNERS" '{delivery: {identities: {signers: $s}}, resources: {limits: {memory: "256Mi"}}}')"
+# settings ARGS... — pacto block plan|publish settings against the installation registry.
+settings() { adopt_reg "$PACTO" block "$1" settings --registry "$REG_HOST/acme" "${@:2}" 2>/dev/null; }
+# settings_history — the digests of every published settings declaration, newest first.
+settings_history() {
+  { adopt_reg "$PACTO" block list --kind settings --registry "$REG_HOST/acme" 2>/dev/null || true; } \
+    | awk -F'\t' '$1 == "settings" { sub(/.*@/, "", $3); print $3 }' | paste -sd, -
+}
+cm_ann() { kubectl -n "$NS" get configmap pacto-operator-settings -o json 2>/dev/null | jq -r --arg k "pacto.trianalab.io/settings-$1" '.metadata.annotations[$k] // empty'; }
+plan="$(settings plan --values-json "$VALUES" -o json || true)"
+INTENT="$(jq -r '.intentDigest // empty' <<<"$plan")"
+jq -e '(.needsPerson | index("SettingNeedsPerson")) and (.detail.changed | index("delivery.identities.signers"))' <<<"$plan" >/dev/null \
+  || fail "the settings plan does not say a person decides delivery.identities.signers: $plan"
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$WORK/agent.pem" 2>/dev/null || fail "openssl could not make the agent's key"
+out="$(settings publish --values-json "$VALUES" --intent "$INTENT" --draft --on-behalf-of alice@acme.test --sign-key "$WORK/agent.pem" -o json || true)"
+[ "$(jq -r '.refusal.code // empty' <<<"$out")" = SettingNeedsPerson ] || fail "an agent's sensitive settings change was not refused SettingNeedsPerson: $out"
+[ -z "$(settings_history)" ] || fail "the agent's refused change published a declaration: $(settings_history)"
+[ -z "$(cm_ann digest)" ] || fail "the operator applied settings nobody published: $(cm_ann state)"
+pass "settings: the agent's change to delivery.identities.signers waits for a person (SettingNeedsPerson); nothing was published"
+out="$(adopt_reg env SIGSTORE_ID_TOKEN="$ALICE_TOKEN" "$PACTO" block publish settings --registry "$REG_HOST/acme" --values-json "$VALUES" --intent "$INTENT" \
+  --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/settings-root.json" -o json 2>&1)" \
+  || fail "alice could not publish the settings plan: $out"
+SETTINGS_DIGEST="$(jq -r '.ref // empty' <<<"$out" | sed -n 's/.*@//p')"
+[ -n "$SETTINGS_DIGEST" ] && [ "$(settings_history)" = "$SETTINGS_DIGEST" ] || fail "alice's publish is not the one declaration in the history: $out / $(settings_history)"
+applied() { [ "$(cm_ann digest)" = "$SETTINGS_DIGEST" ] && [ "$(cm_ann state)" = "applied $SETTINGS_DIGEST" ]; }
+eventually 150 applied || fail "the operator did not apply $SETTINGS_DIGEST to pacto-operator-settings: $(cm_ann state)"
+rolled() { [ "$(kubectl -n "$NS" get deploy pacto-operator -o jsonpath='{.spec.template.metadata.annotations.pacto\.trianalab\.io/settings-digest}')" = "$SETTINGS_DIGEST" ]; }
+eventually 30 rolled || fail "the operator Deployment did not roll for resources.limits.memory, a restart key"
+kubectl -n "$NS" rollout status deploy/pacto-operator --timeout=300s >/dev/null || fail "the operator did not roll out with its new settings"
+echo "  write: ConfigMap $NS/pacto-operator-settings and Deployment $NS/pacto-operator -> $SETTINGS_DIGEST, signed by alice@acme.test from $SETTINGS_ISSUER"
+pass "settings: alice's declaration $SETTINGS_DIGEST is applied and the operator rolled for it"
+TRACK="pacto-operator:apps/Deployment:$NS/pacto-operator"
+kubectl -n "$NS" annotate deploy pacto-operator "argocd.argoproj.io/tracking-id=$TRACK" --overwrite >/dev/null
+VALUES2="$(jq -c '.resources.limits.memory = "320Mi"' <<<"$VALUES")"
+plan="$(settings plan --values-json "$VALUES2" --detected "k8s:$NS/pacto-operator-detected" -o json || true)"
+jq -e '(.detail.ownedBy // "" | startswith("Argo CD")) and (.declarations | contains("helm upgrade") and contains("valuesObject"))' <<<"$plan" >/dev/null \
+  || fail "with Argo CD applying Pacto's release the plan is not the change as code: $plan"
+out="$(adopt_reg env SIGSTORE_ID_TOKEN="$ALICE_TOKEN" "$PACTO" block publish settings --registry "$REG_HOST/acme" --values-json "$VALUES2" \
+  --detected "k8s:$NS/pacto-operator-detected" --intent "$(jq -r .intentDigest <<<"$plan")" \
+  --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/settings-root.json" -o json 2>/dev/null || true)"
+[ "$(jq -r '.refusal.code // empty' <<<"$out")" = SourceOwnedByParent ] || fail "a publish to a GitOps-owned release was not refused SourceOwnedByParent: $out"
+[ "$(settings_history)" = "$SETTINGS_DIGEST" ] || fail "a GitOps-owned release got a declaration published: $(settings_history)"
+kubectl -n "$NS" annotate deploy pacto-operator argocd.argoproj.io/tracking-id- >/dev/null
+pass "settings: with Argo CD applying Pacto's release the plan is the values, Helm, Flux and Argo CD code, and Pacto published nothing"
+
+kill "$REG_PF_PID" "${GIT_PF_PID:-}" "$SS_PID" 2>/dev/null || true
 echo "ADOPTION ARGO CD PASS"

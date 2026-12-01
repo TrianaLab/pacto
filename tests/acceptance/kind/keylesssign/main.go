@@ -14,6 +14,14 @@
 // as Fulcio issues a CI workload. The Sigstore lives only while the command
 // runs, so every digest it should vouch for is signed in one call; the
 // trusted root it wrote keeps verifying them afterwards.
+//
+//	keylesssign -root FILE -serve ENVFILE
+//
+// With -serve it signs nothing: it writes the trusted root and, to ENVFILE,
+// FULCIO_URL and TSA_URL lines, then serves until killed, so a person's
+// pacto command (SIGSTORE_ID_TOKEN, --fulcio-url, --timestamp-url,
+// --trusted-root) signs against it keylessly. Its Fulcio issues for the
+// token's "sub" claim and checks no signature.
 package main
 
 import (
@@ -49,7 +57,14 @@ func main() {
 	issuer := flag.String("issuer", "https://token.actions.githubusercontent.com", "the OIDC issuer the certificate attests")
 	repository := flag.String("repository", "", "the source repository the certificate attests")
 	ref := flag.String("ref", "refs/heads/main", "the source ref the certificate attests")
+	serveEnv := flag.String("serve", "", "sign nothing: write FULCIO_URL and TSA_URL to this file and serve until killed")
 	flag.Parse()
+	if *serveEnv != "" {
+		if err := serve(testutil.New(tb{}), *root, *serveEnv); err != nil {
+			log.Fatal(err)
+		}
+		select {} // ponytail: the process lives until the scenario kills it
+	}
 	if err := run(context.Background(), testutil.New(tb{}), *root, *host, *subject, *issuer, *repository, *ref, flag.Args()); err != nil {
 		log.Fatal(err)
 	}
@@ -80,4 +95,16 @@ func run(ctx context.Context, ss *testutil.Sigstore, root, host, subject, issuer
 		}
 	}
 	return nil
+}
+
+// serve writes ss's trusted root to root and its Fulcio and timestamp
+// authority URLs to env, as FULCIO_URL= and TSA_URL= lines.
+func serve(ss *testutil.Sigstore, root, env string) error {
+	if root == "" {
+		return errors.New("usage: keylesssign -root FILE -serve ENVFILE")
+	}
+	if err := os.WriteFile(root, ss.RootJSON, 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(env, fmt.Appendf(nil, "FULCIO_URL=%s\nTSA_URL=%s\n", ss.Fulcio, ss.TSA), 0o600)
 }

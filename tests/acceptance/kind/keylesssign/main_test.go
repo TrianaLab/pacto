@@ -56,3 +56,23 @@ func TestRunSignsWhatTheDerivedRuleAccepts(t *testing.T) {
 		t.Error("no root file and no refs ran")
 	}
 }
+
+// TestServeWritesRootAndURLs: -serve names the private Sigstore a person's
+// pacto command signs against.
+func TestServeWritesRootAndURLs(t *testing.T) {
+	ss, dir := testutil.New(t), t.TempDir()
+	rootFile, env := filepath.Join(dir, "root.json"), filepath.Join(dir, "sigstore.env")
+	if err := serve(ss, rootFile, env); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(env)
+	if string(got) != "FULCIO_URL="+ss.Fulcio+"\nTSA_URL="+ss.TSA+"\n" {
+		t.Fatalf("%q", got)
+	}
+	if raw, _ := os.ReadFile(rootFile); string(raw) != string(ss.RootJSON) {
+		t.Fatal("the trusted root was not written")
+	}
+	if serve(ss, "", env) == nil {
+		t.Fatal("serve without -root wrote nothing and said nothing")
+	}
+}
