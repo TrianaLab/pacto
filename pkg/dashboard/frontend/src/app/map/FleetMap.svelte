@@ -117,7 +117,8 @@
     pedges = edges;
     render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, mode: problems ? { kind: 'problems' } as never : undefined });
     const g = inView.length === 1 ? inView[0] : null;
-    crumbs = g ? [g.label || g.key] : [];
+    const c = g ? g.label || g.key : '';
+    if (c !== (crumbs[0] ?? '')) crumbs = c ? [c] : []; // a new array every frame re-rendered the breadcrumb on every frame
     const mctx = mini?.getContext('2d');
     if (mctx && a.bounds) miniT = drawMinimap(mctx, a.groups ?? [], a.bounds, cam.view, vp.w, vp.h, mini.width, mini.height, P);
   }
@@ -132,7 +133,9 @@
     if (store.answer?.bounds) fitk = fitK(store.answer.bounds, vp);
   }
   function fit() { if (focus.L) cam.go(focusView(focus.L, vp)); else if (store.answer?.bounds) cam.go(fitView(store.answer.bounds, vp)); request(); }
-  function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2) { cam.go(zoomAt(cam.view, sx, sy, f, focus.L ? 0.4 : fitk)); request(); }
+  // the buttons and keys glide; the wheel jumps (animate false), as the mockup's zoomAt does: an animated move restarted
+  // by every wheel event from where the last one had got to kept only a sliver of each step, so a burst barely zoomed
+  function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2, animate = true) { cam.go(zoomAt(cam.view, sx, sy, f, focus.L ? 0.4 : fitk), animate); request(); }
   function ladder(l: number) {
     const target = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2][l];
     const [cx, cy] = toWorld(cam.view, vp.w / 2, vp.h / 2);
@@ -172,7 +175,13 @@
     sel = n;
   }
   function dbl(e: MouseEvent) { const r = cv.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; if (focus.L) { const n = ffr && hitFocus(focus.L, ffr, x, y).node; if (n) openNode(n); return; } const n = hitAt(x, y); if (n) openSvc(n); }
-  function wheel(e: WheelEvent) { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomBy(Math.exp(-e.deltaY * 0.002), e.clientX - r.left, e.clientY - r.top); }
+  // the mockup's wheel step (a pinch, a wheel with ctrlKey, steps harder); line and page deltas read as pixels
+  function wheel(e: WheelEvent) {
+    e.preventDefault();
+    const r = cv.getBoundingClientRect();
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? vp.h : 1);
+    zoomBy(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX - r.left, e.clientY - r.top, false);
+  }
   function key(e: KeyboardEvent) {
     const P = 60;
     const k = e.key;
