@@ -683,6 +683,7 @@ pacto ci [root] [flags]
       --namespace string                   namespaces to read Pacto CRs from with --k8s, comma-separated (empty = all namespaces)
       --no-transparency-log[=true|false]   with --publish and --sign-key: keep the signatures out of the transparency log
       --oci stringArray                    registry reference to include as a published-baseline revision (repeatable)
+      --opencost stringArray               an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from PACTO_OPENCOST_TOKEN (repeatable) (default [])
       --policy stringArray                 range policy for a BREAKING change, repeatable: unknown-range=warn|fail and uncontracted=warn|fail:<window> (such as fail:7d); default warn
       --publish[=true|false]               publish every changed service, on the merged commit only
       --registry string                    registry the services publish to, for example ghcr.io/acme; default from the installation advertisement or the CI platform
@@ -1922,6 +1923,7 @@ pacto export backstage [flags]
       --mira-source stringArray       base URL of a Mira node whose service map supplies observed calls between services (repeatable)
       --namespace string              namespaces to read Pacto CRs from with --k8s, comma-separated (empty = all namespaces)
       --oci stringArray               registry reference to include as a published-baseline revision (repeatable)
+      --opencost stringArray          an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from PACTO_OPENCOST_TOKEN (repeatable) (default [])
   -o, --output string                 write the entities to this file instead of standard output
       --root stringArray              contract root whose whole dependency closure joins the snapshot: a local bundle path or an oci:// reference (repeatable)
       --target-snapshot stringArray   signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
@@ -1960,6 +1962,7 @@ pacto fleet [flags]
       --mira-source stringArray       base URL of a Mira node whose service map supplies observed calls between services (repeatable)
       --namespace string              namespaces to read Pacto CRs from with --k8s, comma-separated (empty = all namespaces)
       --oci stringArray               registry reference to include as a published-baseline revision (repeatable)
+      --opencost stringArray          an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from PACTO_OPENCOST_TOKEN (repeatable) (default [])
       --root stringArray              contract root whose whole dependency closure joins the snapshot: a local bundle path or an oci:// reference (repeatable)
       --target-snapshot stringArray   signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
       --target-state stringArray      offline target-state fixture file(s) supplying targets, for demos and tests; production targets arrive as signed EvidenceSets (repeatable)
@@ -1994,6 +1997,23 @@ pacto fleet attention [flags]
       --source string             items a fleet source reported, by source key
       --stale-only[=true|false]   only the items about stale evidence
       --status string             items about entities with this canonical compliance status
+```
+
+### `pacto fleet cost`
+
+Shows the actual spend the cost sources (--opencost) read over their window, attributed through the pacto.trianalab.io service, block and environment labels, most expensive first. Each figure keeps the currency its source declares: amounts in two currencies are shown apart and never added or converted. Spend whose label names no service is unattributed, idle capacity is shown apart, and cloud-managed cost reads unknown without a billing export. A cost source that was not read is named, so a missing figure is unknown, never zero. Read-only.
+
+```
+pacto fleet cost [flags]
+```
+
+**Flags:**
+
+```
+      --by string           group by service, owner, offering, environment (default "service")
+      --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
+  -h, --help[=true|false]   help for cost
+      --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```
 
 ### `pacto fleet entities`
@@ -2489,6 +2509,7 @@ pacto impact <old> <new> | --running <new> | --unavailable <service> | --removed
       --oci stringArray                 registry reference to include as a published-baseline revision (repeatable)
       --old-set stringArray             set a value on the old contract (e.g. --old-set service.version=1.0.0)
       --old-values stringArray          values file to merge into the old contract (can be repeated)
+      --opencost stringArray            an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from PACTO_OPENCOST_TOKEN (repeatable) (default [])
       --policy stringArray              range policy for a BREAKING change, repeatable: unknown-range=warn|fail and uncontracted=warn|fail:<window> (such as fail:7d); default warn
       --regressed string                what happens if <service>@<revision> regressed; an artifact digest reads delivery's recorded failures
       --removed string                  what happens if this service (a fleet service key, or a name only one domain holds) is removed; offering:<name> asks it of every provider of an offering
@@ -2842,6 +2863,7 @@ pacto mcp [bundle-ref] [flags]
       --oidc-groups-prefix string            prefix the API server puts before every group; must match its claim mapping
       --oidc-username-claim string           ID token claim the API server takes the username from; must match its claim mapping (default sub)
       --oidc-username-prefix string          prefix the API server puts before the username; must match its claim mapping (default the issuer URL and #, none for the email claim; - for none)
+      --opencost stringArray                 an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from PACTO_OPENCOST_TOKEN (repeatable) (default [])
       --owner-policy string                  over HTTP: the mounted owner policy (the chart's declare block as policy.json) that names who may set a service owner in declaration plans; refused over stdio, which reads it from the signed target snapshots
       --port int                             port for HTTP transport (default 8585)
       --publish[=true|false]                 expose pacto_publish_plan and pacto_publish beside the authoring tools
@@ -2898,6 +2920,7 @@ The arguments each fleet query tool takes. Arguments are optional unless marked:
 | `pacto_fleet_attention` | `category`, `severity`, `owner`, `owner_key`, `business_domain`, `service`, `kind`, `key`, `source`, `status`, `stale_only`, `limit`, `offset` |
 | `pacto_fleet_neighborhood` | `service` (**required**): a service name or key, then `direction` (`dependencies`, `dependents` or `both`, the default), `depth`, `views` (comma-separated `expected`, `observed` and `differences`; empty means `expected,observed`), `max_nodes` and `max_edges` |
 | `pacto_fleet_map` | `group_by` (`domain`, the default, `team` or `environment`); or `group` (a group key the map names), then `environment` (outside the `environment` grouping), `offset` and `limit`; or `focus` (a service name or key), then `hops` (`1`, the default, or `2`) |
+| `pacto_fleet_cost` | `by` (`service`, the default, `owner`, `offering` or `environment`), `cursor` and `page_size`; each amount keeps its currency |
 | `pacto_fleet_versions` | `offering` (**required**), then `provider` (a key, or a name only one domain uses) and `range` (a semver range; each version then carries `rangeStatus` and each provider its `latestCompatible` version) |
 | `pacto_fleet_revision_document` | `key` and `path` (**both required**): a revision key and a document path its docs list |
 | `pacto_impact` | `old_ref` and `new_ref`, plus `include_observed` and `traces`; or `running` with `new_ref` alone; or `event` (`unavailable`, `removed` or `regressed`) with `service`, plus `revision` for `regressed` |
@@ -3242,6 +3265,7 @@ pacto stats [flags]
       --mira-source stringArray       base URL of a Mira node whose service map supplies observed calls between services (repeatable)
       --namespace string              namespaces to read Pacto CRs from with --k8s, comma-separated (empty = all namespaces)
       --oci stringArray               registry reference to include as a published-baseline revision (repeatable)
+      --opencost stringArray          an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from PACTO_OPENCOST_TOKEN (repeatable) (default [])
       --registry string               stats repository to read or publish to, for example ghcr.io/acme/pacto-stats (default $PACTO_STATS_REGISTRY)
       --root stringArray              contract root whose whole dependency closure joins the snapshot: a local bundle path or an oci:// reference (repeatable)
       --service string                total only the run records of this service: the contract's service.name

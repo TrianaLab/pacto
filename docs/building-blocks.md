@@ -56,6 +56,11 @@ installation publishes to, the only CI identity a Stage trusts, a source a
 progressive gate reads or the applier Pacto delivers through is refused with
 `BlockInUse`, and so is a delete Pacto cannot yet judge.
 
+`pacto block list --kind source --registry ghcr.io/acme` lists the instances,
+each at its newest version with its document, a page at a time: two Argo CD
+sources are two rows. A cost source's spend is read with
+[`pacto fleet cost`](fleet-tools.md#actual-spend).
+
 ## Parameters bind to real fields
 
 A block's parameters are the values a consumer may set. Each one must set a

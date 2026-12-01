@@ -190,6 +190,23 @@ than 24 hours as stale by default, the window the dashboard uses.
 `--freshness 0` skips the check; the answer then carries the
 `FRESHNESS_NOT_EVALUATED` limitation and the CLI prints it as a note.
 
+## Actual spend
+
+`pacto fleet cost` reads the actual spend of the last seven days from each
+OpenCost API you name with `--opencost name=<name>,url=<url>`. OpenCost
+groups the spend by the `pacto.trianalab.io/service`, `/environment` and
+`/block` labels, so the answer attributes it to services, owners, offerings
+and environments (`--by`). Each amount keeps the currency its source
+declares with `currency=<ISO 4217 code>`, or the one OpenCost reports.
+Amounts in two currencies are listed apart: Pacto never adds or converts
+them. The reader token comes from `PACTO_OPENCOST_TOKEN`.
+
+Spend whose label names no service reads `unattributed`, idle capacity reads
+`idle`, and cloud-managed cost reads `unknown` until OpenCost reads a cloud
+billing export. A cost source Pacto could not read is listed with its
+status and the answer is `partial`, so a missing figure means unknown. The
+MCP tool `pacto_fleet_cost` and `GET /api/fleet/cost` answer the same.
+
 ## One question, three surfaces
 
 A person and an agent ask the same question in the same words. Each row names
@@ -217,6 +234,7 @@ the note says where that answer lives instead.
 | How do I create infrastructure from an offering, promote through a Stage or investigate a problem? | - | prompts `pacto_create_infrastructure`, `pacto_promote` and `pacto_investigate` | - | MCP prompts that name only the tools the server serves, or say where a step runs. A person follows the same flows on the offerings view and declare panel, the delivery environments board, and the attention list and service page |
 | Where does each flow start? | `pacto fleet attention`, `pacto delivery environments`, `pacto fleet entities --consumable` | `pacto://flows/attention`, `pacto://flows/stages`, `pacto://flows/offerings` | `GET /api/fleet/attention`, `GET /api/delivery/environments`, `GET /api/fleet/entities` | MCP resources: the first page that fits the answer cap, with `rest` naming the call that pages the whole list. `pacto://flows/stages` needs the delivery reads |
 | What does an agent need to know to work with Pacto? | `pacto skills` | `pacto://agent-context` | - | The docs site hosts the same text as [llms.txt](llms.txt); the resource lists only the tools its own server serves |
+| What do services, owners, offerings and environments spend? | `pacto fleet cost` | `pacto_fleet_cost` | `GET /api/fleet/cost` | Read from the [OpenCost](#actual-spend) sources; each currency apart |
 | Which versions of this offering exist? | `pacto fleet versions` | `pacto_fleet_versions` | `GET /api/fleet/versions` | |
 | What does a document in this revision say? | `pacto doc` | `pacto_fleet_revision_document` | `GET /api/fleet/revisions/document` | The CLI reads the bundle itself |
 | What is the whole read model? | `pacto fleet snapshot` | - | `GET /api/fleet/snapshot` | MCP answers through the fleet tools |

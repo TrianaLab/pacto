@@ -216,6 +216,16 @@ func (s *Server) registerFleetOperations(api huma.API) {
 	}, s.fleetStatus)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "fleet-cost",
+		Method:      http.MethodGet,
+		Path:        "/api/fleet/cost",
+		Summary:     "Actual spend",
+		Description: "Actual spend by service, owner, offering or environment as the cost sources read it, as pacto fleet cost and " +
+			"pacto_fleet_cost answer. Each amount carries its currency and is never added to another currency's. Read-only.",
+		Tags: []string{"Fleet"},
+	}, s.fleetCost)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "fleet-providers",
 		Method:      http.MethodGet,
 		Path:        "/api/fleet/providers",
@@ -396,6 +406,25 @@ func (s *Server) fleetStatus(ctx context.Context, _ *struct{}) (*fleetStatusOutp
 
 type fleetProvidersOutput struct {
 	Body *fleet.ProvidersResult
+}
+
+type fleetCostInput struct {
+	By     string `query:"by" enum:"service,owner,offering,environment" doc:"Group by (default service)"`
+	Limit  int    `query:"limit"`
+	Offset int    `query:"offset"`
+}
+
+type fleetCostOutput struct {
+	Body *fleet.CostResult
+}
+
+func (s *Server) fleetCost(ctx context.Context, in *fleetCostInput) (*fleetCostOutput, error) {
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, _ := q.Cost(fleet.CostQuery{By: in.By, Limit: in.Limit, Offset: in.Offset}) // huma checked the enum
+	return &fleetCostOutput{Body: res}, nil
 }
 
 func (s *Server) fleetProviders(ctx context.Context, _ *struct{}) (*fleetProvidersOutput, error) {

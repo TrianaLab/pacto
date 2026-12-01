@@ -287,6 +287,27 @@ func TestFleetEndpoints_ProviderError(t *testing.T) {
 	expectStatus(t, base+"/api/fleet/target?key=x", http.StatusServiceUnavailable)
 	expectStatus(t, base+"/api/fleet/services/x/graph", http.StatusServiceUnavailable)
 	expectStatus(t, base+"/api/fleet/status", http.StatusServiceUnavailable)
+	expectStatus(t, base+"/api/fleet/cost", http.StatusServiceUnavailable)
+}
+
+// TestFleetCostEndpoint: /api/fleet/cost answers spend per currency and
+// refuses a dimension the enum does not list.
+func TestFleetCostEndpoint(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return at }},
+		fleet.NewMemorySource("eu", fleet.SourceKindCost, &fleet.Collection{Advisory: true,
+			Spend: []fleet.RawSpend{{Block: "postgresql", Amount: 2, Currency: "EUR", Window: "7d", ObservedAt: at}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, cancel := startFleetTestServer(t, func(context.Context) (*fleet.Query, error) { return fleet.NewQuery(snap), nil }, nil)
+	defer cancel()
+	var res fleet.CostResult
+	getJSON(t, base+"/api/fleet/cost?by=offering", http.StatusOK, &res)
+	if len(res.Items) != 1 || res.Items[0].Key != "postgresql" || res.Items[0].Amounts[0].Currency != "EUR" {
+		t.Errorf("cost %+v", res)
+	}
+	expectStatus(t, base+"/api/fleet/cost?by=team", http.StatusUnprocessableEntity)
 }
 
 func TestFleetEndpoints_NotRegisteredWithoutProvider(t *testing.T) {

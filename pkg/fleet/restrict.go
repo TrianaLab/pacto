@@ -491,6 +491,9 @@ func restrictReports(out, s *FleetSnapshot) {
 	out.Usage = slices.DeleteFunc(slices.Clone(s.Usage), func(rec UsageRecord) bool {
 		return out.Services[rec.ServiceKey] == nil || hiddenUse[provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}]
 	})
+	// A restricted reader sees the spend of the services it may see only:
+	// unattributed and idle spend may be a hidden namespace's.
+	out.Spend = slices.DeleteFunc(slices.Clone(s.Spend), func(rec SpendRecord) bool { return out.Services[rec.ServiceKey] == nil })
 }
 
 // hiddenUseKeys is every entry a visible consumer's report may name on a

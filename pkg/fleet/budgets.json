@@ -79,6 +79,14 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_fleet_cost",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the generated fleet has no cost source: one page of spend rows"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_fleet_versions",
       "bytes": 8192,
       "ms3000": 100,

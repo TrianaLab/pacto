@@ -199,6 +199,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	reconcileDeclared(snap, undeclaredOnly)
 	matchProvisioning(snap)
 	matchUsage(snap)
+	attributeSpend(snap)
 	checkDetectedClusters(snap)
 	finalizeProviders(snap)
 	snap.Completeness = classifyCompleteness(snap)
@@ -557,6 +558,7 @@ func ingestCollection(snap *FleetSnapshot, src Source, col *Collection, now time
 	}
 	recordProblems = append(recordProblems, ingestProvisioning(snap, src, col.Provisioning, now)...)
 	recordProblems = append(recordProblems, ingestUsage(snap, src, col.Usage, now)...)
+	recordProblems = append(recordProblems, ingestSpend(snap, src, col.Spend)...)
 	recordProblems = append(recordProblems, ingestExtensions(snap, src, col, now)...)
 	kept, capped := boundInferred(col, src.ID())
 	recordProblems = append(recordProblems, capped...)

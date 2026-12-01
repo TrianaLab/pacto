@@ -608,6 +608,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/cost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Actual spend
+         * @description Actual spend by service, owner, offering or environment as the cost sources read it, as pacto fleet cost and pacto_fleet_cost answer. Each amount carries its currency and is never added to another currency's. Read-only.
+         */
+        get: operations["fleet-cost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/declare": {
         parameters: {
             query?: never;
@@ -4399,6 +4419,38 @@ export interface components {
             validation?: components["schemas"]["Finding.Finding"][] | null;
             version?: string;
         };
+        "Fleet.CostAmount": {
+            /** Format: double */
+            amount: number;
+            currency: string;
+        };
+        "Fleet.CostResult": {
+            by: string;
+            completeness: string;
+            idle?: components["schemas"]["Fleet.CostAmount"][] | null;
+            items: components["schemas"]["Fleet.CostRow"][] | null;
+            managed: string;
+            meta: components["schemas"]["Fleet.Meta"];
+            sources: components["schemas"]["Fleet.CostSource"][] | null;
+            /** Format: int64 */
+            total: number;
+            truncated?: boolean;
+            unattributed?: components["schemas"]["Fleet.CostAmount"][] | null;
+        };
+        "Fleet.CostRow": {
+            amounts: components["schemas"]["Fleet.CostAmount"][] | null;
+            key: string;
+            unknown?: boolean;
+        };
+        "Fleet.CostSource": {
+            /** Format: date-time */
+            asOf?: string;
+            currencies: string[] | null;
+            error?: components["schemas"]["Fleet.SourceError"];
+            id: string;
+            status: string;
+            window?: string;
+        };
         "Fleet.Coverage": {
             /** Format: int64 */
             evaluated: number;
@@ -5239,6 +5291,7 @@ export interface components {
             };
             snapshotId: string;
             sources: components["schemas"]["Fleet.SourceState"][] | null;
+            spend?: components["schemas"]["Fleet.SpendRecord"][] | null;
             targets: {
                 [key: string]: components["schemas"]["Fleet.TargetRecord"];
             };
@@ -7419,6 +7472,21 @@ export interface components {
             status: "available" | "partial" | "stale" | "unavailable";
             /** Format: int64 */
             targetCount: number;
+        };
+        "Fleet.SpendRecord": {
+            /** Format: double */
+            amount: number;
+            block?: string;
+            cluster?: string;
+            currency: string;
+            environment?: string;
+            idle?: boolean;
+            /** Format: date-time */
+            observedAt: string;
+            service?: string;
+            serviceKey?: string;
+            source: string;
+            window: string;
         };
         "Fleet.StateSummary": {
             dataCriticality?: string;
@@ -13232,6 +13300,40 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-cost": {
+        parameters: {
+            query?: {
+                /** @description Group by (default service) */
+                by?: "service" | "owner" | "offering" | "environment";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.CostResult"];
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };
