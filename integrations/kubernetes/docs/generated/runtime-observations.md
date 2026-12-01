@@ -179,6 +179,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `STATELESS_PERSISTENT_CONFLICT` | `StateMismatch` |
 | `TierNotTunable` | `ConfigurationViolation` |
+| `UIExposedWithoutLogin` | `ConfigurationViolation` |
 | `UNSUPPORTED_PACTO_VERSION` | `InvalidVersion` |
 | `VALUES_WITHOUT_SCHEMA` | `MissingConfiguration` |
 | `WORKLOAD_MISMATCH` | `RuntimeDrift` |

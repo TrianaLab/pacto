@@ -100,6 +100,7 @@ const (
 	EnvironmentNotDeclared  Code = "EnvironmentNotDeclared"
 	WrapWouldChangeWorkload Code = "WrapWouldChangeWorkload"
 	NamespaceNotOwned       Code = "NamespaceNotOwned"
+	RestoreNotAllowed       Code = "RestoreNotAllowed"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -362,6 +363,7 @@ var catalog = []Entry{
 	{Code: EnvironmentNotDeclared, Family: FamilyProvision, Meaning: "Pacto checked the environments the contract declares and the one named is not among them", Next: "declare the environment in the contract", MCP: "pacto_edit"},
 	{Code: WrapWouldChangeWorkload, Family: FamilyProvision, Meaning: "Pacto checked the wrapped workload's render against what runs and managing it would change the workload", Next: "align the wrap's values with what runs; the workload stays observe-only until then", MCP: explain},
 	{Code: NamespaceNotOwned, Family: FamilyProvision, Meaning: "Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply", Next: "list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>", MCP: "pacto_fleet_entities"},
+	{Code: RestoreNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the restore and it targets an existing namespace other than the one the backup came from, names a configuration whose offering keeps no backup or asks a snapshot or point in time the offering does not offer", Next: "restore into the namespace the backup came from, or into a new namespace a person names: pacto delivery plan --type restore", MCP: opPlan},
 
 	// parameters
 	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares", MCP: "pacto_check"},

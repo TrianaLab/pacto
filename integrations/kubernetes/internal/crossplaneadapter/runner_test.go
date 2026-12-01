@@ -980,3 +980,21 @@ func TestOfferingReadsAnOCISchemeRepository(t *testing.T) {
 		t.Fatalf("offering(%s) = why %q, err %v", c.OfferingRepository, why, err)
 	}
 }
+
+// TestRunnerAppliesRestoreAndKeepsIt: a restore intent renders spec.restore
+// onto the claim, and a later update keeps it, so the restored resource the
+// Composition made from it is never deleted by an apply that left it out.
+func TestRunnerAppliesRestoreAndKeepsIt(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	r := intent(2, delivery.ProvisionRestore, values(20))
+	r.Changes[0].Restore = &delivery.RestoreParams{Configuration: "database", Snapshot: "nightly", TargetNamespace: "team-billing"}
+	r.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{r.Changes[0].ProvisionChange})
+	e.push(e.key, r)
+	e.push(e.key, intent(3, delivery.ProvisionUpdate, values(30)))
+	e.tick()
+	u := e.object()
+	if got := str(t, u, "spec", "restore", "snapshot"); got != "nightly" || u.GetAnnotations()[AnnotationIntentSeq] != "3" {
+		t.Fatalf("object %+v", u.Object)
+	}
+}

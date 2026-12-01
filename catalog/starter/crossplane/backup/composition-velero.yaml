@@ -1,7 +1,9 @@
 # Class velero of Backup: a Velero Schedule in the velero namespace that
 # backs up the XR's namespace into the claim's storage location, by CSI
 # snapshot, file copy or (databaseNative) the namespace's objects only,
-# keeping each backup for retentionDays.
+# keeping each backup for retentionDays. A governed restore (spec.restore)
+# composes a Velero Restore of the named backup, or the newest one of the
+# schedule, into the namespace it came from or the new one a person named.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -62,9 +64,45 @@ spec:
                 # schedule keeps its objects so a restore can recreate them.
                 excludedResources: [persistentvolumeclaims, persistentvolumes]
                 {{- end }}
+            {{- /* A governed restore (spec.restore, written by the Pacto provider adapter
+                 from a signed restore intent): a Velero Restore of the named backup, or of
+                 the newest backup of this schedule, mapped into targetNamespace. Existing
+                 objects are updated: the plan listed them and a person approved it. */}}
+            {{- $restore := "" }}
+            {{- with $spec.restore }}
+            {{- $rid := sha256sum (toJson .) | trunc 8 }}
+            {{- $restore = printf "%s-%s-restore-%s" $ns $name $rid }}
+            {{- $rphase := "" }}
+            {{- with index $observed "restore" }}{{ $rphase = default "" .resource.status.phase }}{{ end }}
+            ---
+            apiVersion: velero.io/v1
+            kind: Restore
+            metadata:
+              name: {{ $restore }}
+              namespace: velero
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: restore
+                gotemplating.fn.crossplane.io/ready: {{ if eq $rphase "Completed" }}"True"{{ else }}"False"{{ end }}
+            spec:
+              {{- if .snapshot }}
+              backupName: {{ .snapshot }}
+              {{- else }}
+              scheduleName: {{ printf "%s-%s" $ns $name }}
+              {{- end }}
+              includedNamespaces: [{{ $ns }}]
+              {{- if and .targetNamespace (ne .targetNamespace $ns) }}
+              namespaceMapping:
+                {{ $ns }}: {{ .targetNamespace }}
+              {{- end }}
+              existingResourcePolicy: update
+              restorePVs: true
+            {{- end }}
             ---
             apiVersion: catalog.pacto.trianalab.io/v1
             kind: Backup
             status:
               schedule: {{ printf "velero/%s-%s" $ns $name }}
               phase: {{ $phase | quote }}
+              {{- if $restore }}
+              restore: {{ printf "velero/%s" $restore }}
+              {{- end }}

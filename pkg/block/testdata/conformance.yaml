@@ -496,3 +496,23 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: restore over a non-empty namespace
+    fixture: ""
+    input: "pacto delivery plan --type restore of the database configuration into the namespace its backup came from, which holds the service's workloads"
+    form: "pending: #600"
+    mcp: DestructiveNeedsPerson
+    check: n/a
+    plan: DestructiveNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: DestructiveNeedsPerson
+  - name: restore into another namespace
+    fixture: ""
+    input: "pacto delivery plan --type restore --target-namespace team-b, an existing namespace the backup did not come from"
+    form: "pending: #600"
+    mcp: RestoreNotAllowed
+    check: n/a
+    plan: RestoreNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: RestoreNotAllowed

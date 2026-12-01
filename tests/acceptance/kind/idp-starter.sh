@@ -38,7 +38,9 @@
 #      readiness section;
 #   6. provisioned: staging provisions the five resources, each Ready and
 #      reported by the adapter; HTTPS with the run's CA and an unauthenticated
-#      request sent (302) to Dex; the certificate's expiry is shown;
+#      request sent (302) to Dex; the certificate's expiry is shown; a
+#      restore of the database over its namespace asks a person and one
+#      into another namespace is refused;
 #   6b. exposure: an internal route answers on the pacto-internal proxy only,
 #      a second service claiming the same host is refused HostNotAllowed, raw
 #      XRs outside the lists compose nothing;
@@ -213,6 +215,18 @@ for kx in postgresqls:database buckets:backups tlscertificates:tls oidcauths:log
     || fail "the ${kx%%:*} XR invoices-${kx#*:}-staging never read Ready: $(xr "${kx%%:*}" "invoices-${kx#*:}-staging" | jq -c .status)"
 done
 pass "$P1 provisioned invoices-database-staging (postgresql small), backups, route, tls and login: all five read Ready"
+# Restore (KB-S8-5, A7): planned, never run. Into the namespace the backup
+# came from, which holds invoices' workloads, it asks a person and lists
+# them (DestructiveNeedsPerson); into another existing namespace it is
+# refused (RestoreNotAllowed).
+restore_plan() { reg "$PACTO" delivery plan -n "$APP_NS" --stage invoices-staging --type restore --configuration database "$@" --output-format json 2>&1 || true; }
+R="$(restore_plan --point-in-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+jq -e '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson" and (.message | test("StatefulSet/|PersistentVolumeClaim/")))' <<<"$R" >/dev/null \
+  || fail "a restore of invoices' database over $APP_NS does not ask a person listing what it replaces: $R"
+R="$(restore_plan --target-namespace "$OTHER_NS")"
+jq -e '.predicted == "Rejected" and any(.verdicts[]; .citation.code? == "RestoreNotAllowed")' <<<"$R" >/dev/null \
+  || fail "a restore into the existing $OTHER_NS was not refused RestoreNotAllowed: $R"
+pass "a restore over $APP_NS asks a person (DestructiveNeedsPerson) and one into $OTHER_NS is refused RestoreNotAllowed"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
 REFS=()
 for e in postgresql bucket http-route certificate oidc-auth; do REFS+=(--oci "$(ref "$e")"); done

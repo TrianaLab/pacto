@@ -48,9 +48,19 @@ spec:
                   maxLength: 63
                   x-kubernetes-validations:
                     - {rule: self == oldSelf, message: backupBucket is set once}
+                restore:
+                  type: object
+                  description: "What a governed restore operation brings back, written by the Pacto provider adapter: a snapshot or a point in time, into targetNamespace."
+                  properties:
+                    snapshot: {type: string, maxLength: 253}
+                    pointInTime: {type: string, format: date-time}
+                    targetNamespace: {type: string, maxLength: 63}
             status:
               type: object
               properties:
                 secretName:
                   type: string
                   description: The Secret holding the database's connection details (uri, host, port, dbname, user, password).
+                restored:
+                  type: string
+                  description: The new database the last restore created, beside this one.

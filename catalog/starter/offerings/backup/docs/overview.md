@@ -31,5 +31,16 @@ this catalog.
 ## Restore
 
 A restore is the delivery operation `delivery.pacto.trianalab.io/restore`,
-planned and proposed like any other operation; a person approves it. Pair
-the offering with `deletionPolicy: Orphan` on the claims it protects.
+planned and proposed like any other operation (`pacto delivery plan --type
+restore --configuration <name>`, or `pacto_delivery_operation_plan` with the
+`restore_*` fields). It restores a named Velero backup (`--snapshot`) or,
+with none, the newest backup of the schedule. The target is the namespace
+the backup came from or a new namespace a person names
+(`--target-namespace`); Pacto refuses any other namespace
+(`RestoreNotAllowed`). A restore that replaces objects lists them and waits
+for a person (`DestructiveNeedsPerson`). The adapter writes `spec.restore`
+on the claim, and the composition creates a Velero Restore that maps the
+namespace and updates the objects already there; `status.restore` names it.
+Velero restores whole backups, so this offering restores no point in time:
+for that, restore the `postgresql` offering. Pair the offering with
+`deletionPolicy: Orphan` on the claims it protects.

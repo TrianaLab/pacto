@@ -313,6 +313,11 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 		ann[AnnotationWrapPhase] = WrapManaged
 	}
 	obj.SetAnnotations(ann)
+	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {
+		// A later update keeps the restore it composed: an apply that left
+		// spec.restore out would delete the restored resource.
+		_ = unstructured.SetNestedMap(obj.Object, r, "spec", restoreKey)
+	}
 	if c.Action == delivery.ProvisionCreate {
 		_, err = ri.Create(ctx, obj, metav1.CreateOptions{FieldManager: FieldManager})
 		if apierrors.IsAlreadyExists(err) {
@@ -324,6 +329,14 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	// a new Composition); delete and create it if a provider ever needs that.
 	_, err = ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
 	return "", err
+}
+
+// existingObject is u's content, nil for no object.
+func existingObject(u *unstructured.Unstructured) map[string]any {
+	if u == nil {
+		return nil
+	}
+	return u.Object
 }
 
 // delete deletes the object of c when Writable and DeleteOptions allow it.

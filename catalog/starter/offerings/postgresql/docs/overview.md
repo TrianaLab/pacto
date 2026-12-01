@@ -47,14 +47,22 @@ The Secret `<resource>-app` holds `uri`, `host`, `port`, `dbname`, `user` and
 
 With cloudnativepg and `backupBucket`, the database archives its write-ahead log continuously
 and takes a base backup every day at 03:00 into that bucket, and keeps both
-for `backupRetentionDays`. To recover to a point in time, create a new
-CloudNativePG Cluster that bootstraps from the archive with a
-`recoveryTarget`, as the CloudNativePG documentation describes. Without
+for `backupRetentionDays`. To recover to a point in time, run a restore
+(below). Without
 `backupBucket` the database keeps no backup.
 
 With rds, the instance keeps automated snapshots and its transaction log
 for `backupRetentionDays`, so it can be recovered to any point within them,
 takes a final snapshot when it is deleted and has deletion protection on.
 
-A restore, to a snapshot or a point in time, is a governed delivery
-operation that a person approves when it replaces data.
+A restore, to a snapshot or a point in time, is the delivery operation
+`delivery.pacto.trianalab.io/restore` (`pacto delivery plan --type restore
+--configuration <name> --point-in-time <RFC 3339>` or `--snapshot <name>`).
+It never writes over the running database: it creates a new one beside it,
+in the same namespace, and `status.restored` names it. With cloudnativepg
+the new Cluster bootstraps by recovery from the archive in `backupBucket`
+(`recoveryTarget.targetTime`) or from a named CloudNativePG Backup. With rds
+the new instance is restored to the point in time or from the snapshot;
+CI does not exercise this path against AWS. A restore into another
+namespace is refused (`RestoreNotAllowed`), and a person approves a restore
+that replaces objects.

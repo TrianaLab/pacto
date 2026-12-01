@@ -307,3 +307,26 @@ func TestProvisionIntentVerifierScopesKeys(t *testing.T) {
 		t.Fatal("an unparsable own key was no error")
 	}
 }
+
+// TestRecorderPushesRestoreIntent (A7, KB-S8-5): a succeeded restore leaves
+// one signed intent whose one change is the restore, carrying what it
+// restores and where, and the values the running revision renders.
+func TestRecorderPushesRestoreIntent(t *testing.T) {
+	re := provisionRecEnv(t)
+	re.provisionConcluded("r1", 1, delivery.Succeeded, func(o *dv1.Operation) {
+		o.Spec.Type, o.Spec.Facet = delivery.TypeRestore, delivery.FacetRestore
+		c := &o.Status.Plan.Provision.Changes[0]
+		c.Action, c.Replaces, c.Destructive = delivery.ProvisionRestore, []string{"StatefulSet/payments"}, true
+		c.Restore = &delivery.RestoreParams{Configuration: c.Configuration, Snapshot: "nightly", TargetNamespace: ns}
+		o.Spec.Params.Restore, o.Spec.Params.PlanDigest = c.Restore, delivery.ProvisionPlanDigest(o.Status.Plan.Provision.Changes)
+	})
+	re.reconcile()
+	got := re.intents()
+	if len(got) != 1 {
+		t.Fatalf("intents %+v", got)
+	}
+	c := got[0].Intent.Changes[0]
+	if c.Action != delivery.ProvisionRestore || c.Restore == nil || c.Restore.Snapshot != "nightly" || c.Values["storageGi"] != float64(10) {
+		t.Fatalf("restore intent %+v", got[0].Intent)
+	}
+}

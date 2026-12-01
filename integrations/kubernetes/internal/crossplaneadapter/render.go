@@ -74,6 +74,24 @@ var (
 // classKey is the configuration value that selects the Composition.
 const classKey = "class"
 
+// restoreKey is where a restore change renders onto the claim: spec.restore
+// {snapshot | pointInTime, targetNamespace, record}. The offering's
+// Composition composes the restore from it (a Velero Restore, a
+// CloudNativePG recovery or an RDS restore, each into a new resource).
+const restoreKey = "restore"
+
+// restoreSpec is spec.restore for r.
+func restoreSpec(r delivery.RestoreParams) map[string]any {
+	m := map[string]any{"targetNamespace": r.TargetNamespace}
+	if r.Snapshot != "" {
+		m["snapshot"] = r.Snapshot
+	}
+	if r.PointInTime != "" {
+		m["pointInTime"] = r.PointInTime
+	}
+	return m
+}
+
 // Errors of Render.
 var (
 	ErrNoXRD           = errors.New("no XRD maps to the offering")
@@ -104,6 +122,9 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 		if k != classKey {
 			spec[k] = runtime.DeepCopyJSONValue(v) // values are JSON-decoded from the intent
 		}
+	}
+	if r := change.Restore; r != nil {
+		spec[restoreKey] = restoreSpec(*r)
 	}
 	obj := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
 	obj.SetAPIVersion(f.gvr.GroupVersion().String())

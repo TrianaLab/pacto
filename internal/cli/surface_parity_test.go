@@ -72,6 +72,7 @@ const (
 	whyMemberModePerson = "only a person signs a member request, through the CLI: the MCP propose tool refuses it with MemberRequestNeedsPerson and the command, and the dashboard hands off that command"
 	whyMemberSigning    = "the CLI reads the hub's members from the registry and signs member requests keyless with the person's fresh login; the dashboard hands off that command"
 	whyNamespace        = "every delivery command takes the namespace from the delivery group's -n (delivery --namespace)"
+	whyRestoreObject    = "the dashboard body carries a restore as one object, body.restore, which the --configuration row names"
 	whyDashboardPage    = "paging and narrowing of a dashboard table; the CLI and MCP answer the whole list"
 	whyNoEdit           = "the CLI has no edit command: people edit pacto.yaml and run pacto validate"
 	whyNoCreateFlag     = "pacto init reads it from the service folder (Dockerfile, manifests, workload labels) instead of a flag"
@@ -252,6 +253,14 @@ func deliveryWriteRows() []surfaceRow {
 			{"delivery propose --correlation-id", "pacto_delivery_operation_propose.correlation_id", propose + " body.correlationID", ""},
 			{"delivery plan --cause-verdict", "pacto_delivery_operation_plan.cause_verdict", plan + " body.cause", ""},
 			{"delivery propose --cause-verdict", "pacto_delivery_operation_propose.cause_verdict", propose + " body.cause", ""},
+			{"delivery plan --configuration", "pacto_delivery_operation_plan.restore_configuration", plan + " body.restore", ""},
+			{"delivery propose --configuration", "pacto_delivery_operation_propose.restore_configuration", propose + " body.restore", ""},
+			{"delivery plan --snapshot", "pacto_delivery_operation_plan.restore_snapshot", "", whyRestoreObject},
+			{"delivery propose --snapshot", "pacto_delivery_operation_propose.restore_snapshot", "", whyRestoreObject},
+			{"delivery plan --point-in-time", "pacto_delivery_operation_plan.restore_point_in_time", "", whyRestoreObject},
+			{"delivery propose --point-in-time", "pacto_delivery_operation_propose.restore_point_in_time", "", whyRestoreObject},
+			{"delivery plan --target-namespace", "pacto_delivery_operation_plan.restore_target_namespace", "", whyRestoreObject},
+			{"delivery propose --target-namespace", "pacto_delivery_operation_propose.restore_target_namespace", "", whyRestoreObject},
 			{"delivery plan --record", "", plan + " body.record", "acknowledge operations take a record id, which agents never propose"},
 			{"delivery propose --record", "", propose + " body.record", "acknowledge operations take a record id, which agents never propose"},
 			{"", "pacto_delivery_operation_plan.namespace", plan + " body.namespace", whyNamespace},

@@ -47,6 +47,13 @@ spec:
                   description: "The Velero backup storage location, the bucket the platform team names for it."
                   pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
                   maxLength: 63
+                restore:
+                  type: object
+                  description: "What a governed restore operation brings back, written by the Pacto provider adapter: the Velero backup to restore (snapshot), or the newest one of the schedule, into targetNamespace."
+                  properties:
+                    snapshot: {type: string, maxLength: 253}
+                    pointInTime: {type: string, format: date-time}
+                    targetNamespace: {type: string, maxLength: 63}
             status:
               type: object
               properties:
@@ -56,3 +63,6 @@ spec:
                 phase:
                   type: string
                   description: The Schedule's phase; Enabled once Velero validated it.
+                restore:
+                  type: string
+                  description: The Velero Restore of the last restore, as namespace/name, and its phase.

@@ -9,7 +9,12 @@
 # (db.m7g.large, Multi-AZ true) through the Crossplane AWS RDS provider,
 # with automated snapshots kept for backupRetentionDays and point-in-time
 # recovery, and the same Secret <name>-app. Images are pinned by digest;
-# the map below names the release each digest was read from.
+# the map below names the release each digest was read from. A governed
+# restore (spec.restore, written by the Pacto provider adapter) creates a
+# new database beside this one, never over it: a CloudNativePG Cluster
+# bootstrapped by recovery from the archive (recoveryTarget.targetTime) or
+# a named Backup, or an RDS instance restored to a point in time or from a
+# snapshot. status.restored names it.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -117,6 +122,38 @@ spec:
                 deletionProtection: true
                 skipFinalSnapshot: false
                 finalSnapshotIdentifier: {{ printf "%s-%s-final" $xr.metadata.namespace $name }}
+            {{- with $spec.restore }}
+            {{- /* A governed restore: a new instance from the named snapshot or this
+                 instance's log at pointInTime, beside the running one. */}}
+            ---
+            apiVersion: rds.aws.m.upbound.io/v1beta1
+            kind: Instance
+            metadata:
+              name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: restored
+            spec:
+              forProvider:
+                region: {{ get $cfg "region" }}
+                instanceClass: db.m7g.large
+                dbSubnetGroupName: {{ get $cfg "subnetGroup" }}
+                vpcSecurityGroupIds: {{ splitList "," (get $cfg "securityGroups") | toJson }}
+                publiclyAccessible: false
+                deletionProtection: true
+                skipFinalSnapshot: false
+                finalSnapshotIdentifier: {{ printf "%s-%s-restore-final" $xr.metadata.namespace $name }}
+                {{- if .snapshot }}
+                snapshotIdentifier: {{ .snapshot }}
+                {{- else }}
+                restoreToPointInTime:
+                  sourceDbInstanceIdentifier: {{ $name }}
+                  {{- if .pointInTime }}
+                  restoreTime: {{ .pointInTime | quote }}
+                  {{- else }}
+                  useLatestRestorableTime: true
+                  {{- end }}
+                {{- end }}
+            {{- end }}
             {{- else }}
             ---
             apiVersion: postgresql.cnpg.io/v1
@@ -159,6 +196,44 @@ spec:
               backupOwnerReference: self
               cluster: {name: {{ $name }}}
             {{- end }}
+            {{- with $spec.restore }}
+            {{- /* A governed restore: a new Cluster recovered from this one's archive in
+                 backupBucket, at pointInTime or from the named Backup, beside the
+                 running one. */}}
+            ---
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+            metadata:
+              name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: restored
+            spec:
+              instances: 1
+              imageName: {{ index $images $spec.version }}
+              storage:
+                size: {{ $spec.storageGi }}Gi
+              bootstrap:
+                recovery:
+                  {{- if .snapshot }}
+                  backup: {name: {{ .snapshot }}}
+                  {{- else }}
+                  source: origin
+                  {{- with .pointInTime }}
+                  recoveryTarget: {targetTime: {{ . | quote }}}
+                  {{- end }}
+                  {{- end }}
+              {{- if and (not .snapshot) $spec.backupBucket }}
+              externalClusters:
+                - name: origin
+                  barmanObjectStore:
+                    serverName: {{ $name }}
+                    destinationPath: s3://{{ $spec.backupBucket }}/{{ $name }}
+                    endpointURL: http://{{ $spec.backupBucket }}.{{ $xr.metadata.namespace }}.svc:8333
+                    s3Credentials:
+                      accessKeyId: {name: {{ $spec.backupBucket }}-s3, key: AWS_ACCESS_KEY_ID}
+                      secretAccessKey: {name: {{ $spec.backupBucket }}-s3, key: AWS_SECRET_ACCESS_KEY}
+              {{- end }}
+            {{- end }}
             {{- end }}
             {{- if not $reason }}
             ---
@@ -166,6 +241,9 @@ spec:
             kind: PostgreSQL
             status:
               secretName: {{ $name }}-app
+              {{- with $spec.restore }}
+              restored: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              {{- end }}
             {{- end }}
     - step: ready
       functionRef: {name: crossplane-contrib-function-auto-ready}

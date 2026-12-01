@@ -128,6 +128,7 @@ spec:
                 - trust
                 - ramp
                 - provision
+                - restore
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -192,6 +193,33 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  restore:
+                    description: Restore is what a restore operation brings back and
+                      where.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the consumer configuration whose offering keeps the
+                          backup (backup or postgresql).
+                        maxLength: 63
+                        type: string
+                      pointInTime:
+                        description: PointInTime is the moment to restore to (RFC
+                          3339).
+                        type: string
+                      snapshot:
+                        description: Snapshot names the backup to restore.
+                        maxLength: 253
+                        type: string
+                      targetNamespace:
+                        description: |-
+                          TargetNamespace is where the data is restored: empty is the namespace
+                          the backup came from.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
                   stages:
                     description: |-
                       Stages are, on an autonomy ramp, the namespace/name of every Stage
@@ -224,6 +252,7 @@ spec:
                 - delivery.pacto.trianalab.io/trust
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
+                - delivery.pacto.trianalab.io/restore
                 type: string
               witnessed:
                 description: |-
@@ -567,6 +596,7 @@ spec:
                               - update
                               - replace
                               - delete
+                              - restore
                               type: string
                             class:
                               type: string
@@ -603,6 +633,42 @@ spec:
                               type: string
                             offeringRepository:
                               type: string
+                            replaces:
+                              description: |-
+                                Replaces lists, on a restore, the objects in the target namespace
+                                the restore would replace.
+                              items:
+                                type: string
+                              maxItems: 50
+                              type: array
+                            restore:
+                              description: |-
+                                Restore is what a restore change brings back; nil on every other
+                                change, so their plan digests are unchanged.
+                              properties:
+                                configuration:
+                                  description: |-
+                                    Configuration is the consumer configuration whose offering keeps the
+                                    backup (backup or postgresql).
+                                  maxLength: 63
+                                  type: string
+                                pointInTime:
+                                  description: PointInTime is the moment to restore
+                                    to (RFC 3339).
+                                  type: string
+                                snapshot:
+                                  description: Snapshot names the backup to restore.
+                                  maxLength: 253
+                                  type: string
+                                targetNamespace:
+                                  description: |-
+                                    TargetNamespace is where the data is restored: empty is the namespace
+                                    the backup came from.
+                                  maxLength: 63
+                                  type: string
+                              required:
+                              - configuration
+                              type: object
                             stateful:
                               type: boolean
                             wrap:
@@ -1214,6 +1280,7 @@ spec:
                 - trust
                 - ramp
                 - provision
+                - restore
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -1278,6 +1345,33 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  restore:
+                    description: Restore is what a restore operation brings back and
+                      where.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the consumer configuration whose offering keeps the
+                          backup (backup or postgresql).
+                        maxLength: 63
+                        type: string
+                      pointInTime:
+                        description: PointInTime is the moment to restore to (RFC
+                          3339).
+                        type: string
+                      snapshot:
+                        description: Snapshot names the backup to restore.
+                        maxLength: 253
+                        type: string
+                      targetNamespace:
+                        description: |-
+                          TargetNamespace is where the data is restored: empty is the namespace
+                          the backup came from.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
                   stages:
                     description: |-
                       Stages are, on an autonomy ramp, the namespace/name of every Stage
@@ -1310,6 +1404,7 @@ spec:
                 - delivery.pacto.trianalab.io/trust
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
+                - delivery.pacto.trianalab.io/restore
                 type: string
               witnessed:
                 description: |-
@@ -1653,6 +1748,7 @@ spec:
                               - update
                               - replace
                               - delete
+                              - restore
                               type: string
                             class:
                               type: string
@@ -1689,6 +1785,42 @@ spec:
                               type: string
                             offeringRepository:
                               type: string
+                            replaces:
+                              description: |-
+                                Replaces lists, on a restore, the objects in the target namespace
+                                the restore would replace.
+                              items:
+                                type: string
+                              maxItems: 50
+                              type: array
+                            restore:
+                              description: |-
+                                Restore is what a restore change brings back; nil on every other
+                                change, so their plan digests are unchanged.
+                              properties:
+                                configuration:
+                                  description: |-
+                                    Configuration is the consumer configuration whose offering keeps the
+                                    backup (backup or postgresql).
+                                  maxLength: 63
+                                  type: string
+                                pointInTime:
+                                  description: PointInTime is the moment to restore
+                                    to (RFC 3339).
+                                  type: string
+                                snapshot:
+                                  description: Snapshot names the backup to restore.
+                                  maxLength: 253
+                                  type: string
+                                targetNamespace:
+                                  description: |-
+                                    TargetNamespace is where the data is restored: empty is the namespace
+                                    the backup came from.
+                                  maxLength: 63
+                                  type: string
+                              required:
+                              - configuration
+                              type: object
                             stateful:
                               type: boolean
                             wrap:

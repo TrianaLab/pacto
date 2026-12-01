@@ -200,7 +200,8 @@ func addRequestFlags(cmd *cobra.Command) {
 		types = append(types, strings.TrimPrefix(t.ID, "delivery.pacto.trianalab.io/"))
 	}
 	cmd.Flags().String("type", delivery.TypePromote, "operation type ("+strings.Join(types, ", ")+"; see pacto delivery types); "+
-		"provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off")
+		"provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; "+
+		"restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace)")
 	_ = cmd.RegisterFlagCompletionFunc("type", staticCompletions(types...))
 	cmd.Flags().String("to", "", "where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), "+
 		"where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); "+
@@ -210,6 +211,10 @@ func addRequestFlags(cmd *cobra.Command) {
 		" (defaults to its pointer, its current level or the revision the last provision handed off)")
 	cmd.Flags().String("undoes", "", "for a rollback: the name of the operation it undoes")
 	cmd.Flags().String("record", "", "for "+delivery.TypeAcknowledge+": the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it")
+	cmd.Flags().String("configuration", "", "for "+delivery.TypeRestore+": the configuration whose offering keeps the backup (backup or postgresql)")
+	cmd.Flags().String("snapshot", "", "for "+delivery.TypeRestore+": the backup or snapshot to restore (default the newest)")
+	cmd.Flags().String("point-in-time", "", "for "+delivery.TypeRestore+": the moment to restore to (RFC 3339), for an offering that keeps a continuous log")
+	cmd.Flags().String("target-namespace", "", "for "+delivery.TypeRestore+": where to restore; default the namespace the backup came from, or a new namespace a person names")
 	cmd.Flags().String("reason", "", "why, for the record")
 	cmd.Flags().String("correlation-id", "", "an id that ties this change to an incident or another change, such as a ticket; "+
 		"kept with the change and its record, filtered by pacto delivery history --correlation-id")
@@ -232,6 +237,10 @@ func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
 	req := delivery.Request{Namespace: ns, Stage: get("stage"), Type: typ, To: get("to"), From: get("from"),
 		Undoes: get("undoes"), Record: get("record"), Reason: get("reason"), CorrelationID: get("correlation-id"), OnBehalfOf: get("on-behalf-of"),
 		Service: get("service"), Environment: get("environment"), Members: members}
+	if typ == delivery.TypeRestore {
+		req.Restore = &delivery.RestoreParams{Configuration: get("configuration"), Snapshot: get("snapshot"),
+			PointInTime: get("point-in-time"), TargetNamespace: get("target-namespace")}
+	}
 	if err := delivery.CheckRequestMode(req, get("registry")); err != nil {
 		return req, err
 	}

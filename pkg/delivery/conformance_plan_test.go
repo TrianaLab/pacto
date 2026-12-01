@@ -48,6 +48,8 @@ var planElsewhere = map[string]string{
 	"privileged field tunable":                             "pkg/block TestPrivilegedTunableIsTierNotTunable",
 	"privileged field exposed":                             "pkg/block TestPrivilegedEnumNeedsPerson",
 	"offering reference not pinned":                        "TestUnpinnedRefSameCodeCheckAndGate",
+	"restore over a non-empty namespace":                   "TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects",
+	"restore into another namespace":                       "TestRestoreTargetBounds",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

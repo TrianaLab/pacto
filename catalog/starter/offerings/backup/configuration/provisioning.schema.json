@@ -4,6 +4,7 @@
   "description": "Scheduled backups of one service's namespace and its stateful claims.",
   "type": "object",
   "additionalProperties": false,
+  "x-pacto-restore": ["namespace", "snapshot"],
   "required": [
     "class",
     "storageLocation"
