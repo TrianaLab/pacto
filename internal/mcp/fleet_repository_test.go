@@ -171,3 +171,11 @@ func TestExplainRepository(t *testing.T) {
 		t.Error("the explain schema does not name the repository kind and its lists")
 	}
 }
+
+func TestRepositorySummaryNamesServicesWithoutRepository(t *testing.T) {
+	res := &fleet.EntityList{Total: 3, Aggregate: fleet.EntityAggregate{Repositories: &fleet.RepositoryTally{Gaps: 1, ServicesWithoutRepository: 2}}}
+	got := repositorySummary(res)
+	if !strings.HasPrefix(got, "1 of 3 matched repositories have no CI connected") || !strings.HasSuffix(got, "; 2 declared services have no known repository, so whether they have CI is unknown") {
+		t.Errorf("summary = %q", got)
+	}
+}
