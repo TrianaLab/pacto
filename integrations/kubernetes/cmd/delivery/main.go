@@ -53,6 +53,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/runstats"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -180,6 +181,12 @@ func runPromoter(args []string) error {
 	retireAfter := fs.Duration("environment-retire-after", delivery.DefaultRetireAfter,
 		"How long a Stage Pacto created is kept after its environment leaves the installation ladder or the "+
 			"contract, or a temporary environment expires, before Pacto retires it.")
+	provisionEnvironments := fs.Bool("environment-provision", false,
+		"Raise the provision operation of each environment an accepted revision or a rung declares on an offering "+
+			"(profile idp): create, update, and retire it once it expires or nothing declares it.")
+	envOfferings := fs.String("environment-offerings", "",
+		"A file (YAML) of the rungs of the installation ladder an accepted offering builds, by rung name: "+
+			"{ref, compatibility, values}. Empty builds none.")
 	sink := fs.String("cdevents-sink", "", "A URL to POST a CDEvent to when a Stage Pacto created from the "+
 		"installation ladder is created or deleted (environment.created, environment.deleted), best effort.")
 	linked := fs.String("linked-configmap", "",
@@ -198,6 +205,10 @@ func runPromoter(args []string) error {
 		return err
 	}
 	if err := checkAppliers(*createAppliers, *deployerRole); err != nil {
+		return err
+	}
+	rungs, err := environmentOfferings(*envOfferings)
+	if err != nil {
 		return err
 	}
 
@@ -264,7 +275,7 @@ func runPromoter(args []string) error {
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
 		Accepted: pubs.NewestAccepted, Placement: pubs.VerifiedPlacement, Peers: peers,
 		CreateAppliers: *createAppliers, DeployerRole: *deployerRole, CreateNamespaces: *createNamespaces,
-		TrustedRoot: rootJSON,
+		TrustedRoot: rootJSON, EnvironmentOfferings: rungs, ProvisionEnvironments: *provisionEnvironments,
 		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
@@ -311,6 +322,19 @@ func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceUR
 	if evidenceURL != "" {
 		c.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
 	}
+}
+
+// environmentOfferings reads the rungs an offering builds from the file at
+// path; none when path is empty.
+func environmentOfferings(path string) (map[string]contract.EnvironmentOffering, error) {
+	if path == "" {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return core.ParseEnvironmentOfferings(raw)
 }
 
 // checkAppliers refuses --environment-create-appliers without

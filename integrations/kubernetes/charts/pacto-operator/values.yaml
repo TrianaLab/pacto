@@ -879,6 +879,11 @@ delivery:
     # objects and deployer account it created (a Go duration). Hand-written Stages, namespaces and
     # workloads are never deleted
     retireAfter: 168h
+    # -- Rungs of the installation ladder an accepted offering builds, by rung name, each
+    # `{ref, compatibility, values}` as a contract's `environments[].offering`. Under profile idp
+    # the promoter plans each one as a provision operation, and a person approves it, since a rung is
+    # persistent. Empty builds none
+    offerings: {}
 
   uninstall:
     # -- How long helm uninstall waits for the recorder to record concluded operations before it

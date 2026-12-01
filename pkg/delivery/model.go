@@ -760,6 +760,11 @@ type OperationSpec struct {
 	Actor         Actor  `json:"actor"`
 	// +optional
 	OnBehalfOf *Principal `json:"onBehalfOf,omitempty"`
+	// RequestedBy is who caused an environment operation the promoter
+	// raised: the verified publisher of the revision that declares the
+	// environment, with its actor kind. Only the promoter may set it.
+	// +optional
+	RequestedBy *PublisherIdentity `json:"requestedBy,omitempty"`
 	// +optional
 	Cause *Cause `json:"cause,omitempty"`
 	// Witnessed marks an override the promoter raised for an edit it saw but
@@ -1052,6 +1057,11 @@ type OperationStatus struct {
 	// once the promoter admitted it. Only the recorder writes it.
 	// +optional
 	IntentRecord *ApprovalRecordRef `json:"intentRecord,omitempty"`
+	// Environment is the declaration an environment operation was last
+	// planned from: what its intent hands off once it succeeds. Only the
+	// promoter writes it.
+	// +optional
+	Environment *EnvironmentApplied `json:"environment,omitempty"`
 }
 
 // RecordRef names an operation's record.

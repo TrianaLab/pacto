@@ -82,6 +82,7 @@ type RecordIntent struct {
 	Name          string      `json:"name,omitempty"`
 	Digest        string      `json:"digest,omitempty"`
 	Stage         RecordStage `json:"stage"`
+	Environment   string      `json:"environment,omitempty"`
 	Params        *Params     `json:"params,omitempty"`
 	Reason        string      `json:"reason,omitempty"`
 	CorrelationID string      `json:"correlationID,omitempty"`
@@ -95,6 +96,9 @@ type RecordActor struct {
 	ClassifiedBy ClassSource `json:"classifiedBy,omitempty"`
 	User         string      `json:"user"`
 	OnBehalfOf   *OnBehalfOf `json:"onBehalfOf,omitempty"`
+	// RequestedBy is the verified publisher whose declaration made the
+	// promoter raise an environment operation.
+	RequestedBy *PublisherIdentity `json:"requestedBy,omitempty"`
 }
 
 // OnBehalfOf is the person an agent said it acted for. It is asserted, never
@@ -221,6 +225,7 @@ func NewOperationRecord(in RecordInput) Statement {
 	if spec.OnBehalfOf != nil {
 		p.Actor.OnBehalfOf = &OnBehalfOf{User: spec.OnBehalfOf.User, Asserted: true}
 	}
+	p.Actor.RequestedBy = spec.RequestedBy
 	for _, a := range st.Approvals {
 		r := approvalOf(a, op.Metadata.UID)
 		r.IntentDigest = in.Approvals[a.Name].IntentDigest
@@ -260,8 +265,8 @@ func NewGap(clusterID string, stage ObjectMeta, localSeq int64, chain Chain, anc
 func intent(in RecordInput) RecordIntent {
 	m := in.Stage.Metadata
 	return RecordIntent{UID: in.Operation.Metadata.UID, Name: in.Operation.Metadata.Name,
-		Digest: in.Operation.Spec.IntentDigest,
-		Stage:  RecordStage{Cluster: in.ClusterID, Namespace: m.Namespace, Name: m.Name, UID: m.UID}}
+		Digest: in.Operation.Spec.IntentDigest, Environment: in.Operation.Spec.Environment,
+		Stage: RecordStage{Cluster: in.ClusterID, Namespace: m.Namespace, Name: m.Name, UID: m.UID}}
 }
 
 func statement(s RecordSubjects, p RecordPredicate) Statement {

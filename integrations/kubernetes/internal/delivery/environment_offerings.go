@@ -1,0 +1,242 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package delivery
+
+import (
+	"cmp"
+	"context"
+	"io/fs"
+	"maps"
+	"slices"
+	"time"
+
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+
+	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+)
+
+// declared is what the last pass read the environments declared on an
+// offering from: the newest accepted revision of each service it read and
+// whether it read every service. read is false until a pass ran.
+type declared struct {
+	accepted []delivery.AcceptedRevision
+	complete bool
+	read     bool
+}
+
+// keepDeclared keeps what this pass read the declarations from, for the
+// operation reconciler to plan environment operations with.
+func (r *EnvironmentReconciler) keepDeclared(st *placementState) {
+	r.declMu.Lock()
+	defer r.declMu.Unlock()
+	r.declared = declared{accepted: st.accepted, complete: st.complete, read: true}
+}
+
+// lastDeclared is what the last pass read the declarations from; false
+// before a pass ran or with no reconciler.
+func (r *EnvironmentReconciler) lastDeclared() ([]delivery.AcceptedRevision, bool) {
+	if r == nil {
+		return nil, false
+	}
+	r.declMu.Lock()
+	defer r.declMu.Unlock()
+	return r.declared.accepted, r.declared.read
+}
+
+// acceptedRevision is the newest accepted revision v of svc, whose bundle
+// repository is repo, as an environment declaration reads it.
+func acceptedRevision(svc delivery.ServiceRef, repo string, v *delivery.PublisherVerdict, c *contract.Contract) delivery.AcceptedRevision {
+	a := delivery.AcceptedRevision{Service: svc, Revision: "oci://" + repo + "@" + v.Digest, Digest: v.Digest, Contract: c}
+	if v.Identity != nil {
+		a.Publisher, a.ActorKind, a.Issuer = v.Identity.Subject, string(v.Identity.Class), v.Identity.Issuer
+	}
+	a.Accepted, _ = time.Parse(time.RFC3339, v.At) // no time accepts it first
+	return a
+}
+
+// raiseEnvironments raises, for each environment the newest accepted
+// revisions or the installation ladder declare on an offering, and each
+// one Pacto created, the provision operation that brings it to what is
+// declared: create, update, or delete once it expired or nothing declares
+// it. One open operation per environment; an inferred rung or an
+// advertised environment never raises one. Off unless
+// ProvisionEnvironments.
+func (r *EnvironmentReconciler) raiseEnvironments(ctx context.Context, st *placementState) {
+	r.keepDeclared(st)
+	if !r.ProvisionEnvironments {
+		return
+	}
+	ops, err := r.environmentOps(ctx)
+	if err != nil {
+		st.unread = append(st.unread, "the environment operations: "+err.Error())
+		return
+	}
+	for _, name := range environmentNames(st.accepted, r.EnvironmentOfferings, ops) {
+		if err := r.raiseEnvironment(ctx, name, st, ops[name]); err != nil {
+			st.missed = append(st.missed, "the provision operation of environment "+name+": "+err.Error())
+		}
+	}
+}
+
+// environmentNames are the environments to look at: declared on an
+// offering by an accepted revision or a rung, or changed by an operation.
+func environmentNames(accepted []delivery.AcceptedRevision, rungs map[string]contract.EnvironmentOffering, ops map[string][]dv1.Operation) []string {
+	names := map[string]bool{}
+	for _, a := range accepted {
+		for _, e := range a.Contract.Environments {
+			if e.Offering != nil {
+				names[e.Name] = true
+			}
+		}
+	}
+	for n := range rungs {
+		names[n] = true
+	}
+	for n := range ops {
+		names[n] = true
+	}
+	return slices.Sorted(maps.Keys(names))
+}
+
+// environmentOps are the environment operations in the delivery
+// namespace, by environment.
+func (r *EnvironmentReconciler) environmentOps(ctx context.Context) (map[string][]dv1.Operation, error) {
+	list := &dv1.OperationList{}
+	if err := r.Client.List(ctx, list, client.InNamespace(r.Namespace), client.HasLabels{delivery.EnvironmentOperationLabel}); err != nil {
+		return nil, err
+	}
+	out := map[string][]dv1.Operation{}
+	for _, o := range list.Items {
+		name := o.Labels[delivery.EnvironmentOperationLabel]
+		out[name] = append(out[name], o)
+	}
+	return out, nil
+}
+
+// raiseEnvironment raises the operation environment name needs, when no
+// operation of it is open and none for the same declaration and change
+// concluded other than superseded: a person's reject and a gate's refusal
+// stand. The delete of an environment nothing declares waits for a pass
+// that read every service.
+func (r *EnvironmentReconciler) raiseEnvironment(ctx context.Context, name string, st *placementState, ops []dv1.Operation) error {
+	if slices.ContainsFunc(ops, func(o dv1.Operation) bool { return o.Status.Phase != delivery.PhaseConcluded }) {
+		return nil
+	}
+	in := r.environmentInput(ctx, name, st.accepted, ops)
+	spec := delivery.OperationSpec{Type: delivery.TypeProvision, Environment: name, Facet: delivery.FacetProvision,
+		Actor: delivery.Actor{User: r.Policy.ControllerUser}}
+	owner := firstDeclaration(in.Declarations)
+	if owner != nil {
+		spec.Params.To, spec.RequestedBy = owner.Revision, declarer(*owner)
+	}
+	plan := delivery.PlanFor(ctx, delivery.PlanInput{Spec: spec, Class: delivery.ClassController, Environment: &in, Now: in.Now})
+	if plan.Provision == nil || len(plan.Provision.Changes) != 1 || owner == nil && !st.complete {
+		return nil
+	}
+	spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
+	if raisedBefore(ops, spec.Params) {
+		return nil
+	}
+	spec.Reason = plan.Provision.Changes[0].Action + " environment " + name
+	if why := plan.Provision.Changes[0].Reason; why != "" {
+		spec.Reason += ": " + why
+	}
+	spec.IntentDigest = delivery.IntentDigest(spec, delivery.StageSpec{})
+	op := &dv1.Operation{Spec: spec}
+	op.Namespace, op.GenerateName = r.Namespace, name+"-provision-"
+	op.Labels = map[string]string{delivery.EnvironmentOperationLabel: name}
+	controllerutil.AddFinalizer(op, dv1.RecordFinalizer)
+	return r.Client.Create(ctx, op)
+}
+
+// declarer is who caused an environment d declares: its revision's
+// verified publisher and actor kind; nil for a rung or an unsigned one.
+func declarer(d delivery.EnvironmentDeclaration) *delivery.PublisherIdentity {
+	if d.Publisher == "" {
+		return nil
+	}
+	return &delivery.PublisherIdentity{Issuer: d.Issuer, Subject: d.Publisher, Class: delivery.ActorClass(d.ActorKind)}
+}
+
+// firstDeclaration is the declaration that owns the name, nil for none.
+func firstDeclaration(ds []delivery.EnvironmentDeclaration) *delivery.EnvironmentDeclaration {
+	if len(ds) == 0 {
+		return nil
+	}
+	return &ds[0]
+}
+
+// environmentInput is what planning environment name reads: its
+// declarations, what its succeeded operations ops created, the offering
+// the owner names, the ladder and the installation's floor. Targets are
+// not read here, so a target with a ProviderConfig is unknown and waits
+// for a person.
+// ponytail: the promoter reads no ProviderConfig evidence; read the
+// operator's detected ConfigMap if targets must pass with no person.
+func (r *EnvironmentReconciler) environmentInput(ctx context.Context, name string, accepted []delivery.AcceptedRevision, ops []dv1.Operation) delivery.EnvironmentInput {
+	in := delivery.EnvironmentInput{Name: name, Declarations: delivery.Declarations(accepted, r.EnvironmentOfferings, name), Now: r.Now().UTC(),
+		Created: delivery.EnvironmentCreated(appliedHistory(ops)), Floor: r.Policy.EnvironmentFloor(delivery.OpenUnattended(accepted, name)),
+		Allowed: r.Cluster.Allowed}
+	production, rungs := r.ladder(ctx)
+	in.Production = slices.Concat(r.Policy.ProductionEnvironments, production)
+	in.Ladder = slices.Concat(rungs, slices.Sorted(maps.Keys(r.EnvironmentOfferings)))
+	if o := firstDeclaration(in.Declarations); o != nil {
+		in.Offering = r.environmentOffering(ctx, o.Offering.Ref)
+	}
+	return in
+}
+
+// appliedHistory is what the succeeded operations of ops that handed off an
+// intent planned from, in seq order.
+func appliedHistory(ops []dv1.Operation) []delivery.EnvironmentApplied {
+	done := slices.DeleteFunc(slices.Clone(ops), func(o dv1.Operation) bool {
+		return o.Status.Outcome != delivery.Succeeded || o.Status.Environment == nil || o.Annotations[delivery.NoIntentAnnotation] != ""
+	})
+	slices.SortFunc(done, func(a, b dv1.Operation) int { return cmp.Compare(a.Status.Seq, b.Status.Seq) })
+	out := make([]delivery.EnvironmentApplied, 0, len(done))
+	for _, o := range done {
+		out = append(out, *o.Status.Environment)
+	}
+	return out
+}
+
+// environmentOffering reads the offering ref names: its bundle, its
+// parameters and whether the publisher check accepted its signature.
+func (r *EnvironmentReconciler) environmentOffering(ctx context.Context, ref string) delivery.EnvironmentOfferingRevision {
+	out := delivery.EnvironmentOfferingRevision{Ref: ref}
+	b, err := r.Cluster.Registry().Pull(ctx, contract.TrimOCIScheme(ref))
+	switch {
+	case err != nil:
+		out.Err = err.Error()
+		return out
+	case b.Contract == nil:
+		out.Err = "its bundle holds no contract"
+		return out
+	}
+	files := map[string][]byte{}
+	if b.FS != nil {
+		_ = fs.WalkDir(b.FS, ".", func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				files[p], _ = fs.ReadFile(b.FS, p)
+			}
+			return nil
+		})
+	}
+	rec, recErr := contract.ReadInferredRecord(b.FS)
+	out.Contract, out.Block, out.Inferred = b.Contract, block.FromBundle(block.ParseRef(ref), b.Contract, files), rec != nil || recErr != nil
+	if r.Cluster.Offerings != nil {
+		for _, o := range r.Cluster.Offerings(ctx, []string{ref}) {
+			out.Signature = o.Signature
+		}
+	}
+	return out
+}

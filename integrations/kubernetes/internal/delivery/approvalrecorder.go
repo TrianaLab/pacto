@@ -110,6 +110,15 @@ func (r *ApprovalRecorder) Reconcile(ctx context.Context, req reconcile.Request)
 	if !op.Status.Guarded || op.Status.Phase == delivery.PhaseConcluded {
 		return reconcile.Result{}, nil
 	}
+	if op.Spec.Environment != "" {
+		return r.environmentApprovals(ctx, op, since)
+	}
+	return r.stageApprovals(ctx, op, since)
+}
+
+// stageApprovals records the intent and approvals of op on its Stage's
+// stream, and views the keyless approvals of a held one.
+func (r *ApprovalRecorder) stageApprovals(ctx context.Context, op *dv1.Operation, since time.Time) (reconcile.Result, error) {
 	stage := &dv1.Stage{}
 	if err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: op.Namespace, Name: op.Spec.Stage}, stage); err != nil {
 		return r.backoff(ctx, op, client.IgnoreNotFound(err))
@@ -121,7 +130,8 @@ func (r *ApprovalRecorder) Reconcile(ctx context.Context, req reconcile.Request)
 	if err != nil {
 		return r.backoff(ctx, op, err)
 	}
-	s := &onStage{ApprovalRecorder: r, stage: stage, anchor: anchor, op: op}
+	s := &onStage{ApprovalRecorder: r, stage: stage, anchor: anchor, op: op, approvalsRef: stage.Status.Stream.Approvals,
+		at: delivery.RecordStage{Cluster: r.ClusterID, Namespace: stage.Namespace, Name: stage.Name, UID: cmp.Or(op.Status.StageUID, string(stage.UID))}}
 	if err := s.intent(ctx); err != nil {
 		return r.backoff(ctx, op, err)
 	}
@@ -175,17 +185,39 @@ func (r *ApprovalRecorder) guarded(ctx context.Context) (time.Time, error) {
 	return r.guardSince, nil
 }
 
-// onStage records one operation's intent and approvals on its Stage's stream.
+// onStage records one operation's intent and approvals on its stream: its
+// Stage's, or its environment's (no stage, no keyless approvals
+// repository). at is the Stage the records name, empty for an
+// environment, and approvalsRef the stream's approvals reference.
 type onStage struct {
 	*ApprovalRecorder
-	stage  *dv1.Stage
-	anchor *place
-	op     *dv1.Operation
+	stage        *dv1.Stage
+	anchor       *place
+	op           *dv1.Operation
+	at           delivery.RecordStage
+	approvalsRef string
 }
 
-func (s *onStage) recordStage() delivery.RecordStage {
-	return delivery.RecordStage{Cluster: s.ClusterID, Namespace: s.stage.Namespace, Name: s.stage.Name,
-		UID: cmp.Or(s.op.Status.StageUID, string(s.stage.UID))}
+// environmentApprovals records the intent and, while it is held, the
+// approvals of the environment operation op on its environment's stream.
+// Keyless approvals are not viewed for it: its stream has no approvals
+// repository anchor.
+func (r *ApprovalRecorder) environmentApprovals(ctx context.Context, op *dv1.Operation, since time.Time) (reconcile.Result, error) {
+	anchor, err := r.Store.anchor(ctx, delivery.EnvironmentStream(r.ClusterID, op.Spec.Environment))
+	if err != nil {
+		return r.backoff(ctx, op, err)
+	}
+	s := &onStage{ApprovalRecorder: r, anchor: anchor, op: op, at: delivery.RecordStage{Cluster: r.ClusterID, Namespace: op.Namespace}}
+	if err := s.intent(ctx); err != nil {
+		return r.backoff(ctx, op, err)
+	}
+	switch {
+	case op.Status.Phase != delivery.PhaseHeld:
+		return reconcile.Result{}, nil
+	case since.IsZero():
+		return reconcile.Result{RequeueAfter: r.Poll}, nil
+	}
+	return s.approvals(ctx, since)
 }
 
 func (s *onStage) object() delivery.OperationObject {
@@ -200,7 +232,7 @@ func (s *onStage) intent(ctx context.Context) error {
 	if s.op.Status.IntentRecord != nil {
 		return nil
 	}
-	st := delivery.NewIntentRecord(s.recordStage(), s.anchor.desc.Digest.String(), s.stage.Status.Stream.Approvals,
+	st := delivery.NewIntentRecord(s.at, s.anchor.desc.Digest.String(), s.approvalsRef,
 		s.object(), s.op.Status.Times.Admitted)
 	bundle, id, err := delivery.SignIntent(ctx, s.Signer, st)
 	if err != nil {
@@ -240,7 +272,7 @@ func (s *onStage) approvals(ctx context.Context, since time.Time) (reconcile.Res
 func (s *onStage) approval(ctx context.Context, a *dv1.Approval) error {
 	signer := delivery.ApprovalSigner{Kind: delivery.SignerRecorder,
 		OnBehalfOf: &delivery.ApprovalBehalf{User: a.Spec.By, Verified: delivery.VerifiedByAdmission}}
-	st := delivery.NewApprovalRecord(s.recordStage(), s.anchor.desc.Digest.String(), s.object(), a.Spec, signer,
+	st := delivery.NewApprovalRecord(s.at, s.anchor.desc.Digest.String(), s.object(), a.Spec, signer,
 		a.CreationTimestamp.UTC().Format(time.RFC3339))
 	bundle, id, err := delivery.SignApproval(ctx, s.Signer, st)
 	if err != nil {

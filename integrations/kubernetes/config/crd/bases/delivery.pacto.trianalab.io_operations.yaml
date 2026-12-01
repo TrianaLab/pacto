@@ -214,6 +214,37 @@ spec:
                 type: object
               reason:
                 type: string
+              requestedBy:
+                description: |-
+                  RequestedBy is who caused an environment operation the promoter
+                  raised: the verified publisher of the revision that declares the
+                  environment, with its actor kind. Only the promoter may set it.
+                properties:
+                  ci:
+                    type: boolean
+                  class:
+                    description: |-
+                      ActorClass is who raised an operation, as the promoter classifies the
+                      apiserver identity. It is derived, never asserted by the client.
+                    enum:
+                    - human
+                    - agent
+                    - ci
+                    type: string
+                  classifiedBy:
+                    type: string
+                  issuer:
+                    type: string
+                  ref:
+                    type: string
+                  repository:
+                    type: string
+                  subject:
+                    type: string
+                required:
+                - issuer
+                - subject
+                type: object
               stage:
                 description: |-
                   Stage is the name of a Stage in the operation's namespace; empty on
@@ -337,6 +368,31 @@ spec:
                 items:
                   type: string
                 type: array
+              environment:
+                description: |-
+                  Environment is the declaration an environment operation was last
+                  planned from: what its intent hands off once it succeeds. Only the
+                  promoter writes it.
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+                    - delete
+                    type: string
+                  expires:
+                    type: string
+                  lifetime:
+                    type: string
+                  offeringDigest:
+                    type: string
+                  owner:
+                    type: string
+                  values:
+                    type: string
+                required:
+                - action
+                type: object
               guarded:
                 description: |-
                   Guarded says the promoter found its admission policies guarding the
@@ -1323,6 +1379,37 @@ spec:
                 type: object
               reason:
                 type: string
+              requestedBy:
+                description: |-
+                  RequestedBy is who caused an environment operation the promoter
+                  raised: the verified publisher of the revision that declares the
+                  environment, with its actor kind. Only the promoter may set it.
+                properties:
+                  ci:
+                    type: boolean
+                  class:
+                    description: |-
+                      ActorClass is who raised an operation, as the promoter classifies the
+                      apiserver identity. It is derived, never asserted by the client.
+                    enum:
+                    - human
+                    - agent
+                    - ci
+                    type: string
+                  classifiedBy:
+                    type: string
+                  issuer:
+                    type: string
+                  ref:
+                    type: string
+                  repository:
+                    type: string
+                  subject:
+                    type: string
+                required:
+                - issuer
+                - subject
+                type: object
               stage:
                 description: |-
                   Stage is the name of a Stage in the operation's namespace; empty on
@@ -1446,6 +1533,31 @@ spec:
                 items:
                   type: string
                 type: array
+              environment:
+                description: |-
+                  Environment is the declaration an environment operation was last
+                  planned from: what its intent hands off once it succeeds. Only the
+                  promoter writes it.
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+                    - delete
+                    type: string
+                  expires:
+                    type: string
+                  lifetime:
+                    type: string
+                  offeringDigest:
+                    type: string
+                  owner:
+                    type: string
+                  values:
+                    type: string
+                required:
+                - action
+                type: object
               guarded:
                 description: |-
                   Guarded says the promoter found its admission policies guarding the

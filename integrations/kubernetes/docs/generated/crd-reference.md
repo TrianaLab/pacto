@@ -106,6 +106,14 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.params.to` | `string` | no |  |  |  |
 | `spec.params.undoes` | `string` | no |  |  | Undoes is the uid of the operation a rollback undoes. |
 | `spec.reason` | `string` | no |  |  |  |
+| `spec.requestedBy` | `object` | no |  |  | RequestedBy is who caused an environment operation the promoter raised: the verified publisher of the revision that declares the environment, with its actor kind. Only the promoter may set it. |
+| `spec.requestedBy.ci` | `boolean` | no |  |  |  |
+| `spec.requestedBy.class` | `string` | no |  | `human`, `agent`, `ci` | ActorClass is who raised an operation, as the promoter classifies the apiserver identity. It is derived, never asserted by the client. |
+| `spec.requestedBy.classifiedBy` | `string` | no |  |  |  |
+| `spec.requestedBy.issuer` | `string` | yes |  |  |  |
+| `spec.requestedBy.ref` | `string` | no |  |  |  |
+| `spec.requestedBy.repository` | `string` | no |  |  |  |
+| `spec.requestedBy.subject` | `string` | yes |  |  |  |
 | `spec.stage` | `string` | no |  |  | Stage is the name of a Stage in the operation's namespace; empty on an operation that provisions an environment, which has no Stage before its cluster exists. |
 | `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision` |  |
 | `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
@@ -130,6 +138,13 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.approvals[].signer.onBehalfOf.user` | `string` | yes |  |  |  |
 | `status.approvals[].signer.onBehalfOf.verified` | `string` | yes |  |  |  |
 | `status.approvedTeams` | `[]string` | no |  |  | ApprovedTeams are the teams the question is asked of (plan.floor.owners) that an approval counted for since the operation was last held. A change asked of several teams goes ahead only once every one of them answered. |
+| `status.environment` | `object` | no |  |  | Environment is the declaration an environment operation was last planned from: what its intent hands off once it succeeds. Only the promoter writes it. |
+| `status.environment.action` | `string` | yes |  | `create`, `update`, `delete` |  |
+| `status.environment.expires` | `string` | no |  |  |  |
+| `status.environment.lifetime` | `string` | no |  |  |  |
+| `status.environment.offeringDigest` | `string` | no |  |  |  |
+| `status.environment.owner` | `string` | no |  |  |  |
+| `status.environment.values` | `string` | no |  |  |  |
 | `status.guarded` | `boolean` | no |  |  | Guarded says the promoter found its admission policies guarding the cluster when it admitted this operation. The promoter admits nothing otherwise, so it is always true. A record from an earlier promoter or another cluster may lack it, and its actor and approvers are then only what their writers claimed. |
 | `status.intentRecord` | `object` | no |  |  | IntentRecord is the signed record of this operation's intent, written once the promoter admitted it. Only the recorder writes it. |
 | `status.intentRecord.digest` | `string` | yes |  |  | Digest is the record id: the sha256 of its signed payload. |

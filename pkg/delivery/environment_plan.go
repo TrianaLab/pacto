@@ -33,14 +33,15 @@ const (
 
 // AcceptedRevision is the newest publisher-accepted revision of one
 // service: its contract reference and digest, the contract, who published
-// it (the verified signer) and as what kind of actor, and when it was
-// accepted. Environments are declared only by these, never by a revision
+// it (the verified signer, and the issuer of its certificate) and as what
+// kind of actor, and when it was accepted. Environments are declared only by these, never by a revision
 // that merely runs somewhere.
 type AcceptedRevision struct {
 	Service              ServiceRef
 	Revision, Digest     string
 	Contract             *contract.Contract
 	Publisher, ActorKind string
+	Issuer               string
 	Accepted             time.Time
 }
 
@@ -54,6 +55,7 @@ type EnvironmentDeclaration struct {
 	Revision, Digest     string
 	Version              string
 	Publisher, ActorKind string
+	Issuer               string
 	Lifetime, Expires    string
 	Owner                string
 	Offering             contract.EnvironmentOffering
@@ -95,7 +97,7 @@ func declarationOf(a AcceptedRevision, e contract.Environment) EnvironmentDeclar
 	}
 	svc := a.Service
 	return EnvironmentDeclaration{Name: e.Name, Source: DeclaredByContract, Service: &svc, Revision: a.Revision, Digest: a.Digest, Version: a.Contract.Service.Version,
-		Publisher: a.Publisher, ActorKind: a.ActorKind, Lifetime: e.Lifetime, Expires: e.Expires, Owner: owner,
+		Publisher: a.Publisher, ActorKind: a.ActorKind, Issuer: a.Issuer, Lifetime: e.Lifetime, Expires: e.Expires, Owner: owner,
 		Offering: *e.Offering, Accepted: a.Accepted}
 }
 
@@ -273,7 +275,7 @@ func environmentChange(in EnvironmentInput, owner *EnvironmentDeclaration, wante
 		c.Action = ProvisionCreate
 		return c, true
 	}
-	c.Fields = changedPaths(in.Created.Values, in.values(), "")
+	c.Fields = changedPaths(decodedValues(encodedValues(in.Created.Values)), decodedValues(encodedValues(in.values())), "")
 	if in.Created.OfferingDigest != c.OfferingDigest {
 		c.Fields = append([]string{"offering"}, c.Fields...)
 	}

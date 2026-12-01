@@ -2832,6 +2832,23 @@ export interface components {
             approval?: string;
             execution?: string;
         };
+        "Delivery.EnvironmentApplied": {
+            /**
+             * @description The change the operation makes
+             * @enum {string}
+             */
+            action: "create" | "update" | "delete";
+            /** @description When a temporary environment is declared to end (RFC 3339) */
+            expires?: string;
+            /** @description The lifetime declared: temporary or persistent */
+            lifetime?: string;
+            /** @description The digest of the offering the composite renders */
+            offeringDigest?: string;
+            /** @description The team that owns the environment */
+            owner?: string;
+            /** @description The offering values the composite renders, as canonical JSON */
+            values?: string;
+        };
         "Delivery.ExplainedVerdict": {
             citation?: {
                 [key: string]: string;
@@ -3122,6 +3139,7 @@ export interface components {
             onBehalfOf?: components["schemas"]["Delivery.Principal"];
             params?: components["schemas"]["Delivery.Params"];
             reason?: string;
+            requestedBy?: components["schemas"]["Delivery.PublisherIdentity"];
             stage?: string;
             type: string;
             witnessed?: boolean;
@@ -3132,6 +3150,7 @@ export interface components {
             applied?: boolean;
             approvals?: components["schemas"]["Delivery.ApprovalRecord"][] | null;
             approvedTeams?: string[] | null;
+            environment?: components["schemas"]["Delivery.EnvironmentApplied"];
             guarded?: boolean;
             intentRecord?: components["schemas"]["Delivery.ApprovalRecordRef"];
             message?: string;

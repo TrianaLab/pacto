@@ -54,6 +54,12 @@ func (r *OperationReconciler) finish(ctx context.Context, op *dv1.Operation, sta
 			return reconcile.Result{}, err
 		}
 		code, msg, _ = strings.Cut(c.reason, ": ")
+	} else if op.Spec.Environment != "" {
+		seq, err := r.environmentSeq(ctx, op)
+		if err != nil {
+			return reconcile.Result{}, err
+		}
+		op.Status.Seq = seq
 	}
 	op.Status.Phase, op.Status.Outcome, op.Status.Verification = delivery.PhaseConcluded, c.outcome, c.verification
 	op.Status.Reason, op.Status.Message, op.Status.Question = code, msg, ""
@@ -312,7 +318,10 @@ func (r *OperationReconciler) releaseFinalizer(ctx context.Context, op *dv1.Oper
 // plans from what it handed off (lastProvisioned): without it every resource
 // would read as a create and a dropped one would never be deleted.
 func (r *OperationReconciler) expire(ctx context.Context, op *dv1.Operation) (reconcile.Result, error) {
-	if r.RecordedTTL <= 0 || op.Status.Record == nil || !op.DeletionTimestamp.IsZero() {
+	// ponytail: an environment operation is kept, since the next plan of
+	// its environment reads what it handed off; prune them by environment
+	// if one environment changes thousands of times.
+	if r.RecordedTTL <= 0 || op.Status.Record == nil || !op.DeletionTimestamp.IsZero() || op.Spec.Environment != "" {
 		return reconcile.Result{}, nil
 	}
 	finished, err := time.Parse(time.RFC3339, op.Status.Times.Finished)

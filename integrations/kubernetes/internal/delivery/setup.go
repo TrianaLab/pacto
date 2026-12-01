@@ -175,9 +175,23 @@ func approvalToOperation(_ context.Context, obj client.Object) []reconcile.Reque
 	return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: a.Namespace, Name: a.Spec.Operation}}}
 }
 
+// operationToStage wakes the Stage an operation acts on; an environment
+// operation has none, and wakes the environment pass instead (environmentToPass).
 func operationToStage(_ context.Context, obj client.Object) []reconcile.Request {
 	o := obj.(*dv1.Operation)
+	if o.Spec.Environment != "" {
+		return nil
+	}
 	return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: o.Namespace, Name: o.Spec.Stage}}}
+}
+
+// environmentToPass wakes the installation-wide environment pass for an
+// environment operation, so a concluded one lets the next be raised.
+func environmentToPass(ctx context.Context, obj client.Object) []reconcile.Request {
+	if obj.(*dv1.Operation).Spec.Environment == "" {
+		return nil
+	}
+	return onePass(ctx, obj)
 }
 
 // registryFor returns a registry client for the apply repository, reaching it

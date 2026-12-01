@@ -50,6 +50,9 @@ type ProvisionIntent struct {
 	// (ProvisionPlanDigest): the one the approval covered.
 	PlanDigest string                  `json:"planDigest"`
 	Changes    []ProvisionIntentChange `json:"changes"`
+	// RequestedBy is who caused an environment provision: the verified
+	// publisher of the revision that declares it.
+	RequestedBy *PublisherIdentity `json:"requestedBy,omitempty"`
 	// Record is the id of the operation record of the provision.
 	Record string `json:"record"`
 	// Operation is the name of the provision operation.
@@ -73,7 +76,7 @@ func (p ProvisionIntent) Verify() error {
 	case ProvisionPlanDigest(changes) != p.PlanDigest:
 		return fmt.Errorf("the provision intent's changes do not hash to its plan digest %s", short(p.PlanDigest))
 	}
-	return nil
+	return p.checkStageless(changes)
 }
 
 // ProvisionIntentStream is the stream a cluster's provision intents are
