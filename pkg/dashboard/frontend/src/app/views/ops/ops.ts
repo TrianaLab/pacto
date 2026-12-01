@@ -118,10 +118,18 @@ export function sourceOf(d: SrcData, id: string) {
   const lims = [...(P.meta.limitations ?? []), ...rows.flatMap((r) => r.limitations ?? [])].filter((l, i, A) => l.source === id && A.findIndex((x) => x.code === l.code && x.source === l.source && x.message === l.message) === i);
   return { s, rows, lims };
 }
+// An object as YAML lines: JSON values are valid YAML scalars.
+const yamlOf = (o: object) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
 // The Code view of a source: its SourceState as the server answered it, read-only. JSON values are valid YAML scalars.
 export function sourceCode(s: SourceState) {
-  const text = Object.entries(s).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');
+  const text = yamlOf(s);
   return { title: `source ${s.id}`, ref: `read-only fleet source ${s.id}`, cmd: 'pacto fleet status --output-format json', mcp: 'pacto_fleet_status', files: [{ name: `${s.id}.yaml`, kind: 'fleet source, read-only', text }] };
+}
+// The Code view of a cluster: what the snapshot reports about it and its member join, as the server answered them,
+// read-only.
+export function clusterCode(name: string, summary: object | null, join: object | null) {
+  const files = [...(summary ? [{ name: `${name}.yaml`, kind: 'fleet cluster, read-only', text: yamlOf(summary) }] : []), ...(join ? [{ name: `${name}-member.yaml`, kind: 'member join, read-only', text: yamlOf(join) }] : [])];
+  return { title: `cluster ${name}`, ref: `read-only fleet cluster ${name}`, cmd: 'pacto fleet status --output-format json', mcp: 'pacto_fleet_status', files };
 }
 
 // ── Connect a data source ──

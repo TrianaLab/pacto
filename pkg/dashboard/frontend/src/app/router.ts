@@ -12,6 +12,7 @@ export type Area = { default: Component<any>; load?: (r: Route) => Promise<Recor
 // The area chunks by top-level segment ('' is Home). The only place a view is imported, and only through import().
 export const AREAS: Record<string, () => Promise<Area>> = {
   metrics: () => import('./views/ops/area.ts'), audit: () => import('./views/ops/area.ts'), sources: () => import('./views/ops/area.ts'),
+  clusters: () => import('./views/ops/area.ts'),
 };
 
 // The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses.

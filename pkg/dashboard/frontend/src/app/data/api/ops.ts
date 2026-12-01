@@ -92,3 +92,16 @@ export const readSources = () =>
     return { providers, sources: sources.sources ?? [], clusters, caps };
   });
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
+
+// A cluster page: the cluster as the snapshot's meta reports it (by name), its member join (or the hub), the sources that
+// report it, the services with a target or an inferred workload there (fleet-entities by cluster UID) and the newest
+// Audit log events about those services. A read the host cannot answer stays null: the page says it is unknown.
+export const CLUSTER_SVCS = 200;
+export async function readCluster(name: string) {
+  const src = await readSources();
+  const summary = (src.providers.meta.clusters ?? []).find((c) => c.name === name) ?? null;
+  const svcs = summary?.id ? await cached(`cluster-svcs:${summary.id}`, () => api.fleetEntities({ kinds: ['service'], cluster: summary.id, limit: CLUSTER_SVCS })).catch(() => null) : null;
+  const names = [...new Set((svcs?.entities ?? []).map((e) => e.label))];
+  const aud = names.length ? await readAudit({ object: names }, undefined, 5).catch(() => null) : null;
+  return { src, summary, svcs, names, aud };
+}
