@@ -1128,8 +1128,9 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 // TestDemoFourLadders: the metro map's demo draws four ladders (#600 P37d):
 // the installation ladder test then prod, notification-worker's, which starts
 // at the edge cluster's staging Stage it reads records from, and checkout's
-// two region forks, each step with its gates; the
-// checkout 1.9.0 waits for a person at the gate into prod-us.
+// two region forks, which pay-agent shares, each step with its gates;
+// checkout 1.9.0 waits for a person at the gate into prod-us, and pay-agent
+// 1.0.0 at the gates into both regions.
 func TestDemoFourLadders(t *testing.T) {
 	_, h := demoServer(t)
 	var out struct {
@@ -1143,10 +1144,10 @@ func TestDemoFourLadders(t *testing.T) {
 	for _, l := range out.Ladders {
 		ids = append(ids, l.ID)
 	}
-	if !slices.Equal(ids, []string{"test>prod", "edge-cluster/staging>prod", "test>prod-eu", "test>prod-us"}) || out.Ladders[0].Provenance != "declared" {
+	if !slices.Equal(ids, []string{"test>prod", "test>prod-eu", "test>prod-us", "edge-cluster/staging>prod"}) || out.Ladders[0].Provenance != "declared" {
 		t.Fatalf("ladders %v", ids)
 	}
-	edge := out.Ladders[1].Segments[0]
+	edge := out.Ladders[3].Segments[0]
 	var types []string
 	for _, g := range edge.Gates {
 		types = append(types, g.Type)
@@ -1158,6 +1159,13 @@ func TestDemoFourLadders(t *testing.T) {
 		return m.State == "waiting" && m.Ladder == "test>prod-us" && m.Version == "1.9.0"
 	}) {
 		t.Fatalf("moving %+v", out.Moving)
+	}
+	for _, l := range []string{"test>prod-eu", "test>prod-us"} {
+		if !slices.ContainsFunc(out.Moving, func(m dashboard.MovingChange) bool {
+			return m.State == "waiting" && m.Ladder == l && m.Service == "pay-agent" && m.Version == "1.0.0"
+		}) {
+			t.Fatalf("no pay-agent waiting on %s: %+v", l, out.Moving)
+		}
 	}
 }
 
@@ -1202,5 +1210,17 @@ func TestDemoOrgProfiles(t *testing.T) {
 	}
 	if got := ladders(""); len(got) != 4 {
 		t.Fatalf("default: %d ladders", len(got))
+	}
+}
+
+// TestDemoReplayIsPast: every replayed operation happened before the tab
+// opened, so History's newest line is the newest change.
+func TestDemoReplayIsPast(t *testing.T) {
+	d, _ := demoServer(t)
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, o := range d.ops {
+		if o.Metadata.CreationTimestamp > now {
+			t.Fatalf("%s/%s created at %s, after %s", o.Metadata.Namespace, o.Metadata.Name, o.Metadata.CreationTimestamp, now)
+		}
 	}
 }

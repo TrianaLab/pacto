@@ -120,7 +120,10 @@ func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, e
 		streams: map[string]*stream{}, key: key, keyHint: hex.EncodeToString(sum[:4])}
 	t := now()
 	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute)}
-	return d, d.replay(t.Add(-6 * time.Hour))
+	// The replay steps its clock 7 minutes per event, about 11 hours in all:
+	// starting 12 hours back keeps every replayed event in the past, so the
+	// newest is the newest in History.
+	return d, d.replay(t.Add(-12 * time.Hour))
 }
 
 // KeyHint names the key the tab signs records with.
@@ -245,6 +248,13 @@ func (d *demoDelivery) ownPaths() {
 		if region == "prod-us" {
 			s.Status.Conditions = append(s.Status.Conditions, pausedWatch)
 		}
+		d.stages = append(d.stages, s)
+	}
+	// pay-agent forks from test into the same two regions, where it advises
+	// (agentRegions).
+	for _, region := range []string{"prod-eu", "prod-us"} {
+		s := newStage("pay-agent", region)
+		s.Status.Conditions = []delivery.Condition{ready}
 		d.stages = append(d.stages, s)
 	}
 	audit := newStage("audit-log", story.Prod)
@@ -395,6 +405,9 @@ func (d *demoDelivery) replay(start time.Time) error {
 	if err := d.frozenHeld(); err != nil {
 		return err
 	}
+	if err := d.agentRegions(); err != nil {
+		return err
+	}
 	for _, s := range d.stages {
 		s.Status.Proposal = d.proposal(s)
 	}
@@ -515,6 +528,21 @@ func (d *demoDelivery) frozenHeld() error {
 	_, _, err := d.propose(delivery.Request{Namespace: "prod-us", Stage: "checkout", To: story.ArtifactDigest("checkout", "1.9.0"),
 		Reason: "checkout 1.9.0 passed test", OnBehalfOf: story.Dana.User}, story.PayAgent)
 	return err
+}
+
+// agentRegions has pay-agent promote the version test runs into the two
+// regions beside prod, where its Stages advise: each promote waits at the
+// gate for a person of team payments, so alice has a change on the map to
+// approve and one to hold.
+func (d *demoDelivery) agentRegions() error {
+	for _, region := range []string{"prod-eu", "prod-us"} {
+		d.stage(region, "pay-agent").Status.Level = delivery.LevelAdvise
+		if _, _, err := d.propose(delivery.Request{Namespace: region, Stage: "pay-agent", To: story.ArtifactDigest("pay-agent", "1.0.0"),
+			Reason: "pay-agent 1.0.0 passed test", OnBehalfOf: story.Dana.User}, story.PayAgent); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // decideHeld is alice's answer to a replayed change the plan held.
