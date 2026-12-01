@@ -21,6 +21,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -31,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 )
 
 // FieldManager is the server-side apply field manager of every write.
@@ -118,6 +120,60 @@ func Render(change delivery.ProvisionChange, values map[string]any, classes []st
 	_ = unstructured.SetNestedField(obj.Object,
 		delivery.ResourceName(svc.Domain, svc.Name, change.Configuration, env), f.secretRef...)
 	return obj, nil
+}
+
+// BindIdentity is values with the claim field at the dot path field set to
+// serviceAccount, the consuming workload's ServiceAccount, for an offering
+// whose producers file gives an identity output; values as they are when
+// field is empty. Nothing is injected into the workload. It answers why
+// when the intent names no ServiceAccount to bind.
+func BindIdentity(values map[string]any, field, serviceAccount string) (map[string]any, string) {
+	if field == "" {
+		return values, ""
+	}
+	if serviceAccount == "" {
+		return nil, "the offering binds the workload's ServiceAccount at " + field + ", and the intent names none"
+	}
+	out := runtime.DeepCopyJSON(values)
+	if err := unstructured.SetNestedField(out, serviceAccount, strings.Split(field, ".")...); err != nil {
+		return nil, "the offering binds the workload's ServiceAccount at " + field + ", where a value that is no object is set: " + err.Error()
+	}
+	return out, ""
+}
+
+// ComposedOutsideAllowlist is the kinds the composed resources of obj, a
+// Ready XR, hold that creates, the offering's allowlist as group/kind,
+// does not list, or that grant access whatever it lists, each as the
+// mismatch path resources.<group>.<kind> (resources.<kind> for the core
+// group), sorted. With no allowlist nothing is compared. known is false
+// when obj carries no composed resource refs Pacto reads: a Claim, whose
+// refs sit on its composite, or an XR that names none.
+//
+// ponytail: a Claim's composite is not followed; read it through
+// spec.resourceRef when the allowlist must hold for legacy XRDs too.
+func ComposedOutsideAllowlist(obj *unstructured.Unstructured, creates []string) (extra []string, known bool) {
+	if len(creates) == 0 {
+		return nil, true
+	}
+	refs, found, _ := unstructured.NestedSlice(obj.Object, "spec", "crossplane", "resourceRefs")
+	if !found {
+		refs, found, _ = unstructured.NestedSlice(obj.Object, "spec", "resourceRefs")
+	}
+	if !found {
+		return nil, false
+	}
+	for _, r := range refs {
+		m, _ := r.(map[string]any)
+		apiVersion, _ := m["apiVersion"].(string)
+		kind, _ := m["kind"].(string)
+		gv, _ := schema.ParseGroupVersion(apiVersion)
+		g := producer.GVK{Group: gv.Group, Version: gv.Version, Kind: kind}
+		if name := producer.KindName(g); !slices.Contains(creates, name) || producer.Denied(g) != "" {
+			extra = append(extra, cleanPath("resources."+strings.ReplaceAll(name, "/", ".")))
+		}
+	}
+	slices.Sort(extra)
+	return slices.Compact(extra), true
 }
 
 // Resource is the API resource and kind of the object Render writes for

@@ -134,7 +134,7 @@ func (w *inventory) step(step map[string]any, at string) {
 		}
 		w.refuse(at, fmt.Sprintf("step %v runs function %v with an input Pacto does not read", step["step"], fn["name"]))
 	default:
-		w.refuse(at, fmt.Sprintf("step %v runs function %v with input %s, which Pacto does not read", step["step"], fn["name"], kindName(g)))
+		w.refuse(at, fmt.Sprintf("step %v runs function %v with input %s, which Pacto does not read", step["step"], fn["name"], KindName(g)))
 	}
 }
 
@@ -246,7 +246,7 @@ func Allowed(inv []Found, b Binding) []refusal.Refusal {
 		case why == "" && slices.ContainsFunc(b.Creates, func(c GVK) bool { return c.Group == f.Group && c.Kind == f.Kind }):
 			continue
 		case why == "":
-			why = kindName(f.GVK) + " is not in the offering's creates list"
+			why = KindName(f.GVK) + " is not in the offering's creates list"
 		}
 		out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, f.File+":"+f.Path, why))
 	}

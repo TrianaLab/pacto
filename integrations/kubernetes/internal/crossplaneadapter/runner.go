@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Defaults of a Runner's durations.
@@ -283,9 +285,27 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	}
 	o := outcome{phase: Phase(obj), ref: ref}
 	if o.phase == evidence.PhaseReady {
-		o.mismatches = Mismatches(c.Values, obj, sch.sensitive)
+		return r.ready(o, c, obj, sch), nil
 	}
 	return o, nil
+}
+
+// ready is what the Ready object obj of c comes to: the paths where it
+// differs from the declared values, and each composed kind outside the
+// offering's allowlist as a resources. path; unknown when what it composed
+// cannot be read.
+func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema) outcome {
+	extra, known := ComposedOutsideAllowlist(obj, c.Creates)
+	if !known {
+		return outcome{why: "the composed resources of " + o.ref + " cannot be read, so whether they stay inside the offering's allowlist is unknown"}
+	}
+	if len(extra) > 0 {
+		r.Log.Info("composed resources outside the offering's allowlist", "resource", o.ref, "code", refusal.ProducerResourceNotAllowed, "kinds", extra)
+	}
+	o.mismatches = append(Mismatches(c.Values, obj, sch.sensitive), extra...)
+	slices.Sort(o.mismatches)
+	o.mismatches = o.mismatches[:min(len(o.mismatches), evidence.MaxProvisionMismatches)]
+	return o
 }
 
 // write creates or server-side applies the object c asks for, when Writable
@@ -295,7 +315,11 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
 		return why, nil
 	}
-	obj, err := Render(c.ProvisionChange, c.Values, sch.classes, p.Service, p.Environment, p.Seq, p.Record, xrds)
+	values, why := BindIdentity(c.Values, sch.identityField, c.ServiceAccount)
+	if why != "" {
+		return why, nil
+	}
+	obj, err := Render(c.ProvisionChange, values, sch.classes, p.Service, p.Environment, p.Seq, p.Record, xrds)
 	if err != nil {
 		return err.Error(), nil
 	}

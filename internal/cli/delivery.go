@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -454,10 +455,24 @@ func printPlanProvision(w io.Writer, p *delivery.ProvisionPlan) {
 			parts = append(parts, "destructive")
 		}
 		_, _ = fmt.Fprintf(w, "provision: %s\n", strings.Join(parts, "  "))
+		printConnectionSnippet(w, c)
 	}
 	for _, u := range p.Unknown {
 		_, _ = fmt.Fprintf(w, "provision: unknown: %s\n", u)
 	}
+}
+
+// printConnectionSnippet prints, for a resource the plan creates on the
+// workload's cluster, what the workload adds to read its connection Secret.
+// Pacto writes that patch itself only on a Kustomization it created in
+// platform mode; anywhere else the plan prints it. An offering that gives an
+// identity output writes no Secret to read.
+func printConnectionSnippet(w io.Writer, c delivery.ProvisionChange) {
+	if c.Action != delivery.ProvisionCreate || c.RendersOn == producer.RendersOnControlPlane {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "provision: wire: envFrom: [{secretRef: {name: %s}}] on the workload's container in %s, unless the offering gives an identity output "+
+		"(Pacto adds it itself only to a Kustomization it created in platform mode)\n", c.Name, c.Namespace)
 }
 
 // printPrecedent says what the records attached to the version say happened

@@ -143,15 +143,15 @@ var accessGroups = []string{"rbac.authorization.k8s.io", "admissionregistration.
 func Denied(g GVK) string {
 	switch {
 	case slices.Contains(accessGroups, g.Group) || g.Group == "" && (g.Kind == "Namespace" || g.Kind == "ServiceAccount"):
-		return kindName(g) + " grants access, and Pacto never lets an offering create access"
+		return KindName(g) + " grants access, and Pacto never lets an offering create access"
 	case g.Group == "" && g.Kind == "Secret":
 		return "a Secret comes only through outputs.keys, never through creates"
 	}
 	return ""
 }
 
-// kindName is g as group/kind, the kind alone for the core group.
-func kindName(g GVK) string {
+// KindName is g as group/kind, the kind alone for the core group.
+func KindName(g GVK) string {
 	if g.Group == "" {
 		return g.Kind
 	}

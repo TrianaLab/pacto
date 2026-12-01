@@ -23,7 +23,10 @@ their first approved promote. */}}
 {{- $applierLifecycle := $lifecycleRule }}
 {{- if $createAppliers }}{{ $applierLifecycle = printf "%s ||\n        (%s)" $lifecycleRule $promoterManaged }}{{ end }}
 {{- $unsuspend := "" }}
-{{- if $createAppliers }}{{ $unsuspend = printf "(f == 'suspend' && request.userInfo.username == '%s' && %s) || " $controller $wasManaged }}{{ end }}
+{{- /* ...and keeps the one connection patch of the Kustomization it created
+in step with the revision its pointer names: one entry or none, which
+mediation then compares with the exact patch. */}}
+{{- if $createAppliers }}{{ $unsuspend = printf "(f == 'suspend' && request.userInfo.username == '%s' && %s) || (f == 'patches' && request.userInfo.username == '%s' && %s && (!('patches' in object.spec) || size(object.spec.patches) <= 1)) || " $controller $wasManaged $controller $wasManaged }}{{ end }}
 {{- /* Agents are told apart by how they sign in: a service account, any other
 system: user (control-plane components, nodes, anonymous), an unauthenticated
 request or a member of agentGroups. With the deprecated identities.humanGroups

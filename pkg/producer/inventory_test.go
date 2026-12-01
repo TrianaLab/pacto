@@ -13,7 +13,7 @@ import (
 func kinds(found []Found) []string {
 	var out []string
 	for _, f := range found {
-		out = append(out, kindName(f.GVK)+"@"+f.Path)
+		out = append(out, KindName(f.GVK)+"@"+f.Path)
 	}
 	return out
 }

@@ -15,6 +15,7 @@ import (
 	"slices"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -26,6 +27,9 @@ type offeringSchema struct {
 	classes   []string
 	sensitive map[string]bool
 	version   string
+	// identityField is the claim field an identity output of the offering's
+	// producers file binds the workload's ServiceAccount to, "" for none.
+	identityField string
 }
 
 // readOffering reads the configuration schemas the offering bundle b
@@ -61,6 +65,15 @@ func readOffering(b *contract.Bundle) (offeringSchema, error) {
 	}
 	if read == 0 {
 		return offeringSchema{}, errors.New("the offering declares no configuration schema")
+	}
+	if data, err := fs.ReadFile(b.FS, producer.OfferingFile); err == nil {
+		bind, err := producer.ParseBinding(data)
+		if err != nil {
+			return offeringSchema{}, fmt.Errorf("the offering's %s: %w", producer.OfferingFile, err)
+		}
+		if bind.Outputs.Identity != nil {
+			out.identityField = bind.Outputs.Identity.ServiceAccountField
+		}
 	}
 	return out, nil
 }

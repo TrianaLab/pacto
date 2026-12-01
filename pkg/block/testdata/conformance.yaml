@@ -380,7 +380,7 @@ rows:
     plan: ProducerResourceNotAllowed
     publish: ProducerResourceNotAllowed
     admission: ProducerResourceNotAllowed
-    after_apply: "pending: 515-S5b P9"
+    after_apply: ProducerResourceNotAllowed
     kind: "pending: 515-S5b P11"
   - name: offering without producer for an environment
     fixture: ""

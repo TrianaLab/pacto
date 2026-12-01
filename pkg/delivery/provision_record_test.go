@@ -38,7 +38,7 @@ func TestProvisionIntentRoundTrip(t *testing.T) {
 	svc := ServiceRef{Name: "invoices", Domain: "billing"}
 	to := invoicesRevision()
 	op := provisioned(t, to, Succeeded)
-	p, err := ProvisionIntentOf("cid", svc, op, to)
+	p, err := ProvisionIntentOf("cid", svc, op, to, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestOpenProvisionIntentRejectsOtherPredicate(t *testing.T) {
 		t.Fatal("a provision refusal opened as an intent")
 	}
 	to := invoicesRevision()
-	p, _ := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, provisioned(t, to, Succeeded), to)
+	p, _ := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, provisioned(t, to, Succeeded), to, "")
 	b, _, _ = SignProvisionIntent(t.Context(), plainSigner{}, NewProvisionIntentStatement(p))
 	if _, _, err := OpenProvisionRefusal(b, func([]byte) error { return nil }); err == nil {
 		t.Fatal("an intent opened as a provision refusal")
@@ -107,7 +107,7 @@ func TestOpenProvisionIntentRejectsOtherPredicate(t *testing.T) {
 
 func TestProvisionIntentVerifyRejectsChangedChanges(t *testing.T) {
 	to := invoicesRevision()
-	p, _ := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, provisioned(t, to, Succeeded), to)
+	p, _ := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, provisioned(t, to, Succeeded), to, "")
 	p.Changes[0].Class = "large"
 	if err := p.Verify(); err == nil || !strings.Contains(err.Error(), "plan digest") {
 		t.Fatalf("a changed class verified: %v", err)
@@ -133,20 +133,20 @@ func TestProvisionIntentOfRefusesUnapprovedValues(t *testing.T) {
 	to := invoicesRevision()
 	op := provisioned(t, to, Succeeded)
 	op.Spec.Params.PlanDigest = "sha256:other"
-	if _, err := ProvisionIntentOf("cid", svc, op, to); err == nil || !strings.Contains(err.Error(), "approved for") {
+	if _, err := ProvisionIntentOf("cid", svc, op, to, ""); err == nil || !strings.Contains(err.Error(), "approved for") {
 		t.Fatalf("another digest: %v", err)
 	}
 	op = provisioned(t, to, Succeeded)
 	op.Status.Plan = nil
-	if _, err := ProvisionIntentOf("cid", svc, op, to); err == nil {
+	if _, err := ProvisionIntentOf("cid", svc, op, to, ""); err == nil {
 		t.Fatal("no plan made an intent")
 	}
 	op = provisioned(t, to, Succeeded)
 	larger := consumer(c1Digest, "database:\n  class: large\n", offeringRef(pgDigest, pgSchema, true))
-	if _, err := ProvisionIntentOf("cid", svc, op, larger); err == nil || !strings.Contains(err.Error(), "as planned") {
+	if _, err := ProvisionIntentOf("cid", svc, op, larger, ""); err == nil || !strings.Contains(err.Error(), "as planned") {
 		t.Fatalf("another class: %v", err)
 	}
-	if _, err := ProvisionIntentOf("cid", svc, op, Revision{Digest: c1Digest, Err: "unreadable"}); err == nil {
+	if _, err := ProvisionIntentOf("cid", svc, op, Revision{Digest: c1Digest, Err: "unreadable"}, ""); err == nil {
 		t.Fatal("an unreadable revision made an intent")
 	}
 	// A delete renders nothing: the retiring environment's intent needs no
@@ -155,7 +155,7 @@ func TestProvisionIntentOfRefusesUnapprovedValues(t *testing.T) {
 	plan := planProvision(to, Revision{}, nil)
 	del.Spec.Params = Params{From: to.ContractRef, PlanDigest: ProvisionPlanDigest(plan.Changes)}
 	del.Status.Plan.Provision = &plan
-	p, err := ProvisionIntentOf("cid", svc, del, Revision{})
+	p, err := ProvisionIntentOf("cid", svc, del, Revision{}, "")
 	if err != nil || len(p.Changes) != 1 || p.Changes[0].Action != ProvisionDelete || p.Changes[0].Values != nil || p.Revision != "" {
 		t.Fatalf("delete intent %+v %v", p, err)
 	}
@@ -273,7 +273,7 @@ func TestProvisionIntentCarriesExpires(t *testing.T) {
 	if op.Spec.Params.PlanDigest == plain {
 		t.Fatal("the plan digest does not cover expires")
 	}
-	p, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to)
+	p, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to, "")
 	if err != nil || p.Changes[0].Expires != "2026-11-28T12:00:00Z" || p.Verify() != nil {
 		t.Fatalf("intent %+v %v", p, err)
 	}
@@ -290,14 +290,14 @@ func TestProvisionIntentCarriesWhereItRenders(t *testing.T) {
 		op.Spec.Params.PlanDigest = ProvisionPlanDigest(op.Status.Plan.Provision.Changes)
 	}
 	set("workload", "cid")
-	p, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to)
+	p, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to, "")
 	if err != nil || p.Changes[0].RendersOn != "workload" || p.Changes[0].Cluster != "cid" || !slices.Equal(p.Destinations(), []string{"cid"}) {
 		t.Fatalf("intent %+v %v", p, err)
 	}
 	for want, c := range map[string][2]string{`renders on the workload's cluster "other"`: {"workload", "other"},
 		"could not tell which cluster": {"control-plane", ""}} {
 		set(c[0], c[1])
-		if _, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := ProvisionIntentOf("cid", ServiceRef{Name: "invoices"}, op, to, ""); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%v: got %v", c, err)
 		}
 	}
@@ -313,7 +313,7 @@ func TestProvisionControlPlaneStreamIsHub(t *testing.T) {
 	op := provisioned(t, to, Succeeded)
 	op.Status.Plan.Provision.Changes[0].RendersOn, op.Status.Plan.Provision.Changes[0].Cluster = "control-plane", "hub"
 	op.Spec.Params.PlanDigest = ProvisionPlanDigest(op.Status.Plan.Provision.Changes)
-	p, err := ProvisionIntentOf("member", ServiceRef{Name: "invoices"}, op, to)
+	p, err := ProvisionIntentOf("member", ServiceRef{Name: "invoices"}, op, to, "")
 	if err != nil || !slices.Equal(p.Destinations(), []string{"hub"}) {
 		t.Fatalf("intent %+v %v", p, err)
 	}

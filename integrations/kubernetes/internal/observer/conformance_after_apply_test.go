@@ -26,6 +26,7 @@ import (
 	unversioned "github.com/trianalab/pacto/integrations/kubernetes/v7/api/v1"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -86,6 +87,9 @@ func TestConformanceAfterApply(t *testing.T) {
 	for _, row := range doc.Rows {
 		if row.AfterApply == "n/a" || strings.HasPrefix(row.AfterApply, "pending: ") { // a pending row names the story that adds its emitter
 			continue
+		}
+		if row.AfterApply == string(refusal.ProducerResourceNotAllowed) {
+			continue // what was composed, not the running values: crossplaneadapter.TestConformanceAfterApplyComposed drives it
 		}
 		t.Run(row.Name, func(t *testing.T) {
 			var consumer struct {

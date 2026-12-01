@@ -179,7 +179,7 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 		got, _ := meta["labels"].(map[string]any)
 		for _, key := range slices.Sorted(maps.Keys(labels)) {
 			if got[key] != labels[key] {
-				out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, at+" composes "+kindName(f.GVK)+" without the label "+key+"="+labels[key]))
+				out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, at+" composes "+KindName(f.GVK)+" without the label "+key+"="+labels[key]))
 			}
 		}
 	}

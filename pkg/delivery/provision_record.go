@@ -27,6 +27,15 @@ type ProvisionIntentChange struct {
 	// Values are the rendered request: the configuration defaults with the
 	// environment's values merged over them. Empty for a delete.
 	Values map[string]any `json:"values,omitempty"`
+	// Creates is the offering's resource allowlist, from its producers file:
+	// the object kinds, as group/kind (the kind alone for the core group), a
+	// claim may compose. The adapter compares what it composed with it once
+	// it is Ready. Empty for an offering that ships no producers file.
+	Creates []string `json:"creates,omitempty"`
+	// ServiceAccount is the consuming workload's ServiceAccount, set only
+	// for an offering whose producers file gives an identity output: the
+	// adapter sets the bound field to it and injects nothing.
+	ServiceAccount string `json:"serviceAccount,omitempty"`
 }
 
 // ProvisionIntent is delivery.pacto.trianalab.io/provision-intent/v1: the
@@ -147,8 +156,10 @@ const NoIntentAnnotation = "delivery.pacto.trianalab.io/no-intent"
 // cover; so is a change whose render cluster Pacto could not tell, and a
 // workload change that names a cluster other than this one. A control-plane
 // change may name the hub: the recorder hands the intent to it too
-// (Destinations). Seq, Record and Hub are left to the caller.
-func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Revision) (ProvisionIntent, error) {
+// (Destinations). Each change carries its offering's allowlist and, for an
+// identity output, serviceAccount, the consuming workload's ServiceAccount.
+// Seq, Record and Hub are left to the caller.
+func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Revision, serviceAccount string) (ProvisionIntent, error) {
 	if op.Status.Plan == nil || op.Status.Plan.Provision == nil {
 		return ProvisionIntent{}, errors.New(op.Metadata.Name + " holds no provision plan")
 	}
@@ -173,10 +184,27 @@ func ProvisionIntentOf(cluster string, svc ServiceRef, op OperationObject, to Re
 				return ProvisionIntent{}, fmt.Errorf("%s no longer renders configuration %s as planned: %s", short(op.Spec.Params.To), c.Configuration, strings.Join(unknown, "; "))
 			}
 			ic.Values = r.values
+			ic.Creates, ic.ServiceAccount = intentOutputs(r.binding, serviceAccount)
 		}
 		p.Changes = append(p.Changes, ic)
 	}
 	return p, nil
+}
+
+// intentOutputs is the allowlist, as group/kind, of an offering with the
+// producers file b (nil for none), and serviceAccount when b gives an
+// identity output.
+func intentOutputs(b *producer.Binding, serviceAccount string) (creates []string, sa string) {
+	if b == nil {
+		return nil, ""
+	}
+	for _, g := range b.Creates {
+		creates = append(creates, producer.KindName(g))
+	}
+	if b.Outputs.Identity != nil {
+		sa = serviceAccount
+	}
+	return creates, sa
 }
 
 // ProvisionIntentStatement is an in-toto Statement v1 carrying a provision

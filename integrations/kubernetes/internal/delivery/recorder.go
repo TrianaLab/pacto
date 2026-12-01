@@ -18,6 +18,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/util/retry"
 	"k8s.io/client-go/util/workqueue"
@@ -760,7 +762,7 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 			return fmt.Errorf("read %s for the intent of %s: %s", op.Spec.Params.To, op.Metadata.Name, to.Err)
 		}
 	}
-	p, err := delivery.ProvisionIntentOf(w.ClusterID, w.stage.Spec.Service, op, to)
+	p, err := delivery.ProvisionIntentOf(w.ClusterID, w.stage.Spec.Service, op, to, workloadServiceAccount(ctx, w.Cluster.Client, w.stage))
 	if err != nil {
 		return w.noIntent(ctx, live, op, rec, err)
 	}
@@ -773,6 +775,20 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 		}
 	}
 	return nil
+}
+
+// workloadServiceAccount is the ServiceAccount the pod template of the
+// Stage's workload runs as, default when it names none, and "" when the
+// workload cannot be read: an identity output then binds nothing.
+func workloadServiceAccount(ctx context.Context, c client.Reader, stage *dv1.Stage) string {
+	ref := stage.Spec.WorkloadOf()
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(schema.GroupVersionKind{Group: "apps", Version: "v1", Kind: ref.Kind})
+	if err := c.Get(ctx, client.ObjectKey{Namespace: stage.Namespace, Name: ref.Name}, u); err != nil {
+		return ""
+	}
+	sa, _, _ := unstructured.NestedString(u.Object, "spec", "template", "spec", "serviceAccountName")
+	return cmp.Or(sa, "default")
 }
 
 // handedOff reports whether every stream the approved plan of op renders a

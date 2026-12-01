@@ -47,7 +47,7 @@ func TestStarterComposition(t *testing.T) {
 		t.Fatal(r)
 	}
 	found, _ := Inventory(files, nil)
-	if len(found) != 1 || kindName(found[0].GVK) != "rds.aws.upbound.io/Instance" || !strings.Contains(string(files[StarterComposition]), "toFieldPath: spec.forProvider.region") {
+	if len(found) != 1 || KindName(found[0].GVK) != "rds.aws.upbound.io/Instance" || !strings.Contains(string(files[StarterComposition]), "toFieldPath: spec.forProvider.region") {
 		t.Fatal(found, string(files[StarterComposition]))
 	}
 }
