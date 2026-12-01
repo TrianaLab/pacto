@@ -1,0 +1,23 @@
+# Crossplane v2 composes any Kubernetes kind once its core may manage it: the
+# platform team grants the kinds the starter vcluster Compositions compose.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: e2e-crossplane-compose-vcluster
+  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+rules:
+- apiGroups: [""]
+  resources: [serviceaccounts]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [rbac.authorization.k8s.io]
+  resources: [roles, rolebindings]
+  verbs: [get, list, watch, create, update, patch, delete, escalate, bind]
+- apiGroups: [source.toolkit.fluxcd.io]
+  resources: [gitrepositories, ocirepositories]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [helm.toolkit.fluxcd.io]
+  resources: [helmreleases]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [protection.crossplane.io]
+  resources: [usages]
+  verbs: [get, list, watch, create, update, patch, delete]

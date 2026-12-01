@@ -109,3 +109,31 @@ func TestE2EFilterCoversTheKargoGate(t *testing.T) {
 		t.Error("the ci-e2e-kind matrix does not run gitops-kargo")
 	}
 }
+
+// TestE2EFilterCoversEnvironmentOfferings keeps the environment-offerings
+// legs running for a change to what they drive: the cluster interface, the
+// environment plan behind pacto block plan environment-offering, the
+// automatic join, the operator (its adapter and environment reconciler) and
+// the starter pack's vcluster offering. A change there alone would otherwise
+// skip every kind shard.
+func TestE2EFilterCoversEnvironmentOfferings(t *testing.T) {
+	globs := pathsFilter(t, "e2e")
+	for _, want := range []string{
+		"pkg/envoffering/**",
+		"internal/app/clusterjoin.go",
+		"internal/app/block_environment.go",
+		"internal/cli/block*.go",
+		"integrations/kubernetes/**",
+		"catalog/**",
+	} {
+		if !slices.Contains(globs, want) {
+			t.Errorf("the ci.yml e2e filter lacks '%s', so a change there alone skips the environment-offerings legs", want)
+		}
+	}
+	matrix := kindMatrixScenarios(t)
+	for _, leg := range []string{"environment-offerings-create", "environment-offerings-retire", "environment-offerings-refusals"} {
+		if !slices.Contains(matrix, leg) {
+			t.Errorf("the ci-e2e-kind matrix does not run %s", leg)
+		}
+	}
+}
