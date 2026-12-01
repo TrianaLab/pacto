@@ -303,7 +303,16 @@
   # URL in a block is ParameterNotDeclared: add the conformance row in
   # pkg/block/testdata/conformance.yaml for a URL in a gate block and run
   # pkg/block.TestConformance; mutation: accept a url key in the gate block
-  # schema, the row goes red. The source and Helm legs are P3's.
+  # schema, the row goes red. Source and Helm legs (P3): no agent names a
+  # source or Helm URL on the branch. Sources (Backstage, Mira, Jaeger,
+  # evidence, mesh) are CLI flags and chart values a person sets
+  # (internal/cli/dashboard.go:331), the MCP server takes no source URL, and
+  # the dashboard fetches no Helm repository. Re-check after 515-S14 and
+  # 515-S5b merge: a source block's URL must match sources.allowedHosts and
+  # go through pkg/netguard (the dialer gates use, one shared Control), and
+  # so must a Helm https repository fetch; add one source case and one Helm
+  # case beside pkg/delivery.TestGatesRefuseInternalAddresses; mutation:
+  # build the source client without netguard, the source case goes red.
 - id: S-06
   source: kind-baseline
   severity: high
@@ -486,3 +495,183 @@
   # rotation. Write TestRotateSecretRecordHasNoValue (scan the record bytes
   # for the new value) and a partial-rotation resume case; mutation: log the
   # value, the first goes red.
+- id: S-05
+  source: kind-baseline
+  severity: high
+  actor: A5
+  scenario: An import wrote the acceptance, then the overlay that narrows it, and a crash or registry error fell between the two writes -> an accepted block with no overlay, the importer's narrowing silently gone.
+  owner: 515-S14
+  files: [pkg/block/check.go:66, pkg/fleet/consumable.go:477]
+  status: open
+  # Absent on the branch: there is no import overlay (no overlayDigest, no
+  # import start). Offering acceptance exists and a partial or unreadable
+  # offerings list already reads OfferingAcceptanceUnknown, never accepted
+  # (pkg/block/check.go:66). Re-check after 515-S14 merges: the acceptance
+  # predicate carries overlayDigest; publish writes the overlay first and
+  # the acceptance last; an acceptance whose overlay is missing reads
+  # OfferingAcceptanceUnknown and holds. Write
+  # TestAcceptanceWithMissingOverlayIsNotAccepted and a crash-between-writes
+  # case (a fake registry failing the second write leaves no acceptance);
+  # mutation: write the acceptance first, the crash case goes red.
+- id: S-09
+  source: kind-baseline
+  severity: high
+  actor: A6
+  scenario: A child installation's federation credential reached the child's /mcp, which served write tools, and cycle detection compared endpoint strings -> the parent drafts blocks in the child, and an alias host or IP loops reads until the depth bound.
+  owner: 515-S14
+  files: [catalog/starter/crossplane/pacto, integrations/kubernetes/internal/installkey/installkey.go]
+  status: open
+  # Absent on the branch: there is no pacto-installation source, no
+  # federation credential and no fleet-read scope. The pacto offering
+  # (515-S8 26g) composes a child installation that inherits the parent's
+  # catalogs (tests/catalog.TestPactoInstallationInheritsAndLetsGo) and the
+  # installation identity exists (installkey). Re-check after 515-S14
+  # merges: the child mints a scope=fleet-read token, audience-bound, 24 h,
+  # rotated by the child; the child's /mcp and /api refuse every non-read
+  # tool for it; cycles are found by installkey. Write
+  # TestFederationScopeRefusesWrites (every write tool in tools/list),
+  # TestFederationCycleByInstallKeyNotURL (alias host and IP) and a token
+  # expiry case; mutation: compare URLs, the alias case goes red. Also
+  # check that deleting a child plans the release of its catalogs and the
+  # revocation of its credential.
+- id: S-11
+  source: kind-baseline
+  severity: high
+  actor: A5
+  scenario: A golden path shipped a CI workflow or a file under .git, a name with .., an absolute path or a symlink, or a Backstage template was used live -> code that runs in CI or on the next git command in every service created or upgraded from the path.
+  owner: 515-S8
+  files: [pkg/block/template.go:46, pkg/block/template.go:62, pkg/block/upgrade.go:66, internal/pactify/template.go:230, internal/pactify/pactify.go:442, internal/app/template.go:117, internal/app/template.go:178, internal/app/block_goldenpath.go:53, internal/app/declare_template.go:78]
+  status: fixed
+  fix: 36468da29
+  tests:
+    - pkg/block.TestCheckTemplatePath
+    - pkg/block.TestUpgradeFiles
+    - pkg/block.TestSensitiveTemplateFile
+    - internal/pactify.TestTemplateRefusesGitFiles
+    - internal/pactify.TestTemplateSensitiveFiles
+    - internal/pactify.TestTemplatePluginsRejectEscapingPath
+    - internal/app.TestDirTemplateReadsOnlyRegularFiles
+    - internal/app.TestInitFromInferredTemplateRefused
+    - internal/app.TestDeclareTemplatePublishesContractOnly
+  mutation: on the code before 36468da29 (no .git case in CheckTemplatePath) TestUpgradeFiles went red (an upgrade wrote .git/config holding core.fsmonitor and sub/.GIT/hooks/post-checkout) and TestCheckTemplatePath went red (3 .git cases accepted).
+  # Present and fixed: creation refuses a name that is not relative, climbs
+  # out, uses a backslash or lies under .git, and a directory path holding
+  # a symlink; sensitive files (CI, code owners, Dockerfile, secret
+  # references) need a person (TemplateFileSensitive) and upgrade-origin
+  # never changes one (OriginUpgradeConflict). The defect was that
+  # upgrade-origin, unlike creation, wrote a file under .git: the refusal now
+  # lives in block.CheckTemplatePath, where creation and upgrade both route.
+  # A Backstage template is never rendered: creation refuses template:
+  # refs, and accepting one publishes a signed contract-only golden path.
+- id: S-14
+  source: kind-baseline
+  severity: medium
+  actor: A6
+  scenario: A source read as the operator's own federated identity sent its projected token to an endpoint impersonating Argo CD -> the token replayed against other audiences.
+  owner: 515-S14
+  files: [internal/fleetsrc/backstage.go:86, internal/cli/dashboard.go:331]
+  status: open
+  # Absent on the branch: sources are operator configuration (CLI flags and
+  # chart values a person sets), there are no source blocks and no source
+  # reads with a federated identity token. Re-check after 515-S14 merges:
+  # federated source tokens are minted per source with audience = <source
+  # url>; a static token is a secretKeyRef; a source is published pinned by
+  # digest. Write TestSourceTokenAudienceIsTheSourceURL and a case refusing
+  # a tag-pinned source; mutation: reuse the projected token, the first goes
+  # red.
+- id: S-18
+  source: kind-baseline
+  severity: medium
+  actor: A7
+  scenario: The vcluster composition exported an admin kubeconfig Secret into the XR's namespace with no rule on who reads it, and expired environments were not retired after operator downtime -> the service namespace or Pacto holds admin on the child cluster, and an expired environment outlives its expiry.
+  owner: 515-S13
+  files: [catalog/starter/crossplane/vcluster/composition-vcluster-small.yaml:52, integrations/kubernetes/charts/pacto-operator/templates/watch-namespaces.yaml:25, integrations/kubernetes/internal/delivery/environments_retire.go:113]
+  status: open
+  tests:
+    - integrations/kubernetes/internal/delivery.TestExpiredEnvironmentsRetiredOnStart
+  mutation: retiringSince made to start the grace at the pass that first sees an expired environment (not its expiry) turns TestExpiredEnvironmentsRetiredOnStart red.
+  # Expiry leg present and pinned (c41e1203a): a temporary environment that
+  # expired while the operator was down retires on the first pass after
+  # start, since the retiring mark is the expiry, never the time a pass saw
+  # it. Credentials leg open: the vcluster compositions export
+  # <name>-kubeconfig into the XR's namespace, where the composed installer
+  # Role (core * *) and, when that namespace is watched, the operator's
+  # watch-namespaces Role (secrets get, no resourceNames) and a
+  # clusterInventory.secretNamespaces list grant can read it. Re-check after
+  # 515-S13 merges: the admin kubeconfig Secret is readable only by the
+  # vcluster's own ServiceAccount; a conformance row and the 515-S13 kind
+  # run assert kubectl auth can-i get secret/<name>-kubeconfig is no for the
+  # Pacto operator and for the service namespace's ServiceAccounts and
+  # edit-role users; mutation: grant Pacto get secrets there, the can-i leg
+  # goes red.
+- id: S-21
+  source: kind-baseline
+  severity: medium
+  actor: A2
+  scenario: The AI gateway's per-service quota keyed on a header a workload can forge, a gateway that could not enforce the quota still read as a ready model, and prompts flowed to telemetry -> quota bypass, a model reported ready with no quota, prompt data in traces.
+  owner: 515-S8
+  files: [catalog/starter/crossplane/model/composition-claude-sonnet-4-5.yaml:141, catalog/starter/crossplane/model/composition-claude-sonnet-4-5.yaml:156, catalog/starter/crossplane/model/composition-gpt-oss-20b.yaml, catalog/starter/crossplane/model/composition-granite-3-1-8b.yaml, catalog/starter/offerings/model/docs/setup/generic.md]
+  status: fixed
+  fix: 257924285
+  tests:
+    - tests/catalog.TestModelQuotaKeyedByIdentity
+  mutation: not run locally (Docker Desktop did not answer, so crossplane render cannot start the function); CI's ci-gates job runs the render. The verifier restores ready "True" on the quota resource of one class and shows its not-yet-accepted case go red there.
+  # Present: the quota keys on x-pacto-caller, which Envoy writes from the
+  # verified ServiceAccount token's sub claim, overwriting any value the
+  # caller sent (Envoy's claim_to_headers header is reserved for the claim),
+  # and a request with no token is refused (jwt is not optional). Fixed
+  # (257924285): the caller-identity and quota policies read ready only once
+  # the Gateway accepted them, so the model is not Ready on a gateway with
+  # no rate limit service. Fail-closed at runtime is the gateway's
+  # rateLimit.failClosed, set by the setup step (generic.md); the starter
+  # turns on no gateway tracing, and the setup page says how to keep
+  # prompts out of traces if a person turns it on.
+- id: S-22
+  source: kind-baseline
+  severity: medium
+  actor: A7
+  scenario: Removing a cluster member that hosts environments had no path and no InUse refusal -> Stages target a cluster that is gone and promotions hold forever as Unknown.
+  owner: 515-S14
+  files: [pkg/block/kinds.go:100, pkg/refusal/catalog.go:65]
+  status: open
+  # Absent on the branch: there is no cluster-member kind; EnvironmentInUse
+  # is catalogued and the placement kind that emits it is pending
+  # (pkg/block/kinds.go:100). Re-check after 515-S14 merges: pacto block plan
+  # cluster-member/<name> --action delete lists the environments placed on
+  # it and refuses EnvironmentInUse until they move; the member chart is
+  # pinned by digest and the join credential is a one-time token. Write the
+  # planner case (KB-S14-5) and its conformance row; mutation: drop the
+  # check, the case goes red.
+- id: S-27
+  source: kind-baseline
+  severity: low
+  actor: A6
+  scenario: A newer child installation returned refusal codes an older parent does not know -> the parent's fleet reads the child as complete while part of its answer was not understood.
+  owner: 515-S14
+  files: [pkg/refusal/refusal.go]
+  status: open
+  # Absent on the branch: no parent reads a child installation. Unknown
+  # codes are kept verbatim (refusal.Uncatalogued). Re-check after 515-S14
+  # merges: a child that returns an uncatalogued code marks the child
+  # completeness: partial in the parent's fleet. Write
+  # TestUncataloguedChildCodeMarksPartial; mutation: ignore the code, the
+  # test goes red.
+- id: S-28
+  source: kind-baseline
+  severity: low
+  actor: A1
+  scenario: A restore into a different namespace overwrote whatever was there -> data replaced with no person deciding and no list of what was replaced.
+  owner: 515-S8
+  files: [pkg/delivery/restore.go:170, pkg/delivery/restore.go:194]
+  status: fixed
+  fix: ba78ef2e0
+  tests:
+    - pkg/delivery.TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects
+    - pkg/delivery.TestRestoreTargetBounds
+    - pkg/delivery.TestRestoreUnreadableTargetIsUnknown
+  mutation: c.Destructive forced false in restoreTargetNotes turns TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects red (destructive read Pass, "the restore replaces no object").
+  # Present on the branch (515-S8): a restore targets the namespace the
+  # backup came from, or a new namespace only a person names (an existing
+  # other namespace is refused); one that replaces workloads or volumes
+  # needs a person and lists them; an unreadable target is Unknown. fix
+  # names the commit that landed it; the audit changed no code here.
