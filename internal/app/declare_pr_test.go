@@ -244,7 +244,9 @@ func TestMapStrictDecode(t *testing.T) {
 }
 
 // cli is a confirmation command a test reads.
-func cli(url string) string { return "pacto declare invoices --pr --repository " + url }
+func cli(url string) string {
+	return "pacto block plan service --start workload:invoices --repository " + url + " --pr"
+}
 
 // code is a DeclareError's code, empty for nil.
 func code(err error) refusal.Code {
@@ -306,7 +308,7 @@ func TestAgentGivenRepositoryNeedsPerson(t *testing.T) {
 	req.Agent, req.PR, req.Repository = true, true, "https://github.com/acme/invoices"
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnconfirmed || !strings.Contains(de.CLI, "--pr --repository "+invoicesRepo) {
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnconfirmed || !strings.Contains(de.CLI, "--repository "+invoicesRepo+" --pr") {
 		t.Fatalf("%+v", err)
 	}
 	// A GitOps source naming the same repository corroborates it.
@@ -329,7 +331,7 @@ func TestPRWithoutAnswerRefused(t *testing.T) {
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
 	var de *DeclareError
 	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnknown || !strings.Contains(de.Message, "pass --repository <url> or add the service to --repo-map") ||
-		de.CLI != "pacto declare invoices --namespace billing --registry "+e.host+"/acme --pr --repository <url>" {
+		de.CLI != "pacto block plan service --start workload:invoices --namespace billing --registry "+e.host+"/acme --repository <url> --pr" {
 		t.Fatalf("%+v", err)
 	}
 }

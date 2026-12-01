@@ -120,7 +120,7 @@ func TestClaimRefusesNoOwner(t *testing.T) {
 	t.Parallel()
 	e := newDeclareEnv(t)
 	_, _, err := e.svc.PlanDeclare(t.Context(), e.claimReq(""))
-	if de := refusalOf(t, err); de.Code != refusal.OwnerRequired || de.CLI != "pacto claim stripe --owner <team> --registry "+e.host+"/acme" {
+	if de := refusalOf(t, err); de.Code != refusal.OwnerRequired || de.CLI != "pacto block plan service --start external:stripe --owner <team> --registry "+e.host+"/acme" {
 		t.Fatalf("%+v", de)
 	}
 }
@@ -227,7 +227,7 @@ func TestClaimRoutingGrantsNoOwnerRight(t *testing.T) {
 	e.withOwnerPolicy(t)
 	e.login(personToken("eve@acme.com"))
 	_, err := e.svc.Declare(t.Context(), e.claimReq("team-platform"))
-	if de := refusalOf(t, err); de.Code != delivery.OwnerSignerNotAllowed || !strings.HasPrefix(de.CLI, "pacto claim stripe --owner team-platform") {
+	if de := refusalOf(t, err); de.Code != delivery.OwnerSignerNotAllowed || !strings.Contains(de.CLI, "service --start external:stripe --owner team-platform") {
 		t.Fatalf("%+v", de)
 	}
 	if tags := e.stripeTags(t); len(tags) != 0 {
@@ -256,7 +256,7 @@ func TestClaimKeyWritesDraft(t *testing.T) {
 	req := e.claimReq("team-platform")
 	req.Signing.Key, req.OnBehalfOf = filepath.Join(dir, "cosign.key"), "ana"
 	res := e.declare(t, req)
-	if !res.Draft || !res.Signed || res.Tag != "draft-1" || res.Plan.AcceptCLI != "pacto claim stripe --registry "+e.host+"/acme --from-draft draft-1" {
+	if !res.Draft || !res.Signed || res.Tag != "draft-1" || res.Plan.AcceptCLI != "pacto block plan service --start external:stripe --registry "+e.host+"/acme --from-draft draft-1" {
 		t.Fatalf("%+v", res)
 	}
 	_, rec := e.pulledStripe(t, "draft-1")
@@ -369,10 +369,10 @@ func TestClaimRefusalCLIIsClaim(t *testing.T) {
 	req := e.claimReq("team-platform")
 	req.Name, req.Namespace, req.Dir = "payments-provider", "ignored", "/ignored"
 	req.Accept, req.MaxItems, req.CallWindow = []string{"x"}, 500, time.Hour
-	if got := req.command("sha256:x"); got != "pacto claim stripe --owner team-platform --name payments-provider --registry "+reg+" --intent sha256:x" {
+	if got := req.command("sha256:x"); got != "pacto block publish service/payments-provider --start external:stripe --owner team-platform --registry "+reg+" --intent sha256:x" {
 		t.Fatal(got)
 	}
-	if got := req.AcceptCLI("payments-provider", "draft-2"); got != "pacto claim stripe --name payments-provider --registry "+reg+" --from-draft draft-2" {
+	if got := req.AcceptCLI("payments-provider", "draft-2"); got != "pacto block plan service/payments-provider --start external:stripe --registry "+reg+" --from-draft draft-2" {
 		t.Fatal(got)
 	}
 	if got := e.req().AcceptCLI("invoices", "draft-2"); got != AcceptDraftCLI("invoices", e.req().Registry, "draft-2") {
@@ -380,16 +380,16 @@ func TestClaimRefusalCLIIsClaim(t *testing.T) {
 	}
 	noReg := e.claimReq("")
 	noReg.Registry = ""
-	if _, _, err := e.svc.PlanDeclare(t.Context(), noReg); refusalOf(t, err).CLI != "pacto claim stripe --owner <team> --registry <registry>" {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), noReg); refusalOf(t, err).CLI != "pacto block plan service --start external:stripe --owner <team> --registry <registry>" {
 		t.Fatal(err)
 	}
 	_, err := e.svc.Declare(t.Context(), e.claimDraft("draft-9"))
-	if de := refusalOf(t, err); de.Code != refusal.DraftNotFound || de.CLI != "pacto claim stripe --owner <team> --registry "+reg {
+	if de := refusalOf(t, err); de.Code != refusal.DraftNotFound || de.CLI != "pacto block plan service --start external:stripe --owner <team> --registry "+reg {
 		t.Fatalf("%+v", de)
 	}
 	t.Setenv("SIGSTORE_ID_TOKEN", ciWorkflowToken())
 	p, _ := e.plan(t, e.claimReq("team-platform"))
-	if !slices.Contains(p.Notes, "an ambient OIDC token is set: this run writes a draft; a person accepts it with pacto claim stripe --registry "+reg+" --from-draft <tag>") {
+	if !slices.Contains(p.Notes, "an ambient OIDC token is set: this run writes a draft; a person accepts it with pacto block plan service --start external:stripe --registry "+reg+" --from-draft <tag>") {
 		t.Fatalf("%v", p.Notes)
 	}
 }

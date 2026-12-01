@@ -695,8 +695,7 @@ func (w *wrap) files() map[string][]byte {
 		w.params[secretsProperty] = map[string]any{"type": "object", "properties": w.secrets}
 	}
 	schema := map[string]any{"type": "object", "properties": w.params, "required": []any{schemax.ClassProperty}}
-	schemax.Close(schema)
-	for _, p := range schemax.OpenPaths(schema) {
+	for _, p := range schemax.Close(schema) {
 		w.findings = append(w.findings, Finding{Code: codeOfferingSchemaOpen, Path: p,
 			Message: "this value has no single type, so its parameter space cannot be closed"})
 	}

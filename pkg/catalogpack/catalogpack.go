@@ -1,0 +1,155 @@
+// Package catalogpack is the public format of a catalog pack: one signed
+// OCI artifact listing, pinned by digest, the blocks a catalog holds
+// (offerings, golden paths) and the packages behind them. An organization
+// copies a pack into its own registry with the catalog start of pacto block
+// plan; any pack works, whoever publishes it.
+package catalogpack
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/Masterminds/semver/v3"
+	v1 "github.com/google/go-containerregistry/pkg/v1"
+
+	"github.com/trianalab/pacto/v4/pkg/strictjson"
+)
+
+// ArtifactType is the pack manifest's artifactType and its one layer's
+// media type.
+const ArtifactType = "application/vnd.pacto.catalog.v1+json"
+
+// The bounds of a pack: its entries and its encoded size.
+const (
+	MaxEntries = 64
+	MaxBytes   = 64 << 10
+)
+
+// The kinds of an entry: a Pacto bundle declaring an offering or a golden
+// path, or a package a provisioner installs (an offering's composition).
+const (
+	KindOffering = "offering"
+	KindTemplate = "template"
+	KindPackage  = "package"
+)
+
+// Pack is a named, versioned list of entries.
+type Pack struct {
+	Name    string  `json:"name"`
+	Version string  `json:"version"`
+	Entries []Entry `json:"entries"`
+}
+
+// Entry is one artifact of a pack: its name (where it lands under the
+// organization's registry), its kind, its source pinned by digest
+// (repo@sha256:...), its version (the tag it is copied under) and the names
+// of the entries it references, whose references are rewritten on copy.
+type Entry struct {
+	Name       string   `json:"name"`
+	Kind       string   `json:"kind"`
+	Ref        string   `json:"ref"`
+	Version    string   `json:"version"`
+	References []string `json:"references,omitempty"`
+}
+
+var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// Repo is the repository of e's source.
+func (e Entry) Repo() string {
+	repo, _, _ := strings.Cut(e.Ref, "@")
+	return repo
+}
+
+// Path is where e lands under a registry: <name>, a package under
+// crossplane/<name>, so an offering and the package behind it share a name.
+func (e Entry) Path() string {
+	if e.Kind == KindPackage {
+		return "crossplane/" + e.Name
+	}
+	return e.Name
+}
+
+// Digest is the digest e's source is pinned by.
+func (e Entry) Digest() string {
+	_, d, _ := strings.Cut(e.Ref, "@")
+	return d
+}
+
+// Decode reads a pack strictly: at most MaxBytes, no unknown field and a
+// valid pack (Validate).
+func Decode(b []byte) (Pack, error) {
+	var p Pack
+	if len(b) > MaxBytes {
+		return p, fmt.Errorf("the pack is %d bytes; a pack holds at most %d", len(b), MaxBytes)
+	}
+	if err := strictjson.Unmarshal(b, &p); err != nil {
+		return Pack{}, fmt.Errorf("reading the pack: %w", err)
+	}
+	return p, p.Validate()
+}
+
+// Validate refuses a pack whose name is no DNS label, whose version is no
+// semantic version, that holds no entry or more than MaxEntries, or any
+// entry that is not valid.
+func (p Pack) Validate() error {
+	switch {
+	case !dnsLabel.MatchString(p.Name):
+		return fmt.Errorf("pack name %q is no DNS label", p.Name)
+	case !isVersion(p.Version):
+		return fmt.Errorf("pack version %q is no semantic version", p.Version)
+	case len(p.Entries) == 0 || len(p.Entries) > MaxEntries:
+		return fmt.Errorf("the pack lists %d entries; a pack lists 1 to %d", len(p.Entries), MaxEntries)
+	}
+	names, paths := map[string]bool{}, map[string]bool{}
+	for _, e := range p.Entries {
+		if paths[e.Path()] {
+			return fmt.Errorf("entry %s is listed twice", e.Path())
+		}
+		names[e.Name], paths[e.Path()] = true, true
+	}
+	for i, e := range p.Entries {
+		if err := e.validate(names); err != nil {
+			return fmt.Errorf("entries[%d]: %w", i, err)
+		}
+	}
+	return nil
+}
+
+// validate refuses an entry whose name is no DNS label, whose kind is not
+// one of the three, whose ref is not pinned by a sha256 digest, whose
+// version is no semantic version or that references itself or a name the
+// pack does not list.
+func (e Entry) validate(names map[string]bool) error {
+	switch {
+	case !dnsLabel.MatchString(e.Name):
+		return fmt.Errorf("name %q is no DNS label", e.Name)
+	case !slices.Contains([]string{KindOffering, KindTemplate, KindPackage}, e.Kind):
+		return fmt.Errorf("%s: kind %q is none of offering, template and package", e.Name, e.Kind)
+	case !pinned(e.Ref):
+		return fmt.Errorf("%s: ref %q is not pinned as repository@sha256:<digest>", e.Name, e.Ref)
+	case !isVersion(e.Version):
+		return fmt.Errorf("%s: version %q is no semantic version", e.Name, e.Version)
+	}
+	for _, r := range e.References {
+		if r == e.Name || !names[r] {
+			return fmt.Errorf("%s: references %q, which is no other entry of the pack", e.Name, r)
+		}
+	}
+	return nil
+}
+
+// pinned says ref is repo@sha256:<64 hex> with a repository of a host and
+// a path, and no tag.
+func pinned(ref string) bool {
+	repo, d, ok := strings.Cut(ref, "@")
+	h, err := v1.NewHash(d)
+	return ok && err == nil && h.Algorithm == "sha256" && strings.Contains(repo, "/") && !strings.Contains(repo[strings.LastIndex(repo, "/"):], ":")
+}
+
+// isVersion says v is a strict semantic version (no leading v).
+func isVersion(v string) bool {
+	_, err := semver.StrictNewVersion(v)
+	return err == nil
+}

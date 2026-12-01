@@ -48,7 +48,7 @@ func (r *StageReconciler) raiseProvision(ctx context.Context, stage *dv1.Stage) 
 	if err != nil {
 		return err
 	}
-	provisions := slices.DeleteFunc(ops, func(o dv1.Operation) bool { return o.Spec.Type != delivery.TypeProvision })
+	provisions := slices.DeleteFunc(ops, func(o dv1.Operation) bool { return !consumerProvision(o) })
 	open, err := r.supersede(ctx, provisions, running)
 	if err != nil || open {
 		return err
@@ -115,12 +115,20 @@ func lastSucceededProvision(ops []dv1.Operation) *dv1.Operation {
 	var last *dv1.Operation
 	for i := range ops {
 		o := &ops[i]
-		if o.Spec.Type == delivery.TypeProvision && o.Status.Outcome == delivery.Succeeded && o.Annotations[delivery.NoIntentAnnotation] == "" &&
+		if consumerProvision(*o) && o.Status.Outcome == delivery.Succeeded && o.Annotations[delivery.NoIntentAnnotation] == "" &&
 			(last == nil || o.Status.Seq > last.Status.Seq) {
 			last = o
 		}
 	}
 	return last
+}
+
+// consumerProvision reports whether o provisions what the consumer's
+// running revision asks for: a sandbox provision is apart from it, so it
+// never supersedes, nor is superseded by, nor plans from the Stage's
+// consumer provisions.
+func consumerProvision(o dv1.Operation) bool {
+	return o.Spec.Type == delivery.TypeProvision && o.Spec.Params.Sandbox == nil
 }
 
 // raisedBefore reports whether a provision for the same running revision and

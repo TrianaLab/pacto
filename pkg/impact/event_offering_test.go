@@ -220,7 +220,7 @@ func TestImpactOfferingProduct(t *testing.T) {
 	snap := buildAt(t, offeringCollection())
 	res := offeringEvent(snap, EventRemoved, "postgresql")
 	p := BuildProductOutcome(fleet.NewQuery(snap).ProductMeta(), snap, "", nil, nil, res, 0, 0, "")
-	if p.Service.Kind != fleet.KindOffering || p.Service.Key != "postgresql" || p.Service.Label != "postgresql" || p.Offering == nil || *p.Offering != p.Service {
+	if p.Service.Kind != fleet.KindOffering || p.Service.Key != "postgresql" || p.Service.Label != "postgresql" || p.Offering == nil || !reflect.DeepEqual(*p.Offering, p.Service) {
 		t.Errorf("service %+v, offering %+v", p.Service, p.Offering)
 	}
 	var providers []string

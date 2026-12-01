@@ -14,10 +14,12 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v4/internal/app"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // newFleetCommand builds the `pacto fleet` command group: a fleet-scoped,
@@ -58,7 +60,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 
 // addFleetSourceFlags declares the shared fleet source flags on f. Callers pass
 // cmd.PersistentFlags() when subcommands must inherit them (pacto fleet) and
-// cmd.Flags() otherwise (pacto tui, pacto impact, pacto mcp).
+// cmd.Flags() otherwise (pacto impact, pacto mcp).
 //
 // A flag the caller already declared wins: AddFlagSet ignores a name that is
 // present, which is how a command keeps a deliberately narrowed spelling (`pacto
@@ -87,6 +89,7 @@ func addFleetSourceFlags(f *pflag.FlagSet) {
 	shared.StringArray("target-snapshot", nil, "signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests "+
 		"to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off")
 	shared.String("delivery-trust", "", "the trust config target snapshots are verified with: a YAML file with a key scoped to each cluster (default $"+app.TrustEnv+")")
+	shared.String("trusted-root", "", "Sigstore trusted root JSON the registry revisions' signatures are verified with, as an installation with a private Sigstore sets delivery.publishers.trustedRoot (default: public-good Sigstore)")
 	shared.StringArray("discover", nil, "registry whose golden paths and offerings join the snapshot, as <registry>[/<path>] with no tag or digest: "+
 		"listed from <registry>/pacto-index, then _catalog (repeatable; pacto impact and pacto ci ignore it)")
 	shared.Var(new(indexFlag), "index", "organization index, as <registry>/pacto-index with no tag or digest: pacto impact and pacto ci read the consumers of a change from it "+
@@ -106,15 +109,15 @@ func fleetFlagNames() []string {
 	return []string{
 		"local", "root", "target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "traces", "oci",
 		"cache", "k8s", "context", "namespace", "freshness", "external-catalog", "detected", "fingerprints",
-		"target-snapshot", "delivery-trust", "index", "discover",
+		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root",
 	}
 }
 
 // fleetSourceArgs renders the source flags the caller actually set back into
 // argv. Visit walks only flags with Changed set, so a default contributes
 // nothing and the line stays as short as what the reader typed. It exists so
-// the TUI can hand a reader a fleet query that resolves the same snapshot the
-// screen is showing, rather than one rebuilt from the defaults.
+// a printed next step resolves the same snapshot the answer came from, rather
+// than one rebuilt from the defaults.
 func fleetSourceArgs(cmd *cobra.Command) []string {
 	var out []string
 	cmd.Flags().Visit(func(f *pflag.Flag) {
@@ -229,6 +232,7 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 	discover, _ := cmd.Flags().GetStringArray("discover")
 	prov := app.NewProvenanceChecker()
 	prov.Trust = publisherTrust(cmd, fleetDeps(), detected)
+	prov.TrustedRoot, _ = cmd.Flags().GetString("trusted-root")
 	return app.FleetOptions{
 		LocalRoots:         local,
 		CatalogRoots:       roots,
@@ -346,8 +350,10 @@ func deliveryNarrowing(list []string) string {
 	return ""
 }
 
-// buildQuery assembles the snapshot and returns a pure query over it.
-func buildQuery(cmd *cobra.Command, svc *app.Service) (*fleet.Query, error) {
+// buildQuery assembles the snapshot and returns a pure query over it. A var
+// so the budget test (TestAgentBudgetCLI) times each command over one
+// generated snapshot, its build excluded.
+var buildQuery = func(cmd *cobra.Command, svc *app.Service) (*fleet.Query, error) {
 	snap, err := svc.Fleet(cmd.Context(), fleetOptions(cmd))
 	if err != nil {
 		return nil, err
@@ -429,11 +435,23 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			format := v.GetString(outputFormatKey)
+			key := f
+			key.Limit, key.Offset = 0, 0
+			p, offset, limit, err := cliPage(cmd, q, key, f.Offset, f.Limit)
+			if err != nil {
+				return err
+			}
+			f.Offset, f.Limit = offset, limit
 			res, err := q.Search(f)
 			if err != nil {
 				return err
 			}
-			return printFleetSearch(cmd, res, v.GetString(outputFormatKey))
+			if format == "json" {
+				next := f.Offset + res.Count
+				return printJSON(cmd, p.answer(res, next, next < res.Total))
+			}
+			return printFleetSearch(cmd, res, format)
 		},
 	}
 	cmd.Flags().String("owner", "", "filter by owner (team, DRI or contact)")
@@ -459,6 +477,7 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	addDeclarationFlag(cmd)
 	cmd.Flags().Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultSearchLimit, fleet.MaxSearchLimit))
 	cmd.Flags().Int("offset", 0, "result offset for paging")
+	addPageFlags(cmd)
 
 	// Three closed vocabularies the code already owns, so declaring them costs
 	// nothing at runtime and turns empty completion into real completion. The
@@ -613,9 +632,23 @@ func newFleetStatusCommand(svc *app.Service, v *viper.Viper, rec *runRecorder) *
 			if err != nil {
 				return err
 			}
-			res := q.Status(statusQueryFromCmd(cmd))
+			sq := statusQueryFromCmd(cmd)
+			key := sq
+			key.Limit = 0
+			p, offset, limit, err := cliPage(cmd, q, key, 0, sq.Limit)
+			if err != nil {
+				return err
+			}
+			sq.Offset, sq.Limit = offset, limit
+			res := q.Status(sq)
 			// The print result is the exit code; the coverage record never is.
-			err = printFleetStatus(cmd, res, v.GetString(outputFormatKey))
+			if agentPromptAsked(cmd) {
+				err = printAgentPrompts(cmd, statusAsks(res))
+			} else if format := v.GetString(outputFormatKey); format == "json" {
+				err = printJSON(cmd, p.answer(res, offset+len(res.Items), res.Truncated))
+			} else {
+				err = printFleetStatus(cmd, res, format)
+			}
 			recordCoverage(cmd, rec, q)
 			return err
 		},
@@ -634,6 +667,8 @@ func newFleetStatusCommand(svc *app.Service, v *viper.Viper, rec *runRecorder) *
 	cmd.Flags().Bool("undeclared", false, "report runtime calls no contract declares and callers with no contract")
 	cmd.Flags().Bool("golden-path-deployed", false, "report running services that declare service.template (GOLDEN_PATH_DEPLOYED)")
 	cmd.Flags().Int("limit", 0, fmt.Sprintf("maximum results (0 = %d)", fleet.DefaultStatusLimit))
+	addPageFlags(cmd)
+	addAgentPromptFlag(cmd)
 	return cmd
 }
 
@@ -667,11 +702,13 @@ func newFleetSnapshotCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 }
 
 func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "explain <subject>",
 		Short: "Explain the deterministic reasons for a service or target state",
-		Long: "Explain the deterministic reasons for a service or target state. Give external:<identity> " +
-			"to list the sources that declare an external system and the catalog entry that classified it.",
+		Long: "Explain the deterministic reasons for a service or target state, with everything related to it: " +
+			"owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, " +
+			"each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). " +
+			"Give external:<identity> to list the sources that declare an external system and the catalog entry that classified it.",
 		Args: cobra.ExactArgs(1),
 		// Same as `fleet get`: the subject resolves to a service or a target, both
 		// of which only a snapshot knows, and neither of which is ever a path.
@@ -681,11 +718,46 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := q.Explain(args[0])
+			kind, _ := cmd.Flags().GetString("kind")
+			list, _ := cmd.Flags().GetString("list")
+			detail, _ := cmd.Flags().GetString("detail")
+			if detail != "" && detail != "summary" && detail != "full" {
+				return refusal.New(refusal.ArgumentInvalid, "--detail", "pass summary or full")
+			}
+			p, offset, limit, err := cliPage(cmd, q, explainKey{Subject: args[0], Kind: kind, List: list}, 0, 0)
 			if err != nil {
 				return err
+			}
+			res, err := q.ExplainWith(args[0], fleet.EntityKind(kind), &fleet.RelatedQuery{List: list, Offset: offset, Limit: limit, Full: detail == "full"})
+			if err != nil {
+				return err
+			}
+			pactomcp.ExplainReadinessCode(res)
+			if agentPromptAsked(cmd) {
+				return printAgentPrompts(cmd, explainAsks(res))
+			}
+			if format := v.GetString(outputFormatKey); format == "json" {
+				next := res.Related.Lists[list].NextOffset
+				return printJSON(cmd, p.answer(res, next, list != "" && next > 0))
 			}
 			return printFleetExplain(cmd, res, v.GetString(outputFormatKey))
 		},
 	}
+	f := cmd.Flags()
+	f.String("kind", "", "resolve the subject as this kind: service, target, owner, domain, offering or external")
+	f.String("list", "", "page this one related list alone, with --page-size and --cursor")
+	f.String("detail", "", "summary (the default) prints 5 items a list; full prints a page of --page-size items a list")
+	addPageFlags(cmd)
+	addAgentPromptFlag(cmd)
+	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external"))
+	_ = cmd.RegisterFlagCompletionFunc("detail", staticCompletions("summary", "full"))
+	return cmd
+}
+
+// explainKey is what a fleet explain cursor's digest covers: the subject and
+// the list, never the page.
+type explainKey struct {
+	Subject string `json:"subject"`
+	Kind    string `json:"kind"`
+	List    string `json:"list"`
 }

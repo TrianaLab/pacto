@@ -93,12 +93,6 @@ func (pl producerPlanner) starter(ctx context.Context, c block.Change, base stri
 	return withHosted(c, base, files), files, nil
 }
 
-// asList is v as a list, nil when it is none.
-func asList(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
 // withHosted is c with its values naming the hosted type, base and files.
 func withHosted(c block.Change, base string, files map[string][]byte) block.Change {
 	edit := block.Edit{}

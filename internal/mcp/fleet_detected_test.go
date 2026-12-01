@@ -129,7 +129,7 @@ func TestMCPFleetStatusOmitsPullSecretHint(t *testing.T) {
 	}
 	q := fleet.NewQuery(snap)
 	text := resultText(t, callHandler(t, fleetStatusTool(), fleetStatusHandler(q), map[string]any{}))
-	if strings.Contains(text, "--set") || !strings.Contains(text, "shop/ghcr-pull") || !strings.Contains(text, `"provenance": "declared"`) {
+	if strings.Contains(text, "--set") || !strings.Contains(text, "shop/ghcr-pull") || !strings.Contains(text, `"provenance":"declared"`) {
 		t.Errorf("status:\n%s", text)
 	}
 }

@@ -72,11 +72,12 @@ export function phaseLabel(st: ProvisioningStatus, now: number = Date.now()): st
     return `Unknown: ${st.reason || 'no provider has reported'}`;
   }
   const when = formatRelative(st.asOf, now);
+  const tail = (st.reason ? `: ${st.reason}` : '') + (st.expiresAt ? `; ${Date.parse(st.expiresAt) > now ? 'expires' : 'expired'} ${formatDateTime(st.expiresAt)}` : '');
   if (!st.verified) {
     const via = st.sourceKind?.startsWith('target-state') ? 'target-state file' : `report through ${st.source || 'an unnamed source'}`;
-    return `${st.phase} (unsigned ${via}, ${when})`;
+    return `${st.phase} (unsigned ${via}, ${when})${tail}`;
   }
-  return `${st.phase} (reported by ${st.producer || 'an unnamed producer'} through ${st.source}, ${when})`;
+  return `${st.phase} (reported by ${st.producer || 'an unnamed producer'} through ${st.source}, ${when})${tail}`;
 }
 
 /** The full detail a badge title carries, the step a person may take last; the row shows only the phase. */

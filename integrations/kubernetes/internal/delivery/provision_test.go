@@ -27,7 +27,7 @@ import (
 const (
 	offDigest = "sha256:4444444444444444444444444444444444444444444444444444444444444444"
 	offRef    = "oci://reg.example/offerings/postgresql@" + offDigest
-	pgOffer   = `{"type":"object","additionalProperties":false,"properties":{
+	pgOffer   = `{"type":"object","additionalProperties":false,"x-pacto-restore":["snapshot"],"properties":{
   "class":{"type":"string","enum":["small","large"],"x-pacto-tier":"contract"},
   "storageGi":{"type":"integer","x-pacto-tier":"tunable"}}}`
 )
@@ -405,5 +405,33 @@ func TestProvisionFloorReadsPublishedLadder(t *testing.T) {
 				t.Fatalf("phase %s, want %s: %+v", o.Status.Phase, tc.want, o.Status)
 			}
 		})
+	}
+}
+
+// TestRestoreHandsOffWithoutPointerMove (A7): a person's restore of the
+// running revision's database is planned by pacto.restore and
+// pacto.destructive, concludes Succeeded once its intent is handed to the
+// adapter, and moves no pointer.
+func TestRestoreHandsOffWithoutPointerMove(t *testing.T) {
+	e := provisionEnv(t, delivery.LevelAutonomous)
+	e.raiseProvision()
+	running := e.onlyProvision().Spec.Params.To
+	o := opObj("r1", delivery.TypeRestore, "", running, "alice")
+	o.Spec.Facet = delivery.FacetRestore
+	o.Spec.Params.Restore = &delivery.RestoreParams{Configuration: "database", Snapshot: "nightly"}
+	o.Spec.IntentDigest = delivery.IntentDigest(o.Spec, e.getStage().Spec)
+	e.create(o)
+	got := e.drive("r1")
+	if got.Status.Phase == delivery.PhaseHeld {
+		e.approve(got, "yes", "carol@example.com", got.Status.Plan.Floor.Decision)
+		got = e.drive("r1")
+	}
+	wantOutcome(t, got, delivery.Succeeded, "HandedOff")
+	c := got.Status.Plan.Provision.Changes[0]
+	if c.Action != delivery.ProvisionRestore || c.Restore.TargetNamespace != ns || got.Status.Pointer != (delivery.PointerChange{}) {
+		t.Fatalf("restore %+v", got.Status)
+	}
+	if s := e.getStage().Status; s.Pointer != dA || s.Locks[delivery.FacetRestore] != "" {
+		t.Fatalf("the Stage moved: %+v", s)
 	}
 }

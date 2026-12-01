@@ -19,6 +19,7 @@
   import { urlInt, limitParam, pastEnd } from '../lib/paging.ts';
   import { formatCount } from '../lib/format.ts';
   import { formatDateTime } from '../lib/dateFormat.ts';
+  import { publishersLine, rowPublisherTip } from '../lib/publisher.ts';
   import { flip } from 'svelte/animate';
   import { MOTION, dur } from '../lib/motion.ts';
 
@@ -259,7 +260,7 @@
               <td colspan="6" data-label="Inferred"><span class="ot-note" title={inferredLine(f) + (f.acceptedAs ? ` ${f.acceptedAs.label}` : '')}><bdi>{inferredLine(f)}</bdi>{#if f.acceptedAs}{' '}<span class="ot-accepted" data-testid="offering-inferred-accepted"><EntityLink ref={f.acceptedAs} showStatus={false} showKind={false} /></span>{/if}</span></td>
               {:else}
               <th scope="row">
-                <span class="cell-stack"><EntityLink {ref} showStatus={false} showKind={false} /><span class="t-meta" data-testid="offering-providers">{cl ? cl.count : plural(ref.services ?? 0, 'provider', 'providers')}</span>{#if cl}<span class="t-meta cell-clip" title={cl.title} data-testid="offering-consumable"><bdi data-format="consumable">{cl.line}</bdi></span>{/if}{#if hiddenP}<span class="t-meta" data-testid="offering-hidden-providers">+{plural(hiddenP, 'provider', 'providers')} you may not see</span>{/if}</span>
+                <span class="cell-stack"><EntityLink {ref} showStatus={false} showKind={false} />{#if ref.publishers?.length}{@const pub = publishersLine(ref.publishers, ref.publishersMore)}<span class="t-meta ot-pub" class:ot-pub-verified={ref.signature === 'verified'} data-testid="offering-publisher"><span class="cell-clip" title={pub}><bdi>{pub}</bdi></span><ProvenanceMark label={`Publisher: ${pub}`} text={rowPublisherTip(ref.publishers, ref.publishersMore, ref.signature)} /></span>{/if}<span class="t-meta" data-testid="offering-providers">{cl ? cl.count : plural(ref.services ?? 0, 'provider', 'providers')}</span>{#if cl}<span class="t-meta cell-clip" title={cl.title} data-testid="offering-consumable"><bdi data-format="consumable">{cl.line}</bdi></span>{/if}{#if hiddenP}<span class="t-meta" data-testid="offering-hidden-providers">+{plural(hiddenP, 'provider', 'providers')} you may not see</span>{/if}</span>
               </th>
               <td data-label="Owners">{#if ref.owner}<span class="cell-clip" title={ref.owner}><bdi>{ref.owner}</bdi></span>{:else}<span class="t-meta">none declared</span>{/if}</td>
               <td data-label="Lifecycle"><span class="badge badge-{lc[1]}">{lc[0]}</span></td>
@@ -301,6 +302,11 @@
      would sit one word space, not a clear gap, from another text box. */
   .ot-accepted { display: block; }
   .ot-left-out { margin: 0; }
+  /* Who signed: one muted line under the name, the mark beside it; a signature that is not
+     verified stays at the muted token, a verified one reads one step stronger. */
+  .ot-pub { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; max-width: 100%; }
+  .ot-pub-verified { color: var(--c-text-2); }
+  .ot-pub .cell-clip { min-width: 0; }
   /* An inferred row is muted through the AA-safe text token, never a fade (axe fails faded text). */
   .ot-inferred, .ot-inferred :global(.ei-label), .ot-inferred :global(.ei-context) { color: var(--c-text-3); }
   .ot-inferred-name { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; overflow-wrap: anywhere; }

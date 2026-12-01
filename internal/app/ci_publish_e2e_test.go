@@ -222,7 +222,7 @@ func TestCIPublishThenDeriveNext(t *testing.T) {
 	}
 }
 
-// TestCIPublishCarriesRegistryDeclarationEndToEnd runs pacto declare
+// TestCIPublishCarriesRegistryDeclarationEndToEnd runs the declare engine
 // invoices --accept ledger as ana, then pacto ci --publish over a two-line
 // invoices pacto.yaml, and pulls what it published.
 func TestCIPublishCarriesRegistryDeclarationEndToEnd(t *testing.T) {

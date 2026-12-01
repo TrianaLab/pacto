@@ -195,7 +195,7 @@ func number(v any) (float64, bool) {
 // none: an index segment steps into items, any other into properties.
 func nodeAt(doc map[string]any, path string) map[string]any {
 	node := doc
-	for _, seg := range segments(path) {
+	for _, seg := range Segments(path) {
 		if node == nil {
 			return nil
 		}
@@ -209,8 +209,8 @@ func nodeAt(doc map[string]any, path string) map[string]any {
 	return node
 }
 
-// segments splits a field path (a.b[0].c, a[some.key]) into its segments.
-func segments(path string) []string {
+// Segments splits a field path (a.b[0].c, a[some.key]) into its segments.
+func Segments(path string) []string {
 	var out []string
 	for path != "" {
 		switch path[0] {
@@ -344,8 +344,7 @@ func unknownBindings(b Block) *refusal.Refusal {
 }
 
 // unbound is the bindings of a kind whose blocks declare no parameters: a
-// service has none, and a golden path's template declares no variables
-// yet, so any parameter binds to nothing.
+// service has none, so any parameter binds to nothing.
 func unbound(Block, string) (string, bool) { return "", false }
 
 // hostsProducer is whether one of files patches composed objects from the

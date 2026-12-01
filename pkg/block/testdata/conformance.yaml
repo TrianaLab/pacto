@@ -1,15 +1,24 @@
 # The cross-layer conformance table: one row per mistake, the fixture that
 # makes it (a folder under conformance/, consuming the offering in
-# conformance/pg), the invalid input and the code each layer answers.
+# conformance/pg, or an offering itself when the mistake is in its own
+# parameter schema), the block kinds the mistake is about, the invalid input
+# and the code each layer answers.
 # n/a marks a layer that cannot see the mistake. Drivers: check
 # (TestConformanceCheck), plan (TestConformancePlan), admission
 # (TestConformanceAdmission, integrations/kubernetes/internal/admission, and
-# for NamespaceNotOwned integrations/kubernetes/internal/admission/offeringonly) and
+# for NamespaceNotOwned integrations/kubernetes/internal/admission/offeringonly),
 # after_apply (TestConformanceAfterApply,
-# integrations/kubernetes/internal/observer); mcp, form and kind land with
-# the stories that own them; a story that adds a code appends its row.
+# integrations/kubernetes/internal/observer) and mcp (TestConformanceMCP,
+# internal/mcp); form and kind land with the stories that own them. A story
+# that adds a code appends its row, and one that adds a kind names it in a
+# row's kinds (internal/cli TestBlockToolsCoverEveryKind).
+# check reads no installation list: a field closed against one is a note
+# (ALLOWED_LIST_UNCHECKED) there, and the plan judges it against the
+# installation's lists. check runs under the platform profile (pacto block
+# check --profile idp), where an unpinned offering reference is an error.
 rows:
   - name: out of range
+    kinds: [service, offering]
     fixture: out-of-range
     input: "storageGi: 900 against a maximum of 500, inline and in environments/production.yaml"
     form: ParameterOutOfRange
@@ -20,6 +29,7 @@ rows:
     after_apply: ParameterOutOfRange
     kind: ParameterOutOfRange
   - name: unknown key
+    kinds: [service, offering]
     fixture: unknown-key
     input: "storegeGi: 20, a key the offering does not declare"
     form: ParameterNotDeclared
@@ -30,6 +40,7 @@ rows:
     after_apply: n/a
     kind: ParameterNotDeclared
   - name: class not offered
+    kinds: [service, offering]
     fixture: class
     input: "class: xl, not in the offering's classes"
     form: ClassNotOffered
@@ -40,6 +51,7 @@ rows:
     after_apply: n/a
     kind: ClassNotOffered
   - name: contract field per environment
+    kinds: [service, offering]
     fixture: tier
     input: "engine set in environments/production.yaml; the offering does not mark it tunable"
     form: n/a
@@ -50,6 +62,7 @@ rows:
     after_apply: n/a
     kind: TierNotTunable
   - name: sensitive value inline
+    kinds: [service, offering]
     fixture: sensitive
     input: "password: <literal>, a writeOnly parameter"
     form: ParameterSensitive
@@ -60,6 +73,7 @@ rows:
     after_apply: n/a
     kind: ParameterSensitive
   - name: required parameter missing
+    kinds: [service, offering]
     fixture: required
     input: "no region, a parameter the offering requires"
     form: ParameterRequired
@@ -69,7 +83,118 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: ParameterRequired
+  - name: host not allowed
+    kinds: [service, offering]
+    fixture: host
+    input: "host: invoices.example.com, outside the installation's allowed domains (apps.acme.io)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: HostNotAllowed
+  - name: dns record name not allowed
+    kinds: [service, offering]
+    fixture: dns-name
+    input: "name: shop.example.com, a dns-record name outside the installation's allowed domains (apps.acme.io)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: HostNotAllowed
+  - name: issuer not allowed
+    kinds: [service, offering]
+    fixture: issuer
+    input: "issuer: self-signed, not among the installation's allowed issuers (letsencrypt)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: IssuerNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: IssuerNotAllowed
+  - name: identity provider not allowed
+    kinds: [service, offering]
+    fixture: identity-provider
+    input: "identityProvider: github, not among the installation's allowed identity providers (corp)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: IdentityProviderNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: IdentityProviderNotAllowed
+  - name: public route without TLS
+    kinds: [service, offering]
+    fixture: public-route
+    input: "visibility: public with no tls, which the offering's coded rule refuses"
+    form: n/a
+    mcp: PublicRouteWithoutTLS
+    check: PublicRouteWithoutTLS
+    plan: PublicRouteWithoutTLS
+    admission: n/a
+    after_apply: n/a
+    kind: PublicRouteWithoutTLS
+  - name: UI exposed without login
+    kinds: [service, offering]
+    fixture: ui-without-login
+    input: "ui.expose: true with a route and no login slot, which the offering's coded rule for exposed web UIs refuses"
+    form: UIExposedWithoutLogin
+    mcp: UIExposedWithoutLogin
+    check: UIExposedWithoutLogin
+    plan: UIExposedWithoutLogin
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: offering schema open
+    kinds: [offering]
+    fixture: open-offering
+    input: "an offering whose parameter schema leaves additionalProperties unset at its root"
+    form: n/a
+    mcp: OfferingSchemaOpen
+    check: OfferingSchemaOpen
+    plan: OfferingSchemaOpen
+    admission: n/a
+    after_apply: n/a
+    kind: OfferingSchemaOpen
+  - name: default out of range
+    kinds: [offering]
+    fixture: default-out-of-range
+    input: "an offering whose sizeGi default is 900 against a maximum of 64"
+    form: n/a
+    mcp: DefaultOutOfRange
+    check: DefaultOutOfRange
+    plan: DefaultOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: DefaultOutOfRange
+  - name: schema too large
+    kinds: [offering]
+    fixture: schema-too-large
+    input: "an offering whose parameter schema nests 34 schemas deep, past the bound of 32"
+    form: n/a
+    mcp: SchemaTooLarge
+    check: SchemaTooLarge
+    plan: SchemaTooLarge
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: offering reference not pinned
+    kinds: [service]
+    fixture: unpinned
+    input: "ref: oci://reg.example/offerings/postgresql:16.1.0, a tag with no digest, under the platform profile (a warning under any other)"
+    form: n/a
+    mcp: OfferingRefNotPinned
+    check: OfferingRefNotPinned
+    plan: OfferingRefNotPinned
+    admission: n/a
+    after_apply: n/a
+    kind: OfferingRefNotPinned
   - name: offering not accepted
+    kinds: [service, offering]
     fixture: ""
     input: "an offering the caller may not consume, inferred, hidden or absent"
     form: OfferingNotAccepted
@@ -80,6 +205,7 @@ rows:
     after_apply: n/a
     kind: OfferingNotAccepted
   - name: offering acceptance unknown
+    kinds: [service, offering]
     fixture: ""
     input: "the offerings list was read partially and does not name the offering"
     form: OfferingAcceptanceUnknown
@@ -90,6 +216,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: unknown environment
+    kinds: [service, golden-path]
     fixture: ""
     input: "values for an environment the contract does not declare"
     form: EnvironmentNotDeclared
@@ -100,6 +227,7 @@ rows:
     after_apply: n/a
     kind: EnvironmentNotDeclared
   - name: raw claim in the deploy artifact
+    kinds: [service, offering]
     fixture: ""
     input: "a Crossplane claim written into the manifests the applier applies"
     form: n/a
@@ -110,6 +238,7 @@ rows:
     after_apply: n/a
     kind: RawInfraInArtifact
   - name: golden path signature unverified
+    kinds: [golden-path]
     fixture: ""
     input: "a create from a golden path no template key of the trust config verifies"
     form: n/a
@@ -120,6 +249,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: pointer source changed by hand
+    kinds: [service]
     fixture: ""
     input: "spec.url of a labelled delivery pointer patched by a namespace editor"
     form: n/a
@@ -130,6 +260,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: raw claim applied by hand in a guarded namespace
+    kinds: [offering]
     fixture: ""
     input: "a claim of an accepted offering's kind applied by a namespace editor into a namespace Pacto manages"
     form: n/a
@@ -140,6 +271,7 @@ rows:
     after_apply: n/a
     kind: NamespaceNotOwned
   - name: offering without producer
+    kinds: [offering]
     fixture: ""
     input: "an offering draft that names no producer in producers.yaml and hosts no composition"
     form: n/a
@@ -150,6 +282,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: producer not found
+    kinds: [offering]
     fixture: ""
     input: "producers.yaml names ref reg.io/acme/none@sha256:..., a repository the registry does not hold"
     form: n/a
@@ -160,6 +293,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: producer version missing
+    kinds: [offering]
     fixture: ""
     input: "producers.yaml names a producer at a digest its repository does not hold"
     form: n/a
@@ -170,6 +304,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: name taken
+    kinds: [service, offering, golden-path]
     fixture: ""
     input: "a new offering block named pg whose repository already holds the service block pg"
     form: n/a
@@ -180,6 +315,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: name invalid
+    kinds: [service, offering, golden-path]
     fixture: ""
     input: "a new block named Payments_API, which no contract can carry"
     form: n/a
@@ -190,6 +326,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: object not labeled
+    kinds: [offering]
     fixture: ""
     input: "an object the draft's render writes without pacto.trianalab.io/block-version (TestObjectNotLabeledAtPublish; pacto block test check 14)"
     form: n/a
@@ -201,6 +338,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: slot required
+    kinds: [service, golden-path]
     fixture: ""
     input: "a block whose required database slot (kind offering) no ref fills"
     form: n/a
@@ -211,6 +349,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: slot type mismatch
+    kinds: [service, golden-path]
     fixture: ""
     input: "a block whose database slot (kind offering) is filled by a service block"
     form: n/a
@@ -221,6 +360,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: default out of range
+    kinds: [offering]
     fixture: ""
     input: "a wrapped draft whose replicas default 0 is below its minimum 1"
     form: n/a
@@ -231,8 +371,9 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: bundled offering unavailable in a ladder environment
+    kinds: [golden-path]
     fixture: ""
-    input: "a golden path bundling an offering one environment of its ladder does not offer (DM-09; the other layers land with 515-S8)"
+    input: "a golden path bundling postgresql while data-staging, an environment of its data ladder, does not offer it (DM-09, at environments.data-staging; the create from the path refuses it too)"
     form: n/a
     mcp: n/a
     check: n/a
@@ -241,6 +382,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: offering in use
+    kinds: [offering]
     fixture: ""
     input: "deleting the offering pg while orders consumes it (Kernel.PlanChange, and again at Kernel.Publish)"
     form: n/a
@@ -252,6 +394,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: version in use
+    kinds: [service]
     fixture: ""
     input: "retiring pay 1.0.0 while orders accepts only that version (Kernel.PlanChange, and again at Kernel.Publish)"
     form: n/a
@@ -263,17 +406,19 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: golden path in use
+    kinds: [golden-path]
     fixture: ""
-    input: "deleting a golden path a service was created from"
+    input: "deleting a golden path while orders' service.origin names a revision of it (Kernel.PlanChange, and again at Kernel.Publish); retiring it is always allowed"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S8"
-    publish: "pending: 515-S8"
+    plan: GoldenPathInUse
+    publish: GoldenPathInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
   - name: ladder in use
+    kinds: [service]
     fixture: ""
     input: "deleting a ladder a Stage promotes along"
     form: n/a
@@ -285,6 +430,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: placement in use
+    kinds: [service]
     fixture: ""
     input: "removing a placement while services run in its environment (DM-27)"
     form: n/a
@@ -296,6 +442,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: catalog in use
+    kinds: [offering, golden-path]
     fixture: ""
     input: "deleting a shared catalog another installation federates"
     form: n/a
@@ -307,6 +454,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: block in use
+    kinds: [offering]
     fixture: ""
     input: "deleting a producer an offering names in producers.yaml (Kernel.PlanChange, and again at Kernel.Publish)"
     form: n/a
@@ -318,6 +466,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: unbound parameter
+    kinds: [offering]
     fixture: ""
     input: "an offering parameter tier that no Composition patch reads, so it sets no field"
     form: "pending: #600"
@@ -329,6 +478,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: parameter wider than its field
+    kinds: [offering]
     fixture: ""
     input: "storageGi up to 900 bound to a field whose maximum is 500"
     form: "pending: #600"
@@ -340,6 +490,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: privileged field tunable
+    kinds: [offering]
     fixture: ""
     input: "a tunable parameter with no enum bound to spec.forProvider.serviceAccountName"
     form: "pending: #600"
@@ -351,6 +502,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: privileged field exposed
+    kinds: [offering]
     fixture: ""
     input: "a tunable parameter with an enum bound to spec.forProvider.serviceAccountName, which a person approves"
     form: "pending: #600"
@@ -362,6 +514,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: producer package not digest pinned
+    kinds: [producer]
     fixture: ""
     input: "a producer declaration whose spec.package names a tag and no sha256 digest (the producer kind's own check at Kernel.PlanChange and in pacto block test; at admission the installer's write of a tag-only package is refused because the accepted list holds only digests of verified producers)"
     form: "pending: #600"
@@ -372,6 +525,7 @@ rows:
     after_apply: n/a
     kind: "pending: 515-S5b P11"
   - name: producer resource not allowed
+    kinds: [offering]
     fixture: ""
     input: "an offering whose Composition composes a provider-kubernetes Object wrapping a ClusterRole, a kind outside its creates list that grants access (Kernel.PlanChange, and again at Kernel.Publish)"
     form: "pending: #600"
@@ -383,6 +537,7 @@ rows:
     after_apply: ProducerResourceNotAllowed
     kind: "pending: 515-S5b P11"
   - name: offering without producer for an environment
+    kinds: [offering]
     fixture: ""
     input: "producers.yaml names a producer for production only and the offering is available in staging too (OfferingWithoutProducer at producers.staging)"
     form: "pending: #600"
@@ -393,6 +548,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: producer change on a production member
+    kinds: [producer]
     fixture: ""
     input: "a producer plan that installs on, upgrades on or removes from a member advertising an environment named production, or advertising none (ProducerNeedsPerson in the plan's needsPerson)"
     form: "pending: #600"
@@ -404,6 +560,7 @@ rows:
     after_apply: n/a
     kind: "pending: 515-S5b P11"
   - name: producer not installed on a member
+    kinds: [producer]
     fixture: ""
     input: "pacto block get <producer> --detail install against a member whose producer inventory was read and lists no package of the producer's digest (TestProducerNotInstalledPerCluster); an unread inventory reads unread, never installed (TestProducerNotInstalledUnreadIsUnknown)"
     form: "pending: #600"
@@ -415,6 +572,7 @@ rows:
     after_apply: n/a
     kind: "pending: 515-S5b P11"
   - name: producer publisher not trusted
+    kinds: [producer]
     fixture: ""
     input: "a Helm https import (--start import:https://<repo>/<chart>@<version>) whose .prov verifies the chart but is signed by a key no blocks.publishers entry listing producer holds, or the trusted publishers could not be read (BlockPublisherNotTrusted in the plan's needsPerson)"
     form: "pending: #600"
@@ -424,3 +582,58 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S5b P11"
+  - name: golden path upgrade conflict
+    kinds: [golden-path]
+    fixture: ""
+    input: "a service created from a golden path at 1.0.0 whose team edited a line the path changes at 1.1.0, upgraded with --upgrade-origin"
+    form: "pending: #600"
+    mcp: OriginUpgradeConflict
+    check: n/a
+    plan: OriginUpgradeConflict
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: sensitive template file
+    kinds: [golden-path]
+    fixture: ""
+    input: "a golden path that ships .github/workflows/ci.yaml, created from with pacto init --from or a golden-path start"
+    form: "pending: #600"
+    mcp: TemplateFileSensitive
+    check: n/a
+    plan: TemplateFileSensitive
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: template variable out of range
+    kinds: [golden-path]
+    fixture: ""
+    input: "replicas: 9 against a golden path variable whose maximum is 5 (template/variables.schema.json), with pacto init --from --variables or a golden-path start's variables"
+    form: "pending: #600"
+    mcp: ParameterOutOfRange
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: restore over a non-empty namespace
+    kinds: [offering]
+    fixture: ""
+    input: "pacto delivery plan --type restore of the database configuration into the namespace its backup came from, which holds the service's workloads"
+    form: "pending: #600"
+    mcp: DestructiveNeedsPerson
+    check: n/a
+    plan: DestructiveNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: DestructiveNeedsPerson
+  - name: restore into another namespace
+    kinds: [offering]
+    fixture: ""
+    input: "pacto delivery plan --type restore --target-namespace team-b, an existing namespace the backup did not come from"
+    form: "pending: #600"
+    mcp: RestoreNotAllowed
+    check: n/a
+    plan: RestoreNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: RestoreNotAllowed

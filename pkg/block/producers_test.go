@@ -2,6 +2,7 @@ package block
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -42,6 +43,17 @@ func TestOfferingWithoutProducerAtPublish(t *testing.T) {
 	p, err = planOffering(t, nil, map[string][]byte{ProducersFile: []byte("producers:\n  staging: r@sha256:a\nprice: none\n")})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ContractInvalid || !strings.Contains(r.Message, "price") {
 		t.Fatalf("%+v %v", p, err)
+	}
+}
+
+// TestCatalogStartSkipsProducers: a catalog start copies signed blocks
+// whose producers were checked where they were published, so its plan is
+// never OfferingWithoutProducer.
+func TestCatalogStartSkipsProducers(t *testing.T) {
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: &fakePlanner{}}})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "starter", Start: &Start{Catalog: &Ref{Repo: "reg.io/vendor/catalog", Digest: "sha256:a"}}})
+	if r, ok := refusal.As(err); ok && r.Code == refusal.OfferingWithoutProducer {
+		t.Fatal(err)
 	}
 }
 
@@ -151,11 +163,11 @@ func TestReadProducersBounds(t *testing.T) {
 		}
 	}
 	got, err := ReadProducers([]byte("observed: {name: a, detection: k8s:db/a}\n"))
-	if err != nil || !slices.Equal(got, []Requirement{{Kind: RequirementProducer, Name: "a", Observed: "k8s:db/a"}}) {
+	if err != nil || len(got) != 1 || got[0].Name != "a" || got[0].Observed != "k8s:db/a" || got[0].Kind != RequirementProducer || got[0].Environments != nil {
 		t.Fatalf("%+v %v", got, err)
 	}
 	got, err = ReadProducers([]byte("producers: {prod: r@sha256:p, dev: r@sha256:d}\ncost: none\n"))
-	if err != nil || !slices.Equal(got, []Requirement{{Kind: RequirementProducer, Name: "dev", Ref: "r@sha256:d", Cost: CostNone}, {Kind: RequirementProducer, Name: "prod", Ref: "r@sha256:p", Cost: CostNone}}) {
+	if err != nil || !reflect.DeepEqual(got, []Requirement{{Kind: RequirementProducer, Name: "dev", Ref: "r@sha256:d", Cost: CostNone, Environments: []string{"dev"}}, {Kind: RequirementProducer, Name: "prod", Ref: "r@sha256:p", Cost: CostNone, Environments: []string{"prod"}}}) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if got, err := ReadProducers(nil); err != nil || len(got) != 0 {

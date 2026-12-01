@@ -96,7 +96,7 @@ func ReadOwnerPolicy(path string) (*OwnerPolicy, string) {
 	return &p, ""
 }
 
-// The owner right refusal codes: stable, published in pacto_declare's
+// The owner right refusal codes: stable, published in pacto_block_plan's
 // refusal enum and on every owner-right verdict.
 const (
 	// OwnerSignerNotPerson: an agent, CI or workload identity never sets an

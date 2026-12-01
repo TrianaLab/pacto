@@ -1,0 +1,90 @@
+# A child Pacto installation: the Pacto operator chart, installed by Flux
+# into the cluster a kubeconfig Secret in the XR's namespace names. Status
+# names the child's endpoint, the repository its signed target snapshots
+# are published to, the read-only credential Secret the parent reads them
+# with and the ConfigMap that records what the child starts with.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: pactoinstallations.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: pacto
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: PactoInstallation, plural: pactoinstallations}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A child Pacto installation in the cluster a kubeconfig Secret names, inheriting its parent's publishers.
+          properties:
+            spec:
+              type: object
+              required: [registry, cluster]
+              properties:
+                profile:
+                  type: "string"
+                  description: "The child's installation profile: platform (the default) delivers and provisions, default only observes."
+                  enum: ["default", "platform"]
+                  default: "platform"
+                registry:
+                  type: "string"
+                  description: "The child's registry (host[/path], no scheme)."
+                  pattern: "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([-._a-z0-9]*[a-z0-9])?)*$"
+                  maxLength: 255
+                cluster:
+                  type: "object"
+                  description: "The cluster the child runs in, through a kubeconfig Secret in this namespace, set once."
+                  required: ["kubeconfigRef"]
+                  properties:
+                    kubeconfigRef: {"type": "string", "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$", "maxLength": 253}
+                    kubeconfigEntry: {"type": "string", "pattern": "^[-._a-zA-Z0-9]+$", "maxLength": 253, "default": "value"}
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: cluster is set once}
+                memberClusters:
+                  type: "array"
+                  description: "The parent's member clusters the child starts with, by name."
+                  maxItems: 32
+                  x-kubernetes-list-type: set
+                  items: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63}
+                sharedCatalogs:
+                  type: "array"
+                  description: "The parent's shared catalogs the child imports, by name."
+                  maxItems: 16
+                  x-kubernetes-list-type: set
+                  items: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63}
+                readerAuthRef:
+                  type: "string"
+                  description: "A Secret with a read-only pull credential for the child's registry."
+                  pattern: "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$"
+                  maxLength: 253
+                ui:
+                  type: "object"
+                  description: "The child's dashboard, cluster-internal unless expose is on; each slot names the configuration of the service that provisions it."
+                  properties:
+                    expose: {"type": "boolean", "default": false}
+                    route: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
+                    tls: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
+                    hostname: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
+                    login: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "maxLength": 63}
+                  x-kubernetes-validations:
+                    - {rule: "!has(self.expose) || !self.expose || has(self.login)", message: "an exposed UI needs a login slot (UIExposedWithoutLogin)"}
+            status:
+              type: object
+              properties:
+                endpoint:
+                  type: string
+                  description: The child's dashboard inside its cluster.
+                targetsRef:
+                  type: string
+                  description: The repository the child publishes its signed target snapshots to.
+                credentialSecretName:
+                  type: string
+                  description: The Secret the parent reads the child's snapshots with.
+                bootstrapConfigMap:
+                  type: string
+                  description: The ConfigMap that records the members and shared catalogs the child starts with.

@@ -6,9 +6,10 @@ Evidence Server runs; the chart renders what it runs as:
 - a ServiceAccount of its own;
 - a ClusterRole aggregating ONLY the per-XRD aggregate-to-edit ClusterRoles
   Crossplane's RBAC manager creates for each XRD: the aggregate-to-edit label
-  AND the per-XRD label. The label alone would also select
-  crossplane:aggregate-to-edit, which grants every verb on Secrets and on
-  Crossplane packages;
+  AND aggregate-to-ns-edit, which only those per-XRD roles carry. The first
+  label alone would also select crossplane:aggregate-to-edit, which grants
+  every verb on Secrets and on Crossplane packages, and each provider's edit
+  role;
 - read access to XRDs and Compositions (it maps an offering to them) and the
   cluster identity, and get on the namespaced Helm Releases and Objects a
   wrapped workload composes (it compares their render with what runs; it
@@ -39,8 +40,9 @@ aggregationRule:
   clusterRoleSelectors:
     - matchExpressions:
         - {key: rbac.crossplane.io/aggregate-to-edit, operator: In, values: ["true"]}
-        - {key: rbac.crossplane.io/xrd, operator: Exists}
-rules: []
+        - {key: rbac.crossplane.io/aggregate-to-ns-edit, operator: In, values: ["true"]}
+# No rules field: the clusterrole-aggregation-controller owns .rules, and a
+# chart that sets them conflicts with it on every server-side apply upgrade.
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole

@@ -27,8 +27,10 @@ const (
 // window (Stale), when its outcome is not Observed, when it is about a consumer
 // revision other than the current one, or when current reporters (fresh and
 // about the current revision) disagree (Conflict lists their phases).
-// ReportedPhase keeps what the newest report said. Verified is true only for
-// reports accepted through signed envelopes.
+// ReportedPhase keeps what the newest report said. Reason says why the phase
+// is Unknown, else carries the provider's own words from the report that
+// speaks for the use. Verified is true only for reports accepted through
+// signed envelopes.
 type ProvisioningStatus struct {
 	Environment   string     `json:"environment,omitempty"`
 	Entry         string     `json:"entry,omitempty"`
@@ -52,6 +54,7 @@ type ProvisioningStatus struct {
 	Mismatches    []string   `json:"mismatches,omitempty" doc:"The paths the current signed report found different after apply, never values"`
 	Wired         string     `json:"wired,omitempty" enum:"yes,no,unknown" doc:"For an offering that gives its connection keys to the workload: yes when a workload of the consumer references the Secret the current signed report names, no when the consumer's workloads were read and none does, unknown when they could not be read in full; empty when no such report names a Secret"`
 	Wrap          string     `json:"wrap,omitempty" enum:"observe,ready-to-manage" doc:"For a wrapped workload adopted read-only: observe while its render differs from what runs (mismatches lists the paths) or has not matched long enough, ready-to-manage once it matched; empty for any other resource"`
+	ExpiresAt     *time.Time `json:"expiresAt,omitempty" doc:"When the provider says the resource stops being usable unless renewed, from the report that speaks for the use; empty when it states none"`
 	// usageNotReportedBy is the producer of the current signed report when it
 	// states it reports no usage; never serialized.
 	usageNotReportedBy string
@@ -101,6 +104,7 @@ func ingestProvisioning(snap *FleetSnapshot, src Source, raws []RawProvisioning,
 			AcceptedAt: copyTime(raw.AcceptedAt), Verified: raw.Verified, Source: src.ID(), SourceKind: src.Kind(),
 			UsageNotReported: raw.UsageNotReported, Mismatches: slices.Clone(raw.Mismatches), Wrap: raw.Wrap,
 			ConnectionSecret: raw.ConnectionSecret,
+			ExpiresAt:        copyTime(raw.ExpiresAt), Reason: raw.Reason,
 		})
 	}
 	if invalid == 0 {
@@ -134,14 +138,14 @@ func validProvisioning(raw RawProvisioning, now time.Time) bool {
 	}
 	return evidence.ValidateProvisioned(evidence.ProvisionedObservation{Provider: raw.Provider, ExternalRef: raw.ExternalRef,
 		Phase: evidence.ProvisionPhase(raw.Phase), Environment: raw.Environment, UsageNotReported: raw.UsageNotReported, Mismatches: raw.Mismatches, Wrap: raw.Wrap,
-		ConnectionSecret: raw.ConnectionSecret}) == nil
+		ExpiresAt: raw.ExpiresAt, Reason: raw.Reason, ConnectionSecret: raw.ConnectionSecret}) == nil
 }
 
 // unobservedProvisioning reports whether raw, a non-Observed report, carries
 // no payload; the environment it is about still names its row.
 func unobservedProvisioning(raw RawProvisioning) bool {
 	return raw.Provider == "" && raw.ExternalRef == "" && raw.Phase == "" && !raw.UsageNotReported && raw.Mismatches == nil && raw.Wrap == "" && raw.ConnectionSecret == "" &&
-		(raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
+		raw.ExpiresAt == nil && raw.Reason == "" && (raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
 }
 
 // aheadOfAccept reports whether a report dated observedAt runs more than
@@ -665,7 +669,7 @@ func (q *Query) provisioningStatus(env string, recs []*ProvisioningRecord, revs 
 	case current != nil && rev.Key != current.Key:
 		st.Reason = fmt.Sprintf("last report is for %s; %s has no report yet", cmp.Or(rev.Version, rev.Digest), cmp.Or(current.Version, current.Digest))
 	default:
-		st.Phase = newest.Phase
+		st.Phase, st.ExpiresAt, st.Reason = newest.Phase, copyTime(newest.ExpiresAt), newest.Reason
 		st.readStatements(newest)
 		if newest.Verified && newest.ConnectionSecret != "" {
 			st.Wired = q.snap.wired(newest.ServiceKey, newest.ConnectionSecret)

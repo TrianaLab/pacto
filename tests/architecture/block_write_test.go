@@ -20,17 +20,12 @@ var legacyWrites = []string{"Declare", "PlanDeclare", "Accept", "AcceptPlan"}
 // legacyWriteCallers are the surfaces that still call those entry points
 // directly, each with why it may until the story named removes it.
 var legacyWriteCallers = map[string]string{
-	"internal/cli/mcp_declare.go":    "removed by 510-S10: pacto_declare, replaced by pacto_block_plan and pacto_block_publish",
-	"internal/cli/mcp_declare_pr.go": "removed by 510-S10: pacto_declare with a pull request",
-	"internal/cli/mcp_accept.go":     "removed by 510-S10: pacto_accept, replaced by pacto_block_publish",
-	"internal/cli/mcp_create_service.go": "removed by 510-S10: pacto_create_service, replaced by pacto_block_plan " +
-		"with a golden-path start",
-	"internal/cli/dashboard_declare.go": "removed by 510-S10 as a direct caller: the released declare routes " +
-		"stay and call the kernel",
-	"internal/cli/dashboard_accept.go": "removed by 510-S10 as a direct caller: the released accept routes " +
-		"stay and call the kernel",
-	"internal/cli/dashboard_create_service.go": "removed by 510-S10: the create-service routes, replaced by " +
-		"/api/block/plan and /api/block/publish",
+	"internal/cli/dashboard_declare.go": "the dashboard Declare panel's routes; they leave this list when the " +
+		"panel plans and publishes through /api/block/plan and /api/block/publish (#600)",
+	"internal/cli/dashboard_accept.go": "the dashboard Accept panel's routes; they leave this list when the " +
+		"panel plans and publishes through /api/block/plan and /api/block/publish (#600)",
+	"internal/cli/dashboard_create_service.go": "the dashboard Create service panel's routes; they leave this " +
+		"list when the panel plans and publishes through /api/block/plan and /api/block/publish (#600)",
 }
 
 // blockFile says rel is the kernel or one of its planners.
@@ -38,15 +33,25 @@ func blockFile(rel string) bool {
 	return strings.HasPrefix(rel, "pkg/block/") || strings.HasPrefix(rel, "internal/app/block")
 }
 
+// signerFree are the surfaces that hand every block write to the kernel
+// and so sign nothing themselves: the MCP tools and the dashboard routes.
+var signerFree = []string{"internal/mcp/", "pkg/dashboard/"}
+
 // TestEveryWritePathGoesThroughBlock: no block write leaves Pacto but
 // through the kernel. The write calls live only in pkg/block and the
-// planners (internal/app/block*.go), and outside internal/app only the
-// listed surfaces still call the engine entry points the planners wrap;
-// an entry that no longer applies fails too.
+// planners (internal/app/block*.go), the MCP tools and the dashboard
+// routes import no signer, and outside internal/app only the listed
+// surfaces still call the engine entry points the planners wrap; an entry
+// that no longer applies fails too.
 func TestEveryWritePathGoesThroughBlock(t *testing.T) {
 	fset, files := refusalFiles(t)
 	seen := map[string]bool{}
 	for _, f := range files {
+		for _, imp := range f.file.Imports {
+			if strings.HasSuffix(strings.Trim(imp.Path.Value, `"`), "/pkg/signing") && slices.ContainsFunc(signerFree, func(p string) bool { return strings.HasPrefix(f.rel, p) }) {
+				t.Errorf("%s: imports pkg/signing: a block tool or route signs nothing itself, the kernel's planners do", fset.Position(imp.Pos()))
+			}
+		}
 		ast.Inspect(f.file, func(n ast.Node) bool {
 			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {

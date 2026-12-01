@@ -37,6 +37,8 @@ var ownObjectAppliers = map[string]string{
 	"integrations/kubernetes/internal/component/relabel.go":    "the managed-by label alone, on the components' own objects an earlier release labelled",
 	"integrations/kubernetes/internal/detection/detector.go":   "the detected-providers ConfigMap",
 	"integrations/kubernetes/internal/linker/linker.go":        "the linker's ConfigMap",
+	// Built from the chart's digest-pinned flags: a version carries none of it.
+	"integrations/kubernetes/internal/idpinstalls/installs.go": "the Envoy Gateway and cert-manager Flux objects and the GatewayClasses pacto and pacto-internal under profile idp",
 	"internal/runtimewatch/kubesink/kubesink.go":               "the node's NodeRuntimeObservation and its Lease",
 	// The adapter renders each object itself from a signed provision intent
 	// and the accepted offering it pins: a version carries none of it.

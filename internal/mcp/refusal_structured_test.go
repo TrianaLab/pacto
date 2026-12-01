@@ -19,7 +19,6 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
-	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
 // errDown is what every backend of the failing world answers.
@@ -33,11 +32,11 @@ func failingWorld(t *testing.T) map[string]*mcpsdk.Server {
 	cat, _ := platformCatalog(t)
 	publishDown := func(context.Context, PublishArgs, bool) (*publish.Result, error) { return nil, errDown }
 	return map[string]*mcpsdk.Server{
-		"authoring": mustNew("test", Authoring{Declare: stubDeclarer{}, Accept: stubAcceptor{}}, Modes{
+		"authoring": mustNew("test", Authoring{}, Modes{
 			Bundle: &BundleMode{Bundle: shadowBundle(), Opts: CapabilityOptions{BaseURL: "http://x"}, Stderr: io.Discard}}),
-		"remote": mustNew("test", Authoring{Remote: true, CreateService: stubCreator{err: errDown}}, Modes{}),
+		"remote": mustNew("test", Authoring{Remote: true}, Modes{}),
 		"fleet": mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: down, Opts: FleetOptions{Impact: stubImpact(nil, errDown, nil),
-			Stats: func(context.Context, *auth.TokenInfo, *fleet.Query, *fleet.Query, StatsRequest) (*stats.Stats, error) {
+			Stats: func(context.Context, *auth.TokenInfo, *fleet.Query, *fleet.Query, StatsRequest) (*StatsAnswer, error) {
 				return nil, errDown
 			},
 			Clusters: func(context.Context) (delivery.ClusterJoinList, error) { return delivery.ClusterJoinList{}, errDown }}}}),
@@ -52,10 +51,7 @@ func failingWorld(t *testing.T) map[string]*mcpsdk.Server {
 // one of its checks; a tool not listed gets its required arguments filled.
 var semanticArgs = map[string]map[string]any{
 	"pacto_check":                    {"path": "/nonexistent"},
-	"pacto_create":                   {"name": "d", "path": "/nonexistent", "cluster": true},
 	"pacto_edit":                     {"add_interfaces": "not-json"},
-	"pacto_declare":                  {"service": "invoices", "dry_run": false, "on_behalf_of": "ana"},
-	"pacto_accept":                   {"service": reportsRef, "dry_run": false, "on_behalf_of": "ana"},
 	"pacto_skill":                    {"name": "missing.md"},
 	"pacto_delivery_operation_types": {"type": "nope"},
 	"pacto_delivery_record_get":      {"namespace": "", "stage": "", "record": ""},
@@ -124,8 +120,8 @@ func TestEveryToolRefusalIsStructured(t *testing.T) {
 				t.Errorf("%s/%s: no structured refusal: %s", world, name, resultText(t, res))
 				continue
 			}
-			if _, ok := refusal.Lookup(r.Code); !ok || r.Path == "" || r.CLI == "" || r.MCP == "" {
-				t.Errorf("%s/%s: %+v", world, name, r)
+			if miss := checkNextSteps(r); miss != "" {
+				t.Errorf("%s/%s: %s: %+v", world, name, miss, r)
 			}
 			if resultText(t, res) != r.Text() {
 				t.Errorf("%s/%s: first text block is not the refusal's text", world, name)
@@ -146,7 +142,7 @@ func TestSchemaInvalidArgumentsAreArgumentInvalid(t *testing.T) {
 		tool   string
 		args   map[string]any
 	}{
-		"authoring": {mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{}), "pacto_declare", map[string]any{"service": "invoices", "dry_run": "yes"}},
+		"authoring": {mustNew("test", Authoring{}, Modes{}), "pacto_check", map[string]any{"path": 1}},
 		"fleet":     {mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t))}}), "pacto_fleet_graph", map[string]any{"max_depth": "3"}},
 		"delivery":  {mustNew("test", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}}}), "pacto_delivery_get", map[string]any{"namespace": 1}},
 		"schema":    {mustNew("test", Authoring{}, Modes{}), "pacto_schema", map[string]any{"x": 1}},
@@ -187,7 +183,7 @@ func TestGeneratedToolKeepsUpstreamError(t *testing.T) {
 // TestUnavailableOperationIsInterfaceUnavailable: an operation Pacto could
 // not expose answers InterfaceUnavailable at its own name.
 func TestUnavailableOperationIsInterfaceUnavailable(t *testing.T) {
-	server := newBareServer("test", "")
+	server := newBareServer("test", mcpsdk.ServerOptions{})
 	registerUnavailable(server, &mcpsdk.Tool{Name: "broken", Description: "d"}, errDown)
 	res := callToolOn(t, server, "broken", nil)
 	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.InterfaceUnavailable || r.Path != "broken" {
@@ -243,7 +239,7 @@ const toolsListCeiling = 425_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)
-	server := mustNew("test", Authoring{Declare: stubDeclarer{}, Accept: stubAcceptor{}}, m)
+	server := mustNew("test", Authoring{}, m)
 	res, err := catalogSession(t, server).ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -295,7 +291,9 @@ func TestAuditedCodesPlainErrors(t *testing.T) {
 	res, _, _ = audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, given
 	})(context.Background(), rawReq(`{}`), nil)
-	if r := structuredRefusal(t, res); *r != *given {
+	// It names this tool where the catalog says "the same tool".
+	if r := structuredRefusal(t, res); r.MCP != "pacto_fleet_get with a valid argument" || r.Code != given.Code || r.Path != given.Path ||
+		given.MCP != "the same tool with a valid argument" {
 		t.Fatalf("%+v", r)
 	}
 	// An error result with no refusal is CallFailed with its text.
@@ -445,13 +443,12 @@ func TestStructuredContentMatchesOutputSchema(t *testing.T) {
 			}
 		}
 	}
-	// Successes: the five golden tools and a write tool's plan.
-	good := mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t))},
+	// Successes: the golden tools.
+	good := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t))},
 		Delivery: &DeliveryMode{API: &stubDelivery{}, Reads: (&stubReads{}).reads}})
 	tools := listTools(t, good)
 	for name, args := range map[string]map[string]any{
 		"pacto_schema": {}, "pacto_fleet_search": {}, "pacto_fleet_entities": {},
-		"pacto_declare":         {"service": "invoices", "registry": "ghcr.io/acme"},
 		"pacto_delivery_get":    {"namespace": "prod", "name": "op-1"},
 		"pacto_delivery_inbox":  {},
 		"pacto_delivery_caller": {},
@@ -492,9 +489,7 @@ func TestTextSuccessHasStructuredContent(t *testing.T) {
 // under result.
 func TestJSONResultWrapsNonObjects(t *testing.T) {
 	r, _ := jsonResult([]string{"a"})
-	if m, ok := r.StructuredContent.(map[string]any); !ok || string(m["result"].(json.RawMessage)) != `[
-  "a"
-]` {
+	if m, ok := r.StructuredContent.(map[string]any); !ok || string(m["result"].(json.RawMessage)) != `["a"]` {
 		t.Fatalf("%#v", r.StructuredContent)
 	}
 }
@@ -504,25 +499,6 @@ func TestJSONResultWrapsNonObjects(t *testing.T) {
 func TestRefusedWithMarshalError(t *testing.T) {
 	if _, _, err := refusedWith(failed("pacto_publish", "x"), "result", nil, make(chan int)); err == nil {
 		t.Fatal("a channel marshalled")
-	}
-}
-
-// TestDeclareRefusalsOverStdio: a write with no intent digest answers
-// IntentRequired at intent_digest, a dry_run that is no boolean answers
-// ArgumentInvalid, and a declare refusal keeps its plan beside the refusal.
-func TestDeclareRefusalsOverStdio(t *testing.T) {
-	server := mustNew("test", Authoring{Declare: stubDeclarer{}}, Modes{})
-	res := callToolOn(t, server, "pacto_declare", map[string]any{"service": "invoices", "dry_run": false, "on_behalf_of": "ana"})
-	r := structuredRefusal(t, res)
-	if !res.IsError || r.Code != refusal.IntentRequired || r.Path != "intent_digest" || len(res.Content) != 2 {
-		t.Fatalf("%+v", r)
-	}
-	if sc := res.StructuredContent.(map[string]any); sc["intentDigest"] != planDigest || sc["executed"] != false {
-		t.Fatalf("%v", sc)
-	}
-	res = callToolOn(t, server, "pacto_declare", map[string]any{"service": "invoices", "dry_run": "yes"})
-	if r := structuredRefusal(t, res); !res.IsError || r.Code != refusal.ArgumentInvalid {
-		t.Fatalf("%+v", r)
 	}
 }
 

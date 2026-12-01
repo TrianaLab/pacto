@@ -14,7 +14,13 @@ const (
 	codeProvisioningFailed        = "PROVISIONING_FAILED"
 	codeProvisioningStale         = "PROVISIONING_STALE"
 	codeProvisioningNonconformant = "PROVISIONING_NONCONFORMANT"
+	codeProvisioningExpiring      = "PROVISIONING_EXPIRING"
 )
+
+// expiringWindow is how long before its expiry a resource raises
+// PROVISIONING_EXPIRING as a warning. ponytail: one fixed window; a
+// per-offering window if an offering ever needs another.
+const expiringWindow = 14 * 24 * time.Hour
 
 // provisioningUseKey is one use a provider may report on: a consumer, the
 // provider (its hidden key when the viewer may not see it) and the kind of use.
@@ -25,8 +31,9 @@ type provisioningUseKey struct {
 }
 
 // provisioningAttention reports each resource whose effective phase is Failed,
-// each whose current signed report lists mismatches and each whose last report
-// is stale and about the use's current consumer revision. A never-reported resource raises nothing: Unknown is every use's
+// each whose current signed report lists mismatches, each whose last report
+// is stale and about the use's current consumer revision and each whose
+// provider says it expires within expiringWindow or expired. A never-reported resource raises nothing: Unknown is every use's
 // default. It reads the (possibly restricted) view: a hidden consumer's
 // reports are gone, and a visible consumer's report about a provider the
 // viewer may not see still raises its item, with the provider, adapter and
@@ -97,7 +104,11 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
 		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
 	default:
-		return AttentionItem{}, false
+		sev, summary, s, ok := expiryAttention(st, q.snap.GeneratedAt)
+		if !ok {
+			return AttentionItem{}, false
+		}
+		it.Severity, it.Code, it.Summary, state = sev, codeProvisioningExpiring, summary, s
 	}
 	where := " in " + cmp.Or(st.Environment, "default")
 	if st.Entry != "" {
@@ -110,6 +121,21 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	it.Label = consumer.Name + ": " + providerName + where + state
 	it.Reason, it.NextStep = provisioningAttentionReason(st, k.hidden, where), provisioningNextStep(st, k.hidden)
 	return it, true
+}
+
+// expiryAttention is the severity, summary and state of a resource its
+// provider says expired by now or expires within expiringWindow, false
+// for any other.
+func expiryAttention(st ProvisioningStatus, now time.Time) (string, string, string, bool) {
+	switch {
+	case st.ExpiresAt == nil:
+		return "", "", "", false
+	case !st.ExpiresAt.After(now):
+		return severityError, "Resource expired", " expired " + st.ExpiresAt.UTC().Format(time.RFC3339), true
+	case st.ExpiresAt.Sub(now) <= expiringWindow:
+		return severityWarning, "Resource expires soon", " expires " + st.ExpiresAt.UTC().Format(time.RFC3339), true
+	}
+	return "", "", "", false
 }
 
 // provisioningAttentionReason names who reported what, signed or unsigned, and when.
@@ -127,6 +153,9 @@ func provisioningAttentionReason(st ProvisioningStatus, hidden bool, where strin
 		signed = "unsigned"
 	}
 	reason := who + " reported " + st.ReportedPhase + where + ", " + signed + ", as of " + st.AsOf.UTC().Format(time.RFC3339)
+	if st.ExpiresAt != nil {
+		reason += ", expires " + st.ExpiresAt.UTC().Format(time.RFC3339)
+	}
 	if st.Reason != "" {
 		reason += "; " + st.Reason
 	}

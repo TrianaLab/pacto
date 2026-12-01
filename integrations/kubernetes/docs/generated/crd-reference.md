@@ -85,7 +85,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.cause.verdict.phase` | `string` | yes |  | `pre`, `verify` |  |
 | `spec.cause.verdict.result` | `string` | yes |  | `Pass`, `Fail`, `Unknown` | Result is a gate verdict. |
 | `spec.correlationID` | `string` | no |  |  |  |
-| `spec.facet` | `string` | yes |  | `pointer`, `freeze`, `level`, `upstream`, `trust`, `ramp`, `provision` |  |
+| `spec.facet` | `string` | yes |  | `pointer`, `freeze`, `level`, `upstream`, `trust`, `ramp`, `provision`, `restore` |  |
 | `spec.intentDigest` | `string` | no |  |  | IntentDigest is what plan() returned; the promoter recomputes it. |
 | `spec.onBehalfOf` | `object` | no |  |  | Principal is a person an agent says it acts for. It is asserted, never verified. |
 | `spec.onBehalfOf.user` | `string` | yes |  |  |  |
@@ -101,12 +101,24 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.params.publisher.repository` | `string` | no |  |  |  |
 | `spec.params.publisher.subject` | `string` | yes |  |  |  |
 | `spec.params.record` | `string` | no |  |  | Record is the id of the upstream stand-in an acknowledge accepts. |
+| `spec.params.restore` | `object` | no |  |  | Restore is what a restore operation brings back and where. |
+| `spec.params.restore.configuration` | `string` | yes |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql). |
+| `spec.params.restore.pointInTime` | `string` | no |  |  | PointInTime is the moment to restore to (RFC 3339). |
+| `spec.params.restore.snapshot` | `string` | no |  |  | Snapshot names the backup to restore. |
+| `spec.params.restore.targetNamespace` | `string` | no |  |  | TargetNamespace is where the data is restored: empty is the namespace the backup came from. |
+| `spec.params.sandbox` | `object` | no |  |  | Sandbox, on a provision, asks for a sandbox instance of an offering instead of what the running revision asks for: From and To stay empty. |
+| `spec.params.sandbox.configuration` | `string` | yes |  |  | Configuration names the instance: its resource is named from it as a consumer configuration's is (ResourceName). |
+| `spec.params.sandbox.expires` | `string` | yes |  |  | Expires is when the adapter deletes the instance (RFC 3339), at most MaxSandboxTTL after the plan. |
+| `spec.params.sandbox.offering` | `string` | yes |  |  | Offering is the offering kind (service.offering of the offering contract). |
+| `spec.params.sandbox.offeringDigest` | `string` | yes |  |  |  |
+| `spec.params.sandbox.offeringRepository` | `string` | yes |  |  | OfferingRepository and OfferingDigest pin the offering contract. |
+| `spec.params.sandbox.values` | `object` | no |  |  | Values are the values the instance renders, its class among them. |
 | `spec.params.stages` | `[]string` | no |  |  | Stages are, on an autonomy ramp, the namespace/name of every Stage whose approval.always it lifts, sorted. Records that carry it need core release C to read. |
 | `spec.params.to` | `string` | no |  |  |  |
 | `spec.params.undoes` | `string` | no |  |  | Undoes is the uid of the operation a rollback undoes. |
 | `spec.reason` | `string` | no |  |  |  |
 | `spec.stage` | `string` | yes |  |  | Stage is the name of a Stage in the operation's namespace. |
-| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision` |  |
+| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/restore` |  |
 | `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
 | `status` | `object` | no |  |  | OperationStatus is written only by the promoter. |
 | `status.actorClass` | `string` | no |  |  | ActorClass is who raised an operation, as the promoter classifies the apiserver identity. It is derived, never asserted by the client. |
@@ -180,7 +192,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.predicted` | `string` | yes |  |  | Prediction is what plan() expects the promoter to do. |
 | `status.plan.provision` | `object` | no |  |  | Provision is the resource changes the running revision asks for in this environment; on a promote, a preview of what provisioning will plan after it ships. |
 | `status.plan.provision.changes` | `[]object` | no |  |  |  |
-| `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete` |  |
+| `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore` |  |
 | `status.plan.provision.changes[].class` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].cluster` | `string` | no |  |  | Cluster is the uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub. |
 | `status.plan.provision.changes[].configuration` | `string` | yes |  |  |  |
@@ -195,6 +207,12 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].offeringDigest` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].offeringRepository` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].rendersOn` | `string` | no |  | `workload`, `control-plane` | RendersOn is where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub). Empty for an offering that ships no producers file, so the plan digests of those are unchanged. |
+| `status.plan.provision.changes[].replaces` | `[]string` | no |  |  | Replaces lists, on a restore, the objects in the target namespace the restore would replace. |
+| `status.plan.provision.changes[].restore` | `object` | no |  |  | Restore is what a restore change brings back; nil on every other change, so their plan digests are unchanged. |
+| `status.plan.provision.changes[].restore.configuration` | `string` | yes |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql). |
+| `status.plan.provision.changes[].restore.pointInTime` | `string` | no |  |  | PointInTime is the moment to restore to (RFC 3339). |
+| `status.plan.provision.changes[].restore.snapshot` | `string` | no |  |  | Snapshot names the backup to restore. |
+| `status.plan.provision.changes[].restore.targetNamespace` | `string` | no |  |  | TargetNamespace is where the data is restored: empty is the namespace the backup came from. |
 | `status.plan.provision.changes[].stateful` | `boolean` | no |  |  |  |
 | `status.plan.provision.changes[].wrap` | `string` | no |  | `manage` | Wrap is manage on the update that moves a wrapped workload from observe-only to managed, planned only once the provider's newest verified report says its render matches what runs. |
 | `status.plan.provision.environment` | `string` | yes |  |  |  |

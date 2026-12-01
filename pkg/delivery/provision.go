@@ -35,6 +35,9 @@ const (
 	ProvisionUpdate  = "update"
 	ProvisionReplace = "replace"
 	ProvisionDelete  = "delete"
+	// ProvisionRestore is the one change of a restore operation: the
+	// resource stays and its offering restores data (ProvisionChange.Restore).
+	ProvisionRestore = "restore"
 )
 
 // WrapManage is the Wrap of the update that moves a wrapped workload the
@@ -52,8 +55,8 @@ const (
 // environment. It carries no values: it is Operation status, and the values
 // travel only on the signed provision intent.
 type ProvisionChange struct {
-	// +kubebuilder:validation:Enum=create;update;replace;delete
-	Action string `json:"action" enum:"create,update,replace,delete" doc:"What happens to the resource: create, update, replace (a class or contract-tier change) or delete"`
+	// +kubebuilder:validation:Enum=create;update;replace;delete;restore
+	Action string `json:"action" enum:"create,update,replace,delete,restore" doc:"What happens to the resource: create, update, replace (a class or contract-tier change), delete or restore (a restore operation's)"`
 	// Kind is the resource kind the provider's adapter last reported for
 	// this offering; empty before its first report.
 	// +optional
@@ -97,6 +100,15 @@ type ProvisionChange struct {
 	// the offering ships no producers file or Pacto cannot tell the hub.
 	// +optional
 	Cluster string `json:"cluster,omitempty" doc:"The uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub"`
+	// Restore is what a restore change brings back; nil on every other
+	// change, so their plan digests are unchanged.
+	// +optional
+	Restore *RestoreParams `json:"restore,omitempty" doc:"What a restore change brings back and where; absent on every other change"`
+	// Replaces lists, on a restore, the objects in the target namespace
+	// the restore would replace.
+	// +optional
+	// +kubebuilder:validation:MaxItems=50
+	Replaces []string `json:"replaces,omitempty" doc:"On a restore, the objects in the target namespace it would replace"`
 }
 
 // ProvisionPlan is the resource changes a consumer's running revision asks

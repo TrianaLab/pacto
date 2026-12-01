@@ -38,7 +38,7 @@ member but never a hub: it renders no delivery and so no approver signers.
 
 The new cluster shows as pending on Data sources, in
 `pacto cluster list --registry ghcr.io/acme` and in the MCP tool
-`pacto_cluster_list`. Ask the member's admin for its key id, read in the
+`pacto_fleet_clusters`. Ask the member's admin for its key id, read in the
 member, or copy the approve line `helm upgrade` prints there, which fills in
 the cluster's UID and key id:
 

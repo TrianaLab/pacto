@@ -102,8 +102,8 @@ echo "== 1b. a directory the OS refuses is a gap, not an empty fleet =="
 # A local scan meets directories it may not open -- a macOS home directory refuses
 # a hundred TCC-guarded paths, a shared checkout has another user's build output.
 # Aborting the walk there reported the whole source UNAVAILABLE and answered "0 of
-# 0 services" while every readable bundle sat further down, which is what `pacto
-# tui` did from a home directory. The refusal must degrade the answer, never empty
+# 0 services" while every readable bundle sat further down, which is what a
+# fleet read did from a home directory. The refusal must degrade the answer, never empty
 # it. Named to sort FIRST, so the walk hits it before either contract: that
 # ordering is the whole bug, and a locked directory visited last would pass even
 # with the abort restored.

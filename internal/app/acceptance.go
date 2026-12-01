@@ -416,7 +416,7 @@ func foreignAcceptance(st delivery.AcceptanceStatement, q acceptanceQuery, dgst 
 	return ""
 }
 
-// AcceptOptions is one pacto accept run: the accepting service (Ref, a
+// AcceptOptions is one accept edit (pacto block plan service/<ref> with no start): the accepting service (Ref, a
 // bundle repository, or Dir, its checkout), what it accepts (every proposed
 // range, named fields as key or key=value, or a break as
 // <provider>@<version>, read from From when that version is unpublished),
@@ -435,7 +435,7 @@ type AcceptOptions struct {
 	// writes a draft on behalf of OnBehalfOf.
 	Signing    declareSigning
 	OnBehalfOf string
-	// Agent is a run on an agent's behalf (pacto_accept): it writes a
+	// Agent is a run on an agent's behalf (pacto_block_publish): it writes a
 	// draft and never logs a person in.
 	Agent bool
 	// Draft is an acceptance draft (<repo>:pacto-accept-draft-<n>) a
@@ -453,7 +453,7 @@ type AcceptOptions struct {
 	draftOf string
 }
 
-// AcceptPlan is what pacto accept would sign: the record for Service at
+// AcceptPlan is what an accept edit would sign: the record for Service at
 // Version, attached to Subject, who may accept it, the acceptances already
 // attached and the intent digest that names exactly this plan.
 type AcceptPlan struct {
@@ -483,7 +483,7 @@ type AcceptPlan struct {
 	record delivery.AcceptanceRecord
 }
 
-// AcceptPlan plans one pacto accept run against the accepting service's
+// AcceptPlan plans one accept edit against the accepting service's
 // newest published version and writes nothing.
 func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPlan, error) {
 	if err := acceptConflict(opts); err != nil {
@@ -563,13 +563,13 @@ func acceptConflict(opts AcceptOptions) error {
 	var msg string
 	switch {
 	case opts.Draft != "" && (ranges || opts.Break != ""):
-		msg = "--draft accepts the draft as it was written: drop --proposed, --field and --break"
+		msg = "--from-draft accepts the draft as it was written: drop --proposed, --accept and --break"
 	case opts.Break != "" && ranges:
-		msg = "one record accepts ranges or a break: run --break and --proposed or --field as two pacto accept commands"
+		msg = "one record accepts ranges or a break: plan --break and --proposed or --accept as two changes"
 	default:
 		return nil
 	}
-	return refusal.New(refusal.FieldNotAcceptable, "--draft", msg).WithCLI("pacto accept " + cmp.Or(opts.Dir, opts.Ref) + " --proposed --dry-run")
+	return refusal.New(refusal.FieldNotAcceptable, "--from-draft", msg).WithCLI(acceptCommand(AcceptOptions{Dir: opts.Dir, Ref: opts.Ref}, "--proposed"))
 }
 
 // planDraft plans accepting the acceptance draft opts.Draft: the draft's
@@ -581,7 +581,7 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 	if err != nil {
 		return nil, err
 	}
-	notFound := refusal.New(refusal.DraftNotFound, "--draft", opts.Draft+" holds no acceptance draft for "+repo).WithCLI(acceptCommand(AcceptOptions{Ref: repo}, "--proposed --dry-run"))
+	notFound := refusal.New(refusal.DraftNotFound, "--from-draft", opts.Draft+" holds no acceptance draft for "+repo).WithCLI(acceptCommand(AcceptOptions{Ref: repo}, "--proposed"))
 	if repoOf(opts.Draft) != repo {
 		return nil, notFound
 	}
@@ -603,7 +603,7 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 	return p, err
 }
 
-// draftOptions is the pacto accept run that plans d's record again: its
+// draftOptions is the accept edit that plans d's record again: its
 // fields (key=value where the value is not the proposal) or its break, with
 // the intent digest the person reviewed, else the draft's.
 func draftOptions(opts AcceptOptions, d delivery.AcceptanceDraft, repo string) AcceptOptions {
@@ -645,26 +645,30 @@ func draftSignature(d delivery.AcceptanceDraft, bundle []byte, trustedRoot strin
 		err = sameSigner(delivery.PublisherIdentity{Subject: a.Subject, Issuer: a.Issuer}, []delivery.PublisherIdentity{got})
 	}
 	if err != nil {
-		return "", refusal.New(refusal.SignerUnverified, "--draft", "the draft is not signed by the asker it names: "+err.Error())
+		return "", refusal.New(refusal.SignerUnverified, "--from-draft", "the draft is not signed by the asker it names: "+err.Error())
 	}
 	return "the draft is signed by " + a.Subject + " (" + a.Issuer + ")", nil
 }
 
-// acceptCommand is the pacto accept command that plans opts again, with
-// its --from and extra flags: the draft again for a run from a draft.
+// acceptCommand is the pacto block command that plans opts again, with
+// its --from and extra flags: the draft again for a run from a draft. With
+// an --intent extra it is pacto block publish, bound to that plan.
 func acceptCommand(opts AcceptOptions, extra string) string {
-	cmd := "pacto accept " + cmp.Or(opts.Dir, opts.Ref)
+	cmd := "pacto block plan service/" + cmp.Or(opts.Dir, opts.Ref)
+	if strings.HasPrefix(extra, "--intent") {
+		cmd = "pacto block publish service/" + cmp.Or(opts.Dir, opts.Ref)
+	}
 	fields := opts.Fields
 	switch {
 	case opts.draftOf != "":
-		cmd, fields = cmd+" --draft "+opts.draftOf, nil
+		cmd, fields = cmd+" --from-draft "+opts.draftOf, nil
 	case opts.Break != "":
 		cmd += " --break " + opts.Break
 	case opts.Proposed:
 		cmd += " --proposed"
 	}
 	for _, f := range fields {
-		cmd += " --field '" + f + "'"
+		cmd += " --accept '" + f + "'"
 	}
 	if opts.From != "" {
 		cmd += " --from " + opts.From
@@ -761,16 +765,16 @@ func acceptFields(rec *contract.InferredRecord, opts AcceptOptions) ([]delivery.
 	return out, nil
 }
 
-// acceptField is one --field: key or key=value, a field the record proposes.
+// acceptField is one --accept: key or key=value, a field the record proposes.
 func acceptField(proposals map[string]contract.Inferred, arg string) (delivery.AcceptedRange, error) {
 	key, value, hasValue := strings.Cut(arg, "=")
 	f, ok := proposals[key]
 	refuse := func(msg string) error {
-		return refusal.New(refusal.FieldNotAcceptable, "--field", msg).WithCLI("pacto declare <service> --registry <registry>")
+		return refusal.New(refusal.FieldNotAcceptable, "--accept", msg).WithCLI("pacto block plan service --start workload:<service> --registry <registry>")
 	}
 	switch {
 	case !ok:
-		return delivery.AcceptedRange{}, refuse(key + " is no proposed dependency ref or range of the newest published version: declare other fields with pacto declare")
+		return delivery.AcceptedRange{}, refuse(key + " is no proposed dependency ref or range of the newest published version: declare other fields with pacto block plan service --start workload:<service>")
 	case !hasValue && f.Proposed != "":
 		return delivery.AcceptedRange{Field: key, Value: f.Proposed, Proposed: f.Proposed, Source: f.Source}, nil
 	case !hasValue:
@@ -997,7 +1001,7 @@ func (s *Service) readAcceptanceDraft(ctx context.Context, ref string) (delivery
 	return d, payload, nil
 }
 
-// AcceptResult is what pacto accept did: the plan it carried out, who
+// AcceptResult is what an accept edit did: the plan it carried out, who
 // signed, and either the record it attached with how it is judged, or the
 // draft it wrote and the command a person accepts it with.
 type AcceptResult struct {
@@ -1056,8 +1060,8 @@ func (s *Service) Accept(ctx context.Context, opts AcceptOptions) (*AcceptResult
 // personSigningUnavailable refuses accepting draft with c, a signer that
 // names no person.
 func personSigningUnavailable(c signerChoice, repo, draft string) error {
-	return refusal.New(refusal.PersonSigningUnavailable, "--draft", "accepting a draft needs a person's signature: "+c.Why+
-		"; run it without --sign-key and with no ambient OIDC token (SIGSTORE_ID_TOKEN), so you sign after a Sigstore login").WithCLI("pacto accept " + repo + " --draft " + draft)
+	return refusal.New(refusal.PersonSigningUnavailable, "--from-draft", "accepting a draft needs a person's signature: "+c.Why+
+		"; run it without --sign-key and with no ambient OIDC token (SIGSTORE_ID_TOKEN), so you sign after a Sigstore login").WithCLI(acceptCommand(AcceptOptions{Ref: repo, draftOf: draft}, ""))
 }
 
 // installationSigners is the installation signer policy trust reads, nil

@@ -597,7 +597,7 @@ func TestInitFromInferredTemplateRefused(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "gift-cards")
 	_, err := (&Service{}).InitFrom(t.Context(), InitOptions{Dir: target, Owner: "checkout"}, InitFrom{From: "template:default/springboot-service"})
 	if err == nil || err.Error() != "template:default/springboot-service is an inferred golden path: open it in Backstage, "+
-		"or accept it first with pacto declare template:default/springboot-service" {
+		"or accept it first with pacto block plan golden-path/<name> --start inferred:default/springboot-service" {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(target); !os.IsNotExist(err) {

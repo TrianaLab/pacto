@@ -17,8 +17,9 @@ const modulePrefix = "github.com/trianalab/pacto/v4/"
 // itself dependency-pure (verified). pkg/externalid is allowed because
 // crossfield.go checks dependencies[].identity with the pure externalid.Parse.
 // pkg/schemax is allowed because offering.go reads an offering schema's tiers
-// with its pure schemax.TierAt; schemax imports only the standard library and
-// yaml.
+// with its pure schemax.TierAt; schemax imports only the standard library,
+// yaml and pkg/refusal. pkg/refusal is allowed because the offering keyword
+// rules answer catalog codes; it imports only the standard library.
 var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/contract":   true,
 	modulePrefix + "pkg/evidence":   true,
@@ -26,6 +27,7 @@ var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/finding":    true,
 	modulePrefix + "pkg/graph":      true,
 	modulePrefix + "pkg/schemax":    true,
+	modulePrefix + "pkg/refusal":    true,
 }
 
 // Impure imports the pure engine must never pull in, even from stdlib or outside
@@ -37,7 +39,7 @@ var forbiddenPrefix = []string{"k8s.io/", "sigs.k8s.io/"}
 func disallowedImport(path string) string {
 	if strings.HasPrefix(path, modulePrefix) {
 		if !allowedInternal[path] {
-			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax)"
+			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal)"
 		}
 		return ""
 	}
@@ -89,7 +91,7 @@ func TestDisallowedImport(t *testing.T) {
 		{"fmt", ""},
 		{"strings", ""},
 		// disallowed: module-internal not on allowlist
-		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax)"},
+		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal)"},
 		// disallowed: forbidden exact
 		{"os", "forbidden exact import (engine must stay pure)"},
 		{"net", "forbidden exact import (engine must stay pure)"},

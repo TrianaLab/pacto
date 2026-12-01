@@ -213,7 +213,7 @@ func producerDraft(c block.Change, head producer.Doc) (producer.Doc, error) {
 // options read, and whether the list was read whole; none read when the
 // caller names no hub.
 func (s *Service) producerMembers(ctx context.Context) ([]delivery.ClusterJoinState, bool) {
-	opts := blockCaller(ctx).Joins
+	opts := BlockCallerOf(ctx).Joins
 	if opts == nil {
 		return nil, false
 	}

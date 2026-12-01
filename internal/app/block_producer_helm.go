@@ -255,7 +255,7 @@ func helmFetch(ctx context.Context, u string, limit int64) ([]byte, error) {
 // pushProducerChart writes an imported chart to its repository by digest
 // and tags its version, unless that version already tags another chart.
 func (s *Service) pushProducerChart(ctx context.Context, ch helmChart) error {
-	reg := s.store(blockCaller(ctx).Declare)
+	reg := s.store(BlockCallerOf(ctx).Declare)
 	head, err := reg.Head(ctx, ch.repo+":"+ch.version)
 	if err != nil {
 		return refusal.New(refusal.RegistryUnreadable, ch.repo, "reading "+ch.repo+":"+ch.version+": "+err.Error())

@@ -3,6 +3,7 @@ package block
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -20,6 +21,12 @@ import (
 type Renderer interface {
 	Render(ctx context.Context, b Block, values map[string]any) ([]Object, error)
 }
+
+// ErrNotRendered is what a Renderer answers for a block it renders nothing
+// for here (a kind it does not render, an offering whose producer it does
+// not host): the same as no renderer, so a plan carries no render and the
+// checks that render do not run.
+var ErrNotRendered = errors.New("nothing renders this block here")
 
 // Applier dry-runs applying next over current against a cluster: changed
 // says the apply would change something. Errors read as Renderer's do.
@@ -70,7 +77,7 @@ func scrubRender(b Block, objs []Object) []Object {
 	spec := specOf(b.Kind)
 	for _, p := range leafParams(b.Params) {
 		if bound, ok := bindingOf(spec, b, p.path); ok && p.writeOnly {
-			secret = append(secret, segments(bound))
+			secret = append(secret, Segments(bound))
 		}
 	}
 	for _, o := range out {
@@ -216,15 +223,21 @@ func samples(node map[string]any) []any {
 	return out
 }
 
-// written is the objects of objs whose kind spec.Writes lists, every one
-// when the row lists none yet: an object Pacto writes is labelled whatever
-// its kind.
+// written is the objects of objs Pacto writes: those whose kind
+// spec.Writes lists, every one when the row lists none yet, except an
+// object another object owns (an ownerReference), which its owner's
+// controller writes.
 func written(spec KindSpec, objs []Object) []Object {
-	if len(spec.Writes) == 0 {
-		return objs
-	}
 	var out []Object
 	for _, o := range objs {
+		meta, _ := o["metadata"].(map[string]any)
+		if owners, _ := meta["ownerReferences"].([]any); len(owners) > 0 {
+			continue
+		}
+		if len(spec.Writes) == 0 {
+			out = append(out, o)
+			continue
+		}
 		api, _ := o["apiVersion"].(string)
 		group, version, found := strings.Cut(api, "/")
 		if !found {
@@ -252,6 +265,9 @@ func (k *Kernel) render(ctx context.Context, draft Block) ([]Object, []refusal.R
 		return nil, nil
 	}
 	objs, err := k.o.Renderer.Render(ctx, draft, defaultValues(draft))
+	if errors.Is(err, ErrNotRendered) {
+		return nil, nil
+	}
 	if err != nil {
 		if r, ok := refusal.As(err); ok {
 			return nil, []refusal.Refusal{*r}
@@ -364,7 +380,7 @@ func renderCheck(ctx context.Context, k *Kernel, b Block) (string, string, []ref
 			if verdict, why, refs := portErr(err, "rendering "+b.Ref.String()); verdict != "" {
 				return verdict, why, refs
 			}
-			value := firstValue(objs, segments(bound))
+			value := firstValue(objs, Segments(bound))
 			if r := privilegedOutside(p, bound, value); r != nil {
 				out = append(out, *r)
 			}

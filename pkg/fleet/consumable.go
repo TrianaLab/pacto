@@ -61,6 +61,11 @@ type OfferingParameter struct {
 	Pattern          string   `json:"pattern,omitempty"`
 	Default          any      `json:"default,omitempty"`
 	Sensitive        bool     `json:"sensitive" doc:"The field is writeOnly, holds a writeOnly field or sits under a writeOnly object"`
+	// AllowedList, Allowed and AllowedUnknown are set only on a field closed
+	// against an installation list (x-pacto-allowed).
+	AllowedList    string                   `json:"allowedList,omitempty" enum:"domains,issuers,identity-providers,models" doc:"The installation list the field's value must be in"`
+	Allowed        []AllowedPerInstallation `json:"allowed,omitempty" doc:"The values each installation in your view allows, one entry per installation and never an intersection, at most 8"`
+	AllowedUnknown bool                     `json:"allowedUnknown,omitempty" doc:"Some installation's list is not read here: its row is missing or hidden from you, or it advertises none. A value outside allowed may still be refused there"`
 }
 
 // ConsumableGuarantee is what one interface of a consumable provider
@@ -132,6 +137,12 @@ func acceptance(rev *ContractRevision) (how, publisher string, ex exclusion) {
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, noSignatureCheck, fixSignatureSource}
 	case p.Signature.Status == SignatureUnknown && p.Signature.Source == "inferred":
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "no installation publisher rule was read", fixPublisherRule}
+	case p.Signature.Status == SignatureUnknown && isKeyHint(p.Signature.Signer):
+		// A key signature no keyless signer verified: publisher rules, pins,
+		// policies and the release signer name keyless identities only, so
+		// nothing this installation trusts can ever cover the key. Known, not
+		// accepted, until the organization re-signs in its own CI.
+		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "it is signed with the public key " + PublisherLabel(p.Signature) + ", and only a keyless signer a publisher rule, pin, policy or release signer covers is accepted"}
 	case p.Signature.Status == SignatureUnknown:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "its signature could not be checked", fixSignatureAgain}
 	case p.Signature.Status == SignatureVerified && slices.Contains(publisherSources, p.Signature.Source):
@@ -372,7 +383,7 @@ func offeringParameter(cfg string, sp schemax.Parameter) OfferingParameter {
 		Configuration: cfg, Path: sp.Path, Type: sp.Type, Tier: sp.Tier, Required: sp.Required,
 		Enum: enum, EnumTotal: total, Minimum: sp.Minimum, Maximum: sp.Maximum,
 		ExclusiveMinimum: sp.ExclusiveMinimum, ExclusiveMaximum: sp.ExclusiveMaximum,
-		MinLength: sp.MinLength, MaxLength: sp.MaxLength, Pattern: sp.Pattern, Default: sp.Default, Sensitive: sp.Sensitive,
+		MinLength: sp.MinLength, MaxLength: sp.MaxLength, Pattern: sp.Pattern, Default: sp.Default, Sensitive: sp.Sensitive, AllowedList: sp.Allowed,
 	}
 }
 
@@ -391,8 +402,9 @@ func guaranteesOf(c *contract.Contract) []ConsumableGuarantee {
 // consumableRows keeps the offering rows with a provider a caller may
 // consume, each carrying its providers, and returns the limitations that
 // count every provider left out by reason. Hidden providers never reach it:
-// the restricted view removed them, and the row counts them.
-func (q *Query) consumableRows(rows []EntityRef, facts map[string]*offeringFacts) ([]EntityRef, []Limitation) {
+// the restricted view removed them, and the row counts them. Each kept
+// provider's parameters carry the allowed values of il.
+func (q *Query) consumableRows(rows []EntityRef, facts map[string]*offeringFacts, il installationLists) ([]EntityRef, []Limitation) {
 	kept := rows[:0:0]
 	byReason, unknownByFix := map[string][]string{}, map[string][]string{}
 	for _, r := range rows {
@@ -407,6 +419,7 @@ func (q *Query) consumableRows(rows []EntityRef, facts map[string]*offeringFacts
 				byReason[ex.reason] = append(byReason[ex.reason], exclusionEntry(r.Key, ex.why))
 				continue
 			}
+			il.fill(p.Parameters)
 			providers = append(providers, p)
 		}
 		if len(providers) == 0 {

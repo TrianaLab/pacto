@@ -170,7 +170,7 @@ func (p *planner) blankContract() error {
 		data, _ := contract.ReadBounded(os.DirFS(p.r.Dir), p.openapi) // ponytail: discovery read it a moment ago; unreadable now fails validation
 		files[p.openapi] = string(data)
 	} else {
-		files["interfaces/openapi.yaml"] = fmt.Sprintf(blankOpenAPI, p.r.Service)
+		files["interfaces/openapi.yaml"] = fmt.Sprintf(blankOpenAPI, discover.Quote(p.r.Service))
 	}
 	if err := validate(text, files); err != nil {
 		return fmt.Errorf("the contract pacto init would write is not valid: %w", err)

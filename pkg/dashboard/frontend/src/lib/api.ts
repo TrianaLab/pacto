@@ -580,7 +580,7 @@ export const api = {
   fleetImpactByIdentity: (body: FleetImpactInput): Promise<ProductImpact> =>
     productGet(client.POST('/api/fleet/impact', { body })),
   /** Plans "Accept all proposed ranges" for a service, or accepting one of its
-   *  acceptance drafts: the plan, the exact pacto accept command a person runs and
+   *  acceptance drafts: the plan, the exact pacto block plan service/<repository> command a person runs and
    *  what they can do with it here. The plan never signs and never writes. */
   fleetAccept: (serviceKey: string, fromDraft?: string): Promise<AcceptPlanAnswer> =>
     unwrap(client.POST('/api/fleet/accept', { body: fromDraft ? { serviceKey, fromDraft } : { serviceKey } })),

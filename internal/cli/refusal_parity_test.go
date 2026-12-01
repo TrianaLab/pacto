@@ -52,7 +52,8 @@ func toolRefusal(t *testing.T, res *mcpsdk.CallToolResult) refusal.Refusal {
 var freshDigest = regexp.MustCompile(`it is now sha256:[0-9a-f]+`)
 
 // TestRefusalParityAcrossSurfaces: a refusal says the same thing on the CLI,
-// over MCP and over the dashboard API. Path names each surface's own input
+// over MCP and over the dashboard API (a stale plan on the CLI and the
+// dashboard API). Path names each surface's own input
 // (a flag, a tool argument, a request field) and the next step each one's
 // own command (the CLI's with the fresh digest); every other field is equal.
 func TestRefusalParityAcrossSurfaces(t *testing.T) {
@@ -70,14 +71,12 @@ func beyondSurface(r refusal.Refusal) refusal.Refusal {
 
 func parityPlanStale(t *testing.T) {
 	e := newDeclareE2E(t)
-	out, err := e.run(t, "declare", "invoices", "--registry", e.host+"/acme", "--accept", "ledger", "--intent", "sha256:stale", "--yes",
+	out, err := e.run(t, "block", "publish", "service", "--start", "workload:invoices", "--registry", e.host+"/acme", "--accept", "ledger", "--intent", "sha256:stale",
 		"--output-format", "json", "--fulcio-url", e.ss.Fulcio, "--timestamp-url", e.ss.TSA, "--rekor-url", "", "--trusted-root", e.root)
 	if err == nil {
 		t.Fatalf("a stale intent was accepted:\n%s", out)
 	}
 	cli := exitRefusal(t, out)
-	_, res := callTool(t, stdioDeclareServer(t), "pacto_declare", e.args(map[string]any{"dry_run": false, "intent_digest": "sha256:stale", "on_behalf_of": "ana"}))
-	tool := toolRefusal(t, res)
 	h := newDeclareHost(t, false, true)
 	h.freshLogin(t, personToken())
 	h.plan(t, dashboard.DeclareInput{})
@@ -86,12 +85,14 @@ func parityPlanStale(t *testing.T) {
 		t.Fatalf("POST declare accepted a stale intent: %+v", ans)
 	}
 	dash := ans.Refusal.Refusal
-	if beyondSurface(tool) != beyondSurface(cli) || beyondSurface(dash) != beyondSurface(cli) {
-		t.Errorf("CLI %+v, MCP %+v, HTTP %+v", cli, tool, dash)
+	// pacto_block_publish takes the plan it answered by its digest, so a
+	// stale digest over MCP is one it never planned: IntentRequired.
+	if beyondSurface(dash) != beyondSurface(cli) {
+		t.Errorf("CLI %+v, HTTP %+v", cli, dash)
 	}
-	if paths := [3]string{cli.Path, tool.Path, dash.Path}; cli.Code != refusal.PlanStale || paths != [3]string{"--intent", "intent_digest", "intentDigest"} ||
+	if paths := [2]string{cli.Path, dash.Path}; cli.Code != refusal.PlanStale || paths != [2]string{"--intent", "intentDigest"} ||
 		!strings.Contains(cli.CLI, "--intent sha256:") {
-		t.Errorf("paths or next steps: CLI %+v, MCP %+v, HTTP %+v", cli, tool, dash)
+		t.Errorf("paths or next steps: CLI %+v, HTTP %+v", cli, dash)
 	}
 }
 
@@ -121,8 +122,11 @@ func parityVersionBump(t *testing.T) {
 }
 
 func parityUncatalogued(t *testing.T) {
-	id, _, _, push := applyRefusalsFixture(t)
-	push(delivery.ServiceRef{Name: "payments"}, "prod", "b-payments", 40, "FutureCode")
+	// The fixture fills payments' stream to its bound, so a 21st record
+	// there would be cut in listing order: the record goes on its own stream.
+	id, _, streams, push := applyRefusalsFixture(t)
+	billing := billingPayments(id, streams)
+	push(billing, "prod", "c-payments", 40, "FutureCode")
 	api, err := id.delivery(httptest.NewRequest(http.MethodGet, "/", nil))
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +144,7 @@ func parityUncatalogued(t *testing.T) {
 	// pacto delivery refusals and pacto_delivery_refusals answer this
 	// route; a command that fails on the record exits with its reader's
 	// refusal.
-	rec := delivery.ApplyRefusal{Service: delivery.ServiceRef{Name: "payments"}, Namespace: "prod", Stage: "b-payments", Code: "FutureCode", Message: "why"}
+	rec := delivery.ApplyRefusal{Service: billing, Namespace: "prod", Stage: "c-payments", Code: "FutureCode", Message: "why"}
 	cli := jsonExitOf(rec.Refusal())
 	if row == nil || row.Code != "FutureCode" || cli.Refusal == nil || cli.Refusal.Code != row.Code ||
 		cli.Refusal.CLI != row.CLI || !strings.Contains(cli.Refusal.Message, refusal.CatalogVersion) {

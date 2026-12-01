@@ -64,7 +64,7 @@ func (d *demoDeclarer) planClaim(who string, id fleet.ExternalKey, in dashboard.
 		ans.Signing = dashboard.DeclareSigning{Mode: "fresh-login", Identity: who}
 	}
 	if in.Owner == "" {
-		ans.Refusal = dashboard.Refused(refusal.New(refusal.OwnerRequired, dashboard.RequestPath, "name the team that owns "+string(id)).WithCLI("pacto claim " + string(id) + " --owner <team> --registry " + demoDeclareRegistry))
+		ans.Refusal = dashboard.Refused(refusal.New(refusal.OwnerRequired, dashboard.RequestPath, "name the team that owns "+string(id)).WithCLI("pacto block plan service --start external:" + string(id) + " --owner <team> --registry " + demoDeclareRegistry))
 		return ans, demoClaim{}
 	}
 	prev := d.claims[id]
@@ -84,10 +84,11 @@ func (d *demoDeclarer) planClaim(who string, id fleet.ExternalKey, in dashboard.
 		p.Unchanged = prev.version
 	}
 	ans.Plan = p
-	ans.Command = "pacto claim " + string(id) + " --owner " + c.owner
+	subject := "service"
 	if in.Name != "" {
-		ans.Command += " --name " + in.Name
+		subject += "/" + in.Name
 	}
+	ans.Command = "pacto block publish " + subject + " --start external:" + string(id) + " --owner " + c.owner
 	ans.Command += " --registry " + demoDeclareRegistry + " --intent " + p.IntentDigest
 	if ans.Signing.Mode == "fresh-login" {
 		// ponytail: the tab trusts its own simulated sign-in, so the ticket is the intent.

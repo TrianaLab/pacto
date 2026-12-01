@@ -241,12 +241,16 @@ func closedUnknown(ctx context.Context, k *Kernel, b Block) ([]refusal.Refusal, 
 	return nil, false
 }
 
-// closedCheck: the parameters are a closed space (schemax.OpenPaths) and
-// each binds to a field no wider than it, a privileged one only fixed or
-// enumerated (checkBindings). A block with no parameters has nothing open.
+// closedCheck: the parameters are inside the size bounds
+// (schemax.CheckBounds), a closed space (schemax.OpenPaths) and each binds
+// to a field no wider than it, a privileged one only fixed or enumerated
+// (checkBindings). A block with no parameters has nothing open.
 func closedCheck(ctx context.Context, k *Kernel, b Block) []refusal.Refusal {
 	if b.Params == nil {
 		return nil
+	}
+	if breach := schemax.CheckBounds(map[string]any(b.Params)); breach != nil {
+		return []refusal.Refusal{*refusal.New(refusal.SchemaTooLarge, "schema", "the parameters are too large: "+breach[0])}
 	}
 	var out []refusal.Refusal
 	for _, p := range schemax.OpenPaths(map[string]any(b.Params)) {
@@ -298,14 +302,12 @@ func tiersCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 
 // defaultsCheck: every default validates against its own node, and the
 // defaults together pass Check. Required values are the consumer's to set,
-// and an open space and a sensitive default are checks 2 and 5.
+// and an open or oversized space and a sensitive default are checks 2 and 5.
 func defaultsCheck(ctx context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
-	eachNode(b, func(path string, m map[string]any) {
-		if d, has := m["default"]; has && !validation.ValueAccepted(m, d) {
-			out = append(out, *refusal.New(refusal.DefaultOutOfRange, path, fmt.Sprintf("the default %v is outside its own node", d)))
-		}
-	})
+	for _, path := range schemax.DefaultsOutOfRange(map[string]any(b.Params), validation.ValueAccepted) {
+		out = append(out, *refusal.New(refusal.DefaultOutOfRange, path, "the default at "+path+" is outside its own node"))
+	}
 	if len(out) > 0 {
 		return out
 	}
@@ -317,7 +319,7 @@ func defaultsCheck(ctx context.Context, _ *Kernel, b Block) []refusal.Refusal {
 		}
 	}
 	for _, r := range Check(ctx, Input{Block: b, Values: snippet}) {
-		if !slices.Contains([]refusal.Code{refusal.ParameterRequired, refusal.OfferingSchemaOpen, refusal.ParameterSensitive}, r.Code) {
+		if !slices.Contains([]refusal.Code{refusal.ParameterRequired, refusal.OfferingSchemaOpen, refusal.SchemaTooLarge, refusal.ParameterSensitive}, r.Code) {
 			out = append(out, r)
 		}
 	}
@@ -355,8 +357,8 @@ func sortedFiles(files map[string][]byte) []string {
 }
 
 // outputsCheck: outputs name keys only, never a value, every external
-// requirement has a readiness claim that checks it once set up, and a
-// producers file reads.
+// requirement has setup steps for its provider, an agent prompt and a
+// readiness claim that checks it once set up, and a producers file reads.
 func outputsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	if _, err := ReadProducers(b.Files[ProducersFile]); err != nil {
@@ -372,7 +374,7 @@ func outputsCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 			out = append(out, *refusal.New(refusal.ContractInvalid, "requires["+q.Name+"]", "external requirement "+q.Name+" declares no readiness claim that checks it once set up"))
 		}
 	}
-	return out
+	return append(out, setupRefusals(b)...)
 }
 
 // compositionCheck: everything the block requires resolves by digest, with

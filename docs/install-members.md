@@ -41,7 +41,7 @@ clusterInventory.secretNamespaces."
 A candidate cluster is a cluster one of those tools knows. On Data sources,
 the Clusters block shows them under **Candidate clusters**, grouped by source,
 with their labels. The same list comes from the CLI and the MCP tool
-`pacto_cluster_list`:
+`pacto_fleet_clusters`:
 
 ```sh
 pacto cluster list --detected k8s:pacto-operator-system/pacto-operator-detected
@@ -52,7 +52,7 @@ many are hidden. A candidate never joins on its own and never counts as a
 member. Its environment labels (`env`, `environment` or
 `delivery.pacto.trianalab.io/environment`) appear on a matched member as
 inferred inventory environments in the JSON answer (`-o json`, the API and
-`pacto_cluster_list`), naming the label and the object they came from. They
+`pacto_fleet_clusters`), naming the label and the object they came from. They
 never reach a gate or a placement.
 
 ## State a cluster's UID

@@ -8,10 +8,9 @@ import (
 	"time"
 )
 
-// The text forms below are shared by the CLI and the TUI so the two print a
-// resource the same way.
+// The text forms below are how the CLI prints a resource.
 
-// ResourceLines is the body of one use row, as the CLI and the TUI print it:
+// ResourceLines is the body of one use row, as the CLI prints it:
 // the provider's owner and availability (unknown when unset), each request,
 // a warning when the request list was cut, each provisioning status and each
 // consumption.

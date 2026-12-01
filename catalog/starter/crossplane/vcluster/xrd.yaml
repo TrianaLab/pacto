@@ -1,0 +1,50 @@
+# A virtual Kubernetes cluster for one environment, run by vcluster in the
+# XR's namespace, with the Pacto member baseline installed inside it. The
+# offering's class picks the Composition (the named size); the Kubernetes
+# version is set once. Status names the Secret holding its kubeconfig, the
+# issuer of its service account tokens and, with ttlHours, when it expires.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: vclusters.catalog.pacto.trianalab.io
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: VCluster, plural: vclusters}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A virtual Kubernetes cluster for one environment, with the Pacto member baseline inside it.
+          properties:
+            spec:
+              type: object
+              required: [kubernetesVersion]
+              properties:
+                kubernetesVersion:
+                  type: string
+                  description: The Kubernetes minor version the virtual cluster runs, set once.
+                  enum: ["1.35", "1.36"]
+                  default: "1.36"
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: kubernetesVersion is set once}
+                ttlHours:
+                  type: integer
+                  description: How many hours after its creation the virtual cluster expires. Without it the virtual cluster never expires.
+                  minimum: 1
+                  maximum: 720
+            status:
+              type: object
+              properties:
+                kubeconfigSecret:
+                  type: string
+                  description: The Secret in the XR's namespace whose key config holds a kubeconfig for the virtual cluster, reachable inside the host cluster.
+                oidcIssuer:
+                  type: string
+                  description: The issuer of the virtual cluster's service account tokens.
+                expiresAt:
+                  type: string
+                  description: When the virtual cluster expires, RFC 3339, with ttlHours.

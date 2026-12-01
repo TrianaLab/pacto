@@ -466,6 +466,9 @@ type TemplateDetail struct {
 	// path; HiddenCreatedServices counts those the caller's permissions hide.
 	CreatedServices       RefPreview `json:"createdServices"`
 	HiddenCreatedServices int        `json:"hiddenCreatedServices,omitempty"`
+	// ByRevision counts the created services the view shows per revision
+	// they came from, oldest version first.
+	ByRevision []RevisionUsage `json:"byRevision,omitempty" doc:"The created services this view shows per golden path revision they came from, oldest version first"`
 	// Signature is the newest revision's signature check, nil when no source
 	// that read it checks signatures (not checked). SignatureNote says what a
 	// check proves: the signer is the one the golden path's own contract
@@ -477,6 +480,13 @@ type TemplateDetail struct {
 	Instantiate       *TemplateInstantiation `json:"instantiate,omitempty"`
 	InstantiateReason string                 `json:"instantiateReason,omitempty"`
 	Provenance        string                 `json:"provenance" enum:"declared"`
+	// NoReadiness says the newest revision declares no readiness checks, so
+	// a service created from it starts without any.
+	NoReadiness bool `json:"noReadiness,omitempty" doc:"The newest revision declares no readiness checks: services created from it start without any"`
+	// Ladder is the ladder the newest revision assigns its new services,
+	// and Skeletons the languages a service may start from (2.6).
+	Ladder    string                      `json:"ladder,omitempty" doc:"The ladder the services created from the golden path follow"`
+	Skeletons []contract.TemplateSkeleton `json:"skeletons,omitempty" doc:"The languages a service created from the golden path may start from: pacto init --from --language picks one"`
 }
 
 // TemplateInstantiation is how to create a service from a golden path: the
@@ -497,6 +507,24 @@ type OriginDetail struct {
 	GoldenPath *EntityRef `json:"goldenPath,omitempty"`
 	Revision   *EntityRef `json:"revision,omitempty"`
 	Reason     string     `json:"reason,omitempty"`
+	// Behind is set when a newer revision of the golden path is in the view.
+	Behind *OriginBehind `json:"behind,omitempty" doc:"Set when the golden path has a newer revision in this view than the one the service came from: an info finding, never a compliance failure"`
+}
+
+// OriginBehind says a service came from an older revision of its golden
+// path than the newest one in the view: the version it came from, the
+// newest and the command that plans the upgrade.
+type OriginBehind struct {
+	Version string `json:"version"`
+	Newest  string `json:"newest"`
+	Upgrade string `json:"upgrade"`
+}
+
+// RevisionUsage is how many services in the view came from one revision
+// of a golden path.
+type RevisionUsage struct {
+	Version  string `json:"version"`
+	Services int    `json:"services"`
 }
 
 // InferredField is one value a local read implied or the bundle's
@@ -1153,6 +1181,8 @@ type ConsumeSnippet struct {
 	Policy        bool           `json:"policy"`
 	Entries       ConsumeEntries `json:"entries"`
 	YAML          string         `json:"yaml"`
+	// ExposeUI is "Expose the UI" when a configuration declares a ui block.
+	ExposeUI *ConsumeUIExposure `json:"exposeUI,omitempty"`
 }
 
 // ConsumeEntries are the contract entries of a consume snippet, one field per
@@ -1214,6 +1244,10 @@ type OfferingProvider struct {
 	LatestSupported *EntityRef `json:"latestSupported,omitempty"`
 	// Drift is the provider's [ServiceRecord.OfferingDrift].
 	Drift *OfferingDrift `json:"drift,omitempty" doc:"When the provider was accepted from an inferred offering: whether its source changed since"`
+	// Signature and Publisher are CurrentRevision's signature check and who
+	// signed it (see [PublisherLabel]); nil and empty without a current revision.
+	Signature *BundleSignature `json:"signature,omitempty" doc:"The signature check of the provider's current revision: who signed it, whether an installation rule, pin or policy accepted it"`
+	Publisher string           `json:"publisher,omitempty" doc:"Who signed the provider's current revision: a GitHub owner, an email, key:<fingerprint>, unsigned or not checked. Never says whether it is accepted"`
 }
 
 // OfferingProvidersPreview is a bounded preview of offering providers.
@@ -1817,6 +1851,10 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 		Interfaces:     interfacesPreview(nil, nil, nil, q.snap.GeneratedAt),
 		Configurations: cfgs, Policies: pols, Consume: consumeSnippet(q.snap, s, newest),
 		Availability: x.providerAvailability(s), Drift: s.OfferingDrift,
+	}
+	if newest != nil {
+		sig := revisionSignature(newest)
+		p.Signature, p.Publisher = &sig, PublisherLabel(sig)
 	}
 	if current != nil {
 		if rec := q.snap.Revisions[RevisionKey(current.Key)]; rec.Contract != nil {

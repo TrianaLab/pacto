@@ -31,7 +31,7 @@ func listTools(t *testing.T, server *mcpsdk.Server) map[string]*mcpsdk.Tool {
 var readOnlyPactoTools = map[string]bool{
 	"pacto_schema": true, "pacto_check": true, "pacto_skill": true, "pacto_impact": true,
 	"pacto_catalog_revision": true, "pacto_publish_plan": true, "pacto_capabilities": true,
-	"pacto_stats": true, "pacto_cluster_list": true,
+	"pacto_stats": true, "pacto_fleet_clusters": true, "pacto_cluster_list": true,
 }
 
 func wantReadOnly(name string) bool {
@@ -116,14 +116,11 @@ func ptr[T any](v T) *T { return &v }
 
 func TestAuthoringToolHints(t *testing.T) {
 	tools := listTools(t, mustNew("test", Authoring{}, Modes{}))
-	edit, create := tools["pacto_edit"].Annotations, tools["pacto_create"].Annotations
+	edit := tools["pacto_edit"].Annotations
 	if edit.DestructiveHint == nil || !*edit.DestructiveHint {
 		t.Errorf("pacto_edit removes entries in place: destructiveHint must be true, got %v", edit.DestructiveHint)
 	}
-	if create.DestructiveHint == nil || *create.DestructiveHint {
-		t.Errorf("pacto_create only adds files: destructiveHint must be false, got %v", create.DestructiveHint)
-	}
-	for name, a := range map[string]*mcpsdk.ToolAnnotations{"pacto_edit": edit, "pacto_create": create, "pacto_check": tools["pacto_check"].Annotations} {
+	for name, a := range map[string]*mcpsdk.ToolAnnotations{"pacto_edit": edit, "pacto_check": tools["pacto_check"].Annotations} {
 		if a.OpenWorldHint == nil || !*a.OpenWorldHint {
 			t.Errorf("%s follows references: openWorldHint must be true", name)
 		}
@@ -139,7 +136,7 @@ func TestAddToolPanicsWithoutAnnotations(t *testing.T) {
 			t.Errorf("addTool must refuse a tool without annotations, recovered %v", r)
 		}
 	}()
-	addTool(newBareServer("test", ""), &mcpsdk.Tool{Name: "bare", InputSchema: map[string]any{"type": "object"}},
+	addTool(newBareServer("test", mcpsdk.ServerOptions{}), &mcpsdk.Tool{Name: "bare", InputSchema: map[string]any{"type": "object"}},
 		func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 			return nil, nil, nil
 		})

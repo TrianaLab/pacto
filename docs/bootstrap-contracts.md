@@ -234,7 +234,7 @@ Each draft also holds a `pacto.inferred.yaml`, completed by the engine
   from the folder, so the cluster facts stay in the draft. A published bundle
   whose record carries cluster facts fails validation with
   `INFERRED_RECORD_INVALID`, unless the record holds a declaration.
-- `pacto declare <workload> --registry <registry>` publishes the draft as a
+- `pacto block publish service --start workload:<workload> --registry <registry>` publishes the draft as a
   contract-only version you sign, with its cluster facts; a key or an ambient
   token writes a `draft-<n>` tag a person accepts
   ([Declare a running service](publishing.md#declare-a-running-service)).
@@ -254,26 +254,24 @@ one.
 
 ## From an agent
 
-The MCP tool `pacto_create` with `pactify: true` and `paths` plans the same
-contracts for an agent. It plans only, unless the agent sets `dry_run` to
-false ([AI assistants](mcp-integration.md)).
+The MCP tool `pacto_block_plan` with kind `service` and start `scratch` and a
+`dir` plans the contract of one folder for an agent and writes nothing
+([AI assistants](mcp-integration.md)). Several folders or a whole cluster are
+drafted with `pacto init` on the command line.
 
-- With `cluster`, it takes `max_items`, `call_window` and `continue`, the
-  `--max-items`, `--call-window` and `--continue` flags. A read stopped by
-  `max_items` returns `continue`, and the next call passes it back to resume
-  the read.
-- `pacto_declare` plans a declaration of a running workload. An agent's write
-  is a `draft-<n>` tag, and the person it acts for accepts it with
-  `pacto declare <workload> --from-draft draft-<n>`
-  ([the agent write contract](mcp-reference.md#declare-a-running-service)).
+- `pacto_block_plan` with start `workload` plans a declaration of a running
+  workload, and `pacto_block_publish` writes it as a `draft-<n>` tag the
+  person it acts for accepts with
+  `pacto block publish service --start workload:<workload> --from-draft draft-<n>`
+  ([plan and publish a block](mcp-reference.md#plan-and-publish-a-block)).
 
 ## Declare a running workload
 
-`pacto declare <workload>` publishes a contract-only version of a running
+`pacto block publish service --start workload:<workload>` publishes a contract-only version of a running
 workload without a repository, signed by you
 ([declare a running service](publishing.md#declare-a-running-service)).
 
-- `pacto declare <workload> --draft` writes an unsigned `draft-<n>` tag with
+- `pacto block publish service --start workload:<workload> --draft` writes an unsigned `draft-<n>` tag with
   no login, for someone to accept later with `--from-draft draft-<n>`. Every
   plan lists the drafts waiting.
 - The dashboard does the same from an inferred service's page:
@@ -281,7 +279,7 @@ workload without a repository, signed by you
   signs with a fresh login of yours or saves a draft, and accepts the drafts
   that `--draft`, an agent or the panel wrote.
 - An external system has no workload: name its owner with
-  [`pacto claim <identity> --owner <team>`](inferred-contracts.md#claim-an-external-system),
+  [`pacto block plan service --start external:<identity> --owner <team>`](inferred-contracts.md#claim-an-external-system),
   which publishes through the same declaration.
 
 ## What's next

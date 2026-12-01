@@ -22,6 +22,44 @@ set -euo pipefail
 units_dir="${1:?usage: verify-public.sh <units-dir>}"
 : "${UNITS:?UNITS (units_json) is required}"
 
+# entry_repos <coordinate>: the starter catalog's entries are separate GHCR
+# packages under <coordinate's parent>/catalog/ (a package under
+# catalog/crossplane/), each created private like any other: list them from the
+# pack's source, catalog/starter/catalog.yaml, the file the pack is built from.
+# The upstream charts it mirrors (release/mirror/<chart>) live under
+# <coordinate's parent>/mirror/ and are pulled anonymously by Flux too.
+entry_repos() {
+  local base="${1%/*}/catalog"
+  yq -r '.entries[] | [.kind, .name] | @tsv' "$(dirname "$0")/../../catalog/starter/catalog.yaml" |
+    while IFS=$'\t' read -r kind name; do
+      if [ "$kind" = package ]; then echo "$base/crossplane/$name"; else echo "$base/$name"; fi
+    done
+  for dir in "$(dirname "$0")"/../mirror/*/; do
+    echo "${1%/*}/mirror/$(basename "$dir")"
+  done
+}
+
+# check <unit> <coordinate>: is the repository anonymously readable?
+check() {
+  local unit="$1" coord="$2" repo="${2#ghcr.io/}" code token
+  if [ "${PACTO_VERIFY_PUBLIC_LIST_ONLY:-}" = 1 ]; then
+    echo "$unit $repo"
+    return
+  fi
+  # GHCR refuses the anonymous token itself (403) for a private repository.
+  code="token-denied"
+  if token="$(curl -fsS --connect-timeout 10 --max-time 30 --retry 3 "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -er .token)"; then
+    code="$(curl -sS --connect-timeout 10 --max-time 30 --retry 3 -o /dev/null -w '%{http_code}' \
+      -H "Authorization: Bearer ${token}" "https://ghcr.io/v2/${repo}/tags/list")"
+  fi
+  if [ "$code" = 200 ]; then
+    echo "  ok: $unit -> $coord is public"
+  else
+    echo "::error::unit '$unit': anonymous read of $coord returned $code. A new GHCR package starts private: make it public and link it to the repository, then re-run this job."
+    failed=1
+  fi
+}
+
 failed=0
 for pkg in "$units_dir"/*/package.json; do
   read -r unit kind coord < <(jq -r '[.pacto.releaseUnit, .pacto.kind, .pacto.coordinate] | @tsv' "$pkg")
@@ -35,22 +73,14 @@ for pkg in "$units_dir"/*/package.json; do
     failed=1
     continue
   fi
-  repo="${coord#ghcr.io/}"
-  if [ "${PACTO_VERIFY_PUBLIC_LIST_ONLY:-}" = 1 ]; then
-    echo "$unit $repo"
-    continue
-  fi
-  # GHCR refuses the anonymous token itself (403) for a private repository.
-  code="token-denied"
-  if token="$(curl -fsS --connect-timeout 10 --max-time 30 --retry 3 "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -er .token)"; then
-    code="$(curl -sS --connect-timeout 10 --max-time 30 --retry 3 -o /dev/null -w '%{http_code}' \
-      -H "Authorization: Bearer ${token}" "https://ghcr.io/v2/${repo}/tags/list")"
-  fi
-  if [ "$code" = 200 ]; then
-    echo "  ok: $unit -> $coord is public"
-  else
-    echo "::error::unit '$unit': anonymous read of $coord returned $code. A new GHCR package starts private: make it public and link it to the repository, then re-run this job."
-    failed=1
+  check "$unit" "$coord"
+  if [ "$unit" = starter-catalog ]; then
+    if ! entries="$(set -o pipefail; entry_repos "$coord")" || [ -z "$entries" ]; then
+      echo "::error::unit '$unit': could not list its entries from catalog/starter/catalog.yaml"
+      failed=1
+      continue
+    fi
+    while read -r entry; do check "$unit" "$entry"; done <<<"$entries"
   fi
 done
 

@@ -145,7 +145,7 @@ func ReadProducers(data []byte) ([]Requirement, error) {
 func requirements(b producer.Binding) []Requirement {
 	out := make([]Requirement, 0, len(b.Producers)+1)
 	for _, env := range slices.Sorted(maps.Keys(b.Producers)) {
-		out = append(out, Requirement{Kind: RequirementProducer, Name: env, Ref: b.Producers[env], Cost: b.Cost})
+		out = append(out, Requirement{Kind: RequirementProducer, Name: env, Ref: b.Producers[env], Cost: b.Cost, Environments: []string{env}})
 	}
 	if o := b.Observed; o != nil {
 		out = append(out, Requirement{Kind: RequirementProducer, Name: o.Name, Observed: o.Detection, Cost: b.Cost})

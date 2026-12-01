@@ -20,8 +20,9 @@ import (
 const wrapSchemaFile = "configuration/provisioning.schema.json"
 
 // offeringPlanner plans the offering kind: an inferred offering accepted
-// through the declare engine (start inferred), and a workload that already
-// runs wrapped as a draft offering (start wrap).
+// through the declare engine (start inferred), a workload that already
+// runs wrapped as a draft offering (start wrap) and a signed catalog copied
+// into the registry (start catalog).
 type offeringPlanner struct{ s *Service }
 
 // Plan plans c through the engine its start names.
@@ -35,6 +36,8 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		return p, err
 	case "wrap":
 		return planWrap(c)
+	case "catalog":
+		return catalogPlanner(pl).Plan(ctx, c)
 	}
 	return block.Plan{}, block.NoStart(c)
 }
@@ -42,8 +45,11 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 // Publish writes an accepted offering as the declare engine does. A wrapped
 // draft is published from its folder: nothing here writes it.
 func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if p.Change.Start.Name() == "inferred" {
+	switch p.Change.Start.Name() {
+	case "inferred":
 		return declareBlock(ctx, pl.s, offeringRequest(ctx, p.Change), p, a)
+	case "catalog":
+		return catalogPlanner(pl).Publish(ctx, p, a)
 	}
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a wrapped draft is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
 }
@@ -59,7 +65,7 @@ func observedProducer(name, detection string) []byte {
 // names from the contribution its inferred start pins, at c's version and
 // owner.
 func offeringRequest(ctx context.Context, c block.Change) DeclareRequest {
-	req := blockCaller(ctx).Declare
+	req := BlockCallerOf(ctx).Declare
 	req.Service, req.From = fleet.OfferingSubjectPrefix+c.Name, contract.OCIScheme+c.Start.Inferred.String()
 	req.Registry, req.Version, req.Owner = cmp.Or(c.Registry, req.Registry), cmp.Or(c.Version, req.Version), cmp.Or(c.Owner, req.Owner)
 	req.OnBehalfOf = cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
@@ -86,16 +92,15 @@ func planWrap(c block.Change) (block.Plan, error) {
 	if d.Files == nil {
 		return p, &p.Refusals[0] // wrapgen drafts nothing only when it refused
 	}
-	p.Declarations, p.Files, p.Params = d.Files[DefaultContractPath], d.Files, schemaDoc(d.Files[wrapSchemaFile])
-	p.IntentDigest = filesDigest(d.Files)
+	p.Declarations, p.Files, p.Params, p.IntentDigest = d.Files[DefaultContractPath], d.Files, schemaDoc(d.Files[wrapSchemaFile]), filesDigest(d.Files)
 	if len(p.Refusals) > 0 {
 		return p, &p.Refusals[0]
 	}
 	return p, nil
 }
 
-// filesDigest is the intent digest of a draft's files: every path and its
-// bytes, in path order.
+// filesDigest is the intent digest of a draft's files: every name and its
+// bytes, in name order.
 func filesDigest(files map[string][]byte) string {
 	h := sha256.New()
 	for _, name := range slices.Sorted(maps.Keys(files)) {

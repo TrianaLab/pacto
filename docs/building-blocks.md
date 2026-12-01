@@ -43,6 +43,22 @@ real field:
   to the composite field of the producer the offering's `producers.yaml`
   names, pinned to a digest.
 
+A producer in `producers.yaml` may name the environments it makes the
+offering in, so one claim shape has a producer per environment:
+
+```yaml
+producers:
+  - {name: cloudnative-pg, ref: <ref>@sha256:<digest>, environments: [dev, staging]}
+  - {name: rds, ref: <ref>@sha256:<digest>, environments: [production]}
+```
+
+An environment two producers name does not read. When every producer names
+its environments, an environment the platform map makes the offering
+available in and no producer names is `OfferingWithoutProducer` at
+`producers.<env>`; with no platform map read the plan notes
+`AVAILABILITY_UNCHECKED` and needs a person. A producer that names no
+environment makes the offering everywhere.
+
 Pacto checks each parameter against its bound field:
 
 | Finding | Code |
@@ -89,9 +105,14 @@ leads back to its block, service and environment:
 | `pacto.trianalab.io/source` (annotation) | the block as `<repository>@<digest>` |
 
 `pacto block test` renders the block and refuses an object that lacks one of
-these labels with `ObjectNotLabeled`. A sandbox instance that
-`pacto block test --sandbox` starts also carries `pacto.trianalab.io/expires`,
-and the Crossplane adapter deletes it once that time has passed.
+these labels with `ObjectNotLabeled`.
+
+`pacto block test <ref> --sandbox --stage <namespace>/<name>` starts a sandbox
+instance of a published offering on that Stage. It is a provision operation
+proposed with your identity, so the provision gates and the approval rules
+apply. A sandbox never runs in production (`SandboxInProduction`). Its
+resource carries `pacto.trianalab.io/expires`, and the Crossplane adapter
+deletes it once that time has passed.
 
 Objects Pacto adopts or wraps are labelled only when their ownership moves to
 Pacto. Objects Pacto only observes are never labelled.

@@ -22,6 +22,7 @@ import (
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 	sigsyaml "sigs.k8s.io/yaml"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/xrdoffering"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
@@ -125,14 +126,13 @@ func TestRenderLegacyClaim(t *testing.T) {
 	}
 }
 
-func TestRenderConnectionSecretName(t *testing.T) {
-	staging := render(t, change(delivery.ProvisionCreate), "staging", 1)
-	dev := render(t, change(delivery.ProvisionCreate), "dev", 1)
-	if got := str(t, staging, xrSecretRef...); got != delivery.ResourceName("billing", "invoices", "database", "staging") {
-		t.Errorf("secret = %q", got)
-	}
-	if str(t, staging, xrSecretRef...) == str(t, dev, xrSecretRef...) {
-		t.Error("two environments share one connection Secret")
+// TestRenderXRNamesNoConnectionSecret: Crossplane v2's XR CRD has no
+// spec.crossplane.writeConnectionSecretToRef (its Composition composes the
+// Secret), so the apiserver would prune it; a Claim still names one.
+func TestRenderXRNamesNoConnectionSecret(t *testing.T) {
+	obj := render(t, change(delivery.ProvisionCreate), "staging", 1)
+	if _, found, _ := unstructured.NestedFieldNoCopy(obj.Object, "spec", "crossplane", "writeConnectionSecretToRef"); found {
+		t.Errorf("the v2 XR names a connection Secret: %v", obj.Object["spec"])
 	}
 }
 
@@ -410,5 +410,56 @@ func TestAdapterWritesBlockLabels(t *testing.T) {
 	}
 	if why := labelBlock(render(t, c, "staging", 1), c, svc, "staging", ""); !strings.Contains(why, "ObjectNotLabeled") && !strings.Contains(why, "block-version") {
 		t.Errorf("why = %q", why)
+	}
+}
+
+// TestRenderResolvesAnnotatedOffering pins that the adapter and the mapper
+// resolve an offering slug with one rule: the annotation names http-route and
+// oidc-auth, and postgresql keeps its kind.
+func TestRenderResolvesAnnotatedOffering(t *testing.T) {
+	named := func(kind, plural, annotation string) unstructured.Unstructured {
+		x := xrd(t, "xrd-v2.yaml")
+		x.SetName(plural + ".catalog.pacto.trianalab.io")
+		_ = unstructured.SetNestedField(x.Object, kind, "spec", "names", "kind")
+		_ = unstructured.SetNestedField(x.Object, plural, "spec", "names", "plural")
+		if annotation != "" {
+			x.SetAnnotations(map[string]string{xrdoffering.SlugAnnotation: annotation})
+		}
+		return x
+	}
+	all := []unstructured.Unstructured{named("Route", "routes", "http-route"),
+		named("OIDCAuth", "oidcauths", "oidc-auth"), named("PostgreSQL", "postgresqls", "")}
+	for i, offering := range []string{"http-route", "oidc-auth", "postgresql"} {
+		o, err := xrdoffering.Map(&all[i], nil, "6.5.0")
+		if err != nil || o.Slug != offering {
+			t.Fatalf("mapper slug %q, err %v, want %q", o.Slug, err, offering)
+		}
+		c := change(delivery.ProvisionCreate)
+		c.Offering = offering
+		obj, err := Render(c, nil, classes, svc, "staging", 1, "r", all)
+		if err != nil {
+			t.Fatalf("%s: %v", offering, err)
+		}
+		if obj.GetKind() != all[i].Object["spec"].(map[string]any)["names"].(map[string]any)["kind"] {
+			t.Errorf("%s rendered kind %s", offering, obj.GetKind())
+		}
+	}
+}
+
+// TestRenderRestoreOntoTheClaim: a restore change renders spec.restore,
+// which the offering's Composition composes the restore from; every other
+// change renders none.
+func TestRenderRestoreOntoTheClaim(t *testing.T) {
+	c := change(delivery.ProvisionRestore)
+	c.Restore = &delivery.RestoreParams{Configuration: "database", PointInTime: "2026-11-30T10:00:00Z", TargetNamespace: "team-billing"}
+	obj := render(t, c, "staging", 3)
+	if str(t, obj, "spec", "restore", "pointInTime") != "2026-11-30T10:00:00Z" || str(t, obj, "spec", "restore", "targetNamespace") != "team-billing" {
+		t.Fatalf("spec.restore = %v", obj.Object["spec"])
+	}
+	if _, ok, _ := unstructured.NestedMap(obj.Object, "spec", "restore", "snapshot"); ok {
+		t.Fatal("a point-in-time restore renders a snapshot")
+	}
+	if _, ok, _ := unstructured.NestedMap(render(t, change(delivery.ProvisionUpdate), "staging", 4).Object, "spec", "restore"); ok {
+		t.Fatal("an update renders spec.restore")
 	}
 }

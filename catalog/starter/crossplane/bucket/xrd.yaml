@@ -1,0 +1,36 @@
+# An S3-compatible bucket for one service. The offering's class picks the
+# Composition; quotaGi is the volume the bucket's server stores data on.
+# Status names the Secret holding the endpoint, the bucket name and the
+# credentials.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: buckets.catalog.pacto.trianalab.io
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: Bucket, plural: buckets}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: An S3-compatible bucket for one service, served from its namespace.
+          properties:
+            spec:
+              type: object
+              properties:
+                quotaGi:
+                  type: integer
+                  description: The space the bucket may use in GiB.
+                  minimum: 1
+                  maximum: 1000
+                  default: 10
+            status:
+              type: object
+              properties:
+                secretName:
+                  type: string
+                  description: The Secret holding AWS_ENDPOINT_URL, BUCKET, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.

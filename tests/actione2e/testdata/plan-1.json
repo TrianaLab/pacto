@@ -1,0 +1,99 @@
+{
+  "platform": "github",
+  "registry": {
+    "value": "ghcr.io/trianalab/pacto-e2e",
+    "source": "GITHUB_REPOSITORY_OWNER"
+  },
+  "base": {
+    "value": "origin/main",
+    "source": "GITHUB_BASE_REF"
+  },
+  "oidc": false,
+  "snapshot": {
+    "asOf": "2026-11-30T10:00:00Z",
+    "completeness": "complete",
+    "sources": [
+      {
+        "name": "target-state",
+        "status": "ok"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "service": "payments",
+      "dir": ".",
+      "repository": "ghcr.io/trianalab/pacto-e2e/payments",
+      "changed": "yes",
+      "baseline": "1.4.0",
+      "baselineDigest": "sha256:abababababababababababababababababababababababababababababababab",
+      "next": "2.0.0",
+      "classification": "BREAKING",
+      "impact": {
+        "gate": "blocked",
+        "text": "blocked: 1 consumer breaks",
+        "blocking": [
+          "checkout"
+        ],
+        "sources": [
+          "target-state"
+        ],
+        "digest": ""
+      },
+      "inferred": 0,
+      "consumers": [
+        {
+          "service": "checkout",
+          "owner": "team-checkout",
+          "environments": [
+            "production"
+          ],
+          "confidence": "observed",
+          "verdict": "breaks",
+          "required": true
+        }
+      ],
+      "consumersTotal": 1,
+      "changes": {
+        "breaking": [
+          {
+            "path": "interfaces[api].operations[POST /v1/refunds]",
+            "type": "removed",
+            "reason": "operation removed"
+          }
+        ],
+        "breakingTotal": 1
+      },
+      "compliance": "compliant",
+      "refusals": [
+        {
+          "code": "DependencyRangeBroken",
+          "subject": "checkout",
+          "path": "dependencies[payments].compatibility",
+          "message": "checkout runs and its range ^1.0.0 rejects payments 2.0.0",
+          "cli": "pacto impact oci://ghcr.io/trianalab/pacto-e2e/payments@sha256:abababababababababababababababababababababababababababababababab .",
+          "mcp": "pacto_impact"
+        }
+      ],
+      "refusalsTotal": 1,
+      "suggestions": [
+        {
+          "file": "pacto.yaml",
+          "line": 12,
+          "endLine": 12,
+          "code": "RangeNotProposed",
+          "message": "declare the ledger versions this service accepts",
+          "replace": "  - name: ledger\n    compatibility: \"^2.0.0\""
+        }
+      ],
+      "suggestionsTotal": 1
+    }
+  ],
+  "gate": "blocked",
+  "exit": 1,
+  "reason": "blocked: 1 of 1 services",
+  "pacto": {
+    "version": "5.0.0",
+    "commit": "0123456789abcdef0123456789abcdef01234567"
+  }
+}

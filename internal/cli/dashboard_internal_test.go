@@ -665,6 +665,23 @@ func TestDashboardIndexFlag(t *testing.T) {
 	}
 }
 
+// TestDashboardTrustedRootReachesProvenance: the trusted root the operator
+// mounts (PACTO_DASHBOARD_TRUSTED_ROOT, the installation's
+// delivery.publishers.trustedRoot) verifies the fleet's registry signatures,
+// as pacto fleet --trusted-root does, so the CLI and the UI read the same
+// signature; unset is public-good Sigstore.
+func TestDashboardTrustedRootReachesProvenance(t *testing.T) {
+	for _, want := range []string{"/etc/pacto/trusted-root/trusted_root.json", ""} {
+		t.Setenv("PACTO_DASHBOARD_TRUSTED_ROOT", want)
+		v := envViper()
+		newDashboardCommand(app.NewService(nil, nil), v, "test", defaultDeps())
+		fopts := dashboardFleetOptions("", nil, nil, nil, dashboardSources{trustedRoot: v.GetString("dashboard.trusted-root")})
+		if got := fopts.Provenance.TrustedRoot; got != want {
+			t.Errorf("PACTO_DASHBOARD_TRUSTED_ROOT=%q: the provenance checker verifies with %q", want, got)
+		}
+	}
+}
+
 // TestDashboardIndexAloneStarts: an index is a data source of its own.
 func TestDashboardIndexAloneStarts(t *testing.T) {
 	isolateHost(t)

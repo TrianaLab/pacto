@@ -252,6 +252,10 @@ type ProvisionedOptions struct {
 	// Mismatches are the dot paths it found different after apply (no values).
 	UsageNotReported bool
 	Mismatches       []string
+	// ExpiresAt is when the resource stops being usable unless renewed;
+	// Reason is why it is not Ready, in the provider's words.
+	ExpiresAt *time.Time
+	Reason    string
 }
 
 // ProvisionedEvidence builds the EvidenceSet a platform adapter reports: the
@@ -268,7 +272,7 @@ func (s *Service) ProvisionedEvidence(opts ProvisionedOptions) (evidence.Evidenc
 	return finishResourceReport(set, evidence.ResourceProvisioned, use, opts.Environment, opts.Outcome, func(prov evidence.Provenance) (evidence.Observation, error) {
 		return evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: opts.Provider,
 			ExternalRef: opts.ExternalRef, Phase: evidence.ProvisionPhase(opts.Phase), Environment: opts.Environment,
-			UsageNotReported: opts.UsageNotReported, Mismatches: opts.Mismatches}, prov), nil
+			UsageNotReported: opts.UsageNotReported, Mismatches: opts.Mismatches, ExpiresAt: opts.ExpiresAt, Reason: opts.Reason}, prov), nil
 	})
 }
 

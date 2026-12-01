@@ -46,6 +46,11 @@ import (
 // offering name, and ConsumablePartial says that read was partial.
 type CreateFrom struct {
 	Path, Owner, Namespace, Repository, Revision string
+	// Skeleton is the language the service starts from, among the golden
+	// path's skeletons; empty picks the only one.
+	Skeleton string
+	// Variables are the values of the golden path's template variables.
+	Variables map[string]any
 	// Caller is the reviewed person or agent the create runs for: the
 	// default revision names them, and only their own drafts are listed.
 	Caller            string
@@ -64,6 +69,14 @@ type CreateFrom struct {
 	// at (<dashboard URL>#/fleet/services/<golden path key>), set by a host
 	// that serves one; a written draft's AcceptURL adds its name and tag.
 	ReviewURL string
+	// AllowedFor is the allowed lists of the installation an environment
+	// targets, nil when they are not read (then the gate checks them at
+	// plan); a nil AllowedFor reads none.
+	AllowedFor func(env string) *validation.AllowedLists
+	// SignedOnly holds a golden path whose signature no template key
+	// verified (unknown or unverified) with BlockSignatureUnverified, for
+	// a person: the block planner never creates from one.
+	SignedOnly bool
 }
 
 // OfferingPick is the values a create sets on one offering: once for every
@@ -94,22 +107,28 @@ func (o CreateOffering) provides(repo string) bool {
 // the path it is at (configurations[<name>].values.<key> or
 // environments[<env>].<configuration>.<key>), the closest valid value (or
 // the values an enum or class allows) and the pacto init and
-// pacto_create_service fixes.
+// pacto_block_plan fixes.
 type CreateRefusal = refusal.Refusal
 
 // CreatePlan is what a create adds to a plan: the golden path and its
 // signature step, the namespace reviewed, the revision the write sends back,
-// the pacto init that recreates the folder (with the values file it reads)
-// and how complete the consumable read was.
+// the pacto init that recreates the folder (with the values file it reads),
+// how complete the consumable read was and the sensitive files it writes.
 type CreatePlan struct {
-	Path                   string             `json:"path"`
-	Signature              fleet.CreationStep `json:"signature"`
-	Namespace              string             `json:"namespace"`
-	Revision               string             `json:"revision"`
-	InitCLI                string             `json:"initCLI"`
-	ValuesFile             string             `json:"valuesFile,omitempty"`
-	ConsumableAsOf         string             `json:"consumableAsOf,omitempty"`
-	ConsumableCompleteness string             `json:"consumableCompleteness"`
+	Path       string             `json:"path"`
+	Signature  fleet.CreationStep `json:"signature"`
+	Namespace  string             `json:"namespace"`
+	Revision   string             `json:"revision"`
+	InitCLI    string             `json:"initCLI"`
+	ValuesFile string             `json:"valuesFile,omitempty"`
+	// VariablesFile is the text of CreateVariablesFile when the create set
+	// template variables.
+	VariablesFile          string `json:"variablesFile,omitempty"`
+	ConsumableAsOf         string `json:"consumableAsOf,omitempty"`
+	ConsumableCompleteness string `json:"consumableCompleteness"`
+	// Sensitive are the files the created service gets that only a person
+	// approves (CI, code owners, a Dockerfile or a secret reference).
+	Sensitive []string `json:"sensitive,omitempty"`
 }
 
 // CreatedService is the person's own handover after a published create:
@@ -129,6 +148,10 @@ type CreatedService struct {
 // pacto init merges an array as a whole.
 const CreateValuesFile = "pacto-create-values.yaml"
 
+// CreateVariablesFile is the variables file InitCLI reads when a create set
+// template variables.
+const CreateVariablesFile = "pacto-create-variables.yaml"
+
 // createRevisionPrefix starts the default revision of a created service.
 const createRevisionPrefix = "pacto-create:"
 
@@ -142,9 +165,11 @@ const (
 	createdDraftCLI    = "%s:%s is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from"
 	createdDraftExtra  = "%s:%s holds content its golden path and values do not produce: create the service again"
 	partialNote        = "the offerings list is partial: an offering not listed may exist"
-	serviceExistsText  = "%s is already taken in this registry: pick another name, or adopt your own service with pacto declare"
+	serviceExistsText  = "%s is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"
 	noWorkloadYet      = "a created service has no workload yet"
 	unverifiedPathNote = "the golden path's signature is not verified (" + string(refusal.BlockSignatureUnverified) + "): it is held for a person, who reviews and signs what it creates; an agent's create stays a draft"
+	heldPathText       = "the golden path %s has no verified signature (%s)"
+	whoSigns           = "it is held for a person: one who holds a template key the trust config names signs it, or passes --trust with the key that signed it"
 	envValuesNote      = "pacto init sets no per-environment value: the environment files this plan publishes hold them, and the published files (the zip or pacto pull) carry them"
 )
 
@@ -172,9 +197,20 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 		return err
 	}
 	pl.dir = filepath.Join(pl.scratch, name)
-	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)}, InitFrom{From: c.Path, Trust: c.Trust})
+	// The sensitive files go to the scratch folder: the plan lists them and
+	// the block planner holds them for a person.
+	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)},
+		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, ConfirmSensitive: func([]string) bool { return true }})
 	if err != nil {
 		return err
+	}
+	av, avErr := pl.s.availability(ctx)
+	refused, ladderNotes := block.LadderBundles(r.Ladder, r.Bundles, av, avErr)
+	if len(refused) > 0 {
+		return &refused[0]
+	}
+	if sig := signatureStep(r.Steps); c.SignedOnly && sig.Status != fleet.StepStatusDone {
+		return refusal.New(refusal.BlockSignatureUnverified, c.Path, fmt.Sprintf(heldPathText, c.Path, sig.Detail))
 	}
 	valuesFile, err := pl.applyOfferings(ctx)
 	if err != nil {
@@ -183,8 +219,16 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	pl.rec = &contract.InferredRecord{Format: contract.InferredRecordFormat,
 		Inputs: contract.InferredInputs{Pacto: pl.s.buildVersion(), Discovery: discover.Version}, Fields: []contract.Inferred{}}
 	pl.plan.Create = &CreatePlan{Path: c.Path, Signature: signatureStep(r.Steps), Namespace: c.Namespace, Revision: c.Revision,
-		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete)}
+		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete),
+		Sensitive: r.Sensitive}
+	if len(c.Variables) > 0 {
+		data, _ := yaml.Marshal(c.Variables) // ponytail: decoded values always marshal
+		pl.plan.Create.VariablesFile = string(data)
+	}
 	pl.plan.Notes = append(pl.plan.Notes, fmt.Sprintf(createdNote, c.Path))
+	for _, n := range ladderNotes {
+		pl.plan.Notes = append(pl.plan.Notes, string(n.Code)+" "+n.Path+": "+n.Message+"; whether every environment of the "+r.Ladder+" ladder offers what the golden path bundles is unknown")
+	}
 	if pl.plan.Create.Signature.Status != fleet.StepStatusDone {
 		pl.plan.Notes = append(pl.plan.Notes, unverifiedPathNote)
 	}
@@ -301,6 +345,9 @@ type createDoc struct {
 	doc      map[string]any
 	envFiles map[string]map[string]any // environment -> configuration -> values
 	refusals []CreateRefusal
+	// notes are the rules block.Checked could not judge, for the plan's
+	// notes: unknown, never a pass.
+	notes []string
 	// pathConfigs is how many configurations the golden path itself
 	// declares; a pick appends after them.
 	pathConfigs int
@@ -336,6 +383,7 @@ func (pl *declarePlanner) applyOfferings(ctx context.Context) (string, error) {
 	if len(d.refusals) > 0 {
 		return "", refusedCreate(d.refusals)
 	}
+	pl.plan.Notes = append(pl.plan.Notes, d.notes...)
 	// The record a declaration carries needs 2.5, which keeps every older
 	// field.
 	if v, _ := d.doc["pactoVersion"].(string); validation.InferredRecordNeedsRaise(v) {
@@ -563,7 +611,7 @@ func (d *createDoc) check(refs validation.ConfigRefs, initCLI string) {
 		case accepted && err != nil:
 			refuse(*refusal.New(refusal.OfferingAcceptanceUnknown, "configurations["+cfgName+"]", "Pacto could not read the schema configuration "+cfgName+" selects in offering "+name+", so its values are not checked: try again"))
 		default:
-			d.checkConfiguration(i, cfgName, name, schema, cfg, initCLI, refuse)
+			d.checkConfiguration(i, cfgName, name, schema, cfg, refs, initCLI, refuse)
 		}
 	}
 }
@@ -580,12 +628,13 @@ func refSchema(r validation.ResolvedConfigRef) (map[string]any, error) {
 }
 
 // checkConfiguration checks configuration i (named cfgName, of offering
-// name) with block.Check, the offerings the caller may consume as its
-// facts: an acceptance refusal goes to refuse as it is, and each value
-// refusal is rewritten into its stable form. Only a configuration the
-// golden path itself declares gets a pacto init fix: an appended one is not
-// in the folder pacto init writes.
-func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg map[string]any, initCLI string, refuse func(CreateRefusal)) {
+// name) with block.Checked, the offerings the caller may consume as its
+// facts and refs, the document's configurations, for its dependency rules:
+// an acceptance refusal goes to refuse as it is, each value refusal is
+// rewritten into its stable form and each rule it could not judge is a
+// note. Only a configuration the golden path itself declares gets a pacto
+// init fix: an appended one is not in the folder pacto init writes.
+func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg map[string]any, refs validation.ConfigRefs, initCLI string, refuse func(CreateRefusal)) {
 	values, _ := cfg["values"].(map[string]any)
 	perEnv := map[string]map[string]any{}
 	for env, file := range d.envFiles {
@@ -597,14 +646,59 @@ func (d *createDoc) checkConfiguration(i int, cfgName, name string, schema, cfg 
 		initCLI = ""
 	}
 	in := block.Input{Block: block.Block{Kind: block.KindOffering, Name: name, Params: schema}, Values: values, Environments: perEnv,
-		Facts: block.Facts{Consumable: slices.AppendSeq([]string{}, maps.Keys(d.c.Consumable)), Read: !d.c.ConsumablePartial}}
-	for _, r := range block.Check(context.Background(), in) {
+		Facts: block.Facts{Consumable: slices.AppendSeq([]string{}, maps.Keys(d.c.Consumable)), Read: !d.c.ConsumablePartial}, Refs: refs}
+	refused, notes := block.Checked(context.Background(), in)
+	for _, r := range refused {
 		if r.Path == "offerings["+name+"]" {
 			refuse(r)
 			continue
 		}
 		d.refusals = append(d.refusals, createRefusal(r, i, cfgName, name, initCLI))
 	}
+	allRead := d.checkAllowed(in, func(r refusal.Refusal) { refuse(createRefusal(r, i, cfgName, name, initCLI)) })
+	for _, n := range notes {
+		if n.Code == refusal.AllowedListUnchecked && allRead {
+			continue // every environment's list judged it above
+		}
+		d.notes = append(d.notes, fmt.Sprintf("configurations[%s].%s: %s (%s): %s", cfgName, n.Path, n.Message, n.Code, n.Next))
+	}
+}
+
+// allowedCodes are the refusals of a value outside an installation list.
+var allowedCodes = []refusal.Code{refusal.HostNotAllowed, refusal.IssuerNotAllowed, refusal.IdentityProviderNotAllowed}
+
+// checkAllowed checks in's values, once and for each environment the
+// document declares, against the allowed lists of the installation that
+// environment targets, never an intersection: a value set once is refused
+// for each environment whose list does not hold it, named in the message.
+// An environment whose lists are not read checks nothing here; allRead is
+// false then, or when the document declares no environment.
+func (d *createDoc) checkAllowed(in block.Input, refuse func(refusal.Refusal)) (allRead bool) {
+	envs := d.environments()
+	if d.c.AllowedFor == nil || len(envs) == 0 {
+		return false
+	}
+	allRead = true
+	for _, e := range envs {
+		env, _ := e["name"].(string)
+		lists := d.c.AllowedFor(env)
+		if lists == nil {
+			allRead = false
+			continue
+		}
+		one := in
+		one.Environments, one.Facts.Allowed = map[string]map[string]any{}, lists
+		if v, ok := in.Environments[env]; ok {
+			one.Environments[env] = v
+		}
+		for _, r := range block.Check(context.Background(), one) {
+			if slices.Contains(allowedCodes, r.Code) {
+				r.Message += " (environment " + env + ")"
+				refuse(r)
+			}
+		}
+	}
+	return allRead
 }
 
 // createRefusal is block.Check's refusal r of configuration i (named
@@ -668,9 +762,18 @@ func nested(dotted string, v any) map[string]any {
 	return out
 }
 
-// mcpPick is the pacto_create_service argument fragment that sets p.
+// mcpPick is the pacto_block_plan argument fragment that sets p: its
+// values under the offering, once or per environment, as the golden-path
+// start reads them.
 func mcpPick(p OfferingPick) string {
-	data, _ := json.Marshal(map[string]any{"offerings": []OfferingPick{p}}) // ponytail: decoded values always marshal
+	args := map[string]any{}
+	if p.Values != nil {
+		args["values"] = map[string]any{p.Offering: p.Values}
+	}
+	for env, v := range p.Environments {
+		args["environments"] = map[string]any{env: map[string]any{p.Offering: v}}
+	}
+	data, _ := json.Marshal(args) // ponytail: decoded values always marshal
 	return string(data)
 }
 
@@ -722,9 +825,10 @@ func createIntent(c CreateFrom) string {
 		rev = ""
 	}
 	data, _ := json.Marshal(struct {
-		Path, Owner, Namespace, Repository, Revision string
-		Offerings                                    []OfferingPick
-	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, picks}) // ponytail: decoded values always marshal
+		Path, Owner, Namespace, Repository, Revision, Skeleton string
+		Offerings                                              []OfferingPick
+		Variables                                              map[string]any `json:",omitempty"`
+	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks, c.Variables}) // ponytail: decoded values always marshal
 	return string(data)
 }
 
@@ -741,8 +845,14 @@ func (req DeclareRequest) createInit(values bool) string {
 	repo := cmp.Or(c.Repository, strings.TrimSuffix(req.Registry, "/")+"/"+req.Service)
 	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(c.Path), "--owner", shellquote.Quote(c.Owner),
 		"--registry", shellquote.Quote(path.Dir(repo))}
+	if c.Skeleton != "" {
+		parts = append(parts, "--language", shellquote.Quote(c.Skeleton))
+	}
 	if values {
 		parts = append(parts, "--values", CreateValuesFile)
+	}
+	if len(c.Variables) > 0 {
+		parts = append(parts, "--variables", CreateVariablesFile)
 	}
 	return strings.Join(parts, " ")
 }

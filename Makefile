@@ -20,7 +20,7 @@ IMAGE := ghcr.io/trianalab/pacto/dashboard
 .PHONY: build test test-integration test-fleet-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
         test-acceptance-compose-selftest \
         test-browser test-browser-layout-full test-browser-live test-browser-compose docs-screenshots \
-        e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs docker-build docker-run \
+        e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs gen-agent-context docker-build docker-run \
         e2e-operational-graph e2e-operational-graph-core e2e-operational-graph-up e2e-operational-graph-status \
         e2e-operational-graph-logs e2e-operational-graph-down e2e-otel e2e-dashboard-wasm e2e-dashboard-kind \
         e2e-evidence-kind e2e-reconcile-kind e2e-upgrade-kind \
@@ -60,11 +60,14 @@ build:
 test:
 	go test -race ./... -v
 
-# The fleet map's time and byte budgets (Review note N5 of the 509-S12 plan):
-# without the race detector or coverage, so the times are the product's. 3000
-# services always; 10000 with PACTO_SCALE_FULL=1.
+# The fleet map's time and byte budgets (Review note N5 of the 509-S12 plan)
+# and every agent read's row of pkg/fleet/budgets.json, over MCP and its CLI
+# twin: without the race detector or coverage, so the times are the
+# product's. 3000 services always; 10000 with PACTO_SCALE_FULL=1.
 test-fleet-budgets:
-	CGO_ENABLED=0 go test ./pkg/dashboard -run TestFleetMapBudget -count=1 -v
+	CGO_ENABLED=0 go test ./pkg/dashboard -run 'TestFleetMapBudget|TestFleetRelatedBudget' -count=1 -v
+	CGO_ENABLED=0 go test ./internal/mcp -run TestAgentBudget -count=1 -v
+	CGO_ENABLED=0 go test ./internal/cli -run TestAgentBudgetCLI -count=1 -v -timeout 30m
 
 # Level 2 — integration. The CLI driven IN PROCESS against a real in-process OCI
 # registry and a real plugin binary on PATH: several real components wired
@@ -348,6 +351,10 @@ check-section:
 
 gen-cli-docs:
 	go run ./cmd/gendocs/
+
+# gen-agent-context writes docs/llms.txt, the agent context pacto skills prints.
+gen-agent-context:
+	go run ./cmd/pacto skills > docs/llms.txt
 
 # --- Generated dashboard TypeScript SDK (ADR-6) ---------------------------------
 # Huma/OpenAPI is the single source of truth for dashboard HTTP transport. The

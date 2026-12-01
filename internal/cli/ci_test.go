@@ -19,6 +19,8 @@ func ciEnvOff(t *testing.T) {
 	} {
 		t.Setenv(k, "")
 	}
+	// No ambient cluster: a plan reads no installation ladder.
+	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "none"))
 }
 
 // ciRepo writes a repository with two services and a folder the root

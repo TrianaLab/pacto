@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -15,22 +16,77 @@ import (
 // goldenPathPlanner plans the golden-path kind: a service created from the
 // golden path its start pins (start golden-path), and a golden path
 // accepted from a template a catalog holds (start inferred, the template's
-// <namespace>/<name>, read by the caller), both through the declare engine.
+// <namespace>/<name>, read by the caller), both through the declare engine,
+// and a service moved to a newer revision of the golden path it came from
+// (start upgrade-origin), in the caller's working tree.
 type goldenPathPlanner struct{ s *Service }
 
-// Plan plans the created service c names.
+// Plan plans the created service c names. A golden path whose signature
+// no template key verified is held: the plan needs a person
+// (BlockSignatureUnverified), says who signs and has no intent digest.
 func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start.Name() == "upgrade-origin" {
+		u, err := pl.upgrade(ctx, c)
+		if err != nil {
+			return block.Plan{}, err
+		}
+		return u.plan(), nil
+	}
 	req, err := goldenPathRequest(ctx, c)
 	if err != nil {
 		return block.Plan{}, err
 	}
-	return planDeclared(ctx, pl.s, req)
+	p, err := planDeclared(ctx, pl.s, req)
+	if r, ok := refusal.As(err); ok && r.Code == refusal.BlockSignatureUnverified {
+		r.Message += "; " + whoSigns
+		p.NeedsPerson, p.Refusals = []refusal.Code{r.Code}, []refusal.Refusal{*r}
+	}
+	if dp := seen(ctx).DeclarePlan; err == nil && dp != nil && dp.Create != nil {
+		holdSensitive(&p, dp.Create.Sensitive)
+	}
+	return p, err
 }
 
-// Publish writes the created service as the declare engine does.
+// holdSensitive lists each sensitive file a created service gets apart and
+// holds the plan for a person (TemplateFileSensitive): an agent's publish
+// stays a draft a person reviews.
+func holdSensitive(p *block.Plan, files []string) {
+	for _, f := range files {
+		p.Notes = append(p.Notes, block.Note{Code: refusal.TemplateFileSensitive, Path: f,
+			Message: "a sensitive file (CI, code owners, a Dockerfile or a secret reference): a person reviews it before the service is published"})
+	}
+	if len(files) > 0 {
+		p.NeedsPerson = append(p.NeedsPerson, refusal.TemplateFileSensitive)
+	}
+}
+
+// Publish writes the created service as the declare engine does. An
+// upgrade is planned again and written into the caller's working tree,
+// never pushed: the person or agent proposes it from there.
 func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Start.Name() == "upgrade-origin" {
+		u, err := pl.upgrade(ctx, p.Change)
+		switch {
+		case err != nil:
+			return block.Ref{}, err
+		case u.plan().IntentDigest != p.IntentDigest:
+			return block.Ref{}, refusal.New(refusal.PlanStale, "plan", "the working tree or the golden path moved since the plan you passed: plan the upgrade again")
+		}
+		return block.ParseRef(u.to), u.write()
+	}
 	req, _ := goldenPathRequest(ctx, p.Change) // Plan refused what it cannot build
 	return declareBlock(ctx, pl.s, req, p, a)
+}
+
+// upgrade plans the upgrade-origin change c names, in the working tree the
+// caller's --dir names, with the template keys of its trust config.
+func (pl goldenPathPlanner) upgrade(ctx context.Context, c block.Change) (*originUpgrade, error) {
+	req := BlockCallerOf(ctx).Declare
+	var trust *delivery.TrustConfig
+	if req.Create != nil {
+		trust = req.Create.Trust
+	}
+	return pl.s.planUpgradeOrigin(ctx, req.Dir, c.Name, *c.Start.UpgradeOrigin, trust)
 }
 
 // goldenPathRequest is the caller's create request for c: the service
@@ -38,7 +94,7 @@ func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.A
 // the values c's edit sets per offering (values: offering -> values;
 // environments: environment -> offering -> values).
 func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := blockCaller(ctx).Declare
+	req := BlockCallerOf(ctx).Declare
 	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	switch c.Start.Name() {
 	case "inferred":
@@ -57,7 +113,8 @@ func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, err
 	if err != nil {
 		return DeclareRequest{}, err
 	}
-	from.Path, from.Owner, from.Offerings = contract.OCIScheme+c.Start.GoldenPath.String(), cmp.Or(c.Owner, from.Owner), picks
+	from.Path, from.Owner, from.Offerings, from.SignedOnly = contract.OCIScheme+c.Start.GoldenPath.String(), cmp.Or(c.Owner, from.Owner), picks, true
+	from.Skeleton, from.Variables = c.Start.Skeleton, c.Start.Variables
 	req.Service, req.Create = c.Name, &from
 	return req, nil
 }

@@ -393,10 +393,11 @@ func (r *StageReconciler) autoPromote(ctx context.Context, stage *dv1.Stage) err
 		return err
 	}
 	for _, o := range ops {
-		// A trust or provision operation never moves the pointer, so a
-		// person's open question about a new signer or a resource change
-		// holds no promote back.
-		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet != delivery.FacetTrust && o.Spec.Facet != delivery.FacetProvision {
+		// A trust, provision or restore operation never moves the pointer,
+		// so a person's open question about a new signer, a resource change
+		// or a restore holds no promote back.
+		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet != delivery.FacetTrust && o.Spec.Facet != delivery.FacetProvision &&
+			o.Spec.Facet != delivery.FacetRestore {
 			return nil
 		}
 	}

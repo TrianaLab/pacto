@@ -186,7 +186,7 @@ func applyBundle(ctx context.Context, reg publish.Registry, tools publish.Tools,
 // no person (a key, an ambient token, an agent) publishes no producer, and
 // a version repo already holds is VersionConflict.
 func (s *Service) publishProducer(ctx context.Context, repo, version string, files map[string][]byte, a block.Approval) (block.Ref, error) {
-	req := blockCaller(ctx).Declare
+	req := BlockCallerOf(ctx).Declare
 	reg := s.store(req)
 	c, err := s.declareSigner(ctx, req.Signing, a.Agent)
 	if err != nil {

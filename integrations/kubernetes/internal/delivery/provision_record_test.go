@@ -194,7 +194,7 @@ func TestRecorderPushesProvisionRefusal(t *testing.T) {
 	re := provisionRecEnv(t)
 	gateFail := func(o *dv1.Operation) {
 		o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateOffering, Phase: "pre", Result: delivery.Fail, Message: "postgresql is inferred",
-			Citation: map[string]string{"code": string(refusal.OfferingNotAccepted), "next": "pacto declare offering"}}}
+			Citation: map[string]string{"code": string(refusal.OfferingNotAccepted), "next": "pacto block plan offering/postgresql --start inferred:<ref>"}}}
 	}
 	re.provisionConcluded("v1", 1, delivery.Rejected, gateFail)
 	re.provisionConcluded("v2", 2, delivery.Rejected) // a person rejected it
@@ -204,7 +204,7 @@ func TestRecorderPushesProvisionRefusal(t *testing.T) {
 	if len(got) != 1 || len(re.intents()) != 0 {
 		t.Fatalf("refusals %+v", got)
 	}
-	if r := got[0].Refusal; r.Operation != "v1" || r.Record != recordOf(recs, "uid-v1") || r.Codes[0] != refusal.OfferingNotAccepted || r.Next != "pacto declare offering" {
+	if r := got[0].Refusal; r.Operation != "v1" || r.Record != recordOf(recs, "uid-v1") || r.Codes[0] != refusal.OfferingNotAccepted || r.Next != "pacto block plan offering/postgresql --start inferred:<ref>" {
 		t.Fatalf("refusal %+v", r)
 	}
 	w := &writer{Recorder: re.rec, stage: re.getStage()}
@@ -351,5 +351,28 @@ func TestRecorderPushesNoIntentWithoutPlan(t *testing.T) {
 	re.reconcile()
 	if n := len(re.intents()); n != 0 || len(re.provisionRefusals()) != 1 {
 		t.Fatalf("intents %d, refusals %+v", n, re.provisionRefusals())
+	}
+}
+
+// TestRecorderPushesRestoreIntent (A7, KB-S8-5): a succeeded restore leaves
+// one signed intent whose one change is the restore, carrying what it
+// restores and where, and the values the running revision renders.
+func TestRecorderPushesRestoreIntent(t *testing.T) {
+	re := provisionRecEnv(t)
+	re.provisionConcluded("r1", 1, delivery.Succeeded, func(o *dv1.Operation) {
+		o.Spec.Type, o.Spec.Facet = delivery.TypeRestore, delivery.FacetRestore
+		c := &o.Status.Plan.Provision.Changes[0]
+		c.Action, c.Replaces, c.Destructive = delivery.ProvisionRestore, []string{"StatefulSet/payments"}, true
+		c.Restore = &delivery.RestoreParams{Configuration: c.Configuration, Snapshot: "nightly", TargetNamespace: ns}
+		o.Spec.Params.Restore, o.Spec.Params.PlanDigest = c.Restore, delivery.ProvisionPlanDigest(o.Status.Plan.Provision.Changes)
+	})
+	re.reconcile()
+	got := re.intents()
+	if len(got) != 1 {
+		t.Fatalf("intents %+v", got)
+	}
+	c := got[0].Intent.Changes[0]
+	if c.Action != delivery.ProvisionRestore || c.Restore == nil || c.Restore.Snapshot != "nightly" || c.Values["storageGi"] != float64(10) {
+		t.Fatalf("restore intent %+v", got[0].Intent)
 	}
 }

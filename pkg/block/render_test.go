@@ -227,10 +227,10 @@ func TestRenderScrubsSecretsAndWriteOnly(t *testing.T) {
 	if out[0]["data"].(map[string]any)["password"] != redacted || out[0]["stringData"].(map[string]any)["url"] != redacted {
 		t.Fatalf("secret: %+v", out[0])
 	}
-	if got, _ := valueAt(out[1], segments("spec.forProvider.masterPassword")); got != redacted {
+	if got, _ := valueAt(out[1], Segments("spec.forProvider.masterPassword")); got != redacted {
 		t.Fatalf("writeOnly: %v", got)
 	}
-	if got, _ := valueAt(out[1], segments("spec.forProvider.instanceClass")); got != "small" {
+	if got, _ := valueAt(out[1], Segments("spec.forProvider.instanceClass")); got != "small" {
 		t.Fatalf("kept: %v", got)
 	}
 	if secret["data"].(map[string]any)["password"] != "aHVudGVyMg==" {
@@ -261,7 +261,7 @@ func TestPlanRenderIsScrubbed(t *testing.T) {
 	if err != nil || len(p.Render) != 2 || p.Render[1]["data"].(map[string]any)["k"] != redacted {
 		t.Fatalf("%v %+v", err, p.Render)
 	}
-	if got, _ := valueAt(p.Render[0], segments("spec.forProvider.allocatedStorage")); got != float64(20) {
+	if got, _ := valueAt(p.Render[0], Segments("spec.forProvider.allocatedStorage")); got != float64(20) {
 		t.Fatalf("defaults: %v", got)
 	}
 	down := fakeRenderer(func(Block, map[string]any) ([]Object, error) { return nil, errors.New("cluster down") })
@@ -312,6 +312,33 @@ func TestObjectNotLabeledAtPublish(t *testing.T) {
 	spec := KindSpec{Writes: []GVK{{"rds.aws.example", "v1", "Instance"}}}
 	if got := written(spec, []Object{{"apiVersion": "v1", "kind": "ConfigMap"}, labelled(b, nil)}); len(got) != 1 || got[0]["kind"] != "Instance" {
 		t.Fatalf("written: %+v", got)
+	}
+	// An object another object owns is its owner's controller's to write.
+	owned := labelled(b, nil)
+	owned["metadata"] = map[string]any{"name": "db-1", "ownerReferences": []any{map[string]any{"kind": "XPostgres", "name": "db"}}}
+	if got := written(KindSpec{}, []Object{owned, labelled(b, nil)}); len(got) != 1 || got[0]["metadata"].(map[string]any)["name"] != "db" {
+		t.Fatalf("owned: %+v", got)
+	}
+}
+
+// TestNotRenderedIsNoRender: a renderer that renders nothing for a block
+// leaves the plan without a render or a refusal, and the checks that
+// render not run, as with no renderer.
+func TestNotRenderedIsNoRender(t *testing.T) {
+	b := suiteBlock(t)
+	none := fakeRenderer(func(Block, map[string]any) ([]Object, error) { return nil, ErrNotRendered })
+	off := &fakePlanner{files: b.Files, params: b.Params}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}, Renderer: none})
+	c := Change{Kind: KindOffering, Name: "postgresql", Registry: "reg.io/acme", Version: "1.1.0"}
+	if p, err := k.PlanChange(t.Context(), c); err != nil || p.Render != nil {
+		t.Fatalf("plan: %v %+v", err, p.Render)
+	}
+	if _, err := k.Publish(t.Context(), Plan{Kind: KindOffering, Name: "postgresql", Change: c, IntentDigest: "sha256:intent"}, Approval{}); err != nil || len(off.approvals) != 1 {
+		t.Fatalf("publish: %v", err)
+	}
+	rep := NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Renderer: none, Applier: fakeApplier{}}).Test(t.Context(), b.Ref, TestOptions{})
+	if rep.Checks[10].Verdict != VerdictNotRun || rep.Checks[13].Verdict != VerdictNotRun || !strings.Contains(rep.Checks[13].Why, ErrNotRendered.Error()) {
+		t.Fatalf("suite: %+v", rep.Checks[10:])
 	}
 }
 
@@ -496,7 +523,7 @@ func TestRenderScrubsUnderWriteOnlyObject(t *testing.T) {
 	b := boundBlock(t, `{"creds":{"type":"object","writeOnly":true,"properties":{"token":{"type":"string"}}}}`,
 		"{fromFieldPath: spec.creds.token, toFieldPath: spec.forProvider.apiToken}")
 	obj := Object{"kind": "Instance", "spec": map[string]any{"forProvider": map[string]any{"apiToken": "s3cret"}}}
-	if got, _ := valueAt(scrubRender(b, []Object{obj})[0], segments("spec.forProvider.apiToken")); got != redacted {
+	if got, _ := valueAt(scrubRender(b, []Object{obj})[0], Segments("spec.forProvider.apiToken")); got != redacted {
 		t.Fatalf("apiToken: %v", got)
 	}
 }

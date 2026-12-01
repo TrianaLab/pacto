@@ -10,7 +10,7 @@ import (
 // the next command.
 func TestJSONExitCarriesRefusal(t *testing.T) {
 	noKube(t)
-	out, _, err := runRoot(t, defaultDeps(), nil, "declare", "invoices", "--dir", t.TempDir(), "--output-format", "json")
+	out, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "service", "--start", "workload:invoices", "--dir", t.TempDir(), "--output-format", "json")
 	if err == nil {
 		t.Fatal("a declare with no registry ran")
 	}

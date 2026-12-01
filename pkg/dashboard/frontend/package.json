@@ -15,19 +15,19 @@
     "test:e2e:install": "playwright install chromium"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@mermaid-js/mermaid-cli": "^12.2.0",
     "@playwright/test": "^1.65.1",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@types/d3": "^7.4.3",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "jsdom": "^31.0.1",
     "openapi-typescript": "7.13.0",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
     "typescript": "^5.9.3",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "cytoscape": "^3.35.0",

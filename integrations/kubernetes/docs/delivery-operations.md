@@ -65,6 +65,22 @@ adapter, and Resources shows what the adapter reports. Plan one with
 `pacto delivery plan --type provision`. See
 [Provision with the first-party adapter](../../first-party-adapter.md).
 
+## Restore a backup
+
+A person or an agent proposes a `delivery.pacto.trianalab.io/restore`
+(`pacto delivery propose --type restore --configuration <name>`). It
+restores the backup of one configuration of the revision running in the
+Stage's environment, through an offering that lists the restore under
+`x-pacto-restore`. `pacto.restore` admits the namespace the backup came from
+or a new namespace a person names, and refuses any other
+(`RestoreNotAllowed`). `pacto.destructive` lists every object the restore
+would replace and waits for a person. The promoter reads the target with
+its own permissions; the chart grants it no list there, so its plan asks a
+person for every restore into an existing namespace. Like a provision, the
+restore moves no pointer, and `Succeeded` means the signed intent was handed
+to the adapter. See
+[Restore a backup](../../provision-infrastructure.md#restore-a-backup).
+
 ## Cancel and roll back
 
 `cancel` works until the pointer moves; after that,
