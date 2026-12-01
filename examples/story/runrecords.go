@@ -61,7 +61,7 @@ type StatsEvent struct {
 }
 
 // StatsServices is the demo's topology: the story services on test then prod,
-// checkout's prod-eu and prod-us fed by test, audit-log's prod Stage fed by
+// checkout's and pay-agent's prod-eu and prod-us fed by test, audit-log's prod Stage fed by
 // new artifacts, notification-worker's prod Stage fed by another cluster's
 // records and receipts, whose Stages Pacto created, on test then prod.
 func StatsServices() []StatsService {
@@ -85,7 +85,7 @@ func StatsServices() []StatsService {
 			}
 			s.Revisions = append(s.Revisions, StatsRevision{Version: v.Name(), Digest: delivery.ContractDigest(rev.ContractRef), Artifact: rev.Digest})
 		}
-		if name == "checkout" {
+		if name == "checkout" || name == "pay-agent" {
 			for _, region := range []string{"prod-eu", "prod-us"} {
 				s.Stages = append(s.Stages, StatsStage{Namespace: region, Name: name, Environment: region, Upstream: "stage:" + Test + "/" + name})
 			}
@@ -450,6 +450,9 @@ func storyEvents() []StatsEvent {
 		StatsEvent{At: ago(6, 9), Kind: runrecord.KindPublish, Service: "pay-agent", From: 0, To: 1, Classification: "POTENTIAL_BREAKING"},
 		held(failedPromote(ago(6, 7), "pay-agent", Test, 0, 1, PayAgent), time.Hour, Alice),
 		rollback(ago(6, 6), "pay-agent", Test, 1, 0),
+		// alice sets pay-agent's new region Stages to advise, so every promote there waits for team payments.
+		operation(ago(5, 12), delivery.TypeAutonomy, "pay-agent", "prod-eu", -1, -1, delivery.Succeeded, "", Alice),
+		operation(ago(5, 11), delivery.TypeAutonomy, "pay-agent", "prod-us", -1, -1, delivery.Succeeded, "", Alice),
 		// notification-worker accepts a record from another cluster.
 		operation(ago(5, 10), delivery.TypeAcknowledge, "notification-worker", Prod, -1, -1, delivery.Succeeded, "", Alice),
 	}
