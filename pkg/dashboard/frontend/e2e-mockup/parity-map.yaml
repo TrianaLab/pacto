@@ -1271,7 +1271,8 @@ routes:
     actions: []
   - id: metrics-runs
     mock: '#/metrics/runs?week=0&verdict=clear'
-    dashboard: '#/metrics/runs?week=0&verdict=clear'
+    # the demo's run records hold 16 clear verdicts in 90 days, one page; lead time is the figure with more than one page
+    dashboard: '#/metrics/runs?metric=leadTime'
     view: metrics-runs
     landmarks:
       - id: title
@@ -1375,7 +1376,9 @@ routes:
       - hubcontrol plane
   - id: source
     mock: '#/sources/k8s-production'
-    dashboard: '#/sources/k8s-production'
+    # the demo's cluster-wide Pacto reader reads every namespace and publishes no source declaration; the mesh source
+    # reads 38 namespaces (a paged list) and has Audit log events about it
+    dashboard: '#/sources/k8s-production-mesh'
     view: fleet-entity
     landmarks:
       - id: title
@@ -1449,7 +1452,8 @@ routes:
       - Next page
   - id: audit-chain
     mock: '#/audit?act=exported&view=chain'
-    dashboard: '#/audit?act=exported&view=chain'
+    # the real Audit log has no exported action (export-audit writes nothing to the log); one object's chain in the demo
+    dashboard: '#/audit?obj=event-bus&view=chain'
     view: audit
     landmarks:
       - id: title

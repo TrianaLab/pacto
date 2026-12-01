@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs'; await realGate('src-test'); // on the real build: the same behaviours read from the real page (M9)
 // Data sources and clusters: one Connect pattern; Add a cluster both ways with the join lifecycle
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
 const NM = ENV.NM;

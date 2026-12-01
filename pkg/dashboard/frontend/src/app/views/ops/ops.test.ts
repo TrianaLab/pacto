@@ -1,0 +1,156 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync } from 'svelte';
+import ViewMetrics from './ViewMetrics.svelte';
+import { bucketLabels, ago, srcModel, srcAgg, srcConnected, kindWord, audObjHref } from './ops.ts';
+import { auditQuery, windowOf } from '../../data/api/ops.ts';
+import { route } from '../../router.ts';
+import type { Route } from '../../router.ts';
+
+const at = (h: string) => { location.hash = h; return (route(h) as { route: Route }).route; };
+const bucket = (days: number, gates?: { clear: number; blocked: number; unverified: number }) => ({ since: '2026-11-01T00:00:00Z', until: '2026-11-08T00:00:00Z', days, ...(gates ? { metrics: { changes: 1, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates } } : {}) });
+
+describe('ops helpers', () => {
+  it('labels buckets by week when any spans a week, else by day', () => {
+    expect(bucketLabels([bucket(6), bucket(7), bucket(7)] as never)).toEqual(['2w ago', '1w ago', 'This week']);
+    expect(bucketLabels([bucket(1), bucket(1)] as never)).toEqual(['1d ago', 'Today']);
+  });
+  it('reads the window, defaulting to 90 days', () => {
+    expect(windowOf('7')).toBe('7d');
+    expect(windowOf('x')).toBe('90d');
+  });
+  it('maps the mockup filters onto the audit API', () => {
+    const q = auditQuery(new URLSearchParams('reg=ghcr.io&act=promoted,approved&sig=dangling&range=1h&q=sha256:ab'), Date.parse('2026-11-30T10:00:00Z'));
+    expect(q).toEqual({ registry: ['ghcr.io'], action: ['promoted', 'approved'], verdict: ['dangling'], since: '2026-11-30T09:00:00.000Z', match: 'sha256:ab' });
+  });
+  it('says how long ago', () => expect(ago('2026-11-30T09:00:00Z', Date.parse('2026-11-30T10:00:00Z'))).toBe('1h ago'));
+  it('names a data source event and links it to its source page', () => {
+    expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
+    expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
+  });
+});
+
+describe('Metrics', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+
+  it('says Metrics are unknown when the host reads no run records, with no figure', () => {
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, route: at('#/metrics') } });
+    flushSync();
+    expect(document.querySelector('.empty b')?.textContent).toBe('Metrics are unknown');
+    expect(document.querySelector('.kpis')).toBeNull();
+  });
+
+  it('reads Unknown, never 0, for a figure the answer leaves out', () => {
+    const stats = { asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7, { clear: 2, blocked: 1, unverified: 0 }), bucket(7)], services: [], completeness: 'partial' };
+    app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
+    flushSync();
+    const v = [...document.querySelectorAll('.kpi .v')].map((x) => x.textContent);
+    expect(v).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown', 'Unknown']);
+    // the bucket without records draws no bar; the one with records links each verdict to its run records
+    expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked']);
+  });
+
+  it('shows no cost figure on the Cost lens: absent, never zero', () => {
+    app = mount(ViewMetrics, { target: document.body, props: { stats: null, route: at('#/metrics?lens=cost') } });
+    flushSync();
+    const t = document.querySelector('#app, body')!.textContent!;
+    expect(document.querySelector('[data-arrives="515-S14"] b')?.textContent).toBe('Cost arrives with OpenCost');
+    expect(t).not.toMatch(/[$€£]\s?\d|\d\s?(USD|EUR)/);
+    expect(document.querySelector('.kpis')).toBeNull();
+  });
+});
+
+describe('Audit log', async () => {
+  const { default: ViewAudit } = await import('./ViewAudit.svelte');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const ev = (o: Record<string, unknown>) => ({ time: '2026-11-29T16:00:00Z', registry: 'ghcr.io', repository: 'acme/a', kind: 'application/vnd.pacto.bundle.v1+tar', action: 'published', actor: 'ci', object: 'a', verdict: 'verified', digest: 'sha256:aa', tags: ['1.0.0'], ...o });
+  const page = (events: unknown[]) => ({ events, total: events.length, hidden: 0, completeness: 'partial', buckets: [], facets: { registries: [], kinds: [], actions: [], actors: [], objects: [], verdicts: [] }, registries: [{ registry: 'ghcr.io', state: 'read', events: 1 }, { registry: 'harbor.example', state: 'unknown', events: 0 }] });
+
+  it('says Unknown, not none, when every chosen registry is unreachable', () => {
+    app = mount(ViewAudit, { target: document.body, props: { page: page([]) as never, wide: null, ev: null, route: at('#/audit?reg=harbor.example') } });
+    flushSync();
+    expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Unknown/);
+    expect(document.querySelector('.callout.warn')?.textContent).toContain('Missing here means unknown, not none.');
+  });
+
+  it('draws a dangling referrer as a break in its chain, in words', () => {
+    const w = page([ev({}), ev({ digest: 'sha256:bb', subject: 'sha256:gone', dangling: true, action: 'approved', kind: 'application/vnd.pacto.decision.v1+json' })]);
+    app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?view=chain') } });
+    flushSync();
+    expect(document.querySelector('#ch-h')?.textContent).toBe('1 chain');
+    expect(document.querySelector('.ch-dangling .ch-br')?.textContent).toContain('the subject is not in its repository');
+  });
+});
+
+describe('Data sources model', () => {
+  const src = (sources: unknown[], extra: Record<string, unknown> = {}) => ({ providers: { meta: { sources } }, sources: [], clusters: null, caps: null, ...extra }) as never;
+  it('groups snapshot sources by kind, an unreachable one Unknown, never connected', () => {
+    const K = srcModel(src([{ id: 'k8s-a', kind: 'kubernetes', status: 'available', lastSuccessfulSync: '2026-11-30T10:00:00Z' }, { id: 'edge', kind: 'observation', status: 'unavailable', error: { message: 'edge cluster unreachable' } }]));
+    const k8s = K.find((k) => k.id === 'k8s')!;
+    expect(srcAgg(k8s).text).toBe('1 connected · 1 Unknown');
+    expect(k8s.I[1].miss).toBe('edge cluster unreachable');
+    expect(srcConnected(K)).toBe(1);
+  });
+  it('leaves a kind no read answers empty and OpenCost arriving with 515-S14', () => {
+    const K = srcModel(src([]));
+    expect(K.find((k) => k.id === 'ci')!.I).toEqual([]);
+    expect(K.find((k) => k.id === 'opencost')!.arrives).toBe('515-S14');
+    expect(srcConnected(K)).toBe(0);
+  });
+});
+
+describe('Source page', async () => {
+  const { default: ViewSource } = await import('./ViewSource.svelte');
+  const { sourceOf, connectCheck } = await import('./ops.ts');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const s = { id: 'mesh-a', kind: 'mesh', status: 'partial', revisionCount: 4, targetCount: 0, namespaces: ['a', 'b'], namespacesTotal: 5 };
+  const src = { providers: { meta: { sources: [s], limitations: [{ code: 'MESH_COVERAGE_PARTIAL', source: 'mesh-a', message: 'no sidecars' }, { code: 'OTHER', source: 'k8s', message: 'x' }] }, providers: [{ id: 'istio', source: 'mesh-a', name: 'Istio', status: 'available', evidence: '', usedFor: [] }] }, sources: [], clusters: null, caps: null } as never;
+
+  it('finds a source with its own limitations and detected systems only', () => {
+    const S = sourceOf(src, 'mesh-a')!;
+    expect(S.lims.map((l) => l.code)).toEqual(['MESH_COVERAGE_PARTIAL']);
+    expect(S.rows.map((r) => r.name)).toEqual(['Istio']);
+    expect(sourceOf(src, 'nope')).toBeNull();
+  });
+  it('asks what the source tells Pacto, says partial means unknown and counts hidden namespaces', () => {
+    app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
+    flushSync();
+    expect(document.querySelector('.fq')?.textContent).toBe('What does mesh-a tell Pacto?');
+    expect(document.querySelector('.fa')?.textContent ?? document.querySelector('.howto .fa')?.textContent).toContain('a missing result from it means unknown');
+    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('3 namespaces outside your view');
+    // an unreadable Audit log is unknown, never "no event"
+    expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about mesh-a');
+    expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');
+  });
+  it('refuses an endpoint Pacto cannot read with its code', () => {
+    expect(connectCheck('ftp://nope')?.code).toBe('ParameterOutOfRange');
+    expect(connectCheck('')?.code).toBe('ParameterRequired');
+    expect(connectCheck('https://argocd.example')).toBeNull();
+  });
+});
+
+describe('Cluster page', async () => {
+  const { default: ViewCluster } = await import('./ViewCluster.svelte');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  const src = (clusters: unknown[]) => ({ providers: { meta: { asOf: '2026-11-30T10:00:00Z', clusters, sources: [{ id: 'targets-eu', kind: 'target-snapshot', status: 'available', cluster: { id: 'u1' } }] } }, clusters: { hub: { name: 'production', uid: 'h' }, clusters: [{ uid: 'u1', name: 'eu-prod', state: 'approved' }] } });
+
+  it('reads which services run there as unknown when Pacto cannot list them, never 0', () => {
+    location.hash = '#/clusters/eu-prod';
+    app = mount(ViewCluster, { target: document.body, props: { name: 'eu-prod', cl: { src: src([{ id: 'u1', name: 'eu-prod', status: 'partial', targets: 2 }]), summary: { id: 'u1', name: 'eu-prod', status: 'partial', targets: 2 }, svcs: null, names: [], aud: null } as never } });
+    flushSync();
+    expect(document.querySelector('h1')?.textContent).toBe('eu-prod');
+    expect(document.querySelector('.ph .st')?.textContent).toBe('Partial');
+    expect(document.querySelector('[data-code]')).not.toBeNull();
+    expect(document.body.textContent).toMatch(/Which services run here is unknown/);
+    expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about eu-prod');
+  });
+
+  it('says a cluster the snapshot does not report is not there', () => {
+    app = mount(ViewCluster, { target: document.body, props: { name: 'nowhere', cl: { src: src([]), summary: null, svcs: null, names: [], aud: null } as never } });
+    flushSync();
+    expect(document.querySelector('.empty b')?.textContent).toBe('No cluster nowhere');
+  });
+});

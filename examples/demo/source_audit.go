@@ -62,6 +62,7 @@ const (
 	auditSignature = "application/vnd.dev.sigstore.bundle.v0.3+json"
 	auditDecision  = "application/vnd.pacto.decision.v1+json"
 	auditEvidence  = "application/vnd.pacto.conformance.v1+json"
+	auditSource    = "application/vnd.pacto.source.v1+json"
 )
 
 // auditDemoObject is one object of the demo history: its repository, kind
@@ -118,6 +119,18 @@ func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*aud
 				verdicts[d.Digest] = auditlog.VerdictVerified
 			}
 		}
+	}
+	// The mesh data source, as the installation publishes each source
+	// declaration it connects: two signed revisions, so a source page has
+	// Audit log events about that source.
+	srcPath := "registry.eu.acme.io/platform/sources/" + demoMeshID
+	reg.tags[srcPath] = map[string]ociindex.Descriptor{}
+	for r := range 2 {
+		version := fmt.Sprintf("1.%d.0", r)
+		pub := auditDemoDesc(srcPath, version, auditSource, "published", actors[r], demoMeshID, "", at(len(objects), r, 0))
+		sig := auditDemoDesc(srcPath, version+"-sig", auditSignature, "signed", ci, demoMeshID, pub.Digest, at(len(objects), r, 17*time.Minute))
+		reg.tags[srcPath][version], reg.tags[srcPath]["ref-"+version] = pub, sig
+		verdicts[pub.Digest], verdicts[sig.Digest] = auditlog.VerdictVerified, auditlog.VerdictVerified
 	}
 	// The deliberate breaks, each on a different object.
 	first := objects[0]

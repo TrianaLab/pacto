@@ -2669,7 +2669,7 @@
   "target": "src/app/views/ops/LineChart.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "costLens",
@@ -2681,7 +2681,7 @@
   "target": "src/app/views/ops/CostLens.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewMetrics",
@@ -2693,7 +2693,7 @@
   "target": "src/app/views/ops/ViewMetrics.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewAbout",
@@ -3675,13 +3675,14 @@
   "name": "runsOf",
   "line": 5386,
   "section": "Run records (runrecord.Record) with a drill from Metrics",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "by": "the server lists the run records behind a figure (get-stats-records, readRuns in data/api/ops.ts)",
+  "status": "replaced"
  },
  {
   "name": "allRuns",
@@ -3705,7 +3706,7 @@
   "target": "src/app/views/ops/ViewRuns.svelte",
   "seed": true,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewStage",
@@ -3729,7 +3730,7 @@
   "target": "src/app/views/ops/ViewSource.svelte",
   "seed": true,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "reposAll",
@@ -8729,7 +8730,7 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcVals",
@@ -8765,7 +8766,7 @@
   "target": "src/app/views/ops/ViewConnect.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewAddCluster",
@@ -8777,7 +8778,7 @@
   "target": "src/app/views/ops/ViewAddCluster.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "ST_NORM",
@@ -9344,12 +9345,12 @@
   "line": 8741,
   "section": "Vulnerabilities (#639): who an advisory affects, where each revision runs, its owner and who depends on it",
   "kind": "builder",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/AudSection.svelte",
+  "phase": "M9",
+  "area": "ops",
+  "target": "src/app/views/ops/AudSection.svelte",
   "seed": false,
   "uses": 19,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewVuln",
@@ -9817,7 +9818,7 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 19,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcInst",
@@ -9877,7 +9878,7 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcTitle",
@@ -9889,7 +9890,7 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcRefusal",
@@ -9949,7 +9950,7 @@
   "target": "src/app/views/ops/SrcHub.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "srcName",
@@ -12259,25 +12260,27 @@
   "name": "mix32",
   "line": 9943,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "by": "real digests from the registry (no seeded hashes)",
+  "status": "replaced"
  },
  {
   "name": "hex64",
   "line": 9944,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 43,
-  "status": "pending"
+  "by": "real digests from the registry (no seeded hashes)",
+  "status": "replaced"
  },
  {
   "name": "audEvents",
@@ -12301,79 +12304,85 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 8,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audParse",
   "line": 9977,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "by": "auditQuery in data/api/ops.ts",
+  "status": "replaced"
  },
  {
   "name": "audQ",
   "line": 9978,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 6,
-  "status": "pending"
+  "by": "auditQuery in data/api/ops.ts (the server filters)",
+  "status": "replaced"
  },
  {
   "name": "audIn",
   "line": 9981,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 6,
-  "status": "pending"
+  "by": "the server filters the Audit log (get-audit)",
+  "status": "replaced"
  },
  {
   "name": "audFilter",
   "line": 9982,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "by": "the server filters the Audit log (get-audit)",
+  "status": "replaced"
  },
  {
   "name": "audDayOf",
   "line": 9983,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "by": "the server counts events per day (get-audit buckets)",
+  "status": "replaced"
  },
  {
   "name": "audRangeTxt",
   "line": 9984,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "by": "rangeTxt in ViewAudit.svelte",
+  "status": "replaced"
  },
  {
   "name": "audRow",
@@ -12385,7 +12394,7 @@
   "target": "src/app/views/ops/AudRow.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audWhen",
@@ -12397,19 +12406,20 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audSig",
   "line": 9991,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "by": "audSigOf in views/ops/ops.ts",
+  "status": "replaced"
  },
  {
   "name": "audObjHref",
@@ -12421,7 +12431,7 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audStrip",
@@ -12433,7 +12443,7 @@
   "target": "src/app/views/ops/AudStrip.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewAudit",
@@ -12445,31 +12455,33 @@
   "target": "src/app/views/ops/ViewAudit.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audNeighbours",
   "line": 10038,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "builder",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/AudNeighbours.svelte",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "by": "AudCard.svelte (the chain zoom's earlier and later revisions)",
+  "status": "replaced"
  },
  {
   "name": "audZoomRefs",
   "line": 10041,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "builder",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/AudZoomRefs.svelte",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "by": "AudCard.svelte (the referrers of a zoomed event)",
+  "status": "replaced"
  },
  {
   "name": "audCard",
@@ -12481,7 +12493,7 @@
   "target": "src/app/views/ops/AudCard.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audFile",
@@ -12493,19 +12505,20 @@
   "target": "src/app/views/ops/ops.ts",
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audChainOne",
   "line": 10058,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "builder",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/AudChainOne.svelte",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "by": "AudChain.svelte (one snippet per object)",
+  "status": "replaced"
  },
  {
   "name": "audChain",
@@ -12517,7 +12530,7 @@
   "target": "src/app/views/ops/AudChain.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audSaved",
@@ -12529,31 +12542,33 @@
   "target": "src/app/views/ops/AudSaved.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "audStart",
   "line": 10089,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "by": "AudStrip.svelte reads the first bucket day",
+  "status": "replaced"
  },
  {
   "name": "audRsel",
   "line": 10090,
   "section": "Audit log: everything Pacto stores in OCI, across every connected registry (artifacts and their referrers)",
-  "kind": "logic",
-  "phase": "M9",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "ops",
-  "target": "src/app/views/ops/ops.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "by": "AudStrip.svelte mounts the kit range selector",
+  "status": "replaced"
  },
  {
   "name": "viewKey",

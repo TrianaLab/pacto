@@ -1,0 +1,1 @@
+import{$ as e,Ft as t,P as n,Pt as r,mt as i,rt as a,tt as o,xt as s}from"./preload-helper-1BbHnMl7.js";import{a as c}from"./core-uu-f13aj.js";var l=a(`<dfn class="term" tabindex="0"> </dfn>`);function u(a,u){t(u,!0);var d=l(),f=s(d,!0);i(()=>{n(d,`data-term`,u.k),e(f,u.text||c[u.k][0])}),o(a,d),r()}export{u as t};

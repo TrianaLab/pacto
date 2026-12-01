@@ -9,6 +9,7 @@
 #   globals    the mockup globals it calls (each one needs a real equivalent before the job runs on the real build)
 #   arrives    on the real build the job asserts the arrives-with state of the owning story on these routes instead
 #              (arrives.mjs); the owning story deletes the block when it lands and the job's own checks run again
+#   realjob    on the real build the job runs <job>.real.mjs instead (real.mjs): the same behaviours read from the page
 jobs:
   - job: code-btn
     file: code-btn.mjs
@@ -205,6 +206,7 @@ jobs:
     class: data-bound
     checks: 'Data sources and clusters: one Connect pattern; Add a cluster both ways with the join lifecycle'
     routes: [sources]
+    realjob: 'the Connect checks the values and stops at publishing (511-S9); Add a cluster reads the hub and its join requests'
   - job: pe-test
     file: pe-test.mjs
     class: mock-only
@@ -282,6 +284,7 @@ jobs:
     routes: [audit, delivery, metrics, sources]
     globals: [audEvents]
     real: 'audit events read from the audit API through the page; export compared with the API answer'
+    realjob: 'filters, export, digest search, Unknown registry, zoom and Chain read from the page over get-audit'
   - job: gates-test
     file: gates-test.mjs
     class: mock-only
@@ -306,6 +309,11 @@ jobs:
     routes: [audit, build, delivery, golden-paths, services, settings]
     globals: [STARTER_SCHEMA, modelCheck, setImpact]
     real: 'impact read from pacto_impact / the impact API through the page'
+    arrives:
+      story: 511-S9 the declarative platform update
+      restores: 'levels, scope, break-glass and agent access are Settings; day-2 operations on services return with M5 and M8'
+      # the ops area draws 511-S9 on Touched by Pacto (what Pacto operates and adopts); #/settings joins when M10 merges
+      routes: ['#/sources/touched']
   - job: schema-test
     file: schema-test.mjs
     class: data-bound
@@ -346,6 +354,10 @@ jobs:
     names: [eu-prod, invoices, us-west]
     globals: [cfDraft, cfItems]
     real: 'SRC=src/ for the cost code; figures from the cost answers'
+    arrives:
+      story: 515-S14 cost from OpenCost
+      restores: 'cost figures, their source and currency return with OpenCost; until then every figure is absent, never zero'
+      routes: ['#/metrics?lens=cost&window=30', '#/sources?focus=src:opencost']
   - job: schema-mirror
     file: schema-mirror.mjs
     class: source
@@ -365,6 +377,7 @@ jobs:
     names: [eu-prod, us-west]
     globals: [audEvents]
     real: 'audit events from the audit API through the page'
+    realjob: 'Chain problems, export and CLI with the Signature filter, Connect refusals; detectors and axe on the ops routes'
   - job: aud-section-test
     file: aud-section-test.mjs
     class: data-bound
@@ -372,6 +385,7 @@ jobs:
     routes: [build, clusters, delivery, domains, golden-paths, offerings, owners, services, settings, sources, stages, vulnerabilities]
     names: [CVE-2026-48213, eu-prod, go-http-postgres, legacy-billing, payments-edge]
     globals: [F, OFFERINGS, audEvents, lmModel, mGraph]
+    realjob: 'the data source page; the other entity views add theirs with their phases (M5, M7, M8)'
   - job: create-flow-1440
     file: create-flow.mjs
     class: data-bound

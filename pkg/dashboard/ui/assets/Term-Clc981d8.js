@@ -1,1 +1,0 @@
-import{$ as e,Nt as t,P as n,Pt as r,bt as i,mt as a,rt as o,tt as s}from"./preload-helper-CvsHsnVQ.js";import{a as c}from"./core-BC7cUpo6.js";var l=o(`<dfn class="term" tabindex="0"> </dfn>`);function u(o,u){r(u,!0);var d=l(),f=i(d,!0);a(()=>{n(d,`data-term`,u.k),e(f,u.text||c[u.k][0])}),s(o,d),t()}export{u as t};

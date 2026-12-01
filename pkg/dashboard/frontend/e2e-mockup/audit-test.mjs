@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs'; await realGate('audit-test'); // on the real build: the same behaviours read from the real page (M9)
 // Audit log (#/audit) + evidence clarity on #/sources: filters in the URL, digest search, export is a real download of the
 // applied filters, unreachable registry reads Unknown, zoom shows the referrer chain with Verify again, detectors and axe.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */

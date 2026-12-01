@@ -1,0 +1,54 @@
+// The ops area (#600, phase M9): Metrics with its run records, the Audit log, Data sources and the cluster pages. load() reads what the
+// address's page shows before it renders; OpsPage picks the page.
+import OpsPage from './OpsPage.svelte';
+import type { Route } from '../../router.ts';
+import { readStats, readRuns, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readClusterInstall, readCluster, type Metric } from '../../data/api/ops.ts';
+import { frame } from '../../data/frame.svelte.ts';
+import { bucketLabels } from './ops.ts';
+
+export default OpsPage;
+
+// A host without a run records repository answers no Metrics: the page says so instead of asking.
+const statsOn = () => frame.caps?.stats !== false;
+
+export async function load(r: Route): Promise<Record<string, unknown>> {
+  const [seg0, seg1] = r.seg;
+  const p = r.query;
+  if (seg0 === 'metrics' && seg1 === 'runs') {
+    const window = windowOf(p.get('window'));
+    const v = p.get('verdict') || p.get('metric') || 'clear';
+    const metric = (METRICS.includes(v as Metric) ? v : 'clear') as Metric;
+    const wk = p.get('week');
+    const week = wk != null && wk !== '' && Number.isInteger(+wk) ? +wk : undefined;
+    if (!statsOn()) return { runs: null, metric, weekLabel: '' };
+    const [runs, stats] = await Promise.all([readRuns({ window, metric, week, page: +(p.get('rrp') || 1) || 1 }), week != null ? readStats(window) : null]);
+    return { runs, metric, weekLabel: week != null && stats?.buckets?.[week] ? bucketLabels(stats.buckets)[week] : '' };
+  }
+  if (seg0 === 'metrics') {
+    if (p.get('lens') === 'cost' || !statsOn()) return { stats: null };
+    return { stats: await readStats(windowOf(p.get('window'))) };
+  }
+  if (seg0 === 'audit') {
+    const query = auditQuery(p);
+    const chain = p.get('view') === 'chain';
+    const focus = (p.get('focus') || '').replace(/^ev:/, '');
+    const [{ page }, wide] = await Promise.all([readAuditPage(query, chain ? 1 : +(p.get('ap') || 1) || 1), chain || focus ? readAuditWide(query) : null]);
+    // a zoomed event outside the filtered view is looked up by its digest
+    const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
+    return { page, wide, ev };
+  }
+  if (seg0 === 'clusters') return { name: seg1 ?? '', cl: await readCluster(seg1 ?? '') };
+  if (seg0 === 'sources' && (!seg1 || seg1 === 'touched')) return { src: await readSources() };
+  if (seg0 === 'sources' && seg1 === 'add-cluster') {
+    const [src, install] = await Promise.all([readSources(), readClusterInstall(p.get('from') === 'flux' ? 'flux' : 'argocd').then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }))]);
+    return { src, install: install.t, installErr: install.err };
+  }
+  if (seg0 === 'sources' && seg1 === 'connect') return { src: await readSources() };
+  if (seg0 === 'sources') {
+    // a source page: the snapshot's sources and the Audit log section about it (an unreadable log is unknown, not empty)
+    const id = r.seg.slice(1).join('/');
+    const [src, aud] = await Promise.all([readSources(), readAudit({ object: [id] }, undefined, 5).catch(() => null)]);
+    return { src, id, aud };
+  }
+  return {};
+}

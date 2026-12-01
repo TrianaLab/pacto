@@ -28,11 +28,11 @@ describe('the port router', () => {
   });
 
   it('shows the not-yet state with the same place on the current dashboard for an unported area', () => {
-    const r = route('#/sources/acme?tab=x');
+    const r = route('#/nowhere/acme?tab=x');
     expect(r.kind).toBe('notyet');
     if (r.kind === 'notyet') {
-      expect(r.legacy).toBe('./#/fleet/sources/acme');
-      expect(r.route.seg).toEqual(['sources', 'acme']);
+      expect(r.legacy).toBe('./#/fleet/nowhere/acme');
+      expect(r.route.seg).toEqual(['nowhere', 'acme']);
       expect(r.route.query.get('tab')).toBe('x');
     }
     expect(legacyHref('/delivery/history')).toBe('./#/delivery/history');

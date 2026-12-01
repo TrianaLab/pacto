@@ -1,1 +1,0 @@
-import{Et as e,ut as t,wt as n}from"./preload-helper-CvsHsnVQ.js";function r(r=25){let i=e(!1);return{get all(){return t(i)},max:r,toggle(){n(i,!t(i))},slice(e){let n=e??[];return t(i)?n:n.slice(0,r)}}}export{r as t};

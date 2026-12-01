@@ -1,0 +1,33 @@
+// src-test on the real build: Data sources, the Connect pattern and Add a cluster over the demo engine's answers.
+// Publishing a source arrives with 511-S9 (the flow checks the values, then says so); a cluster joins through Add a cluster.
+import { realKit } from './real.mjs';
+const { open, ok, done } = await realKit();
+for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 844]]) {
+  const p = await open(w, h, theme); const T = `${w} ${theme}`;
+  await p.go('#/sources');
+  ok(await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).isVisible() && await p.locator('#app .ph a', { hasText: 'Add a cluster' }).isVisible(), `${T} #/sources: Connect a data source (primary) and Add a cluster`);
+  ok((await p.locator('#src-cards .src-c').count()) === 12, `${T} one card per kind of source (${await p.locator('#src-cards .src-c').count()})`);
+  ok(await p.locator('#src-cards .src-c.src-none').count() > 0 && /connected/.test(await p.textContent('#src-cards')), `${T} cards say connected or not connected, never invented`);
+  if (await p.locator('.src-sug a').count()) ok(await p.locator('.src-sug a', { hasText: 'Connect it' }).first().isVisible(), `${T} a cluster Pacto found is offered to connect`);
+  if (theme === 'light') await p.scan(`${T} #/sources`);
+  await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).click(); await p.settle();
+  ok(/step=1/.test(await p.hash()) && /What/.test(await p.textContent('#app .pipe')) && await p.locator('#app .dcard.pick').count() >= 9, `${T} Connect: What lists every kind`);
+  await p.go('#/sources/connect?kind=argocd&step=2');
+  ok(/Choices/.test(await p.textContent('#app .pipe [aria-current="step"]')), `${T} Connect: Choices for Argo CD`);
+  const ep = p.locator('#app input[data-f="ep"]'); await ep.fill('ftp://nope'); await ep.press('Enter'); await p.settle();
+  ok(/ParameterOutOfRange/.test(await p.textContent('#app')) && (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
+  await p.locator('#app input[data-f="ep"]').fill('https://argocd.example.com'); await p.locator('#app input[data-f="ep"]').press('Enter'); await p.settle();
+  ok((await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === null, `${T} a valid endpoint unblocks Next`);
+  await p.click('#app .flow-nav [data-next]'); await p.settle(); ok(/What changes/.test(await p.textContent('#app')), `${T} Preview the impact`);
+  ok(await p.locator('#app [data-arrives="511-S9"]').isVisible() && !(await p.locator('#app a.btn.primary', { hasText: 'Publish' }).count()), `${T} publishing a source arrives with 511-S9 and publishes nothing`);
+  await p.go('#/sources/connect?kind=k8s&step=2'); ok(await p.locator('#app a[href="#/sources/add-cluster"]').count() >= 1, `${T} a cluster connects by joining the fleet: Add a cluster`);
+  await p.go('#/sources/add-cluster');
+  ok(await p.locator('#app .card', { hasText: 'Clusters Pacto found' }).isVisible() && await p.locator('#app .card', { hasText: 'In the fleet' }).isVisible(), `${T} Add a cluster: found clusters and the fleet`);
+  const man = await p.textContent('#app'); ok(!/eyJ|sk-[A-Za-z0-9]{8}/.test(man), `${T} the install never shows a secret`);
+  if (theme === 'light') await p.scan(`${T} add-cluster`);
+  if (await p.locator('#app a.btn', { hasText: 'Join' }).count()) { await p.locator('#app a.btn', { hasText: 'Join' }).first().click(); await p.settle(); ok(/Requested[\s\S]*Member installed[\s\S]*Approved[\s\S]*Joined/.test(await p.textContent('#app .join-life')) && await p.locator('#app .join-st').isVisible(), `${T} Join shows the join lifecycle and the member's state`); }
+  await p.go('#/sources/k8s-production'); ok(/What does k8s-production tell Pacto\?/.test(await p.textContent('#app')) && await p.locator('#app .aud-mini').count() === 1, `${T} a source page asks what it tells Pacto and has its Audit log section`);
+  ok(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${T} no horizontal scroll`);
+  await p.context().close();
+}
+await done('sources and clusters');

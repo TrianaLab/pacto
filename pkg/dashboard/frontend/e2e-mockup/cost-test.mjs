@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { arrivesGate } from './arrives.mjs'; await arrivesGate('cost-test'); // on the real build: the arrives-with expectations of jobs.yaml
 // OpenCost in release C: sourced figures only (source + asOf), Unknown for managed services unless Cloud costs is on, no invented prices.
 // Currency (Amendment 2026-11-29 of 600): each OpenCost source declares an ISO 4217 code (hub USD, eu-prod EUR); every figure formats with
 // that code and the viewer locale; two currencies are shown apart, never summed; no currency symbol or literal code in the cost code.

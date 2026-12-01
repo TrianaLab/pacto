@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { realGate } from './real.mjs'; await realGate('audit-src-test'); // on the real build: the same behaviours read from the real page (M9)
 // Audit log + Data sources: the gaps fixed in this pass, plus detectors and axe on routes and open states (1440/390, dark/light).
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
 const NM = ENV.NM;

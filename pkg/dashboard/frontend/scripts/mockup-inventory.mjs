@@ -92,6 +92,12 @@ const REPLACED = {
   anchorTake: 'native CSS scroll anchoring', anchorKeep: 'native CSS scroll anchoring',
   selHref: 'detailHref (the primary click opens the detail page)',
   renderFoci: 'each Focus draws itself when mounted and when its width changes',
+  audQ: 'auditQuery in data/api/ops.ts (the server filters)', audIn: 'the server filters the Audit log (get-audit)', audFilter: 'the server filters the Audit log (get-audit)',
+  audDayOf: 'the server counts events per day (get-audit buckets)', audRangeTxt: 'rangeTxt in ViewAudit.svelte', audStart: 'AudStrip.svelte reads the first bucket day',
+  audRsel: 'AudStrip.svelte mounts the kit range selector', audParse: 'auditQuery in data/api/ops.ts', mix32: 'real digests from the registry (no seeded hashes)', hex64: 'real digests from the registry (no seeded hashes)',
+  audNeighbours: 'AudCard.svelte (the chain zoom\'s earlier and later revisions)', audZoomRefs: 'AudCard.svelte (the referrers of a zoomed event)', audChainOne: 'AudChain.svelte (one snippet per object)',
+  audSig: 'audSigOf in views/ops/ops.ts',
+  runsOf: 'the server lists the run records behind a figure (get-stats-records, readRuns in data/api/ops.ts)',
   mKey: 'keyed {#each} blocks', mSame: 'keyed {#each} blocks', mAttrs: 'keyed {#each} blocks', mKids: 'keyed {#each} blocks', morph: 'keyed {#each} blocks: a live update patches in place',
 };
 // The Code view's declarations come from the server (fleet-revision-document, 510-S10 block get), never built in the client.
