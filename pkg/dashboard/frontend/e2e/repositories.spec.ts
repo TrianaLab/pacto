@@ -80,7 +80,7 @@ test.describe('WASM demo — the repository page', () => {
 });
 
 // Amends the repository answers the demo serves, through the one seam boot.js routes
-// every API call through: fourteen adoption gaps (the demo has none) and one opted-in
+// every API call through: fourteen adoption gaps (the demo has one) and one opted-in
 // badge. Everything else is the real engine.
 function installGapInterceptor(): void {
   interface ServeResult { status: number; body: string; contentType: string }

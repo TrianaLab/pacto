@@ -146,6 +146,10 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	objectstore, objectstoreBundle := demoDeclaredObjectstore()
 	col.Revisions = append(col.Revisions, objectstore)
 	byRef[objectstore.ResolvedRef] = objectstoreBundle
+	// ledger-export was published by hand: its repository has no CI connected.
+	gap := demoAdoptionGap(demoNow())
+	col.Revisions = append(col.Revisions, gap)
+	byRef[gap.ResolvedRef] = gap.Bundle
 	// queue-worker, a second golden path, starts its services with readiness checks.
 	workerPath := demoWorkerPath()
 	col.Revisions = append(col.Revisions, workerPath)
