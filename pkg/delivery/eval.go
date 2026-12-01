@@ -250,7 +250,7 @@ func (e Eval) Check(ctx context.Context, in GateInput, params map[string]string)
 		return Verdict{Result: Unknown, Message: "the provider trusts no runner key, so no answer can be checked"}
 	}
 	var raw json.RawMessage
-	if err := postJSON(ctx, e.Client, e.URL, map[string]any{"input": in, "params": params}, &raw); err != nil {
+	if err := postJSON(ctx, e.Client, e.URL, maxAnswer, map[string]any{"input": in, "params": params}, &raw); err != nil {
 		return Verdict{Result: Unknown, Message: err.Error()}
 	}
 	var signed bytes.Buffer

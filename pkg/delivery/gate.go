@@ -337,8 +337,9 @@ func Rerun(ctx context.Context, gates map[string]Gate, checks []GateCheck, base 
 	return runCheck(ctx, gates, c, base)
 }
 
-// maxAnswer bounds what the promoter reads from any gate provider.
-const maxAnswer = 64 << 20
+// maxAnswer bounds a gate provider's verdict answer: a verdict, its citation
+// and a signed runner answer fit well within 1 MiB.
+const maxAnswer = 1 << 20
 
 // noRedirects is client, copied, refusing to follow a redirect: a provider
 // that answers 307 would otherwise have the promoter post gate input again to
@@ -364,7 +365,8 @@ type Doer interface {
 // fields it does not know: a provider's answer is not a schema Pacto owns.
 // Its errors name the provider by where(u) and never echo the answer's body:
 // they end up in Operation status and signed records.
-func postJSON(ctx context.Context, client Doer, u string, body, out any) error {
+// An answer over limit bytes is refused.
+func postJSON(ctx context.Context, client Doer, u string, limit int, body, out any) error {
 	b, _ := json.Marshal(body)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(b))
 	if err != nil {
@@ -380,9 +382,12 @@ func postJSON(ctx context.Context, client Doer, u string, body, out any) error {
 		return fmt.Errorf("%s did not answer: %w", where(u), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%s answered %d", where(u), resp.StatusCode)
+	}
+	if len(data) > limit {
+		return fmt.Errorf("%s answered more than %d MiB", where(u), limit>>20)
 	}
 	if err := json.Unmarshal(data, out); err != nil {
 		return fmt.Errorf("%s answered something that is not the expected JSON", where(u))
@@ -418,7 +423,7 @@ func (w Webhook) Check(ctx context.Context, in GateInput, params map[string]stri
 		Message  string            `json:"message"`
 		Citation map[string]string `json:"citation"`
 	}
-	err := postJSON(ctx, w.Client, w.URL, map[string]any{"input": in, "params": params}, &a)
+	err := postJSON(ctx, w.Client, w.URL, maxAnswer, map[string]any{"input": in, "params": params}, &a)
 	switch {
 	case err != nil:
 		return Verdict{Result: Unknown, Message: err.Error()}

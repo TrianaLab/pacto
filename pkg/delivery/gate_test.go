@@ -134,9 +134,9 @@ func TestRunChecks(t *testing.T) {
 	})
 	gates := map[string]Gate{"good": pass, "empty": empty}
 	checks := []GateCheck{{Name: "health", Provider: "good", Params: map[string]string{"k": "v"}},
-		{Name: "hollow", Provider: "empty"}, {Name: "nowhere", Provider: "absent"}}
+		{Name: "hollow", Provider: "empty"}, {Name: "nowhere", Provider: "absent"}, {Name: "url", Provider: "https://10.0.0.5/check"}}
 	vs := RunChecks(context.Background(), gates, checks, gateIn())
-	if len(vs) != 3 {
+	if len(vs) != 4 {
 		t.Fatalf("%+v", vs)
 	}
 	if vs[0].Gate != "health" || vs[0].Phase != "verify" || vs[0].Result != Pass || vs[0].Citation["provider"] != "good" ||
@@ -149,6 +149,10 @@ func TestRunChecks(t *testing.T) {
 	}
 	if vs[2].Result != Unknown || !strings.Contains(vs[2].Message, `no gate provider named "absent"`) {
 		t.Errorf("unknown provider: %+v", vs[2])
+	}
+	// A Stage names a provider, never a URL: a URL is a name nobody configured.
+	if vs[3].Result != Unknown || !strings.Contains(vs[3].Message, "no gate provider named") {
+		t.Errorf("a URL in place of a provider: %+v", vs[3])
 	}
 }
 
@@ -411,5 +415,20 @@ func TestWebhookFailCitesTheVersion(t *testing.T) {
 	defer srv.Close()
 	if v := (Webhook{URL: srv.URL, Client: srv.Client()}).Check(context.Background(), gateIn(), nil); v.Result != Fail || v.Citation["subject"] != dA {
 		t.Fatalf("a fail with no citation: %+v", v)
+	}
+}
+
+// TestGatesReadAnAnswerOverOneMiBAsUnknown: a provider's answer is bounded
+// to 1 MiB, and one over the bound reads Unknown, never Pass, so a provider
+// cannot pin the promoter's memory or pass on a padded answer.
+func TestGatesReadAnAnswerOverOneMiBAsUnknown(t *testing.T) {
+	pad := strings.Repeat("x", 1<<20)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"subject":"`+dA+`","result":"Pass","citation":{"q":"up"},"pad":"`+pad+`"}`)
+	}))
+	defer srv.Close()
+	v := (Webhook{URL: srv.URL, Client: srv.Client()}).Check(context.Background(), gateIn(), nil)
+	if v.Result != Unknown || !strings.Contains(v.Message, "more than 1 MiB") {
+		t.Fatalf("an answer over 1 MiB: %+v", v)
 	}
 }
