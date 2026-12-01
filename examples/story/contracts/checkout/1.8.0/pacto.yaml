@@ -1,7 +1,8 @@
-pactoVersion: "2.2"
+pactoVersion: "2.4"
 service:
   name: checkout
   version: 1.8.0
+  domain: checkout
   owner:
     team: checkout
 workload: service

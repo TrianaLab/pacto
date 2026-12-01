@@ -171,6 +171,7 @@ const demoObjectstorePacto = `pactoVersion: "2.5"
 service:
   name: objectstore
   version: 1.0.0
+  domain: platform
   offering: objectstore
   summary: A shared object store.
   owner:

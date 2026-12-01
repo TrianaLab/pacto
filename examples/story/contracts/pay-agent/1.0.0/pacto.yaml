@@ -1,7 +1,8 @@
-pactoVersion: "2.1"
+pactoVersion: "2.4"
 service:
   name: pay-agent
   version: 1.0.0
+  domain: payments
   owner:
     team: payments
 workload: service

@@ -8,7 +8,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-// TestDemoConsumableOfferings: the demo lists postgresql 17.0.0, signed under
+// TestDemoConsumableOfferings: the demo lists postgresql 17.0.1, signed under
 // its publisher rule, and objectstore 1.0.0, accepted by dana's declaration, as
 // the offerings a caller may consume; every other provider is unchecked, so the
 // answer is partial.
@@ -45,11 +45,11 @@ func TestDemoConsumableOfferings(t *testing.T) {
 	}
 }
 
-// checkDemoPostgresql: postgresql 17.0.0 is accepted by its publisher, its four
+// checkDemoPostgresql: postgresql 17.0.1 is accepted by its publisher, its four
 // untiered fields read contract, it has no class and its snippet needs nothing.
 func checkDemoPostgresql(t *testing.T, p fleet.ConsumableProvider) {
 	t.Helper()
-	if p.Version != "17.0.0" || p.Acceptance != "publisher" || len(p.Classes) != 0 {
+	if p.Version != "17.0.1" || p.Acceptance != "publisher" || len(p.Classes) != 0 {
 		t.Fatalf("postgresql provider = %+v", p)
 	}
 	tiers := map[string]string{}

@@ -24,6 +24,7 @@ const handoverPacto = `pactoVersion: "2.5"
 service:
   name: invoices
   version: 0.1.0
+  domain: billing
   owner:
     team: billing
 dependencies:
