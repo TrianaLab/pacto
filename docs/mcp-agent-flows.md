@@ -44,7 +44,7 @@ The agent subscribes to one or more topics:
 
 | Topic | Notifies |
 |---|---|
-| `pacto://changes/fleet` | A version published |
+| `pacto://changes/fleet` | A version published, or a new service seen running without one |
 | `pacto://changes/attention` | An attention item opened or closed |
 | `pacto://changes/clusters` | A cluster turned unreachable or reachable again |
 | `pacto://changes/delivery` | An environment running another version, and an operation the agent proposed concluding or being blocked |
