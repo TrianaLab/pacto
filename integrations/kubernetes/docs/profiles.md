@@ -2,20 +2,19 @@
 
 The chart value `profile` selects how much the operator may do in your
 cluster. It takes `default`, `hardened` or `idp`, or a list of `hardened` and
-`idp`. No profile is required: `default` is what the chart rendered before the
-value existed.
+`idp`. `default` is what the chart rendered before the value existed.
 
 ## default
 
-The operator watches the whole cluster with one ClusterRole and runs the
-managed dashboard with sign-in. Probing and metrics observation are `auto`,
+The operator watches the cluster with one ClusterRole and runs the managed
+dashboard with sign-in. Probing and metrics observation are `auto`,
 so a namespace owner turns them on with a label. Pacto delivery and the node
 agent stay off until you turn them on.
 
 ## hardened
 
-For a reviewer who signs off on namespaced privilege only. Create the release
-namespace, then install into it with a list of namespaces to watch:
+For a reviewer who signs off on namespaced privilege only. Install into a
+release namespace with the namespaces to watch:
 
 ```bash
 kubectl create namespace pacto-operator-system
@@ -28,9 +27,9 @@ helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
 The chart renders no ClusterRole or ClusterRoleBinding, no managed dashboard,
 no `pacto-viewer` ServiceAccount, no node agent, no Namespace object and no
 Pacto delivery. Without `controller.watchNamespaces` the install fails with
-`profile hardened needs controller.watchNamespaces`. A value that adds
-cluster-wide privilege fails the install with its own message, so nothing is
-applied. The table below lists every control.
+`profile hardened needs controller.watchNamespaces`, and a value that adds
+cluster-wide privilege fails it with its own message. The table below lists
+every control.
 
 ## idp
 
@@ -49,8 +48,8 @@ the [manifest inspector](delivery-setup.md#how-a-change-moves)
 sign-in keeps its OIDC settings. No profile installs Flux until you set
 `idp.flux.install=true` ([IDP mode](delivery-setup.md#idp-mode)).
 
-Under idp an explicit `auto` also reads `on`, so a namespace label no longer
-selects which namespaces Pacto observes. To observe only labelled namespaces,
+Under idp an explicit `auto` also reads `on`, so a label no longer selects
+the observed namespaces. To observe only labelled namespaces,
 leave idp: `--set profile=default --set delivery.enabled=true`.
 
 ### What idp adds
@@ -71,6 +70,18 @@ You choose `idp`, so you choose what it adds:
   RBAC (see [Crossplane](#crossplane)).
 - With the [namespace guard](#namespace-guard), `get` by name on its one
   ValidatingAdmissionPolicy and binding, for the `Namespace guard` row.
+- In the release namespace, the operator's `get`, `create`, `patch` and
+  `delete` on OCIRepositories and HelmReleases, used only for an install
+  value of [Gateway, certificates and DNS](#gateway-certificates-and-dns).
+- With one of those values, the HelmReleases' ServiceAccount
+  `<fullname>-idp-installer` with what the upstream workloads need: CRDs,
+  webhook configurations, Deployments and Services cluster-wide, Secrets in
+  the release namespace, and no RBAC verb. The chart itself renders each
+  product's upstream ClusterRoles, Roles and bindings, vendored from the
+  pinned chart and bound only to that product's own ServiceAccounts, and its
+  namespace; each HelmRelease drops them from what Flux installs. `idp.gateway.install` also lets the
+  operator create and patch EnvoyProxies there and only the GatewayClasses
+  `pacto` and `pacto-internal`.
 
 ### The packaged Flux
 
@@ -92,8 +103,8 @@ pinned in `files/flux/VERSION`, and changes only Pacto's labels,
 The privilege is upstream's: the Flux ClusterRoles and the cluster-admin
 binding of kustomize-controller and helm-controller, listed in the chart
 README. Each Pacto chart version pins one Flux version: to keep it, stay on
-that chart version; `helm upgrade` to a newer chart upgrades Flux when the
-release notes name a newer one.
+that chart version; a newer chart whose release notes name a newer Flux
+upgrades it.
 
 The chart refuses the value under `default` (`idp.flux.install needs profile
 idp`) and with hardened (`profile hardened renders no ClusterRole: leave
@@ -123,13 +134,12 @@ or prefixes set, the subject prefix defaults to `oci://<registry>/` when
 `registry` has a path, such as `ghcr.io/acme`. A bare host gets none, and the
 row asks for `evidence.registry.subjectPrefixes`. When the operator cannot
 tell whether a prerequisite holds, the row reads `unknown` and the Evidence
-Server stays as it was. The operator probes each registry once, so a registry
-that later serves Referrers is seen after an operator restart. See
+Server stays as it was. The operator probes each registry once, so it sees
+later Referrers support only after a restart. See
 [The Evidence Server](evidence-server.md#under-profile-idp).
 
 A running recorder changes how approvals count, and older CLIs and promoters
-refuse its records. Upgrade the CLIs and promoters that follow these streams
-first, or set `delivery.recorder.enabled=false`. An upgrade that
+refuse its records: upgrade them first, or set `delivery.recorder.enabled=false`. An upgrade that
 reuses an earlier chart's values keeps the `false` that chart set by
 default, so the recorder stays off until you set
 `delivery.recorder.enabled=null`.
@@ -204,9 +214,8 @@ kubectl get validatingwebhookconfigurations,mutatingwebhookconfigurations -o jso
 
 ### Namespace guard
 
-In the namespaces Pacto manages, infrastructure comes only through offerings.
-The chart renders a ValidatingAdmissionPolicy `<fullname>-offering-only` and
-its binding:
+In the namespaces Pacto manages, infrastructure comes only through offerings,
+enforced by a ValidatingAdmissionPolicy `<fullname>-offering-only`:
 
 - Scope: namespaces labelled `delivery.pacto.trianalab.io/managed-by=pacto`,
   and in them every namespaced kind the adapter's ServiceAccount may create
@@ -236,7 +245,7 @@ its binding:
   operator reads the policy and binding by name for the `Namespace guard` row,
   which reads `on` only while the binding denies and the policy fails closed.
 - Next step after `NamespaceNotOwned`: list the offerings you may consume with
-  `pacto fleet offerings --consumable`, add one as a dependency of the service
+  `pacto block list --kind offering --consumable`, add one as a dependency of the service
   contract and run `pacto block plan service/<name>`.
 - Off: `idp.namespaceGuard.enabled=false`, profile default, profile hardened
   and uninstalling Pacto remove the two policies and their bindings and leave
@@ -252,11 +261,24 @@ installation, member clusters included, writes its own repository, so several
 installations can share one registry. The detection ConfigMap advertises that
 repository, the offerings the last complete run observed and when.
 
-For this the chart adds one read-only rule: `get`, `list` and `watch` on
+The chart adds one read-only rule: `get`, `list` and `watch` on
 `compositeresourcedefinitions` and `compositions` in
 `apiextensions.crossplane.io`. Without Crossplane the
 operator reads nothing and checks again on the next run. Turn it off with
 `crossplane.offerings.enabled=false` (`--crossplane-offerings=false`).
+
+### Gateway, certificates and DNS
+
+Each install is off by default, runs through Flux from a chart pinned by
+digest and is refused over a running install. See
+[Expose a service over HTTPS](../../expose-a-service.md).
+
+| Value | What it does |
+|---|---|
+| `idp.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service). Off, Flux removes the release, keeps the CRDs and the operator keeps both classes |
+| `idp.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
+| `idp.externalDNS.install` | Installs external-dns for the names under `idp.allowed.domains` only. Needs `idp.externalDNS.provider`; static keys are refused, so grant the zone through `idp.externalDNS.serviceAccountAnnotations` |
+| `idp.allowed.domains`, `idp.allowed.issuers`, `idp.allowed.identityProviders`, `idp.allowed.models` | The installation's allowed lists. The operator advertises the names, the provision gate checks them and the chart renders them into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |
 
 ## Combine hardened and idp
 
@@ -301,10 +323,9 @@ target snapshot it publishes names the cluster. A namespace list renders no
 ClusterRole to read it, so the chart reads the `kube-system` Namespace through
 the cluster-identity Role and nothing else.
 
-When an upgrade drops Pacto delivery, Helm keeps its namespace and the
-delivery CRDs, and the release notes print the command that deletes the
-namespace. `helm uninstall` keeps the namespace too; see
-[Uninstall](installation.md#uninstall).
+When an upgrade drops Pacto delivery, Helm keeps its namespace and CRDs, and
+the release notes print how to delete the namespace, which `helm uninstall`
+keeps too; see [Uninstall](installation.md#uninstall).
 
 ## Read the mode
 

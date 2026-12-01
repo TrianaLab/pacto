@@ -221,3 +221,28 @@ func TestFleetOfferingsConsumableFromAccepted(t *testing.T) {
 		t.Errorf("asOf = %v, want the accepted revision's %v", ans.Offerings[0].AsOf, p.Revision.FetchedAt)
 	}
 }
+
+// TestFleetOfferingsConsumablePrintsAllowed: a field closed against an
+// installation list prints the values each installation allows, says when
+// a list is not read and never reads an empty list as unknown.
+func TestFleetOfferingsConsumablePrintsAllowed(t *testing.T) {
+	var buf bytes.Buffer
+	printConsumable(&buf, fleet.EntityRef{Label: "http-route", Consumable: &fleet.ConsumableOffering{Providers: []fleet.ConsumableProvider{{
+		Service: fleet.EntityRef{Label: "route"}, Version: "1.0.0", Digest: "sha256:1", Publisher: "p",
+		Parameters: []fleet.OfferingParameter{{Path: "host", Tier: "contract", AllowedList: "domains",
+			Allowed: []fleet.AllowedPerInstallation{{Installation: "uid-1", Values: []string{"apps.acme.io", "internal.acme.io"}}}}}}}}})
+	wantLines(t, buf.String(), "  host: under apps.acme.io, internal.acme.io\n")
+	for _, c := range []struct {
+		p    fleet.OfferingParameter
+		want string
+	}{
+		{fleet.OfferingParameter{AllowedList: "issuers", Allowed: []fleet.AllowedPerInstallation{{Installation: "a", Values: []string{"letsencrypt"}}, {Installation: "b", Values: []string{}}}},
+			"a one of letsencrypt; b nothing: the installation allows no issuers"},
+		{fleet.OfferingParameter{AllowedList: "domains", AllowedUnknown: true},
+			"the allowed domains of an installation are not read here: the gate checks them at plan"},
+	} {
+		if got := allowedText(c.p); got != c.want {
+			t.Errorf("allowedText(%+v) = %q, want %q", c.p, got, c.want)
+		}
+	}
+}

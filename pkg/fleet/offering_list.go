@@ -160,6 +160,54 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 	}
 	av := x.offeringAvailability(ref.Key, f.providers)
 	ref.Availability, ref.AvailabilityProvenance = av.State, rowProvenance(av)
+	ref.Publishers, ref.PublishersMore, ref.Signature = q.offeringPublishers(f.providers)
+}
+
+// MaxRowPublishers bounds EntityRef.Publishers.
+const MaxRowPublishers = 3
+
+// signatureRank orders signature statuses from best to worst for a row:
+// anything Pacto could not check outranks verified.
+var signatureRank = map[string]int{SignatureVerified: 0, SignatureUnknown: 1, SignatureUnsigned: 2, SignatureUnverified: 3}
+
+// offeringPublishers are the distinct publisher labels of providers' current
+// revisions (their newest readable ones, as on the offering page; not
+// checked for a provider with none beside read ones), at most MaxRowPublishers with how many
+// more, and the worst signature status.
+func (q *Query) offeringPublishers(providers []*ServiceRecord) ([]string, int, string) {
+	var labels []string
+	worst := ""
+	unread := false
+	for _, p := range providers {
+		r := newestReadable(q.revisionsOf(p))
+		if r == nil {
+			unread = true
+			continue
+		}
+		sig := revisionSignature(r)
+		if l := PublisherLabel(sig); !slices.Contains(labels, l) {
+			labels = append(labels, l)
+		}
+		if worst == "" || signatureRank[sig.Status] > signatureRank[worst] {
+			worst = sig.Status
+		}
+	}
+	// A provider with no readable revision beside signed ones is one whose
+	// signature was not read: the row never reads verified past it. With
+	// none read the row has no signature to speak of.
+	if unread && worst != "" {
+		if !slices.Contains(labels, publisherNotChecked) {
+			labels = append(labels, publisherNotChecked)
+		}
+		if signatureRank[worst] < signatureRank[SignatureUnknown] {
+			worst = SignatureUnknown
+		}
+	}
+	slices.Sort(labels)
+	if len(labels) > MaxRowPublishers {
+		return labels[:MaxRowPublishers], len(labels) - MaxRowPublishers, worst
+	}
+	return labels, 0, worst
 }
 
 // rowProvenance is how Pacto knows av's roll-up: unknown for an unknown

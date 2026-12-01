@@ -246,7 +246,7 @@ func environmentOwner(d *EnvironmentResult, svc *OwnershipInfo) EnvironmentOwner
 	}
 }
 
-// PlacementHeading is the heading the CLI and TUI print above the environment
+// PlacementHeading is the heading the CLI prints above the environment
 // lines: a partial answer counts only the targets Pacto can see.
 func PlacementHeading(c Completeness) string {
 	if c == CompletenessPartial {
@@ -255,13 +255,13 @@ func PlacementHeading(c Completeness) string {
 	return "Environments"
 }
 
-// StagesHint is the line the CLI and TUI print after the environment lines:
+// StagesHint is the line the CLI prints after the environment lines:
 // the fleet holds no Stages, so it names the command that lists them.
 func StagesHint(service string) string {
 	return "Stages: pacto delivery status --service " + service
 }
 
-// Lines is the text the CLI and TUI print under [PlacementHeading]: one line
+// Lines is the text the CLI prints under [PlacementHeading]: one line
 // per environment, the environments left out and the differences between the
 // declared environments.
 func (p PlacementPreview) Lines() []string {
@@ -316,7 +316,7 @@ func (p PlacementPreview) differenceLines() []string {
 	return out
 }
 
-// Line is the one-line text the CLI and TUI print for an environment: what
+// Line is the one-line text the CLI prints for an environment: what
 // the current revision declares, the owner, the targets you can see and the
 // provisioning of the service's offering uses there.
 func (e EnvironmentPlacement) Line() string {

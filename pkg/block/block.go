@@ -3,12 +3,14 @@
 // requirements, suite and provenance), the facts of the installation it is
 // checked against and the one validator, Check. It is Kubernetes-free and
 // never imports pkg/delivery, internal/* or an adapter: the delivery gate,
-// the CLI and the create path call it, never the reverse.
+// the CLI, the MCP block tools and the /api/block routes call it, never the
+// reverse.
 package block
 
 import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // Kind names what a block is. Kinds are data: each is a row of Kinds().
@@ -132,16 +134,21 @@ type Output struct{ Kind, Name string }
 // Requirement is one thing a block needs from elsewhere: a dependency, an
 // external system, a provider configuration, a producer or a slot. Ref is
 // the OCI reference of a required block; Readiness is the claim that checks
-// an external requirement once it is set up. A requirement whose Kind names
-// a block kind is a slot, filled by Ref and required unless Optional.
-// Observed is the detection that observed a producer Pacto never installs.
+// an external requirement once it is set up, and Provider the
+// SetupProviders entry its setup steps are for (generic when empty). A
+// requirement whose Kind names a block kind is a slot, filled by Ref and
+// required unless Optional. Observed is the detection that observed a
+// producer Pacto never installs.
 type Requirement struct {
-	Kind, Name, Ref, Readiness string
-	Optional                   bool
-	Observed                   string
+	Kind, Name, Ref, Readiness, Provider string
+	Optional                             bool
+	Observed                             string
 	// Cost is what a producer says its instances cost: CostNone, or "" when
 	// it says nothing, which is a cost.
 	Cost string
+	// Environments are the environments a producer makes the offering in
+	// (DM-11), none when it makes it in every one.
+	Environments []string
 }
 
 // The requirement kinds the kernel reads beyond slots.
@@ -173,13 +180,19 @@ type Facts struct {
 	// Trust is whose signatures are accepted; nil when no trust policy was
 	// read, which leaves every signature unknown.
 	Trust *Trust
+	// Allowed are the lists of the installation the values target; nil when
+	// none was read, which leaves every field closed against one unchecked.
+	Allowed *validation.AllowedLists
 }
 
 // Input is everything one check needs: the block, the values a consumer
-// sets once and per environment, and the facts.
+// sets once and per environment, the facts and the consumer's other
+// configurations, resolved, which a field naming one of them is judged
+// against (nil when not read).
 type Input struct {
 	Block        Block
 	Values       map[string]any
 	Environments map[string]map[string]any
 	Facts        Facts
+	Refs         validation.ConfigRefs
 }

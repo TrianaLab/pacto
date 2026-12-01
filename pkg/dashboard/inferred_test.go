@@ -181,7 +181,7 @@ func TestDashboardNextActionHasNoTool(t *testing.T) {
 		var body any
 		getJSON(t, base+path, http.StatusOK, &body)
 		raw, _ := json.Marshal(body)
-		if s := string(raw); !strings.Contains(s, `"nextAction":{"cli":"pacto declare cart --namespace shop","verb":"declare"}`) || strings.Contains(s, `"tool"`) {
+		if s := string(raw); !strings.Contains(s, `"nextAction":{"cli":"pacto block plan service --start workload:cart --namespace shop","verb":"declare"}`) || strings.Contains(s, `"tool"`) {
 			t.Errorf("%s: %s", path, s)
 		}
 	}

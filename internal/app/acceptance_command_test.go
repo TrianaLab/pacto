@@ -39,7 +39,7 @@ func TestAcceptPlanStaleCommandReplaysTheRun(t *testing.T) {
 	draft := e.agentDraft(t, e.proposedOpts())
 	e.publishBundle(t, e.repo, "1.7.0", e.reportsFiles("1.7.0", true), nil)
 	de = e.refusedAccept(t, e.draftOpts(draft))
-	if de.Code != refusal.PlanStale || !strings.HasPrefix(de.CLI, "pacto accept "+e.repo+" --draft "+draft+" --intent sha256:") {
+	if de.Code != refusal.PlanStale || !strings.HasPrefix(de.CLI, "pacto block publish service/"+e.repo+" --from-draft "+draft+" --intent sha256:") {
 		t.Fatalf("refusal = %+v", de)
 	}
 	do := e.draftOpts(draft)
@@ -58,11 +58,11 @@ func TestAcceptDraftOfUnpublishedBreakNamesFrom(t *testing.T) {
 	opts.Break, opts.From = "ledger@3.0.0", writeDir(t, ledgerFiles("3.0.0", "2026-12-31", "reports"))
 	opts.Agent, opts.OnBehalfOf = true, "ana"
 	res := e.accept(t, opts)
-	if res.AcceptCLI != "pacto accept "+e.repo+" --draft "+res.Draft+" --from "+opts.From {
+	if res.AcceptCLI != "pacto block plan service/"+e.repo+" --from-draft "+res.Draft+" --from "+opts.From {
 		t.Fatalf("acceptCli = %q", res.AcceptCLI)
 	}
 	de := e.refusedAccept(t, e.draftOpts(res.Draft))
-	if de.Code != refusal.BreakNotAnnounced || !strings.Contains(de.CLI, "--draft "+res.Draft+" --from <checkout") {
+	if de.Code != refusal.BreakNotAnnounced || !strings.Contains(de.CLI, "--from-draft "+res.Draft+" --from <checkout") {
 		t.Fatalf("refusal = %+v", de)
 	}
 }

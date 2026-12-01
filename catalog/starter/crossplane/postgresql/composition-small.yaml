@@ -1,0 +1,257 @@
+# Class small of PostgreSQL: one instance for development and previews. The producer is the one the
+# platform team picked for this environment in the ConfigMap
+# crossplane-system/pacto-producer-postgresql (key producer):
+# cloudnativepg (the default, also when the ConfigMap is absent) composes a
+# CloudNativePG Cluster named after the XR in its namespace and, with
+# backupBucket, a daily base backup into that bucket beside the continuous
+# write-ahead log archive, so the database can be recovered to any point
+# within backupRetentionDays. rds composes an Amazon RDS instance
+# (db.t4g.small, Multi-AZ false) through the Crossplane AWS RDS provider,
+# with automated snapshots kept for backupRetentionDays and point-in-time
+# recovery, and the same Secret <name>-app. Images are pinned by digest;
+# the map below names the release each digest was read from. A governed
+# restore (spec.restore, written by the Pacto provider adapter) creates a
+# new database beside this one, never over it: a CloudNativePG Cluster
+# bootstrapped by recovery from the archive (recoveryTarget.targetTime) or
+# a named Backup, or an RDS instance restored to a point in time or from a
+# snapshot. status.restored names it.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: small
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $spec := $xr.spec }}
+            {{- $images := dict
+                  "16" "ghcr.io/cloudnative-pg/postgresql:16.15@sha256:34cd4159d07b3410a1b29da35072e2e927a0905e717a61afa3814624a2e8859a"
+                  "17" "ghcr.io/cloudnative-pg/postgresql:17.11@sha256:70664ebcfa1100361b5bdc28bbf06fdbe08db2dc4ad7bd14de33c5e05fe8ea8e"
+                  "18" "ghcr.io/cloudnative-pg/postgresql:18.6@sha256:899d3ed526b659d77935dde0e6bf2d69dbbf17d3d8c6486ca8cfd04bd3c18533" }}
+            {{- $observed := default (dict) .observed.resources }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              producer: {apiVersion: v1, kind: ConfigMap, matchName: pacto-producer-postgresql, namespace: crossplane-system}
+            {{- $cfg := dict }}
+            {{- with getExtraResources . "producer" }}{{ $cfg = default (dict) (dig "resource" "data" (dict) (index . 0)) }}{{ end }}
+            {{- $producer := default "cloudnativepg" (get $cfg "producer") }}
+            {{- $reason := "" }}
+            {{- if not (has $producer (list "cloudnativepg" "rds")) }}
+            {{- $reason = printf "producer %s in crossplane-system/pacto-producer-postgresql is neither cloudnativepg nor rds" $producer }}
+            {{- else if and (eq $producer "rds") (or (not (get $cfg "region")) (not (get $cfg "subnetGroup")) (not (get $cfg "securityGroups"))) }}
+            {{- $reason = "the rds producer needs region, subnetGroup and securityGroups in crossplane-system/pacto-producer-postgresql" }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: ProducerNotConfigured, message: {{ $reason | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: PostgreSQL
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else if eq $producer "rds" }}
+            {{- /* The master password is generated once and kept from the observed Secret. */}}
+            {{- $secret := dig "secret" "resource" "data" (dict) $observed }}
+            {{- $pw := default (randAlphaNum 32 | b64enc) (get $secret "password") }}
+            {{- $at := dig "instance" "resource" "status" "atProvider" (dict) $observed }}
+            {{- $host := default "" (get $at "address") }}
+            {{- $port := toString (default 5432 (get $at "port")) }}
+            {{- $instanceReady := "False" }}
+            {{- range (dig "instance" "resource" "status" "conditions" list $observed) }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $instanceReady = "True" }}{{ end }}
+            {{- end }}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $name }}-app
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: secret
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              user: {{ "app" | b64enc }}
+              dbname: {{ "app" | b64enc }}
+              password: {{ $pw }}
+              host: {{ $host | b64enc }}
+              port: {{ $port | b64enc }}
+              uri: {{ printf "postgresql://app:%s@%s:%s/app" (b64dec $pw | urlquery) $host $port | b64enc }}
+            ---
+            apiVersion: rds.aws.m.upbound.io/v1beta1
+            kind: Instance
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: instance
+                gotemplating.fn.crossplane.io/ready: {{ $instanceReady | quote }}
+            spec:
+              forProvider:
+                region: {{ get $cfg "region" }}
+                engine: postgres
+                engineVersion: {{ $spec.version | quote }}
+                instanceClass: db.t4g.small
+                multiAz: false
+                allocatedStorage: {{ $spec.storageGi }}
+                storageEncrypted: true
+                dbName: app
+                username: app
+                passwordSecretRef: {name: {{ $name }}-app, key: password}
+                backupRetentionPeriod: {{ $spec.backupRetentionDays }}
+                dbSubnetGroupName: {{ get $cfg "subnetGroup" }}
+                vpcSecurityGroupIds: {{ splitList "," (get $cfg "securityGroups") | toJson }}
+                publiclyAccessible: false
+                deletionProtection: true
+                skipFinalSnapshot: false
+                finalSnapshotIdentifier: {{ printf "%s-%s-final" $xr.metadata.namespace $name }}
+            {{- with $spec.restore }}
+            {{- /* A governed restore: a new instance from the named snapshot or this
+                 instance's log at pointInTime, beside the running one. */}}
+            ---
+            apiVersion: rds.aws.m.upbound.io/v1beta1
+            kind: Instance
+            metadata:
+              name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: restored
+            spec:
+              forProvider:
+                region: {{ get $cfg "region" }}
+                instanceClass: db.t4g.small
+                dbSubnetGroupName: {{ get $cfg "subnetGroup" }}
+                vpcSecurityGroupIds: {{ splitList "," (get $cfg "securityGroups") | toJson }}
+                publiclyAccessible: false
+                deletionProtection: true
+                skipFinalSnapshot: false
+                finalSnapshotIdentifier: {{ printf "%s-%s-restore-final" $xr.metadata.namespace $name }}
+                {{- if .snapshot }}
+                snapshotIdentifier: {{ .snapshot }}
+                {{- else }}
+                restoreToPointInTime:
+                  sourceDbInstanceIdentifier: {{ $name }}
+                  {{- if .pointInTime }}
+                  restoreTime: {{ .pointInTime | quote }}
+                  {{- else }}
+                  useLatestRestorableTime: true
+                  {{- end }}
+                {{- end }}
+            {{- end }}
+            {{- else }}
+            ---
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: cluster
+            spec:
+              instances: 1
+              imageName: {{ index $images $spec.version }}
+              storage:
+                size: {{ $spec.storageGi }}Gi
+              resources:
+                requests: {cpu: "250m", memory: 512Mi}
+                limits: {memory: 512Mi}
+              bootstrap:
+                initdb: {database: app, owner: app}
+              {{- with $spec.backupBucket }}
+              backup:
+                retentionPolicy: {{ $spec.backupRetentionDays }}d
+                barmanObjectStore:
+                  destinationPath: s3://{{ . }}/{{ $name }}
+                  endpointURL: http://{{ . }}.{{ $xr.metadata.namespace }}.svc:8333
+                  s3Credentials:
+                    accessKeyId: {name: {{ . }}-s3, key: AWS_ACCESS_KEY_ID}
+                    secretAccessKey: {name: {{ . }}-s3, key: AWS_SECRET_ACCESS_KEY}
+              {{- end }}
+            {{- if $spec.backupBucket }}
+            ---
+            apiVersion: postgresql.cnpg.io/v1
+            kind: ScheduledBackup
+            metadata:
+              name: {{ $name }}-daily
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: daily-backup
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              schedule: "0 0 3 * * *"
+              backupOwnerReference: self
+              cluster: {name: {{ $name }}}
+            {{- end }}
+            {{- with $spec.restore }}
+            {{- /* A governed restore: a new Cluster recovered from this one's archive in
+                 backupBucket, at pointInTime or from the named Backup, beside the
+                 running one. */}}
+            ---
+            apiVersion: postgresql.cnpg.io/v1
+            kind: Cluster
+            metadata:
+              name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: restored
+            spec:
+              instances: 1
+              imageName: {{ index $images $spec.version }}
+              storage:
+                size: {{ $spec.storageGi }}Gi
+              bootstrap:
+                recovery:
+                  {{- if .snapshot }}
+                  backup: {name: {{ .snapshot }}}
+                  {{- else }}
+                  source: origin
+                  {{- with .pointInTime }}
+                  recoveryTarget: {targetTime: {{ . | quote }}}
+                  {{- end }}
+                  {{- end }}
+              {{- if and (not .snapshot) $spec.backupBucket }}
+              externalClusters:
+                - name: origin
+                  barmanObjectStore:
+                    serverName: {{ $name }}
+                    destinationPath: s3://{{ $spec.backupBucket }}/{{ $name }}
+                    endpointURL: http://{{ $spec.backupBucket }}.{{ $xr.metadata.namespace }}.svc:8333
+                    s3Credentials:
+                      accessKeyId: {name: {{ $spec.backupBucket }}-s3, key: AWS_ACCESS_KEY_ID}
+                      secretAccessKey: {name: {{ $spec.backupBucket }}-s3, key: AWS_SECRET_ACCESS_KEY}
+              {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- if not $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: PostgreSQL
+            status:
+              secretName: {{ $name }}-app
+              {{- with $spec.restore }}
+              restored: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              {{- end }}
+            {{- end }}
+    - step: ready
+      functionRef: {name: crossplane-contrib-function-auto-ready}

@@ -149,3 +149,27 @@ func TestBlockUsesCountsObservedCallers(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestBlockUsesReadsGoldenPathOrigins (KB-S8-3): a golden path is used by
+// every service whose service.origin names a revision of it, resolved or
+// only by its reference, and the services the view hides are counted.
+func TestBlockUsesReadsGoldenPathOrigins(t *testing.T) {
+	path := fleet.NewServiceKeyDomain("reg.io/acme", "http-postgres")
+	orders, billing, other := fleet.NewServiceKey("orders"), fleet.NewServiceKey("billing"), fleet.NewServiceKey("other")
+	snap := &fleet.FleetSnapshot{Completeness: fleet.CompletenessComplete, Services: map[fleet.ServiceKey]*fleet.ServiceRecord{
+		path:    {Key: path, Name: "http-postgres", Template: true, HiddenCreated: 1},
+		orders:  {Key: orders, Name: "orders", Origin: &fleet.ServiceOrigin{Ref: "oci://reg.io/acme/http-postgres:1.0.0", GoldenPath: path}},
+		billing: {Key: billing, Name: "billing", Origin: &fleet.ServiceOrigin{Ref: "oci://reg.io/acme/http-postgres:0.9.0", Reason: "no golden path revision"}},
+		other:   {Key: other, Name: "other", Origin: &fleet.ServiceOrigin{Ref: "oci://reg.io/acme/worker:1.0.0"}},
+	}}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	uses, err := NewService(nil, nil).blockUses(ctx, block.KindGoldenPath, block.Ref{Repo: "reg.io/acme/http-postgres"})
+	if err != nil || len(uses) != 3 || uses[0].Service != "billing" || uses[1].Service != "orders" || !uses[2].Hidden {
+		t.Fatalf("%+v %v", uses, err)
+	}
+	k := NewService(nil, nil).BlockKernel()
+	_, err = k.PlanChange(ctx, block.Change{Kind: block.KindGoldenPath, Name: "http-postgres", Registry: "reg.io/acme", Action: block.ActionDelete})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.GoldenPathInUse || !strings.Contains(r.Message, "billing, orders and 1 place you cannot see") {
+		t.Fatal(err)
+	}
+}

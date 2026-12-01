@@ -673,3 +673,27 @@ Moving a contract from 1.x to 2.0 stays the manual migration this document
 describes, because the contract shape changes. Those changes are intentional
 refinements that require human review (particularly around the mandatory
 `required` field semantics for dependencies and configurations).
+
+## pacto-actions to trianalab/pacto
+
+The GitHub Action moved from `TrianaLab/pacto-actions` (archived) into this
+repository as `trianalab/pacto`. `pacto ci init` writes its caller, two jobs
+in fifteen lines:
+
+```bash
+pacto ci init
+```
+
+| pacto-actions | `trianalab/pacto` |
+| --- | --- |
+| `uses: TrianaLab/pacto-actions/.github/workflows/ci.yml@<sha>` | the caller `pacto ci init` writes |
+| reusable-workflow inputs `path`, `registry`, `pacto-version`, `pacto-artifact`, `publish`, `fail-on`, `transparency-log` | action inputs of the same name |
+| `comment: true` | `comment: auto`, the default |
+| secrets `registry-username`, `registry-password`, `sign-key`, `sign-key-password` | action inputs of the same name, set from secrets |
+| composite `command: ci` or `publish` | `command: plan` or `publish` |
+| composite `command: validate`, `diff`, `doc` or `impact` | `command: setup`, then `pacto validate`, `pacto diff`, `pacto doc` or `pacto impact` in a `run:` step |
+| `version: latest` | a release version; `latest` is refused |
+
+Bundles `pacto-actions` v2 signed keep verifying.
+[GitHub Actions](https://pacto.run/latest/github-actions/) lists every input
+and permission.

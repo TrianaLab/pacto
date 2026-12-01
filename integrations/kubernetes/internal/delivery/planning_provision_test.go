@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
@@ -83,5 +85,30 @@ func TestPlanSourcesProvisionedPartialWhenEvidenceOff(t *testing.T) {
 	}}
 	if raws, why := (planSources{c}).Provisioned(context.Background()); len(raws) != 1 || why != "" {
 		t.Fatalf("got %+v %q", raws, why)
+	}
+}
+
+// TestPlanSourcesNamespace: a restore's target namespace is read live: a
+// missing one is empty, a namespace or kind the promoter may not read is
+// unknown with why, and a readable one lists its restore kinds.
+func TestPlanSourcesNamespace(t *testing.T) {
+	e := baseEnv(t, nil)
+	src := planSources{e.op.Cluster}
+	if v := src.Namespace(context.Background(), ns); v.Exists || v.Why != "" {
+		t.Errorf("missing: %+v", v)
+	}
+	if err := e.c.Create(context.Background(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}}); err != nil {
+		t.Fatal(err)
+	}
+	if v := src.Namespace(context.Background(), ns); !v.Exists || v.Why != "" || !slices.Equal(v.Objects, []string{"Deployment/payments"}) {
+		t.Errorf("readable: %+v", v)
+	}
+	e.fails["list/StatefulSet"] = true
+	if v := src.Namespace(context.Background(), ns); !v.Exists || !strings.HasPrefix(v.Why, "listing statefulsets: ") || v.Objects != nil {
+		t.Errorf("unlisted kind: %+v", v)
+	}
+	e.fails["get/Namespace"] = true
+	if v := src.Namespace(context.Background(), ns); v.Exists || v.Why == "" {
+		t.Errorf("unreadable: %+v", v)
 	}
 }

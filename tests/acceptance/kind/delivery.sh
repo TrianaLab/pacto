@@ -320,7 +320,9 @@ OP_CHART="$(package_chart "$PACTO_CHART")"
 # without a quarter of an hour of waiting.
 # shellcheck disable=SC2034  # read by delivery-identity.sh
 AUTH_FRESHNESS=900 DL_FRESH=()
-if helm show values "$OP_CHART" | grep -q '^    authFreshness:'; then
+# Captured before grep: under pipefail, grep -q quitting at the first match
+# can SIGPIPE helm mid-write and turn a match into a miss.
+if grep -q '^    authFreshness:' <<<"$(helm show values "$OP_CHART")"; then
   # shellcheck disable=SC2034
   AUTH_FRESHNESS=180 DL_FRESH=(--set delivery.promoter.authFreshness=3m)
 fi

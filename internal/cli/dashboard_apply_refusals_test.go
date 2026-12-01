@@ -172,22 +172,28 @@ func TestPublishRefusalsPartialOnUnreadableStream(t *testing.T) {
 	expect(t, strings.Contains(strings.Join(r.Unreadable, "|"), "payments: reading the refused promotes in "+streams), "unlisted: %+v", r)
 }
 
-// TestPublishRefusalsReadsEveryDomainOfAService: a service name two domains
-// share keeps one apply refusal stream per domain, and both are read.
-func TestPublishRefusalsReadsEveryDomainOfAService(t *testing.T) {
-	ctx := context.Background()
-	id, _, streams, push := applyRefusalsFixture(t)
-	billing := delivery.ServiceRef{Domain: "billing", Name: "payments"}
-	push(billing, "prod", "c-payments", 40)
+// billingPayments is the payments service of the billing domain, with its
+// own apply refusal stream in streams and Stage prod/c-payments in id's
+// cluster: a stream of its own leaves the fixture's bound untouched.
+func billingPayments(id *dashboardIdentity, streams string) delivery.ServiceRef {
 	next := id.newClient
 	id.newClient = func(cfg *rest.Config) (dynamic.Interface, error) {
 		c, err := next(cfg)
-		_, _ = c.Resource(gvrStagesTest).Namespace("prod").Create(ctx, u("delivery.pacto.trianalab.io/v1", "Stage", "c-payments", map[string]any{
+		_, _ = c.Resource(gvrStagesTest).Namespace("prod").Create(context.Background(), u("delivery.pacto.trianalab.io/v1", "Stage", "c-payments", map[string]any{
 			"spec":   map[string]any{"service": map[string]any{"name": "payments", "domain": "billing"}, "applyRef": map[string]any{"name": "payments"}},
 			"status": map[string]any{"stream": map[string]any{"id": "payments-billing", "anchor": deliveryrecord.AnchorRef(streams, "payments-billing")}},
 		}), metav1.CreateOptions{})
 		return c, err
 	}
+	return delivery.ServiceRef{Domain: "billing", Name: "payments"}
+}
+
+// TestPublishRefusalsReadsEveryDomainOfAService: a service name two domains
+// share keeps one apply refusal stream per domain, and both are read.
+func TestPublishRefusalsReadsEveryDomainOfAService(t *testing.T) {
+	ctx := context.Background()
+	id, _, streams, push := applyRefusalsFixture(t)
+	push(billingPayments(id, streams), "prod", "c-payments", 40)
 	api, _ := id.delivery(httptest.NewRequest(http.MethodGet, "/", nil))
 	r, err := api.PublishRefusals(ctx, "prod")
 	expect(t, err == nil && r != nil, "refusals: %v %v", r, err)

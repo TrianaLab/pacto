@@ -111,7 +111,7 @@ func AcceptanceTag(subject, manifest digest.Digest) string {
 // record it would sign, the subject, who it is on behalf of and who asked (the signer of
 // the draft, empty when it is unsigned). The intent digest binds the record
 // to Subject, so the person accepting it signs exactly this. A person accepts it with
-// pacto accept --draft.
+// pacto block publish --from-draft.
 type AcceptanceDraft struct {
 	Record AcceptanceRecord `json:"record"`
 	// Subject is the bundle the record accepts for (<repository>@sha256:<hex>).
@@ -302,7 +302,7 @@ func OwnerRoute(service string, owner contract.Owner) (route string, declared bo
 		}
 	}
 	if len(who) == 0 {
-		return service + " declares no owner: declare service.owner with pacto declare, or ask a default approver (whoever may update its workload)", false
+		return service + " declares no owner: declare service.owner with pacto block plan service/" + service + " --owner <team>, then pacto block publish, or ask a default approver (whoever may update its workload)", false
 	}
 	return "the owner of " + service + ": " + strings.Join(who, ", "), true
 }

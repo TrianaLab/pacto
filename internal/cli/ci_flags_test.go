@@ -15,8 +15,9 @@ import (
 // target source it is CONSUMER_INDEX_UNCHECKED (509-S7 Decision 16), and the
 // Backstage catalog, whose dependencies are inferred and never name a
 // consumer a gate reads, and registry discovery, which pacto impact and
-// pacto ci ignore: a golden path never consumes anything.
-var nonConsumerFlags = []string{"local", "tf-state", "backstage-url", "namespace", "freshness", "external-catalog", "fingerprints", "delivery-trust", "index", "discover"}
+// pacto ci ignore: a golden path never consumes anything, and the Sigstore
+// trusted root signatures are verified with.
+var nonConsumerFlags = []string{"local", "tf-state", "backstage-url", "namespace", "freshness", "external-catalog", "fingerprints", "delivery-trust", "index", "discover", "trusted-root"}
 
 func TestConsumerSourcesClassifiesEveryFleetFlag(t *testing.T) {
 	value := map[string]string{"cache": "true", "k8s": "true", "freshness": "1m", "index": "r/pacto-index"}

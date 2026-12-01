@@ -31,7 +31,7 @@ func (f *fakeDeclarer) Plan(_ *http.Request, w DeclareWorkload, in DeclareInput)
 	}
 	return &DeclareAnswer{Plan: &DeclarePlan{Service: w.Name, IntentDigest: "sha256:i", Ranges: []DeclareRange{}},
 		Write:   DeclareWrite{Available: f.write, Reason: map[bool]string{false: "the installation gave the dashboard no push credential: run the command"}[f.write]},
-		Signing: DeclareSigning{Mode: "none", Reason: "run the command in your terminal to sign"}, Command: "pacto declare " + w.Name}, nil
+		Signing: DeclareSigning{Mode: "none", Reason: "run the command in your terminal to sign"}, Command: "pacto block plan service --start workload:" + w.Name}, nil
 }
 
 func (f *fakeDeclarer) Accept(_ *http.Request, w DeclareWorkload, in DeclareAcceptInput) (*DeclareAcceptAnswer, error) {
@@ -148,7 +148,7 @@ func TestDeclarePlanResolvesWorkload(t *testing.T) {
 	if len(d.plans) != 1 || !reflect.DeepEqual(d.plans[0], want) {
 		t.Errorf("planned %+v", d.plans)
 	}
-	if out.Plan == nil || out.Command != "pacto declare cart" || !out.Write.Available {
+	if out.Plan == nil || out.Command != "pacto block plan service --start workload:cart" || !out.Write.Available {
 		t.Errorf("answer %+v", out)
 	}
 	d.err = errors.New("boom")

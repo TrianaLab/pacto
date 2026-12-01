@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
-	"github.com/trianalab/pacto/v4/internal/tui"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -88,11 +88,11 @@ func printFleetService(cmd *cobra.Command, sv *fleet.ServiceView, format string)
 // its own line, so it never reads as the owner.
 func printServiceOwner(w io.Writer, s *fleet.ServiceRecord) {
 	if s.OwnerProvenance != fleet.OwnerProvenanceInferred || s.InferredOwner == nil {
-		_, _ = fmt.Fprintf(w, "Owner: %s%s\n", orDash(s.Owner.DisplayString()), tui.OwnerProvenanceMark(s.OwnerProvenance, s.OwnerSource, nil))
+		_, _ = fmt.Fprintf(w, "Owner: %s%s\n", orDash(s.Owner.DisplayString()), ownerProvenanceMark(s.OwnerProvenance, s.OwnerSource))
 		return
 	}
 	_, _ = fmt.Fprintln(w, "Owner: unknown")
-	_, _ = fmt.Fprintln(w, inferredLine(tui.InferredOwnerLabel(s.InferredOwner.Value), s.InferredOwner))
+	_, _ = fmt.Fprintln(w, inferredLine(inferredOwnerLabel(s.InferredOwner.Value), s.InferredOwner))
 }
 
 // printInferredDomain prints the business domain a source reports for a
@@ -353,7 +353,7 @@ func printExternalResources(w io.Writer, rec fleet.ExternalRecord) {
 		_, _ = fmt.Fprintf(w, "  %-9s  %d hidden\n", label, rec.HiddenResources)
 	}
 	if outside && rec.Claim == nil && rec.Claimants == 0 && rec.Key != fleet.OtherEgress {
-		_, _ = fmt.Fprintf(w, "  into a contract: pacto claim %s --owner <team> --offering <offering>\n", rec.Key)
+		_, _ = fmt.Fprintf(w, "  into a contract: pacto block plan service --start external:%s --owner <team> --offering <offering>\n", rec.Key)
 	}
 }
 
@@ -711,9 +711,156 @@ func printFleetExplain(cmd *cobra.Command, res *fleet.ExplainResult, format stri
 			_, _ = fmt.Fprintf(w, "  [%s] %s\n", r.Code, r.Message)
 		}
 		printFields(w, res.Fields, res.ReplacesHidden)
+		printExplainReadiness(w, res.Readiness)
+		printRelated(w, res.Related)
 		warnPartial(cmd, res.Meta)
 		return nil
 	}, nil)
+}
+
+// printExplainReadiness prints a service's readiness on one line (score,
+// code and the production environments it blocks) and, when it does not
+// pass, a fix line naming the claims to complete.
+func printExplainReadiness(w io.Writer, r *fleet.ExplainReadiness) {
+	if r == nil {
+		return
+	}
+	line := "not declared"
+	if r.Declared {
+		line = fmt.Sprintf("%d/%d", r.Score, r.MinScore)
+	}
+	if r.Code == "" {
+		_, _ = fmt.Fprintf(w, "  %-15s %s passing\n", "readiness", line)
+		return
+	}
+	line += " " + r.Code
+	if len(r.Blocks) > 0 {
+		line += ", blocks " + strings.Join(r.Blocks, ", ")
+	}
+	_, _ = fmt.Fprintf(w, "  %-15s %s\n", "readiness", line)
+	fix := r.Fix
+	if len(r.Missing) > 0 {
+		ids := make([]string, 0, len(r.Missing))
+		for _, m := range r.Missing {
+			ids = append(ids, m.ID)
+		}
+		fix += " (" + strings.Join(ids, ", ") + ")"
+	}
+	_, _ = fmt.Fprintf(w, "  %-15s %s\n", "fix", fix)
+}
+
+// printRelated prints the subject's related entities: owner, domain and
+// completeness, one line per list with its count and first items, each
+// attention item and pending change with its drill out (the pacto impact
+// command) and drill in (where it came from), and how to read more.
+func printRelated(w io.Writer, r *fleet.Related) {
+	if r == nil {
+		return
+	}
+	head := []string{}
+	if r.Owner != nil {
+		head = append(head, "owner "+r.Owner.Label)
+	}
+	if r.Domain != nil {
+		head = append(head, "domain "+r.Domain.Label)
+	}
+	// asOf stays in the -o json answer: the snapshot's clock would make the
+	// same fleet print differently on every run.
+	head = append(head, "completeness "+string(r.Meta.Completeness))
+	_, _ = fmt.Fprintf(w, "  %s\n", strings.Join(head, "  "))
+	for _, name := range fleet.RelatedLists(r.Entity.Kind) {
+		if l, ok := r.Lists[name]; ok {
+			printRelatedList(w, name, l)
+		}
+	}
+	_, _ = fmt.Fprintf(w, "  %-15s --detail full prints a page of every list; --list <name> --page-size <n> pages one, --output-format json with --cursor\n", "detail")
+}
+
+// printRelatedList prints one related list: its count, hidden items and
+// first items on one line, or, for a list whose items carry a drill, each
+// item on its own line with its drill out and drill in.
+func printRelatedList(w io.Writer, name string, l fleet.RelatedList) {
+	count := strconv.Itoa(l.Total)
+	if l.Hidden > 0 {
+		count += fmt.Sprintf(" (+%d hidden)", l.Hidden)
+	}
+	more := ""
+	if l.Truncated {
+		more = ", ..."
+	}
+	drills := slices.ContainsFunc(l.Items, func(it fleet.RelatedItem) bool { return it.Drill != nil })
+	labels := make([]string, 0, len(l.Items))
+	for _, it := range l.Items {
+		labels = append(labels, relatedLabel(it))
+	}
+	if len(labels) > 0 && !drills {
+		count += " (" + strings.Join(labels, ", ") + more + ")"
+	}
+	_, _ = fmt.Fprintf(w, "  %-15s %s\n", name, count)
+	for _, it := range l.Items {
+		if it.Drill != nil {
+			_, _ = fmt.Fprintf(w, "    %s\n", relatedLabel(it))
+			_, _ = fmt.Fprintf(w, "      %-10s %s\n", "drill out", drillOut(it.Drill.Out))
+			_, _ = fmt.Fprintf(w, "      %-10s %s\n", "drill in", drillIn(it.Drill.In))
+		}
+	}
+	if drills && l.Truncated {
+		_, _ = fmt.Fprintf(w, "    ... %d more: --list %s\n", l.Total-len(l.Items), name)
+	}
+	if l.Note != "" {
+		_, _ = fmt.Fprintf(w, "    %s\n", l.Note)
+	}
+}
+
+// relatedLabel is how one related item reads in a line.
+func relatedLabel(it fleet.RelatedItem) string {
+	parts := []string{cmp.Or(it.Code, it.Entity.Label)}
+	if it.Code != "" {
+		parts = append(parts, "on "+it.Entity.Label)
+	}
+	if rg := it.Range; rg != nil {
+		parts = append(parts, strings.TrimSpace(rg.Compatibility+" "+rg.Status))
+	}
+	if it.Note != "" && it.Code == "" {
+		parts = append(parts, it.Note)
+	}
+	return strings.Join(parts, " ")
+}
+
+// drillOut is who a problem reaches and the command that analyses it.
+func drillOut(o fleet.Impact) string {
+	who := fmt.Sprintf("%d consumers", o.Total)
+	if o.Hidden > 0 {
+		who += fmt.Sprintf(" (+%d hidden)", o.Hidden)
+	}
+	if o.Note != "" {
+		who += ": " + o.Note
+	}
+	if o.From == "" {
+		return who + "; no revision change to analyse"
+	}
+	return who + "; pacto impact " + o.From + " " + o.To
+}
+
+// drillIn is where a problem came from.
+func drillIn(in fleet.Origin) string {
+	var parts []string
+	if in.Revision != nil {
+		parts = append(parts, "revision "+in.Revision.Label)
+	}
+	if in.Publisher != "" {
+		parts = append(parts, "published by "+in.Publisher)
+	}
+	if in.Signature != "" {
+		parts = append(parts, in.Signature)
+	}
+	if in.Source != "" {
+		parts = append(parts, "source "+in.Source)
+	}
+	if len(parts) == 0 {
+		return "origin unknown"
+	}
+	return strings.Join(parts, ", ")
 }
 
 func printFleetSnapshot(cmd *cobra.Command, snap *fleet.FleetSnapshot, format string) error {
@@ -775,4 +922,26 @@ func seenBy(refs []finding.EvidenceRef) string {
 		return ""
 	}
 	return " (seen by " + strings.Join(cs, ", ") + ")"
+}
+
+// ownerProvenanceMark is the suffix after an owner line: nothing for a
+// declared owner, the attesting source for an attested one, the provenance
+// otherwise.
+func ownerProvenanceMark(p, source string) string {
+	switch {
+	case p == "" || p == fleet.OwnerProvenanceDeclared:
+		return ""
+	case p == fleet.OwnerProvenanceAttested && source != "":
+		return " (attested: " + source + ")"
+	}
+	return " (" + strings.ReplaceAll(p, "-", " ") + ")"
+}
+
+// inferredOwnerLabel is the name an inferred owner key carries, the key
+// itself when it is no owner key.
+func inferredOwnerLabel(key string) string {
+	if k, err := contract.ParseOwnerKey(key); err == nil {
+		return k.Value
+	}
+	return key
 }

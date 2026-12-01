@@ -55,6 +55,12 @@ type Start struct {
 	External      *ExternalRef
 	UpgradeOrigin *Ref
 	Revision      *Ref
+	// Skeleton is the language a golden-path start creates the service
+	// in, among the path's skeletons; empty picks the only one.
+	Skeleton string
+	// Variables are the values of the golden path's template variables a
+	// golden-path start renders, checked against its variables schema.
+	Variables map[string]any
 }
 
 // Name is the start's name as the CLI types it (workload, golden-path),
@@ -137,16 +143,24 @@ type Plan struct {
 	// Files are the draft's other files, by path, when it writes more than
 	// its declarations (a wrapped workload's schema and composition), and
 	// Params the parameter schema it drafts, nil when it drafts none.
-	Files        map[string][]byte
-	Params       schemax.Doc
-	Diff         diff.Result
-	Impact       []Affected
-	Gates        []GateResult
-	NeedsPerson  []refusal.Code
+	Files       map[string][]byte
+	Params      schemax.Doc
+	Diff        diff.Result
+	Impact      []Affected
+	Gates       []GateResult
+	NeedsPerson []refusal.Code
+	// Notes are the rules the check could not judge, by field: why each
+	// NeedsPerson code from the check is there.
+	Notes        []Note
 	IntentDigest string
 	// BaseDigest is the head digest of the block's repository at plan time
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
 	BaseDigest string
+	// FactsDigest is the digest of the facts the plan was decided from
+	// (what uses a removed block, the installation facts an edit's values
+	// were checked against), "" when it read none; IntentDigest binds it,
+	// and publish compares it.
+	FactsDigest string
 	// Render is the objects the draft writes at its defaults, every secret
 	// value scrubbed; nil with no renderer.
 	Render   []Object
@@ -197,30 +211,61 @@ type Options struct {
 	Registry Resolver
 	Facts    func(context.Context) Facts
 	Uses     func(ctx context.Context, kind Kind, r Ref) ([]Use, error)
-	Renderer Renderer
-	Applier  Applier
-	// Sandbox is filled by 515-S5b, which proposes the instance through
-	// the provisioning seam; until then no sandbox starts.
+	// Availability reads the platform map: the offerings each environment
+	// of each ladder offers.
+	Availability func(context.Context) (Availability, error)
+	Renderer     Renderer
+	Applier      Applier
+	// Sandbox starts a test's sandbox instance; internal/app proposes it as
+	// a provision operation carrying the sandbox (512-S7c).
 	Sandbox Sandbox
 	// Inventory lists the objects Pacto touches; nil answers a partial
-	// empty page (unknown, never "touches nothing"). No story fills it yet:
-	// the fleet snapshot keeps no per-object labels or annotations, so the
-	// snapshot-backed inventory of 512-S7b P7 stopped at its Step 0 and its
-	// owner is assigned at the 512-S7b close (gaps file, P7).
+	// empty page (unknown, never "touches nothing").
 	Inventory Inventory
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
-// when empty), from Cursor, at most Limit. Touched asks instead for the
-// objects Pacto touches (Kernel.Touched), only those of Relation when set.
+// when empty), in State and from Source (any when empty), only the
+// offerings the caller may consume when Consumable, from Cursor, at most
+// Limit. Touched asks instead for the objects Pacto touches
+// (Kernel.Touched), only those of Relation when set.
 type ListQuery struct {
-	Kind     Kind
-	Registry string
-	Cursor   string
-	Limit    int
-	Touched  bool
-	Relation Relation
+	Kind       Kind
+	Registry   string
+	State      State
+	Source     Source
+	Consumable bool
+	Cursor     string
+	Limit      int
+	Touched    bool
+	Relation   Relation
 }
+
+// State is how far a listed block got: built (a published version), draft
+// (written for a person to accept) or inferred (read from what runs).
+type State string
+
+const (
+	StateBuilt    State = "built"
+	StateDraft    State = "draft"
+	StateInferred State = "inferred"
+)
+
+// States are the states in the order surfaces list them.
+var States = []State{StateBuilt, StateDraft, StateInferred}
+
+// Source is where a listed block comes from: this installation's registry
+// or the catalogs it imports from.
+type Source string
+
+const (
+	SourceInstallation Source = "installation"
+	SourceCatalogs     Source = "catalogs"
+)
+
+// noCatalogs is why listing the catalogs' blocks lists nothing: no catalog
+// source is configured, which is unknown, never an empty catalog.
+const noCatalogs = "no catalog source is configured, so the catalogs' blocks were not read"
 
 // ListPage is one page of blocks, the cursor of the next ("" at the end)
 // and why the page may miss blocks ("" when the listing was read whole).
@@ -294,20 +339,29 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
 	default:
-		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), k.checkEdit(ctx, c), k.nameTaken(ctx, c))
+		edit, notes := k.checkEdit(ctx, c)
+		// A rule the check could not judge is unknown, never a pass: a
+		// person decides it.
+		p.Notes = notes
+		for _, n := range notes {
+			p.NeedsPerson = append(p.NeedsPerson, n.Code)
+		}
+		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, k.nameTaken(ctx, c))
 	}
 	if len(p.Refusals) > 0 {
+		p.NeedsPerson = uniqueCodes(p.NeedsPerson)
 		return p, &p.Refusals[0]
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
-	planned.NeedsPerson = p.NeedsPerson
+	planned.NeedsPerson = uniqueCodes(append(p.NeedsPerson, planned.NeedsPerson...))
+	planned.Notes = append(p.Notes, planned.Notes...)
 	if err != nil {
 		return planned, err
 	}
 	if !removes(c) {
-		if c.Kind == KindOffering {
-			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, planned)...)
+		if draftsOffering(c) {
+			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, &planned)...)
 		}
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
@@ -317,7 +371,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 			return planned, &planned.Refusals[0]
 		}
 	}
-	return planned, k.seal(ctx, &planned)
+	return planned, k.seal(ctx, spec, &planned)
 }
 
 // nameTaken refuses a new block whose repository already holds a block of
@@ -346,12 +400,19 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 	return nil
 }
 
+// draftsOffering reports whether c drafts one offering, whose producer
+// producersOf checks: a catalog start copies signed blocks whose producers
+// were checked where they were published.
+func draftsOffering(c Change) bool {
+	return c.Kind == KindOffering && (c.Start == nil || c.Start.Catalog == nil)
+}
+
 // producersOf checks what produces the offering plan p drafts: the
 // producers its producers file names, each pinned and held by the
 // registry, or a producer the draft hosts itself (a file of patches that
 // set the composed objects from the offering's parameters). An offering
 // with neither is OfferingWithoutProducer.
-func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
+func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	reqs, err := ReadProducers(p.Files[ProducersFile])
 	if err != nil {
 		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, ProducersFile, err.Error())}
@@ -364,7 +425,22 @@ func (k *Kernel) producersOf(ctx context.Context, p Plan) []refusal.Refusal {
 	for _, q := range reqs {
 		out = append(out, k.producerRule(ctx, q)...)
 	}
-	return out
+	covered, notes := ProducersCover(p.Name, reqs, func() (Availability, error) { return k.availability(ctx) })
+	// Producers keyed by environment over a map not read: unknown, so a
+	// person decides.
+	for _, n := range notes {
+		p.Notes, p.NeedsPerson = append(p.Notes, n), append(p.NeedsPerson, n.Code)
+	}
+	return append(out, covered...)
+}
+
+// availability is the platform map the kernel reads, an error when it
+// reads none: what each environment offers is then unknown.
+func (k *Kernel) availability(ctx context.Context) (Availability, error) {
+	if k.o.Availability == nil {
+		return nil, errors.New("no reader of the platform map is configured")
+	}
+	return k.o.Availability(ctx)
 }
 
 // checkDraft holds the parameters plan p drafts to the suite's parameter
@@ -380,17 +456,29 @@ func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refus
 	return CheckParams(ctx, k, draft)
 }
 
-// checkEdit is block.Check over the values c's edit gives the block they
-// fill, nil when the edit fills none.
-func (k *Kernel) checkEdit(ctx context.Context, c Change) []refusal.Refusal {
+// checkEdit is [Checked] over the values c's edit gives the block they
+// fill, nil when the edit fills none. A block named by no digest is
+// OfferingRefNotPinned: the values would fill whatever it resolves to next.
+func (k *Kernel) checkEdit(ctx context.Context, c Change) ([]refusal.Refusal, []Note) {
 	if c.Edit == nil || c.Edit.Block == nil {
-		return nil
+		return nil, nil
+	}
+	if r := *c.Edit.Block; r.Digest == "" {
+		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change")}, nil
 	}
 	b, err := k.resolve(ctx, *c.Edit.Block)
 	if err != nil {
-		return []refusal.Refusal{*err}
+		return []refusal.Refusal{*err}, nil
 	}
-	return Check(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: k.facts(ctx)})
+	return Checked(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: k.facts(ctx)})
+}
+
+// CheckValues is block.Check over the values given the block r pins, with
+// the kernel's installation facts: what pacto_block_check and POST
+// /api/block/check answer.
+func (k *Kernel) CheckValues(ctx context.Context, r Ref, values map[string]any, envs map[string]map[string]any) []refusal.Refusal {
+	refused, _ := k.checkEdit(ctx, Change{Edit: &Edit{Block: &r, Values: values, Environments: envs}}) // ponytail: notes are info, never refusals; surface them when a check surface needs them
+	return refused
 }
 
 // facts are the installation facts, none when the kernel reads none.
@@ -426,7 +514,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 			return Ref{}, r
 		}
 	}
-	if p, err = k.swap(ctx, pl, p); err != nil {
+	if p, err = k.swap(ctx, pl, spec, p); err != nil {
 		return Ref{}, err
 	}
 	return pl.Publish(ctx, p, a)
@@ -438,7 +526,7 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 // carry a producers file or a render of its own; with no renderer nothing
 // is rendered.
 func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
-	if k.o.Renderer == nil && p.Kind != KindOffering || removes(p.Change) {
+	if k.o.Renderer == nil && !draftsOffering(p.Change) || removes(p.Change) {
 		return nil
 	}
 	fresh, err := pl.Plan(ctx, p.Change)
@@ -447,8 +535,8 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 	}
 	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
 	var refused []refusal.Refusal
-	if p.Kind == KindOffering {
-		refused = k.producersOf(ctx, fresh)
+	if draftsOffering(p.Change) {
+		refused = k.producersOf(ctx, &fresh)
 	}
 	if k.o.Renderer != nil {
 		draft := draftOf(fresh)
@@ -461,10 +549,24 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 	return nil
 }
 
-// List is one page of the registry's blocks, at most MaxListPage.
+// List is one page of the registry's blocks, at most MaxListPage. A
+// consumable listing lists offerings only; the catalogs' blocks are not
+// read yet, which answers a partial empty page.
 func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
-	if k.o.Registry == nil {
+	switch {
+	case q.State != "" && !slices.Contains(States, q.State):
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "state", "no state "+string(q.State)+": use built, draft or inferred")
+	case q.Source != "" && q.Source != SourceInstallation && q.Source != SourceCatalogs:
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "source", "no source "+string(q.Source)+": use installation or catalogs")
+	case q.Consumable && q.Kind != "" && q.Kind != KindOffering:
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "consumable", "only offerings are consumed: list --kind offering --consumable")
+	case q.Source == SourceCatalogs:
+		return ListPage{Partial: noCatalogs}, nil
+	case k.o.Registry == nil:
 		return ListPage{}, noRegistry()
+	}
+	if q.Consumable {
+		q.Kind = KindOffering
 	}
 	if q.Limit <= 0 || q.Limit > MaxListPage {
 		q.Limit = MaxListPage
@@ -538,4 +640,15 @@ func NoStart(c Change) error {
 		return refusal.New(refusal.ArgumentInvalid, "start", "no "+name+" start is registered for kind "+string(c.Kind))
 	}
 	return refusal.New(refusal.ArgumentInvalid, "start", "a change of kind "+string(c.Kind)+" names where its draft starts")
+}
+
+// uniqueCodes is codes with each code once, in first-seen order.
+func uniqueCodes(codes []refusal.Code) []refusal.Code {
+	var out []refusal.Code
+	for _, c := range codes {
+		if !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }

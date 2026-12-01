@@ -4,7 +4,7 @@
 ---
 
 pacto ci --publish keeps the owner and the accepted ranges a person declared
-in the registry with pacto declare until the repository's pacto.yaml writes
+in the registry with pacto block publish until the repository's pacto.yaml writes
 them. The owner is carried only when the owner rule accepts the declaration,
 and a range only when an owner of the service signed it. A counted
 declaration is the baseline the next derived version is measured from, so

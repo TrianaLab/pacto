@@ -5,6 +5,7 @@
   import EntityLink from '../../components/EntityLink.svelte';
   import IdentityBadge from '../../components/IdentityBadge.svelte';
   import HelpTip from '../../components/HelpTip.svelte';
+  import ProvenanceMark from '../../components/ProvenanceMark.svelte';
   import { acceptsLabel, businessDomainLabel, replacesTip, serviceKeyName, UNKNOWN_DOMAIN } from '../../lib/entityLabels.ts';
   import OwnershipFact from '../../components/OwnershipFact.svelte';
   import InferredFact from '../../components/InferredFact.svelte';
@@ -239,6 +240,9 @@
         {#if origin.goldenPath}
           <EntityLink ref={origin.goldenPath} showStatus={false} showKind={false} />
           {#if origin.revision}<EntityLink ref={origin.revision} showStatus={false} showKind={false} />{/if}
+          {#if origin.behind}
+            <span class="se-note" data-testid="service-origin-behind" title={`On ${origin.behind.version}, newest ${origin.behind.newest}. Plan the upgrade: ${origin.behind.upgrade}`}>Behind its golden path ({origin.behind.newest} available)</span>
+          {/if}
         {:else}
           <code class="se-code">{origin.ref}</code>
           {#if origin.reason}<span class="se-note">{origin.reason}</span>{/if}
@@ -328,7 +332,7 @@
       <GoldenPathFigure path={key} name={self} version={d.currentRevision?.version ?? ''} hidden={hiddenCreated} />
       <h3 class="t-subsection-title">Create a service from it</h3>
       <!-- Create service (515-S6): with createService false it shows only the commands, as always. -->
-      <CreateServicePanel pathKey={key} pathName={self} pathVersion={d.currentRevision?.version ?? ''} {requested} canCreate={createService && !!gp.instantiate?.ref?.includes('@sha256:')} {portalCreateURL} signed={createQuery.signed ?? ''}
+      <CreateServicePanel pathKey={key} pathName={self} skeletons={gp.skeletons ?? []} ladder={gp.ladder ?? ''} pathVersion={d.currentRevision?.version ?? ''} {requested} canCreate={createService && !!gp.instantiate?.ref?.includes('@sha256:')} {portalCreateURL} signed={createQuery.signed ?? ''}
         draftName={createQuery.name ?? ''} draftTag={createQuery.draft ?? ''} draftRepository={createQuery.repository ?? ''}>
         {#snippet commands()}
           <div class="se-create" data-testid="golden-path-create">
@@ -339,12 +343,14 @@
               </div>
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
               <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.cli}</code></pre>
-              <div class="se-cmd">
-                <span class="se-k">MCP</span>
-                <CopyableIdentifier value={gp.instantiate.mcp} label="MCP call" iconOnly />
-              </div>
-              <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
-              <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.mcp}</code></pre>
+              {#if gp.instantiate.mcp}
+                <div class="se-cmd">
+                  <span class="se-k">MCP</span>
+                  <CopyableIdentifier value={gp.instantiate.mcp} label="MCP call" iconOnly />
+                </div>
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex (a long digest-pinned command scrolls sideways; focus lets a keyboard reader scroll it) -->
+                <pre class="se-snippet" tabindex="0"><code>{gp.instantiate.mcp}</code></pre>
+              {/if}
               {#if gp.instantiate.ref?.includes('@sha256:')}
                 <p class="se-note">The command names the exact bytes shown here by digest. Set a trust config with --trust or PACTO_DELIVERY_TRUST to check the signature at creation.</p>
               {:else}
@@ -363,6 +369,13 @@
         {#if gpSig.value === 'verified' && gp.signature?.signer}<span class="se-sig-signer">Signer {gp.signature.signer}</span>{/if}
         {#if gp.signature && gp.signatureNote}<span class="se-note">{gp.signatureNote}</span>{/if}
       </div>
+      {#if gp.ladder || gp.skeletons?.length}
+        <div class="se-fact" data-testid="golden-path-ladder">
+          {#if gp.ladder}<span class="se-k">Ladder</span><span>{gp.ladder}</span>{/if}
+          {#if gp.skeletons?.length}<span class="se-k">Languages</span><span>{gp.skeletons.map((s) => s.name || s.id).join(', ')}</span>{/if}
+        </div>
+      {/if}
+      {#if gp.noReadiness}<p class="t-meta se-noready" data-testid="golden-path-no-readiness">No readiness checks<ProvenanceMark label="No readiness checks" text="Services created from it start without readiness checks." /></p>{/if}
 
       <h3 class="t-subsection-title">Plugins</h3>
       {#if (gp.plugins ?? []).length}
@@ -418,6 +431,9 @@
       </PreviewSection>
       <!-- Outside the section so the hidden count shows when every created service is
            hidden; the section links to the full list itself only when it is truncated. -->
+      {#if gp.byRevision?.length}
+        <p class="se-hidden t-body-2" data-testid="golden-path-by-revision">{gp.byRevision.map((u) => `${u.services} on ${u.version}`).join(', ')}</p>
+      {/if}
       {#if hiddenCreated || ((gp.createdServices?.count ?? 0) > 0 && !gp.createdServices?.truncated)}
         <p class="se-hidden t-body-2">
           {#if hiddenCreated}{hiddenCreated === 1 ? '1 service' : `${hiddenCreated} services`} you may not see.{/if}
@@ -742,6 +758,7 @@
   .tone-warn { --tone-c: var(--c-warn); }
   .se-gp { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: var(--sp-4); background: var(--c-surface); display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
   .se-gp h2, .se-gp h3 { margin: 0; }
+  .se-noready { display: flex; align-items: center; gap: var(--sp-1); margin: 0; }
   .se-gp-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
   .se-create { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
   .se-cmd { display: flex; align-items: center; gap: var(--sp-2); }

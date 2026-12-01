@@ -23,7 +23,7 @@ const (
 )
 
 // Later stories add their readers in the same commit as the import: S3 adds
-// pkg/runrecord/stats, internal/app, internal/mcp and internal/tui; S4 adds
+// pkg/runrecord/stats, internal/app, internal/mcp; S4 adds
 // pkg/dashboard and its importers (examples/demo, cmd/genbundle, pkg/doc); S5
 // adds examples/story and the acceptance harnesses that import it (the kind
 // demo's history seeder also publishes, because pacto stats publish refuses
@@ -34,16 +34,20 @@ const (
 // internal/app's LadderRungs, the rungs the CLI signs, and decides nothing.
 // 515-S5's provider-adapter conformance fixture (provideradapter) reaches
 // them through internal/app's Evidence Server and fleet build, which it
-// reads, and decides nothing.
+// reads, and decides nothing. 510-S10 adds internal/mcp as an importer:
+// pacto_feedback builds a feedback record and hands it to the sink the CLI
+// gives it; it decides nothing.
 var (
 	// runRecordImporters may import pkg/runrecord directly.
-	runRecordImporters = []string{modRoot + "pkg/runrecord/registry", modRoot + "pkg/runrecord/stats", modRoot + "internal/cli", modRoot + "internal/app", modRoot + "pkg/dashboard", modRoot + "examples/story", modRoot + "examples/demo",
+	runRecordImporters = []string{modRoot + "pkg/runrecord/registry", modRoot + "pkg/runrecord/stats", modRoot + "internal/cli", modRoot + "internal/app", modRoot + "internal/mcp", modRoot + "pkg/dashboard", modRoot + "examples/story", modRoot + "examples/demo",
 		modRoot + "tests/acceptance/scenario", modRoot + "tests/acceptance/kind/storystats"}
 	// runRecordRegistryImporters may import pkg/runrecord/registry directly.
 	runRecordRegistryImporters = []string{modRoot + "internal/cli", modRoot + "internal/app", modRoot + "tests/acceptance/kind/storystats"}
 	// runRecordReachers may reach either package transitively.
-	runRecordReachers = []string{runRecordPkg, runRecordRegistry, modRoot + "pkg/runrecord/stats", modRoot + "internal/cli", modRoot + "internal/app", modRoot + "internal/mcp", modRoot + "internal/tui", modRoot + "cmd/pacto", modRoot + "cmd/gendocs",
+	runRecordReachers = []string{runRecordPkg, runRecordRegistry, modRoot + "pkg/runrecord/stats", modRoot + "internal/cli", modRoot + "internal/app", modRoot + "internal/mcp", modRoot + "cmd/pacto", modRoot + "cmd/gendocs",
 		modRoot + "pkg/dashboard", modRoot + "cmd/genbundle", modRoot + "pkg/doc",
+		// The catalog builder checks bundles through internal/app, as pacto check does.
+		modRoot + "cmd/gencatalogpack", modRoot + "cmd/gencatalogpack/catalogsrc",
 		modRoot + "examples/story", modRoot + "examples/demo", modRoot + "tests/acceptance/kind/storybeats",
 		modRoot + "tests/acceptance/scenario", modRoot + "tests/acceptance/scenario/project", modRoot + "tests/acceptance/kind/productready", modRoot + "tests/acceptance/kind/storystats",
 		modRoot + "tests/acceptance/kind/joinsign", modRoot + "tests/acceptance/kind/laddersign",

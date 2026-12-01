@@ -245,6 +245,26 @@ func computeSnapshotID(snap *FleetSnapshot) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// ContentID is the snapshot's clock-free content identity: SnapshotID's hash
+// over the snapshot with every stamp of the build clock zeroed (GeneratedAt and
+// each source's ObservedAt and LastSuccessfulSync that read the build time),
+// so a rebuild that reads the same content keeps it. Cursors pin it.
+func (s *FleetSnapshot) ContentID() string {
+	clone := *s
+	clone.GeneratedAt = time.Time{}
+	clone.Sources = make([]SourceState, len(s.Sources))
+	for i, st := range s.Sources {
+		if st.ObservedAt != nil && st.ObservedAt.Equal(s.GeneratedAt) {
+			st.ObservedAt = nil
+		}
+		if st.LastSuccessfulSync != nil && st.LastSuccessfulSync.Equal(s.GeneratedAt) {
+			st.LastSuccessfulSync = nil
+		}
+		clone.Sources[i] = st
+	}
+	return computeSnapshotID(&clone)
+}
+
 // dropNameCollisions removes, across every source, each revision whose
 // service.name was only inferred and is claimed by another folder or
 // reference, before service keys are formed, so a guessed name never joins

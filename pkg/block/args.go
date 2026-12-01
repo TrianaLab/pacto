@@ -1,0 +1,156 @@
+package block
+
+import (
+	"bytes"
+	"encoding/json"
+	"path"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// AcceptArg is one dependency range a change accepts, as the block tools
+// and routes take it.
+type AcceptArg struct {
+	Field string `json:"field"`
+	Range string `json:"range"`
+}
+
+// ChangeArgs is one change as pacto_block_plan and POST /api/block/plan
+// take it: typed JSON values, never key=value, so the same input reaches
+// the kernel as the same Change on every surface.
+type ChangeArgs struct {
+	Kind         string                    `json:"kind"`
+	Name         string                    `json:"name"`
+	Action       string                    `json:"action"`
+	Registry     string                    `json:"registry"`
+	Version      string                    `json:"version"`
+	Owner        string                    `json:"owner"`
+	Start        json.RawMessage           `json:"start"`
+	Language     string                    `json:"language"`
+	Variables    map[string]any            `json:"variables"`
+	Block        string                    `json:"block"`
+	Values       map[string]any            `json:"values"`
+	Environments map[string]map[string]any `json:"environments"`
+	Accept       []AcceptArg               `json:"accept"`
+	Overlay      map[string]any            `json:"overlay"`
+	OnBehalfOf   string                    `json:"on_behalf_of"`
+}
+
+// startArgs is a change's start: exactly one key, each the
+// kernel's start of the same name.
+type startArgs struct {
+	Scratch *struct {
+		Dir string `json:"dir"`
+	} `json:"scratch"`
+	Workload   *string     `json:"workload"`
+	Inferred   *string     `json:"inferred"`
+	Wrap       *WrapSource `json:"wrap"`
+	GoldenPath *string     `json:"golden_path"`
+	Catalog    *string     `json:"catalog"`
+	Import     *string     `json:"import"`
+	External   *struct {
+		Identity string `json:"identity"`
+		Offering string `json:"offering"`
+	} `json:"external"`
+	UpgradeOrigin *struct {
+		To string `json:"to"`
+	} `json:"upgrade_origin"`
+	Revision *struct {
+		Digest string `json:"digest"`
+	} `json:"revision"`
+}
+
+// StartKeys are the keys a start takes, as the tool documents them.
+const StartKeys = "scratch {dir}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering}, upgrade_origin {to} or revision {digest}"
+
+// startOf is the kernel start raw names: nil for none, a refusal for an
+// unknown key or more than one start.
+func startOf(raw json.RawMessage) (*Start, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, nil
+	}
+	var a startArgs
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "start", "start takes one of "+StartKeys+": "+err.Error())
+	}
+	ref := func(s *string) *Ref {
+		if s == nil {
+			return nil
+		}
+		r := ParseRef(*s)
+		return &r
+	}
+	s := &Start{Workload: a.Workload, Wrap: a.Wrap, Inferred: ref(a.Inferred), GoldenPath: ref(a.GoldenPath), Catalog: ref(a.Catalog), Import: ref(a.Import)}
+	if a.Scratch != nil {
+		s.Scratch = &Scratch{Dir: a.Scratch.Dir}
+	}
+	if a.External != nil {
+		s.External = &ExternalRef{Identity: a.External.Identity, Offering: a.External.Offering}
+	}
+	if a.UpgradeOrigin != nil {
+		s.UpgradeOrigin = ref(&a.UpgradeOrigin.To)
+	}
+	if a.Revision != nil {
+		s.Revision = &Ref{Digest: a.Revision.Digest}
+	}
+	var keys map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &keys) // it decoded above
+	if len(keys) != 1 {
+		return nil, refusal.New(refusal.ArgumentInvalid, "start", "start names exactly one of "+StartKeys)
+	}
+	return s, nil
+}
+
+// goldenPathOptions sets the skeleton (language) and the template variables
+// a golden-path start creates with; either one on another start is
+// ArgumentInvalid.
+func (a ChangeArgs) goldenPathOptions(start *Start) error {
+	for _, o := range []struct {
+		path, why string
+		set       bool
+	}{{"language", "language picks a golden path's skeleton", a.Language != ""}, {"variables", "variables set a golden path's template variables", a.Variables != nil}} {
+		if o.set && start.Name() != "golden-path" {
+			return refusal.New(refusal.ArgumentInvalid, o.path, o.why+": they go with start golden_path")
+		}
+	}
+	if start != nil {
+		start.Skeleton, start.Variables = a.Language, a.Variables
+	}
+	return nil
+}
+
+// Change is the kernel change a names; a refusal for a start that names
+// no known key or more than one.
+func (a ChangeArgs) Change() (Change, error) {
+	c := Change{Kind: Kind(a.Kind), Name: a.Name, Registry: a.Registry, Version: a.Version, Owner: a.Owner,
+		Action: Action(a.Action), OnBehalfOf: a.OnBehalfOf}
+	start, err := startOf(a.Start)
+	if err != nil {
+		return c, err
+	}
+	c.Start = start
+	if err := a.goldenPathOptions(start); err != nil {
+		return c, err
+	}
+	if start != nil && start.Revision != nil {
+		start.Revision.Repo = path.Join(a.Registry, a.Name) // a revision pins a digest of the subject's repository, as pacto block plan names it
+	}
+	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" {
+		return c, nil
+	}
+	e := &Edit{Values: a.Values, Environments: a.Environments}
+	for _, r := range a.Accept {
+		e.Accept = append(e.Accept, AcceptRange(r))
+	}
+	if a.Overlay != nil {
+		e.Overlay, _ = json.Marshal(a.Overlay) // a decoded JSON object always marshals
+	}
+	if a.Block != "" {
+		r := ParseRef(a.Block)
+		e.Block = &r
+	}
+	c.Edit = e
+	return c, nil
+}

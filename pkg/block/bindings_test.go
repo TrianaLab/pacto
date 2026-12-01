@@ -216,7 +216,7 @@ func TestCompositionPatchBindings(t *testing.T) {
 	if _, ok := offeringBindings(Block{}, "size"); ok {
 		t.Fatal("an offering with no producer binds")
 	}
-	if got := segments("a.b[0][x.y].c[open"); !slices.Equal(got, []string{"a", "b", "0", "x.y", "c", "open"}) {
+	if got := Segments("a.b[0][x.y].c[open"); !slices.Equal(got, []string{"a", "b", "0", "x.y", "c", "open"}) {
 		t.Fatalf("%q", got)
 	}
 	if specOf("nope").Bindings != nil {

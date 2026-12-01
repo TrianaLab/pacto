@@ -170,7 +170,7 @@ func failedProvision(t *testing.T) OperationObject {
 	op.Status.Message = "a gate refused it"
 	op.Status.Verdicts = []Verdict{
 		{Gate: GateProvisionTarget, Result: Pass},
-		{Gate: GateOffering, Result: Fail, Message: "postgresql is not accepted", Citation: map[string]string{"code": string(refusal.OfferingNotAccepted), "next": "pacto declare offering"}},
+		{Gate: GateOffering, Result: Fail, Message: "postgresql is not accepted", Citation: map[string]string{"code": string(refusal.OfferingNotAccepted), "next": "pacto block plan offering/<name> --start inferred:<ref>"}},
 		{Gate: GateParameters, Result: Fail, Message: "storageGi out of range", Citation: map[string]string{"code": "ParameterOutOfRange,TierNotTunable", "next": "pacto check"}},
 		{Gate: GateDestructive, Result: Unknown, Citation: map[string]string{"code": string(refusal.DestructiveNeedsPerson)}},
 	}
@@ -184,7 +184,7 @@ func TestProvisionRefusalOfRejected(t *testing.T) {
 	want := ProvisionRefusal{Service: svc, Stage: "invoices-staging", Namespace: "team-billing", Environment: "staging", Revision: op.Spec.Params.To,
 		Codes:   []refusal.Code{refusal.OfferingNotAccepted, refusal.ParameterOutOfRange, refusal.TierNotTunable},
 		Refused: []string{GateOffering + ": postgresql is not accepted", GateParameters + ": storageGi out of range"},
-		Next:    "pacto declare offering; pacto check", Message: "a gate refused it", Operation: op.Metadata.Name, At: "2026-11-26T10:00:00Z"}
+		Next:    "pacto block plan offering/<name> --start inferred:<ref>; pacto check", Message: "a gate refused it", Operation: op.Metadata.Name, At: "2026-11-26T10:00:00Z"}
 	if !ok || !reflect.DeepEqual(r, want) {
 		t.Fatalf("refusal %+v %v", r, ok)
 	}

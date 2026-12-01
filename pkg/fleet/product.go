@@ -256,6 +256,16 @@ type EntityRef struct {
 	// JoinedBy is, on an EXTERNAL list row, how its consumers join it (see
 	// [ExternalRecord.JoinedBy]).
 	JoinedBy string `json:"joinedBy,omitempty" enum:"identity,catalog-alias,host,normalized-name" doc:"On an external list row, how its consumers join it"`
+	// Publishers is, on an OFFERING list row, who signed its visible
+	// providers' current revisions (see [PublisherLabel]), distinct and sorted,
+	// at most MaxRowPublishers; PublishersMore counts the rest. Its Signature
+	// is then the worst signature status among them, so a row reads verified
+	// only when every one is.
+	Publishers     []string `json:"publishers,omitempty" doc:"On an offering list row: who signed its visible providers' current revisions, at most 3. Never says whether an offering is accepted"`
+	PublishersMore int      `json:"publishersMore,omitempty" doc:"On an offering list row: how many more publishers than Publishers lists"`
+	// NoReadiness marks a golden path row whose newest revision declares no
+	// readiness checks.
+	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`
 }
 
 // SourceCounts is the fleet's source population tallied by health, over EVERY
@@ -1199,7 +1209,7 @@ type AttentionItem struct {
 // own permissions still decide whether the operation happens.
 type NextAction struct {
 	Verb string `json:"verb" enum:"edit-contract,declare,accept,claim,approve-cluster" doc:"The operation. edit-contract changes the contract of the item's service. declare writes a declared contract for a workload only an inferred one describes. accept accepts the proposed ranges of a service. claim declares a contract for an external system. approve-cluster approves a pending cluster"`
-	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_declare,pacto_accept" doc:"The MCP tool that performs the operation, set only when the server answering registers it"`
+	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_block_plan" doc:"The MCP tool that performs the operation, set only when the server answering registers it"`
 	CLI  string `json:"cli" doc:"The CLI command a person runs for this step"`
 }
 
@@ -1271,11 +1281,11 @@ func declareAction(name, namespace string) *NextAction {
 	if len(name) > 253 || !k8sObjectName.MatchString(name) || len(namespace) > 63 || namespace != "" && !k8sNamespace.MatchString(namespace) {
 		return nil
 	}
-	cli := "pacto declare " + name
+	cli := "pacto block plan service --start workload:" + name
 	if namespace != "" {
 		cli += " --namespace " + namespace
 	}
-	return &NextAction{Verb: "declare", Tool: "pacto_declare", CLI: cli}
+	return &NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: cli}
 }
 
 // uncontractedAction is the action of an uncontracted caller: declare the
@@ -1406,8 +1416,20 @@ func (q *Query) Attention(f AttentionFilter) (*AttentionList, error) {
 // attentionList filters, sorts and pages already collected attention items.
 func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *AttentionList {
 	filtered := items[:0:0]
+	// The owner question walks a service's revisions, so it is asked once per
+	// service, never once per item: an owner page at 3000 services answered in
+	// 700 ms before.
+	byService := map[string]bool{}
 	for _, it := range items {
-		if q.attentionMatches(it, f) {
+		if !q.attentionMatches(it, f) {
+			continue
+		}
+		ok, seen := byService[it.Service]
+		if !seen {
+			ok = q.attentionServiceMatches(it.Service, f)
+			byService[it.Service] = ok
+		}
+		if ok {
 			filtered = append(filtered, it)
 		}
 	}
@@ -1660,8 +1682,10 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 	return out
 }
 
-// attentionMatches applies the filter's guards to one item. An empty filter field
-// matches anything (via optEq), so only set fields constrain the result.
+// attentionMatches applies the filter's guards on one item's own fields. An
+// empty filter field matches anything (via optEq), so only set fields
+// constrain the result; attentionServiceMatches asks the rest of the item's
+// service.
 func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 	fields := [][2]string{
 		{f.Category, it.Category},
@@ -1677,12 +1701,15 @@ func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 			return false
 		}
 	}
-	if f.StaleOnly && it.Code != "STALE_EVIDENCE" {
-		return false
-	}
-	return (f.Owner == "" || q.serviceOwnedBy(it.Service, f.Owner)) &&
-		(f.OwnerKey == "" || q.serviceOwnedByKey(it.Service, f.OwnerKey)) &&
-		(f.BusinessDomain == "" || q.serviceInBusinessDomain(it.Service, f.BusinessDomain))
+	return !f.StaleOnly || it.Code == "STALE_EVIDENCE"
+}
+
+// attentionServiceMatches applies the filter's owner and business domain
+// guards to the service an item is about.
+func (q *Query) attentionServiceMatches(svc string, f AttentionFilter) bool {
+	return (f.Owner == "" || q.serviceOwnedBy(svc, f.Owner)) &&
+		(f.OwnerKey == "" || q.serviceOwnedByKey(svc, f.OwnerKey)) &&
+		(f.BusinessDomain == "" || q.serviceInBusinessDomain(svc, f.BusinessDomain))
 }
 
 // serviceInBusinessDomain reports whether the service is in the business domain,
@@ -1735,7 +1762,7 @@ func sortAttention(items []AttentionItem) {
 			return a.rank > b.rank
 		}
 		return cmp.Or(cmp.Compare(a.Label, b.Label),
-			cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason)) < 0
+			cmp.Compare(a.Entity.Kind, b.Entity.Kind), cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason)) < 0
 	})
 }
 

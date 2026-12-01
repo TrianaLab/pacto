@@ -389,7 +389,7 @@ type RawSecretRef struct {
 // RawProvisioning is one provider report about the resource a consumer
 // revision (Service, Domain, Digest) asked for through its configuration
 // reference or dependency (Kind "configuration" or "dependency", Name). Phase,
-// Provider, ExternalRef, UsageNotReported, Mismatches, Wrap and Environment are set
+// Provider, ExternalRef, UsageNotReported, Mismatches, Wrap, ExpiresAt, Reason and Environment are set
 // only for an Observed outcome (see [evidence.ProvisionedObservation]).
 // Verified is true only for records accepted through signed envelopes.
 type RawProvisioning struct {
@@ -404,6 +404,8 @@ type RawProvisioning struct {
 	UsageNotReported             bool
 	Mismatches                   []string
 	Wrap                         string
+	ExpiresAt                    *time.Time
+	Reason                       string
 }
 
 // RawExtension is one producer's report on the extension capability Ref that

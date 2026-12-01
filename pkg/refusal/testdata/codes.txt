@@ -60,6 +60,8 @@ CatalogInUse
 BlockInUse
 NameInvalid
 NameTaken
+OriginUpgradeConflict
+TemplateFileSensitive
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog
@@ -73,6 +75,10 @@ BuildOutputNotIgnored
 SignerUnavailable
 BuilderMissing
 CheckoutNotClean
+DependencyRangeBroken
+GuaranteeUnmet
+ConsumerPolicyFailed
+RangePolicyFailed
 ManifestRefused
 RawInfraInArtifact
 OtherEnvironmentValues
@@ -85,6 +91,8 @@ ProvisionNotRunning
 EnvironmentNotDeclared
 WrapWouldChangeWorkload
 NamespaceNotOwned
+SandboxInProduction
+RestoreNotAllowed
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive
@@ -100,6 +108,13 @@ SlotRequired
 SlotTypeMismatch
 DefaultOutOfRange
 ParameterPrivileged
+HostNotAllowed
+IssuerNotAllowed
+IdentityProviderNotAllowed
+PublicRouteWithoutTLS
+SchemaTooLarge
+OfferingRefNotPinned
+UIExposedWithoutLogin
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -198,3 +213,10 @@ IdentityRequired
 ArgumentInvalid
 InterfaceUnavailable
 CallFailed
+CursorExpired
+CursorInvalid
+FeedbackRateLimited
+ALLOWED_LIST_UNCHECKED
+DEPENDENCY_OFFERING_UNCHECKED
+SECRET_VALUE_UNCHECKED
+AVAILABILITY_UNCHECKED

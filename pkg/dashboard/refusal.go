@@ -11,16 +11,19 @@ import (
 )
 
 // pullRequestCodes are the refusals of opening a repository pull request
-// (pacto declare --pr), which only the CLI does: the dashboard never opens
+// (pacto block publish --pr), which only the CLI does: the dashboard never opens
 // one (513 D7), so DeclareRefusal never carries them.
 var pullRequestCodes = []refusal.Code{refusal.RepositoryUnknown, refusal.RepositoryUnconfirmed, refusal.GitHostUnknown,
 	refusal.GitTokenMissing, refusal.PullRequestFailed, refusal.PullRequestNeedsLocalToken}
 
 // refusalComponents are the named refusal components and the codes each may
-// carry.
+// carry: every refusal, notes (family info) left out.
 func refusalComponents() map[string][]any {
 	var all, declare []any
 	for _, e := range refusal.Catalog() {
+		if e.Family == refusal.FamilyInfo {
+			continue
+		}
 		all = append(all, string(e.Code))
 		if !slices.Contains(pullRequestCodes, e.Code) {
 			declare = append(declare, string(e.Code))

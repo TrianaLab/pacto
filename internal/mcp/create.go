@@ -12,7 +12,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing/fstest"
@@ -46,36 +45,6 @@ func osFileOps() fileOps {
 }
 
 // --- Input/Output types ---
-
-// CreateInput holds the parameters for creating a new contract.
-type CreateInput struct {
-	Path        string
-	Name        string
-	Description string
-	Version     string
-	Owner       string
-	// Domain sets service.domain and raises pactoVersion to 2.4.
-	Domain string
-
-	Interfaces   []InterfaceInput
-	Dependencies []DependencyInput
-
-	Workload string
-	// The three intent booleans are only ever what the caller stated: the
-	// description never infers state. A keyword such as "postgres" says the
-	// service talks to a database, not that it keeps state itself, and a state
-	// section the caller did not assert becomes a runtime contradiction the
-	// moment persistence is observed. Unset reads as false (stateless).
-	StoresData                *bool
-	DataSurvivesRestart       *bool
-	DataSharedAcrossInstances *bool
-	DataLossImpact            string
-
-	ConfigProperties []ConfigProperty
-	Metadata         map[string]any
-
-	DryRun bool
-}
 
 // InterfaceInput describes an interface to add.
 type InterfaceInput struct {
@@ -165,21 +134,6 @@ type ConfigProperty struct {
 	Name     string `json:"name"`
 	Type     string `json:"type"`
 	Required bool   `json:"required,omitempty"`
-}
-
-// CreateResult holds the result of a create operation.
-type CreateResult struct {
-	Path      string          `json:"path"`
-	Summary   ContractSummary `json:"summary"`
-	Derived   []string        `json:"derived"`
-	FileCount int             `json:"fileCount"`
-	// Kept are the interface and schema files that were already there and
-	// were left as they are.
-	Kept []string `json:"kept,omitempty"`
-	// Warnings are what the contract says that is valid but likely wrong.
-	Warnings []string `json:"warnings,omitempty"`
-	// Chain is the steps that carry the new service to running, in order.
-	Chain []ChainStep `json:"chain,omitempty"`
 }
 
 // EditInput holds the parameters for editing an existing contract.
@@ -325,41 +279,6 @@ type ToolCall struct {
 
 // --- Description inference ---
 
-type descriptionHints struct {
-	hasHTTP     bool
-	hasGRPC     bool
-	hasEvents   bool
-	isWorker    bool
-	isScheduled bool
-}
-
-// descriptionPatterns are the keyword heuristics pacto_create applies to a
-// description; docs/mcp-integration.md lists them for agents. They only infer
-// interfaces and the workload, never state: storage keywords used to set
-// stores_data and friends, asserting a state model nobody declared.
-var descriptionPatterns = []struct {
-	pattern *regexp.Regexp
-	apply   func(*descriptionHints)
-}{
-	{regexp.MustCompile(`(?i)\b(REST|HTTP|API|web)\b`), func(h *descriptionHints) { h.hasHTTP = true }},
-	{regexp.MustCompile(`(?i)\bgRPC\b`), func(h *descriptionHints) { h.hasGRPC = true }},
-	{regexp.MustCompile(`(?i)\b(event|kafka|nats|pubsub|queue|message|rabbit)\b`), func(h *descriptionHints) { h.hasEvents = true }},
-	{regexp.MustCompile(`(?i)\b(worker|consumer|processor)\b`), func(h *descriptionHints) { h.isWorker = true }},
-	{regexp.MustCompile(`(?i)\b(cron|scheduled|periodic|batch)\b`), func(h *descriptionHints) { h.isScheduled = true }},
-}
-
-func inferFromDescription(desc string) descriptionHints {
-	var h descriptionHints
-	for _, p := range descriptionPatterns {
-		if p.pattern.MatchString(desc) {
-			p.apply(&h)
-		}
-	}
-	return h
-}
-
-// --- State derivation ---
-
 type stateIntent struct {
 	storesData                bool
 	dataSurvivesRestart       bool
@@ -400,173 +319,6 @@ func deriveStateMap(intent stateIntent) map[string]any {
 
 // --- Create ---
 
-// Create builds a new pacto contract from structured input.
-func Create(input CreateInput) (*CreateResult, error) { return osFileOps().create(input) }
-
-func (o fileOps) create(input CreateInput) (*CreateResult, error) {
-	if input.Name == "" {
-		return nil, fmt.Errorf("name is required")
-	}
-
-	dir := input.Path
-	if dir == "" {
-		dir = input.Name
-	}
-	if _, err := os.Stat(filepath.Join(dir, "pacto.yaml")); err == nil {
-		return nil, fmt.Errorf("pacto.yaml already exists in %s: change it with pacto_edit", dir)
-	}
-
-	// Apply description inference (explicit inputs override)
-	hints := inferFromDescription(input.Description)
-	applyHintsToCreate(&input, hints)
-
-	// Build the contract map
-	m := buildCreateMap(input)
-
-	// Marshal to YAML
-	yamlBytes, err := o.marshalContract(m)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal contract: %w", err)
-	}
-
-	// Validate before writing
-	c, err := validateYAML(yamlBytes)
-	if err != nil {
-		return nil, fmt.Errorf("generated contract is invalid: %w", err)
-	}
-
-	derived := collectDerived(input, hints)
-
-	if input.DryRun {
-		return &CreateResult{
-			Path:      filepath.Join(dir, "pacto.yaml"),
-			Summary:   summarizeContract(c),
-			Derived:   derived,
-			FileCount: 0,
-			Warnings:  ownerWarnings(input.Owner),
-		}, nil
-	}
-
-	// Write files
-	fileCount, kept, err := o.writeBundle(dir, yamlBytes, input)
-	if err != nil {
-		return nil, err
-	}
-
-	return &CreateResult{
-		Path:      filepath.Join(dir, "pacto.yaml"),
-		Summary:   summarizeContract(c),
-		Derived:   derived,
-		FileCount: fileCount,
-		Kept:      kept,
-		Warnings:  ownerWarnings(input.Owner),
-	}, nil
-}
-
-func applyHintsToCreate(input *CreateInput, h descriptionHints) {
-	if len(input.Interfaces) == 0 {
-		if h.hasHTTP {
-			input.Interfaces = append(input.Interfaces, InterfaceInput{
-				Name: "http-api", Type: contract.InterfaceTypeOpenAPI, Visibility: contract.VisibilityPublic,
-			})
-		}
-		if h.hasGRPC {
-			input.Interfaces = append(input.Interfaces, InterfaceInput{
-				Name: "grpc-api", Type: contract.InterfaceTypeGRPC, Visibility: contract.VisibilityInternal,
-			})
-		}
-		if h.hasEvents {
-			input.Interfaces = append(input.Interfaces, InterfaceInput{
-				Name: "events", Type: contract.InterfaceTypeAsyncAPI,
-			})
-		}
-	}
-
-	if input.Workload == "" {
-		if h.isScheduled {
-			input.Workload = contract.WorkloadScheduled
-		} else if h.isWorker {
-			input.Workload = contract.WorkloadJob
-		}
-	}
-}
-
-// boolOrFalse reads an optional intent flag, treating "unsaid" as false.
-func boolOrFalse(p *bool) bool {
-	return p != nil && *p
-}
-
-func buildCreateMap(input CreateInput) map[string]any {
-	m := map[string]any{"service": map[string]any{"name": input.Name}}
-	if input.Version != "" { // empty: pacto ci --publish derives it
-		m["service"].(map[string]any)["version"] = input.Version
-	}
-	m["pactoVersion"] = createMinVersion(input)
-
-	svc := m["service"].(map[string]any)
-	if input.Owner != "" {
-		svc["owner"] = map[string]any{"team": input.Owner}
-	}
-
-	if len(input.Interfaces) > 0 {
-		m["interfaces"] = buildInterfacesList(input.Interfaces)
-	}
-
-	if len(input.Dependencies) > 0 {
-		m["dependencies"] = buildDependenciesList(input.Dependencies)
-	}
-
-	workload := input.Workload
-	if workload == "" {
-		workload = contract.WorkloadService
-	}
-	m["workload"] = workload
-
-	intent := stateIntent{
-		storesData:                boolOrFalse(input.StoresData),
-		dataSurvivesRestart:       boolOrFalse(input.DataSurvivesRestart),
-		dataSharedAcrossInstances: boolOrFalse(input.DataSharedAcrossInstances),
-		dataLossImpact:            input.DataLossImpact,
-	}
-	m["state"] = deriveStateMap(intent)
-
-	if len(input.ConfigProperties) > 0 {
-		m["configurations"] = []any{
-			map[string]any{
-				"name":     "default",
-				"schema":   "configuration/schema.json",
-				"required": true,
-			},
-		}
-	}
-
-	if len(input.Metadata) > 0 {
-		m["metadata"] = input.Metadata
-	}
-
-	if input.Domain != "" {
-		svc["domain"] = input.Domain
-	}
-
-	return m
-}
-
-func buildInterfacesList(inputs []InterfaceInput) []any {
-	var result []any
-	for _, iface := range inputs {
-		entry := map[string]any{
-			"name": iface.Name,
-			"type": iface.Type,
-			"ref":  interfaceRefPath(iface),
-		}
-		if iface.Visibility != "" {
-			entry["visibility"] = iface.Visibility
-		}
-		result = append(result, entry)
-	}
-	return result
-}
-
 func interfaceRefPath(iface InterfaceInput) string {
 	return fmt.Sprintf("interfaces/%s.yaml", iface.Name)
 }
@@ -581,14 +333,6 @@ func dependencyName(dep DependencyInput) string {
 	}
 	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(dep.Ref))
 	return repo[strings.LastIndex(repo, "/")+1:]
-}
-
-func buildDependenciesList(inputs []DependencyInput) []any {
-	var result []any
-	for _, dep := range inputs {
-		result = append(result, dependencyEntry(dep))
-	}
-	return result
 }
 
 // dependencyEntry is one dependencies[] entry. An external dependency with no
@@ -641,7 +385,7 @@ func undeclaredRanges(inputs []DependencyInput) []string {
 	return names
 }
 
-// undeclaredRange is what pacto_create and pacto_edit say about a dependency
+// undeclaredRange is what pacto_edit says about a dependency
 // written with compatibility unknown.
 func undeclaredRange(name string) string {
 	return "compatibility of " + name + " is unknown: no range was given, so impact cannot tell whether a " + name +
@@ -659,23 +403,6 @@ func hasExternal(deps []DependencyInput) bool {
 // pactoVersion 2.5.
 func hasIdentity(deps []DependencyInput) bool {
 	return slices.ContainsFunc(deps, func(d DependencyInput) bool { return d.Identity != "" })
-}
-
-// createMinVersion is the pactoVersion a new contract is written with: the
-// oldest that has every field input sets. A new contract has no earlier
-// meaning to keep, so it is never raised through contract.Upgrade.
-func createMinVersion(input CreateInput) string {
-	switch {
-	case input.Version == "":
-		return contract.Current()
-	case len(undeclaredRanges(input.Dependencies)) > 0, hasIdentity(input.Dependencies):
-		return "2.5"
-	case input.Domain != "":
-		return "2.4"
-	case hasExternal(input.Dependencies):
-		return "2.1"
-	}
-	return "2.0"
 }
 
 // editMinVersion is the oldest pactoVersion that has every field input sets,
@@ -1781,50 +1508,6 @@ func (o fileOps) valueToNode(v any) (*yaml.Node, error) {
 
 // --- Validation helpers ---
 
-// validateYAML parses and validates a generated contract, returning the parsed
-// contract so the caller can summarize it instead of re-deriving a summary from
-// the map it was built out of.
-func validateYAML(yamlBytes []byte) (*contract.Contract, error) {
-	c, err := contract.Parse(bytes.NewReader(yamlBytes))
-	if err != nil {
-		return nil, err
-	}
-
-	bundleFS := buildStubFS(c, yamlBytes)
-
-	result := validation.Validate(c, yamlBytes, bundleFS)
-	if !result.IsValid() {
-		return nil, fmt.Errorf("%s", result.Errors[0].Message)
-	}
-	return c, nil
-}
-
-// buildStubFS creates an in-memory FS with pacto.yaml and stub files for
-// referenced interface contracts and config schema, so validation passes
-// before files are written to disk.
-//
-// It stubs every declared interface ref, which is only honest if every declared
-// interface ref is also written. writeBundle and scaffoldNewInterfaceFiles
-// therefore scaffold all three interface types too: asyncapi used to be
-// stubbed-but-never-written, so pacto_create reported success and left a bundle
-// that failed FILE_NOT_FOUND on the very next read.
-func buildStubFS(c *contract.Contract, yamlBytes []byte) fstest.MapFS {
-	m := fstest.MapFS{
-		"pacto.yaml": &fstest.MapFile{Data: yamlBytes},
-	}
-	for _, iface := range c.Interfaces {
-		if iface.Ref != "" {
-			m[iface.Ref] = &fstest.MapFile{Data: []byte("{}")}
-		}
-	}
-	for _, cfg := range c.Configurations {
-		if cfg.Schema != "" {
-			m[cfg.Schema] = &fstest.MapFile{Data: []byte(`{"type":"object"}`)}
-		}
-	}
-	return m
-}
-
 // buildBundleFSForValidation is the bundle in dir as an edit leaves it: the
 // files on disk, then the edited YAML and files over them, then stubs for
 // refs that are not on disk yet.
@@ -1883,49 +1566,6 @@ func (o fileOps) buildBundleFSForValidation(dir string, yamlBytes []byte, c *con
 }
 
 // --- File writing ---
-
-// writeBundle writes pacto.yaml and the interface and schema files it names.
-// An interface or schema file that is already there is left as it is and
-// returned in kept.
-func (o fileOps) writeBundle(dir string, yamlBytes []byte, input CreateInput) (fileCount int, kept []string, err error) {
-	if err := o.mkdirAll(dir, 0755); err != nil {
-		return 0, nil, fmt.Errorf("failed to create directory %s: %w", dir, err)
-	}
-
-	// Write pacto.yaml
-	pactoPath := filepath.Join(dir, "pacto.yaml")
-	if err := o.atomicWriteFile(pactoPath, yamlBytes, 0644); err != nil {
-		return 0, nil, fmt.Errorf("failed to write %s: %w", pactoPath, err)
-	}
-	fileCount++
-
-	type scaffold struct {
-		path string
-		data []byte
-	}
-	var files []scaffold
-	for _, iface := range input.Interfaces {
-		files = append(files, scaffold{filepath.Join(dir, "interfaces", iface.Name+".yaml"), scaffoldInterfaceStub(input.Name, iface)})
-	}
-	if len(input.ConfigProperties) > 0 {
-		files = append(files, scaffold{filepath.Join(dir, "configuration", "schema.json"), generateConfigSchema(input.ConfigProperties)})
-	}
-	for _, f := range files {
-		path := f.path
-		if _, err := os.Stat(path); err == nil {
-			kept = append(kept, path)
-			continue
-		}
-		if err := o.mkdirAll(filepath.Dir(path), 0755); err != nil {
-			return fileCount, kept, fmt.Errorf("failed to create %s: %w", filepath.Dir(path), err)
-		}
-		if err := o.atomicWriteFile(path, f.data, 0644); err != nil {
-			return fileCount, kept, fmt.Errorf("failed to write %s: %w", path, err)
-		}
-		fileCount++
-	}
-	return fileCount, kept, nil
-}
 
 func (o fileOps) scaffoldNewInterfaceFiles(dir string, interfaces []InterfaceInput) error {
 	for _, iface := range interfaces {
@@ -2362,30 +2002,3 @@ func ownerWarnings(team string) []string {
 }
 
 // --- Helpers ---
-
-func collectDerived(input CreateInput, h descriptionHints) []string {
-	var derived []string
-
-	if input.Description != "" {
-		if h.hasHTTP {
-			derived = append(derived, "inferred HTTP interface from description")
-		}
-		if h.hasGRPC {
-			derived = append(derived, "inferred gRPC interface from description")
-		}
-		if h.hasEvents {
-			derived = append(derived, "inferred event interface from description")
-		}
-		if h.isWorker {
-			derived = append(derived, "inferred job workload from description")
-		}
-		if h.isScheduled {
-			derived = append(derived, "inferred scheduled workload from description")
-		}
-	}
-	for _, name := range undeclaredRanges(input.Dependencies) {
-		derived = append(derived, undeclaredRange(name))
-	}
-
-	return derived
-}

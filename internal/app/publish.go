@@ -578,11 +578,13 @@ func signerTools(reg publish.Registry, s signing.Signer, p signing.Policy) execT
 
 // Build implements publish.Tools.
 func (t execTools) Build(ctx context.Context, a contract.PublishArtifact, out string, env []string) error {
-	// ponytail: second precision, as some file systems keep no finer mtime;
-	// a stale file written in the same second still passes.
+	// ponytail: second precision less one second, as some file systems keep
+	// no finer mtime and the kernel stamps files from a coarse clock that can
+	// trail time.Now across a second boundary; a stale file written in the
+	// second before the build still passes.
 	for _, p := range []string{a.SBOM, a.Scan} {
 		if p != "" && p != contract.ScanNone {
-			t.built[t.abs(p)] = time.Now().Truncate(time.Second)
+			t.built[t.abs(p)] = time.Now().Truncate(time.Second).Add(-time.Second)
 		}
 	}
 	if d := a.Build.Dockerfile; d != nil {

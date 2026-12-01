@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -119,6 +120,10 @@ type outcome struct {
 	mismatches []string
 	wrap       string
 	why        string
+	// expiresAt and reason are what the object's status says: when it stops
+	// being usable unless renewed, and why it is not Ready.
+	expiresAt *time.Time
+	reason    string
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -249,6 +254,9 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if why != "" || err != nil {
 		return outcome{why: why}, err
 	}
+	if c.Values, err = resolveDependencyRefs(c.Values, sch.doc, p.Environment, renderedBy(p)); err != nil {
+		return outcome{why: err.Error()}, nil
+	}
 	if existing == nil || !appliedBy(existing, p, c) {
 		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
@@ -258,11 +266,25 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if err != nil {
 		return outcome{}, err
 	}
-	o := outcome{phase: Phase(obj), ref: ref}
+	expires, unreadExpiry := statusExpiry(obj)
+	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
 	if o.phase == evidence.PhaseReady {
 		o.mismatches = Mismatches(c.Values, obj, sch.sensitive)
 	}
 	return o, nil
+}
+
+// renderedBy names the object each configuration of p's consumer renders
+// in p's environment (delivery.ResourceName), none for one p deletes.
+func renderedBy(p delivery.ProvisionIntent) func(string) (string, bool) {
+	return func(configuration string) (string, bool) {
+		if slices.ContainsFunc(p.Changes, func(c delivery.ProvisionIntentChange) bool {
+			return c.Configuration == configuration && c.Action == delivery.ProvisionDelete
+		}) {
+			return "", false
+		}
+		return delivery.ResourceName(p.Service.Domain, p.Service.Name, configuration, p.Environment), true
+	}
 }
 
 // write creates or server-side applies the object c asks for, when Writable
@@ -291,6 +313,11 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 		ann[AnnotationWrapPhase] = WrapManaged
 	}
 	obj.SetAnnotations(ann)
+	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {
+		// A later update keeps the restore it composed: an apply that left
+		// spec.restore out would delete the restored resource.
+		_ = unstructured.SetNestedMap(obj.Object, r, "spec", restoreKey)
+	}
 	if c.Action == delivery.ProvisionCreate {
 		_, err = ri.Create(ctx, obj, metav1.CreateOptions{FieldManager: FieldManager})
 		if apierrors.IsAlreadyExists(err) {
@@ -302,6 +329,14 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	// a new Composition); delete and create it if a provider ever needs that.
 	_, err = ri.Apply(ctx, c.Name, obj, metav1.ApplyOptions{FieldManager: FieldManager})
 	return "", err
+}
+
+// existingObject is u's content, nil for no object.
+func existingObject(u *unstructured.Unstructured) map[string]any {
+	if u == nil {
+		return nil
+	}
+	return u.Object
 }
 
 // delete deletes the object of c when Writable and DeleteOptions allow it.
@@ -342,9 +377,10 @@ func appliedBy(u *unstructured.Unstructured, p delivery.ProvisionIntent, c deliv
 
 // offering reads the offering c pins, once per digest: an unreadable bundle
 // is an error (the registry may answer next tick), a bundle with no schema
-// is why the adapter writes nothing.
+// is why the adapter writes nothing. The plan names the repository as
+// oci://host/path; the registry client parses a bare reference.
 func (r *Runner) offering(ctx context.Context, c delivery.ProvisionIntentChange) (offeringSchema, string, error) {
-	ref := c.OfferingRepository + "@" + c.OfferingDigest
+	ref := strings.TrimPrefix(c.OfferingRepository, "oci://") + "@" + c.OfferingDigest
 	if s, ok := r.offerings[ref]; ok {
 		return s, "", nil
 	}
@@ -423,7 +459,8 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	var obs evidence.Observation
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
-			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap}, prov)
+			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
+			ExpiresAt: o.expiresAt, Reason: o.reason}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error
@@ -453,12 +490,28 @@ func provider(c delivery.ProvisionIntentChange) string {
 // that fails for the next tick.
 func (r *Runner) flush(ctx context.Context) {
 	for len(r.pending) > 0 {
-		if err := r.post(ctx, r.pending[0]); err != nil {
+		err := r.post(ctx, r.pending[0])
+		var refused refusedReport
+		switch {
+		case errors.As(err, &refused):
+			// The server refuses this report for what it says and would again:
+			// kept, it would hold every later report behind it for good.
+			r.Log.Error(err, "report refused for good; dropped", "waiting", len(r.pending)-1)
+		case err != nil:
 			r.Log.Error(err, "report not posted; retrying on the next tick", "waiting", len(r.pending))
 			return
 		}
 		r.pending = r.pending[1:]
 	}
+}
+
+// refusedReport is a report the Evidence Server refused for its content (400
+// or 422): sending it again gets the same answer. An authorization refusal
+// (401, 403) is retried, since the server's trust in the key may still come.
+type refusedReport struct{ status int }
+
+func (e refusedReport) Error() string {
+	return fmt.Sprintf("the Evidence Server refused it (%d)", e.status)
 }
 
 // post sends one signed report. A conflict is a report the server already
@@ -479,7 +532,11 @@ func (r *Runner) post(ctx context.Context, env evidenceenvelope.Envelope) error 
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 && resp.StatusCode != http.StatusConflict {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("the Evidence Server answered %d: %s", resp.StatusCode, bytes.TrimSpace(msg))
+		err := fmt.Errorf("the Evidence Server answered %d: %s", resp.StatusCode, bytes.TrimSpace(msg))
+		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity {
+			err = errors.Join(refusedReport{resp.StatusCode}, err)
+		}
+		return err
 	}
 	return nil
 }

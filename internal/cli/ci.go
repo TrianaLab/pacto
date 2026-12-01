@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -16,13 +18,14 @@ import (
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/ci"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 )
 
 // newCICommand builds `pacto ci [root]`: plan every service of a repository
 // for a CI run, or with --publish publish every changed service.
-func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *cobra.Command {
+func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b ci.Build) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "ci [root]",
 		Short: "Plan every service of a repository for a CI run",
@@ -131,7 +134,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder) *c
 	addFleetSourceFlags(cmd.Flags())
 	addStatsFlags(cmd)
 	addPolicyFlag(cmd)
-	cmd.AddCommand(newCIInitCommand(v), newCIScanCommand(svc, v))
+	cmd.AddCommand(newCIInitCommand(v, b), newCICommentCommand(), newCIScanCommand(svc, v))
 	return cmd
 }
 
@@ -155,7 +158,30 @@ func runCI(cmd *cobra.Command, svc *app.Service, d deps, rec *runRecorder, opts 
 	}
 	ciStatsNote(cmd)
 	opts.OnResolved = ciHook(cmd, rec, revs)
+	opts.Ladder = ciLadder(d)
 	return svc.CIPlan(cmd.Context(), opts)
+}
+
+// ladderTimeout bounds the installation ladder read, so a cluster that does
+// not answer never stalls a pull request plan.
+const ladderTimeout = 10 * time.Second
+
+// ciLadder reads the installation ladder from the ambient cluster with the
+// caller's own credentials, when no verified target snapshot carries one; nil
+// when there is no cluster config, the usual case on a CI runner.
+func ciLadder(d deps) func(context.Context) (delivery.EnvironmentsView, error) {
+	if !hasClusterConfig(d) {
+		return nil
+	}
+	return func(ctx context.Context) (delivery.EnvironmentsView, error) {
+		dyn, err := d.newDynamic()
+		if err != nil {
+			return delivery.EnvironmentsView{}, err
+		}
+		ctx, cancel := context.WithTimeout(ctx, ladderTimeout)
+		defer cancel()
+		return (&app.Delivery{Dynamic: dyn}).LadderView(ctx)
+	}
 }
 
 // ciPublishOptions reads the --publish flags: --image as service=ref, or a

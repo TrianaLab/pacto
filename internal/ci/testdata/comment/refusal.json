@@ -1,0 +1,53 @@
+{
+  "platform": "github",
+  "registry": {
+    "value": "ghcr.io/acme",
+    "source": "GITHUB_REPOSITORY_OWNER"
+  },
+  "base": {
+    "value": "origin/main",
+    "source": "GITHUB_BASE_REF"
+  },
+  "oidc": false,
+  "snapshot": {
+    "asOf": "2026-11-28T10:00:00Z",
+    "completeness": "complete",
+    "sources": [
+      {
+        "name": "target-state",
+        "status": "ok"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "service": "payments",
+      "dir": "services/payments",
+      "repository": "ghcr.io/acme/payments",
+      "changed": "yes",
+      "baseline": "3.4.1",
+      "baselineDigest": "sha256:abababababababababababababababababababababababababababababababab",
+      "next": "4.0.0",
+      "classification": "BREAKING",
+      "impact": {
+        "gate": "clear",
+        "text": "clear",
+        "sources": [
+          "target-state"
+        ],
+        "digest": ""
+      },
+      "inferred": 0,
+      "state": "refused",
+      "reason": "pull request pipeline"
+    }
+  ],
+  "gate": "refused",
+  "exit": 1,
+  "reason": "refused: a pull request pipeline never publishes",
+  "pacto": {
+    "version": "5.0.0",
+    "commit": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "refused": "a pull request pipeline never publishes"
+}

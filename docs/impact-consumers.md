@@ -152,7 +152,7 @@ A provider announces a deliberate break in
 
 - `accepted`: the consumer's declared owner signed a counted acceptance of
   exactly this break (provider, version and the digest of its announcement)
-  with [`pacto accept --break`](ci.md#ship-a-breaking-change), or the
+  with [`pacto block publish service/<ref> --break`](ci.md#ship-a-breaking-change), or the
   consumer's own published ranges admit the new version, a source shows where
   it runs and no revision that refuses it runs there. An accepted consumer
   never blocks.

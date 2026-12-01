@@ -1,0 +1,222 @@
+package delivery
+
+import (
+	"cmp"
+	"context"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+)
+
+// NamespaceView is what a reader sees of a restore's target namespace:
+// whether it exists and the objects a restore would replace there, or why
+// it could not tell. Unreadable is never empty.
+type NamespaceView struct {
+	Exists  bool
+	Objects []string
+	Why     string
+}
+
+// RestoreKind is one kind a restore replaces, as an API resource.
+type RestoreKind struct{ Group, Version, Resource, Kind string }
+
+// RestoreKinds are the kinds PlanSources.Namespace lists: workloads and the
+// volumes their data lives on.
+// ponytail: these four; list more kinds if an offering restores others.
+var RestoreKinds = []RestoreKind{
+	{"apps", "v1", "deployments", "Deployment"},
+	{"apps", "v1", "statefulsets", "StatefulSet"},
+	{"apps", "v1", "daemonsets", "DaemonSet"},
+	{"", "v1", "persistentvolumeclaims", "PersistentVolumeClaim"},
+}
+
+var dnsLabelRE = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// restoreRefusal is why a restore is rejected before any gate runs, or "".
+func restoreRefusal(spec OperationSpec) string {
+	r := spec.Params.Restore
+	switch {
+	case spec.Type != TypeRestore:
+		return ""
+	case r == nil || r.Configuration == "":
+		return "NoRestore: a restore names the configuration whose backup it restores"
+	case r.Snapshot != "" && r.PointInTime != "":
+		return "NoRestore: a restore takes a snapshot or a point in time, not both"
+	case r.TargetNamespace != "" && !dnsLabelRE.MatchString(r.TargetNamespace):
+		return "NoRestore: the target namespace " + r.TargetNamespace + " is no DNS label"
+	}
+	if r.PointInTime != "" {
+		if _, err := time.Parse(time.RFC3339, r.PointInTime); err != nil {
+			return "NoRestore: the point in time " + r.PointInTime + " is no RFC 3339 time"
+		}
+	}
+	return ""
+}
+
+// assembleRestore gathers a restore's input: the revision running in the
+// Stage's environment, read only when the restore names it, and the target
+// namespace as the reader sees it.
+func assembleRestore(ctx context.Context, src PlanSources, in PlanInput, stage StageObject) PlanInput {
+	in.From, in.To = Revision{}, Revision{}
+	pactos, listErr := src.Pactos(ctx)
+	var pointer Revision
+	if stage.Status.Pointer != "" {
+		_, pointer = src.Revisions(ctx, stage, stage.Status.Pointer, stage.Status.Pointer)
+	}
+	in.Running, in.RunningWhy = RunningRevision(stage, pointer, pactos)
+	if in.RunningWhy != "" && listErr != nil {
+		in.RunningWhy += "; the Pactos could not be listed: " + listErr.Error()
+	}
+	if to := in.Spec.Params.To; to != "" {
+		in.To = Revision{ContractRef: to, Err: "not read: only the revision running in " + stage.Spec.Environment + " is"}
+		if in.RunningWhy == "" && sameRef(to, in.Running) {
+			in.To = src.Contract(ctx, stage, to)
+		}
+	}
+	if r := in.Spec.Params.Restore; r != nil {
+		v := src.Namespace(ctx, cmp.Or(r.TargetNamespace, stage.Metadata.Namespace))
+		in.RestoreTarget = &v
+	}
+	return in
+}
+
+// planRestoreOp plans a restore: pacto.restore judges what it restores and
+// where, pacto.destructive asks a person when it replaces data, and the plan
+// carries the one restore change the adapter receives.
+func planRestoreOp(in PlanInput, p *Plan) {
+	change, notes := restoreChange(in)
+	if change != nil {
+		p.Provision = &ProvisionPlan{Environment: in.Stage.Environment, Revision: in.Spec.Params.To, Changes: []ProvisionChange{*change}}
+		if want := in.Spec.Params.PlanDigest; want != "" && want != ProvisionPlanDigest(p.Provision.Changes) {
+			notes = append(notes, note{Fail, refusal.PlanStale, "plan the restore again and review it",
+				"the restore differs from the one this operation was raised and approved for (" + short(want) + ")"})
+		}
+	}
+	p.Verdicts = append(p.Verdicts, gateVerdict(GateRestore, "the backup of "+in.Spec.Params.Restore.Configuration+" may be restored as asked", notes),
+		restoreDestructive(change))
+	if slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Unknown }) {
+		p.Floor = Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
+		if slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Unknown && v.Gate != GateDestructive }) {
+			p.Floor.Decision = AcceptUnknown
+		}
+		p.Question = restoreQuestion(in, change, p.Verdicts)
+	}
+}
+
+// restoreChange is the restore change in asks for, nil when it cannot be
+// told, and the notes of pacto.restore.
+func restoreChange(in PlanInput) (*ProvisionChange, []note) {
+	r, env, stage := *in.Spec.Params.Restore, in.Stage.Environment, in.Spec.Stage
+	switch {
+	case in.RunningWhy != "":
+		return nil, []note{{result: Unknown, msg: "Pacto cannot tell the revision running in " + env + ": " + in.RunningWhy}}
+	case !sameRef(in.Spec.Params.To, in.Running):
+		return nil, []note{{Fail, refusal.ProvisionNotRunning, "pacto delivery plan --type restore --stage " + stage,
+			short(in.Spec.Params.To) + " is not the revision running in " + env + " (" + short(in.Running) + "); a restore restores the running revision's backup"}}
+	}
+	reqs, unknown := provisionRequests(in.To, env)
+	req := reqs[r.Configuration]
+	switch {
+	case req == nil && (len(unknown) > 0 || reqs == nil):
+		return nil, []note{{result: Unknown, msg: "Pacto cannot tell the offering of configuration " + r.Configuration + ": " + strings.Join(unknown, "; ")}}
+	case req == nil:
+		return nil, []note{{Fail, refusal.RestoreNotAllowed, "name a configuration whose offering keeps a backup",
+			"configuration " + r.Configuration + " names no offering in " + short(in.Spec.Params.To)}}
+	}
+	r.TargetNamespace = cmp.Or(r.TargetNamespace, in.Namespace)
+	notes := restoreSourceNotes(req, r, in.Namespace)
+	c := &ProvisionChange{Action: ProvisionRestore, Namespace: in.Namespace,
+		Name:          ResourceName(in.Stage.Service.Domain, in.Stage.Service.Name, r.Configuration, env),
+		Configuration: r.Configuration, Offering: req.offering, OfferingRepository: req.repo, OfferingDigest: req.digest,
+		Class: req.class, Stateful: req.stateful, DeletionPolicy: DeletionDelete, Restore: &r}
+	if c.Stateful {
+		c.DeletionPolicy = DeletionOrphan
+	}
+	return c, append(notes, restoreTargetNotes(in, c)...)
+}
+
+// restoreSourceNotes judges whether the offering of req offers restore r:
+// a backup at all, the snapshot or point in time asked, and another
+// namespace than the backup came from (ns).
+func restoreSourceNotes(req *request, r RestoreParams, ns string) []note {
+	var notes []note
+	sources := schemax.Restores(req.doc)
+	switch {
+	case !slices.ContainsFunc(sources, func(s string) bool { return s != schemax.RestoreNamespace }):
+		notes = append(notes, note{Fail, refusal.RestoreNotAllowed, "name a configuration whose offering keeps a backup",
+			"offering " + req.offering + " of configuration " + r.Configuration + " keeps no backup a restore can bring back"})
+	case r.PointInTime != "" && !slices.Contains(sources, schemax.RestorePointInTime):
+		notes = append(notes, note{Fail, refusal.RestoreNotAllowed, "restore a snapshot of it instead",
+			"offering " + req.offering + " restores no point in time"})
+	case r.Snapshot != "" && !slices.Contains(sources, schemax.RestoreSnapshot):
+		notes = append(notes, note{Fail, refusal.RestoreNotAllowed, "restore a point in time instead",
+			"offering " + req.offering + " restores no snapshot"})
+	}
+	if r.TargetNamespace != ns && !slices.Contains(sources, schemax.RestoreNamespace) {
+		notes = append(notes, note{Fail, refusal.RestoreNotAllowed, "restore into " + ns + "; the restored data lands beside the running one",
+			"offering " + req.offering + " restores only into the namespace the backup came from (" + ns + ")"})
+	}
+	return notes
+}
+
+// restoreTargetNotes judges where c restores to and fills what it replaces:
+// the namespace the backup came from, whose objects it replaces, or a new
+// namespace a person names. Any other namespace is refused, and a target
+// Pacto cannot read is unknown, never a pass.
+func restoreTargetNotes(in PlanInput, c *ProvisionChange) []note {
+	tn, view := c.Restore.TargetNamespace, in.RestoreTarget
+	if tn != in.Namespace && in.Class != ClassHuman && in.Class != ClassBreakGlass {
+		return []note{{Fail, refusal.RestoreNotAllowed, "ask a person to name the new namespace, or restore into " + in.Namespace,
+			"only a person names a new namespace to restore into, and a " + string(in.Class) + " raised this restore into " + tn}}
+	}
+	switch {
+	case view == nil || view.Why != "":
+		why := "it was not read"
+		if view != nil {
+			why = view.Why
+		}
+		return []note{{result: Unknown, msg: "Pacto cannot read namespace " + tn + ", so it cannot tell what the restore replaces: " + why}}
+	case tn != in.Namespace && view.Exists:
+		return []note{{Fail, refusal.RestoreNotAllowed, "restore into " + in.Namespace + ", the namespace the backup came from, or into a new namespace",
+			"namespace " + tn + " exists and is not the one the backup came from (" + in.Namespace + ")"}}
+	}
+	c.Replaces = view.Objects[:min(len(view.Objects), MaxListedObjects)]
+	c.Destructive = len(view.Objects) > 0
+	return nil
+}
+
+// restoreDestructive asks a person for a restore that replaces data,
+// listing what it replaces; it never passes one.
+func restoreDestructive(c *ProvisionChange) Verdict {
+	if c == nil || !c.Destructive {
+		return gateVerdict(GateDestructive, "the restore replaces no object", nil)
+	}
+	return gateVerdict(GateDestructive, "", []note{{Unknown, refusal.DestructiveNeedsPerson, "approve it as a person",
+		"restoring into " + c.Restore.TargetNamespace + " replaces " + strings.Join(c.Replaces, ", ")}})
+}
+
+// restoreQuestion asks a person about the restore and why Pacto cannot
+// answer.
+func restoreQuestion(in PlanInput, c *ProvisionChange, verdicts []Verdict) string {
+	r := in.Spec.Params.Restore
+	from := cmp.Or(r.Snapshot, r.PointInTime, "the newest backup")
+	q := "Restore " + in.Stage.Service.Name + " configuration " + r.Configuration + " from " + from + " into " + cmp.Or(r.TargetNamespace, in.Namespace) + "."
+	if c != nil && len(c.Replaces) > 0 {
+		q = strings.TrimSuffix(q, ".") + ", replacing " + strings.Join(c.Replaces, ", ") + "."
+	}
+	for _, v := range verdicts {
+		if v.Result == Unknown && v.Gate != GateDestructive {
+			q += " " + v.Gate + ": " + v.Message + "."
+		}
+	}
+	return q + " Approve?"
+}
+
+// HandsOffIntent reports whether an operation of type typ succeeds by
+// handing a signed intent to the provider's adapter: a provision or a
+// restore. Neither moves the pointer.
+func HandsOffIntent(typ string) bool { return typ == TypeProvision || typ == TypeRestore }

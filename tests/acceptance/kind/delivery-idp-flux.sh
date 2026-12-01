@@ -490,7 +490,7 @@ pass "idp.flux.install=true again adopted the kept objects with no ownership err
 
 section "STEP 9: helm uninstall pacto leaves Flux and the workloads"
 helm uninstall pacto -n "$NS" --wait >/dev/null || fail "helm uninstall pacto failed"
-[ -z "$(helm list -n "$NS" -q --all)" ] || fail "helm still lists a release in $NS: $(helm list -n "$NS" --all)"
+[ -z "$(kubectl get secret -n "$NS" -l owner=helm -o name)" ] || fail "helm still lists a release in $NS: $(kubectl get secret -n "$NS" -l owner=helm -o name)"
 always 10 kept || fail "uninstalling Pacto removed or stopped Flux or a workload"
 pass "flux-system, the Flux CRDs, the three controllers and orders 1.0.0, checkout 1.0.0 and payments 1.1.0 outlive the Pacto release"
 

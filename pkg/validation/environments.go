@@ -118,16 +118,7 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 		return nil
 	}
 
-	declared := make([]string, len(c.Configurations))
-	for j, cfg := range c.Configurations {
-		declared[j] = cfg.Name
-	}
-	for _, name := range slices.Sorted(maps.Keys(values)) {
-		if !slices.Contains(declared, name) {
-			fail("ENVIRONMENT_UNKNOWN_CONFIGURATION", []string{name}, raw,
-				fmt.Sprintf("environment %s: values for configuration %q, which the contract does not declare%s", env.Name, name, contract.DidYouMean(name, declared)))
-		}
-	}
+	unknownConfigurations(c, env, values, func(name, msg string) { fail("ENVIRONMENT_UNKNOWN_CONFIGURATION", []string{name}, raw, msg) })
 
 	var unverified []string
 	for j, cfg := range c.Configurations {
@@ -152,14 +143,32 @@ func checkEnvironment(c *contract.Contract, i int, env contract.Environment, bun
 			at := append([]string{cfg.Name}, v.InstanceLocation...)
 			fail(code, at, raw, environmentViolation(env, cfg, ok, at, v))
 		}
-		o := offeringParams{r: refs[cfg.Name], doc: doc, cfgIdx: j, subject: func(p []string) string {
+		o := offeringParams{r: refs[cfg.Name], doc: doc, cfgIdx: j, refs: refs, subject: func(p []string) string {
 			return "environment " + env.Name + ": " + strings.Join(append([]string{cfg.Name}, p...), ".")
 		}}
 		for _, f := range valuesFindings(o, schema, offering, cfg.Values, given, legacy) {
+			if f.note { // a rule Pacto could not check here never fails the environment
+				r.AddWarning(path, f.code, f.msg)
+				continue
+			}
 			fail(f.code, append([]string{cfg.Name}, f.path...), raw, f.msg)
 		}
 	}
 	return unverified
+}
+
+// unknownConfigurations calls fail with each configuration env's values
+// name that c does not declare, and its message, in name order.
+func unknownConfigurations(c *contract.Contract, env contract.Environment, values map[string]any, fail func(name, msg string)) {
+	declared := make([]string, len(c.Configurations))
+	for j, cfg := range c.Configurations {
+		declared[j] = cfg.Name
+	}
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if !slices.Contains(declared, name) {
+			fail(name, fmt.Sprintf("environment %s: values for configuration %q, which the contract does not declare%s", env.Name, name, contract.DidYouMean(name, declared)))
+		}
+	}
 }
 
 // environmentViolation is the message for one schema violation of the values

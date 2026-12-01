@@ -25,6 +25,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
+	"github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -336,7 +337,7 @@ func (d *dashboardDeclarer) resumeLogin(r *http.Request, ans *dashboard.DeclareA
 	}
 }
 
-// prCommand is the pacto declare that opens w's repository pull request:
+// prCommand is the pacto block plan that opens w's repository pull request:
 // only where the person's Git token is (513 D7), and since a --pr plan binds
 // its target into a new intent, none is replayed. A golden path and an
 // offering acceptance name no source repository to open one in.
@@ -438,40 +439,22 @@ func sameSource(a, b string) bool {
 // plan never signs, so it is never called.
 func plannedLogin(context.Context) (string, error) { return "", errors.New("a plan never signs") }
 
-// declareCommand is the pacto declare a person runs for req (pacto block
-// for an offering or a template): accepting its draft with the ranges it
-// accepts, or the plan replayed with intent.
+// declareCommand is the pacto block command a person runs for req:
+// accepting its draft with the ranges it accepts (planned again, so no
+// intent), or the plan replayed with intent.
 func declareCommand(req app.DeclareRequest, intent string) string {
 	if strings.HasPrefix(req.Service, fleet.OfferingSubjectPrefix) || req.TemplateSubject != "" {
 		return req.Command(intent)
 	}
-	cmd := "pacto declare " + req.Service + " --namespace " + req.Namespace + " --registry " + req.Registry
-	if id, ok := fleet.ParseExternalSubject(req.Service); ok {
-		cmd = "pacto claim " + string(id)
-		if req.Owner != "" || req.FromDraft == "" {
-			cmd += " --owner " + cmp.Or(req.Owner, "<team>")
-		}
-		if req.Name != "" {
-			cmd += " --name " + req.Name
-		}
-		if req.Offering != "" && req.FromDraft == "" {
-			cmd += " --offering " + req.Offering
-		}
-		cmd += " --registry " + req.Registry
-	}
 	if req.FromDraft != "" {
-		cmd, intent = cmd+" --from-draft "+req.FromDraft, ""
+		intent = ""
 	}
-	for _, a := range req.Accept {
-		cmd += " --accept " + a
-	}
-	if intent != "" {
-		cmd += " --intent " + intent
-	}
-	return cmd
+	r := app.DeclareRequest{Service: req.Service, Namespace: req.Namespace, Registry: req.Registry, Accept: req.Accept, FromDraft: req.FromDraft,
+		Name: req.Name, Owner: req.Owner, Offering: req.Offering}
+	return r.Command(intent)
 }
 
-// dashRefusal is err as a refusal when pacto declare refused; any other
+// dashRefusal is err as a refusal when the declare engine refused; any other
 // error is returned.
 func dashRefusal(err error) (*dashboard.DeclareRefusal, error) {
 	var de *app.DeclareError
@@ -528,7 +511,7 @@ func draftViews(in []app.DraftView) []dashboard.DeclareDraft {
 // covers an accepted draft's digest), then the repository's owner, then the
 // write.
 func (d *dashboardDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
-	ctx := r.Context()
+	ctx := dashboardActor(r)
 	if rf, err := d.templateGate(ctx, w); err != nil || rf != nil {
 		return &dashboard.DeclareAcceptAnswer{Refusal: rf}, err
 	}
@@ -631,7 +614,7 @@ func (d *dashboardDeclarer) mayAccept(ctx context.Context, w dashboard.DeclareWo
 	case !ok:
 		return d.mayUpdate(ctx, w, "declaring "+w.Name)
 	case in.Mode == "draft" && !d.id.auth.Local():
-		return refused(refusal.DraftNotOffered, noClaimDraft, "pacto claim "+id+" --owner "+cmp.Or(in.Owner, "<team>")+" --draft")
+		return refused(refusal.DraftNotOffered, noClaimDraft, "pacto block publish service --start external:"+id+" --owner "+cmp.Or(in.Owner, "<team>")+" --draft")
 	}
 	return nil
 }
@@ -687,7 +670,7 @@ func (d *dashboardDeclarer) mayDeclareTemplate(ctx context.Context) error {
 	}
 	ns := d.installNamespace()
 	if d.id.viewer == nil {
-		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "this dashboard reviews nobody, so it accepts no golden path: run pacto declare")
+		return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "this dashboard reviews nobody, so it accepts no golden path: run pacto block publish golden-path/<name> --start inferred:<template>")
 	}
 	ok, err := d.id.viewer.MayUpdatePactos(ctx, d.id.state(ctx).Person, ns)
 	switch {
@@ -835,7 +818,19 @@ func pushWriter(push gcrauthn.Keychain, repo string) publish.Registry {
 	return publish.NewScopedClient(push, oci.NewPushScope("", repo), nil, oci.EnvInsecureRegistries()...)
 }
 
-// auditDeclare logs one declaration write: who, what and where. The subject
+// dashboardActor is r's context saying who drives the dashboard write: an
+// agent when the request carries User-Agent: agent-<tool>, else the person
+// whose browser session the write needs. A label only: it never authorizes.
+func dashboardActor(r *http.Request) context.Context {
+	kind := mcp.ActorHuman
+	if strings.HasPrefix(r.UserAgent(), mcp.AgentUserAgentPrefix) {
+		kind = mcp.ActorAgent
+	}
+	return mcp.WithActorKind(r.Context(), kind)
+}
+
+// auditDeclare logs one declaration write: who, what and where, and whether
+// a person or an agent drove it. The subject
 // is the request's: a claim (external:<identity>) logs claim as its verb. The
 // namespace is the workload's, or for a create the one the caller was
 // reviewed in.
@@ -851,5 +846,5 @@ func auditDeclare(ctx context.Context, via, who string, req app.DeclareRequest, 
 		verb = "accept-offering"
 	}
 	logging.LoggerFromContext(ctx).Info("declaration written", slog.String("via", via), slog.String("verb", verb), slog.String("subject", subject), slog.String("actor", who),
-		slog.String("service", service), slog.String("namespace", namespace), slog.String("tag", tag), slog.String("published", published))
+		slog.String("actorKind", mcp.ActorKindFrom(ctx)), slog.String("service", service), slog.String("namespace", namespace), slog.String("tag", tag), slog.String("published", published))
 }

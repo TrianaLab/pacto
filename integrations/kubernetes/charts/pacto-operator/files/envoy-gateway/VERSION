@@ -1,0 +1,4 @@
+version: v1.10.0
+chart: oci://docker.io/envoyproxy/gateway-helm
+digest: sha256:dcb82a14c04b426615a71d97222c7edf9f5ff58b800d241e71ac5784ae6dc7b7
+d3e99b6f0ec31cfe6fe286d3d2e6d58fbc08ab1d8cd8e991b95306fa15b614b1  rbac.yaml

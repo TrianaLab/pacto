@@ -2,9 +2,11 @@ package ci
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/impact"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Plan is one pacto ci run: every detected value with its source, one row
@@ -37,6 +39,20 @@ type Plan struct {
 	Reason string `json:"reason"`
 	// Refused is why a publish run as a whole was refused, "" when it ran.
 	Refused string `json:"refused,omitempty"`
+	// Pacto is the build of the CLI that made the plan.
+	Pacto PactoBuild `json:"pacto"`
+	// PromotionsUnknown is why the plan could not read the installation
+	// ladder, so no row says what merging triggers; "" when it read it.
+	PromotionsUnknown string `json:"promotionsUnknown,omitempty"`
+	// GoldenPaths are the golden paths the change revises, each with the
+	// services created from it and what the revision would do for them.
+	GoldenPaths []GoldenPathChange `json:"goldenPaths,omitempty"`
+}
+
+// PactoBuild is the version and commit of the CLI that made a plan.
+type PactoBuild struct {
+	Version string `json:"version"`
+	Commit  string `json:"commit,omitempty"`
 }
 
 // SnapshotInfo is the fleet snapshot impact ran over: when, how complete
@@ -98,6 +114,212 @@ type Row struct {
 	// Advisories are the possible breaks on inferred interfaces the row's
 	// impact answer found; they never change its gate or exit code.
 	Advisories []impact.InferredAdvisory `json:"advisories,omitempty"`
+	// Consumers are who the row's change affects, breaking ones first, at
+	// most MaxConsumers; ConsumersTotal counts them all.
+	Consumers      []Consumer `json:"consumers,omitempty"`
+	ConsumersTotal int        `json:"consumersTotal,omitempty"`
+	// Changes is the row's semantic diff, grouped; nil when it has none.
+	Changes *Changes `json:"changes,omitempty"`
+	// Readiness is the readiness score before and after; nil when neither
+	// revision declares readiness.
+	Readiness *ReadinessDelta `json:"readiness,omitempty"`
+	// Compliance is the changed service's compliance as the snapshot read it
+	// (a Compliance constant), "" when no snapshot was read.
+	Compliance string `json:"compliance,omitempty"`
+	// Refusals are the catalog refusals behind a blocked row and Suggestions
+	// the fixes Pacto knows for its pacto.yaml, each at most MaxRefusals and
+	// MaxSuggestions.
+	Refusals         []refusal.Refusal `json:"refusals,omitempty"`
+	RefusalsTotal    int               `json:"refusalsTotal,omitempty"`
+	Suggestions      []Suggestion      `json:"suggestions,omitempty"`
+	SuggestionsTotal int               `json:"suggestionsTotal,omitempty"`
+	// Promotions are the environments merging promotes the row into, in
+	// ladder order, each with the gates the promoter runs there.
+	Promotions []Promotion `json:"promotions,omitempty"`
+	// Behind is set when the golden path the service came from has a newer
+	// version: an info line that never changes the gate or exit code.
+	Behind *Behind `json:"behind,omitempty"`
+}
+
+// Promotion is one environment merging promotes a row into and the gates
+// the promoter runs there.
+type Promotion struct {
+	Environment string `json:"environment"`
+	Production  bool   `json:"production,omitempty"`
+	Gates       []Gate `json:"gates,omitempty"`
+}
+
+// Gate is one promotion gate: Met is true or false when the plan can judge
+// it, nil when only the promoter can.
+type Gate struct {
+	Name   string `json:"name"`
+	Detail string `json:"detail,omitempty"`
+	Met    *bool  `json:"met,omitempty"`
+}
+
+// The gate names of a Promotion. Approvals and the change window are the
+// segment's rules, unread (Met nil) until the plan can read them.
+const (
+	GateImpact       = "impact gate"
+	GateReadiness    = "readiness"
+	GateApprovals    = "approvals"
+	GateChangeWindow = "change window"
+)
+
+// Behind says a service came from an older version of its golden path:
+// the golden path, the version service.origin names, the newest and the
+// command that plans the upgrade.
+type Behind struct {
+	GoldenPath string `json:"goldenPath"`
+	Version    string `json:"version"`
+	Newest     string `json:"newest"`
+	Upgrade    string `json:"upgrade"`
+}
+
+// GoldenPathChange is one golden path the change revises from From to To:
+// the services created from each revision, the upgrade sampled over
+// Sampled of Total of them (Conflicted of the sampled conflict in at least
+// one file), per file, the template variable changes, the
+// sensitive template files, the offerings added and removed and the files a
+// new service gets.
+type GoldenPathChange struct {
+	Name             string            `json:"name"`
+	From             string            `json:"from,omitempty"`
+	To               string            `json:"to"`
+	Usage            []Usage           `json:"usage,omitempty"`
+	Sampled          int               `json:"sampled,omitempty"`
+	Total            int               `json:"total,omitempty"`
+	Conflicted       int               `json:"conflicted,omitempty"`
+	Files            []UpgradeFile     `json:"files,omitempty"`
+	Variables        *Changes          `json:"variables,omitempty"`
+	Sensitive        []refusal.Refusal `json:"sensitive,omitempty"`
+	OfferingsAdded   []string          `json:"offeringsAdded,omitempty"`
+	OfferingsRemoved []string          `json:"offeringsRemoved,omitempty"`
+	NewServiceFiles  []FileNote        `json:"newServiceFiles,omitempty"`
+	// Unchecked names the parts the plan could not check (Unchecked…
+	// constants): the comment reads each as unknown, never as clean.
+	Unchecked []string `json:"unchecked,omitempty"`
+}
+
+// The parts of a golden-path change a plan may leave unchecked.
+const (
+	UncheckedUsage   = "usage"
+	UncheckedUpgrade = "upgrade"
+)
+
+// unchecked reports whether the plan left part of g unchecked.
+func (g GoldenPathChange) unchecked(part string) bool { return slices.Contains(g.Unchecked, part) }
+
+// Usage is how many services a golden path revision created, and the first
+// of their names.
+type Usage struct {
+	Revision string   `json:"revision"`
+	Services int      `json:"services"`
+	Names    []string `json:"names,omitempty"`
+}
+
+// UpgradeFile is one template file of an upgrade: how many sampled
+// services merge it cleanly, how many conflict and the first of those.
+type UpgradeFile struct {
+	Path          string   `json:"path"`
+	Clean         int      `json:"clean"`
+	Conflict      int      `json:"conflict"`
+	ConflictNames []string `json:"conflictNames,omitempty"`
+}
+
+// FileNote is one file a new service gets and what it holds.
+type FileNote struct {
+	Path string `json:"path"`
+	Note string `json:"note,omitempty"`
+}
+
+// The bounds on a row's detail: a longer list keeps its first entries and
+// its …Total field counts them all.
+const (
+	MaxConsumers   = 50
+	MaxChanges     = 50 // per group
+	MaxRefusals    = 50
+	MaxSuggestions = 50
+)
+
+// Consumer is one service a row's change affects: its domain, its owner,
+// the environments its targets run in, the impact confidence, the verdict
+// (a Verdict constant) and whether it requires the changed service.
+type Consumer struct {
+	Service      string   `json:"service"`
+	Domain       string   `json:"domain,omitempty"`
+	Owner        string   `json:"owner,omitempty"`
+	OwnerKey     string   `json:"ownerKey,omitempty"`
+	Environments []string `json:"environments,omitempty"`
+	Confidence   string   `json:"confidence"`
+	Verdict      string   `json:"verdict"`
+	Required     bool     `json:"required"`
+}
+
+// The verdicts of a Consumer.
+const (
+	VerdictBreaks     = "breaks"
+	VerdictCompatible = "compatible"
+	VerdictUnknown    = "unknown"
+)
+
+// The compliance values of a Row.
+const (
+	ComplianceCompliant    = "compliant"
+	ComplianceNonCompliant = "noncompliant"
+	ComplianceInvalid      = "invalid"
+	ComplianceWarning      = "warning"
+	ComplianceUnknown      = "unknown"
+	// ComplianceNotRunning: the snapshot holds a record of the changed
+	// service that lists no target. Its badge reads "not running".
+	ComplianceNotRunning = "notRunning"
+)
+
+// Changes is a row's semantic diff: breaking, compatible and potentially
+// breaking (unknown) changes, each at most MaxChanges with its total.
+type Changes struct {
+	Breaking        []Change `json:"breaking,omitempty"`
+	BreakingTotal   int      `json:"breakingTotal,omitempty"`
+	Compatible      []Change `json:"compatible,omitempty"`
+	CompatibleTotal int      `json:"compatibleTotal,omitempty"`
+	Unknown         []Change `json:"unknown,omitempty"`
+	UnknownTotal    int      `json:"unknownTotal,omitempty"`
+}
+
+// Change is one field-level change of a contract.
+type Change struct {
+	Path   string `json:"path"`
+	Type   string `json:"type"`
+	Reason string `json:"reason"`
+}
+
+// ReadinessDelta is the readiness score before and after the change, the
+// minimum score the new revision asks for (nil when a side declares none)
+// and the checks whose status changed.
+type ReadinessDelta struct {
+	Before *int             `json:"before,omitempty"`
+	After  *int             `json:"after,omitempty"`
+	Min    *int             `json:"min,omitempty"`
+	Checks []ReadinessCheck `json:"checks,omitempty"`
+}
+
+// ReadinessCheck is one readiness check whose status changed; "" is a side
+// that does not declare it.
+type ReadinessCheck struct {
+	Name   string `json:"name"`
+	Before string `json:"before"`
+	After  string `json:"after"`
+}
+
+// Suggestion is a fix for lines Line to EndLine of File in the pull
+// request: Replace is the new text, Code the catalog code and Message why.
+type Suggestion struct {
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	EndLine int    `json:"endLine"`
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message"`
+	Replace string `json:"replace"`
 }
 
 // Carried is one field a registry decision names for a row: the record key
@@ -222,6 +444,82 @@ func (p *Plan) redact() {
 			c := &r.Carried[j]
 			c.Value, c.Reason, c.Signer, c.Record = Redact(c.Value), Redact(c.Reason), Redact(c.Signer), Redact(c.Record)
 		}
+		r.redactDetail()
+	}
+	p.PromotionsUnknown = Redact(p.PromotionsUnknown)
+	for i := range p.GoldenPaths {
+		p.GoldenPaths[i].redact()
+	}
+}
+
+// redact redacts every text of a golden path change.
+func (g *GoldenPathChange) redact() {
+	g.Name = Redact(g.Name)
+	for i := range g.Usage {
+		redactAll(g.Usage[i].Names)
+	}
+	for i := range g.Files {
+		g.Files[i].Path = Redact(g.Files[i].Path)
+		redactAll(g.Files[i].ConflictNames)
+	}
+	if g.Variables != nil {
+		g.Variables.redact()
+	}
+	redactRefusals(g.Sensitive)
+	redactAll(g.OfferingsAdded)
+	redactAll(g.OfferingsRemoved)
+	for i := range g.NewServiceFiles {
+		g.NewServiceFiles[i].Path, g.NewServiceFiles[i].Note = Redact(g.NewServiceFiles[i].Path), Redact(g.NewServiceFiles[i].Note)
+	}
+}
+
+// redact redacts every path and reason of c.
+func (c *Changes) redact() {
+	for _, g := range [][]Change{c.Breaking, c.Compatible, c.Unknown} {
+		for i := range g {
+			g[i].Path, g[i].Reason = Redact(g[i].Path), Redact(g[i].Reason)
+		}
+	}
+}
+
+// redactRefusals redacts every text of fs in place.
+func redactRefusals(fs []refusal.Refusal) {
+	for i := range fs {
+		f := &fs[i]
+		f.Subject, f.Path, f.Message, f.Closest = Redact(f.Subject), Redact(f.Path), Redact(f.Message), Redact(f.Closest)
+		f.CLI, f.MCP = Redact(f.CLI), Redact(f.MCP)
+	}
+}
+
+// redactDetail redacts every text of a row's detail.
+func (r *Row) redactDetail() {
+	for i := range r.Consumers {
+		c := &r.Consumers[i]
+		c.Service, c.Domain, c.Owner, c.OwnerKey = Redact(c.Service), Redact(c.Domain), Redact(c.Owner), Redact(c.OwnerKey)
+		redactAll(c.Environments)
+	}
+	if r.Changes != nil {
+		r.Changes.redact()
+	}
+	if r.Readiness != nil {
+		for i := range r.Readiness.Checks {
+			r.Readiness.Checks[i].Name = Redact(r.Readiness.Checks[i].Name)
+		}
+	}
+	redactRefusals(r.Refusals)
+	for i := range r.Suggestions {
+		s := &r.Suggestions[i]
+		s.File, s.Message, s.Replace = Redact(s.File), Redact(s.Message), Redact(s.Replace)
+	}
+	for i := range r.Promotions {
+		pr := &r.Promotions[i]
+		pr.Environment = Redact(pr.Environment)
+		for j := range pr.Gates {
+			pr.Gates[j].Detail = Redact(pr.Gates[j].Detail)
+		}
+	}
+	if b := r.Behind; b != nil {
+		b.GoldenPath, b.Upgrade = Redact(b.GoldenPath), Redact(b.Upgrade)
 	}
 }
 

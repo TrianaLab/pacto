@@ -161,13 +161,19 @@ tests:
           value: '{"mediaType":"declare"}'
         template: templates/owner-policy.yaml
 
+  # The owner check needs a rule; the dashboard still verifies the
+  # signatures it shows with the installation's root.
   - it: TestDeclareTrustedRootFallsBackToPublishers none without a root or a policy
     set:
       delivery.publishers.trustedRoot: '{"mediaType":"publishers"}'
     asserts:
       - notMatchRegex:
           path: spec.template.spec.containers[0].args[*]
-          pattern: trusted-root|publishers-
+          pattern: ^--trusted-root|publishers-
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --dashboard-trusted-root-configmap=pacto-operator-owner-policy-a7d8cd1ce1
         template: templates/deployment.yaml
 
   - it: TestDeclareTrustedRootFallsBackToPublishers absent by default

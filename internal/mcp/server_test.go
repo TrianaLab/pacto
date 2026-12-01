@@ -100,7 +100,7 @@ func authoringVariants(t *testing.T, a Authoring) map[string]*mcpsdk.Server {
 	}
 }
 
-var fileTools = []string{"pacto_create", "pacto_edit", "pacto_check"}
+var fileTools = []string{"pacto_edit", "pacto_check"}
 
 func TestRemoteAuthoringRegistersOnlySchema(t *testing.T) {
 	for name, server := range authoringVariants(t, Authoring{Remote: true}) {
@@ -137,7 +137,7 @@ func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 			t.Errorf("remote instructions name %s outside the stdio sentence", ft)
 		}
 	}
-	if !strings.Contains(remoteInstructions, "pacto_create, pacto_edit and pacto_check run beside the agent") {
+	if !strings.Contains(remoteInstructions, "pacto_edit and pacto_check run beside the agent") {
 		t.Error("remote instructions do not say where the file tools run")
 	}
 	if !strings.HasPrefix(baseFor(Authoring{}), stdioInstructions) {
@@ -154,10 +154,10 @@ func TestRemoteSchemaNamesNoFileTool(t *testing.T) {
 		}
 		return got.Description
 	}
-	if got := text(Authoring{Remote: true}); strings.Contains(got, "Use pacto_create") || !strings.Contains(got, remoteAuthoringSentence) {
+	if got := text(Authoring{Remote: true}); strings.Contains(got, "Use pacto_block_plan") || !strings.Contains(got, remoteAuthoringSentence) {
 		t.Errorf("remote pacto_schema description: %q", got)
 	}
-	if got := text(Authoring{}); !strings.Contains(got, "Use pacto_create") {
+	if got := text(Authoring{}); !strings.Contains(got, "Use pacto_block_plan") {
 		t.Errorf("stdio pacto_schema description: %q", got)
 	}
 }

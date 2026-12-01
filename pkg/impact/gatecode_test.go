@@ -1,6 +1,10 @@
 package impact
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+)
 
 // TestGateCodeAgreesWithGate pins each row's (gate, code) pair, so GateCode
 // never drifts from gate(): every code appears under exactly one verdict.
@@ -30,5 +34,31 @@ func TestBlockingCountsBlockers(t *testing.T) {
 	}}
 	if got := r.Blocking(); got != 2 {
 		t.Fatalf("Blocking() = %d", got)
+	}
+}
+
+// TestBlockReasons names each reason a consumer holds the gate for, and none
+// for a consumer that does not hold it.
+func TestBlockReasons(t *testing.T) {
+	running := []string{"prod/k8s/web"}
+	cases := []struct {
+		name                 string
+		class                string
+		c                    AffectedConsumer
+		rng, unmet, policyOK bool
+	}{
+		{"range", "BREAKING", AffectedConsumer{CompatibilityVerdict: CompatibilityIncompatible, Targets: running}, true, false, false},
+		{"guarantee", "BREAKING", AffectedConsumer{CompatibilityVerdict: CompatibilityCompatible, Unmet: []contract.Mismatch{{Consumer: "web"}}, Targets: running}, false, true, false},
+		{"policy", "NON_BREAKING", AffectedConsumer{CompatibilityVerdict: CompatibilityIncompatible, policyVerdict: CompatibilityIncompatible, Targets: running}, false, false, true},
+		{"policy and range", "BREAKING", AffectedConsumer{CompatibilityVerdict: CompatibilityIncompatible, policyVerdict: CompatibilityIncompatible, rangeVerdict: CompatibilityIncompatible, Targets: running}, true, false, true},
+		{"unplaced", "BREAKING", AffectedConsumer{CompatibilityVerdict: CompatibilityIncompatible, policyVerdict: CompatibilityIncompatible}, false, false, false},
+		{"not breaking", "NON_BREAKING", AffectedConsumer{CompatibilityVerdict: CompatibilityIncompatible, Targets: running}, false, false, false},
+	}
+	for _, tc := range cases {
+		r := &Result{Classification: tc.class}
+		rng, unmet, policy := r.BlockReasons(tc.c)
+		if rng != tc.rng || unmet != tc.unmet || policy != tc.policyOK {
+			t.Errorf("%s: got %v %v %v", tc.name, rng, unmet, policy)
+		}
 	}
 }

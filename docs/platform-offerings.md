@@ -137,17 +137,20 @@ newest readable revision:
 - a `policies` entry named after the provider when the provider declares a
   policy or ships `policy/schema.json`, and neither entry above applies.
 
-The snippet carries the entries as YAML in `yaml` and as structured entries
-in `entries` (`dependency`, `configurations` and `policy`), so an agent need
-not parse YAML. The dependency `ref` is the provider's registry repository
-without a tag or digest. A deprecated current revision adds a comment saying
-so. An unpublished provider has no snippet.
+The snippet carries the same entries twice: as YAML in `yaml` and as
+structured contract entries in `entries` (`dependency`, `configurations` and
+`policy`), so an agent can add them without parsing YAML. The dependency `ref`
+is the provider's registry repository without a tag or
+digest. A deprecated current revision adds a comment saying so. A provider
+no registry publishes has no snippet.
 
 ## Offerings you may consume
 
-Ask which offerings you may consume with `pacto fleet offerings --consumable`,
-with `pacto_fleet_entities` and `consumable: true`, or with the **Only
-offerings you may consume** filter of the Offerings view. Each row lists the
+List the offerings you may consume with
+`pacto block list --kind offering --consumable` (details:
+`pacto fleet offerings --consumable`), `pacto_fleet_entities` with
+`consumable: true`, or the Offerings view's **Only offerings you may
+consume** filter. Each row lists the
 providers in your view whose newest revision is accepted, with:
 
 - `acceptance` and `publisher`: `declaration` for a person's verified
@@ -243,13 +246,14 @@ Adapters are `observed`, from visible consumers' reports only.
 
 ## Offerings under a restricted view
 
-A restricted view counts the providers and consumers the viewer cannot see,
-here and in the offerings you may consume, and never names them; see
+A restricted view counts the providers and consumers the viewer cannot see
+and never names them; see
 [Under a restricted view](offering-availability.md#under-a-restricted-view).
 
 ## Environment values
 
-A consumer's environment files change only `tunable` fields of an
-offering schema (`x-pacto-tier`; a field with no tier is `contract`);
+Environment files change only `tunable` fields (`x-pacto-tier`);
 [Offering parameters](contract-reference/environments.md#offering-parameters)
-lists the refusal codes.
+lists the codes. [Offering parameter rules](offering-schema.md) covers
+closed schemas, `x-pacto-allowed`, `x-pacto-dependency`, `x-pacto-refusal`,
+digest pins and setup steps.

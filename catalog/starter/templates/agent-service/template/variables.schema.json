@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "agent-service variables",
+  "description": "The values a service created from the agent-service golden path chooses.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "requestsPerMinute": {
+      "type": "integer",
+      "description": "The requests per minute the agent may send its model.",
+      "minimum": 1,
+      "maximum": 600,
+      "default": 60,
+      "x-pacto-tier": "tunable",
+      "x-pacto-renders": ["pacto.yaml#/configurations/1/values/requestsPerMinute"]
+    },
+    "warmPoolSize": {
+      "type": "integer",
+      "description": "How many sandboxes stay ready for the agent's code.",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 1,
+      "x-pacto-tier": "tunable",
+      "x-pacto-renders": ["pacto.yaml#/configurations/0/values/warmPoolSize"]
+    }
+  }
+}

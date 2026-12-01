@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -50,9 +52,10 @@ var fakeOffering = block.Block{Ref: block.Ref{Repo: "r/acme/offerings/pg", Versi
 	Params: map[string]any{"type": "object", "additionalProperties": false, "required": []any{"storageGi"}, "properties": map[string]any{
 		"storageGi": map[string]any{"type": "integer", "minimum": 10.0, "maximum": 100.0, "default": 20.0, "deprecated": true, "description": "Disk in GiB."},
 		"tier":      map[string]any{"type": "string", "enum": []any{"gold"}}}},
-	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready"}},
+	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready", Provider: "aws"}},
 	Provenance: block.Provenance{Signer: "ana@acme.com"},
-	Files:      map[string][]byte{"docs/setup/aws.md": nil, block.ProducersFile: []byte("producers:\n  - {name: pg, ref: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
+	Files: map[string][]byte{"docs/setup/aws.md": []byte("# Set up DNS on AWS\n"), "docs/setup/agent-prompt.md": []byte("Set up DNS.\n"),
+		block.ProducersFile: []byte("producers:\n  - {name: pg, ref: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
 
 func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
 	if r.Repo != fakeOffering.Ref.Repo {
@@ -62,6 +65,12 @@ func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error)
 }
 
 func (fakeRegistry) List(_ context.Context, q block.ListQuery) (block.ListPage, error) {
+	if q.Cursor != "" && q.Registry == "" {
+		return block.ListPage{}, nil
+	}
+	if q.Cursor != "" { // the last page, read in part
+		return block.ListPage{Partial: "the index was partial"}, nil
+	}
 	return block.ListPage{Blocks: []block.Block{fakeOffering}, Next: "1", Partial: "the index was partial: " + q.Registry}, nil
 }
 
@@ -75,10 +84,15 @@ type blockWorld struct {
 	refuse             error
 	sandbox            block.Sandbox
 	inventory          block.Inventory
+	// dyn, when set, is the cluster the delivery client reaches.
+	dyn dynamic.Interface
 }
 
 func (w *blockWorld) deps() deps {
 	d := defaultDeps()
+	if w.dyn != nil {
+		d.newDynamic = func() (dynamic.Interface, error) { return w.dyn, nil }
+	}
 	d.blockKernel = func(*app.Service) *block.Kernel {
 		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p},
@@ -166,6 +180,7 @@ func TestBlockCLIFlags(t *testing.T) {
 		{"--start", "golden-path:r/p:1@sha256:p", "--environment-values", "prod=" + filepath.Join(t.TempDir(), "missing.yaml")},
 		{"--start", "inferred:r/x:1", "--values-json", `{"a":1}`},
 		{"--start", "nope:x"},
+		{"--action", "rename"},
 	} {
 		if _, _, err := w.run(t, append([]string{"plan", "golden-path/invoices"}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%v: %v", args, err)
@@ -238,15 +253,15 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}}
-	if err := printBlockPlan(cmd, viper.New(), "text", p, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n") {
+		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}}}
+	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil || !strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\n  host: allowed list not read\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := viewOfPlan(p); v.Files["a.json"] != "{}" {
+	if v := viewOfPlan(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 1 {
 		t.Fatal(v)
 	}
 	buf.Reset()
-	if err := printBlockPlan(cmd, viper.New(), "yaml", block.Plan{}, nil); err != nil || buf.String() != "" {
+	if err := printBlockPlan(cmd, viper.New(), "yaml", block.Plan{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "" {
 		t.Fatal(err, buf.String())
 	}
 }
@@ -258,8 +273,17 @@ func TestBlockPublish(t *testing.T) {
 	if err != nil || out != "published oci://r/acme/pg:1.0.0@sha256:d\n" || w.published.Name != "pg" || !w.approval.Agent || w.approval.OnBehalfOf != "ana" {
 		t.Fatalf("%v %q %+v", err, out, w.approval)
 	}
-	// Without an intent nothing is published: a person reviews the plan first.
-	if _, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1"); !isCode(err, refusal.IntentRequired) {
+	// Without an intent it plans, prints the plan, then publishes it.
+	if out, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1"); err != nil ||
+		out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\npublished oci://r/acme/pg:1.0.0@sha256:d\n" {
+		t.Fatalf("%v %q", err, out)
+	}
+	w.refuse = refusal.New(refusal.NoRegistry, "registry", "no registry")
+	if _, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1"); !isCode(err, refusal.NoRegistry) {
+		t.Fatal(err)
+	}
+	w.refuse = nil
+	if _, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1", "--draft", "--from-draft", "draft-1"); err != errDraftAndFromDraft {
 		t.Fatal(err)
 	}
 	if _, _, err := w.run(t, "publish"); !isCode(err, refusal.ArgumentInvalid) {
@@ -296,14 +320,23 @@ func TestBlockPublishPrintsTheEngineResult(t *testing.T) {
 	var buf strings.Builder
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
-	res := &app.DeclareResult{Plan: app.DeclarePlan{Service: "invoices", AcceptCLI: "pacto declare invoices --from-draft draft-1"}, Executed: true, Draft: true,
+	res := &app.DeclareResult{Plan: app.DeclarePlan{Service: "invoices", AcceptCLI: "pacto block plan service --start workload:invoices --from-draft draft-1"}, Executed: true, Draft: true,
 		Tag: "draft-1", Published: "r/invoices@sha256:d"}
 	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{Declared: res}, nil); err != nil ||
-		buf.String() != "wrote draft-1 (r/invoices@sha256:d): a person accepts it with pacto declare invoices --from-draft draft-1\n" {
+		buf.String() != "wrote draft-1 (r/invoices@sha256:d): a person accepts it with pacto block plan service --start workload:invoices --from-draft draft-1\n" {
 		t.Fatal(err, buf.String())
 	}
 	buf.Reset()
 	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "published \n" {
+		t.Fatal(err, buf.String())
+	}
+	buf.Reset()
+	cat := &app.BlockSeen{Catalog: []app.CatalogPublished{{Name: "pg", Action: "copy", Target: "r/pg:1.0.0@sha256:a", Index: "not indexed in r/pacto-index: denied"}}}
+	if err := printBlockPublished(cmd, viper.New(), "text", block.Ref{}, cat, nil); err != nil || buf.String() != "copy pg: r/pg:1.0.0@sha256:a\n  not indexed in r/pacto-index: denied\n" {
+		t.Fatal(err, buf.String())
+	}
+	buf.Reset()
+	if err := printBlockPublished(cmd, viper.New(), "json", block.Ref{}, cat, nil); err != nil || strings.Contains(buf.String(), `"ref"`) || !strings.Contains(buf.String(), `"target": "r/pg:1.0.0@sha256:a"`) {
 		t.Fatal(err, buf.String())
 	}
 	want := errors.New("refused")
@@ -357,6 +390,12 @@ func TestBlockList(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	if _, _, err = w.run(t, "list", "--registry", "r"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _, err = w.run(t, "list", "--source", "catalogs", "--state", "built", "--consumable"); err != nil || !strings.Contains(out, "partial: no catalog source is configured") {
+		t.Fatalf("%v %q", err, out)
+	}
+	if _, _, err = w.run(t, "list", "--state", "half"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -429,17 +468,37 @@ func TestParseStartUpgradeOriginAndRevision(t *testing.T) {
 }
 
 // TestUnregisteredStartIsNoStart: the service's own planners register no
-// upgrade-origin or revision start yet (515-S8, 511-S9), so a plan names it.
+// revision start yet (511-S9), so a plan names it; the golden-path planner
+// reads an upgrade-origin start's working tree.
 func TestUnregisteredStartIsNoStart(t *testing.T) {
 	noKube(t)
-	for start, want := range map[string]string{
-		"upgrade-origin:oci://r/x:2.0.0@sha256:o": "no upgrade-origin start is registered for kind golden-path",
-		"revision:sha256:v":                       "no revision start is registered for kind golden-path",
+	t.Chdir(t.TempDir())
+	for args, want := range map[string]string{
+		"--start=upgrade-origin:oci://r/x:2.0.0@sha256:o": "reading the service's contract",
+		"--upgrade-origin":          "reading the service's contract",
+		"--start=revision:sha256:v": "no revision start is registered for kind golden-path",
 	} {
-		_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", "--start", start)
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != want {
-			t.Errorf("%s: %v", start, err)
+		_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", args)
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !strings.HasPrefix(r.Message, want) {
+			t.Errorf("%s: %v", args, err)
 		}
+	}
+	_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", "--upgrade-origin", "--start", "revision:sha256:v")
+	if r, ok := refusal.As(err); !ok || r.Path != "--upgrade-origin" {
+		t.Errorf("both: %v", err)
+	}
+}
+
+// TestPrintUpgradePlan: an upgrade plan names the files it writes.
+func TestPrintUpgradePlan(t *testing.T) {
+	cmd := &cobra.Command{}
+	var b bytes.Buffer
+	cmd.SetOut(&b)
+	p := block.Plan{Kind: block.KindGoldenPath, Name: "a", Declarations: []byte("x: 1\n"), Files: map[string][]byte{"b.txt": nil, "a.txt": nil},
+		Change: block.Change{Start: &block.Start{UpgradeOrigin: &block.Ref{}}}}
+	_ = printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil)
+	if !strings.Contains(b.String(), "writes: a.txt\nwrites: b.txt\n") {
+		t.Fatal(b.String())
 	}
 }
 
@@ -525,6 +584,31 @@ func TestBlockPlanExplainCLI(t *testing.T) {
 	}
 }
 
+// TestSetupSameTextEverySurface: pacto block get --setup prints the text
+// the kernel's one loader reads from the bundle, by reference or by
+// kind/name, as text and as JSON.
+func TestSetupSameTextEverySurface(t *testing.T) {
+	w := &blockWorld{}
+	want, err := block.Setup(fakeOffering, "aws")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, arg := range []string{fakeRef, "offering/pg"} {
+		out, _, err := w.run(t, "get", arg, "--registry", "r/acme", "--setup", "aws")
+		if err != nil || out != want.Steps+"\nAgent prompt:\n"+want.AgentPrompt+"\nPost-setup check: readiness dns-ready\n" {
+			t.Fatalf("%s: %v %q", arg, err, out)
+		}
+	}
+	out, _, err := w.run(t, "get", fakeRef, "--setup", "aws", "-o", "json")
+	var got block.SetupDoc
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Steps != want.Steps || got.AgentPrompt != want.AgentPrompt || got.Provider != "aws" {
+		t.Fatalf("%v %s", err, out)
+	}
+	if _, _, err := w.run(t, "get", fakeRef, "--setup", "gcp"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
 // TestBlockPlanExplainNextPage: plan has no --cursor, so a page with more
 // fields names the pacto block get command that reads the next.
 func TestBlockPlanExplainNextPage(t *testing.T) {
@@ -540,6 +624,28 @@ func TestBlockPlanExplainNextPage(t *testing.T) {
 	c := block.Change{Start: &block.Start{Catalog: &block.Ref{}}}
 	if err := explainBlock(cmd, nil, viper.New(), d, a, c, "service"); err != nil || out.String() != "next page: pacto block get "+fakeRef+" --detail schema --path service --cursor 50\n" {
 		t.Fatalf("%v %q", err, out.String())
+	}
+}
+
+// TestBlockGetByName: kind/name is looked up in the organization index;
+// a name it does not list is NotFound, saying the index was read in part.
+func TestBlockGetByName(t *testing.T) {
+	w := &blockWorld{}
+	if out, _, err := w.run(t, "get", "offering/pg", "--registry", "r/acme"); err != nil || !strings.HasPrefix(out, "offering pg\n") {
+		t.Fatalf("%v %q", err, out)
+	}
+	_, _, err := w.run(t, "get", "offering/nope", "--registry", "r/acme")
+	if !isCode(err, refusal.NotFound) || !strings.Contains(err.Error(), "read in part") {
+		t.Fatal(err)
+	}
+	_, _, err = w.run(t, "get", "offering/nope")
+	if !isCode(err, refusal.NotFound) || strings.Contains(err.Error(), "read in part") || !strings.Contains(err.Error(), "the configured registry") {
+		t.Fatal(err)
+	}
+	d := defaultDeps()
+	d.blockKernel = func(*app.Service) *block.Kernel { return block.NewKernel(block.Options{}) }
+	if _, _, err := runRoot(t, d, nil, "block", "get", "offering/pg"); !isCode(err, refusal.RegistryUnreadable) {
+		t.Fatal(err)
 	}
 }
 
@@ -567,8 +673,7 @@ func (f fakeSandbox) Start(context.Context, block.Block, map[string]any, time.Ti
 }
 
 // TestBlockTestSandboxCLI: --sandbox starts a test instance that expires,
-// says why none started, and exits 1 when it was refused; with --intent the
-// draft of the reviewed plan is tested, and a plan that moved is refused.
+// says why none started, and exits 1 when it was refused.
 func TestBlockTestSandboxCLI(t *testing.T) {
 	noKube(t)
 	w := &blockWorld{}
@@ -584,10 +689,37 @@ func TestBlockTestSandboxCLI(t *testing.T) {
 	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); !isCode(err, refusal.ProvisionTooLarge) || !strings.Contains(out, "sandbox: ProvisionTooLarge: too big") {
 		t.Fatalf("%v %q", err, out)
 	}
-	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--registry", "r/acme", "--version", "1.1.0", "--intent", "sha256:i"); err != nil || !strings.HasPrefix(out, "r/acme/pg:1.1.0: incomplete\n") || w.planned.Name != "pg" {
+}
+
+// TestBlockTestSandboxStageCLI: --stage names the Stage the sandbox is
+// proposed on, as namespace/name, and only with --sandbox.
+func TestBlockTestSandboxStageCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{sandbox: fakeSandbox{}, dyn: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())}
+	if out, _, err := w.run(t, "test", fakeRef, "--sandbox", "--stage", "team-a/pg-dev"); err != nil || !strings.Contains(out, "sandbox: sandbox-1, expires 20") {
+		t.Fatalf("--stage: %v %q", err, out)
+	}
+	for _, args := range [][]string{{"--sandbox", "--stage", "pg-dev"}, {"--sandbox", "--stage", "team-a/"}, {"--stage", "team-a/pg-dev"}} {
+		if _, _, err := w.run(t, append([]string{"test", fakeRef}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	// With no cluster to reach, --stage says so.
+	d := deps{newDynamic: func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }}
+	if _, err := blockSandboxOn(&cobra.Command{}, d, true, "team-a/pg-dev"); err == nil || err.Error() != "no kubeconfig" {
+		t.Errorf("no cluster: %v", err)
+	}
+}
+
+// TestBlockTestIntentCLI: with --intent the draft of the reviewed plan is
+// tested, and a plan that moved is refused.
+func TestBlockTestIntentCLI(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	if out, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--registry", "r/acme", "--version", "1.1.0", "--intent", "sha256:i"); err != nil || !strings.HasPrefix(out, "r/acme/pg:1.1.0: incomplete\n") || w.planned.Name != "pg" {
 		t.Fatalf("%v %q", err, out)
 	}
-	if out, _, err = w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:old"); !isCode(err, refusal.PlanStale) {
+	if out, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:old"); !isCode(err, refusal.PlanStale) {
 		t.Fatalf("%v %q", err, out)
 	}
 	for _, args := range [][]string{{"test"}, {"test", "--intent", "sha256:i"}, {"test", "service", "--start", "workload:billing/invoices", "--registry", "r/acme", "--intent", "sha256:i"}} {
@@ -616,60 +748,73 @@ func TestBlockCheckMatchesPactoCheck(t *testing.T) {
 	}
 }
 
-// TestDeclareSubjectsRemoved: pacto declare reads a workload; the removed
-// subjects name the pacto block plan start that plans them.
-func TestDeclareSubjectsRemoved(t *testing.T) {
-	noKube(t)
-	var got app.DeclareRequest
-	d := declareDeps(t, &got, declarePlanFixture(), nil, nil)
-	for arg, next := range map[string]string{
-		"offering:xbucket":                    "pacto block plan offering/xbucket --start inferred:<ref>",
-		"template:default/springboot-service": "pacto block plan golden-path/<name> --start inferred:default/springboot-service",
-		"external:stripe":                     "pacto block plan service/<name> --start external:stripe",
-		"service:x":                           "pacto block plan --help",
-	} {
-		_, _, err := runRoot(t, d, nil, "declare", arg)
-		r, ok := refusal.As(err)
-		if !ok || r.Code != refusal.ArgumentInvalid || r.CLI != next {
-			t.Errorf("%s: %+v", arg, r)
-		}
+// TestMCPBlockToolsOverStdio: a stdio pacto mcp serves the block tools over
+// the kernel, plans through it with this machine's caller and publishes
+// the plan as an agent's draft for the person named; over HTTP they stay
+// off.
+func TestMCPBlockToolsOverStdio(t *testing.T) {
+	w := &blockWorld{}
+	svc := app.NewService(nil, nil)
+	cmd := newMCPCommand(svc, "v", w.deps())
+	cmd.SetContext(context.Background())
+	server, err := buildMCPServer(cmd, svc, "v", nil, w.deps())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, _, err := runRoot(t, d, nil, "declare", "k8s:billing/Deployment/invoices"); err != nil || got.Service != "billing/Deployment/invoices" {
-		t.Fatalf("%v %+v", err, got)
+	ct, st := mcpsdk.NewInMemoryTransports()
+	if _, err := server.Connect(context.Background(), st, nil); err != nil {
+		t.Fatal(err)
 	}
-	help, _, _ := runRoot(t, d, nil, "declare", "--help")
-	for _, gone := range []string{"offering:", "template:", "external:", "--backstage-url", "--contribution-trust"} {
-		if strings.Contains(help, gone) {
-			t.Errorf("help names %s", gone)
+	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(context.Background(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+	call := func(name string, args map[string]any) string {
+		res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: name, Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %v %+v", name, err, res)
 		}
+		return res.Content[0].(*mcpsdk.TextContent).Text
+	}
+	if out := call("pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"workload": "billing/orders"}}); !strings.Contains(out, `"intentDigest":"sha256:i"`) {
+		t.Fatal(out)
+	}
+	out := call("pacto_block_publish", map[string]any{"intent_digest": "sha256:i", "on_behalf_of": "ana"})
+	if !strings.Contains(out, `"draft":true`) || !w.approval.Agent || w.approval.OnBehalfOf != "ana" || *w.published.Start.Workload != "billing/orders" {
+		t.Fatalf("%s %+v", out, w.approval)
+	}
+	if err := cmd.Flags().Set("transport", "http"); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := mcpModes(cmd, svc, "v", nil, w.deps()); err != nil || m.Blocks != nil {
+		t.Fatalf("over HTTP: %+v %v", m.Blocks, err)
 	}
 }
 
-// TestBlockStartParity (CLI half): pacto declare <workload> and pacto block
-// plan service --start workload:<name> plan through the same kernel and
-// print the same intent digest; so do pacto claim and the external start.
-func TestBlockStartParity(t *testing.T) {
-	e := newDeclareE2E(t)
-	reg := e.host + "/acme"
-	digest := func(args ...string) string {
-		t.Helper()
-		out, err := e.run(t, args...)
-		var doc struct {
-			IntentDigest string `json:"intentDigest"`
-		}
-		if err != nil || json.Unmarshal([]byte(out), &doc) != nil || doc.IntentDigest == "" {
-			t.Fatalf("%v %v\n%s", args, err, out)
-		}
-		return doc.IntentDigest
+// TestBlockLanguageGoesWithAGoldenPathStart: --language picks the skeleton
+// a golden-path start creates the service in, and is refused with any
+// other start.
+func TestBlockLanguageGoesWithAGoldenPathStart(t *testing.T) {
+	a := blockArgs{start: "golden-path:oci://r/p:1.0.0@sha256:p", language: "python"}
+	if c, err := a.change("golden-path/x"); err != nil || c.Start.Skeleton != "python" {
+		t.Fatal(err, c.Start)
 	}
-	declared := digest("declare", "invoices", "--namespace", "billing", "--registry", reg, "--output-format", "json")
-	planned := digest("block", "plan", "service", "--start", "workload:invoices", "--namespace", "billing", "--registry", reg, "-o", "json")
-	if declared != planned {
-		t.Fatalf("declare %s, block plan %s", declared, planned)
+	a.start = "revision:sha256:v"
+	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "--language picks a golden path's skeleton") {
+		t.Fatal(err)
 	}
-	claimed := digest("claim", "stripe", "--owner", "team-platform", "--registry", reg, "--output-format", "json")
-	external := digest("block", "plan", "service", "--start", "external:stripe", "--owner", "team-platform", "--registry", reg, "-o", "json")
-	if claimed != external {
-		t.Fatalf("claim %s, block plan %s", claimed, external)
+}
+
+// TestBlockVariablesGoWithAGoldenPathStart: --variables is refused with any
+// other start, and a file it cannot read names the file.
+func TestBlockVariablesGoWithAGoldenPathStart(t *testing.T) {
+	a := blockArgs{start: "revision:sha256:v", variables: "/nope.yaml"}
+	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "--variables sets a golden path's template variables") {
+		t.Fatal(err)
+	}
+	a.start = "golden-path:oci://r/p:1.0.0@sha256:p"
+	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "reading /nope.yaml") {
+		t.Fatal(err)
 	}
 }

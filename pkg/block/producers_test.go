@@ -45,6 +45,17 @@ func TestOfferingWithoutProducerAtPublish(t *testing.T) {
 	}
 }
 
+// TestCatalogStartSkipsProducers: a catalog start copies signed blocks
+// whose producers were checked where they were published, so its plan is
+// never OfferingWithoutProducer.
+func TestCatalogStartSkipsProducers(t *testing.T) {
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: &fakePlanner{}}})
+	_, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "starter", Start: &Start{Catalog: &Ref{Repo: "reg.io/vendor/catalog", Digest: "sha256:a"}}})
+	if r, ok := refusal.As(err); ok && r.Code == refusal.OfferingWithoutProducer {
+		t.Fatal(err)
+	}
+}
+
 // TestHostedCompositionIsAProducer: a draft file that patches composed
 // objects from the offering's parameters hosts the producer; a file of
 // another type, or a YAML file with no patch, does not.
@@ -151,7 +162,7 @@ func TestReadProducersBounds(t *testing.T) {
 		}
 	}
 	got, err := ReadProducers([]byte("producers:\n  - {name: a, observed: k8s:db/a}\n"))
-	if err != nil || !slices.Equal(got, []Requirement{{Kind: RequirementProducer, Name: "a", Observed: "k8s:db/a"}}) {
+	if err != nil || len(got) != 1 || got[0].Name != "a" || got[0].Observed != "k8s:db/a" || got[0].Kind != RequirementProducer {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if got, err := ReadProducers(nil); err != nil || len(got) != 0 {

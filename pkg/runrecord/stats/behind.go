@@ -133,6 +133,6 @@ func leadTimeRecords(entries, history []Entry) []Entry {
 }
 
 func coverageRecords(entries, _ []Entry) []Entry {
-	_, coverage := splitCoverage(entries)
+	_, coverage := splitKind(entries, runrecord.KindCoverage)
 	return coverage
 }

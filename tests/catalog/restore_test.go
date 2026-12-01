@@ -1,0 +1,82 @@
+package catalog
+
+import (
+	"strings"
+	"testing"
+)
+
+// named is every composed object of kind, by name.
+func (r rendered) named(kind string) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	for _, m := range r.all {
+		if m["kind"] == kind {
+			out[m["metadata"].(map[string]any)["name"].(string)] = m
+		}
+	}
+	return out
+}
+
+// TestRestoreComposesBesideTheRunningResource (27k, A7): spec.restore, as
+// the adapter writes it from a signed restore intent, makes the backup
+// composition compose a Velero Restore mapped into the target namespace,
+// and the postgresql compositions a new database beside the running one: a
+// CloudNativePG recovery to the point in time, or an RDS restore.
+func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
+	t.Parallel()
+	backup := "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Backup\nmetadata: {name: orders-backups-prod, namespace: team-a}\n" +
+		"spec: {method: csiSnapshot, schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, crossplane: {compositionRef: {name: velero}}, " +
+		"restore: {snapshot: nightly, targetNamespace: team-a-restore}}"
+	r := render(t, renderCase{pkg: "backup", composition: "velero", xr: backup})
+	restore := r.composed["Restore"]
+	spec, _ := restore["spec"].(map[string]any)
+	if spec["backupName"] != "nightly" || spec["namespaceMapping"].(map[string]any)["team-a"] != "team-a-restore" {
+		t.Fatalf("velero Restore %v", restore)
+	}
+
+	pg := strings.Replace(postgresXR("small"), "backupRetentionDays: 14,", "backupRetentionDays: 14, backupBucket: backups, "+
+		"restore: {pointInTime: \"2026-11-30T10:00:00Z\", targetNamespace: team-a},", 1)
+	clusters := render(t, renderCase{pkg: "postgresql", composition: "small", xr: pg}).named("Cluster")
+	var restored map[string]any
+	for name, c := range clusters {
+		if strings.HasPrefix(name, "orders-db-prod-restore-") {
+			restored = c
+		}
+	}
+	if len(clusters) != 2 || clusters["orders-db-prod"] == nil || restored == nil {
+		t.Fatalf("clusters %v", clusters)
+	}
+	rec := restored["spec"].(map[string]any)["bootstrap"].(map[string]any)["recovery"].(map[string]any)
+	if rec["recoveryTarget"].(map[string]any)["targetTime"] != "2026-11-30T10:00:00Z" {
+		t.Fatalf("recovery %v", rec)
+	}
+
+	rds := producer(`producer: rds, region: eu-west-1, subnetGroup: data, securityGroups: "sg-1"`)
+	instances := render(t, renderCase{pkg: "postgresql", composition: "small", xr: pg, required: []string{rds}}).named("Instance")
+	if len(instances) != 2 || instances["orders-db-prod"] == nil {
+		t.Fatalf("rds instances %v", instances)
+	}
+}
+
+// TestBackupMethodsAndSnapshotClass (27k): each of the backup offering's
+// three methods composes its own Velero Schedule, and a csiSnapshot claim
+// naming a VolumeSnapshotClass annotates the Schedule so Velero snapshots
+// that driver's volumes with it.
+func TestBackupMethodsAndSnapshotClass(t *testing.T) {
+	t.Parallel()
+	xr := func(extra string) string {
+		return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Backup\nmetadata: {name: b, namespace: team-a}\n" +
+			"spec: {schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, crossplane: {compositionRef: {name: velero}}, " + extra + "}"
+	}
+	for method, want := range map[string]string{"csiSnapshot": "snapshotVolumes", "fileCopy": "defaultVolumesToFsBackup", "databaseNative": "excludedResources"} {
+		s := render(t, renderCase{pkg: "backup", composition: "velero", xr: xr("method: " + method)}).composed["Schedule"]
+		if _, ok := s["spec"].(map[string]any)["template"].(map[string]any)[want]; !ok {
+			t.Fatalf("%s: schedule %v has no %s", method, s, want)
+		}
+	}
+	s := render(t, renderCase{pkg: "backup", composition: "velero",
+		xr: xr("method: csiSnapshot, volumeSnapshotClass: {name: fast-snaps, driver: ebs.csi.aws.com}")}).composed["Schedule"]
+	ann, _ := s["metadata"].(map[string]any)["annotations"].(map[string]any)
+	if ann["velero.io/csi-volumesnapshot-class_ebs.csi.aws.com"] != "fast-snaps" {
+		t.Fatalf("schedule annotations %v", ann)
+	}
+}

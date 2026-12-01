@@ -122,7 +122,7 @@ func outsideOwnerRule(r *fleet.ContractRevision) bool {
 // with a key: its owner claim counts as an unsigned push's does.
 func signaturesProveNothing(ctx context.Context, reg publish.Registry, tm root.TrustedMaterial, repo, digest string, r *fleet.ContractRevision) bool {
 	return !isDeclaration(r) && r.Provenance != nil && r.Provenance.Signature.Status == fleet.SignatureUnknown &&
-		publish.SignaturesProveNothing(ctx, reg, tm, rekorURL != "", repo, digest)
+		publish.SignaturesProveNothing(ctx, reg, tm, needsTLog(tm), repo, digest)
 }
 
 // signersOf is the verified signers p lists, none for no provenance.
@@ -201,7 +201,7 @@ func (p *ProvenanceChecker) stampOwnerRights(ctx context.Context, revs []fleet.C
 		}
 		pol := policy(repo)
 		proposed, _ := revisionClaim(r)
-		v := publish.VerifyOwnerRight(ctx, publish.OwnerRightInput{Registry: p.reg, Root: tm, TLog: rekorURL != "", Repo: repo, Digest: cmp.Or(digest, r.Digest),
+		v := publish.VerifyOwnerRight(ctx, publish.OwnerRightInput{Registry: p.reg, Root: tm, TLog: needsTLog(tm), Repo: repo, Digest: cmp.Or(digest, r.Digest),
 			Service: r.Service, Proposed: proposed.Owner, Current: current, Policy: pol.policy, PolicyFrom: pol.from,
 			ClassRules: p.installation(ctx).classes, Now: p.now()})
 		spent[r.Key] = ctx.Err() != nil

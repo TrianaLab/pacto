@@ -38,7 +38,7 @@ func TestFleetMapTool(t *testing.T) {
 			t.Errorf("page = %+v", page)
 		}
 		var f productview.ProductMapFocus
-		decode(t, callToolOn(t, server, "pacto_fleet_map", map[string]any{"focus": "platform-00000", "hops": 2}), &f)
+		decode(t, callToolOn(t, server, "pacto_fleet_map", map[string]any{"focus": "platform-00000", "hops": 2, "detail": "full"}), &f)
 		if f.Focus.Name != "platform-00000" || len(f.Columns) != 4 {
 			t.Errorf("focus = %+v", f.MapFocusAnswer)
 		}

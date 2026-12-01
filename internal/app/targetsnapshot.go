@@ -151,7 +151,7 @@ func (s *Service) targetSnapshotSources(ctx context.Context, opts FleetOptions) 
 	if opts.Now != nil {
 		now = opts.Now
 	}
-	r := &snapshotReader{cache: &s.snapshots, trust: trust, now: now(), used: map[string]bool{}, read: map[string]bool{}, names: map[string]*fleet.Cluster{}}
+	r := &snapshotReader{cache: &s.snapshots, trust: trust, now: now(), used: map[string]bool{}, read: map[string]bool{}, names: map[string]*fleet.Cluster{}, ladders: opts.ladders}
 	var out []fleet.Source
 	for _, ref := range refs {
 		out = append(out, r.resolveTargetSnapshot(ctx, ref)...)
@@ -176,6 +176,9 @@ type snapshotReader struct {
 	read map[string]bool
 	// names are the clusters approved members are named by, by UID.
 	names map[string]*fleet.Cluster
+	// ladders, when set, gets the installation ladder of each cluster whose
+	// snapshot a key scoped to it verified and that is fresh.
+	ladders map[string]delivery.EnvironmentsView
 }
 
 // cluster is the cluster of uid: an approved member's, else named by its
@@ -288,6 +291,9 @@ func (r *snapshotReader) classify(id, tagCluster, ref string, bundle []byte) []f
 	case asOf.After(r.now.Add(targetSnapshotSkew)):
 		return []fleet.Source{unusedSnapshot(r.claim(id), r.cluster(snap.Cluster), fleet.SourceUnavailable, fleet.LimitationTargetSnapshotInvalid,
 			"the target snapshot "+ref+" claims asOf "+snap.AsOf+", in the future; it was not used")}
+	}
+	if snap.Ladder != nil && r.ladders != nil && verdict.Verified && verdict.Scoped && r.now.Sub(asOf) <= delivery.TargetSnapshotFreshness {
+		r.ladders[snap.Cluster] = *snap.Ladder
 	}
 	id = r.claim(targetSnapshotsID+"-"+snap.Cluster, workloadsSuffix, evidenceSuffix)
 	r.read[snap.Cluster] = true

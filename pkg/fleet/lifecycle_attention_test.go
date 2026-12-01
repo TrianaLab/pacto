@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"testing"
 	"testing/fstest"
@@ -98,7 +99,7 @@ func TestLifecycleAttentionDeprecatedWarning(t *testing.T) {
 		Reason:   "pg@16.1.0 is deprecated since 2026-01-01; successor oci://ghcr.io/acme/pg:17.0.0",
 		NextStep: "Move pinned to oci://ghcr.io/acme/pg:17.0.0",
 	}
-	if *it != want || it.Entity.Kind != KindService || it.Entity.Key != "pinned" {
+	if !reflect.DeepEqual(*it, want) || it.Entity.Kind != KindService || it.Entity.Key != "pinned" {
 		t.Errorf("item = %+v\nwant %+v", *it, want)
 	}
 	if itemFor(items, "app17") != nil {

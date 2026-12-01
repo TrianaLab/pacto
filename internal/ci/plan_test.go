@@ -1,8 +1,11 @@
 package ci
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func TestPlanSettleUnreadableFolder(t *testing.T) {
@@ -57,5 +60,67 @@ func TestPlanSettle(t *testing.T) {
 				t.Errorf("%s: a row's sources are null, want []", tc.name)
 			}
 		}
+	}
+}
+
+func TestPlanRedactsNewFields(t *testing.T) {
+	const secret = "https://u:tok@h.example/x?token=s"
+	p := &Plan{Rows: []Row{{
+		Impact:      Impact{Gate: "clear"},
+		Consumers:   []Consumer{{Service: secret, Owner: secret, OwnerKey: secret, Environments: []string{secret}}},
+		Changes:     &Changes{Breaking: []Change{{Path: secret, Reason: secret}}, Compatible: []Change{{Reason: secret}}, Unknown: []Change{{Reason: secret}}},
+		Readiness:   &ReadinessDelta{Checks: []ReadinessCheck{{Name: secret}}},
+		Refusals:    []refusal.Refusal{{Subject: secret, Path: secret, Message: secret, Closest: secret, CLI: secret, MCP: secret}},
+		Suggestions: []Suggestion{{File: secret, Message: secret, Replace: secret}},
+	}}}
+	p.Settle("repo")
+	out, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "tok") {
+		t.Fatalf("not redacted: %s", out)
+	}
+	if n := strings.Count(string(out), "https://h.example/x (redacted)"); n != 18 {
+		t.Fatalf("redacted %d strings, want 18: %s", n, out)
+	}
+}
+
+func TestPlanDetailOmittedWhenEmpty(t *testing.T) {
+	out, err := json.Marshal(Row{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"consumers", "changes", "readiness", "compliance", "refusals", "suggestions"} {
+		if strings.Contains(string(out), `"`+k) {
+			t.Errorf("empty row carries %s: %s", k, out)
+		}
+	}
+}
+
+// TestPlanRedactsP6Fields: promotions, the behind line, the unread ladder
+// reason and every text of a golden path change are redacted.
+func TestPlanRedactsP6Fields(t *testing.T) {
+	const secret = "https://u:tok@h.example/x?token=s"
+	p := &Plan{PromotionsUnknown: secret,
+		Rows: []Row{{
+			Impact:     Impact{Gate: "clear"},
+			Promotions: []Promotion{{Environment: secret, Gates: []Gate{{Name: GateReadiness, Detail: secret}}}},
+			Behind:     &Behind{GoldenPath: secret, Upgrade: secret},
+		}},
+		GoldenPaths: []GoldenPathChange{{Name: secret, Usage: []Usage{{Names: []string{secret}}}, Files: []UpgradeFile{{Path: secret, ConflictNames: []string{secret}}},
+			Variables: &Changes{Breaking: []Change{{Path: secret}}}, Sensitive: []refusal.Refusal{{Message: secret}},
+			OfferingsAdded: []string{secret}, OfferingsRemoved: []string{secret}, NewServiceFiles: []FileNote{{Path: secret, Note: secret}}}},
+	}
+	p.Settle("repo")
+	out, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "tok") {
+		t.Fatalf("not redacted: %s", out)
+	}
+	if n := strings.Count(string(out), "https://h.example/x (redacted)"); n != 15 {
+		t.Fatalf("redacted %d strings, want 15: %s", n, out)
 	}
 }

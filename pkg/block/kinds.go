@@ -38,6 +38,9 @@ type KindSpec struct {
 	// of a used block is refused with.
 	InUse     func(ctx context.Context, k *Kernel, r Ref) ([]Use, error)
 	InUseCode refusal.Code
+	// RetireKeeps says retiring a block keeps what uses it running, so a
+	// retire is never refused in use; only a delete is.
+	RetireKeeps bool
 	// Writes is the object kinds the adapter writes, for labels and least
 	// privilege, and RBAC the grant the kind generates for a block.
 	Writes []GVK
@@ -52,12 +55,11 @@ type KindSpec struct {
 	Pending string
 }
 
-// The predicates the publishes of the kernel's kinds write, spelled here
-// so the kernel imports no delivery package.
-const (
-	predicateSigned     = "https://sigstore.dev/cosign/sign/v1"
-	predicateAcceptance = "delivery.pacto.trianalab.io/acceptance/v1"
-)
+// predicateSigned is the predicate the publishes of the kernel's kinds
+// write (a person's signature of the version: an offering is accepted
+// through the declare engine), spelled here so the kernel imports no
+// delivery package.
+const predicateSigned = "https://sigstore.dev/cosign/sign/v1"
 
 // The reasons the kernel's rows record for fields their owners fill.
 const (
@@ -78,13 +80,13 @@ func Kinds() []KindSpec {
 			InUse:    usesOf(KindService), InUseCode: refusal.VersionInUse, Writes: promoter, AuditPredicate: predicateSigned,
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
-			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateAcceptance,
+			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned,
 			NA: map[string]string{"Schema": "the producer schema: 515-S5b", "Suite": noOwnSuite,
 				"Writes": "the claim kind comes from the producer: 515-S5b", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
-			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.GoldenPathInUse, AuditPredicate: predicateSigned,
-			NA: map[string]string{"Suite": noOwnSuite, "InUse": "pending 515-S8",
-				"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
+			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true,
+			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
+			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
 		pending(KindEnvironmentOffering, SchemaProducerCRD, refusal.BlockInUse, "515-S13"),
 		pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"),
 		pending(KindPolicy, SchemaGateType, refusal.BlockInUse, "511-S9"),

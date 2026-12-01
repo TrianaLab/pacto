@@ -188,7 +188,7 @@ func TestKernelPlanChecksTheEditFirst(t *testing.T) {
 		reg  Resolver
 		code refusal.Code
 	}{
-		{Ref{Repo: "reg.io/acme/postgresql", Version: "1.0.0"}, reg, refusal.BlockRefNotPinned},
+		{Ref{Repo: "reg.io/acme/postgresql", Version: "1.0.0"}, reg, refusal.OfferingRefNotPinned},
 		{pinned("reg.io/acme/gone"), reg, refusal.NotFound},
 		{ref, &fakeRegistry{err: errors.New("registry down")}, refusal.RegistryUnreadable},
 		{ref, nil, refusal.RegistryUnreadable},
@@ -250,6 +250,37 @@ func TestKernelListAndGet(t *testing.T) {
 	}
 }
 
+// listQueries records the queries a registry was asked.
+type listQueries struct {
+	fakeRegistry
+	got []ListQuery
+}
+
+func (l *listQueries) List(ctx context.Context, q ListQuery) (ListPage, error) {
+	l.got = append(l.got, q)
+	return l.fakeRegistry.List(ctx, q)
+}
+
+// TestKernelListFilters: state, source and consumable are checked before
+// the registry is read; a consumable listing lists offerings and the
+// catalogs answer a partial empty page until a catalog source is set.
+func TestKernelListFilters(t *testing.T) {
+	reg := &listQueries{}
+	k := NewKernel(Options{Registry: reg})
+	for _, q := range []ListQuery{{State: "gone"}, {Source: "elsewhere"}, {Kind: KindService, Consumable: true}} {
+		if _, err := k.List(t.Context(), q); codeOf(err) != refusal.ArgumentInvalid {
+			t.Fatalf("%+v: %v", q, err)
+		}
+	}
+	if page, err := k.List(t.Context(), ListQuery{Source: SourceCatalogs}); err != nil || page.Partial != noCatalogs || len(reg.got) != 0 {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if _, err := k.List(t.Context(), ListQuery{Consumable: true, State: StateBuilt, Source: SourceInstallation}); err != nil || len(reg.got) != 1 ||
+		reg.got[0].Kind != KindOffering || !reg.got[0].Consumable || reg.got[0].Limit != MaxListPage {
+		t.Fatalf("%+v %v", reg.got, err)
+	}
+}
+
 func TestStartNameAndRefs(t *testing.T) {
 	var none *Start
 	r := &Ref{}
@@ -279,5 +310,46 @@ func TestNoStart(t *testing.T) {
 		if r, ok := refusal.As(NoStart(*c)); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "start" || r.Message != want {
 			t.Errorf("%+v", r)
 		}
+	}
+}
+
+// TestKernelPlanCarriesUncheckedRules: a rule the edit's check could not
+// judge (no installation list read) plans, with its code among the codes
+// a person decides: an unchecked rule never reads as a pass.
+func TestKernelPlanCarriesUncheckedRules(t *testing.T) {
+	b := Block{Kind: KindOffering, Name: "http-route", Ref: pinned("reg.io/acme/http-route"), Params: schemax.Doc{"type": "object", "additionalProperties": false,
+		"properties": map[string]any{"host": map[string]any{"type": "string", "x-pacto-allowed": "domains"}}}}
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Registry: (&fakeRegistry{}).add(b)})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Block: &b.Ref, Values: map[string]any{"host": "x.example.com"}}})
+	if err != nil || !slices.Contains(p.NeedsPerson, refusal.AllowedListUnchecked) || len(pl.changes) != 1 {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
+// TestKernelPlanNamesEachUncheckedField: two fields closed against lists
+// the kernel did not read need a person once, and the plan names both.
+func TestKernelPlanNamesEachUncheckedField(t *testing.T) {
+	b := Block{Kind: KindOffering, Name: "certificate", Ref: pinned("reg.io/acme/certificate"), Params: schemax.Doc{"type": "object", "additionalProperties": false,
+		"properties": map[string]any{"host": map[string]any{"type": "string", "x-pacto-allowed": "domains"}, "issuer": map[string]any{"type": "string", "x-pacto-allowed": "issuers"}}}}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Registry: (&fakeRegistry{}).add(b)})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Block: &b.Ref, Values: map[string]any{"host": "x.example.com", "issuer": "le"}}})
+	if err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.AllowedListUnchecked}) || len(p.Notes) != 2 || p.Notes[0].Path == p.Notes[1].Path {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
+// TestKernelCheckValues: the values a consumer gives a pinned block are
+// judged by block.Check with the kernel's facts, one code per mistake.
+func TestKernelCheckValues(t *testing.T) {
+	b := pg(t)
+	b.Ref = pinned("reg.io/acme/postgresql")
+	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(b)})
+	got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu", "storageGi": "x"}, nil)
+	if len(got) != 1 || got[0].Code != refusal.ParameterOutOfRange || got[0].Path != "values.storageGi" {
+		t.Fatalf("%+v", got)
+	}
+	if got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil {
+		t.Fatalf("%+v", got)
 	}
 }

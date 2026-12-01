@@ -1,0 +1,14 @@
+pactoVersion: "2.4"
+service:
+  name: payments
+  version: 2.0.0
+  owner:
+    team: payments
+interfaces:
+  - name: api
+    type: http
+    port: 8080
+dependencies:
+  - name: ledger
+    ref: oci://ghcr.io/trianalab/pacto-e2e/ledger
+    required: true

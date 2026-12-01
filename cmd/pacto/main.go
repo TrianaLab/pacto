@@ -67,6 +67,7 @@ func run() error {
 
 	svc := app.NewService(store, &plugin.SubprocessRunner{})
 	svc.Version = version
+	svc.GitCommit = gitCommit
 	root := cli.NewRootCommand(svc, cli.VersionInfo{
 		Version:   version,
 		GitCommit: gitCommit,

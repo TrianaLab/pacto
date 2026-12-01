@@ -189,6 +189,13 @@ func TestProvisioningTextAppendsSuggestion(t *testing.T) {
 	expect(t, !strings.Contains(provisioningText(st), ";"), "no suggestion, no separator: %q", provisioningText(st))
 }
 
+func TestProvisioningTextNamesExpiry(t *testing.T) {
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	st := fleet.ProvisioningStatus{Phase: "Failed", Source: "evidence", Verified: true, Reason: "issuer refused the order", ExpiresAt: &at}
+	want := "Failed: issuer refused the order, expires 2026-12-01T10:00:00Z"
+	expect(t, provisioningText(st) == want, "provisioning text = %q", provisioningText(st))
+}
+
 // TestFleetProvidersPrintsIDPRows: the Crossplane, Evidence and Recorder rows
 // print through the one providers table, value then why, with no new shape.
 func TestFleetProvidersPrintsIDPRows(t *testing.T) {
