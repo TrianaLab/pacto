@@ -3,8 +3,10 @@
 # the Composition its class names (the vcluster package in the same
 # catalog). Inside it runs the member baseline: the Pacto operator at the
 # host's version with Flux, the gateway and cert-manager. The resource
-# publishes its kubeconfig Secret and token issuer and, with ttlHours, when
-# it expires.
+# publishes its kubeconfig Secret and, with ttlHours, when it expires. It
+# produces a cluster (capability pacto.trianalab.io/cluster): an environment
+# names it in environments[].offering and the cluster joins the hub as a
+# member by the identity in its status (cluster/status.schema.json).
 pactoVersion: "2.6"
 service:
   name: vcluster
@@ -24,6 +26,9 @@ configurations:
   - name: provisioning
     schema: configuration/provisioning.schema.json
     required: true
+capabilities:
+  - type: extension
+    ref: pacto.trianalab.io/cluster
 readiness:
   minScore: 80
   expires: "2027-12-01"

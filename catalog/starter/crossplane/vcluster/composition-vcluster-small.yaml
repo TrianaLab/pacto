@@ -5,15 +5,26 @@
 # a Role and RoleBinding (the chart's Flux runs helm-controller with
 # --default-service-account=default, so every HelmRelease names its own),
 # the vcluster chart from a Flux GitRepository pinned by commit (vcluster
-# publishes no OCI chart) and its HelmRelease. Its kubeconfig is exported to
-# the Secret <name>-kubeconfig, key config, with the server
-# https://<name>.<namespace>.svc:443, and its service account tokens are
-# issued as https://<name>.<namespace>.svc. Once that release is Ready, a
+# publishes no OCI chart) and its HelmRelease. vcluster exports its
+# kubeconfig to the Secret <name>-vcluster-kubeconfig, key config, with the
+# server https://<name>.<namespace>.svc:443, and its service account tokens
+# are issued as https://<name>.<namespace>.svc. Once that release is Ready, a
 # second HelmRelease installs the Pacto operator chart inside the virtual
 # cluster through that kubeconfig, with profile idp, Flux, the gateway and
 # cert-manager (the member baseline). A Usage keeps the vcluster until the
 # member release is uninstalled. The volume is kept when the vcluster is
 # deleted.
+#
+# The XR's connection Secret, <environment>-kubeconfig with the key
+# kubeconfig, is composed from vcluster's export; <environment> is the XR's
+# label pacto.trianalab.io/environment, else its name. Under a Pacto hub the
+# composition also reads the hub's EnvironmentConfig pacto-member-baseline:
+# the member then dials the hub, publishes to its registry, trusts its
+# publishers, runs Crossplane for its own offerings and takes member
+# requests for its environment only. vcluster syncs the member's ConfigMaps
+# to the host namespace, so the composition reads the member's cluster id
+# and installation key from its pacto-operator-detected ConfigMap into
+# status.cluster: the identity Pacto joins the cluster by.
 #
 # The member chart is the host's: the composition reads chart, version and
 # the optional digest, insecure and values from the operator chart's
@@ -46,7 +57,9 @@ spec:
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}
             {{- $installer := printf "%s-installer" $name }}
-            {{- $kubeconfig := printf "%s-kubeconfig" $name }}
+            {{- $env := dig "metadata" "labels" "pacto.trianalab.io/environment" "" $xr }}
+            {{- $kubeconfig := printf "%s-kubeconfig" (default $name $env) }}
+            {{- $admin := printf "%s-vcluster-kubeconfig" $name }}
             {{- $issuer := printf "https://%s.%s.svc" $name $ns }}
             {{- /* vcluster 0.38.0: the OSS syncer and the Kubernetes images; the chart is at the release commit below. */}}
             {{- $syncer := "ghcr.io/loft-sh/vcluster-oss:0.38.0@sha256:d8214360f7c1c62eabce0f15ca39d5a701b95bfb82b4a4bc0e9233f591e7f3d4" }}
@@ -61,6 +74,9 @@ spec:
             kind: ExtraResources
             requirements:
               member: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-member, namespace: pacto-operator-system}
+              baseline: {apiVersion: apiextensions.crossplane.io/v1beta1, kind: EnvironmentConfig, matchName: pacto-member-baseline}
+              detected: {apiVersion: v1, kind: ConfigMap, matchLabels: {vcluster.loft.sh/managed-by: {{ $name | quote }}, vcluster.loft.sh/namespace: pacto-operator-system}, namespace: {{ $ns }}}
+              admin: {apiVersion: v1, kind: Secret, matchName: {{ $admin }}, namespace: {{ $ns }}}
             {{- $reason := "" }}
             {{- $members := getExtraResources . "member" }}
             {{- $member := dict }}
@@ -93,7 +109,30 @@ spec:
             {{- end }}
             {{- end }}
             {{- $values := fromYaml (dig "values" "" $member) }}
-            {{- $baseline := dict "profile" "idp" "idp" (dict "flux" (dict "install" true) "gateway" (dict "install" true) "certManager" (dict "install" true)) }}
+            {{- $idp := dict "flux" (dict "install" true) "gateway" (dict "install" true) "certManager" (dict "install" true) }}
+            {{- $baseline := dict "profile" "idp" "idp" $idp }}
+            {{- $fromHub := dict }}
+            {{- with getExtraResources . "baseline" }}
+            {{- $hub := dig "resource" "data" (dict) (index . 0) }}
+            {{- $fromHub = dict "registry" (dig "registry" "" $hub) "registryPullSecret" (dig "registryPullSecret" "" $hub)
+                  "hub" (dict "url" (dig "hubURL" "" $hub) "caConfigMap" (dig "caConfigMap" "" $hub))
+                  "delivery" (dict "publishers" (dict "registry" (dig "publisherIdentities" "registry" "" $hub) "defaultBranch" (dig "publisherIdentities" "defaultBranch" "main" $hub))) }}
+            {{- end }}
+            {{- if $env }}
+            {{- $_ := set $idp "crossplane" (dict "install" true) }}
+            {{- $_ := set $baseline "delivery" (dict "remote" (dict "allow" (dict "environments" (list $env)))) }}
+            {{- end }}
+            {{- $uid := "" }}
+            {{- $memberKey := "" }}
+            {{- range getExtraResources . "detected" }}
+            {{- if eq (dig "resource" "metadata" "annotations" "vcluster.loft.sh/object-name" "" .) "pacto-operator-detected" }}
+            {{- $detected := fromJson (dig "resource" "data" "detected.json" "{}" .) }}
+            {{- $uid = dig "cluster" "" $detected }}
+            {{- $memberKey = dig "installation" "snapshotKeyID" "" $detected }}
+            {{- end }}
+            {{- end }}
+            {{- $adminConfig := "" }}
+            {{- with getExtraResources . "admin" }}{{ $adminConfig = dig "resource" "data" "config" "" (index . 0) }}{{ end }}
             ---
             apiVersion: v1
             kind: ServiceAccount
@@ -178,9 +217,12 @@ spec:
                       limits: {cpu: "1", memory: 1Gi}
                     persistence:
                       volumeClaim: {size: 5Gi, retentionPolicy: Retain}
+                sync:
+                  toHost:
+                    configMaps: {all: true}
                 exportKubeConfig:
                   additionalSecrets:
-                    - {name: {{ $kubeconfig }}, server: {{ printf "https://%s.%s.svc:443" $name $ns | quote }}}
+                    - {name: {{ $admin }}, server: {{ printf "https://%s.%s.svc:443" $name $ns | quote }}}
                 experimental:
                   deploy:
                     vcluster:
@@ -229,7 +271,7 @@ spec:
             spec:
               serviceAccountName: {{ $installer }}
               kubeConfig:
-                secretRef: {name: {{ $kubeconfig }}, key: config}
+                secretRef: {name: {{ $admin }}, key: config}
               dependsOn: [{name: {{ $name }}-vcluster}]
               releaseName: pacto-operator
               targetNamespace: pacto-operator-system
@@ -242,7 +284,7 @@ spec:
               upgrade:
                 crds: CreateReplace
               values:
-                {{- mergeOverwrite $values $baseline | toYaml | nindent 16 }}
+                {{- mergeOverwrite $values $fromHub $baseline | toYaml | nindent 16 }}
             ---
             apiVersion: protection.crossplane.io/v1beta1
             kind: Usage
@@ -255,12 +297,29 @@ spec:
               of: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-vcluster}}
               by: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-member}}
               replayDeletion: true
+            {{- if $adminConfig }}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $kubeconfig }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: kubeconfig
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              kubeconfig: {{ $adminConfig }}
+            {{- end }}
             ---
             apiVersion: catalog.pacto.trianalab.io/v1
             kind: VCluster
             status:
               kubeconfigSecret: {{ $kubeconfig }}
-              oidcIssuer: {{ $issuer }}
+              cluster:
+                oidcIssuer: {{ $issuer }}
+                {{- if and $uid $memberKey }}
+                uid: {{ $uid | quote }}
+                memberKeyID: {{ $memberKey | quote }}
+                {{- end }}
               {{- with $spec.ttlHours }}
               {{- with $xr.metadata.creationTimestamp }}
               {{- $expires := toDate "2006-01-02T15:04:05Z07:00" . | dateModify (printf "+%dh" (int $spec.ttlHours)) }}

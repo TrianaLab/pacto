@@ -37,11 +37,32 @@ values such as an image mirror. The baseline values always win.
 
 ## What the service reads
 
-The resource status names the Secret `<resource>-kubeconfig`, whose key
-`config` holds a kubeconfig for the virtual cluster with the server
+The resource status names the Secret `<environment>-kubeconfig`, whose key
+`kubeconfig` holds a kubeconfig for the virtual cluster with the server
 `https://<resource>.<namespace>.svc:443`, reachable inside the host
-cluster. `oidcIssuer` is the issuer of the virtual cluster's service account
-tokens, `https://<resource>.<namespace>.svc`.
+cluster. `<environment>` is the resource's label
+`pacto.trianalab.io/environment`, else its name. `cluster.oidcIssuer` is the
+issuer of the virtual cluster's service account tokens,
+`https://<resource>.<namespace>.svc`.
+
+## As an environment
+
+The offering produces a cluster: it declares the capability
+`pacto.trianalab.io/cluster`, and its status carries `cluster.uid`,
+`cluster.oidcIssuer` and `cluster.memberKeyID`. A service names it in
+`environments[].offering`, and Pacto plans the environment with
+`pacto block plan environment-offering/<name>`. The virtual cluster syncs
+its ConfigMaps to the host namespace, so the Composition reads the member
+operator's cluster id and installation key from its `pacto-operator-detected`
+ConfigMap once it runs. The cluster then joins the hub as a member with no
+manual step.
+
+Under a hub the Composition also reads the hub's EnvironmentConfig
+`pacto-member-baseline`. The member then dials the hub, publishes to its
+registry, trusts its publishers, runs Crossplane for its own offerings and
+takes member requests for its environment only. The organization provisions
+the hub's CA ConfigMap and the registry pull Secret the baseline names in the
+virtual cluster.
 
 ## Expiry and deletion
 

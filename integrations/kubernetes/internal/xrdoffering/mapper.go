@@ -299,6 +299,9 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 	}
 	if o.cluster {
 		annotations[envoffering.AnnotationProduces] = envoffering.ProducesCluster
+		if keys, ok := xrd.GetAnnotations()[envoffering.AnnotationConnectionKeys]; ok {
+			annotations[envoffering.AnnotationConnectionKeys] = keys
+		}
 	}
 	if len(annotations) > 0 {
 		meta["annotations"] = annotations
@@ -337,14 +340,22 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 
 // clusterFiles adds to files, for an XRD that produces a cluster, the
 // schema of the status its picked version root declares and its
-// connection secret keys: what acceptance checks against
+// connection secret keys (spec.connectionSecretKeys, else
+// envoffering.AnnotationConnectionKeys): what acceptance checks against
 // envoffering.InterfaceV1.
 func clusterFiles(files map[string][]byte, xrd *unstructured.Unstructured, root map[string]any) {
 	status, _, _ := unstructured.NestedMap(root, "properties", "status")
 	if status == nil {
 		status = map[string]any{}
 	}
+	// A v2 XRD may not list spec.connectionSecretKeys (its Composition
+	// composes the Secret), so it names them in an annotation.
 	keys, _, _ := unstructured.NestedStringSlice(xrd.Object, "spec", "connectionSecretKeys")
+	if ann := xrd.GetAnnotations()[envoffering.AnnotationConnectionKeys]; keys == nil && ann != "" {
+		for k := range strings.SplitSeq(ann, ",") {
+			keys = append(keys, strings.TrimSpace(k))
+		}
+	}
 	if keys == nil {
 		keys = []string{}
 	}

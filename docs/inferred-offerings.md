@@ -59,7 +59,7 @@ contribution.
 | `source/object.yaml` | The object it was read from: `apiVersion`, `kind`, `metadata.name`, `metadata.generation` and its spec |
 | `source/classes.yaml` | The objects each class names, such as the Compositions |
 | `cluster/status.schema.json` | For an offering that produces a cluster: the XRD's status schema, which must type `cluster.uid`, `cluster.oidcIssuer` and `cluster.memberKeyID` as strings |
-| `cluster/connection-keys.json` | For an offering that produces a cluster: the XRD's `spec.connectionSecretKeys`, which must hold `kubeconfig` |
+| `cluster/connection-keys.json` | For an offering that produces a cluster: the XRD's `spec.connectionSecretKeys`, or on a v2 XRD (which may not list them) its annotation `pacto.trianalab.io/connection-secret-keys`, comma-separated; it must hold `kubeconfig` |
 | `pacto.inferred.yaml` | The [inferred record](contract-reference/inferred-record.md), citing the `source/` files with their digests |
 
 ```yaml

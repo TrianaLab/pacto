@@ -33,6 +33,11 @@ const (
 	ProducesCluster    = "cluster"
 )
 
+// AnnotationConnectionKeys, on a resource definition that may not list its
+// connection secret keys in its spec, names them, comma-separated: the keys
+// of the Secret created with each resource.
+const AnnotationConnectionKeys = "pacto.trianalab.io/connection-secret-keys"
+
 // The bundle files of an offering that produces a cluster: the schema of
 // the status its composite reports, and the keys of its connection secret
 // (a JSON list of strings).

@@ -163,7 +163,7 @@ xr_ready() { [ "$(kubectl -n "$APP_NS" get "$XRD" "$XR_NAME" -o jsonpath='{.stat
 eventually 300 xr_ready || fail "the VCluster $XR_NAME never read Ready"
 STATUS="$(kubectl -n "$APP_NS" get "$XRD" "$XR_NAME" -o json | jq -c .status)"
 KUBECONFIG_SECRET="$(jq -r .kubeconfigSecret <<<"$STATUS")"
-ISSUER="$(jq -r .oidcIssuer <<<"$STATUS")"
+ISSUER="$(jq -r .cluster.oidcIssuer <<<"$STATUS")"
 if [ "$KUBECONFIG_SECRET" != "$XR_NAME-kubeconfig" ] || [ "$ISSUER" != "https://$XR_NAME.$APP_NS.svc" ] \
   || ! jq -e '.expiresAt | test("^[0-9-]+T[0-9:]+Z$")' <<<"$STATUS" >/dev/null; then
   fail "the VCluster status names no kubeconfig Secret, issuer or expiry: $STATUS"
@@ -173,7 +173,7 @@ pass "VCluster $XR_NAME is Ready: kubeconfig $KUBECONFIG_SECRET, issuer $ISSUER,
 section "member_baseline: the operator, Envoy Gateway and cert-manager inside the virtual cluster"
 TIMING_PHASE=member_baseline
 VC_KUBECONFIG="$(mktemp)"
-kubectl -n "$APP_NS" get secret "$KUBECONFIG_SECRET" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
+kubectl -n "$APP_NS" get secret "$KUBECONFIG_SECRET" -o jsonpath='{.data.kubeconfig}' | base64 -d > "$VC_KUBECONFIG"
 grep -q "server: https://$XR_NAME.$APP_NS.svc:443" "$VC_KUBECONFIG" || fail "the kubeconfig does not name the in-cluster server"
 VC_PF_PID="$(NS="$APP_NS" pf "$LOCAL_VC_PORT" "svc/$XR_NAME" 443)"
 # vc ARGS... — kubectl against the virtual cluster through the port-forward,

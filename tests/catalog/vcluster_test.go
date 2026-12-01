@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -36,15 +39,20 @@ func (r rendered) byName(kind, name string) map[string]any {
 	return nil
 }
 
-// TestVClusterExposesIdentity: the XRD publishes the kubeconfig Secret and
-// the OIDC issuer in status, and every Composition patches both: the
-// Secret its kubeconfig is exported to, reachable inside the host cluster,
-// and the issuer of the virtual API server's service account tokens.
-func TestVClusterExposesIdentity(t *testing.T) {
+// xrdStatus is the status schema of the vcluster XRD's one version.
+func xrdStatus(t *testing.T) map[string]any {
 	xrd := yamlDoc(t, filepath.Join(tree, "crossplane", "vcluster", "xrd.yaml"))
 	v := xrd["spec"].(map[string]any)["versions"].([]any)[0].(map[string]any)
-	status := v["schema"].(map[string]any)["openAPIV3Schema"].(map[string]any)["properties"].(map[string]any)["status"].(map[string]any)["properties"].(map[string]any)
-	for _, f := range []string{"kubeconfigSecret", "oidcIssuer", "expiresAt"} {
+	return v["schema"].(map[string]any)["openAPIV3Schema"].(map[string]any)["properties"].(map[string]any)["status"].(map[string]any)
+}
+
+// TestVClusterExposesIdentity: the XRD publishes the kubeconfig Secret and
+// the OIDC issuer in status, and every Composition patches both: the
+// Secret its kubeconfig is composed into, reachable inside the host
+// cluster, and the issuer of the virtual API server's service account tokens.
+func TestVClusterExposesIdentity(t *testing.T) {
+	status := xrdStatus(t)["properties"].(map[string]any)
+	for _, f := range []string{"kubeconfigSecret", "cluster", "expiresAt"} {
 		if status[f] == nil {
 			t.Errorf("the XRD status has no %s", f)
 		}
@@ -58,7 +66,7 @@ func TestVClusterExposesIdentity(t *testing.T) {
 	for _, c := range compositionNames(t, filepath.Join(tree, "crossplane", "vcluster")) {
 		r := render(t, renderCase{pkg: "vcluster", composition: c, xr: vclusterXR(c, ", ttlHours: 48"), required: []string{member("")}})
 		s := r.xr["status"].(map[string]any)
-		if s["kubeconfigSecret"] != "preview-env-kubeconfig" || s["oidcIssuer"] != "https://preview-env.team-a.svc" || s["expiresAt"] != "2026-12-03T10:00:00Z" {
+		if s["kubeconfigSecret"] != "preview-env-kubeconfig" || s["cluster"].(map[string]any)["oidcIssuer"] != "https://preview-env.team-a.svc" || s["expiresAt"] != "2026-12-03T10:00:00Z" {
 			t.Errorf("%s: status %v", c, s)
 		}
 		vc := r.byName("HelmRelease", "preview-env-vcluster")
@@ -67,7 +75,7 @@ func TestVClusterExposesIdentity(t *testing.T) {
 		}
 		values := vc["spec"].(map[string]any)["values"].(map[string]any)
 		secrets := values["exportKubeConfig"].(map[string]any)["additionalSecrets"].([]any)[0].(map[string]any)
-		if secrets["name"] != "preview-env-kubeconfig" || secrets["server"] != "https://preview-env.team-a.svc:443" {
+		if secrets["name"] != "preview-env-vcluster-kubeconfig" || secrets["server"] != "https://preview-env.team-a.svc:443" {
 			t.Errorf("%s: kubeconfig exported to %v", c, secrets)
 		}
 		args := values["controlPlane"].(map[string]any)["distro"].(map[string]any)["k8s"].(map[string]any)["apiServer"].(map[string]any)["extraArgs"].([]any)
@@ -101,7 +109,7 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 		t.Errorf("member source %v", spec)
 	}
 	hr := r.byName("HelmRelease", "preview-env-member")["spec"].(map[string]any)
-	if hr["kubeConfig"].(map[string]any)["secretRef"].(map[string]any)["name"] != "preview-env-kubeconfig" {
+	if hr["kubeConfig"].(map[string]any)["secretRef"].(map[string]any)["name"] != "preview-env-vcluster-kubeconfig" {
 		t.Errorf("member release targets %v", hr["kubeConfig"])
 	}
 	if deps := hr["dependsOn"].([]any); deps[0].(map[string]any)["name"] != "preview-env-vcluster" {
@@ -133,6 +141,97 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 	}
 
 	render(t, renderCase{pkg: "vcluster", composition: c, xr: vclusterXR(c, "")}).refused(t, "MemberChartUnread")
+}
+
+// The objects a vcluster XR of environment pr-482 reads beside the member
+// chart: the hub's member baseline, the member's detection ConfigMap as
+// vcluster syncs it to the host namespace, and vcluster's kubeconfig export.
+const (
+	envXR = "apiVersion: catalog.pacto.trianalab.io/v1\nkind: VCluster\nmetadata: {name: env-pr-482, namespace: pacto-environments, labels: {pacto.trianalab.io/environment: pr-482}}\n" +
+		"spec: {kubernetesVersion: '1.36', crossplane: {compositionRef: {name: vcluster-small}}}"
+	memberBaseline = "apiVersion: apiextensions.crossplane.io/v1beta1\nkind: EnvironmentConfig\nmetadata: {name: pacto-member-baseline}\n" +
+		"data: {hubURL: 'https://hub.acme.io', registry: reg.acme.io/pacto, caConfigMap: hub-ca, chartVersion: 7.1.0, registryPullSecret: pull, " +
+		"publisherIdentities: {registry: ghcr.io/acme, defaultBranch: trunk, policy: ''}, trustedRootRef: {}}"
+	adminKubeconfig = "apiVersion: v1\nkind: Secret\nmetadata: {name: env-pr-482-vcluster-kubeconfig, namespace: pacto-environments}\ndata: {config: a3ViZWNvbmZpZw==}"
+	memberUID       = "0b6f2c1e-1111-4222-8333-444455556666"
+)
+
+// syncedConfigMap is the member's ConfigMap name in pacto-operator-system as
+// vcluster env-pr-482 syncs it to the host, holding detected.json.
+func syncedConfigMap(name, detected string) string {
+	return "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: " + name + "-x-pacto-operator-system-x-env-pr-482\n  namespace: pacto-environments\n" +
+		"  labels: {vcluster.loft.sh/managed-by: env-pr-482, vcluster.loft.sh/namespace: pacto-operator-system}\n" +
+		"  annotations: {vcluster.loft.sh/object-name: " + name + ", vcluster.loft.sh/object-namespace: pacto-operator-system}\n" +
+		"data:\n  detected.json: '" + detected + "'"
+}
+
+// TestVClusterProducesCluster: the vcluster offering produces a cluster
+// with the identity of envoffering.InterfaceV1. The XRD is annotated, types
+// status.cluster and names the connection key kubeconfig (a v2 XRD lists no
+// connectionSecretKeys); the declared bundle declares the capability and
+// passes the interface check. Under a hub, a Composition composes the
+// connection Secret <environment>-kubeconfig from vcluster's export, fills
+// status.cluster from the member's synced pacto-operator-detected ConfigMap
+// and gives the member the hub's baseline: hub URL, registry, publishers,
+// Crossplane and member requests for its environment only.
+func TestVClusterProducesCluster(t *testing.T) {
+	xrd := yamlDoc(t, filepath.Join(tree, "crossplane", "vcluster", "xrd.yaml"))
+	ann := xrd["metadata"].(map[string]any)["annotations"].(map[string]any)
+	if ann[envoffering.AnnotationProduces] != envoffering.ProducesCluster || ann[envoffering.AnnotationConnectionKeys] != envoffering.InterfaceV1.ConnectionKey {
+		t.Fatalf("the XRD annotations %v", ann)
+	}
+	if missing := envoffering.CheckInterface(xrdStatus(t), []string{ann[envoffering.AnnotationConnectionKeys].(string)}); len(missing) > 0 {
+		t.Fatalf("the XRD lacks %v", missing)
+	}
+	dir := filepath.Join(tree, offering(t, "vcluster").Path)
+	b, err := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := contract.Parse(bytes.NewReader(b))
+	if err != nil || !envoffering.Produces(c) {
+		t.Fatalf("the offering declares no %s: %v", envoffering.Capability, err)
+	}
+	if missing := envoffering.CheckBundle(os.DirFS(dir)); len(missing) > 0 {
+		t.Fatalf("the bundle lacks %v", missing)
+	}
+
+	detected := `{"cluster":"` + memberUID + `","installation":{"snapshotKeyID":"sha256:abc"}}`
+	r := render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
+		required: []string{member(""), memberBaseline, adminKubeconfig, syncedConfigMap("pacto-operator-detected", detected)}})
+	s := r.xr["status"].(map[string]any)
+	cluster := s["cluster"].(map[string]any)
+	if s["kubeconfigSecret"] != "pr-482-kubeconfig" || cluster["uid"] != memberUID || cluster["memberKeyID"] != "sha256:abc" ||
+		cluster["oidcIssuer"] != "https://env-pr-482.pacto-environments.svc" {
+		t.Errorf("status %v", s)
+	}
+	if sec := r.byName("Secret", "pr-482-kubeconfig"); sec == nil || sec["data"].(map[string]any)["kubeconfig"] != "a3ViZWNvbmZpZw==" {
+		t.Errorf("connection Secret %v", sec)
+	}
+	values := r.byName("HelmRelease", "env-pr-482-member")["spec"].(map[string]any)["values"].(map[string]any)
+	hub, pubs := values["hub"].(map[string]any), values["delivery"].(map[string]any)["publishers"].(map[string]any)
+	envs := values["delivery"].(map[string]any)["remote"].(map[string]any)["allow"].(map[string]any)["environments"].([]any)
+	if hub["url"] != "https://hub.acme.io" || hub["caConfigMap"] != "hub-ca" || values["registry"] != "reg.acme.io/pacto" || values["registryPullSecret"] != "pull" ||
+		pubs["registry"] != "ghcr.io/acme" || pubs["defaultBranch"] != "trunk" || !slices.Equal(envs, []any{"pr-482"}) ||
+		values["idp"].(map[string]any)["crossplane"].(map[string]any)["install"] != true {
+		t.Errorf("member values %v", values)
+	}
+	vc := r.byName("HelmRelease", "env-pr-482-vcluster")["spec"].(map[string]any)["values"].(map[string]any)
+	if vc["sync"].(map[string]any)["toHost"].(map[string]any)["configMaps"].(map[string]any)["all"] != true {
+		t.Errorf("vcluster does not sync the member's ConfigMaps: %v", vc["sync"])
+	}
+
+	// Before the member runs, or from another ConfigMap: no uid or key, and
+	// no connection Secret before vcluster exported its kubeconfig.
+	r = render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
+		required: []string{member(""), syncedConfigMap("other", detected)}})
+	cluster = r.xr["status"].(map[string]any)["cluster"].(map[string]any)
+	if cluster["uid"] != nil || cluster["memberKeyID"] != nil || r.byName("Secret", "pr-482-kubeconfig") != nil {
+		t.Errorf("status %v, composed %v", cluster, r.all)
+	}
+	if values := r.byName("HelmRelease", "env-pr-482-member")["spec"].(map[string]any)["values"].(map[string]any); values["hub"] != nil || values["registry"] != nil {
+		t.Errorf("member values with no hub baseline %v", values)
+	}
 }
 
 var (

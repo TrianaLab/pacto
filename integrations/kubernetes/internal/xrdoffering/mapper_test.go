@@ -485,6 +485,24 @@ func TestMapCopiesStatusSchemaForClusterOffering(t *testing.T) {
 	}
 }
 
+// TestMapReadsConnectionKeysAnnotation: Crossplane refuses
+// spec.connectionSecretKeys on an apiextensions.crossplane.io/v2 XRD (its
+// Composition composes the Secret), so a v2 XRD names the keys of the Secret
+// it composes in envoffering.AnnotationConnectionKeys, comma-separated.
+func TestMapReadsConnectionKeysAnnotation(t *testing.T) {
+	x := clusterXRD(t)
+	unstructured.RemoveNestedField(x.Object, "spec", "connectionSecretKeys")
+	x.SetAnnotations(map[string]string{envoffering.AnnotationProduces: envoffering.ProducesCluster,
+		envoffering.AnnotationConnectionKeys: "config, kubeconfig"})
+	o, _ := Map(x, compositions(t), "6.5.0")
+	if string(o.Files[envoffering.ConnectionKeysFile]) != `["config","kubeconfig"]`+"\n" || len(envoffering.CheckBundle(bundle(t, o).FS)) != 0 {
+		t.Fatalf("keys %s", o.Files[envoffering.ConnectionKeysFile])
+	}
+	if !bytes.Contains(o.Files[ObjectFile], []byte(envoffering.AnnotationConnectionKeys+": config, kubeconfig")) {
+		t.Errorf("the source object omits the annotation:\n%s", o.Files[ObjectFile])
+	}
+}
+
 // TestSpecSchemaIsMapsSchemaWithoutClass: SpecSchema is the parameter
 // schema Map writes, before the class field, and the same error for an XRD
 // with no served and referenceable version.

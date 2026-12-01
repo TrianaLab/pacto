@@ -218,6 +218,7 @@ nav:
       - Provision infrastructure through contracts: provision-infrastructure.md
       - Provision with the first-party adapter: first-party-adapter.md
       - Start IDP mode with the starter catalog: starter-catalog.md
+      - Environment compositions: environment-compositions.md
       - Expose a service over HTTPS: expose-a-service.md
       - Create a service from a golden path: golden-paths.md
       - Building blocks: building-blocks.md
