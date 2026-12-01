@@ -84,6 +84,16 @@ environment's producer: `ProducerNotInstalled` when its inventory lacks it,
 Unknown while unread. A control-plane offering names `outputs.secretStore`
 or an `identity` output, since its keys never cross the member link.
 
+The connection Secret lands in the service's namespace. In platform mode
+Pacto adds one patch to the Kustomization it created for a managed Stage,
+an `envFrom` entry for that Secret, and mediation accepts no other patch
+there. Anywhere else `pacto delivery plan` prints the snippet to add, and
+Resources reads `wired: yes`, `no` or `unknown` from whether the workload
+references the Secret. An `identity` output sets the bound claim field to
+the workload's ServiceAccount. Once a claim is Ready the adapter compares
+the kinds it composed with `creates` and reports each extra kind as
+`ProducerResourceNotAllowed`.
+
 ## Plan and publish a producer
 
 ```bash
