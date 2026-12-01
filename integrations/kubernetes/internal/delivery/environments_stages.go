@@ -71,6 +71,9 @@ type managedState struct {
 	// AllowedNamespaces are the namespace candidates a person's ladder
 	// record bound by digest: Pacto may create them.
 	AllowedNamespaces []string `json:"allowedNamespaces,omitempty"`
+	// Sources are, by managed Stage UID, the source each declared
+	// application applied from when its adopt was raised.
+	Sources []recordedSource `json:"sources,omitempty"`
 	// candidates are the namespaces the last pass listed under
 	// NamespaceCandidatesKey, the ones a ladder record's digest binds.
 	candidates []string
@@ -148,6 +151,9 @@ type placedEnv struct {
 	manager  workloadmanager.Manager
 	workload *delivery.WorkloadRef
 	deploy   *delivery.FluxApplierInput
+	// artifact is the deploy artifact reference the accepted contract
+	// publishes, the repository an adopt switches to.
+	artifact string
 }
 
 // manageService creates or updates the managed Stage of each placed
@@ -157,6 +163,7 @@ type placedEnv struct {
 // why in its row. While another tool owns promotion it creates and updates
 // none, and each environment's row names that tool.
 func (r *EnvironmentReconciler) manageService(ctx context.Context, st *placementState, svc delivery.ServiceRef, envs []placedEnv) {
+	st.noteAdoptions(svc, envs)
 	if len(st.gateOnly) > 0 {
 		for _, e := range envs {
 			e.row.Reason = cmp.Or(e.row.Reason, "promotion owned by "+strings.Join(st.gateOnly, ", ")+": Pacto gates and creates no Stage")
@@ -234,6 +241,9 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 	if why != "" && r.CreateAppliers && unmanaged(e.manager) {
 		applier, why = r.ensureAppliers(ctx, st, svc, e, name)
 	}
+	if pointer, ok := st.adoptsFlux(e, name); ok && why != "" {
+		applier, why = pointer, ""
+	}
 	var upstream *delivery.StageRef
 	if why == "" && e.upstream != "" && e.remote == nil {
 		if upstream = refs[e.upstream]; upstream == nil {
@@ -287,6 +297,7 @@ func (r *EnvironmentReconciler) createManaged(ctx context.Context, st *placement
 	}
 	st.state.Objects = append(st.state.Objects, managedObject{Kind: kindStage, Namespace: ref.Namespace, Name: ref.Name, UID: want.UID,
 		Service: svc.Name, Domain: svc.Domain, Environment: row.Environment})
+	st.byName[ref.Namespace+"/"+ref.Name] = want
 	row.Stage = ref.Namespace + "/" + ref.Name
 	return ref
 }

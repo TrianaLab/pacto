@@ -29,7 +29,6 @@ import (
 	"k8s.io/client-go/util/retry"
 	"k8s.io/client-go/util/workqueue"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	cevent "sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -830,13 +829,7 @@ func (r *StageReconciler) raise(ctx context.Context, stage *dv1.Stage, kind stri
 // one it raised under that name before; one someone else took freezes the
 // Stage.
 func (r *StageReconciler) raiseNamed(ctx context.Context, stage *dv1.Stage, name string, spec delivery.OperationSpec) error {
-	op := &dv1.Operation{}
-	op.Namespace, op.Name = stage.Namespace, name
-	op.Labels = map[string]string{StageLabel: stage.Name}
-	controllerutil.AddFinalizer(op, dv1.RecordFinalizer)
-	spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
-	op.Spec = spec
-	squat, err := createRaised(ctx, r.Client, op)
+	squat, err := raiseOperation(ctx, r.Client, stage, name, spec)
 	if err != nil {
 		return err
 	}

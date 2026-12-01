@@ -187,6 +187,7 @@ DeliveryNotEnabled
 ReadOnlyProfile
 SourceURLHasCredentials
 SourceNotAllowedByProject
+PromotionOwned
 NotForThisCluster
 RequestExpired
 AmbiguousStage

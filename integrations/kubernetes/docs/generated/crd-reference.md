@@ -234,6 +234,19 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.revision` | `string` | no |  |  | Revision is the consumer contract reference the changes render. |
 | `status.plan.provision.unknown` | `[]string` | no |  |  | Unknown says why the changes may be incomplete. |
 | `status.plan.question` | `string` | no |  |  | Question is the one question a human would be asked. |
+| `status.plan.source` | `object` | no |  |  | Source is the source switch an adopt or a release asks for, as its spec binds it. |
+| `status.plan.source.from` | `object` | yes |  |  | SourceRef is one source an applier may read what it applies from: a Git repository or an OCI artifact. It is signed into records, so it never carries a credential. |
+| `status.plan.source.from.chart` | `string` | no |  |  | Chart is the chart a Helm source renders, when it is one. |
+| `status.plan.source.from.kind` | `string` | yes |  | `git`, `oci` |  |
+| `status.plan.source.from.path` | `string` | no |  |  |  |
+| `status.plan.source.from.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
+| `status.plan.source.from.url` | `string` | yes |  |  |  |
+| `status.plan.source.to` | `object` | yes |  |  | SourceRef is one source an applier may read what it applies from: a Git repository or an OCI artifact. It is signed into records, so it never carries a credential. |
+| `status.plan.source.to.chart` | `string` | no |  |  | Chart is the chart a Helm source renders, when it is one. |
+| `status.plan.source.to.kind` | `string` | yes |  | `git`, `oci` |  |
+| `status.plan.source.to.path` | `string` | no |  |  |  |
+| `status.plan.source.to.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
+| `status.plan.source.to.url` | `string` | yes |  |  |  |
 | `status.plan.to` | `string` | no |  |  |  |
 | `status.plan.toVersion` | `string` | no |  |  | ToVersion is the contract service.version of To, when it could be read. |
 | `status.plan.type` | `string` | yes |  |  |  |

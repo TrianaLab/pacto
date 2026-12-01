@@ -49,7 +49,14 @@ type placeEnv struct {
 
 func newPlaceEnv(t *testing.T, funcs interceptor.Funcs, objs ...client.Object) *placeEnv {
 	t.Helper()
-	pe := &placeEnv{envFixture: newEnvFixture(t, funcs, objs...), reg: newTestRegistry(t),
+	return newPlaceEnvStatus(t, nil, funcs, objs...)
+}
+
+// newPlaceEnvStatus is newPlaceEnv serving the status subresource of the
+// kinds of status.
+func newPlaceEnvStatus(t *testing.T, status []client.Object, funcs interceptor.Funcs, objs ...client.Object) *placeEnv {
+	t.Helper()
+	pe := &placeEnv{envFixture: newEnvFixtureStatus(t, status, funcs, objs...), reg: newTestRegistry(t),
 		bundles: &fakeRegistry{bundles: map[string]*contract.Bundle{}}, accepted: map[string]*delivery.PublisherVerdict{}}
 	pe.root = pe.reg.host + "/acme"
 	pe.r.Registry = pe.root

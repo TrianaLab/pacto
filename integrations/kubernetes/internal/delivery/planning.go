@@ -95,6 +95,9 @@ func (r *OperationReconciler) planOn(ctx context.Context, op *dv1.Operation, sta
 	if op.Spec.Type == delivery.TypeProvision {
 		in.Production, in.Ladder = r.Environments.ladder(ctx)
 	}
+	if op.Spec.Type == delivery.TypeAdopt || op.Spec.Type == delivery.TypeRelease {
+		in.AdoptionObjects = r.Environments.AdoptionObjects(client.ObjectKeyFromObject(stage))
+	}
 	if op.Spec.Type == delivery.TypePromote {
 		// The promoter never plans a promote on a stale detection: the
 		// workloads may have changed hands since the Stage last reconciled.

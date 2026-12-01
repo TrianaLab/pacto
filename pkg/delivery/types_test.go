@@ -501,3 +501,20 @@ func TestAdoptFloorIsAlwaysAPerson(t *testing.T) {
 		}
 	}
 }
+
+// TestAdoptPlanCarriesSourceAndObjects: an adopt plan shows the switch its
+// spec binds and the objects the adoption pass read; none read is unknown.
+func TestAdoptPlanCarriesSourceAndObjects(t *testing.T) {
+	sw := &SourceSwitch{From: SourceRef{Kind: "git", URL: "https://git.example/payments.git", Revision: "main"},
+		To: SourceRef{Kind: "oci", URL: "oci://ghcr.io/acme/payments-deploy", Revision: dA}}
+	objects := &ObjectsDiff{Unchanged: 2, Completeness: "complete"}
+	in := PlanInput{Spec: OperationSpec{Type: TypeAdopt, Stage: "payments-staging", Facet: FacetSource, Source: sw},
+		Class: ClassController, Stage: StageSpec{Service: ServiceRef{Name: "payments"}}, AdoptionObjects: objects}
+	if p := PlanFor(context.Background(), in); p.Source != sw || p.Objects != objects {
+		t.Fatalf("plan source %+v objects %+v", p.Source, p.Objects)
+	}
+	in.AdoptionObjects = nil
+	if p := PlanFor(context.Background(), in); p.Objects == nil || p.Objects.Completeness != "partial" || len(p.Objects.Unknown) != 1 {
+		t.Fatalf("unread objects %+v", p.Objects)
+	}
+}

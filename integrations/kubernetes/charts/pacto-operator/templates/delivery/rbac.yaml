@@ -65,6 +65,11 @@ rules:
   - apiGroups: [argoproj.io]
     resources: [applications]
     verbs: [get, list, watch, patch]
+  # It reads the AppProject of an Application declaring the OCI switch, so
+  # the plan says whether its sourceRepos allow the signed bundle.
+  - apiGroups: [argoproj.io]
+    resources: [appprojects]
+    verbs: [get]
   {{- end }}
   {{- if include "pacto-operator.delivery.flux" . }}
   - apiGroups: [kustomize.toolkit.fluxcd.io]

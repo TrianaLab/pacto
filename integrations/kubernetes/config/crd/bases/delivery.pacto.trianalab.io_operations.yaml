@@ -812,6 +812,77 @@ spec:
                   question:
                     description: Question is the one question a human would be asked.
                     type: string
+                  source:
+                    description: |-
+                      Source is the source switch an adopt or a release asks for, as its
+                      spec binds it.
+                    properties:
+                      from:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                      to:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                    required:
+                    - from
+                    - to
+                    type: object
                   to:
                     type: string
                   toVersion:
@@ -2070,6 +2141,77 @@ spec:
                   question:
                     description: Question is the one question a human would be asked.
                     type: string
+                  source:
+                    description: |-
+                      Source is the source switch an adopt or a release asks for, as its
+                      spec binds it.
+                    properties:
+                      from:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                      to:
+                        description: |-
+                          SourceRef is one source an applier may read what it applies from: a Git
+                          repository or an OCI artifact. It is signed into records, so it never
+                          carries a credential.
+                        properties:
+                          chart:
+                            description: Chart is the chart a Helm source renders,
+                              when it is one.
+                            maxLength: 512
+                            type: string
+                          kind:
+                            enum:
+                            - git
+                            - oci
+                            type: string
+                          path:
+                            maxLength: 512
+                            type: string
+                          revision:
+                            description: Revision is a Git branch, tag or commit,
+                              or an OCI digest.
+                            maxLength: 512
+                            type: string
+                          url:
+                            maxLength: 512
+                            type: string
+                        required:
+                        - kind
+                        - url
+                        type: object
+                    required:
+                    - from
+                    - to
+                    type: object
                   to:
                     type: string
                   toVersion:

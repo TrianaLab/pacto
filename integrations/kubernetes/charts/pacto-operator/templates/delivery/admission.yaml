@@ -109,8 +109,8 @@ spec:
     - expression: >-
         request.userInfo.username == '{{ $controller }}' ||
         !(object.metadata.name.endsWith('-rollback') || object.metadata.name.endsWith('-freeze') ||
-        object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp|provision)-[0-9a-f]{10}$'))
-      message: {{ include "pacto-operator.refusal.WrittenByPacto" "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name" | quote }}
+        object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp|provision|adopt|release)-[0-9a-f]{10}$'))
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp-, -provision-, -adopt- or -release- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name" | quote }}
       reason: Forbidden
     - expression: "!variables.witnessed || request.userInfo.username == '{{ $controller }}'"
       message: {{ include "pacto-operator.refusal.WrittenByPacto" "only the Pacto delivery promoter may raise a witnessed operation" | quote }}

@@ -542,6 +542,43 @@ func (p *Publishers) NewestAccepted(ctx context.Context, svc delivery.ServiceRef
 	return nil, "no version of " + repo + " has a signer the publisher rule, policy or a pin accepts", nil
 }
 
+// AcceptedVersion is the deploy artifact of version in repo when the watch
+// accepts its signer, judged as NewestAccepted judges a version: the switch
+// of a declared application changes its source, never its version. Nil and
+// why when the version is not among the newest tags the watch reads or its
+// signer is not accepted; an error when the watch cannot judge.
+// ponytail: only the delivery.MaxWatchedTags newest tags are read; an older
+// version reads no signed bundle until it is published again.
+func (p *Publishers) AcceptedVersion(ctx context.Context, svc delivery.ServiceRef, repo, version string) (*delivery.AdoptionCandidate, string, error) {
+	reg := p.Reg()
+	b := p.basisFor(ctx, reg, "", svc, nil)
+	tm, err := p.root()
+	if err != nil {
+		return nil, "", fmt.Errorf("the Sigstore trusted root could not be fetched (%w)", err)
+	}
+	verdicts, err := p.watch(ctx, reg, tm, svc, repo, b)
+	if err != nil {
+		return nil, "", fmt.Errorf("the registry %s cannot be listed (%w)", repo, err)
+	}
+	return acceptedVersion(verdicts, repo, version)
+}
+
+// acceptedVersion is the candidate verdicts give version of repo.
+func acceptedVersion(verdicts []delivery.PublisherVerdict, repo, version string) (*delivery.AdoptionCandidate, string, error) {
+	i := slices.IndexFunc(verdicts, func(v delivery.PublisherVerdict) bool { return v.Version == version })
+	switch {
+	case i < 0:
+		return nil, "version " + version + " is not among the newest tags of " + repo, nil
+	case verdicts[i].Verdict != delivery.VerdictAccepted:
+		return nil, "version " + version + " of " + repo + ": " + verdicts[i].Reason, nil
+	}
+	c := &delivery.AdoptionCandidate{URL: repo, Digest: verdicts[i].Digest, Version: version, Signed: true}
+	if id := verdicts[i].Identity; id != nil {
+		c.Publisher = id.Subject
+	}
+	return c, "", nil
+}
+
 // VerifiedPlacement is the signed placement policy at the tag placement of
 // the delivery policy's repository, verified against PolicyVerify: the newest
 // by its signed at this process verified, so an older policy pushed over it

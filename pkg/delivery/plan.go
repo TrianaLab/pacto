@@ -170,6 +170,10 @@ type PlanInput struct {
 	// FromManifests inspects the deploy artifact of From, for the objects
 	// diff of a promote or a rollback; nil leaves From unread.
 	FromManifests func(ctx context.Context) ManifestInspection
+	// AdoptionObjects is, for an adopt or a release, the objects diff the
+	// operator's adoption pass read: the live objects the applier applies
+	// against the signed bundle. Nil reads unknown.
+	AdoptionObjects *ObjectsDiff
 	// Running is the consumer contract reference running in the Stage's
 	// environment (RunningRevision) for a provision, and RunningWhy why it
 	// is unknown.
@@ -279,8 +283,15 @@ func conclude(ctx context.Context, in PlanInput, p *Plan) {
 		p.Floor, p.Question = Floor{}, ""
 		return
 	}
-	if in.Spec.Type == TypePromote || in.Spec.Type == TypeRollback {
+	switch in.Spec.Type {
+	case TypePromote, TypeRollback:
 		p.Objects = objectsDiff(ctx, in)
+	case TypeAdopt, TypeRelease:
+		p.Source, p.Objects = in.Spec.Source, in.AdoptionObjects
+		if p.Objects == nil {
+			d := DiffObjects(DiffSide{Unread: []string{"the adoption pass has not read the live objects yet"}}, DiffSide{}, false)
+			p.Objects = &d
+		}
 	}
 }
 

@@ -871,6 +871,10 @@ type Plan struct {
 	// could not compare.
 	// +optional
 	Objects *ObjectsDiff `json:"objects,omitempty"`
+	// Source is the source switch an adopt or a release asks for, as its
+	// spec binds it.
+	// +optional
+	Source *SourceSwitch `json:"source,omitempty"`
 }
 
 // Precedent is what the records attached to a version say happened to it.

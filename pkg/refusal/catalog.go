@@ -215,6 +215,9 @@ const (
 	ReadOnlyProfile              Code = "ReadOnlyProfile"
 	SourceURLHasCredentials      Code = "SourceURLHasCredentials"
 	SourceNotAllowedByProject    Code = "SourceNotAllowedByProject"
+	// PromotionOwned: another tool's promoter owns promotion here, so the
+	// operator plans no switch.
+	PromotionOwned Code = "PromotionOwned"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -479,6 +482,7 @@ var catalog = []Entry{
 	{Code: ReadOnlyProfile, Family: FamilyDelivery, Meaning: "Pacto checked the installation and it runs under profile observe, which writes nothing outside its namespace", Next: "helm upgrade with profile=default and delivery.enabled=true", MCP: "pacto_block_plan"},
 	{Code: SourceURLHasCredentials, Family: FamilyDelivery, Meaning: "Pacto checked the source URL it would sign into the plan and it carries a user, a query or a fragment, which may hold a credential", Next: "move the credential to the Argo CD repository Secret or the Flux secretRef, in Git", MCP: "pacto_block_plan", NoClosest: true},
 	{Code: SourceNotAllowedByProject, Family: FamilyDelivery, Meaning: "Pacto checked the AppProject of the declared Application and its sourceRepos do not allow the signed bundle's OCI repository", Next: "add the OCI repository to the AppProject's sourceRepos, in Git", MCP: "pacto_block_plan"},
+	{Code: PromotionOwned, Family: FamilyDelivery, Meaning: "Pacto checked who owns promotion on the cluster and another tool's promoter does, or Pacto could not tell, so Pacto gates and switches no source", Next: "pacto delivery ladder", MCP: status},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

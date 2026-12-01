@@ -262,7 +262,7 @@ func runPromoter(args []string) error {
 		Ladder: delivery.SplitList(*ladder), Off: !*environments, Now: time.Now,
 		Resync: *resync, Policy: policy, LadderRepository: *ladderRepo,
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
-		Accepted: pubs.NewestAccepted, Placement: pubs.VerifiedPlacement, Peers: peers,
+		Accepted: pubs.NewestAccepted, AdoptCandidate: pubs.AcceptedVersion, Placement: pubs.VerifiedPlacement, Peers: peers,
 		CreateAppliers: *createAppliers, DeployerRole: *deployerRole, CreateNamespaces: *createNamespaces,
 		TrustedRoot: rootJSON,
 		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),

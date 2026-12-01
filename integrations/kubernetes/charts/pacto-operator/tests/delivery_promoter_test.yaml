@@ -364,6 +364,12 @@ tests:
             apiGroups: [argoproj.io]
             resources: [applications]
             verbs: [get, list, watch, patch]
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [argoproj.io]
+            resources: [appprojects]
+            verbs: [get]
 
   - it: grants the targetRevision write on Argo CD Applications, and reads to agents, when enabled
     template: templates/delivery/rbac.yaml
@@ -376,6 +382,13 @@ tests:
             apiGroups: [argoproj.io]
             resources: [applications]
             verbs: [get, list, watch, patch]
+        documentIndex: 1
+      - contains:
+          path: rules
+          content:
+            apiGroups: [argoproj.io]
+            resources: [appprojects]
+            verbs: [get]
         documentIndex: 1
       - contains:
           path: rules

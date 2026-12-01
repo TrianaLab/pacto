@@ -253,6 +253,7 @@ func ownedGVK(kind string) schema.GroupVersionKind {
 // Stages retiring longest are forgotten first (Pacto then never deletes
 // them) and the pass is partial.
 func (st *placementState) bound() {
+	st.state.Sources = slices.DeleteFunc(st.state.Sources, func(s recordedSource) bool { return !st.state.owns(s.Stage) })
 	n := len(st.state.Objects)
 	if n <= maxManagedObjects {
 		return

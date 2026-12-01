@@ -75,11 +75,6 @@ var deadCodeAllowlist = map[string]string{
 	"pkg/contract.EvidenceTypeTicket":       schemaVocabulary,
 	"pkg/contract.EvidenceTypeURL":          schemaVocabulary,
 
-	"pkg/delivery.PlanAdoption": "the adoption plan lands before its callers: the operator's adoption pass and the " +
-		"adoption block planner call it in the next phases of the same unreleased story",
-	"pkg/delivery.ParentOf": "the operator's adoption pass reads the declared object's parent with it, in the next " +
-		"phase of the same unreleased story",
-
 	"pkg/delivery.DeepCopyInto": "the delivery CRDs embed the pkg/delivery wire types, and the only caller " +
 		"is the controller-gen deepcopy of integrations/kubernetes/api/delivery/v1, a generated file " +
 		"this gate does not read",
