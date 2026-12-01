@@ -49,11 +49,13 @@ spec:
                   type: "array"
                   description: "The parent's member clusters the child starts with, by name."
                   maxItems: 32
+                  x-kubernetes-list-type: set
                   items: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63}
                 sharedCatalogs:
                   type: "array"
                   description: "The parent's shared catalogs the child imports, by name."
                   maxItems: 16
+                  x-kubernetes-list-type: set
                   items: {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63}
                 readerAuthRef:
                   type: "string"

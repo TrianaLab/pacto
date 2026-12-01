@@ -61,8 +61,9 @@
     },
     "memberClusters": {
       "type": "array",
-      "description": "The parent's member clusters the child starts with, by name. The child's team approves each one.",
+      "description": "The parent's approved cluster members the child starts with, by name, each picked from the parent's member inventory (pacto cluster list). The child's team approves each one.",
       "maxItems": 32,
+      "uniqueItems": true,
       "items": {
         "type": "string",
         "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
@@ -72,8 +73,9 @@
     },
     "sharedCatalogs": {
       "type": "array",
-      "description": "The parent's shared catalogs the child imports, by name.",
+      "description": "The parent's shared catalogs the child imports, by name, each picked from the catalogs the parent's Settings list.",
       "maxItems": 16,
+      "uniqueItems": true,
       "items": {
         "type": "string",
         "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",

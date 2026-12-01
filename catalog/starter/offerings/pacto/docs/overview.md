@@ -20,8 +20,8 @@ catalog. The child's cluster runs no other Pacto installation.
 | `profile` | contract | `platform` (default) or `default` |
 | `registry` | contract | the child's registry, `host[/path]` |
 | `cluster` | contract | `kubeconfigRef` and `kubeconfigEntry` (default `value`), set once |
-| `memberClusters` | tunable | the parent's member clusters the child starts with, up to 32 |
-| `sharedCatalogs` | tunable | the parent's shared catalogs the child imports, up to 16 |
+| `memberClusters` | tunable | approved members of the parent (`pacto cluster list`), distinct, up to 32 |
+| `sharedCatalogs` | tunable | shared catalogs from the parent's Settings, distinct, up to 16 |
 | `readerAuthRef` | contract | the Secret with a read-only pull credential for the child's registry |
 | `ui` | contract | the child's dashboard, cluster-internal unless `expose` is on |
 

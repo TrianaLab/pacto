@@ -94,16 +94,21 @@ func TestPactoInstallationInheritsAndLetsGo(t *testing.T) {
 }
 
 // TestPactoOfferingParameters: the member clusters and the shared catalogs
-// are lists of names (DM-19), and an exposed dashboard with no login is
+// are lists of distinct names, a multi-select over the parent's inventory
+// and never a count (DM-19), and an exposed dashboard with no login is
 // refused as UIExposedWithoutLogin.
 func TestPactoOfferingParameters(t *testing.T) {
 	doc := offeringSchema(t, offering(t, "pacto"))
 	props := doc["properties"].(map[string]any)
 	for _, f := range []string{"memberClusters", "sharedCatalogs"} {
 		p := props[f].(map[string]any)
-		if p["type"] != "array" || p["items"].(map[string]any)["type"] != "string" {
-			t.Errorf("%s is %v, want a list of names", f, p)
+		if p["type"] != "array" || p["items"].(map[string]any)["type"] != "string" || p["uniqueItems"] != true {
+			t.Errorf("%s is %v, want a list of distinct names", f, p)
 		}
+	}
+	dup := map[string]any{"class": "pacto-installation", "registry": "ghcr.io/acme/b", "cluster": map[string]any{"kubeconfigRef": "b"}, "memberClusters": []any{"eu-1", "eu-1"}}
+	if len(validation.BlockFindings(doc, dup, nil, nil, nil)) == 0 {
+		t.Error("a member cluster named twice is accepted")
 	}
 	values := map[string]any{"class": "pacto-installation", "registry": "ghcr.io/acme/b", "cluster": map[string]any{"kubeconfigRef": "b"},
 		"ui": map[string]any{"expose": true, "route": "web", "tls": "web-cert", "hostname": "web-dns"}}
