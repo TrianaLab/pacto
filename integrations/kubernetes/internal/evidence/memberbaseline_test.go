@@ -34,7 +34,7 @@ func baselineReconciler(t *testing.T, funcs interceptor.Funcs, objs ...client.Ob
 	}
 	r.Adapter.Baseline = &MemberBaseline{HubURL: "https://pacto.acme.example", Registry: "ghcr.io/acme", CAConfigMap: "hub-ca",
 		ChartVersion: "7.0.0", RegistryPullSecret: "regcreds", PublishersRegistry: "ghcr.io/acme", PublishersDefaultBranch: "main",
-		PublishersPolicy: "ghcr.io/acme/pacto-policy:current", TrustedRoot: true}
+		PublishersPolicy: "ghcr.io/acme/pacto-policy:current", PublishersPolicySigners: "keys: []\n", TrustedRoot: true}
 	return r
 }
 
@@ -113,7 +113,7 @@ func TestMemberBaselineCarriesPublisherTrust(t *testing.T) {
 	pubs, _ := data["publisherIdentities"].(map[string]any)
 	root, _ := data["trustedRootRef"].(map[string]any)
 	if pubs["registry"] != "ghcr.io/acme" || pubs["defaultBranch"] != "main" || pubs["policy"] != "ghcr.io/acme/pacto-policy:current" ||
-		root["secret"] != pdelivery.TrustedRootSecretName {
+		pubs["policySigners"] != "keys: []\n" || root["secret"] != pdelivery.TrustedRootSecretName {
 		t.Fatalf("publishers %v, trusted root %v", pubs, root)
 	}
 	// With no private root the reference is empty.

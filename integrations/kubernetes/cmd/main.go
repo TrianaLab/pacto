@@ -1200,13 +1200,20 @@ func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
 // memberBaseline is what a cluster an environment offering produces reads
 // to install its member Pacto: names and public values only. The pull
 // Secret is named as the organization provisions it there, without the
-// hub's namespace.
+// hub's namespace. The policy signers are public keys, carried with the
+// policy so the member verifies the same policy: the member chart refuses a
+// policy without them. ownerCheck fails startup on a signers file that
+// cannot be read, so the read error is not repeated here.
 func memberBaseline(o *options) *evidence.MemberBaseline {
 	_, pull, _ := strings.Cut(o.registryPullSecret, "/")
+	var signers []byte
+	if o.publishersPolicy != "" {
+		signers, _ = os.ReadFile(o.policySigners)
+	}
 	return &evidence.MemberBaseline{HubURL: o.adapter.hubPublicURL, Registry: o.registry,
 		CAConfigMap: o.adapter.hubPublicCA, ChartVersion: o.chartVersion, RegistryPullSecret: pull,
 		PublishersRegistry: o.publishersRegistry, PublishersDefaultBranch: o.publishersBranch,
-		PublishersPolicy: o.publishersPolicy, TrustedRoot: o.trustedRoot != ""}
+		PublishersPolicy: o.publishersPolicy, PublishersPolicySigners: string(signers), TrustedRoot: o.trustedRoot != ""}
 }
 
 // evidenceGate is the Evidence Server's gate under --evidence-server-auto (nil otherwise) and the URL the

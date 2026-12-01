@@ -25,6 +25,30 @@ platform accepts the offering:
 An offering that misses a field is refused with `ClusterInterfaceMissing`.
 Pacto names the Secret and never reads it.
 
+## What the member baseline carries
+
+Under a hub the operator writes the EnvironmentConfig `pacto-member-baseline`
+with names and public values only: the hub URL, its registry, the names of
+the hub's CA ConfigMap and the registry pull Secret, the publisher rule, the
+signed delivery policy with its signers' public keys and, when the hub
+verifies publishers against a private Sigstore root, `trustedRootRef.secret`.
+The organization provisions what the baseline names: the CA ConfigMap and the
+pull Secret in the produced cluster, and the trusted-root Secret (key
+`trusted_root.json`) in the namespace of the composite. The composition
+passes the trusted root and the policy to the member chart
+(`delivery.publishers.trustedRoot`, `policy` and `policySigners`), so the
+member accepts the same publishers as the hub and the OCIRepositories its
+Pacto creates verify against the same root. The vcluster composition
+composes nothing while the Secret it names cannot be read
+(`TrustedRootUnread`).
+
+The member chart is pulled from OCI by digest only: set
+`idp.member.chartDigest` on the hub. Without it the vcluster composition
+composes nothing (`MemberChartUnpinned`). The admin kubeconfig and its copy
+`<environment>-kubeconfig` stay in the namespace of the composite, where
+Pacto reads no Secret; the composition binds only its installer
+ServiceAccount there.
+
 ## A managed cluster in a cloud account
 
 This sketch provisions a managed Kubernetes cluster through your cloud's

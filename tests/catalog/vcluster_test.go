@@ -18,10 +18,13 @@ import (
 // chart from: the host operator chart's ConfigMap.
 const memberName = "pacto-operator-idp-member"
 
-// member is that ConfigMap with chart, version and the optional keys.
+// memberDigest is the member chart's digest the ConfigMap names.
+var memberDigest = "sha256:" + strings.Repeat("a", 64)
+
+// member is that ConfigMap with chart, version, digest and the optional keys.
 func member(extra string) string {
 	return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + memberName + ", namespace: " + allowedNS + "}\n" +
-		"data:\n  chart: oci://registry.test/pacto-operator\n  version: 7.1.0\n" + extra
+		"data:\n  chart: oci://registry.test/pacto-operator\n  version: 7.1.0\n  digest: " + memberDigest + "\n" + extra
 }
 
 func vclusterXR(composition, extra string) string {
@@ -90,11 +93,12 @@ func TestVClusterExposesIdentity(t *testing.T) {
 }
 
 // TestVClusterInstallsMemberBaseline: the member HelmRelease installs the
-// operator chart the host's ConfigMap names, at the host's version or
-// digest, inside the vcluster through its kubeconfig and only once the
+// operator chart the host's ConfigMap names, pulled by its digest only
+// (KB-S13-1), inside the vcluster through its kubeconfig and only once the
 // vcluster release is Ready, with the baseline values winning over the
 // platform's; the vcluster chart is pinned by commit; without the
-// ConfigMap the composition composes nothing.
+// ConfigMap, or without a sha256 digest in it, the composition composes
+// nothing.
 func TestVClusterInstallsMemberBaseline(t *testing.T) {
 	t.Parallel()
 	const c = "vcluster-small"
@@ -105,8 +109,8 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 		t.Fatalf("no member OCIRepository in %v", r.all)
 	}
 	spec := src["spec"].(map[string]any)
-	if spec["url"] != "oci://registry.test/pacto-operator" || spec["ref"].(map[string]any)["tag"] != "7.1.0" || spec["insecure"] != true {
-		t.Errorf("member source %v", spec)
+	if ref := spec["ref"].(map[string]any); spec["url"] != "oci://registry.test/pacto-operator" || ref["digest"] != memberDigest || len(ref) != 1 || spec["insecure"] != true {
+		t.Errorf("member source %v, want the digest only", spec)
 	}
 	hr := r.byName("HelmRelease", "preview-env-member")["spec"].(map[string]any)
 	if hr["kubeConfig"].(map[string]any)["secretRef"].(map[string]any)["name"] != "preview-env-vcluster-kubeconfig" {
@@ -133,13 +137,10 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 		t.Error("no Usage keeps the vcluster until the member release is gone")
 	}
 
-	digest := "sha256:" + strings.Repeat("a", 64)
-	r = render(t, renderCase{pkg: "vcluster", composition: c, xr: vclusterXR(c, ""), required: []string{member("  digest: " + digest + "\n")}})
-	ref := r.byName("OCIRepository", "preview-env-member")["spec"].(map[string]any)["ref"].(map[string]any)
-	if ref["digest"] != digest || ref["tag"] != nil {
-		t.Errorf("member source ref %v, want the digest only", ref)
+	for _, digest := range []string{"", "sha256:abc"} {
+		cm := strings.Replace(member(""), "  digest: "+memberDigest+"\n", "  digest: '"+digest+"'\n", 1)
+		render(t, renderCase{pkg: "vcluster", composition: c, xr: vclusterXR(c, ""), required: []string{cm}}).refused(t, "MemberChartUnpinned")
 	}
-
 	render(t, renderCase{pkg: "vcluster", composition: c, xr: vclusterXR(c, "")}).refused(t, "MemberChartUnread")
 }
 
@@ -151,7 +152,12 @@ const (
 		"spec: {kubernetesVersion: '1.36', crossplane: {compositionRef: {name: vcluster-small}}}"
 	memberBaseline = "apiVersion: apiextensions.crossplane.io/v1beta1\nkind: EnvironmentConfig\nmetadata: {name: pacto-member-baseline}\n" +
 		"data: {hubURL: 'https://hub.acme.io', registry: reg.acme.io/pacto, caConfigMap: hub-ca, chartVersion: 7.1.0, registryPullSecret: pull, " +
-		"publisherIdentities: {registry: ghcr.io/acme, defaultBranch: trunk, policy: ''}, trustedRootRef: {}}"
+		"publisherIdentities: {registry: ghcr.io/acme, defaultBranch: trunk, policy: 'ghcr.io/acme/policy:current', policySigners: 'keys: []'}, " +
+		"trustedRootRef: {secret: pacto-trusted-root}}"
+	// trustedRootSecret is the Secret the baseline names, as the organization
+	// provisions it in the XR's namespace: trusted_root.json is {"mediaType":"root"}.
+	trustedRootSecret = "apiVersion: v1\nkind: Secret\nmetadata: {name: pacto-trusted-root, namespace: pacto-environments}\n" +
+		"data: {trusted_root.json: eyJtZWRpYVR5cGUiOiJyb290In0=}"
 	adminKubeconfig = "apiVersion: v1\nkind: Secret\nmetadata: {name: env-pr-482-vcluster-kubeconfig, namespace: pacto-environments}\ndata: {config: a3ViZWNvbmZpZw==}"
 	memberUID       = "0b6f2c1e-1111-4222-8333-444455556666"
 )
@@ -172,8 +178,10 @@ func syncedConfigMap(name, detected string) string {
 // passes the interface check. Under a hub, a Composition composes the
 // connection Secret <environment>-kubeconfig from vcluster's export, fills
 // status.cluster from the member's synced pacto-operator-detected ConfigMap
-// and gives the member the hub's baseline: hub URL, registry, publishers,
-// Crossplane and member requests for its environment only.
+// and gives the member the hub's baseline: hub URL, registry, publishers
+// with the signed policy, its signers and the trusted root the baseline
+// names, Crossplane and member requests for its environment only. A named
+// trusted root that cannot be read composes nothing.
 func TestVClusterProducesCluster(t *testing.T) {
 	xrd := yamlDoc(t, filepath.Join(tree, "crossplane", "vcluster", "xrd.yaml"))
 	ann := xrd["metadata"].(map[string]any)["annotations"].(map[string]any)
@@ -198,7 +206,7 @@ func TestVClusterProducesCluster(t *testing.T) {
 
 	detected := `{"cluster":"` + memberUID + `","installation":{"snapshotKeyID":"sha256:abc"}}`
 	r := render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
-		required: []string{member(""), memberBaseline, adminKubeconfig, syncedConfigMap("pacto-operator-detected", detected)}})
+		required: []string{member(""), memberBaseline, trustedRootSecret, adminKubeconfig, syncedConfigMap("pacto-operator-detected", detected)}})
 	s := r.xr["status"].(map[string]any)
 	cluster := s["cluster"].(map[string]any)
 	if s["kubeconfigSecret"] != "pr-482-kubeconfig" || cluster["uid"] != memberUID || cluster["memberKeyID"] != "sha256:abc" ||
@@ -212,7 +220,8 @@ func TestVClusterProducesCluster(t *testing.T) {
 	hub, pubs := values["hub"].(map[string]any), values["delivery"].(map[string]any)["publishers"].(map[string]any)
 	envs := values["delivery"].(map[string]any)["remote"].(map[string]any)["allow"].(map[string]any)["environments"].([]any)
 	if hub["url"] != "https://hub.acme.io" || hub["caConfigMap"] != "hub-ca" || values["registry"] != "reg.acme.io/pacto" || values["registryPullSecret"] != "pull" ||
-		pubs["registry"] != "ghcr.io/acme" || pubs["defaultBranch"] != "trunk" || !slices.Equal(envs, []any{"pr-482"}) ||
+		pubs["registry"] != "ghcr.io/acme" || pubs["defaultBranch"] != "trunk" || pubs["policy"] != "ghcr.io/acme/policy:current" ||
+		pubs["policySigners"] != "keys: []" || pubs["trustedRoot"] != `{"mediaType":"root"}` || !slices.Equal(envs, []any{"pr-482"}) ||
 		values["idp"].(map[string]any)["crossplane"].(map[string]any)["install"] != true {
 		t.Errorf("member values %v", values)
 	}
@@ -231,6 +240,41 @@ func TestVClusterProducesCluster(t *testing.T) {
 	}
 	if values := r.byName("HelmRelease", "env-pr-482-member")["spec"].(map[string]any)["values"].(map[string]any); values["hub"] != nil || values["registry"] != nil {
 		t.Errorf("member values with no hub baseline %v", values)
+	}
+
+	// The baseline names a trusted root the namespace does not hold: the
+	// member would trust other publishers than the hub, so nothing is composed.
+	render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
+		required: []string{member(""), memberBaseline, adminKubeconfig}}).refused(t, "TrustedRootUnread")
+}
+
+// TestVClusterKubeconfigReaders (KB-S13-1): the admin kubeconfig vcluster
+// exports and its copy <environment>-kubeconfig stay in the XR's namespace,
+// and the only subject any composed binding grants is the installer
+// ServiceAccount there, which installs the vcluster and member charts: the
+// composition grants no Pacto ServiceAccount and no service namespace a
+// read of either Secret. The chart side (Pacto reads no Secret cluster-wide
+// nor in pacto-environments) is rbac_inventory_test.yaml's.
+func TestVClusterKubeconfigReaders(t *testing.T) {
+	r := render(t, renderCase{pkg: "vcluster", composition: "vcluster-small", xr: envXR,
+		required: []string{member(""), memberBaseline, trustedRootSecret, adminKubeconfig}})
+	for _, m := range r.all {
+		md := m["metadata"].(map[string]any)
+		switch m["kind"] {
+		case "Secret":
+			if md["name"] != "pr-482-kubeconfig" || (md["namespace"] != nil && md["namespace"] != "pacto-environments") {
+				t.Errorf("composed Secret %v", md)
+			}
+		case "ClusterRoleBinding", "ClusterRole":
+			t.Errorf("composed %s %v on the host", m["kind"], md["name"])
+		case "RoleBinding":
+			for _, s := range m["subjects"].([]any) {
+				sub := s.(map[string]any)
+				if sub["kind"] != "ServiceAccount" || sub["name"] != "env-pr-482-installer" || sub["namespace"] != "pacto-environments" {
+					t.Errorf("RoleBinding %v grants %v", md["name"], sub)
+				}
+			}
+		}
 	}
 }
 

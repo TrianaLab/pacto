@@ -82,10 +82,13 @@ section "push this build's operator chart to the in-cluster registry"
 install_registry
 REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
 TGZ="$(package_chart "$PACTO_CHART")"
-helm push "$TGZ" "oci://127.0.0.1:${LOCAL_REG_PORT}/charts" --plain-http >/dev/null || fail "helm push of the operator chart failed"
+PUSHED="$(helm push "$TGZ" "oci://127.0.0.1:${LOCAL_REG_PORT}/charts" --plain-http 2>&1)" || fail "helm push of the operator chart failed: $PUSHED"
 kill "$REG_PF_PID" 2>/dev/null || true
 MEMBER_CHART="oci://$REG_HOST/charts/pacto-operator"
-pass "pushed pacto-operator $CHART_VER to $MEMBER_CHART"
+# The composition pulls the member chart by digest only (KB-S13-1).
+MEMBER_DIGEST="$(awk '/^Digest:/ {print $2}' <<<"$PUSHED")"
+[[ "$MEMBER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "helm push printed no chart digest: $PUSHED"
+pass "pushed pacto-operator $CHART_VER to $MEMBER_CHART@$MEMBER_DIGEST"
 
 section "helm install pacto: profile idp with Flux, Crossplane, Envoy Gateway, cert-manager and the member chart"
 MEMBER_VALUES="$(jq -nc --arg op "$OP_REPO" --arg dl "$DL_REPO" --arg v "$VER" \
@@ -97,11 +100,11 @@ helm install pacto-operator "$PACTO_CHART" -n "$NS" --set profile=idp \
   --set fullnameOverride=pacto-operator --set "insecureRegistries[0]=$REG_HOST" \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
   --set "delivery.insecureRegistries[0]=$REG_HOST" \
-  --set idp.member.chart="$MEMBER_CHART" --set-json "idp.member.values=$MEMBER_VALUES" \
+  --set idp.member.chart="$MEMBER_CHART" --set idp.member.chartDigest="$MEMBER_DIGEST" --set-json "idp.member.values=$MEMBER_VALUES" \
   --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"
-member_cm() { kubectl -n "$NS" get configmap pacto-operator-idp-member -o json | jq -e --arg c "$MEMBER_CHART" --arg v "$CHART_VER" \
-  '.data.chart == $c and .data.version == $v and .data.insecure == "true" and (.data.values | contains("pullPolicy: Never"))' >/dev/null; }
-member_cm || fail "pacto-operator-idp-member does not name $MEMBER_CHART $CHART_VER over plain HTTP with the member values"
+member_cm() { kubectl -n "$NS" get configmap pacto-operator-idp-member -o json | jq -e --arg c "$MEMBER_CHART" --arg v "$CHART_VER" --arg d "$MEMBER_DIGEST" \
+  '.data.chart == $c and .data.version == $v and .data.digest == $d and .data.insecure == "true" and (.data.values | contains("pullPolicy: Never"))' >/dev/null; }
+member_cm || fail "pacto-operator-idp-member does not name $MEMBER_CHART $CHART_VER@$MEMBER_DIGEST over plain HTTP with the member values"
 wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
 for c in "${CONTROLLERS[@]}"; do
   kubectl -n flux-system rollout status "deploy/$c" --timeout=180s >/dev/null || fail "Flux $c is not Ready"

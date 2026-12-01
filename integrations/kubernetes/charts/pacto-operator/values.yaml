@@ -142,8 +142,9 @@ idp:
     # the ConfigMap `<fullname>-idp-member`. Profile idp only. A chart on a
     # host listed in insecureRegistries is pulled over plain HTTP.
     chart: oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator
-    # -- The digest (`sha256:<hex>`) of that chart at this chart's version: set,
-    # the member pulls the chart by digest instead of by version.
+    # -- The digest (`sha256:<hex>`) of that chart at this chart's version. The
+    # member pulls the chart by digest only: empty, the vcluster composition
+    # composes nothing (`MemberChartUnpinned`).
     chartDigest: ""
     # -- Values a member environment adds to its operator chart, such as an
     # image mirror. The member baseline (profile idp with Flux, the gateway

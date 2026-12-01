@@ -21,19 +21,34 @@
 # composition also reads the hub's EnvironmentConfig pacto-member-baseline:
 # the member then dials the hub, publishes to its registry, trusts its
 # publishers, runs Crossplane for its own offerings and takes member
-# requests for its environment only. vcluster syncs the member's ConfigMaps
+# requests for its environment only: the member gets the hub's publisher
+# rule, its signed delivery policy with the policy signers' public keys and,
+# when the baseline names one (trustedRootRef.secret), the Sigstore trusted
+# root read from that Secret (key trusted_root.json) in the XR's namespace,
+# which the organization provisions there; the member's Pacto-created
+# OCIRepositories then verify against it (spec.verify.trustedRootSecretRef).
+# A named trusted root that cannot be read composes nothing, condition
+# Composed False with reason TrustedRootUnread, so the member never trusts
+# other publishers than the hub. vcluster syncs the member's ConfigMaps
 # to the host namespace, so the composition reads the member's cluster id
 # and installation key from its pacto-operator-detected ConfigMap into
 # status.cluster: the identity Pacto joins the cluster by.
 #
-# The member chart is the host's: the composition reads chart, version and
-# the optional digest, insecure and values from the operator chart's
+# The member chart is the host's, pulled from OCI by digest only: the
+# composition reads chart, digest (idp.member.chartDigest), insecure and
+# values from the operator chart's
 # ConfigMap pacto-operator-idp-member in pacto-operator-system (the chart
 # installed as release pacto-operator in that namespace), so the member runs
 # the host's operator version and this package names no operator release.
 # The baseline values win over the platform's values. Without the ConfigMap
-# it composes nothing, sets condition Composed to False with the reason and
-# the XR reads Ready False. Images are pinned by digest; the comments name
+# it composes nothing, sets condition Composed to False with the reason
+# MemberChartUnread and the XR reads Ready False; without a sha256 digest the
+# same with MemberChartUnpinned.
+#
+# The admin kubeconfig vcluster exports and its copy <environment>-kubeconfig
+# both live in the XR's namespace, the namespace Pacto writes composites to
+# and reads no Secret in; the only RoleBinding composed there binds the
+# installer ServiceAccount, which installs the vcluster and member charts. Images are pinned by digest; the comments name
 # the release each digest was read from.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
@@ -69,6 +84,9 @@ spec:
             {{- $k8s := index $kubernetes $spec.kubernetesVersion }}
             {{- $syncerRepo := regexFind "^[^:]+" $syncer }}
             {{- $k8sRepo := regexFind "^[^:]+" $k8s }}
+            {{- $hub := dict }}
+            {{- with getExtraResources . "baseline" }}{{ $hub = dig "resource" "data" (dict) (index . 0) }}{{ end }}
+            {{- $rootSecret := dig "trustedRootRef" "secret" "" $hub }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources
@@ -77,19 +95,32 @@ spec:
               baseline: {apiVersion: apiextensions.crossplane.io/v1beta1, kind: EnvironmentConfig, matchName: pacto-member-baseline}
               detected: {apiVersion: v1, kind: ConfigMap, matchLabels: {vcluster.loft.sh/managed-by: {{ $name | quote }}, vcluster.loft.sh/namespace: pacto-operator-system}, namespace: {{ $ns }}}
               admin: {apiVersion: v1, kind: Secret, matchName: {{ $admin }}, namespace: {{ $ns }}}
+              {{- if $rootSecret }}
+              trustedRoot: {apiVersion: v1, kind: Secret, matchName: {{ $rootSecret | quote }}, namespace: {{ $ns }}}
+              {{- end }}
             {{- $reason := "" }}
             {{- $members := getExtraResources . "member" }}
             {{- $member := dict }}
             {{- if $members }}{{ $member = dig "resource" "data" (dict) (index $members 0) }}{{ end }}
+            {{- $trustedRoot := "" }}
+            {{- if $rootSecret }}{{ with getExtraResources . "trustedRoot" }}{{ $trustedRoot = dig "resource" "data" "trusted_root.json" "" (index . 0) | b64dec }}{{ end }}{{ end }}
+            {{- $reasons := dict
+                  "MemberChartUnread" "the member operator chart (ConfigMap pacto-operator-system/pacto-operator-idp-member) cannot be read"
+                  "MemberChartUnpinned" "the member operator chart has no sha256 digest (idp.member.chartDigest): the member is pulled by digest only"
+                  "TrustedRootUnread" (printf "the hub's Sigstore trusted root (Secret %s/%s, key trusted_root.json) cannot be read" $ns $rootSecret) }}
             {{- if not (dig "chart" "" $member) }}
             {{- $reason = "MemberChartUnread" }}
+            {{- else if not (regexMatch "^sha256:[0-9a-f]{64}$" (dig "digest" "" $member)) }}
+            {{- $reason = "MemberChartUnpinned" }}
+            {{- else if and $rootSecret (not $trustedRoot) }}
+            {{- $reason = "TrustedRootUnread" }}
             {{- end }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ClaimConditions
             conditions:
               {{- if $reason }}
-              - {type: Composed, status: "False", reason: {{ $reason }}, message: "the member operator chart (ConfigMap pacto-operator-system/pacto-operator-idp-member) cannot be read"}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ index $reasons $reason | quote }}}
               {{- else }}
               - {type: Composed, status: "True", reason: Composed}
               {{- end }}
@@ -112,11 +143,11 @@ spec:
             {{- $idp := dict "flux" (dict "install" true) "gateway" (dict "install" true) "certManager" (dict "install" true) }}
             {{- $baseline := dict "profile" "idp" "idp" $idp }}
             {{- $fromHub := dict }}
-            {{- with getExtraResources . "baseline" }}
-            {{- $hub := dig "resource" "data" (dict) (index . 0) }}
+            {{- if $hub }}
             {{- $fromHub = dict "registry" (dig "registry" "" $hub) "registryPullSecret" (dig "registryPullSecret" "" $hub)
                   "hub" (dict "url" (dig "hubURL" "" $hub) "caConfigMap" (dig "caConfigMap" "" $hub))
-                  "delivery" (dict "publishers" (dict "registry" (dig "publisherIdentities" "registry" "" $hub) "defaultBranch" (dig "publisherIdentities" "defaultBranch" "main" $hub))) }}
+                  "delivery" (dict "publishers" (dict "registry" (dig "publisherIdentities" "registry" "" $hub) "defaultBranch" (dig "publisherIdentities" "defaultBranch" "main" $hub)
+                    "policy" (dig "publisherIdentities" "policy" "" $hub) "policySigners" (dig "publisherIdentities" "policySigners" "" $hub) "trustedRoot" $trustedRoot)) }}
             {{- end }}
             {{- if $env }}
             {{- $_ := set $idp "crossplane" (dict "install" true) }}
@@ -250,11 +281,7 @@ spec:
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "member-source" | quote }}
             spec:
               url: {{ $member.chart }}
-              {{- with dig "digest" "" $member }}
-              ref: {digest: {{ . }}}
-              {{- else }}
-              ref: {tag: {{ dig "version" "" $member | quote }}}
-              {{- end }}
+              ref: {digest: {{ $member.digest }}}
               {{- if eq (dig "insecure" "" $member) "true" }}
               insecure: true
               {{- end }}

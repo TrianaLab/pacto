@@ -5,6 +5,8 @@ import (
 	"crypto/ed25519"
 	"flag"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -325,21 +327,26 @@ func TestAddIntakeRefusals(t *testing.T) {
 
 // TestMemberBaselineFromFlags: the member baseline holds the hub URL and CA
 // ConfigMap the flags name, the registry, chart version and publisher trust,
-// and the pull Secret's name only.
+// the policy signers' public keys and the pull Secret's name only.
 func TestMemberBaselineFromFlags(t *testing.T) {
+	signers := filepath.Join(t.TempDir(), "policy-signers.yaml")
+	if err := os.WriteFile(signers, []byte("keys: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	fs := flag.NewFlagSet("t", flag.ContinueOnError)
 	o := &options{}
 	bindFlags(fs, o)
 	if err := fs.Parse([]string{"--hub-public-url=https://pacto.acme.example", "--hub-public-ca-configmap=hub-ca",
 		"--registry=ghcr.io/acme", "--chart-version=7.0.0", "--registry-pull-secret=pacto-system/regcreds",
 		"--publishers-registry=ghcr.io/acme", "--publishers-policy=ghcr.io/acme/policy:current",
-		"--trusted-root=/etc/root.json"}); err != nil {
+		"--publishers-policy-signers=" + signers, "--trusted-root=/etc/root.json"}); err != nil {
 		t.Fatal(err)
 	}
 	b := memberBaseline(o)
 	want := evidence.MemberBaseline{HubURL: "https://pacto.acme.example", Registry: "ghcr.io/acme", CAConfigMap: "hub-ca",
 		ChartVersion: "7.0.0", RegistryPullSecret: "regcreds", PublishersRegistry: "ghcr.io/acme",
-		PublishersDefaultBranch: "main", PublishersPolicy: "ghcr.io/acme/policy:current", TrustedRoot: true}
+		PublishersDefaultBranch: "main", PublishersPolicy: "ghcr.io/acme/policy:current",
+		PublishersPolicySigners: "keys: []\n", TrustedRoot: true}
 	if *b != want {
 		t.Fatalf("baseline = %+v", *b)
 	}

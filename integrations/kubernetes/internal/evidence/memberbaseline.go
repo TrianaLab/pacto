@@ -35,9 +35,10 @@ var EnvironmentConfigGVK = schema.GroupVersionKind{Group: "apiextensions.crosspl
 // so the member accepts the same publishers.
 type MemberBaseline struct {
 	HubURL, Registry, CAConfigMap, ChartVersion, RegistryPullSecret string
-	// PublishersRegistry, PublishersDefaultBranch and PublishersPolicy are
-	// delivery.publishers.registry, defaultBranch and policy.
-	PublishersRegistry, PublishersDefaultBranch, PublishersPolicy string
+	// PublishersRegistry, PublishersDefaultBranch, PublishersPolicy and
+	// PublishersPolicySigners are delivery.publishers.registry,
+	// defaultBranch, policy and policySigners (public keys only).
+	PublishersRegistry, PublishersDefaultBranch, PublishersPolicy, PublishersPolicySigners string
 	// TrustedRoot is whether the hub verifies publishers against a private
 	// Sigstore root; the member then reads it from delivery.TrustedRootSecretName.
 	TrustedRoot bool
@@ -48,7 +49,7 @@ func (b MemberBaseline) data() map[string]any {
 	d := map[string]any{"hubURL": b.HubURL, "registry": b.Registry, "caConfigMap": b.CAConfigMap,
 		"chartVersion": b.ChartVersion, "registryPullSecret": b.RegistryPullSecret,
 		"publisherIdentities": map[string]any{"registry": b.PublishersRegistry, "defaultBranch": b.PublishersDefaultBranch,
-			"policy": b.PublishersPolicy},
+			"policy": b.PublishersPolicy, "policySigners": b.PublishersPolicySigners},
 		"trustedRootRef": map[string]any{}}
 	if b.TrustedRoot {
 		d["trustedRootRef"] = map[string]any{"secret": delivery.TrustedRootSecretName}
