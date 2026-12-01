@@ -56,11 +56,15 @@ func SensitiveTemplateFile(name string, data []byte) bool {
 }
 
 // CheckTemplatePath refuses a file name a golden path cannot write: one
-// that is not relative, climbs out with .., names the root or uses a
-// backslash.
+// that is not relative, climbs out with .., names the root, uses a
+// backslash or lies under a .git folder, since git runs the commands a
+// .git folder names. Creation and upgrade-origin both route through it.
 func CheckTemplatePath(name string) error {
-	if !fs.ValidPath(name) || name == "." || strings.Contains(name, `\`) {
+	switch {
+	case !fs.ValidPath(name) || name == "." || strings.Contains(name, `\`):
 		return fmt.Errorf("%q is no path a golden path may write: a file is named relative to the service folder, with no .., no leading / and no backslash", name)
+	case slices.ContainsFunc(strings.Split(name, "/"), func(c string) bool { return strings.EqualFold(c, ".git") }):
+		return fmt.Errorf("%s is a file under .git: git runs the commands a .git folder names, so a golden path never writes one", name)
 	}
 	return nil
 }

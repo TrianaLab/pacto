@@ -29,7 +29,8 @@ func TestSensitiveTemplateFile(t *testing.T) {
 }
 
 func TestCheckTemplatePath(t *testing.T) {
-	for name, ok := range map[string]bool{"a/b.yaml": true, "../x": false, "/etc/passwd": false, "a/../../x": false, `a\b`: false, ".": false, "": false} {
+	for name, ok := range map[string]bool{"a/b.yaml": true, "../x": false, "/etc/passwd": false, "a/../../x": false, `a\b`: false, ".": false, "": false,
+		".git/config": false, "sub/.GIT/HEAD": false, "x/.git": false, ".github/x": true, "a.git/b": true} {
 		if err := CheckTemplatePath(name); (err == nil) != ok {
 			t.Errorf("%q: %v", name, err)
 		}

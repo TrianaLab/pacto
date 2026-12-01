@@ -99,7 +99,7 @@ has a newer version on the registry.
 `--start upgrade-origin:<ref>` for a given revision, merges the path's change
 since the revision `service.origin` records over the service's files and contract and
 moves `service.origin` to the new digest. A file both changed in the same
-lines, a sensitive file and a dependency or configuration the new revision
-drops while the service still holds it are listed as `OriginUpgradeConflict`
-and left as they are. `pacto block publish` writes the result into the
+lines, a sensitive file, a file under `.git` and a dependency or
+configuration the new revision drops while the service still holds it are
+listed as `OriginUpgradeConflict` and left as they are. `pacto block publish` writes the result into the
 working tree; Pacto never pushes it.
