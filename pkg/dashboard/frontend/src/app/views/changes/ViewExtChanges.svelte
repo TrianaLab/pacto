@@ -1,0 +1,45 @@
+<script lang="ts">
+  // The mockup's viewChanges() for an external system: who a change to it reaches. The change is the newest step of its
+  // inferred contract that fleet-impact reads (event changed); each consumer needs attention or stays unknown, never fine.
+  import Crumb from '../../kit/Crumb.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Stamp from '../../kit/Stamp.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import Table, { type Col } from '../../kit/Table.svelte';
+  import PageHeader from '../../PageHeader.svelte';
+  import Sankey from './Sankey.svelte';
+  import { detailHref } from '../../kit/kit.ts';
+  import type { ProductImpact } from '../../../lib/api.ts';
+  import type { Svc, Consumer } from '../../data/api/changes.ts';
+  import { GATE, EFFECT } from './changes.ts';
+
+  let { name, ext, imp, page }: { name: string; ext: Svc | null; imp: ProductImpact | null; page: number } = $props();
+
+  const items = $derived(imp?.consumers.items ?? []);
+  const by = $derived(Object.fromEntries((imp?.consumers.byOutcome ?? []).map((b) => [b.key, b.count])));
+  const n = $derived({ att: (by.attention ?? 0) + (by.breaks ?? 0), unk: (by['may-degrade'] ?? 0) + (by.unknown ?? 0) });
+  const ch = $derived(imp?.external?.change);
+  const moved = $derived(!ch ? 'no change read' : ch.openapiTo ? 'OpenAPI document moved' : ch.engineTo ? 'observed engines moved' : `${(ch.added?.length ?? 0) + (ch.removed?.length ?? 0)} surface values changed`);
+  const gate = $derived(GATE[imp?.gate ?? ''] ?? ['Unknown', 'unk']);
+  const answer = $derived(!ch ? `Pacto has read no change of ${name}: its inferred contract has one revision. The gate reads ${gate[0]}.` : `${name} moved ${ch.from} → ${ch.to}, ${ch.checked ? 'checked: this installation signed both revisions' : 'unchecked: no source checked these revisions'}. The gate reads ${gate[0]}.`);
+  const muted = (c: Consumer) => c.effect !== 'attention' && c.effect !== 'breaks';
+  const cols: Col<Consumer & { _muted?: boolean }>[] = [
+    { l: 'Consumer', w: '45%', v: (c) => c.service.label },
+    { l: 'Verdict', w: '35%', v: (c) => EFFECT[c.effect || 'unknown'] || 'Unknown' },
+    { l: 'Confidence', w: '20%', v: (c) => c.confidence },
+  ];
+</script>
+
+<Crumb parts={[['External systems', '#/?fold=externals'], [name, '#/externals/' + encodeURIComponent(name)], ['Changes']]} /><PageHeader title="{name} · Changes" asOf={imp?.meta.asOf} />
+{#if ext && imp}
+  <Fig question="Who does a change to {name} reach?" {answer}>
+    {#snippet aside()}<Stamp txt={gate[0]} tone={gate[1]} /><div class="chips">{#each items as c (c.service.key)}<a class="chipl {muted(c) ? 'muted' : ''}" href={detailHref('svc', c.service.label)} data-ent="svc:{c.service.label}">{muted(c) ? '?' : 'i'} {c.service.label}</a>{/each}</div>{/snippet}
+    <Sankey left={{ label: `${name} ${ch?.to ?? ''}`.trim() }} mids={[{ k: 'm', label: moved, tone: 'info' }]} rights={[{ k: 'att', label: 'need attention', tone: 'info', glyph: 'i' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }]} flows={[{ from: 'm', to: 'att', n: n.att }, { from: 'm', to: 'unk', n: n.unk }]} />
+    {#if imp.meta.completeness === 'partial'}<p class="more">Partial answer: a consumer Pacto cannot see is unknown.</p>{/if}
+  </Fig>
+  <Tv n="{imp.consumers.total} rows"><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
+{:else}
+  <div class="empty"><b>No external system named {name}</b>Open the external systems on Home and pick one.</div>
+{/if}
+<Cli s="pacto impact --changed external:{ext?.key ?? name}" mcp="pacto_impact" />

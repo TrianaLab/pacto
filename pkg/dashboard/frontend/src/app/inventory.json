@@ -2422,7 +2422,7 @@
   "target": "src/app/views/changes/Sankey.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "chgHref",
@@ -2434,7 +2434,7 @@
   "target": "src/app/views/changes/changes.ts",
   "seed": false,
   "uses": 18,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewChanges",
@@ -2446,31 +2446,33 @@
   "target": "src/app/views/changes/ViewChanges.svelte",
   "seed": true,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "svcRevisions",
   "line": 4200,
   "section": "Change analysis: a sankey from the change to verdicts, then verdict lanes of consumers",
-  "kind": "logic",
-  "phase": "M6",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "changes",
-  "target": "src/app/views/changes/changes.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "by": "revisionsOf in data/api/changes.ts (fleet-entities revisions)",
+  "status": "replaced"
  },
  {
   "name": "CHG_RECENT",
   "line": 4206,
   "section": "Change analysis: a sankey from the change to verdicts, then verdict lanes of consumers",
-  "kind": "logic",
-  "phase": "M6",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "changes",
-  "target": "src/app/views/changes/changes.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "by": "readRecent in lib/changeCheck.ts",
+  "status": "replaced"
  },
  {
   "name": "chgSuggest",
@@ -2488,13 +2490,14 @@
   "name": "chgItem",
   "line": 4216,
   "section": "Change analysis: a sankey from the change to verdicts, then verdict lanes of consumers",
-  "kind": "builder",
-  "phase": "M6",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "changes",
-  "target": "src/app/views/changes/ChgItem.svelte",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "by": "the option markup inside ViewCheckChange.svelte",
+  "status": "replaced"
  },
  {
   "name": "viewCheckChange",
@@ -2506,19 +2509,20 @@
   "target": "src/app/views/changes/ViewCheckChange.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "chgGo",
   "line": 4225,
   "section": "Change analysis: a sankey from the change to verdicts, then verdict lanes of consumers",
-  "kind": "logic",
-  "phase": "M6",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "changes",
-  "target": "src/app/views/changes/changes.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "by": "go() in ViewCheckChange.svelte",
+  "status": "replaced"
  },
  {
   "name": "deliveryTabs",
@@ -3383,13 +3387,14 @@
   "name": "fetchWindow",
   "line": 4977,
   "section": "Version history at any length: overview strip, brush, grouped steps, jump, filters, aggregated compare",
-  "kind": "logic",
-  "phase": "M6",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "changes",
-  "target": "src/app/views/changes/changes.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "by": "loadHistory in data/api/changes.ts (the fleet-history window)",
+  "status": "replaced"
  },
  {
   "name": "drawStrip",
@@ -3401,7 +3406,7 @@
   "target": "src/app/views/changes/DrawStrip.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "historySection",
@@ -3413,7 +3418,7 @@
   "target": "src/app/views/changes/HistorySection.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "aggDiff",
@@ -3425,7 +3430,7 @@
   "target": "src/app/views/changes/AggDiff.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "repoOf",

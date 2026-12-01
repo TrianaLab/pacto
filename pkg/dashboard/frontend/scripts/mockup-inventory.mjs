@@ -102,6 +102,8 @@ for (const n of ['codeFor', 'breakText', 'problemsOf', 'myTeams', 'meTeams', 'pc
 const M3 = { liveTick: 'data/live.svelte.ts', touching: 'data/live.svelte.ts', updBar: 'UpdBar.svelte', renderView: 'RenderView.svelte',
   route: 'router.ts', viewKey: 'router.ts', pageKey: 'router.ts' };
 REPLACED.applyRegion = 'the page re-reads through its area load on a live tick and Svelte patches it in place (RenderView.svelte)';
+// The changes area (M6): the server answers what the mockup computed in the client.
+Object.assign(REPLACED, { chgItem: 'the option markup inside ViewCheckChange.svelte', chgGo: 'go() in ViewCheckChange.svelte', CHG_RECENT: 'readRecent in lib/changeCheck.ts', svcRevisions: 'revisionsOf in data/api/changes.ts (fleet-entities revisions)', fetchWindow: 'loadHistory in data/api/changes.ts (the fleet-history window)' });
 const OVERRIDE = {
   liveTick: { phase: 'M3', area: 'live' }, viewGlossary: { phase: 'M10', area: 'arrives' },
   viewKey: { phase: 'M3', area: 'router' }, pageKey: { phase: 'M3', area: 'router' }, routeCode: { phase: 'M5', area: 'entity' }, route: { phase: 'M3', area: 'router' }, renderView: { phase: 'M3', area: 'router' },

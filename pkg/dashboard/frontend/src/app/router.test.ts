@@ -43,6 +43,16 @@ describe('the port router', () => {
     expect(r).toMatchObject({ kind: 'area', key: '/delivery', load });
   });
 
+  it('resolves a sub-page of another area\'s entity to its own area first', () => {
+    const own = async () => ({ default: (() => {}) as unknown as Area['default'] });
+    const svc = async () => ({ default: (() => {}) as unknown as Area['default'] });
+    AREAS.services = svc;
+    AREAS['services/*/changes'] = own;
+    expect(route('#/services/a/changes')).toMatchObject({ kind: 'area', load: own });
+    expect(route('#/services/a/contract')).toMatchObject({ kind: 'area', load: svc });
+    expect(route('#/services/a')).toMatchObject({ kind: 'area', load: svc });
+  });
+
   it('keys a page without its pins and drill', () => {
     expect(pageKey('/delivery/stages/')).toBe('/delivery');
     expect(viewKey('#/services/a?pin=svc:b&drill=x&tab=c')).toBe('/services/a?tab=c');

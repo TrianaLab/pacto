@@ -5,6 +5,7 @@ import { openSearch, openDialog, pathOf } from './ui.svelte.ts';
 import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 import { toastAct } from './kit/acting.ts';
 import { forceTick } from './data/live.svelte.ts';
+import { titleTruncated, markScrollers } from './kit/post.ts';
 
 // What an area registers for the suite (the fleet map's bench); __mock reads it, so window stays written only here.
 export const areaHooks: { bench?: (frames?: number) => unknown } = {};
@@ -25,5 +26,8 @@ export function installHooks() {
     __liveTick: (changed: boolean) => forceTick(!!changed),
     // the mockup's __mock.bench(frames): draw times of the fleet map zooming from the fleet into its largest group
     __mock: { bench: (frames?: number) => areaHooks.bench?.(frames) ?? null },
+    // the page post-processors the long-values pass re-runs after it swaps every name for a long one
+    titleTruncated: () => titleTruncated(),
+    markScrollers: () => markScrollers(),
   });
 }

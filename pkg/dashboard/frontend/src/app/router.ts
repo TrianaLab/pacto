@@ -9,11 +9,14 @@ export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // An area module: its page, and the read that fills its props before the page renders (absent: the page reads nothing).
 export type Area = { default: Component<any>; load?: (r: Route) => Promise<Record<string, unknown>> };
 
-// The area chunks by top-level segment ('' is Home). The only place a view is imported, and only through import().
+// The area chunks by top-level segment ('' is Home), or by '<segment>/*/<third segment>' when a sub-page of another
+// area's entity is its own area (services/*/changes is the changes area). The only place a view is imported, and only
+// through import().
 export const AREAS: Record<string, () => Promise<Area>> = {
   '': () => import('./views/home/index.ts'),
   graph: () => import('./views/home/index.ts'),
   feed: () => import('./views/home/feed.ts'),
+  changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
 };
 
 // The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses (its ovHref and
@@ -69,6 +72,6 @@ export function route(hash = location.hash): Resolved {
   }
   for (const [re, to] of REDIRECTS) if (re.test(path)) return { kind: 'redirect', to: '#' + keepQuery(path.replace(re, to), queryOf(hash)) };
   const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
-  const load = AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined;
+  const load = (r.seg.length > 2 && AREAS[`${r.seg[0]}/*/${r.seg[2]}`]) || (AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined);
   return load ? { kind: 'area', key: pageKey(path), route: r, load } : { kind: 'notyet', route: r, legacy: legacyHref(path) };
 }

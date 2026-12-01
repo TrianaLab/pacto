@@ -19,6 +19,10 @@ const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 // REAL=1 opens each route's `dashboard:` hash (the mockup scheme with demo names) instead of its `mock:` hash.
 // This file is the master now; e2e/parity-map.yaml is the retiring Svelte-side copy and is no longer compared.
 const HASH = ENV.REAL ? 'dashboard' : 'mock';
+// a landmark names the mockup's entities in its heading (h2:Who does invoices break, ...): with REAL=1 each word that is a
+// mockup name reads as its demo name (names.mjs), so the heading is compared with the page that draws the demo's data
+const { N } = await import('./names.mjs');
+const mark = (m) => (ENV.REAL && m ? m.split(' ').map((t) => t.replace(/^([\w.@/-]+?)([,?:;!]*)$/, (_, w, p) => (N[w] ?? w) + p)).join(' ') : m);
 const ids = map.routes.map((r) => r.id);
 ok(new Set(ids).size === ids.length, 'route ids are unique');
 
@@ -54,11 +58,11 @@ for (const r0 of map.routes) {
   await p.goto(BASE + r[HASH]); await ENV.booted(p); await p.waitForTimeout(1000);
   const s = await p.evaluate(probe, map.viewport.width);
   const keys = [...new Set(s.hs.map((h) => h.key))];
-  const want = r.landmarks.map((l) => l.mock);
+  const want = r.landmarks.map((l) => mark(l.mock));
   ok(keys.join('|') === want.join('|'), `${r.id}: headings in order are exactly the landmarks${keys.join('|') === want.join('|') ? '' : ` (mockup: ${keys.join(' | ')})`}`);
-  const at = (id) => s.hs.find((h) => h.key === r.landmarks.find((l) => l.id === id)?.mock);
+  const at = (id) => s.hs.find((h) => h.key === mark(r.landmarks.find((l) => l.id === id)?.mock));
   for (const l of r.landmarks) {
-    const hits = s.hs.filter((h) => h.key === l.mock);
+    const hits = s.hs.filter((h) => h.key === mark(l.mock));
     ok(hits.length === (l.count ?? 1), `${r.id} ${l.id}: count ${hits.length}`);
     if (hits.length && !l.anyFold) ok((hits[0].top < s.H) === l.aboveFold, `${r.id} ${l.id}: aboveFold ${l.aboveFold} (top ${Math.round(hits[0].top)})`);
   }

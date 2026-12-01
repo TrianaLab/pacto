@@ -1,0 +1,202 @@
+// The changes area (#600, phase M6): the sankey draws the mockup's own markup (changes.fixtures.json, recorded from the
+// approved mockup by scripts/mockup-fixtures.mjs), and every page draws what the API answered and nothing else: a
+// breaking change lists its affected consumers with their confidence, unknown is never counted as compatible, a name
+// resolves to a key or to nothing, and the history and the compare read fleet-history and fleet-compare.
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { mount, unmount, flushSync, type Component } from 'svelte';
+import fixtures from './changes.fixtures.json';
+import Sankey from './Sankey.svelte';
+import ViewChanges from './ViewChanges.svelte';
+import ViewExtChanges from './ViewExtChanges.svelte';
+import AggDiff from './AggDiff.svelte';
+import HistorySection from './HistorySection.svelte';
+import { canonAll } from '../../kit/canon.ts';
+import { api, type ProductImpact, type HistoryWindow, type RevisionCompare } from '../../../lib/api.ts';
+import { resolve, pairOf, tallyOf, verdictOf, compareToken, loadHistory, type Consumer } from '../../data/api/changes.ts';
+import { forget } from '../../data/core.ts';
+
+let app: ReturnType<typeof mount> | undefined;
+afterEach(() => {
+  if (app) unmount(app);
+  app = undefined;
+  document.body.innerHTML = '';
+  forget();
+  vi.restoreAllMocks();
+  history.replaceState(null, '', '#/');
+});
+const draw = (C: Component<any>, props: Record<string, unknown>) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+  app = mount(C, { target: document.body, props });
+  flushSync();
+  return document.body;
+};
+const canonHtml = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return canonAll(t.content); };
+
+const meta = { schemaVersion: '1', snapshotId: 's1', asOf: '2026-11-30T10:00:00Z', completeness: 'complete', sourceCounts: { total: 1, available: 1, partial: 0, stale: 0, unavailable: 0 }, clusters: [{ id: 'c1', name: 'eu-prod', status: 'available', targets: 3 }] } as ProductImpact['meta'];
+const ref = (label: string, kind = 'service') => ({ kind, key: label, label, href: '' });
+const consumer = (name: string, verdict: string, confidence: string, extra: Partial<Consumer> = {}) => ({ service: ref(name), path: [], pathTotal: 1, pathTruncated: false, depth: 1, direct: true, confidence, compatibilityVerdict: verdict, provenance: 'declared', owner: 'team-' + name, clusters: ['c1'], ...extra }) as Consumer;
+const preview = { items: [], total: 0, count: 0, truncated: false };
+function impact(over: Partial<ProductImpact> = {}): ProductImpact {
+  return {
+    service: ref('billing'), owners: preview, activeTargets: preview, templates: preview, meta, snapshotId: 's1', snapshotMatch: true, classification: 'BREAKING', gate: 'blocked', gateReason: 'the change is BREAKING',
+    limitations: { total: 0, count: 0, truncated: false, items: [] },
+    changes: { total: 2, count: 2, truncated: false, breaking: 1, potential: 0, nonBreaking: 1, items: [{ path: 'interfaces.api.PUT /orders/{id}/cancel', type: 'removed', classification: 'BREAKING' }, { path: 'configuration.retryBudget', type: 'added', classification: 'NON_BREAKING' }] },
+    consumers: {
+      items: [consumer('checkout', 'incompatible', 'contractual'), consumer('ledger', 'unknown', 'inferred', { unseen: true }), consumer('reports', 'compatible', 'declared')],
+      highlights: [], total: 3, matching: 3, count: 3, limit: 50, offset: 0, truncated: false, refused: 0, direct: 3, beyondRanking: 0, noOwner: 0, owners: 3,
+      byVerdict: [], byConfidence: [], byOwner: [], byOutcome: [{ key: 'incompatible', count: 1 }, { key: 'unknown', count: 1 }, { key: 'compatible', count: 1 }, { key: 'unclassified', count: 0 }], unseen: 1,
+    },
+    ...over,
+  } as ProductImpact;
+}
+const svc = { key: 'billing', name: 'billing', version: '1.4.0', owner: 'team-billing' };
+const revs = [{ key: 'r3', v: '2.0.0', tag: 'newest' }, { key: 'r2', v: '1.4.0', tag: 'running' }, { key: 'r1', v: '1.3.0' }];
+
+describe('the sankey', () => {
+  const fx = fixtures as Record<string, { call: string; html: string }>;
+  const cases: Record<string, Record<string, unknown>> = {
+    'sankey-compare': { left: { label: 'billing <2>.0.0' }, mids: [{ k: 'b', label: 'removes PUT /orders/{id}/cancel', tone: 'err' }, { k: 'a', label: 'adds POST cancellations & retryBudget', tone: 'ok' }], rights: [{ k: 'inc', label: 'incompatible', tone: 'err', glyph: '✕' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }, { k: 'ok', label: 'compatible', tone: 'ok', glyph: '✓' }], flows: [{ from: 'b', to: 'inc', n: 3 }, { from: 'b', to: 'unk', n: 1 }, { from: 'a', to: 'ok', n: 5 }] },
+    'sankey-empty-lane': { left: { label: 'stripe 0.0.2' }, mids: [{ k: 'm', label: 'OpenAPI document moved', tone: 'info' }], rights: [{ k: 'att', label: 'need attention', tone: 'info', glyph: 'i' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }], flows: [{ from: 'm', to: 'att', n: 2 }, { from: 'm', to: 'unk', n: 0 }] },
+  };
+  for (const [id, props] of Object.entries(cases)) it(`draws the mockup's markup: ${id}`, () => {
+    expect(canonAll(draw(Sankey, props))).toBe(canonHtml(fx[id].html));
+  });
+});
+
+describe('a service\'s Changes', () => {
+  const props = { svc, revs, pair: [revs[1], revs[0]], ev: false, imp: impact(), landed: [], code: null, page: 1 };
+
+  it('lists the consumers a breaking change affects, with their confidence', () => {
+    const body = draw(ViewChanges, props);
+    expect(body.querySelector('.gate .stamp')!.textContent).toBe('Blocked');
+    const rows = [...body.querySelectorAll('.tv tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+    expect(rows).toEqual([['checkout', 'team-checkout', 'contractual'], ['ledger', 'team-ledger', 'inferred'], ['reports', 'team-reports', 'declared']]);
+    const inc = body.querySelector('.vlane.vl-err')!;
+    expect(inc.querySelector('.vh b')!.textContent).toBe('1');
+    expect(inc.querySelector('a.chipl')!.getAttribute('title')).toBe('eu-prod / checkout, owner team-checkout, confidence contractual');
+    expect(body.querySelector('.sankey')!.textContent).toContain('✕ removes interfaces.api.PUT /orders/{id}/cancel');
+  });
+
+  it('counts a consumer on a cluster Pacto cannot see as unknown, never as compatible', () => {
+    const body = draw(ViewChanges, props);
+    const unk = body.querySelector('.vlane.vl-unknown a.chipl')!;
+    expect(unk.textContent).toContain('ledger');
+    expect(unk.getAttribute('title')).toContain('on a cluster Pacto cannot see right now');
+    expect(body.querySelector('.gate b')!.textContent).toContain('1 on a cluster Pacto cannot see right now count as unknown');
+  });
+
+  it('pages the consumers table past 50 matching consumers (the parity map\'s Previous page and Next page)', () => {
+    const base = impact();
+    const body = draw(ViewChanges, { ...props, page: 2, imp: { ...base, consumers: { ...base.consumers, matching: 120, total: 120 } } });
+    const pager = body.querySelector('.pager [role=navigation]')!;
+    expect(pager.querySelector('[aria-label="Previous page"]')).not.toBeNull();
+    expect(pager.querySelector('[aria-label="Next page"]')).not.toBeNull();
+    expect(pager.querySelector('[aria-current=page]')!.textContent).toBe('2');
+    expect(body.querySelector('.pager span')!.textContent).toBe('51–100 of 120');
+  });
+
+  it('shows the answer\'s asOf and says a partial answer is partial', () => {
+    const body = draw(ViewChanges, { ...props, imp: impact({ meta: { ...meta, completeness: 'partial' } }) });
+    expect(body.querySelector('.asof-t')!.textContent).toMatch(/Nov 30, 2026/);
+    expect(body.querySelector('.gate .more')!.textContent).toContain('Partial answer');
+  });
+
+  it('says a service with one revision has nothing to compare', () => {
+    const body = draw(ViewChanges, { ...props, revs: revs.slice(0, 1), pair: null, imp: null });
+    expect(body.querySelector('.empty b')!.textContent).toBe('billing has one revision');
+  });
+});
+
+describe('an external system\'s Changes', () => {
+  it('reads the move of its inferred contract and never counts a consumer as fine', () => {
+    const imp = impact({ gate: 'unverified', external: { identity: 'stripe', change: { from: '0.0.1', to: '0.0.2', checked: false, openapiTo: 'sha256:b' } }, consumers: { ...impact().consumers, items: [consumer('checkout', '', 'inferred', { effect: 'attention' }), consumer('ledger', '', 'inferred', { effect: 'unknown' })], byOutcome: [{ key: 'attention', count: 1 }, { key: 'unknown', count: 1 }] } });
+    const body = draw(ViewExtChanges, { name: 'stripe', ext: { key: 'stripe', name: 'Stripe', version: '', owner: '' }, imp, page: 1 });
+    expect(body.querySelector('h2')!.textContent).toBe('Who does a change to stripe reach?');
+    expect(body.querySelector('.faside .stamp')!.textContent).toBe('Unverified');
+    expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.textContent, a.classList.contains('muted')])).toEqual([['i checkout', false], ['? ledger', true]]);
+    expect(body.querySelector('.sankey')!.textContent).toContain('OpenAPI document moved');
+  });
+});
+
+describe('the changes data', () => {
+  it('counts may-degrade and attention as unknown and nothing as compatible in an event answer', () => {
+    const ev = impact({ event: { kind: 'unavailable', service: 'billing' }, consumers: { ...impact().consumers, byOutcome: [{ key: 'breaks', count: 2 }, { key: 'may-degrade', count: 1 }, { key: 'unknown', count: 1 }] } });
+    expect(tallyOf(ev)).toEqual({ inc: 2, unk: 2, ok: 0 });
+    expect(verdictOf(consumer('a', 'compatible', 'declared', { effect: 'may-degrade' }), true)).toBe('unk');
+    expect(verdictOf(consumer('a', '', 'unknown'), false)).toBe('unk');
+  });
+
+  it('compares what runs against the newest, or the address\'s pair', () => {
+    expect(pairOf(revs, svc, null)!.map((r) => r.v)).toEqual(['1.4.0', '2.0.0']);
+    expect(pairOf(revs, svc, '1.3.0..1.4.0')!.map((r) => r.v)).toEqual(['1.3.0', '1.4.0']);
+    expect(pairOf(revs.slice(0, 1), svc, null)).toBeNull();
+  });
+
+  it('resolves a key first, then an exact name; several names are ambiguous', async () => {
+    const page = (entities: object[]) => Promise.resolve({ entities } as Awaited<ReturnType<typeof api.fleetEntities>>);
+    vi.spyOn(api, 'fleetEntities').mockReturnValueOnce(page([ref('Stripe', 'external'), { ...ref('x', 'external'), key: 'stripe', label: 'Stripe' }]));
+    expect(await resolve('external', 'stripe')).toMatchObject({ key: 'stripe' });
+    vi.spyOn(api, 'fleetEntities').mockReturnValueOnce(page([{ ...ref('a'), key: 'reg/a' }, { ...ref('a'), key: 'reg2/a' }]));
+    expect(await resolve('service', 'a')).toBe('ambiguous');
+    forget();
+    vi.spyOn(api, 'fleetEntities').mockReturnValueOnce(page([ref('ab')]));
+    expect(await resolve('service', 'a')).toBeNull();
+  });
+
+  it('turns the compare form\'s words into fleet-compare names', () => {
+    expect(['running in production', 'Latest', 'last breaking', 'first version', '1.2.0'].map(compareToken)).toEqual(['running:production', 'latest', 'last-breaking', 'first', '1.2.0']);
+  });
+});
+
+const hist = (over: Partial<HistoryWindow> = {}): HistoryWindow => ({
+  service: ref('billing'), revisions: 7, matching: 7, completeness: 'complete', meta,
+  bins: [{ start: '2026-01-01T00:00:00Z', end: '2026-02-01T00:00:00Z', revisions: 3 }, { start: '2026-02-01T00:00:00Z', end: '2026-03-01T00:00:00Z', revisions: 4, breaking: 1, held: 1 }],
+  ticks: [{ key: 'r1', version: '1.0.0', at: '2026-01-02T00:00:00Z' }, { key: 'r5', version: '2.0.0', at: '2026-02-10T00:00:00Z' }],
+  marks: [{ key: 'r5', class: 'breaking', version: '2.0.0', at: '2026-02-10T00:00:00Z', reason: 'removes PUT /x' }, { key: 'r7', class: 'held', version: '3.0.0', at: '2026-02-20T00:00:00Z' }],
+  running: [{ key: 'r6', version: '2.0.1', environment: 'production', targets: 2, at: '2026-02-15T00:00:00Z' }],
+  anchors: { first: { key: 'r1', version: '1.0.0', at: '2026-01-02T00:00:00Z' }, latest: { key: 'r6', version: '2.0.1', at: '2026-02-15T00:00:00Z' }, lastBreaking: { key: 'r5', version: '2.0.0', at: '2026-02-10T00:00:00Z' } },
+  groups: [
+    { label: '3.0', steps: [{ key: 'r7', version: '3.0.0', class: 'held', at: '2026-02-20T00:00:00Z' }] },
+    { label: '2.0', steps: [{ key: 'r6', version: '2.0.1', class: 'compatible', at: '2026-02-15T00:00:00Z', signers: ['ci@acme'] }, { key: 'r5', version: '2.0.0', class: 'breaking', reason: 'removes PUT /x', at: '2026-02-10T00:00:00Z' }] },
+    { label: '1.0', steps: [{ key: 'r4', version: '1.0.4', class: 'compatible', folded: 3, through: { key: 'r4', version: '1.0.4' }, at: '2026-01-20T00:00:00Z' }, { key: 'r1', version: '1.0.0', class: 'initial', at: '2026-01-02T00:00:00Z' }] },
+  ],
+  ...over,
+}) as HistoryWindow;
+
+describe('the history section', () => {
+  it('groups the window\'s revisions by major and minor and folds a run of compatible patches', () => {
+    history.replaceState(null, '', '#/services/billing/contract?gx=1.0,2.0');
+    const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 }, curVer: '2.0.1' });
+    expect([...body.querySelectorAll('.vgt')].map((e) => e.textContent)).toEqual(['3.x › 3.0', '2.x › 2.0', '1.x › 1.0']);
+    expect(body.querySelector('.vfold b')!.textContent).toBe('3 compatible patches');
+    expect(body.querySelector('.vs2.on .vstep2')!.getAttribute('href')).toBe('#/services/billing/v/2.0.1');
+    expect(body.querySelector('.vg.open .pill.e')!.textContent).toBe('✕ 1');
+    expect(body.querySelector('h2')!.textContent).toBe('How has this contract changed over time?');
+  });
+
+  it('picks A then B and opens their compare', () => {
+    history.replaceState(null, '', '#/services/billing/contract?gx=2.0');
+    const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 } });
+    (body.querySelector('.pick[data-pick="2.0.0"]') as HTMLButtonElement).click();
+    expect(location.hash).toContain('ca=2.0.0');
+  });
+
+  it('reads the brushed window as a span of the whole history\'s bins', async () => {
+    const spy = vi.spyOn(api, 'fleetHistory').mockImplementation(async () => hist());
+    const r = await loadHistory('billing', new URLSearchParams('hw=1-1&fb=1'));
+    expect(r).toMatchObject({ a: 1, b: 1 });
+    expect(spy).toHaveBeenLastCalledWith({ service: 'billing', since: '2026-02-01T00:00:00Z', until: '2026-03-01T00:00:00Z', breaking: true });
+  });
+});
+
+describe('the compare of two revisions', () => {
+  it('lists every change by section with the revision that introduced it', () => {
+    const cmp = { service: ref('billing'), a: { key: 'r1', version: '1.0.0' }, b: { key: 'r6', version: '2.0.1' }, classification: 'BREAKING', completeness: 'complete', steps: 5, meta,
+      changes: [{ category: 'operations', path: 'PUT /x', type: 'removed', classification: 'BREAKING', introducedBy: { key: 'r5', version: '2.0.0' } }, { category: 'configuration', path: 'retryBudget', type: 'added', classification: 'NON_BREAKING' }] } as RevisionCompare;
+    const body = draw(AggDiff, { name: 'billing', cmp });
+    expect(body.querySelector('h2')!.textContent).toBe('What changed from 1.0.0 to 2.0.1?');
+    const removed = body.querySelector('.vdiff section')!;
+    expect(removed.querySelector('.dchip.del')!.textContent).toBe('✕removes PUT /xintroduced in 2.0.0');
+    const nc = [...body.querySelectorAll('.vdiff section')].find((s) => s.querySelector('h3')!.textContent === 'Not comparable')!;
+    expect(nc.querySelector('.dchip.unk')!.textContent).toContain('adds retryBudget');
+  });
+});
