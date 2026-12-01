@@ -610,6 +610,10 @@ func blockRows() []surfaceRow {
 			"rekor-url", "trusted-root"),
 		alike("block plan", "", "", why, "trust"),
 		alike("block plan", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
+		alike("block plan", "", "", whyAcceptUnsigned, "accept-unsigned"),
+		alike("block publish", "", "", whyAcceptUnsigned, "accept-unsigned"),
+		alike("block test", "", "", whyTestPlan, "accept-unsigned"),
+		alike("block list", "", "", "a Sigstore trusted root on the person's machine that the catalogs' keyless signatures verify under: MCP and the dashboard verify under the root their installation names", "trusted-root"),
 		alike("block get", "", "", whySchema, "detail", "path", "cursor", "limit"),
 		alike("block get", "", "", "pacto_block_get.provider and GET /api/block/get?provider answer the same setup steps", "setup"),
 		alike("block get", "", "", "a kind/name is looked up in the registry's organization index from the CLI; MCP and the dashboard take a pinned ref", "registry"),
@@ -631,6 +635,10 @@ func blockRows() []surfaceRow {
 // MCP and the dashboard judge publishers by the installation's own list
 // (TestImportTrustFlagsNotOnMCP).
 const whyRunTrust = "a person trusts a publisher for one run from the CLI only: MCP and the dashboard judge with the publishers their installation lists, and an agent never names whom to trust"
+
+// whyAcceptUnsigned: accepting an unsigned producer package's digest is a
+// person's CLI choice, recorded as their signed acceptance.
+const whyAcceptUnsigned = "a person accepts an unsigned producer package's digest once from the CLI and the publish records it as their signed acceptance: an agent never accepts what nobody signed"
 
 // whyTrustFile: a trust list read from the person's machine is a CLI-only,
 // offline input; MCP and the dashboard judge with the installation's own.

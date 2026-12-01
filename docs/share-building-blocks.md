@@ -61,7 +61,10 @@ blocks:
 A publisher is a keyless identity with its issuer, or a PEM public key. An
 optional `kinds` list limits the block kinds it is trusted for. A producer
 package installs controllers in the cluster, so Pacto trusts one only from
-a publisher whose `kinds` lists `producer`. An empty list trusts nobody, so
+a publisher whose `kinds` lists `producer`. A person accepts an unsigned
+package once on a catalog start with `--accept-unsigned <digest>`: the
+publish records that acceptance, signed by the person, and later runs read
+it in place of the flag. An empty list trusts nobody, so
 every import waits for a person. The chart
 renders both lists into the ConfigMap `<release>-blocks`, at most 32
 publishers and 16 catalogs; the
@@ -98,6 +101,9 @@ pacto block publish --plan import.plan.json
 An agent plans the same import with `pacto_block_plan` and the start
 `{import: "a/team-cache"}`; the CLI and MCP answer the same intent digest.
 `import:<ref>` names a block by its reference instead of a catalog entry.
+A golden path imports the same way, as a template
+(`golden-path/go-http --start import:a/go-http`); a block of another kind is
+refused.
 
 The plan resolves the reference to a digest, verifies the signature, judges
 the signer against `blocks.publishers` and runs `pacto block test` locally.

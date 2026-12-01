@@ -111,7 +111,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	if err != nil {
 		return block.Plan{}, catalogDraft{}, err
 	}
-	if refused := pl.importEntries(ctx, pack); len(refused) > 0 {
+	if refused := pl.importEntries(ctx, pack, registry); len(refused) > 0 {
 		return block.Plan{Name: pack.Name, Refusals: refused, NeedsPerson: personCodes(refused)}, catalogDraft{}, &refused[0]
 	}
 	d := catalogDraft{pack: pack, registry: registry}
@@ -147,11 +147,18 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 // against the publishers the installation trusts and the run's own trust
 // (the Pacto release signer when the run names none), and, for a bundle,
 // the suite run here. A catalog is a list, never an authority: the pack's
-// signer vouches for no entry.
-func (pl catalogPlanner) importEntries(ctx context.Context, pack catalogpack.Pack) []refusal.Refusal {
+// signer vouches for no entry. An unsigned package passes when a person
+// accepts its digest in this run or accepted its copy in registry before.
+func (pl catalogPlanner) importEntries(ctx context.Context, pack catalogpack.Pack, registry string) []refusal.Refusal {
 	caller := BlockCallerOf(ctx)
 	if caller.RunTrust.empty() {
 		caller.RunTrust = RunTrust{Publisher: externalcatalog.DefaultSigner, Issuer: externalcatalog.DefaultIssuer}
+	}
+	caller.AcceptUnsigned = slices.Clone(caller.AcceptUnsigned)
+	for _, e := range pack.Entries {
+		if e.Kind == catalogpack.KindPackage && pl.s.unsignedAccepted(ctx, targetRepo(registry, e), e.Digest()) {
+			caller.AcceptUnsigned = append(caller.AcceptUnsigned, e.Digest())
+		}
 	}
 	ctx = WithBlockCaller(ctx, caller)
 	for _, e := range pack.Entries {
@@ -351,12 +358,34 @@ func (pl catalogPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	got := seen(ctx)
 	for i, e := range d.pack.Entries {
 		done, err := pl.publishEntry(ctx, d, e, d.rows[i].Action, signer)
+		if err == nil && d.rows[i].Action == catalogCopy {
+			err = pl.recordUnsigned(ctx, d, e, a)
+		}
 		if err != nil {
 			return block.Ref{}, err
 		}
 		got.Catalog = append(got.Catalog, done)
 	}
 	return block.Ref{}, nil
+}
+
+// recordUnsigned attaches a person's acceptance to the copy of e when e is
+// an unsigned package whose digest this run accepts, so later runs read it
+// in place of --accept-unsigned. An agent, or a signer that names no
+// person, writes a draft, which no later run reads as accepted.
+// ponytail: only a copied package is recorded; a kept one needs the flag on every run.
+func (pl catalogPlanner) recordUnsigned(ctx context.Context, d catalogDraft, e catalogpack.Entry, a block.Approval) error {
+	caller := BlockCallerOf(ctx)
+	if e.Kind != catalogpack.KindPackage || !slices.Contains(caller.AcceptUnsigned, e.Digest()) {
+		return nil
+	}
+	c, err := pl.s.declareSigner(ctx, caller.Declare.Signing, a.Agent)
+	if err != nil {
+		return err
+	}
+	target := targetRepo(d.registry, e)
+	acc := importAcceptance{Source: e.Ref, Catalog: d.pack.Name, Target: target + ":" + e.Version + "@" + e.Digest(), SignedBy: signedByNobody, TrustedBy: trustedByPerson}
+	return pl.s.attachAcceptance(ctx, pl.s.env().publishRegistry(), c, a, acc, target, e.Digest())
 }
 
 // signer is who signs the rewritten golden paths: the publish's signer,

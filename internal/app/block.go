@@ -58,6 +58,11 @@ type BlockCaller struct {
 	// --trust-key); a catalog pack it does not name is checked against the
 	// Pacto release signer.
 	RunTrust RunTrust
+	// AcceptUnsigned is the digests of unsigned producer packages a person
+	// accepts for this run on a catalog start (the CLI's --accept-unsigned):
+	// the publish records each as the person's acceptance, which later runs
+	// read in its place. The MCP tools and the HTTP routes never set it.
+	AcceptUnsigned []string
 	// Facts are the installation facts the kernel judges with (a trust
 	// file, or the advertisement of the installation --detected names):
 	// none when the surface read none.

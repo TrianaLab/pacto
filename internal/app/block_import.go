@@ -46,6 +46,10 @@ const (
 	// trustedBySettings and trustedByRun say who trusted the signer.
 	trustedBySettings = "blocks.publishers"
 	trustedByRun      = "this run"
+	// trustedByPerson says a person accepted an unsigned package's digest,
+	// signed by nobody.
+	trustedByPerson = "a person's acceptance of its digest"
+	signedByNobody  = "nobody: unsigned"
 )
 
 // RunTrust is whom a person trusts for one CLI run, on an import or a
@@ -309,6 +313,9 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 	}
 	verr := publish.VerifyDigest(ctx, reg, func([]byte, []byte) (string, error) { return "", errors.New("unread") }, src.Repo, src.Digest)
 	if errors.Is(verr, publish.ErrNoSignature) {
+		if kind == block.KindProducer && slices.Contains(caller.AcceptUnsigned, src.Digest) {
+			return signedByNobody, trustedByPerson, nil
+		}
 		return "", "", importUnverified(at, at+" is held: no signature is attached to it")
 	}
 	if tm, rerr := declareRoot(caller.Declare.Signing.TrustedRoot); rerr == nil {
@@ -327,7 +334,36 @@ func importNotTrusted(at, msg string) *refusal.Refusal {
 
 func importUnverified(at, msg string) *refusal.Refusal {
 	return refusal.New(refusal.BlockSignatureUnverified, at, msg).
-		WithCLI("add the publisher's key or identity to blocks.publishers, or import once with --trust-key <key>, or --trust-publisher <identity> --trust-issuer <issuer>")
+		WithCLI("add the publisher's key or identity to blocks.publishers, or import once with --trust-key <key>, or --trust-publisher <identity> --trust-issuer <issuer>; " +
+			"an unsigned producer package a person accepts once with --accept-unsigned <digest>")
+}
+
+// unsignedAccepted says a person of this installation accepted the
+// unsigned package repo@digest before: an accepted acceptance attached to
+// it, of at most maxImportReferrers read, whose signature verifies keyless
+// as a person the installation signer policy allows. Anything unread is
+// not accepted.
+func (s *Service) unsignedAccepted(ctx context.Context, repo, digest string) bool {
+	caller := BlockCallerOf(ctx)
+	o := caller.Declare.Signing
+	reg := s.store(caller.Declare)
+	refs, err := reg.Referrers(ctx, repo, digest, blockAcceptanceType)
+	tm, rerr := declareRoot(o.TrustedRoot)
+	if err != nil || rerr != nil {
+		return false
+	}
+	for _, d := range refs[:min(len(refs), maxImportReferrers)] {
+		if acc, err := newestAcceptance(ctx, reg, repo, []string{d}); err != nil || acc.State != importAccepted {
+			continue
+		}
+		signers, _ := publish.SignersOf(ctx, reg, tm, o.TrustedRoot == "", repo, d)
+		for _, id := range signers {
+			if delivery.Classified(id, o.Rules).Class == delivery.ClassHuman && checkInstallationSigner(id, o.Policy) == nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // namedVerifier is one publisher a block may be signed by, and who trusts it.
@@ -440,16 +476,29 @@ func (pl importPlanner) Publish(ctx context.Context, p block.Plan, a block.Appro
 			return block.Ref{}, err
 		}
 	}
+	if err := s.attachAcceptance(ctx, reg, c, a, acc, d.target, digest); err != nil {
+		return block.Ref{}, err
+	}
+	return block.Ref{Repo: d.target, Version: d.version, Digest: digest}, nil
+}
+
+// attachAcceptance attaches acc to repo@digest, last, signed by c when it
+// signs at all: accepted when c is a person's login and no agent asked,
+// else a draft on behalf of whom a names, which a person accepts by
+// importing again.
+func (s *Service) attachAcceptance(ctx context.Context, reg publish.Registry, c signerChoice, a block.Approval, acc importAcceptance, repo, digest string) error {
+	var signer *signing.Signer
+	if c.Source != signerNone {
+		signer = &c.Signer
+	}
 	acc.State, acc.Actor, acc.OnBehalfOf = importDraft, c.Identity.Subject, a.OnBehalfOf
 	if !a.Agent && c.MayDeclare {
 		acc.State = importAccepted
 	}
 	acc.AcceptedAt = s.env().now().UTC().Format("2006-01-02T15:04:05.000000000Z")
 	body, _ := json.Marshal(acc) // plain data
-	if _, err := attachSigned(ctx, reg, signer, blockAcceptanceType, body, d.target, digest); err != nil {
-		return block.Ref{}, err
-	}
-	return block.Ref{Repo: d.target, Version: d.version, Digest: digest}, nil
+	_, err := attachSigned(ctx, reg, signer, blockAcceptanceType, body, repo, digest)
+	return err
 }
 
 // attachSigned attaches body to repo@digest as artifactType and, with a

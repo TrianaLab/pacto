@@ -725,3 +725,64 @@ func TestImportIsKindAware(t *testing.T) {
 		t.Fatalf("%v %+v", err, p)
 	}
 }
+
+// TestUnsignedPackageAcceptedOnce: an unsigned producer package in a
+// catalog is held until a person accepts its digest; publishing records
+// that acceptance on the copy, which the next run reads in place of the
+// flag. A draft or an unsigned planted acceptance accepts nothing.
+func TestUnsignedPackageAcceptedOnce(t *testing.T) {
+	e := newImportEnv(t)
+	src := e.host + "/vendor/catalog/pkg-unsigned"
+	digest := e.pushArtifact(t, src, "1.0.0", "application/vnd.test.package", []byte("unsigned"), nil)
+	ref := e.pushPack(t, catalogpack.Pack{Name: "unsigned", Version: "2.0.0", Entries: []catalogpack.Entry{
+		{Name: "pkg-unsigned", Kind: catalogpack.KindPackage, Ref: src + "@" + digest, Version: "1.0.0"}}}, e.vendor)
+	caller := func(accept ...string) context.Context {
+		return WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}, AcceptUnsigned: accept,
+			Declare: DeclareRequest{Signing: declareSigning{TrustedRoot: e.root, FulcioURL: e.ss.Fulcio, TimestampURL: e.ss.TSA}}})
+	}
+	c := block.Change{Kind: block.KindOffering, Registry: e.registry, Start: &block.Start{Catalog: &ref}}
+	k := e.svc.BlockKernel()
+	target := e.registry + "/crossplane/pkg-unsigned"
+	p, err := k.PlanChange(caller(), c)
+	refusedWith(t, err, p, refusal.BlockSignatureUnverified)
+	if !strings.Contains(p.Refusals[0].CLI, "--accept-unsigned") {
+		t.Fatal(p.Refusals[0].CLI)
+	}
+	// An agent's draft is recorded and accepts nothing.
+	if _, err := k.Publish(caller(digest), e.plan(t, caller(digest), c), block.Approval{Agent: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.acceptances(t, target, digest); len(got) != 1 || got[0].State != importDraft || got[0].TrustedBy != trustedByPerson {
+		t.Fatalf("%+v", got)
+	}
+	if e.svc.unsignedAccepted(caller(), target, digest) {
+		t.Fatal("a draft accepted the package")
+	}
+	// A planted acceptance, accepted but unsigned, accepts nothing.
+	if _, err := publish.Attach(t.Context(), e.reg, blockAcceptanceType, []byte(`{"state":"accepted","acceptedAt":"9"}`), target, digest); err != nil {
+		t.Fatal(err)
+	}
+	if e.svc.unsignedAccepted(caller(), target, digest) {
+		t.Fatal("an unsigned acceptance accepted the package")
+	}
+	// A person's acceptance is read by the next run in place of the flag.
+	if err := (catalogPlanner{e.svc}).recordUnsigned(caller(digest), catalogDraft{registry: e.registry, pack: catalogpack.Pack{Name: "unsigned"}},
+		catalogpack.Entry{Name: "pkg-unsigned", Kind: catalogpack.KindPackage, Ref: src + "@" + digest, Version: "1.0.0"}, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	if !e.svc.unsignedAccepted(caller(), target, digest) {
+		t.Fatal("the person's acceptance was not read")
+	}
+	badKey := WithBlockCaller(t.Context(), BlockCaller{AcceptUnsigned: []string{digest}, Declare: DeclareRequest{Signing: declareSigning{Key: filepath.Join(t.TempDir(), "none.key")}}})
+	if err := (catalogPlanner{e.svc}).recordUnsigned(badKey, catalogDraft{registry: e.registry},
+		catalogpack.Entry{Name: "pkg-unsigned", Kind: catalogpack.KindPackage, Ref: src + "@" + digest, Version: "1.0.0"}, block.Approval{}); err == nil {
+		t.Fatal("recorded with a key that could not be read")
+	}
+	unreadRoot := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Signing: declareSigning{TrustedRoot: filepath.Join(t.TempDir(), "none.json")}}})
+	if e.svc.unsignedAccepted(unreadRoot, target, digest) {
+		t.Fatal("accepted under a trusted root that could not be read")
+	}
+	if p := e.plan(t, caller(), c); p.IntentDigest == "" {
+		t.Fatalf("%+v", p)
+	}
+}

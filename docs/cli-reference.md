@@ -387,6 +387,7 @@ pacto block plan <kind>[/<name>] [flags]
 
 ```
       --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept-unsigned stringArray      with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
       --action string                    what the change does to the block: edit (the default), delete or retire
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
@@ -479,6 +480,7 @@ pacto block publish [<kind>[/<name>]] [flags]
 
 ```
       --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept-unsigned stringArray      with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
       --action string                    what the change does to the block: edit (the default), delete or retire
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
@@ -573,6 +575,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 
 ```
       --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept-unsigned stringArray      with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
       --action string                    what the change does to the block: edit (the default), delete or retire
       --attach[=true|false]              sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN

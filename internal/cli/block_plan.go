@@ -43,6 +43,9 @@ type blockArgs struct {
 	// catalog start; templateTrust the golden-path start's template keys.
 	runTrust      app.RunTrust
 	templateTrust string
+	// acceptUnsigned is the digests of unsigned producer packages the
+	// person accepts on a catalog start.
+	acceptUnsigned []string
 	// overlay is the file of the overlay an import start narrows with.
 	overlay string
 }
@@ -82,6 +85,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.runTrust.Publisher, "trust-publisher", "", "with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)")
 	f.StringVar(&a.runTrust.Issuer, "trust-issuer", "", "the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)")
 	f.StringVar(&a.runTrust.Key, "trust-key", "", "with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher")
+	f.StringArrayVar(&a.acceptUnsigned, "accept-unsigned", nil, "with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more")
 	f.StringVar(&a.templateTrust, "trust", "", "with golden-path:, the template key or trust config the golden path is verified with (default $"+app.TrustEnv+")")
 	f.StringVar(&a.overlay, "overlay", "", "with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more")
 }
@@ -255,7 +259,7 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	if err != nil {
 		return bc, err
 	}
-	bc.RunTrust = a.runTrust
+	bc.RunTrust, bc.AcceptUnsigned = a.runTrust, a.acceptUnsigned
 	if a.trustFile != "" { // else blockCallerFor read the installation --detected names
 		if bc.Facts, err = trustFacts(a.trustFile); err != nil {
 			return app.BlockCaller{}, err
