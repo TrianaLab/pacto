@@ -35,10 +35,10 @@ export interface Route {
 // plural segment; the product entity-detail facade takes the singular kind. These
 // two maps are the ONE place the frontend translates between them.
 const KIND_PLURAL: Record<string, string> = {
-  service: 'services', revision: 'revisions', target: 'targets', owner: 'owners', source: 'sources', domain: 'domains', offering: 'offerings', external: 'externals',
+  service: 'services', revision: 'revisions', target: 'targets', owner: 'owners', source: 'sources', domain: 'domains', offering: 'offerings', external: 'externals', environment: 'environments',
 };
 const PLURAL_KIND: Record<string, string> = {
-  services: 'service', revisions: 'revision', targets: 'target', owners: 'owner', sources: 'source', domains: 'domain', offerings: 'offering', externals: 'external',
+  services: 'service', revisions: 'revision', targets: 'target', owners: 'owner', sources: 'source', domains: 'domain', offerings: 'offering', externals: 'external', environments: 'environment',
 };
 
 export function parseHash(hash: string | null | undefined): Route {
@@ -275,7 +275,7 @@ function parseFleet(path: string, query: string): Route {
     return { view: views[rest], params };
   }
 
-  const ent = rest.match(/^(services|revisions|targets|owners|sources|domains|offerings|externals)\/(.+)$/);
+  const ent = rest.match(/^(services|revisions|targets|owners|sources|domains|offerings|externals|environments)\/(.+)$/);
   if (ent) {
     // correlationID is the ticket or incident id an investigation carries into the
     // operations its page plans (the same key the delivery history filters by).

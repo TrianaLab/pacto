@@ -281,9 +281,10 @@ func TestListEntitiesKindsEnvironment(t *testing.T) {
 	}
 	var got []string
 	for _, e := range l.Entities {
-		got = append(got, e.Key+":"+e.Secondary)
+		got = append(got, e.Key+":"+e.Secondary+":"+e.Offering)
 	}
-	if !slices.Equal(got, []string{"pr-482:preview", "staging:"}) {
+	// An environment an offering produces names it, so the ladder marks it.
+	if !slices.Equal(got, []string{"pr-482:preview:environment-vcluster", "staging::"}) {
 		t.Errorf("environments = %v", got)
 	}
 	def, err := q.Entities(EntityFilter{})

@@ -42,7 +42,7 @@ export function installScaleFixture(): void {
     memo.set(s, out);
     return out;
   };
-  const ENTITY_KINDS = new Set(['service', 'revision', 'target', 'owner', 'domain', 'source', 'offering', 'external']);
+  const ENTITY_KINDS = new Set(['service', 'revision', 'target', 'owner', 'domain', 'source', 'offering', 'external', 'environment']);
   // Every entity reference carries its display label beside its key: lengthen the label,
   // keep the key. Owner names printed beside a service are lengthened the same way, and
   // so are the context bits a reference shows beside its name (its domain, its parent
@@ -3303,6 +3303,16 @@ function openGenerated(n: number): (page: Page) => Promise<void> {
   };
 }
 
+// 515-S13: the environment page of the generated fleet's first preview, pr-1, which
+// names the generator's environment offering.
+function openGeneratedEnvironment(n: number): (page: Page) => Promise<void> {
+  return async (page) => {
+    await page.goto(`/?fleet=${n}#/fleet/environments/pr-1`);
+    await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
+    await expect(page.getByTestId('environment-status')).toBeVisible({ timeout: 300_000 });
+  };
+}
+
 // 509-S12: the full map at a level of detail with what a pointer opens there (a
 // selected service or a group's tooltip), through the map's test hooks.
 type MapStateHooks = { idle: () => Promise<void>; select: () => boolean; pin: () => boolean };
@@ -3654,6 +3664,34 @@ export const ROUTES: Route[] = [
   { name: 'offering entity postgresql unsigned provisioning', hash: '#/fleet/offerings/postgresql' },
   { name: 'offering entity adapters', hash: '#/fleet/offerings/security-scanning' },
   { name: 'offering entity unresolved uses', hash: '#/fleet/offerings/shared-config' },
+  // 515-S13: the environment page, its table view, an environment offering's Targets
+  // expanded, the cluster a preview produced and the page over a generated fleet.
+  { name: 'environment entity', hash: '#/fleet/environments/pr-482' },
+  {
+    name: 'environment entity, table view',
+    open: async (page) => {
+      await page.goto('/#/fleet/environments/pr-482');
+      const table = page.locator('[data-testid=environment-table]');
+      await expect(table).toBeAttached({ timeout: 30_000 });
+      await table.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+    },
+  },
+  {
+    // environment-vcluster's in-cluster target needs no ProviderConfig, so the block is
+    // environment-cloud's: prod-eu unavailable, dev-eu available.
+    name: 'offering entity, environment targets expanded',
+    open: async (page) => {
+      await page.goto('/#/fleet/offerings/environment-cloud');
+      const block = page.locator('[data-testid=offering-targets] details');
+      await expect(block).toBeAttached({ timeout: 30_000 });
+      await block.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+      await expect(page.locator('[data-testid=offering-target]').first()).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    },
+  },
+  { name: 'cluster page, produced for environment', list: true, hash: '#/fleet/sources' },
+  { name: 'environment entity 3000', full: true, fleet: 3000, open: openGeneratedEnvironment(3000) },
+  { name: 'environment entity 10000', full: true, fleet: 10000, open: openGeneratedEnvironment(10000) },
   { name: 'change analysis offering event', hash: '#/fleet/changes?offering=postgresql&event=unavailable' },
   { name: 'change analysis external changed', hash: '#/fleet/changes?external=stripe&event=changed' },
   { name: 'change analysis external unavailable', hash: '#/fleet/changes?external=stripe&event=unavailable' },

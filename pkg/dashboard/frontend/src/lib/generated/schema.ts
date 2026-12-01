@@ -4842,6 +4842,8 @@ export interface components {
              */
             lifetime: "temporary" | "persistent" | "not-declared";
             name: string;
+            /** @description The declared reference of the offering that produces this environment's cluster; empty when no offering produces it */
+            offering?: string;
             /** @description Declared owner of this environment */
             owner?: components["schemas"]["Contract.Owner"];
             reason?: string;

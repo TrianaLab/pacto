@@ -124,9 +124,22 @@ func (q *Query) environmentListRefs() []EntityRef {
 	x := q.environmentIndex()
 	out := make([]EntityRef, 0, len(x.decls)+len(x.targets))
 	for _, n := range x.names() {
-		out = append(out, environmentEntityRef(n, x.decls[n]))
+		ref := environmentEntityRef(n, x.decls[n])
+		ref.Offering = q.declaredOffering(x.decls[n])
+		out = append(out, ref)
 	}
 	return out
+}
+
+// declaredOffering is the platform offering the first of decls that names
+// one resolves to, empty for none.
+func (q *Query) declaredOffering(decls []envDeclaration) string {
+	for _, dc := range decls {
+		if _, off := q.declarationView(dc); off != nil {
+			return q.snap.Services[off.ServiceKey].Offering
+		}
+	}
+	return ""
 }
 
 // environmentEntityRef is the reference to environment name; Secondary says

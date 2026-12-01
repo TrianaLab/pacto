@@ -490,6 +490,10 @@ describe('centralized fleet navigation builders', () => {
   it('builds product URLs from (kind, key)', () => {
     expect(fleetOverviewUrl()).toBe('#/fleet');
     expect(fleetEntityUrl('target', 'prod/k8s/app')).toBe('#/fleet/targets/prod%2Fk8s%2Fapp');
+    // An environment opens at #/fleet/environments/<name> and parses back to its kind.
+    expect(fleetEntityUrl('environment', 'pr-482')).toBe('#/fleet/environments/pr-482');
+    expect(parseHash('#/fleet/environments/pr-482')).toEqual({ view: 'fleet-entity', params: { kind: 'environment', key: 'pr-482' } });
+    expect(hashForHref('/fleet/environments/pr-482')).toBe('#/fleet/environments/pr-482');
     expect(fleetGraphFocusUrl('service', 'a/b')).toBe('#/fleet/graph/service/a%2Fb');
     expect(fleetAttentionUrl()).toBe('#/fleet/attention');
     expect(fleetAttentionUrl({ category: 'non-compliant' })).toBe('#/fleet/attention?category=non-compliant');

@@ -27,6 +27,7 @@
   import DomainEntity from './entity/DomainEntity.svelte';
   import OfferingEntity from './entity/OfferingEntity.svelte';
   import ExternalEntity from './entity/ExternalEntity.svelte';
+  import EnvironmentEntity from './entity/EnvironmentEntity.svelte';
   import InferredServiceEntity from './entity/InferredServiceEntity.svelte';
 
   // The unified entity route for every kind. It resolves the
@@ -267,6 +268,8 @@
           <OfferingEntity {detail} />
         {:else if detail.external}
           <ExternalEntity {detail} {canDeclare} {declareQuery} />
+        {:else if detail.environment}
+          <EnvironmentEntity {detail} />
         {/if}
         {#snippet failed(err, reset)}
           <EmptyState error title={`Couldn’t show this ${kindLabel(kind).toLowerCase()}`} message="Part of its record could not be drawn. Refresh to try again." onRetry={reset} />

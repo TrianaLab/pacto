@@ -142,9 +142,10 @@ type EntityRef struct {
 	// says Pacto cannot tell (service and target references only).
 	BusinessDomain        string `json:"businessDomain,omitempty"`
 	BusinessDomainUnknown bool   `json:"businessDomainUnknown,omitempty"`
-	// Offering is the platform offering a SERVICE reference provides and the
-	// name of an offering reference; Summary is a service reference's one-line
-	// purpose.
+	// Offering is the platform offering a SERVICE reference provides, the
+	// name of an offering reference and, in an environment listing, the
+	// offering that produces an ENVIRONMENT's cluster; Summary is a service
+	// reference's one-line purpose.
 	Offering string `json:"offering,omitempty"`
 	Summary  string `json:"summary,omitempty"`
 	// OfferingProvenance says where an offering reference's membership comes

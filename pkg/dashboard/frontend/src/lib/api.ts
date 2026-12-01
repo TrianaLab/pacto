@@ -316,6 +316,18 @@ export type ExternalEntityDetail = Detail & {
   domain?: never;
   offering?: never;
 };
+export type EnvironmentEntityDetail = Detail & {
+  entity: DetailEntity & { kind: 'environment' };
+  environment: NonNullable<Detail['environment']>;
+  service?: never;
+  revision?: never;
+  target?: never;
+  owner?: never;
+  source?: never;
+  domain?: never;
+  offering?: never;
+  external?: never;
+};
 
 /** NarrowedEntityDetail is the discriminated view of a ProductEntityDetail. */
 export type NarrowedEntityDetail =
@@ -326,7 +338,8 @@ export type NarrowedEntityDetail =
   | SourceEntityDetail
   | DomainEntityDetail
   | OfferingEntityDetail
-  | ExternalEntityDetail;
+  | ExternalEntityDetail
+  | EnvironmentEntityDetail;
 
 export const isServiceDetail = (d: ProductEntityDetail): d is ServiceEntityDetail =>
   d.entity?.kind === 'service';
@@ -345,7 +358,7 @@ export const isOfferingDetail = (d: ProductEntityDetail): d is OfferingEntityDet
 
 // DETAIL_KINDS is the closed set of entity-detail payload discriminants; it doubles
 // as the payload-field names (each kind's payload lives under the same key).
-const DETAIL_KINDS = ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external'] as const;
+const DETAIL_KINDS = ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external', 'environment'] as const;
 
 /**
  * narrowEntityDetail validates the runtime invariant the generated broad shape
