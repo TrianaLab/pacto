@@ -133,6 +133,7 @@ type options struct {
 	dashboardBackstageURL    string
 	dashboardBackstageToken  dashboard.KeyRef
 	dashboardStatsRegistry   string
+	dashboardBadges          string
 	dashboardIndex           string
 	dashboardDeliveryNS      string
 	dashboardDeliveryTrust   dashboard.KeyRef
@@ -357,6 +358,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"which the dashboard sends only to --dashboard-backstage-url; the operator never reads it.")
 	fs.StringVar(&o.dashboardBackstageToken.Key, "dashboard-backstage-token-key", "token",
 		"Key of the reader token in that Secret.")
+	fs.StringVar(&o.dashboardBadges, "dashboard-badges", "",
+		"Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; "+
+			"empty serves none.")
 	fs.StringVar(&o.dashboardStatsRegistry, "dashboard-stats-registry", "",
 		"Stats repository the dashboard's Metrics page reads run records from, with the dashboard's OCI credentials; "+
 			"empty: the page explains how to turn recording on.")
@@ -925,6 +929,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		BackstageURL:          o.dashboardBackstageURL,
 		BackstageToken:        o.dashboardBackstageToken,
 		StatsRegistry:         o.dashboardStatsRegistry,
+		Badges:                commaList(o.dashboardBadges),
 		Index:                 dashboardIndex(o.dashboardIndex, inst),
 		DeliveryTrust:         o.dashboardDeliveryTrust,
 		Repositories:          o.dashboardRepositories,

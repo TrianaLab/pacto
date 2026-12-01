@@ -54,3 +54,20 @@ func TestDashboardBackstageTokenIsSecretKeyRef(t *testing.T) {
 		t.Errorf("a custom key is used: %+v", e)
 	}
 }
+
+// TestDashboardEnvCarriesBadges: the owners the chart opts in to badges reach
+// the dashboard as one comma-joined PACTO_DASHBOARD_BADGES.
+func TestDashboardEnvCarriesBadges(t *testing.T) {
+	env := envOf(Config{Image: "i", Namespace: "n", Badges: []string{"team:billing", "service:reports"}})
+	if e, ok := env["PACTO_DASHBOARD_BADGES"]; !ok || *e.Value != "team:billing,service:reports" {
+		t.Errorf("PACTO_DASHBOARD_BADGES = %+v", e)
+	}
+}
+
+// TestDashboardEnvOmitsEmptyBadges: with no entry the dashboard serves no badge,
+// so the env is absent.
+func TestDashboardEnvOmitsEmptyBadges(t *testing.T) {
+	if e, ok := envOf(Config{Image: "i", Namespace: "n"})["PACTO_DASHBOARD_BADGES"]; ok {
+		t.Errorf("no badges configured, yet PACTO_DASHBOARD_BADGES = %+v", e)
+	}
+}

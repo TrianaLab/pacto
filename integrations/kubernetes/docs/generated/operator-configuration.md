@@ -40,6 +40,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-dashboard-backstage-token-key` | `string` | `token` | chart value | Key of the reader token in that Secret. |
 | `-dashboard-backstage-token-secret` | `string` |  | chart value | Secret in the operator namespace holding the catalog reader token, which the dashboard sends only to --dashboard-backstage-url; the operator never reads it. |
 | `-dashboard-backstage-url` | `string` |  | chart value | Base URL of a Backstage catalog whose owners, systems and dependencies the dashboard shows as inferred values. |
+| `-dashboard-badges` | `string` |  | chart value | Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; empty serves none. |
 | `-dashboard-cpu-limit` | `string` |  | chart value | CPU limit for the dashboard container. Empty uses the built-in default. |
 | `-dashboard-cpu-request` | `string` |  | chart value | CPU request for the dashboard container. Empty uses the built-in default. |
 | `-dashboard-declare-registry-secret` | `string` |  | chart value | An existing kubernetes.io/dockerconfigjson Secret in the operator namespace with push access to --dashboard-registry, mounted for the dashboard's Declare writer only. Empty: the dashboard plans only. |

@@ -531,6 +531,8 @@ dashboard:
       secretName: ""
   # -- The organization index the dashboard reads every published service from: `auto` reads `<registry>/pacto-index` when `registry` is set, `none` reads none. The dashboard reads it with `dashboard.ociSecrets`
   index: auto
+  # -- Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only when the dashboard admits anonymous readers
+  badges: []
   stats:
     # -- Stats repository the dashboard's Metrics page reads run records from, such as ghcr.io/acme/pacto-stats. Empty: the page explains how to turn recording on. Credentials come from dashboard.ociSecrets
     registry: ""
