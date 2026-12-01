@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -195,4 +196,36 @@ func (s *Service) sourceUses(ctx context.Context, r block.Ref) ([]block.Use, err
 		return nil, fmt.Errorf("%s holds no source %s", repo, path.Base(r.Repo))
 	}
 	return block.SourceUses(all[i], block.SourceUseFacts{Registry: registry, Sources: all})
+}
+
+// listSources is one page of the data source instances <registry>/pacto-sources
+// holds, by name from the cursor (a position), each at its newest version
+// with its document as source.json: instances, never one row per type.
+func (s *Service) listSources(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	registry := contract.TrimOCIScheme(cmp.Or(q.Registry, BlockCallerOf(ctx).Declare.Registry))
+	if registry == "" {
+		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the data sources are read from your registry: pass --registry <host/path>")
+	}
+	repo := path.Join(registry, sourcesRepo)
+	all, head, err := s.sourceInstances(ctx, repo)
+	if err != nil {
+		return block.ListPage{Partial: "the data sources could not be read: " + err.Error()}, nil
+	}
+	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
+	if err != nil || start < 0 || start > len(all) {
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
+			fmt.Sprintf("cursor %q is no position in these %d sources: pass the next a page answered", q.Cursor, len(all)))
+	}
+	end := min(start+q.Limit, len(all))
+	page := block.ListPage{AsOf: s.env().now().UTC().Format(time.RFC3339)}
+	if end < len(all) {
+		page.Next = strconv.Itoa(end)
+	}
+	for _, src := range all[start:end] {
+		doc, _ := json.Marshal(src.Doc) // plain data
+		page.Blocks = append(page.Blocks, block.Block{Kind: block.KindSource, Name: src.Name,
+			Ref:   block.Ref{Repo: src.Name, Version: src.Name + "." + strconv.Itoa(head[src.Name]), Digest: src.Digest},
+			Files: map[string][]byte{"source.json": doc}})
+	}
+	return page, nil
 }

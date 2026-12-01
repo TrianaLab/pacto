@@ -292,3 +292,33 @@ func TestSourceWriteFailures(t *testing.T) {
 		t.Fatalf("unread instances are in use: %v", err)
 	}
 }
+
+// TestBlockListSourcesPagesInstances (amendment 2026-11-27): pacto block
+// list --kind source lists instances, two of one type apart, paged by a
+// cursor; an unreadable repository is a partial page and a bad cursor or
+// no registry is refused.
+func TestBlockListSourcesPagesInstances(t *testing.T) {
+	e := newCatEnv(t, false)
+	ctx := sourceCtx(t, e)
+	argoWeb := map[string]any{"type": "argocd", "url": "https://argo.acme.io", "project": "web", "cluster": "eu-prod", "namespace": "web"}
+	publishSource(t, e, ctx, sourceChange(e, "argo-payments", argoProd))
+	publishSource(t, e, ctx, sourceChange(e, "argo-web", argoWeb))
+	k := e.svc.BlockKernel()
+	page, err := k.List(ctx, block.ListQuery{Kind: block.KindSource, Registry: e.registry, Limit: 1})
+	if err != nil || len(page.Blocks) != 1 || page.Next != "1" || page.Blocks[0].Name != "argo-payments" ||
+		page.Blocks[0].Ref.Version != "argo-payments.1" || !strings.Contains(string(page.Blocks[0].Files["source.json"]), `"argocd"`) {
+		t.Fatalf("first page %+v, %v", page, err)
+	}
+	if page, err = k.List(ctx, block.ListQuery{Kind: block.KindSource, Registry: e.registry, Cursor: page.Next}); err != nil || len(page.Blocks) != 1 || page.Next != "" {
+		t.Fatalf("second page %+v, %v", page, err)
+	}
+	if _, err := k.List(ctx, block.ListQuery{Kind: block.KindSource, Registry: e.registry, Cursor: "9"}); err == nil {
+		t.Error("a cursor past the end was answered")
+	}
+	if page, _ := k.List(ctx, block.ListQuery{Kind: block.KindSource, Registry: "bad registry"}); page.Partial == "" {
+		t.Error("an unreadable repository listed nothing as fine")
+	}
+	if _, err := k.List(WithBlockCaller(t.Context(), BlockCaller{}), block.ListQuery{Kind: block.KindSource}); !isSourceRefusal(err, refusal.NoRegistry) {
+		t.Errorf("no registry: %v", err)
+	}
+}

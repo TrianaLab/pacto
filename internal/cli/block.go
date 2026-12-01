@@ -149,7 +149,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	}
 	f := cmd.Flags()
 	f.StringVar(&q.Registry, "registry", "", "the registry whose organization index is listed, as host/path")
-	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path)")
+	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path, or source for the data source instances of --registry)")
 	f.StringVar(&q.Source, "source", block.SourceIndex, "where to list from: "+block.SourceIndex+" (the organization index) or "+block.SourceCatalogs+" (the catalogs the installation reads)")
 	f.StringVar(&q.Cursor, "cursor", "", "the cursor the previous page printed")
 	f.IntVar(&q.Limit, "limit", 0, fmt.Sprintf("the most blocks on one page (at most %d)", block.MaxListPage))

@@ -222,6 +222,9 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // whole index. An index read in part, or a listed bundle that cannot be
 // read, makes the page partial.
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	if q.Kind == block.KindSource {
+		return g.s.listSources(ctx, q)
+	}
 	rd := g.s.IndexEntries(ctx, indexCandidates("", q.Registry))
 	var page block.ListPage
 	if rd.status != impact.IndexRead {
