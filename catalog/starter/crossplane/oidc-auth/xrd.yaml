@@ -1,0 +1,62 @@
+# An OpenID Connect login in front of one route, from one of the
+# installation's identity providers. route names the service's http-route
+# resource; claims, when set, admit only users whose ID token carries one of
+# the listed values for every listed claim.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: oidcauths.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: oidc-auth
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: OIDCAuth, plural: oidcauths}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: An OpenID Connect login in front of one route, from one of the installation's identity providers.
+          properties:
+            spec:
+              type: object
+              required: [identityProvider, route]
+              properties:
+                identityProvider:
+                  type: string
+                  description: The identity provider users sign in with, set once.
+                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                  maxLength: 63
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: identityProvider is set once}
+                route:
+                  type: string
+                  description: The http-route resource the login is in front of, set once.
+                  pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+                  maxLength: 63
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: route is set once}
+                claims:
+                  type: array
+                  description: The claims a user's ID token must carry, each with the values it may take.
+                  maxItems: 8
+                  items:
+                    type: object
+                    required: [name, values]
+                    properties:
+                      name:
+                        type: string
+                        description: The claim name.
+                        pattern: "^[a-zA-Z0-9_.:/-]+$"
+                        maxLength: 64
+                      values:
+                        type: array
+                        description: The values the claim may take.
+                        minItems: 1
+                        maxItems: 16
+                        items:
+                          type: string
+                          maxLength: 128

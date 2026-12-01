@@ -313,3 +313,20 @@ func TestClient_Push_RemoteWriteError(t *testing.T) {
 		t.Fatal("expected error for push to broken registry")
 	}
 }
+
+// TestClient_UserAgentFromContext: a run an agent drives names it first in
+// the User-Agent of every registry request.
+func TestClient_UserAgentFromContext(t *testing.T) {
+	var ua []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ua = append(ua, r.UserAgent())
+		http.Error(w, `{"errors":[{"code":"DENIED","message":"denied"}]}`, http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	ctx := oci.WithUserAgent(context.Background(), "agent-claude")
+	_, _ = oci.NewClient(authn.DefaultKeychain).Push(ctx, host+"/test/repo:v1", newTestBundle())
+	if len(ua) == 0 || !strings.HasPrefix(ua[0], "agent-claude") {
+		t.Fatalf("User-Agent = %v", ua)
+	}
+}

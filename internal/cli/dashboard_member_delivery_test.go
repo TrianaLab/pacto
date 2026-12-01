@@ -150,7 +150,8 @@ func TestMemberHistoryBlameRecordFromRecords(t *testing.T) {
 }
 
 // TestMemberReadsNothingElse: a hub reads no Operation, revision, member
-// plan, namespace list, ladder or refusal of a member, and asks no access.
+// plan, namespace list, ladder, refusal or heartbeat of a member, and asks
+// no access.
 func TestMemberReadsNothingElse(t *testing.T) {
 	t.Parallel()
 	m := &memberRecordDelivery{member: delivery.ClusterJoinState{Name: "eu-prod"}}
@@ -159,12 +160,13 @@ func TestMemberReadsNothingElse(t *testing.T) {
 	ns, nerr := m.StageNamespaces(ctx)
 	v, rows, readable, eerr := m.Environments(ctx)
 	refusals, perr := m.PublishRefusals(ctx, "")
-	renew, dur, herr := m.Heartbeat(ctx)
+	renew, duration, herr := m.Heartbeat(ctx)
 	// A hub reviewing a member's Heartbeat still reads nothing: the member has no Lease to name.
 	_, _, rerr := (&reviewedDelivery{inner: m, cluster: fleet.Cluster{Name: "eu-prod"}}).Heartbeat(ctx)
-	got := []bool{renew == nil && dur == nil && herr != nil, rerr != nil && strings.Contains(rerr.Error(), "eu-prod"), oerr == nil && len(ops) == 0, reflect.DeepEqual(m.Describe(ctx, &delivery.StageObject{}, cliA), delivery.Revision{}),
+	got := []bool{rerr != nil && strings.Contains(rerr.Error(), "eu-prod"), oerr == nil && len(ops) == 0, reflect.DeepEqual(m.Describe(ctx, &delivery.StageObject{}, cliA), delivery.Revision{}),
 		m.Members(ctx, "billing", nil) == nil, ns == nil && nerr == nil, v == nil && rows == nil && !readable && eerr == nil, refusals == nil && perr == nil,
-		strings.Contains(m.WorkloadAccess(ctx, "billing", delivery.WorkloadRef{Name: "billing"}).Unverified, "eu-prod")}
+		strings.Contains(m.WorkloadAccess(ctx, "billing", delivery.WorkloadRef{Name: "billing"}).Unverified, "eu-prod"),
+		renew == nil && duration == nil && herr != nil}
 	for i, ok := range got {
 		if !ok {
 			t.Errorf("check %d", i)

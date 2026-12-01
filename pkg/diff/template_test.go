@@ -1,8 +1,10 @@
 package diff
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
@@ -57,4 +59,69 @@ func TestDiffOrigin(t *testing.T) {
 	}
 	assertOneNonBreaking(t, diffOrigin(a, b), "service.origin", Modified, reason)
 	assertOneNonBreaking(t, diffOrigin(a, nil), "service.origin", Removed, reason)
+}
+
+func variablesFS(doc string) fstest.MapFS {
+	return fstest.MapFS{variablesFile: &fstest.MapFile{Data: []byte(doc)}}
+}
+
+func TestDiffVariables(t *testing.T) {
+	old := variablesFS(`{"type":"object","properties":{
+		"replicas":{"type":"integer","minimum":1,"maximum":5},
+		"region":{"type":"string","enum":["eu","us"]},
+		"name":{"type":"string","maxLength":30},
+		"tier":{"type":"string"},
+		"kept":{"type":"string","description":"a"},
+		"same":{"type":"string"},
+		"gone":{"type":"string"}}}`)
+	neu := variablesFS(`{"type":"object","required":["zone","port"],"properties":{
+		"replicas":{"type":"integer","minimum":2,"maximum":9},
+		"region":{"type":"string","enum":["eu","us","ap"]},
+		"name":{"type":"string","maxLength":20},
+		"tier":{"type":"integer"},
+		"kept":{"type":"string","description":"b"},
+		"same":{"type":"string"},
+		"zone":{"type":"string"},
+		"port":{"type":"integer","default":80},
+		"extra":{"type":"string"}}}`)
+	got := map[string]Change{}
+	for _, c := range Compare(context.Background(), &contract.Contract{}, &contract.Contract{}, old, neu).Changes {
+		got[c.Path] = c
+	}
+	for name, want := range map[string]Classification{
+		"replicas": Breaking, "region": NonBreaking, "name": Breaking, "tier": Breaking, "kept": NonBreaking,
+		"gone": Breaking, "zone": Breaking, "port": NonBreaking, "extra": NonBreaking,
+	} {
+		if c, ok := got["service.template.variables."+name]; !ok || c.Classification != want {
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+	if _, ok := got["service.template.variables.same"]; ok || len(got) != 9 {
+		t.Errorf("changes %v", got)
+	}
+	if c := got["service.template.variables.replicas"]; !strings.Contains(c.Reason, "minimum") || !strings.Contains(c.Reason, "ParameterOutOfRange") {
+		t.Errorf("reason %q", c.Reason)
+	}
+	if diffVariables(nil, fstest.MapFS{}) != nil {
+		t.Error("no variables on either side")
+	}
+}
+
+func TestNarrowed(t *testing.T) {
+	for name, tc := range map[string]struct {
+		o, n map[string]any
+		want string
+	}{
+		"const":      {map[string]any{}, map[string]any{"const": "a"}, "const"},
+		"pattern":    {map[string]any{}, map[string]any{"pattern": "^a"}, "pattern"},
+		"enum added": {map[string]any{}, map[string]any{"enum": []any{"a"}}, "enum"},
+		"min set":    {map[string]any{}, map[string]any{"minimum": 1.0}, "minimum"},
+		"max lower":  {map[string]any{"maxItems": 3.0}, map[string]any{"maxItems": 2.0}, "maxItems"},
+		"wider":      {map[string]any{"maximum": 3.0}, map[string]any{}, ""},
+		"removed":    {map[string]any{}, nil, ""},
+	} {
+		if got := narrowed(tc.o, tc.n); got != tc.want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
 }

@@ -36,11 +36,14 @@ type dashboardIdentity struct {
 	auth    *authn.Dashboard
 	cluster *rest.Config // nil: no cluster, so no delivery
 	// policyNS is where the promoter's identity policy is published.
-	policyNS  string
-	registry  func(...string) app.DeliveryRegistry
-	records   app.RecordRepo
-	trust     *delivery.TrustConfig
-	newClient func(*rest.Config) (dynamic.Interface, error)
+	policyNS string
+	// trustedRoot is the Sigstore trusted_root.json offering signatures are
+	// verified with (--trusted-root), as the promoter verifies them.
+	trustedRoot string
+	registry    func(...string) app.DeliveryRegistry
+	records     app.RecordRepo
+	trust       *delivery.TrustConfig
+	newClient   func(*rest.Config) (dynamic.Interface, error)
 	// scope is the sign-in cluster's API discovery, built once at start:
 	// discovery is the same for every caller.
 	scope delivery.ScopeFunc
@@ -279,7 +282,7 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 	}
 	act := (&app.Delivery{Dynamic: dyn, Registry: id.registry, Records: id.records, Trust: id.trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
-		Versions: id.versions()}).CheckOfferings()
+		Versions: id.versions(), TrustedRoot: id.trustedRoot}).CheckOfferings()
 	out := newDashDelivery(id, act, who)
 	if s := id.sharedReads(); s != nil && token != "" {
 		c, sc := *act, sharedClient{Interface: dyn, s: s, token: token}

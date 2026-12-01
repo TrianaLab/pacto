@@ -70,7 +70,7 @@ export function probSpec(p: Problem): Spec {
   const dim = b || p.dim;
   if (dim === 'runtime') return { ...base, goal: `Make the running ${n} conform to its contract`, cmd: `pacto fleet get service:${n}`, mcp: 'pacto_fleet_get, then pacto_check',
     steps: ['Read each failing check and its target with pacto_fleet_get.', `For each code (${base.codes.join(', ') || 'see the evidence'}), decide whether the workload or the contract is wrong; fix the contract with pacto_edit or draft the workload change.`, 'Verify with pacto_check and the matching target read; a fix counts only once the target reads compliant.'] };
-  if (dim === 'contract') return { ...base, codes: base.codes.length ? base.codes : ['SCHEMA_TYPE'], goal: `Fix the contract of ${n} so it validates`, cmd: `pacto check ${repoOf(v)}/pacto.yaml`, mcp: 'pacto_check, then pacto_edit',
+  if (dim === 'contract') return { ...base, codes: base.codes.length ? base.codes : ['SCHEMA_TYPE'], goal: `Fix the contract of ${n} so it validates`, cmd: `pacto validate ${repoOf(v)}/pacto.yaml`, mcp: 'pacto_check, then pacto_edit',
     steps: ['Run pacto_check and read every error, first one first.', 'Fix each with pacto_edit, then re-run pacto_check until it passes.', `Open a pull request for ${apTeam(v)}.`] };
   if (dim === 'health') return { ...base, scope: 'read-only', goal: `Find out why ${n} fails its health check`, cmd: `pacto fleet get service:${n}`, mcp: 'pacto_fleet_get and pacto_fleet_status',
     steps: ['Read the health capability and the latest evidence.', 'Report the likely cause and who should act; change nothing.'] };
@@ -80,7 +80,7 @@ export function probSpec(p: Problem): Spec {
 export function readinessSpec(v: Svc, R: Readiness | null): Spec {
   const n = v.name; return { kind: 'service', name: n, goal: R ? (R.expired ? `Renew the readiness evidence of ${n}` : `Raise the readiness score of ${n} above ${R.minScore}`) : `Declare readiness for ${n}`,
     ev: [R ? `Score ${R.score} of 100, minimum ${R.minScore}${R.expired ? `, evidence expired on ${R.expires}` : `, expires ${R.expires}`}` : 'The contract declares no readiness section', `Owned by ${apTeam(v)}`], codes: [R ? (R.expired ? 'READINESS_EXPIRED' : 'READINESS_BELOW_MINIMUM') : 'READINESS_MISSING'],
-    cmd: `pacto check ${repoOf(v)}/pacto.yaml`, mcp: 'pacto_schema (readiness), pacto_edit, pacto_check',
+    cmd: `pacto validate ${repoOf(v)}/pacto.yaml`, mcp: 'pacto_schema (readiness), pacto_edit, pacto_check',
     steps: ['Read the readiness schema with pacto_schema.', R ? 'List the claims that are not done or partial, heaviest first, with the evidence each needs.' : 'Draft the readiness claims this service can already back with evidence.', 'Add or update them with pacto_edit, linking real evidence only; never mark a claim done without it.', 'Verify with pacto_check and open a pull request.'] };
 }
 
@@ -98,7 +98,7 @@ export function actSpec(id: string, sp: ActionPlan, o: { problem?: Problem; deci
   if (kind === 'settings-rollback') return { kind: 'settings', name: `version ${arg}`, goal: `Promote settings version ${arg} again`, ev: [...sp.plan, sp.impact, sp.why], codes: [], cmd: `pacto block plan settings --revision <digest of version ${arg}>`, mcp: 'pacto_block_plan {kind: settings, start: {revision}}, then pacto_block_publish', steps: ['Read version ' + arg + ' with pacto_block_get {detail: history} and its digest.', 'Plan it with start.revision and show the diff against what runs.', 'A person publishes; sensitive settings wait for a second person.'] };
   if (kind === 'accept' && arg.startsWith('range') && o.problem) return probSpec(o.problem);
   if (kind === 'approve' || kind === 'approve-cluster') { if (o.decision) return decSpec(o.decision);
-    return { person: true, personAct: sp.title, kind: kind === 'approve-cluster' ? 'cluster' : 'Stage', name: arg, goal: `Prepare the decision: ${sp.title}`, ev: [...sp.plan, sp.impact, sp.why], codes: [], cmd: kind === 'approve-cluster' ? 'pacto fleet clusters' : o.cmd || 'pacto delivery inbox', mcp: kind === 'approve-cluster' ? 'pacto_fleet_clusters' : 'pacto_delivery_get, pacto_impact',
+    return { person: true, personAct: sp.title, kind: kind === 'approve-cluster' ? 'cluster' : 'Stage', name: arg, goal: `Prepare the decision: ${sp.title}`, ev: [...sp.plan, sp.impact, sp.why], codes: [], cmd: kind === 'approve-cluster' ? 'pacto cluster list' : o.cmd || 'pacto delivery inbox', mcp: kind === 'approve-cluster' ? 'pacto_fleet_clusters' : 'pacto_delivery_get, pacto_impact',
       steps: ['Gather the evidence and check it is current.', 'Run the plan and the impact.', `Draft the reason for ${actor()}, who takes the action.`] }; }
   const ent = kind === 'claim' ? ['external system', arg] : kind === 'declare' ? ['service', arg] : ['offering', arg.split(' ')[0]];
   const cmd = kind === 'claim' ? `pacto block plan service/${arg} --start external` : kind === 'declare' ? `pacto block plan service/${arg} --start workload` : `pacto block plan service/${arg.split(' for ')[1]?.split(' in ')[0] || '<service>'} --environment-values ${arg.includes(' in ') ? arg.split(' in ').pop() : '<environment>'}=${arg.split(' ')[0]}.yaml`;
@@ -140,7 +140,7 @@ export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null }
   const readOnly = /^(Open|View|See|Show|Details|Compare|Why|Code|Find|List)\b/i.test(label); const bk = ({ service: 'service', offering: 'offering', 'golden path': 'golden-path' } as Record<string, string>)[kind] || kind;
   // a write never maps to a read tool: the default for an unknown action is a block plan (draft), published by a person
   let cmd = readOnly ? `pacto fleet get ${kind === 'service' ? 'service' : kind}/${name} -o yaml` : `pacto block plan ${bk}/${name}`, mcp = readOnly ? 'pacto_fleet_get' : 'pacto_block_plan, then pacto_block_publish', goal = `${label} for ${kind} ${name}`, steps: string[] | null = null;
-  if (seg[0] === 'sources' && /Approve/.test(label)) { cmd = 'pacto fleet clusters'; mcp = 'pacto_fleet_clusters'; goal = 'Prepare the decision: approve the member cluster'; }
+  if (seg[0] === 'sources' && /Approve/.test(label)) { cmd = 'pacto cluster list'; mcp = 'pacto_fleet_clusters'; goal = 'Prepare the decision: approve the member cluster'; }
   else if (/^Join/.test(label)) { cmd = `pacto block plan cluster-member/${q().get('cl') || '<cluster>'}`; mcp = 'pacto_block_plan {kind: cluster-member}, then pacto_block_publish'; goal = 'Draft the cluster join; a person approves it'; }
   else if (/Publish/.test(label)) { cmd = `pacto block check ${bk}/${name} && pacto block publish ${bk}/${name}`; mcp = 'pacto_block_check, then pacto_block_publish'; goal = `Get ${name} ready to publish 0.1.0`; }
   else if (/golden path/i.test(label) && /Accept|accept/.test(label)) { const g = (host?.querySelector('h3')?.textContent || name).trim().split(' ')[0]; cmd = `pacto block plan golden-path/${g} --start inferred`; mcp = 'pacto_block_plan {start: {inferred}}, then pacto_block_publish'; goal = `Prepare the decision: accept ${g} as a golden path`; }

@@ -84,6 +84,11 @@ func TestFleetMapTextNothingObserved(t *testing.T) {
 	if !strings.Contains(b.String(), "Grouped by team, each team inside its domain: 0 groups") || !strings.Contains(b.String(), "truncated: the 2 largest of 5 links between groups are kept\n") {
 		t.Errorf("nested team text:\n%s", b.String())
 	}
+	b.Reset()
+	printMapNodes(cmd, &fleet.MapNodes{Group: "g", Nodes: []fleet.MapNode{{Name: "ledger", InEnvironment: new(false)}}})
+	if !strings.Contains(b.String(), "ledger (not here)") {
+		t.Errorf("a service outside the environment:\n%s", b.String())
+	}
 }
 
 const groupText = `Group platform (domain): 2 services from offset 1 of 36
@@ -163,6 +168,48 @@ func TestFleetMapJSON(t *testing.T) {
 	}
 }
 
+// TestFleetMapCursorJSON: a group's services page by --page-size and
+// --cursor, in the order of one page; the groups take no page.
+func TestFleetMapCursorJSON(t *testing.T) {
+	q := mapFleet(t, 40)
+	run := func(flags ...string) (fleet.MapNodes, string, error) {
+		cmd := &cobra.Command{}
+		addPageFlags(cmd)
+		expect(t, cmd.ParseFlags(flags) == nil, "flags %v", flags)
+		var buf bytes.Buffer
+		cmd.SetOut(&buf)
+		err := runFleetMap(cmd, q, mapRequest{group: "platform"}, "json")
+		var page fleet.MapNodes
+		var next struct {
+			NextCursor string `json:"nextCursor"`
+		}
+		_ = json.Unmarshal(buf.Bytes(), &page)
+		_ = json.Unmarshal(buf.Bytes(), &next)
+		return page, next.NextCursor, err
+	}
+	whole, _, err := run()
+	expect(t, err == nil && len(whole.Nodes) == 36, "whole group: %v %d", err, len(whole.Nodes))
+	var walked []string
+	page, next, err := run("--page-size", "10")
+	for range 10 {
+		expect(t, err == nil, "page: %v", err)
+		for _, n := range page.Nodes {
+			walked = append(walked, n.Key)
+		}
+		if next == "" {
+			break
+		}
+		page, next, err = run("--page-size", "10", "--cursor", next)
+	}
+	var want []string
+	for _, n := range whole.Nodes {
+		want = append(want, n.Key)
+	}
+	expect(t, strings.Join(walked, ",") == strings.Join(want, ","), "walk = %v, want %v", walked, want)
+	_, _, err = run("--page-size", "501")
+	expect(t, err != nil, "a page size past the maximum is refused")
+}
+
 // TestFleetMapFlags: the command reads its flags, and refuses one the
 // question it asks does not read.
 func TestFleetMapFlags(t *testing.T) {
@@ -173,7 +220,7 @@ func TestFleetMapFlags(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"--focus", "a", "--group", "b"}, {"--focus", "a", "--environment", "dev"}, {"--hops", "2"},
-		{"--offset", "1"}, {"--limit", "1"}, {"--group", "ghost", "--offset", "1"},
+		{"--offset", "1"}, {"--limit", "1"}, {"--group", "ghost", "--offset", "1"}, {"--page-size", "5"}, {"--cursor", "x"},
 		{"--environment", "nope"}, {"--group-by", "environment", "--group", "prod", "--environment", "staging"},
 	} {
 		if _, _, err := runRoot(t, defaultDeps(), nil, append([]string{"fleet", "map", "--local", dir}, args...)...); err == nil {
@@ -201,7 +248,7 @@ func TestFleetMapSameAnswerEverywhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, res := callTool(t, server, "pacto_fleet_map", map[string]any{"group_by": "environment"})
+	_, res := callTool(t, server, "pacto_fleet_map", map[string]any{"group_by": "environment", "detail": "full"})
 	var mcpAns fleet.FleetMap
 	if err := json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &mcpAns); err != nil {
 		t.Fatal(err)

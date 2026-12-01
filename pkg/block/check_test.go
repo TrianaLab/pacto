@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // pgParams is an offering's closed parameters: a class enum, a tunable
@@ -114,6 +116,56 @@ func TestFactsUnreadAreUnknown(t *testing.T) {
 func TestCheckOpenSchema(t *testing.T) {
 	b := Block{Name: "x", Params: schemax.Doc{"type": "object"}}
 	if g := run(Input{Block: b, Values: map[string]any{"a": 1}}); len(g) != 1 || g[0].code != refusal.OfferingSchemaOpen || g[0].path != "values" {
+		t.Fatalf("got %+v", g)
+	}
+}
+
+// TestCheckOfferingValuesAppliesRules: Check applies the keyword rules
+// with the facts' allowed lists and the input's refs; a rule it cannot
+// judge is a note Checked returns beside the refusals, never a refusal.
+func TestCheckOfferingValuesAppliesRules(t *testing.T) {
+	var doc schemax.Doc
+	if err := json.Unmarshal([]byte(`{"type":"object","additionalProperties":false,"properties":{
+"host":{"type":"string","x-pacto-allowed":"domains"},"certificate":{"type":"string","x-pacto-dependency":"certificate"}}}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	b := Block{Kind: KindOffering, Name: "http-route", Params: doc}
+	values := map[string]any{"host": "x.example.com", "certificate": "cert"}
+	in := Input{Block: b, Values: values, Facts: Facts{Allowed: &validation.AllowedLists{Domains: []string{"apps.acme.io"}}}}
+	refused, notes := Checked(context.Background(), in)
+	if len(refused) != 1 || refused[0].Code != refusal.HostNotAllowed || refused[0].Path != "values.host" ||
+		len(notes) != 1 || notes[0].Code != refusal.DependencyOfferingUnchecked || notes[0].Path != "values.certificate" || notes[0].Next == "" {
+		t.Fatalf("%+v %+v", refused, notes)
+	}
+	in.Facts.Allowed = nil
+	in.Refs = validation.ConfigRefs{"cert": {Offering: &contract.Contract{Service: contract.Service{Offering: "certificate"}}}}
+	refused, notes = Checked(context.Background(), in)
+	if len(refused) != 0 || len(notes) != 1 || notes[0].Code != refusal.AllowedListUnchecked {
+		t.Fatalf("%+v %+v", refused, notes)
+	}
+	if got := Check(context.Background(), in); got != nil {
+		t.Fatalf("Check returned a note: %+v", got)
+	}
+}
+
+// TestCheckTwoCodedRules: a schema carries two coded rules under an allOf
+// of if/then members; each violation gets its rule's code and an
+// environment may still set a tunable field.
+func TestCheckTwoCodedRules(t *testing.T) {
+	var doc schemax.Doc
+	if err := json.Unmarshal([]byte(`{"type":"object","additionalProperties":false,"properties":{
+"visibility":{"enum":["public","internal"]},"tls":{"type":"string"},"issuer":{"type":"string"},
+"path":{"type":"string","maxLength":64,"x-pacto-tier":"tunable"}},
+"allOf":[{"if":{"properties":{"visibility":{"const":"public"}},"required":["visibility"]},"then":{"required":["tls"],"x-pacto-refusal":"PublicRouteWithoutTLS"}},
+{"if":{"required":["tls"]},"then":{"required":["issuer"],"x-pacto-refusal":"IssuerNotAllowed"}}]}`), &doc); err != nil {
+		t.Fatal(err)
+	}
+	b := Block{Kind: KindOffering, Name: "http-route", Params: doc}
+	g := run(Input{Block: b, Values: map[string]any{"visibility": "public"}, Environments: map[string]map[string]any{"prod": {"path": "/x"}}})
+	if len(g) != 1 || g[0].code != refusal.PublicRouteWithoutTLS {
+		t.Fatalf("got %+v", g)
+	}
+	if g := run(Input{Block: b, Values: map[string]any{"visibility": "public", "tls": "cert"}}); len(g) != 1 || g[0].code != refusal.IssuerNotAllowed {
 		t.Fatalf("got %+v", g)
 	}
 }

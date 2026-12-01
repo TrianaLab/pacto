@@ -719,6 +719,9 @@ func validateConfigSchemaContent(c *contract.Contract, bundleFS fs.FS, result *V
 			continue
 		}
 		fieldPath := fmt.Sprintf("configurations[%d].schema", i)
+		if c.Service.Offering != "" && bundleFS != nil && !validateOfferingBounds(bundleFS, cfg.Schema, fieldPath, result) {
+			continue
+		}
 		validateJSONSchemaFile(bundleFS, cfg.Schema,
 			fieldPath, "INVALID_CONFIG_JSON", "INVALID_CONFIG_SCHEMA", result)
 	}

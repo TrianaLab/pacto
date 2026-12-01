@@ -79,11 +79,11 @@ func TestMCPFleetGetExternalRestricted(t *testing.T) {
 
 func TestMCPFleetEntitiesClass(t *testing.T) {
 	q := externalFleet(t)
-	got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"kind": "external", "class": "unclassified"}))
+	got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"kind": "external", "class": "unclassified"}))
 	if len(got) != 1 || got[0] != "external/legacy-mq" {
 		t.Errorf("class unclassified = %v, want legacy-mq", got)
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"class": "bogus"}); !res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"class": "bogus"}); !res.IsError {
 		t.Errorf("an unknown class = %s, want an error result", resultText(t, res))
 	}
 }
@@ -140,8 +140,8 @@ func inferredExternalFleet(t *testing.T) *fleet.Query {
 func TestFleetGetExternalInferredSources(t *testing.T) {
 	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(inferredExternalFleet(t))}})
 	text := resultText(t, callToolOn(t, server, "pacto_fleet_entity", map[string]any{"kind": "external", "key": "stripe"}))
-	for _, want := range []string{`"inferredSources"`, `"where": "deployment/checkout env STRIPE_API_BASE"`, `"host": "api.stripe.com"`,
-		`"confidence": "likely"`, `"entry": "stripe"`, `"observedSources"`, `"billing"`} {
+	for _, want := range []string{`"inferredSources"`, `"where":"deployment/checkout env STRIPE_API_BASE"`, `"host":"api.stripe.com"`,
+		`"confidence":"likely"`, `"entry":"stripe"`, `"observedSources"`, `"billing"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("external entity lacks %s:\n%s", want, text)
 		}
@@ -168,7 +168,7 @@ func TestFleetGetExternalRestrictedCountsHidden(t *testing.T) {
 		if strings.Contains(text, "billing") || strings.Contains(text, "secretns") {
 			t.Errorf("%s names the hidden caller:\n%s", c.tool, text)
 		}
-		if c.tool == "pacto_fleet_entity" && (!strings.Contains(text, `"hiddenConsumers": 1`) || !strings.Contains(text, `"inferredSources"`)) {
+		if c.tool == "pacto_fleet_entity" && (!strings.Contains(text, `"hiddenConsumers":1`) || !strings.Contains(text, `"inferredSources"`)) {
 			t.Errorf("entity does not count the hidden caller or lost the visible one:\n%s", text)
 		}
 	}
@@ -216,7 +216,7 @@ func TestFleetGetExternalRepositorySource(t *testing.T) {
 	}
 	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(fleet.NewQuery(snap))}})
 	text := resultText(t, callToolOn(t, server, "pacto_fleet_entity", map[string]any{"kind": "external", "key": "stripe"}))
-	for _, want := range []string{`"kind": "repository"`, `"provenance": "inferred"`, `"where": "requirements.txt:1"`, `"revision": "checkout@sha256:c"`, `"confidence": "possible"`} {
+	for _, want := range []string{`"kind":"repository"`, `"provenance":"inferred"`, `"where":"requirements.txt:1"`, `"revision":"checkout@sha256:c"`, `"confidence":"possible"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("external entity lacks %s:\n%s", want, text)
 		}
@@ -285,11 +285,11 @@ func TestMCPEntitiesOutsideContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(fleet.NewQuery(snap), false), map[string]any{"outside_contract": true}))
+	got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(fleet.NewQuery(snap), false, nil), map[string]any{"outside_contract": true}))
 	if len(got) != 1 || got[0] != "external/aws/rds/123456789012/eu-west-1/orders-db" {
 		t.Errorf("outside_contract = %v", got)
 	}
-	if got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(externalFleet(t), false), map[string]any{"outside_contract": true})); len(got) != 0 {
+	if got := listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(externalFleet(t), false, nil), map[string]any{"outside_contract": true})); len(got) != 0 {
 		t.Errorf("no managed resource, yet %v", got)
 	}
 }

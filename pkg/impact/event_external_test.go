@@ -588,14 +588,14 @@ func TestImpactExternalSubjectClaimHiddenSaysNothing(t *testing.T) {
 	snap := claimedStripeFleet(t, inferredStripe("2023.10.15"))
 	snap.Externals["stripe"].Claim = &fleet.ExternalClaim{Hidden: true}
 	res := externalEvent(snap, EventChanged, "stripe")
-	if len(res.Notes) != 0 || strings.Contains(res.GateReason, "ghcr.io/acme/stripe,") || strings.Contains(res.GateReason, "pacto claim") {
+	if len(res.Notes) != 0 || strings.Contains(res.GateReason, "ghcr.io/acme/stripe,") || strings.Contains(res.GateReason, "external:stripe --owner") {
 		t.Errorf("notes %q, gate reason %q", res.Notes, res.GateReason)
 	}
 }
 
 func TestImpactExternalSubjectUnclaimedNamesClaim(t *testing.T) {
 	res := externalEvent(externalFleet(t), EventChanged, "stripe")
-	want := "external stripe has no claim: name its owner with pacto claim stripe --owner <team>"
+	want := "external stripe has no claim: name its owner with pacto block plan service --start external:stripe --owner <team>"
 	if !reflect.DeepEqual(res.Notes, []string{want}) || res.Gate != GateUnverified {
 		t.Errorf("gate %s, notes %q", res.Gate, res.Notes)
 	}

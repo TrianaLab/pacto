@@ -1,0 +1,225 @@
+package delivery
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
+)
+
+// exposureSchema is a route offering: a contract-tier host under the
+// installation's domains, an issuer from its list and a certificate named
+// by another configuration.
+const exposureSchema = `{"type":"object","additionalProperties":false,"properties":{
+  "host":{"type":"string","x-pacto-allowed":"domains","x-pacto-tier":"contract"},
+  "issuer":{"type":"string","x-pacto-allowed":"issuers","x-pacto-tier":"contract"},
+  "certificate":{"type":"string","x-pacto-dependency":"certificate","x-pacto-tier":"contract"}}}`
+
+// exposureRef is configuration route resolved to the http-route offering.
+func exposureRef() validation.ResolvedConfigRef {
+	o := &contract.Contract{Service: contract.Service{Name: "http-route", Version: "1.0.0", Offering: "http-route"}}
+	fsys := fstest.MapFS{"configuration/schema.json": {Data: []byte(exposureSchema)}}
+	return validation.ResolvedConfigRef{Name: "route", Ref: "oci://reg.example/offerings/http-route@" + c3,
+		Provider: o, Offering: o, OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "configuration/schema.json", Schema: compileSchema(exposureSchema)}
+}
+
+// exposureIn provisions invoices' route with values in staging against
+// lists.
+func exposureIn(values map[string]any, lists *validation.AllowedLists) PlanInput {
+	to := consumer(c2, "", exposureRef())
+	to.Bundle.Contract.Configurations[0].Values = values
+	in := provisionIn(Revision{}, to)
+	in.Allowed = lists
+	return in
+}
+
+var acmeLists = &validation.AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}}
+
+func parametersOf(t *testing.T, in PlanInput) Verdict {
+	t.Helper()
+	return verdictOf(t, planOf(in), GateParameters)
+}
+
+func TestGateRefusesHostNotAllowed(t *testing.T) {
+	v := parametersOf(t, exposureIn(map[string]any{"host": "invoices.example.com"}, acmeLists))
+	if v.Result != Fail || v.Citation["code"] != string(refusal.HostNotAllowed) || !strings.Contains(v.Message, "invoices.example.com is outside") {
+		t.Fatalf("got %+v", v)
+	}
+	if v := parametersOf(t, exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)); v.Result != Pass {
+		t.Fatalf("a host under the domains: %+v", v)
+	}
+}
+
+func TestGateRefusesIssuerNotAllowed(t *testing.T) {
+	v := parametersOf(t, exposureIn(map[string]any{"issuer": "self-signed"}, acmeLists))
+	if v.Result != Fail || v.Citation["code"] != string(refusal.IssuerNotAllowed) {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+func TestGateEmptyListsRefuse(t *testing.T) {
+	empty := &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}}
+	v := parametersOf(t, exposureIn(map[string]any{"host": "invoices.apps.acme.io", "issuer": "letsencrypt"}, empty))
+	if v.Result != Fail || v.Citation["code"] != string(refusal.HostNotAllowed)+","+string(refusal.IssuerNotAllowed) {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+// TestGateUncheckedListIsUnknown: with no lists read the gate asks a
+// person, never refuses and never passes; so does a field naming a
+// configuration that did not resolve.
+func TestGateUncheckedListIsUnknown(t *testing.T) {
+	v := parametersOf(t, exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, nil))
+	if v.Result != Unknown || !strings.Contains(v.Message, "checked at plan") {
+		t.Fatalf("got %+v", v)
+	}
+	in := exposureIn(map[string]any{"certificate": "tls"}, acmeLists)
+	in.To.ConfigRefs["tls"] = validation.ResolvedConfigRef{Name: "tls", Err: errFake("registry down")}
+	if v := parametersOf(t, in); v.Result != Unknown {
+		t.Fatalf("unresolved dependency: %+v", v)
+	}
+	// Read, a field naming no certificate configuration is refused.
+	if v := parametersOf(t, exposureIn(map[string]any{"certificate": "tls"}, acmeLists)); v.Result != Fail || v.Citation["code"] != string(refusal.ParameterOutOfRange) {
+		t.Fatalf("no such configuration: %+v", v)
+	}
+}
+
+// holder is billing's current report of its own route in staging, its
+// revision carrying values.
+func holder(in *PlanInput, values map[string]any) {
+	rep := reportOf("billing", "team-billing/billing-route-staging")
+	rep.Environment, rep.Kind, rep.Name, rep.Provider, rep.Digest = "staging", "configuration", "route", "http-route", c1
+	in.Snapshot.Provisioning = append(in.Snapshot.Provisioning, rep)
+	in.Snapshot.Services[rep.ServiceKey] = &fleet.ServiceRecord{Key: rep.ServiceKey, Name: "billing"}
+	in.Snapshot.Revisions = map[fleet.RevisionKey]*fleet.ContractRevision{"billing@" + c1: {ServiceKey: rep.ServiceKey, Digest: c1,
+		Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "route", Values: values}}}}}
+}
+
+func TestGateRefusesHostHeldByAnotherService(t *testing.T) {
+	in := exposureIn(map[string]any{"host": "Invoices.apps.acme.io."}, acmeLists)
+	holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
+	v := parametersOf(t, in)
+	if v.Result != Fail || v.Citation["code"] != string(refusal.HostNotAllowed) || !strings.Contains(v.Message, "is held by billing in staging") {
+		t.Fatalf("got %+v", v)
+	}
+	// Another host, a report of another offering or of another environment: no hold.
+	in = exposureIn(map[string]any{"host": "orders.apps.acme.io"}, acmeLists)
+	holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
+	in.Snapshot.Provisioning = append(in.Snapshot.Provisioning, func() fleet.ProvisioningRecord {
+		r := in.Snapshot.Provisioning[0]
+		r.Provider = "postgresql"
+		return r
+	}(), func() fleet.ProvisioningRecord {
+		r := in.Snapshot.Provisioning[0]
+		r.Environment = "production"
+		return r
+	}())
+	if v := parametersOf(t, in); v.Result != Pass {
+		t.Fatalf("free host: %+v", v)
+	}
+}
+
+// TestGateHeldHostNeverNamesAHiddenHolder: a holder outside the caller's
+// view or the Stage's namespace refuses unnamed, one whose values cannot be
+// read or whose report is stale is Unknown, and unread evidence is Unknown.
+func TestGateHeldHostNeverNamesAHiddenHolder(t *testing.T) {
+	var in PlanInput
+	// A holder outside the caller's view, or in another namespace of a
+	// snapshot holding every Pacto, refuses without its name: neither the
+	// verdict nor the provision-refusal record names it.
+	for _, hide := range []func(*PlanInput){
+		func(in *PlanInput) { in.Snapshot.Services = map[fleet.ServiceKey]*fleet.ServiceRecord{} },
+		func(in *PlanInput) { in.Namespace = "team-orders" },
+	} {
+		in = exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+		holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
+		hide(&in)
+		p := planOf(in)
+		v := verdictOf(t, p, GateParameters)
+		op := OperationObject{Spec: OperationSpec{Type: TypeProvision, Stage: "invoices-staging", Params: Params{To: "oci://reg.example/pactos/invoices@" + c2}}}
+		op.Status.Outcome, op.Status.Verdicts = Rejected, p.Verdicts
+		r, _ := ProvisionRefusalOf(ServiceRef{Name: "invoices"}, op)
+		if v.Result != Fail || !strings.Contains(v.Message, "held by another service in staging") || strings.Contains(v.Message, "billing") || strings.Contains(strings.Join(r.Refused, " "), "billing") {
+			t.Fatalf("hidden holder: %+v %+v", v, r.Refused)
+		}
+	}
+	// The holder's values cannot be read: Unknown, counted, never named.
+	in = exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+	holder(&in, nil)
+	for _, revs := range []map[fleet.RevisionKey]*fleet.ContractRevision{nil, {"billing@" + c1: {ServiceKey: fleet.NewServiceKey("billing"), Digest: c1,
+		Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "edge"}}}}, "orders@" + c2: {ServiceKey: fleet.NewServiceKey("orders"), Digest: c2}}} {
+		in.Snapshot.Revisions = revs
+		if v := parametersOf(t, in); v.Result != Unknown || !strings.Contains(v.Message, "cannot read which host 1 other service holds in staging") || strings.Contains(v.Message+v.Citation["next"], "billing") {
+			t.Fatalf("unreadable holder: %+v", v)
+		}
+	}
+	// A stale report of the same host: Pacto cannot tell whether it still
+	// holds it, so Unknown, never a free host.
+	in = exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+	holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
+	in.Snapshot.Provisioning[0].ObservedAt = now.Add(-30 * 24 * time.Hour)
+	if v := parametersOf(t, in); v.Result != Unknown || !strings.Contains(v.Message, "last report of it is stale") {
+		t.Fatalf("stale holder: %+v", v)
+	}
+	// The environment's provisioning evidence is unread: Unknown.
+	in = exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+	in.ProvisionedWhy = "the Evidence Server is down"
+	if v := parametersOf(t, in); v.Result != Unknown || !strings.Contains(v.Message, "whether another service holds its host") {
+		t.Fatalf("unread evidence: %+v", v)
+	}
+	in.ProvisionedWhy, in.Snapshot = "", nil
+	if v := parametersOf(t, in); v.Result != Unknown {
+		t.Fatalf("no graph: %+v", v)
+	}
+}
+
+// TestGateRecordCarriesRuleCode: a provision the lists refuse owes a
+// signed provision-refusal/v1 naming the rule's code and its next step.
+func TestGateRecordCarriesRuleCode(t *testing.T) {
+	p := planOf(exposureIn(map[string]any{"host": "invoices.example.com"}, acmeLists))
+	op := OperationObject{Spec: OperationSpec{Type: TypeProvision, Stage: "invoices-staging", Params: Params{To: "oci://reg.example/pactos/invoices@" + c2}}}
+	op.Status.Outcome, op.Status.Verdicts = Rejected, p.Verdicts
+	r, ok := ProvisionRefusalOf(ServiceRef{Name: "invoices"}, op)
+	if !ok || len(r.Codes) != 1 || r.Codes[0] != refusal.HostNotAllowed || !strings.Contains(r.Refused[0], "use a host under apps.acme.io") || r.Next == "" {
+		t.Fatalf("refusal %+v %v", r, ok)
+	}
+	b, _, err := SignProvisionRefusal(t.Context(), plainSigner{}, NewProvisionRefusalStatement(r))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, _, err := OpenProvisionRefusal(b, func([]byte) error { return nil }); err != nil || st.Predicate.Codes[0] != refusal.HostNotAllowed {
+		t.Fatalf("open %+v %v", st, err)
+	}
+}
+
+// TestGateReadsHolderFromPactoStatus: the promoter's snapshot rebuilds
+// another service's revision from its Pacto status, with no
+// configurations; the host it holds is read from the values that status
+// records, so the held-host refusal fires on the production path.
+func TestGateReadsHolderFromPactoStatus(t *testing.T) {
+	var p PactoView
+	raw := `{"metadata":{"namespace":"team-billing","name":"billing"},"status":{"contract":{"serviceName":"billing","version":"1.0.0"},
+"evaluatedRevision":{"contractDigest":"` + c1 + `"},
+"configurations":[{"name":"route","valueKeys":["host"],"properties":[{"key":"host","value":"invoices.apps.acme.io","type":"string"}]},
+{"name":"nested","valueKeys":["tls"],"properties":[{"key":"tls","value":"map[host:x]","type":"object"}]},
+{"name":"schema-only","properties":[{"key":"host","type":"string"}]}]}}`
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		t.Fatal(err)
+	}
+	vals := StatusValues([]PactoView{p, {}})
+	if len(vals[c1]) != 1 || vals[c1]["route"]["host"] != "invoices.apps.acme.io" {
+		t.Fatalf("status values = %+v", vals)
+	}
+	in := exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+	holder(&in, nil)
+	in.Snapshot.Revisions, in.StatusValues = nil, vals
+	if v := parametersOf(t, in); v.Result != Fail || !strings.Contains(v.Message, "is held by billing in staging") {
+		t.Fatalf("got %+v", v)
+	}
+}

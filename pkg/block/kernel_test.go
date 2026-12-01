@@ -3,18 +3,22 @@ package block
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
 // fakeRegistry holds blocks by repo@digest and lists them in order.
 type fakeRegistry struct {
-	blocks map[string]Block
-	order  []string
-	err    error
+	blocks  map[string]Block
+	order   []string
+	err     error
+	headErr error
+	prevErr error
 }
 
 func (f *fakeRegistry) add(b Block) *fakeRegistry {
@@ -33,7 +37,7 @@ func (f *fakeRegistry) Resolve(_ context.Context, r Ref) (Block, error) {
 	}
 	b, ok := f.blocks[r.Repo+"@"+r.Digest]
 	if !ok {
-		return Block{}, refusal.New(refusal.NotFound, r.String(), "no such block")
+		return Block{}, fmt.Errorf("%w: %w", ErrNotFound, refusal.New(refusal.NotFound, r.String(), "no such block"))
 	}
 	return b, nil
 }
@@ -51,19 +55,54 @@ func (f *fakeRegistry) List(_ context.Context, q ListQuery) (ListPage, error) {
 	return page, nil
 }
 
+// Head is the digest of the block last added under repo, "" for none.
+func (f *fakeRegistry) Head(_ context.Context, repo string) (string, error) {
+	if f.headErr != nil {
+		return "", f.headErr
+	}
+	for i := len(f.order) - 1; i >= 0; i-- {
+		if b := f.blocks[f.order[i]]; b.Ref.Repo == repo {
+			return b.Ref.Digest, nil
+		}
+	}
+	return "", nil
+}
+
+// Previous is the block of r's repository added just before the one at
+// r's version, none when that is the first.
+func (f *fakeRegistry) Previous(_ context.Context, r Ref) (Ref, error) {
+	var prev Ref
+	for _, key := range f.order {
+		b := f.blocks[key]
+		if b.Ref.Repo != r.Repo {
+			continue
+		}
+		if b.Version == r.Version {
+			return prev, f.prevErr
+		}
+		prev = b.Ref
+	}
+	return Ref{}, f.prevErr
+}
+
 // fakePlanner records what it was asked and answers a plan per change.
 type fakePlanner struct {
 	changes   []Change
 	approvals []Approval
 	err       error
+	files     map[string][]byte
+	params    schemax.Doc
 }
+
+// observed is a producers file naming a producer a detection observed.
+var observed = map[string][]byte{ProducersFile: []byte("producers:\n  - name: pg\n    observed: k8s:db/pg\n")}
 
 func (f *fakePlanner) Plan(_ context.Context, c Change) (Plan, error) {
 	f.changes = append(f.changes, c)
 	if f.err != nil {
 		return Plan{}, f.err
 	}
-	return Plan{Declarations: []byte("service: " + c.Name), IntentDigest: "sha256:intent"}, nil
+	return Plan{Declarations: []byte("service: " + c.Name), Files: f.files, Params: f.params, IntentDigest: "sha256:intent"}, nil
 }
 
 func (f *fakePlanner) Publish(_ context.Context, p Plan, a Approval) (Ref, error) {
@@ -78,7 +117,7 @@ func (f *fakePlanner) Publish(_ context.Context, p Plan, a Approval) (Ref, error
 func pinned(repo string) Ref { return Ref{Repo: repo, Version: "1.0.0", Digest: "sha256:" + repo} }
 
 func TestKernelPlanDispatchesByKind(t *testing.T) {
-	svc, off := &fakePlanner{}, &fakePlanner{}
+	svc, off := &fakePlanner{}, &fakePlanner{files: observed}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: svc, KindOffering: off}})
 	w := "billing/invoices"
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "invoices", Start: &Start{Workload: &w}})
@@ -92,14 +131,14 @@ func TestKernelPlanDispatchesByKind(t *testing.T) {
 }
 
 // TestKernelPlanRefusesDestructiveAndOverlay: deleting or retiring needs a
-// person, and is refused while nothing checks what uses the block; an
-// overlay is refused too. The planner never runs.
+// person, and is refused with the kind's in-use code while nothing reads
+// what uses the block; an overlay is refused too. The planner never runs.
 func TestKernelPlanRefusesDestructiveAndOverlay(t *testing.T) {
 	off := &fakePlanner{}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}})
 	for _, a := range []Action{ActionDelete, ActionRetire} {
 		p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg", Action: a})
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(off.changes) != 0 {
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingInUse || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) || len(off.changes) != 0 {
 			t.Fatalf("%s: %+v %v", a, p, err)
 		}
 	}
@@ -149,7 +188,7 @@ func TestKernelPlanChecksTheEditFirst(t *testing.T) {
 		reg  Resolver
 		code refusal.Code
 	}{
-		{Ref{Repo: "reg.io/acme/postgresql", Version: "1.0.0"}, reg, refusal.BlockRefNotPinned},
+		{Ref{Repo: "reg.io/acme/postgresql", Version: "1.0.0"}, reg, refusal.OfferingRefNotPinned},
 		{pinned("reg.io/acme/gone"), reg, refusal.NotFound},
 		{ref, &fakeRegistry{err: errors.New("registry down")}, refusal.RegistryUnreadable},
 		{ref, nil, refusal.RegistryUnreadable},
@@ -211,6 +250,37 @@ func TestKernelListAndGet(t *testing.T) {
 	}
 }
 
+// listQueries records the queries a registry was asked.
+type listQueries struct {
+	fakeRegistry
+	got []ListQuery
+}
+
+func (l *listQueries) List(ctx context.Context, q ListQuery) (ListPage, error) {
+	l.got = append(l.got, q)
+	return l.fakeRegistry.List(ctx, q)
+}
+
+// TestKernelListFilters: state, source and consumable are checked before
+// the registry is read; a consumable listing lists offerings and the
+// catalogs answer a partial empty page until a catalog source is set.
+func TestKernelListFilters(t *testing.T) {
+	reg := &listQueries{}
+	k := NewKernel(Options{Registry: reg})
+	for _, q := range []ListQuery{{State: "gone"}, {Source: "elsewhere"}, {Kind: KindService, Consumable: true}} {
+		if _, err := k.List(t.Context(), q); codeOf(err) != refusal.ArgumentInvalid {
+			t.Fatalf("%+v: %v", q, err)
+		}
+	}
+	if page, err := k.List(t.Context(), ListQuery{Source: SourceCatalogs}); err != nil || page.Partial != noCatalogs || len(reg.got) != 0 {
+		t.Fatalf("%+v %v", page, err)
+	}
+	if _, err := k.List(t.Context(), ListQuery{Consumable: true, State: StateBuilt, Source: SourceInstallation}); err != nil || len(reg.got) != 1 ||
+		reg.got[0].Kind != KindOffering || !reg.got[0].Consumable || reg.got[0].Limit != MaxListPage {
+		t.Fatalf("%+v %v", reg.got, err)
+	}
+}
+
 func TestStartNameAndRefs(t *testing.T) {
 	var none *Start
 	r := &Ref{}
@@ -240,5 +310,46 @@ func TestNoStart(t *testing.T) {
 		if r, ok := refusal.As(NoStart(*c)); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "start" || r.Message != want {
 			t.Errorf("%+v", r)
 		}
+	}
+}
+
+// TestKernelPlanCarriesUncheckedRules: a rule the edit's check could not
+// judge (no installation list read) plans, with its code among the codes
+// a person decides: an unchecked rule never reads as a pass.
+func TestKernelPlanCarriesUncheckedRules(t *testing.T) {
+	b := Block{Kind: KindOffering, Name: "http-route", Ref: pinned("reg.io/acme/http-route"), Params: schemax.Doc{"type": "object", "additionalProperties": false,
+		"properties": map[string]any{"host": map[string]any{"type": "string", "x-pacto-allowed": "domains"}}}}
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Registry: (&fakeRegistry{}).add(b)})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Block: &b.Ref, Values: map[string]any{"host": "x.example.com"}}})
+	if err != nil || !slices.Contains(p.NeedsPerson, refusal.AllowedListUnchecked) || len(pl.changes) != 1 {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
+// TestKernelPlanNamesEachUncheckedField: two fields closed against lists
+// the kernel did not read need a person once, and the plan names both.
+func TestKernelPlanNamesEachUncheckedField(t *testing.T) {
+	b := Block{Kind: KindOffering, Name: "certificate", Ref: pinned("reg.io/acme/certificate"), Params: schemax.Doc{"type": "object", "additionalProperties": false,
+		"properties": map[string]any{"host": map[string]any{"type": "string", "x-pacto-allowed": "domains"}, "issuer": map[string]any{"type": "string", "x-pacto-allowed": "issuers"}}}}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Registry: (&fakeRegistry{}).add(b)})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Block: &b.Ref, Values: map[string]any{"host": "x.example.com", "issuer": "le"}}})
+	if err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.AllowedListUnchecked}) || len(p.Notes) != 2 || p.Notes[0].Path == p.Notes[1].Path {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
+// TestKernelCheckValues: the values a consumer gives a pinned block are
+// judged by block.Check with the kernel's facts, one code per mistake.
+func TestKernelCheckValues(t *testing.T) {
+	b := pg(t)
+	b.Ref = pinned("reg.io/acme/postgresql")
+	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(b)})
+	got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu", "storageGi": "x"}, nil)
+	if len(got) != 1 || got[0].Code != refusal.ParameterOutOfRange || got[0].Path != "values.storageGi" {
+		t.Fatalf("%+v", got)
+	}
+	if got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil {
+		t.Fatalf("%+v", got)
 	}
 }

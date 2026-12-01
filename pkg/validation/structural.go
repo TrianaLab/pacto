@@ -42,6 +42,10 @@ var schemaV26Bytes []byte
 // extracts field descriptions from it.
 func SchemaBytes() []byte { return schemaBytes[contract.Current()] }
 
+// SchemaBytesOf is the embedded JSON Schema of pactoVersion v, nil when
+// this Pacto holds none.
+func SchemaBytesOf(v string) []byte { return schemaBytes[v] }
+
 // schemaBytes is the embedded JSON Schema of each pactoVersion. The versions
 // supported are contract.SupportedVersions; init panics on one without a
 // schema here.

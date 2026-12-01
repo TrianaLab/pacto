@@ -285,7 +285,7 @@ func assertResourcesAreSelfDescribing(t *testing.T, s *mcpsdk.ClientSession) {
 
 // assertCatalogToolSurface checks the complete tool list, not a family of it.
 // Catalog mode is a read-only knowledge surface: the authoring tools are not
-// read-only (pacto_create and pacto_edit write contract files), and the
+// read-only (pacto_edit writes contract files), and the
 // operational tools belong to the fleet, so neither may be reachable here. One
 // catalog tool, and nothing else, is the whole surface.
 func assertCatalogToolSurface(t *testing.T, names map[string]bool) {
@@ -331,7 +331,7 @@ func TestCatalogModeCannotReachTheAuthoringTools(t *testing.T) {
 	t.Parallel()
 	cat, _ := platformCatalog(t)
 	s := catalogSession(t, NewCatalogServer("v-test", cat))
-	for _, name := range []string{"pacto_create", "pacto_edit", "pacto_check", "pacto_schema", "pacto_declare"} {
+	for _, name := range []string{"pacto_edit", "pacto_check", "pacto_schema", "pacto_block_plan"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			// The arguments are the ones that would make the call succeed on an
@@ -357,8 +357,9 @@ func TestAuthoringAndFleetServersExposeNoCatalogSurface(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := catalogSession(t, server)
-			if uris := resourceURIs(t, s); !slices.Equal(uris, []string{refusalsURI}) {
-				t.Errorf("%s server exposes resources %v, want only %s", name, uris, refusalsURI)
+			uris := resourceURIs(t, s)
+			if !slices.Contains(uris, refusalsURI) || slices.ContainsFunc(uris, func(u string) bool { return strings.HasPrefix(u, catalogURI) }) {
+				t.Errorf("%s server exposes resources %v, want %s and no catalog resource", name, uris, refusalsURI)
 			}
 			if toolNames(t, s)["pacto_catalog_revision"] {
 				t.Errorf("%s server registered pacto_catalog_revision", name)
@@ -868,7 +869,7 @@ func TestCatalogInstructionsSeparateDiscoveryFromTheFleet(t *testing.T) {
 	}
 	// Instructions must not send a client at a tool this server does not have:
 	// catalog mode registers none of the authoring tools.
-	for _, absent := range []string{"pacto_create", "pacto_edit", "pacto_check", "pacto_schema", "pacto_declare"} {
+	for _, absent := range []string{"pacto_edit", "pacto_check", "pacto_schema", "pacto_block_plan"} {
 		if strings.Contains(got, absent) {
 			t.Errorf("catalog instructions name %s, which catalog mode does not expose, got:\n%s", absent, got)
 		}

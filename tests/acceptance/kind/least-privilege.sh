@@ -155,7 +155,7 @@ assert_detected() { # CLOUD_JQ — the ConfigMap exists, is the operator's and i
   owner="$(kubectl -n "$NS" get configmap "$DETECTED" -o jsonpath='{.metadata.ownerReferences[*].kind}/{.metadata.ownerReferences[*].name}')"
   [ "$owner" = "Deployment/pacto-operator" ] || fail "configmap/$DETECTED is owned by '$owner', want Deployment/pacto-operator"
   managed="$(kubectl -n "$NS" get configmap "$DETECTED" -o jsonpath='{.metadata.labels.app\.kubernetes\.io/managed-by}')"
-  [ "$managed" = "pacto-operator" ] || fail "configmap/$DETECTED is managed-by '$managed', want pacto-operator"
+  [ "$managed" = "pacto" ] || fail "configmap/$DETECTED is managed-by '$managed', want pacto"
   detected_json | jq -e ".entries[] | select(.kind == \"cloud\") | $1" >/dev/null ||
     fail "the cloud entry does not match $1: $(cloud_entry)"
   pass "configmap/$DETECTED is the operator's and reads cloud $(cloud_entry)"

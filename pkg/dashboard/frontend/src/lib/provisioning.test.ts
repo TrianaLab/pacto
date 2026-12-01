@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { adapterLine, phaseBadgeLabel, phaseGlyph, phaseTone, phaseLabel, provisioningTitle, readyTone, type OfferingAdapter, type ProvisioningStatus } from './provisioning.ts';
+import { formatDateTime } from './dateFormat.ts';
 
 const NOW = Date.parse('2026-11-06T12:00:00Z');
 const st = (extra: Partial<ProvisioningStatus>): ProvisioningStatus => ({ phase: 'Unknown', provenance: 'observed', verified: false, ...extra });
@@ -57,6 +58,14 @@ describe('phaseLabel', () => {
   });
   it('words every other phase the same way', () => {
     expect(phaseLabel(st({ ...ready, phase: 'Failed', verified: true }), NOW)).toBe('Failed (reported by platform-adapter through evidence, 2 hours ago)');
+  });
+  it('adds the provider\'s reason and the expiry', () => {
+    const failed = st({ ...ready, phase: 'Failed', verified: true, reason: 'issuer refused the order', expiresAt: '2026-12-01T10:00:00Z' });
+    expect(phaseLabel(failed, NOW)).toBe(`Failed (reported by platform-adapter through evidence, 2 hours ago): issuer refused the order; expires ${formatDateTime('2026-12-01T10:00:00Z')}`);
+    expect(phaseLabel(st({ ...ready, verified: false, expiresAt: '2026-12-01T10:00:00Z' }), NOW)).toBe(`Ready (unsigned report through evidence, 2 hours ago); expires ${formatDateTime('2026-12-01T10:00:00Z')}`);
+    // Past its expiry the row says so, as the attention rail's Resource expired does.
+    const past = new Date(NOW - 86_400_000).toISOString();
+    expect(phaseLabel(st({ ...ready, verified: false, expiresAt: past }), NOW)).toBe(`Ready (unsigned report through evidence, 2 hours ago); expired ${formatDateTime(past)}`);
   });
   it('says why it is Unknown', () => {
     expect(phaseLabel(st({ reason: 'no provider has reported provisioning for this use' }))).toBe('Unknown: no provider has reported provisioning for this use');

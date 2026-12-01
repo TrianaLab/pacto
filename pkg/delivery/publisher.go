@@ -220,8 +220,11 @@ func NormalizeRepo(s string) string {
 	return strings.ToLower(host) + "/" + rest
 }
 
-// PactoActionsWorkflow is the shared reusable workflow pacto ci init calls:
-// a certificate names it, at the caller's pin, as its subject.
+// PactoActionsWorkflow is legacy: pacto-actions v2, the shared reusable
+// workflow pacto ci init called before the trianalab/pacto action. A
+// certificate names it, at the caller's pin, as its subject, so bundles it
+// signed keep verifying. The action is composite: what it signs names the
+// caller's own workflow.
 const PactoActionsWorkflow = "TrianaLab/pacto-actions/.github/workflows/ci.yml"
 
 // DeriveRule is the default publisher rule of an installation whose services

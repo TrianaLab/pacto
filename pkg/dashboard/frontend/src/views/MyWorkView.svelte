@@ -118,7 +118,7 @@
   })));
   const decideRows = $derived(decisions.map((d) => ({
     key: `decide|${d.namespace}/${d.name}`, tone: 'accent', subject: d.service || d.name, title: `${d.toVersion ? `${d.toVersion} ` : ''}to ${d.stage} waits for a decision`,
-    why: (d.question || d.reason || '').split(/(?<=[.?])\s/)[0], cmd: `pacto delivery decide ${d.namespace}/${d.name}`, href: deliveryChangeUrl(d.namespace, d.name), held: d,
+    why: (d.question || d.reason || '').split(/(?<=[.?])\s/)[0], cmd: `pacto delivery approve ${d.name} -n ${d.namespace}`, href: deliveryChangeUrl(d.namespace, d.name), held: d,
   })));
   const reviewRows = $derived([
     ...(unknownTotal ? [{ key: 'review|unknown', tone: 'unknown', subject: countOf(unknownTotal, 'item'), title: 'Pacto cannot judge', why: 'A missing source or evidence: unknown, never fine', cmd: '', href: fleetAttentionUrl({}) }] : []),

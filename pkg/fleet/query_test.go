@@ -1463,3 +1463,15 @@ func TestStatusIncludesCrossEnvironment(t *testing.T) {
 		t.Fatalf("status misses the cross-environment item: %+v", st.Items)
 	}
 }
+
+func TestQueryBundleRepos(t *testing.T) {
+	q := NewQuery(&FleetSnapshot{Revisions: map[RevisionKey]*ContractRevision{
+		"a@x": {ResolvedRef: "oci://reg.io/acme/a@sha256:d"},
+		"b@x": {RequestedRef: "reg.io/acme/b:1.0.0"},
+		"c@x": {},
+	}})
+	got := q.BundleRepos()
+	if len(got) != 2 || !got["reg.io/acme/a"] || !got["reg.io/acme/b"] {
+		t.Fatalf("BundleRepos = %v", got)
+	}
+}

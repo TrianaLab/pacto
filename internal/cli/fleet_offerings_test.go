@@ -122,3 +122,16 @@ func TestFleetOfferingsPartialSaysUnknown(t *testing.T) {
 		Entities: []fleet.EntityRef{{Kind: fleet.KindOffering, Key: "none", Label: "none"}}}
 	wantLines(t, offeringsText(t, res, "declared", ""), "none      declared    -     -        -", "... 1 of 30 offerings shown")
 }
+
+// TestFleetOfferingsPublisherColumn: a declared row names who signed its
+// providers, a cut list says how many more and an inferred row has none.
+func TestFleetOfferingsPublisherColumn(t *testing.T) {
+	res := &fleet.EntityList{Total: 2, Count: 2, Meta: fleet.ProductMeta{AsOf: offeringsAsOf, Completeness: fleet.CompletenessComplete},
+		Entities: []fleet.EntityRef{
+			{Kind: fleet.KindOffering, Key: "postgresql", Label: "postgresql", Publishers: []string{"acme", "key:ab12ab12ab12", "trianalab"}, PublishersMore: 2},
+			{Kind: fleet.KindOffering, Key: "none", Label: "none"},
+		}}
+	got := offeringsText(t, res, "declared", "")
+	wantLines(t, got, "CLASSES  ASOF                  PUBLISHER\n",
+		"2026-11-23T10:00:00Z  acme, key:ab12ab12ab12, trianalab +2 more\n", "none        declared  -  -  -  -\n")
+}

@@ -1,0 +1,167 @@
+# Class claude-sonnet-4-5 of Model: the provider model claude-sonnet-4-5 through the
+# in-cluster AI gateway, which holds the provider key (read from the
+# Secret the claim names, which the secrets-store offering syncs) and
+# enforces the per-caller quota. The caller never sees the key.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: claude-sonnet-4-5
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Model}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $ready := dict }}
+            {{- range $k, $r := $observed }}
+            {{- $ok := "False" }}
+            {{- range (dig "resource" "status" "conditions" list $r) }}
+            {{- if and (eq .type "Ready") (eq .status "True") }}{{ $ok = "True" }}{{ end }}
+            {{- end }}
+            {{- $_ := set $ready $k $ok }}
+            {{- end }}
+            {{- $model := "claude-sonnet-4-5" }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              allowed: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-allowed, namespace: pacto-operator-system}
+            {{- /* The models the installation of this environment allows (idp.allowed.models): a raw XR for any other composes nothing. */}}
+            {{- $class := "claude-sonnet-4-5" }}
+            {{- $reason := "" }}
+            {{- $message := "" }}
+            {{- $lists := getExtraResources . "allowed" }}
+            {{- if not $lists }}
+            {{- $reason = "AllowedListsUnread" }}
+            {{- $message = "the installation's allowed lists (ConfigMap pacto-operator-system/pacto-operator-idp-allowed) cannot be read" }}
+            {{- else if not (has $class (default (list) (fromYaml (dig "resource" "data" "models" "[]" (index $lists 0))))) }}
+            {{- $reason = "ClassNotOffered" }}
+            {{- $message = printf "model %s is not in this installation's idp.allowed.models" $class }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ClaimConditions
+            conditions:
+              {{- if $reason }}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ $message | quote }}}
+              {{- else }}
+              - {type: Composed, status: "True", reason: Composed}
+              {{- end }}
+            {{- if $reason }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Model
+            metadata:
+              annotations:
+                gotemplating.fn.crossplane.io/ready: "False"
+            {{- else }}
+            ---
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: Backend
+            metadata:
+              name: {{ $name }}-provider
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: provider
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              endpoints: [{fqdn: {hostname: api.anthropic.com, port: 443}}]
+            ---
+            apiVersion: aigateway.envoyproxy.io/v1alpha1
+            kind: AIServiceBackend
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: backend
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              schema: {name: Anthropic}
+              backendRef: {name: {{ $name }}-provider, kind: Backend, group: gateway.envoyproxy.io}
+            ---
+            apiVersion: aigateway.envoyproxy.io/v1alpha1
+            kind: BackendSecurityPolicy
+            metadata:
+              name: {{ $name }}-key
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: provider-key
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              targetRefs: [{group: aigateway.envoyproxy.io, kind: AIServiceBackend, name: {{ $name }}}]
+              type: APIKey
+              apiKey:
+                secretRef: {name: {{ $spec.providerAuthRef }}}
+            ---
+            apiVersion: aigateway.envoyproxy.io/v1alpha1
+            kind: AIGatewayRoute
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: route
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "route" | default "False" | quote }}
+            spec:
+              parentRefs: [{name: pacto-internal, kind: Gateway, group: gateway.networking.k8s.io}]
+              rules:
+                - matches: [{headers: [{type: Exact, name: x-ai-eg-model, value: {{ $model }}}]}]
+                  backendRefs: [{name: {{ $name }}}]
+            ---
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: SecurityPolicy
+            metadata:
+              name: {{ $name }}-caller
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: caller-identity
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              targetRefs: [{group: aigateway.envoyproxy.io, kind: AIGatewayRoute, name: {{ $name }}}]
+              # The caller is the workload's service account token, verified against
+              # the cluster's issuer: its subject keys the quota, never a header the
+              # caller sets.
+              jwt:
+                providers:
+                  - name: workload
+                    issuer: https://kubernetes.default.svc.cluster.local
+                    audiences: [{{ $name }}]
+                    remoteJWKS: {uri: https://kubernetes.default.svc.cluster.local/openid/v1/jwks}
+                    claimToHeaders: [{claim: sub, header: x-pacto-caller}]
+            ---
+            apiVersion: gateway.envoyproxy.io/v1alpha1
+            kind: BackendTrafficPolicy
+            metadata:
+              name: {{ $name }}-quota
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: quota
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              targetRefs: [{group: aigateway.envoyproxy.io, kind: AIGatewayRoute, name: {{ $name }}}]
+              rateLimit:
+                type: Global
+                global:
+                  rules:
+                    - clientSelectors: [{headers: [{name: x-pacto-caller, type: Distinct}]}]
+                      limit: {requests: {{ $spec.requestsPerMinute }}, unit: Minute}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Model
+            status:
+              endpoint: {{ printf "http://envoy-ai-gateway.%s.svc/v1" $ns }}
+              model: {{ $model }}
+              audience: {{ $name }}
+            {{- end }}

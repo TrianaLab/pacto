@@ -274,6 +274,8 @@ func TestRemoteReviewFailureHidesClusterPartial(t *testing.T) {
 	expect(t, errors.Is(err, errRemoteReview), "operations: %v", err)
 	_, err = api.Stage(context.Background(), "prod", "payments-prod")
 	expect(t, isRefusal(err, http.StatusServiceUnavailable) && strings.Contains(err.Error(), "eu-prod"), "stage: %v", err)
+	_, _, err = api.Heartbeat(context.Background())
+	expect(t, isRefusal(err, http.StatusServiceUnavailable) && strings.Contains(err.Error(), "eu-prod"), "heartbeat: %v", err)
 	// A per-namespace failure on operations after a cluster-wide no.
 	n := 0
 	ops := &remoteReviews{allow: func(_ authn.Person, ns string, res authn.ResourceAttributes) (bool, error) {
@@ -321,6 +323,9 @@ func TestReviewedRemoteOnlyReads(t *testing.T) {
 	expect(t, !wa.Allowed && wa.Unverified != "" && wa.Name == "payments", "workload access %+v", wa)
 	sts, _ := api.Stages(ctx, "")
 	_ = api.Describe(ctx, &sts[0], "sha256:x") // read as on the dashboard's own cluster
+	// A remote whose client names no heartbeat namespace has no heartbeat to read.
+	_, _, err = (&reviewedDelivery{cluster: fleet.Cluster{Name: "eu-prod"}}).Heartbeat(ctx)
+	readOnly("heartbeat", err)
 }
 
 func TestMemoEntriesKeepsAMinute(t *testing.T) {
@@ -353,7 +358,8 @@ func twoClusterDeps(t *testing.T) deps {
 func TestMCPInboxFansOut(t *testing.T) {
 	session := mcpReadServer(t, twoClusterDeps(t), nil)
 	for _, route := range []string{"inbox", "environments"} {
-		text, isErr := callText(t, session, "pacto_delivery_"+route, map[string]any{})
+		// detail full: the environments answer carries its ladders and moving changes too, over the default cap.
+		text, isErr := callText(t, session, "pacto_delivery_"+route, map[string]any{"detail": "full"})
 		expect(t, !isErr && strings.Contains(text, `"id":"uid-eu"`) && strings.Contains(text, `"cluster":"uid-eu"`),
 			"%s reads eu-prod as the kubeconfig user: %s", route, text)
 	}

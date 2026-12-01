@@ -42,6 +42,12 @@
           "kind": "oci-image",
           "tag": "4.6.1",
           "unit": "external-catalog"
+        },
+        {
+          "coordinate": "ghcr.io/trianalab/pacto/starter-catalog",
+          "kind": "oci-image",
+          "tag": "4.6.1",
+          "unit": "starter-catalog"
         }
       ],
       "tags": [
@@ -102,6 +108,7 @@
     "core:dashboard-image",
     "core:dashboard-contract-bundle",
     "core:external-catalog",
+    "core:starter-catalog",
     "core:cli",
     "core:demo-bundles",
     "core:demo-compose",

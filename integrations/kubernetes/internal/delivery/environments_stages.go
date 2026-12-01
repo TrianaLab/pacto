@@ -220,7 +220,8 @@ func handWrittenRef(st *placementState, svc delivery.ServiceRef, environment str
 
 // applyManaged creates the managed Stage of e, or restores the fields the
 // reconciler owns on the one it created (service, environment, applyRef,
-// candidates, workload, its labels and annotations). startLevel and approval
+// candidates, workload, its labels, the labelling contract's among them,
+// and annotations). startLevel and approval
 // are set only at creation. It never touches a Stage whose UID the state does
 // not hold. It returns the Stage, or nil with the reason in e's row.
 func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementState, svc delivery.ServiceRef, e placedEnv, refs map[string]*delivery.StageRef) *delivery.StageRef {
@@ -249,7 +250,7 @@ func (r *EnvironmentReconciler) applyManaged(ctx context.Context, st *placementS
 		spec.Candidates = delivery.Candidates{UpstreamRecords: e.remote}
 	}
 	want := &dv1.Stage{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name,
-		Labels: delivery.ManagedLabels(svc, row.Environment), Annotations: delivery.PlacementAnnotations(row.Source, *p)}, Spec: spec}
+		Labels: merged(delivery.ManagedLabels(svc, row.Environment), pactoLabels(svc, row.Environment)), Annotations: delivery.PlacementAnnotations(row.Source, *p)}, Spec: spec}
 	ref := &delivery.StageRef{Name: name, Namespace: ns}
 	cur := st.byName[ns+"/"+name]
 	switch {

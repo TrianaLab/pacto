@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -150,6 +151,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				fingerprints:    v.GetString("dashboard.fingerprints"),
 				index:           v.GetString("dashboard.index"),
 				registry:        registry,
+				trustedRoot:     v.GetString("dashboard.trusted-root"),
 			}
 
 			fopts := dashboardFleetOptions(dir, repos, namespaces, observation, det)
@@ -205,9 +207,11 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				Published:  managerPublished(mgr),
 				Impact:     impactProviderForFleet(svc, identity.auth.Local(), fopts.Provenance),
 				AcceptPlan: dashboardAcceptPlan(svc, fopts.Provenance.Trust),
-				Refresh:    mgr.Refresh,
-				MiraURL:    v.GetString("dashboard.mira-url"),
-				Portal:     dashboardPortal(portal),
+				// The shared agent prompts, the text the MCP prompts give.
+				AgentPrompt: pactomcp.PromptText,
+				Refresh:     mgr.Refresh,
+				MiraURL:     v.GetString("dashboard.mira-url"),
+				Portal:      dashboardPortal(portal),
 
 				InstallationConfig: svc.InstallationConfig(det.detected),
 				OwnerPolicy:        dashboardOwnerPolicy(svc.OwnerPolicyPath),
@@ -222,6 +226,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			opts.Audit, opts.AuditCheck = dashboardAudit(cmd.Context(), append(slices.Clone(repos), auditRepositories(v)...), opts.StatsRegistry, provenanceVerdict(fopts.Provenance), checkpoints)
 			identity.options(&opts)
 			opts.Declare = declarer
+			opts.Blocks = d.blockKernel(svc)
+			opts.BlockWrites = newDashboardBlocks(declarer, opts.Blocks)
 			opts.CreateService, opts.PortalCreateURL = newDashboardCreator(declarer), portalCreateURL(v)
 			opts.Outside = members.outside()
 			opts.ClusterJoins = identity.clusterJoins(joins)
@@ -491,6 +497,11 @@ type dashboardSources struct {
 	// detected is what the operator detected (--detected,
 	// PACTO_DASHBOARD_DETECTED): a k8s: ConfigMap ref or a file.
 	detected string
+	// trustedRoot is the Sigstore trusted_root.json the registry revisions'
+	// signatures are verified with (--trusted-root,
+	// PACTO_DASHBOARD_TRUSTED_ROOT, the installation's root the operator
+	// mounts), as pacto fleet --trusted-root does; empty is public-good.
+	trustedRoot string
 	// fingerprints is the installation's workload manager and promoter
 	// fingerprints file (--fingerprints, PACTO_DASHBOARD_FINGERPRINTS).
 	fingerprints string
@@ -967,6 +978,7 @@ func dashboardFleetOptions(dir string, repos []string, namespaces []string, obse
 	fopts.ExternalCatalogRef = det.externalCatalog
 	fopts.Detected = det.detected
 	fopts.Fingerprints = det.fingerprints
+	fopts.Provenance.TrustedRoot = det.trustedRoot
 	fopts.ReadIndex = readIndex(det.index)
 	if det.registry != "" {
 		fopts.Discover = []string{det.registry}

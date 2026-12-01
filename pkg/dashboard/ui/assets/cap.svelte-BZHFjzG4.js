@@ -1,0 +1,1 @@
+import{Dt as e,ft as t,kt as n}from"./preload-helper-BqI9_Dt2.js";function r(r=25){let i=n(!1);return{get all(){return t(i)},max:r,toggle(){e(i,!t(i))},slice(e){let n=e??[];return t(i)?n:n.slice(0,r)}}}export{r as t};

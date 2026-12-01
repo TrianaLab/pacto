@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -57,6 +58,7 @@ func (s *Server) registerProductOperations(api huma.API) {
 		Summary: "Bounded neighborhood", Tags: []string{"Fleet"},
 		Description: "Returns the focus entity's bounded local neighborhood across the expected, observed and differences knowledge views, with graph-ready nodes and edges.",
 	}, s.fleetNeighborhood)
+	s.registerRelatedOperation(api)
 	s.registerMapOperations(api)
 
 	huma.Register(api, huma.Operation{
@@ -135,22 +137,29 @@ type fleetEntitiesInput struct {
 
 type fleetEntitiesOutput struct{ Body *ProductEntityList }
 
+// kinds are the entity kinds in asks for: the ones it names, else the one
+// kind its filters apply to, else none (every kind).
+func (in *fleetEntitiesInput) kinds() []string {
+	switch {
+	case len(in.Kinds) > 0:
+		return in.Kinds
+	case in.Consumable:
+		return []string{string(fleet.KindOffering)}
+	case in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "" || in.NeedsSomeone || in.Linked:
+		return []string{string(fleet.KindService)}
+	case in.Class != "" || in.OutsideContract:
+		// class and outsideContract apply only to external systems, as on the CLI and MCP.
+		return []string{string(fleet.KindExternal)}
+	}
+	return nil
+}
+
 func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fleetEntitiesOutput, error) {
 	q, err := s.fleetQuery(ctx)
 	if err != nil {
 		return nil, err
 	}
-	kinds := in.Kinds
-	switch {
-	case len(kinds) > 0:
-	case in.Consumable:
-		kinds = []string{string(fleet.KindOffering)}
-	case in.Template == fleet.TemplateOnly || in.Declaration == fleet.DeclarationInferred || in.Group != "" || in.NeedsSomeone || in.Linked:
-		kinds = []string{string(fleet.KindService)}
-	case in.Class != "" || in.OutsideContract:
-		// class and outsideContract apply only to external systems, as on the CLI and MCP.
-		kinds = []string{string(fleet.KindExternal)}
-	}
+	kinds := in.kinds()
 	aud, vs, lim, err := s.scopeOf(ctx, q, in.ViewScope, in.Teams)
 	if err != nil {
 		return nil, err
@@ -159,9 +168,13 @@ func (s *Server) fleetEntities(ctx context.Context, in *fleetEntitiesInput) (*fl
 		aud, vs, lim = nil, scopeEcho(fleet.ScopeFleet), &fleet.Limitation{Code: fleet.LimitationScopeUnresolved,
 			Message: "A scope narrows services, revisions, targets, owners and domains only, so this answer covers the whole fleet"}
 	}
+	var installations []fleet.InstallationInput
+	if in.Consumable {
+		installations = fleet.DeclaredInstallations(ctx, s.opts.InstallationConfig)
+	}
 	res, err := q.Entities(fleet.EntityFilter{
-		Audience: aud,
-		Text:     in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
+		Audience: aud, Installations: installations,
+		Text: in.Text, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
 		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
 		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract, NeedsSomeone: in.NeedsSomeone, Linked: in.Linked,
@@ -531,6 +544,10 @@ func (s *Server) stubProvidersForSchemaExport() {
 	s.opts.AuditCheck = func(context.Context, auditlog.Event) (bool, string, error) {
 		return false, "", errors.New("schema export only")
 	}
+	// The block write routes call the writer only inside their handlers, so a
+	// nil BlockWriter embedded in a struct registers them with no method to keep.
+	s.opts.Blocks, s.opts.BlockWrites = block.NewKernel(block.Options{}), struct{ BlockWriter }{}
+	s.opts.AgentPrompt = func(string, map[string]string) (string, error) { return "", errors.New("schema export only") }
 }
 
 // schemaCreator registers both create-service routes for the schema export.

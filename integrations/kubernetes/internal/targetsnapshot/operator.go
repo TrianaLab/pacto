@@ -74,6 +74,9 @@ type Config struct {
 	// StreamsRepository is the recorder's streams repository
 	// (--member-streams-repository); empty lists no Stage.
 	StreamsRepository string
+	// DeliveryNamespace is where delivery publishes the installation ladder;
+	// empty carries none.
+	DeliveryNamespace string
 }
 
 // ForOperator is the operator's snapshot publisher, or nil when no registry is
@@ -103,7 +106,8 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 		Publisher:  "system:serviceaccount:" + cfg.Namespace + ":" + cfg.ServiceAccount,
 		Namespaces: cfg.Watched, OnPush: cfg.OnPush, Mode: targetsMode(referrersProbe(repo, cfg.ClusterID)),
 		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, Linked: cfg.Linked, Requests: cfg.Requests,
-		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository, HTTP: &http.Client{Timeout: 10 * time.Second},
+		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository,
+		DeliveryNamespace: cfg.DeliveryNamespace, HTTP: &http.Client{Timeout: 10 * time.Second},
 		Now: time.Now, Interval: core.TargetSnapshotInterval, Log: log}, nil
 }
 

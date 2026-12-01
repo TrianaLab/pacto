@@ -3,10 +3,12 @@ package evidence
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func prov() Provenance                { return Provenance{Collector: "k8s-observer", DetectedAt: time.Unix(1, 0)} }
@@ -685,5 +687,90 @@ func TestConfigurationMismatchesRoundTrip(t *testing.T) {
 	clean, _ := json.Marshal(NewConfigurationPresent(SubjectRef{Kind: "configuration", Name: "db"}, true, true, prov()))
 	if strings.Contains(string(clean), "mismatches") {
 		t.Fatalf("a conformant observation names mismatches: %s", clean)
+	}
+}
+
+func TestProvisionedObservationExpiresAtRoundTrip(t *testing.T) {
+	in := `{"kind":"ResourceProvisioned","subject":{"kind":"configuration","name":"cert"},"outcome":"Observed",` +
+		`"value":{"provider":"acme-tls","phase":"Ready","expiresAt":"2026-12-01T10:00:00Z","reason":"renewal pending"},` +
+		`"provenance":{"collector":"c","detectedAt":"2026-01-01T00:00:00Z"}}`
+	var o Observation
+	if err := json.Unmarshal([]byte(in), &o); err != nil {
+		t.Fatal(err)
+	}
+	p, err := o.GetProvisionedObservation()
+	want := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	if err != nil || p.ExpiresAt == nil || !p.ExpiresAt.Equal(want) || p.Reason != "renewal pending" {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+	out, err := json.Marshal(o)
+	if err != nil || !strings.Contains(string(out), `"expiresAt":"2026-12-01T10:00:00Z"`) || !strings.Contains(string(out), `"reason":"renewal pending"`) {
+		t.Errorf("round trip = %s, %v", out, err)
+	}
+}
+
+func TestProvisionedObservationReasonBounded(t *testing.T) {
+	ok := ProvisionedObservation{Provider: "acme-tls", Phase: PhaseFailed, Reason: strings.Repeat("a", MaxProvisionReasonBytes)}
+	if err := ValidateProvisioned(ok); err != nil {
+		t.Errorf("a %d-byte reason refused: %v", MaxProvisionReasonBytes, err)
+	}
+	for name, reason := range map[string]string{
+		"too long":    strings.Repeat("a", MaxProvisionReasonBytes+1),
+		"control":     "issuer down\x1b[2J",
+		"newline":     "line\nbreak",
+		"credentials": "cannot reach postgres://admin:secret@db:5432",
+	} {
+		if ValidateProvisioned(ProvisionedObservation{Provider: "acme-tls", Phase: PhaseFailed, Reason: reason}) == nil {
+			t.Errorf("%s reason accepted", name)
+		}
+	}
+	// BoundProvisionReason makes any text a valid reason, or drops it.
+	long := strings.Repeat("é", MaxProvisionReasonBytes) // two bytes a rune: cut on a rune boundary
+	for in, want := range map[string]string{
+		"issuer\nletsencrypt is down": "issuer letsencrypt is down",
+		"see https://u:p@host/x":      "",
+		"  ":                          "",
+	} {
+		if got := BoundProvisionReason(in); got != want {
+			t.Errorf("BoundProvisionReason(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := BoundProvisionReason(long); len(got) > MaxProvisionReasonBytes || !utf8.ValidString(got) ||
+		ValidateProvisioned(ProvisionedObservation{Provider: "acme-tls", Phase: PhaseFailed, Reason: got}) != nil {
+		t.Errorf("bounded reason %q is not valid", got)
+	}
+}
+
+// TestProvisionedObservationKeepsKeys: every key keeps its JSON name, and the
+// optional ones stay off the wire when unset.
+func TestProvisionedObservationKeepsKeys(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	full, _ := json.Marshal(ProvisionedObservation{Provider: "p", ExternalRef: "r", Phase: PhaseReady, Environment: "e",
+		UsageNotReported: true, Mismatches: []string{"a"}, Wrap: WrapObserve, ExpiresAt: &at, Reason: "x"})
+	var keys map[string]any
+	_ = json.Unmarshal(full, &keys)
+	want := []string{"environment", "expiresAt", "externalRef", "mismatches", "phase", "provider", "reason", "usageNotReported", "wrap"}
+	if got := slices.Sorted(maps.Keys(keys)); !slices.Equal(got, want) {
+		t.Errorf("keys = %v, want %v", got, want)
+	}
+	plain, _ := json.Marshal(ProvisionedObservation{Provider: "p", Phase: PhaseReady})
+	if string(plain) != `{"provider":"p","phase":"Ready"}` {
+		t.Errorf("minimal report = %s", plain)
+	}
+}
+
+// TestExpiresAtDecodeFailureUnknown: a reader refuses a report with a key it
+// does not know, as a release-B reader refuses expiresAt, and a malformed
+// expiry, naming why; the report never reaches the fleet, which then reads
+// the resource Unknown.
+func TestExpiresAtDecodeFailureUnknown(t *testing.T) {
+	base := `{"kind":"ResourceProvisioned","subject":{"kind":"configuration","name":"cert"},"outcome":"Observed",` +
+		`"value":{"provider":"acme-tls","phase":"Ready",VALUE},"provenance":{"collector":"c","detectedAt":"2026-01-01T00:00:00Z"}}`
+	for value, why := range map[string]string{`"notAfter":"2026-12-01T10:00:00Z"`: "notAfter", `"expiresAt":"tomorrow"`: `parsing time "tomorrow"`} {
+		var o Observation
+		err := json.Unmarshal([]byte(strings.Replace(base, "VALUE", value, 1)), &o)
+		if err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: decode error = %v, want one naming %s", value, err, why)
+		}
 	}
 }

@@ -236,7 +236,7 @@ export async function loadService(name: string) {
   if (d.entity.declaration === 'inferred') {
     // the declaration plan writes nothing: it is what a contract would say, and the Code view shows its YAML
     const declare = await cached(`declare:${d.entity.key}`, () => api.fleetDeclare({ serviceKey: d.entity.key })).catch(() => null);
-    const cmd = declare?.command || `pacto declare ${name}`;
+    const cmd = declare?.command || `pacto block plan service --start workload:${name}`;
     const code: CodeSpec = declare?.plan ? { title: name, ref: declare.plan.bundleRepo, cmd, mcp: 'pacto_fleet_explain', files: [{ name: 'pacto.yaml', kind: 'proposed contract, not published', text: declare.plan.contract.text }] } : arrivesCode(name, cmd);
     return { model: inferredModel(d, name, r.ref, declare, code, await audAbout([name], name)) };
   }

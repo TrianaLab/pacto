@@ -203,7 +203,7 @@ with `pacto init --from`, and the fleet links each one back to its path. See
 - [GitHub Actions integration](github-actions.md): the reusable workflow
 - [Sit on top of any IDP](any-idp.md): ranges, impact and conformance in the
   IDP you already run
-- [Fleet views](fleet-tools.md): all your services at once (dashboard, `pacto fleet`, terminal UI)
+- [Fleet views](fleet-tools.md): all your services at once (dashboard and `pacto fleet`)
 - [Kubernetes operator](integrations/kubernetes/overview.md): checks running
   services against their contracts, including
   [what they actually do on the network](integrations/kubernetes/runtime-conformance.md)

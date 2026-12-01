@@ -13,7 +13,7 @@
   let { name, sbom, inferred = false }: { name: string; sbom: Prov['sbom']; inferred?: boolean } = $props();
   const cmd = 'pacto ci --publish';
   const rescan = $derived(promptOf({ kind: 'scan', name, goal: `Rescan ${name} for vulnerabilities in CI`, ev: [sbom ? `${sbom.format} · ${sbom.packages} packages` : 'no SBOM attached'], codes: sbom ? [] : ['SbomMissing'], cmd, mcp: 'pacto_fleet_get', steps: [`Rerun the CI of ${name} on its merged commit: ${cmd} publishes it again with a new SBOM.`, 'Report the packages with an advisory; a person decides an exception.'] }));
-  const declare = $derived(promptOf({ kind: 'scan', name, goal: `Get an SBOM for ${name}`, ev: ['no contract describes it, so no SBOM is attached'], codes: ['SbomMissing'], cmd: `pacto declare ${name}`, mcp: 'pacto_fleet_explain', steps: ['Draft the contract from what runs.', 'A person declares it; pacto ci then generates and attaches the SBOM on the next build.'] }));
+  const declare = $derived(promptOf({ kind: 'scan', name, goal: `Get an SBOM for ${name}`, ev: ['no contract describes it, so no SBOM is attached'], codes: ['SbomMissing'], cmd: `pacto block plan service --start workload:${name}`, mcp: 'pacto_fleet_explain', steps: ['Draft the contract from what runs.', 'A person declares it; pacto ci then generates and attaches the SBOM on the next build.'] }));
 </script>
 
 <Sec id="s-sec" title="Security" summary={sbom ? `SBOM ${sbom.format} · ${fmt(sbom.packages)} packages · vulnerabilities unknown` : 'Unknown: no SBOM'}>

@@ -485,7 +485,7 @@ func restrictReports(out, s *FleetSnapshot) {
 	}
 	for i := range out.Provisioning {
 		if rec := &out.Provisioning[i]; hidden(rec) {
-			rec.Provider, rec.ExternalRef, rec.Producer, rec.ProducerKeyID = "", "", alias[rec.Producer], ""
+			rec.Provider, rec.ExternalRef, rec.Producer, rec.ProducerKeyID, rec.Reason = "", "", alias[rec.Producer], "", ""
 		}
 	}
 	out.Usage = slices.DeleteFunc(slices.Clone(s.Usage), func(rec UsageRecord) bool {

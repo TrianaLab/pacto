@@ -221,7 +221,7 @@ func TestStatsCommandRejectsBadBy(t *testing.T) {
 func TestStatsCommandRejectsBadKind(t *testing.T) {
 	path := statsRegistry(t)
 	_, _, err := statsCmd(t, "--registry", path, "--kind", "impact, ,validate")
-	if err == nil || err.Error() != `unsupported kind "validate": give one of diff, impact, publish, operation, coverage` {
+	if err == nil || err.Error() != `unsupported kind "validate": give one of diff, impact, publish, operation, coverage, feedback` {
 		t.Fatalf("err = %v", err)
 	}
 }

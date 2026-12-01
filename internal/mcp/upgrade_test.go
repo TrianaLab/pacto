@@ -143,32 +143,6 @@ func TestEditMinVersionTable(t *testing.T) {
 	}
 }
 
-func TestCreateMinVersion(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		input CreateInput
-		want  string
-	}{
-		{"plain", CreateInput{Name: "a", Version: "1.0.0"}, "2.0"},
-		{"no version", CreateInput{Name: "a"}, contract.Current()},
-		{"external", CreateInput{Version: "1.0.0", Dependencies: []DependencyInput{{Name: "m", External: true, Version: "v1"}}}, "2.1"},
-		{"domain", CreateInput{Version: "1.0.0", Domain: "payments"}, "2.4"},
-		{"undeclared range", CreateInput{Version: "1.0.0", Domain: "payments", Dependencies: []DependencyInput{{Name: "a", Ref: "oci://r/a"}}}, "2.5"},
-	} {
-		if got := createMinVersion(tc.input); got != tc.want {
-			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
-		}
-	}
-}
-
-// TestCreateUndeclaredVersionIsCurrent: a contract created with no service
-// version is written at the newest pactoVersion.
-func TestCreateUndeclaredVersionIsCurrent(t *testing.T) {
-	if got := createMinVersion(CreateInput{Name: "a", Domain: "payments"}); got != contract.Current() {
-		t.Fatalf("got %q, want %q", got, contract.Current())
-	}
-}
-
 func TestCheckSuggestsBehind(t *testing.T) {
 	const msg = `pactoVersion "2.3" is behind`
 	for name, errs := range map[string][]contract.ValidationError{

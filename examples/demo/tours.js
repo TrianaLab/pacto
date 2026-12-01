@@ -266,6 +266,13 @@
     hash: "#/fleet/golden-paths",
     target: '[data-testid="golden-path-list"] tbody tr'
   }, {
+    // Only something to read: who signed each provider, the same mark for every
+    // publisher; a copied catalog keeps its signer (515-S8).
+    title: "Who signed this offering?",
+    text: "The line under postgresql names who signed its providers, a trianalab workflow and the organization's key, and an offering catalog copied in through the catalog start of pacto block plan keeps its publisher's signature, so it reads unverified until your publisher rule accepts that signer.",
+    hash: "#/fleet/offerings",
+    target: '[data-testid="offering-list"] tbody tr:has(a[href$="/fleet/offerings/postgresql"]) [data-testid="offering-publisher"]'
+  }, {
     // Only something to read: the offering's availability per environment, from
     // the targets of its two providers and what their consumers report.
     title: "Is postgresql available where it runs?",
@@ -309,7 +316,7 @@
   }, {
     // The panel asks for the plan only once it opens, read as the person signed in.
     title: "What would declaring it publish?",
-    text: "Open Declare this service to read the pacto.yaml that pacto declare would publish, with the payments-service range the cluster read proposes.",
+    text: "Open Declare this service to read the pacto.yaml that pacto block publish would publish, with the payments-service range the cluster read proposes.",
     hash: BILLING,
     target: ['[data-testid="declare-panel"] > summary', '[data-testid="declare-ranges"]'],
     wait: "Waiting for the declaration plan to load.",

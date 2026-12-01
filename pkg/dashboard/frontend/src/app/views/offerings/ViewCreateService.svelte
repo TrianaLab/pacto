@@ -42,7 +42,7 @@
   const field = $derived(createFieldError(svc.trim(), owner.trim(), namespace.trim()));
   const refusals = $derived([...(plan?.refusal ? [plan.refusal] : []), ...(plan?.refusals ?? [])]);
   const code = $derived<CodeSpec | null>(!gp ? null : plan?.plan?.contract.text
-    ? { title: plan.plan.service, ref: plan.plan.bundleRepo, cmd: plan.plan.initCli, mcp: 'pacto_create_service', files: [{ name: 'pacto.yaml', kind: 'contract of the new service', text: plan.plan.contract.text }] }
+    ? { title: plan.plan.service, ref: plan.plan.bundleRepo, cmd: plan.plan.initCli, mcp: 'pacto_block_plan', files: [{ name: 'pacto.yaml', kind: 'contract of the new service', text: plan.plan.contract.text }] }
     : gp.contract && t?.instantiate ? { title: gp.d.entity.label, ref: t.instantiate.ref, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, files: [{ name: 'pacto.yaml', kind: 'golden path contract', text: gp.contract }] } : null);
 
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: svc.trim() || 'my-service', goal: `Create a new service from the golden path ${gp!.d.entity.label} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [`golden path ${gp!.d.entity.label} ${ver}, ${sig}`, ...(t.requirements.items ?? []).map((r) => `requests ${r.offering}`)], steps: ['Ask for the service name and the owning team.', 'Run the command with the golden path reference.', 'A person publishes the first contract; CI publishes every change after it.'] }) : null);
@@ -119,7 +119,7 @@
   <PageHeader title="Create a service" {code}>{#snippet actions()}<DelActions items={del} />{/snippet}</PageHeader>
   <BuiltBy />
   <section class="peak"><h2><span class="g g-ok" aria-hidden="true">✓</span> {plan?.plan?.service ?? svc} 0.1.0 {done.draft ? 'is saved as a draft' : 'is declared'}</h2><p>Created from {gp.d.entity.label} {ver}; {#if done.published}its contract is in <span class="mono">{done.published}</span>{done.signed ? ', signed by you' : ''}{:else if done.draft}a person signs the draft before it publishes{/if}. Nothing is delivered yet.{#if done.appearsWithin}{' '}The fleet shows it within {done.appearsWithin}.{/if}</p><div class="actions">{#if done.acceptUrl}<a class="btn primary" href={done.acceptUrl}>Review the draft</a>{:else}<a class="btn primary" href="#/services/{encodeURIComponent(plan?.plan?.service ?? svc)}">Open {plan?.plan?.service ?? svc}</a>{/if}{#if done.files?.length}<button type="button" class="btn" onclick={download}>Download zip</button>{/if}<a class="btn" href="#/golden-paths/{encodeURIComponent(name)}">Back to {gp.d.entity.label}</a></div></section>
-  <Cli s={done.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_create_service" />
+  <Cli s={done.initCli || plan?.plan?.initCli || t.instantiate?.cli || ''} mcp="pacto_block_plan" />
 {:else}
   <Crumb parts={crumbs} />
   <PageHeader title="Create a service" {code}>{#snippet actions()}<DelActions items={del} />{/snippet}</PageHeader>

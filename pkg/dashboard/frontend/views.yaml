@@ -632,7 +632,7 @@ entries:
     decision: keep
     destination: '#/fleet/clusters/<name>'
     cli: cluster list
-    mcp: pacto_cluster_list
+    mcp: pacto_fleet_clusters
     withPortal: keep
     mockup: '#/clusters/us-west'
   - id: route.delivery-stage
@@ -1481,8 +1481,8 @@ entries:
     users: [platform-engineer]
     decision: keep
     destination: Declare panel through ConfirmAction on the golden path card (515-S7, P26)
-    cli: declare
-    mcp: pacto_declare
+    cli: block plan
+    mcp: pacto_block_plan
     withPortal: keep
     mockup: '#/offerings?tab=golden-paths'
   - id: block.golden-paths.create-service
@@ -1518,7 +1518,7 @@ entries:
     decision: keep
     destination: '"How do the clusters join?" hub with pending Approve through ConfirmAction (P31); cluster prefixes kept (514-S7)'
     cli: cluster list
-    mcp: pacto_cluster_list
+    mcp: pacto_fleet_clusters
     withPortal: keep
     mockup: '#/sources'
   - id: block.sources.cluster-candidates
@@ -1529,7 +1529,7 @@ entries:
     decision: collapse
     destination: Candidate clusters collapsed under the hub (514-S5, P31)
     cli: cluster list
-    mcp: pacto_cluster_list
+    mcp: pacto_fleet_clusters
     withPortal: keep
     mockup: '#/sources'
   - id: block.sources.cluster-removed
@@ -1540,7 +1540,7 @@ entries:
     decision: collapse
     destination: removed members folded under the hub (P31)
     cli: cluster list
-    mcp: pacto_cluster_list
+    mcp: pacto_fleet_clusters
     withPortal: keep
     mockup: '#/sources'
   - id: block.sources.detected-providers
@@ -2244,8 +2244,8 @@ entries:
     users: [platform-engineer]
     decision: keep
     destination: Accept through ConfirmAction on the contributed service page (515-S4, P17)
-    cli: declare
-    mcp: pacto_declare
+    cli: block plan
+    mcp: pacto_block_plan
     withPortal: keep
     mockup: '#/services/ledger-sync'
   - id: block.service.golden-path
@@ -2514,8 +2514,8 @@ entries:
     users: [platform-engineer, service-owner]
     decision: keep
     destination: field cards to accept through ConfirmAction, drafts as paged cards, Declare (P17)
-    cli: declare
-    mcp: pacto_declare
+    cli: block plan
+    mcp: pacto_block_plan
     withPortal: keep
     mockup: '#/services/legacy-billing?declare=1'
     aka: [declare panel]
@@ -3142,8 +3142,8 @@ entries:
     users: [platform-engineer]
     decision: keep
     destination: header owner and Claim through ConfirmAction (P24)
-    cli: claim
-    mcp: pacto_declare
+    cli: block plan
+    mcp: pacto_block_plan
     withPortal: keep
     mockup: '#/externals/stripe'
   - id: block.external.consumers

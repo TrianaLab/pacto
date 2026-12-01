@@ -136,11 +136,12 @@ the verified policy's signer class rules, as the fleet does.
 {{- end }}
 
 {{/*
-The trusted root the dashboard verifies the declarations it signs with: the
-owner check's, only when the dashboard declares (registry is set).
+The trusted root the dashboard verifies the declarations it signs and the
+registry signatures it shows with: the owner check's, set or not a registry,
+so the dashboard reads a signature as pacto fleet --trusted-root does.
 */}}
 {{- define "pacto-operator.dashboardTrustedRoot" -}}
-{{- if .Values.registry }}{{ include "pacto-operator.ownerPolicy.trustedRoot" . }}{{ end }}
+{{- include "pacto-operator.ownerPolicy.trustedRoot" . }}
 {{- end }}
 
 {{/*
@@ -199,6 +200,18 @@ Controller arguments derived from values
 {{- end }}
 {{- end }}
 - --chart-version={{ .Chart.Version }}
+{{- include "pacto-operator.allowedArgs" . }}
+{{- if include "pacto-operator.idpGateway" . }}
+- --idp-gateway-chart={{ include "pacto-operator.pinnedChart" (list . "envoy-gateway") }}
+- --idp-gateway-class=pacto
+{{- end }}
+{{- if include "pacto-operator.idpCertManager" . }}
+- --idp-cert-manager-chart={{ include "pacto-operator.pinnedChart" (list . "cert-manager") }}
+{{- end }}
+{{- if include "pacto-operator.idpExternalDNS" . }}
+- --idp-external-dns-chart={{ include "pacto-operator.pinnedChart" (list . "external-dns") }}
+- {{ printf "--idp-external-dns-values=%s" (include "pacto-operator.externalDNSValues" .) | quote }}
+{{- end }}
 {{- if not (dig "offerings" "enabled" true (.Values.crossplane | default dict)) }}
 - --crossplane-offerings=false
 {{- end }}
@@ -513,7 +526,7 @@ Controller arguments derived from values
 - --dashboard-timestamp-url={{ . }}
 {{- end }}
 {{- end }}
-{{- /* The dashboard verifies what it signs with the root the owner check uses: declare.trustedRoot, else delivery.publishers.trustedRoot. */}}
+{{- /* The dashboard verifies what it signs and the signatures it shows with the root the owner check uses: declare.trustedRoot, else delivery.publishers.trustedRoot. */}}
 {{- if include "pacto-operator.dashboardTrustedRoot" . }}
 - --dashboard-trusted-root-configmap={{ include "pacto-operator.ownerPolicy.name" . }}
 {{- end }}
@@ -1076,6 +1089,21 @@ Whether the profile holds hardened, or idp. hardened wins where they disagree.
 {{- end }}
 
 {{/*
+The installation's lists (idp.allowed) as the --allowed-* flags the operator
+and the promoter take: all four under profile idp, an empty one allowing
+nothing; none elsewhere, so nothing is checked against a list nobody set.
+*/}}
+{{- define "pacto-operator.allowedArgs" -}}
+{{- if include "pacto-operator.idp" . }}
+{{- $a := dig "allowed" dict (.Values.idp | default dict) }}
+- --allowed-domains={{ join "," ($a.domains | default list) }}
+- --allowed-issuers={{ join "," ($a.issuers | default list) }}
+- --allowed-identity-providers={{ $names := list }}{{ range ($a.identityProviders | default list) }}{{ $names = append $names .name }}{{ end }}{{ join "," $names }}
+- --allowed-models={{ join "," ($a.models | default list) }}
+{{- end }}
+{{- end }}
+
+{{/*
 The managed dashboard: dashboard.enabled, off under hardened. Every template
 reads it here.
 */}}
@@ -1269,6 +1297,22 @@ The schema refuses an unknown name first: that fail backs up
 {{- if not (include "pacto-operator.idp" .) }}{{ fail "idp.flux.install needs profile idp" }}{{ end }}
 {{- if include "pacto-operator.fluxForeign" . }}{{ fail "Flux is already installed: leave idp.flux.install false" }}{{ end }}
 {{- end }}
+{{- $allowed := dig "allowed" dict (.Values.idp | default dict) }}
+{{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders $allowed.models) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
+{{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" "externalDNS" "external-dns" }}
+{{- if dig $key "install" false ($.Values.idp | default dict) }}
+{{- if include "pacto-operator.hardened" $ }}{{ fail (printf "profile hardened renders no ClusterRole: leave idp.%s.install false" $key) }}{{ end }}
+{{- if not (include "pacto-operator.idp" $) }}{{ fail (printf "idp.%s.install needs profile idp" $key) }}{{ end }}
+{{- if not (or (include "pacto-operator.idpFlux" $) ($.Capabilities.APIVersions.Has "helm.toolkit.fluxcd.io/v2")) }}{{ fail (printf "idp.%s.install installs %s through Flux: set idp.flux.install=true or install Flux first" $key $product) }}{{ end }}
+{{- with include (printf "pacto-operator.%sForeign" $key) $ }}{{ fail (printf "%s is already installed (%s): leave idp.%s.install false" $product . $key) }}{{ end }}
+{{- end }}
+{{- end }}
+{{- $dns := dig "externalDNS" dict (.Values.idp | default dict) }}
+{{- if $dns.credentialsSecret }}{{ fail "static DNS credentials (idp.externalDNS.credentialsSecret) are refused under profile idp: grant the zone through idp.externalDNS.serviceAccountAnnotations" }}{{ end }}
+{{- if $dns.install }}
+{{- if not $dns.provider }}{{ fail "idp.externalDNS.install needs idp.externalDNS.provider" }}{{ end }}
+{{- if not $allowed.domains }}{{ fail "idp.externalDNS.install needs idp.allowed.domains: external-dns manages records only under them" }}{{ end }}
+{{- end }}
 {{- if dig "crossplane" "install" false (.Values.idp | default dict) }}
 {{- if include "pacto-operator.hardened" . }}{{ fail "profile hardened renders no ClusterRole: leave idp.crossplane.install false" }}{{ end }}
 {{- if not (include "pacto-operator.idp" .) }}{{ fail "idp.crossplane.install needs profile idp" }}{{ end }}
@@ -1304,6 +1348,84 @@ CRDs outlive Crossplane, so only a running Deployment counts.
 {{- end }}
 {{- end }}
 {{- with $foreign }}{{ first . }}{{ end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Envoy Gateway and cert-manager under idp.gateway.install and
+idp.certManager.install: profile idp, not hardened. The operator applies
+their Flux objects (the chart cannot render a Flux object in the release that
+installs the Flux CRDs); profileChecks refuses the other combinations.
+*/}}
+{{- define "pacto-operator.idpGateway" -}}
+{{- if and (dig "gateway" "install" false (.Values.idp | default dict)) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{- define "pacto-operator.idpCertManager" -}}
+{{- if and (dig "certManager" "install" false (.Values.idp | default dict)) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{- define "pacto-operator.idpExternalDNS" -}}
+{{- if and (dig "externalDNS" "install" false (.Values.idp | default dict)) (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}true{{ end }}
+{{- end }}
+
+{{/*
+The external-dns chart values, as JSON: Gateway API routes and DNSEndpoints
+as sources, only the allowed domains, records removed with their source and
+owned by ownerID (the fullname by default) in the TXT registry, and the
+ServiceAccount's federated identity.
+*/}}
+{{- define "pacto-operator.externalDNSValues" -}}
+{{- $d := .Values.idp.externalDNS }}
+{{- $v := dict "provider" (dict "name" $d.provider) "sources" (list "gateway-httproute" "crd") "domainFilters" .Values.idp.allowed.domains "policy" "sync" "registry" "txt" "txtOwnerId" ($d.ownerID | default (include "pacto-operator.fullname" .)) }}
+{{- with $d.serviceAccountAnnotations }}{{ $_ := set $v "serviceAccount" (dict "annotations" .) }}{{ end }}
+{{- toJson $v }}
+{{- end }}
+
+{{/*
+The upstream chart pinned in files/<name>/VERSION as <chart>@<digest>.
+*/}}
+{{- define "pacto-operator.pinnedChart" -}}
+{{- $v := (index . 0).Files.Get (printf "files/%s/VERSION" (index . 1)) }}
+{{- printf "%s@%s" (regexFind "(?m)^chart: .*$" $v | trimPrefix "chart: ") (regexFind "(?m)^digest: .*$" $v | trimPrefix "digest: ") }}
+{{- end }}
+
+{{/*
+On a live render, a GatewayClass of Envoy Gateway's controller other than
+pacto and pacto-internal: another Envoy Gateway serves it. Empty otherwise.
+*/}}
+{{- define "pacto-operator.gatewayForeign" -}}
+{{- /* lookup fails on an API the cluster does not serve, so ask first */ -}}
+{{- if and (include "pacto-operator.liveRender" .) (include "pacto-operator.apiServed" (list . "gateway.networking.k8s.io/v1/GatewayClass")) }}
+{{- range (lookup "gateway.networking.k8s.io/v1" "GatewayClass" "" "").items | default list }}
+{{- if and (eq (dig "spec" "controllerName" "" .) "gateway.envoyproxy.io/gatewayclass-controller") (not (has .metadata.name (list "pacto" "pacto-internal"))) }}
+{{- printf "GatewayClass %s " .metadata.name }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Several external-dns instances may run side by side, each with its own owner
+ID in the zone, so another external-dns is never a reason to refuse.
+*/}}
+{{- define "pacto-operator.externalDNSForeign" -}}
+{{- end }}
+
+{{/*
+On a live render, the cert-manager Certificate CRD when this release's
+HelmRelease (<fullname>-cert-manager in the release namespace) did not
+install it. Flux installs the CRDs, so they carry Flux's labels, never this
+release's Helm annotations.
+*/}}
+{{- define "pacto-operator.certManagerForeign" -}}
+{{- if include "pacto-operator.liveRender" . }}
+{{- with lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "certificates.cert-manager.io" }}
+{{- $l := .metadata.labels | default dict }}
+{{- if not (and (eq (index $l "helm.toolkit.fluxcd.io/name" | default "") (printf "%s-cert-manager" (include "pacto-operator.fullname" $))) (eq (index $l "helm.toolkit.fluxcd.io/namespace" | default "") $.Release.Namespace)) }}
+{{- print "CustomResourceDefinition certificates.cert-manager.io" }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- end }}
 

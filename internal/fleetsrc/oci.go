@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/name"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -62,6 +63,9 @@ type OwnerRightsFunc func(ctx context.Context, source string, revs []fleet.Contr
 // provenanceBudget bounds all provenance checks of one Collect, so an
 // unreachable registry costs a refresh at most this long.
 const provenanceBudget = 20 * time.Second
+
+// provenanceWorkers is how many provenance checks of one Collect run at once.
+const provenanceWorkers = 8
 
 // NewOCISource returns an OCI-backed revision source over the given refs.
 func NewOCISource(id string, store oci.BundleStore, refs []string) *OCISource {
@@ -264,9 +268,18 @@ func collectRefs(ctx context.Context, id string, resolver *oci.Resolver, store o
 	// would leave the later refs past the deadline on every refresh, unknown forever.
 	pctx, cancel := context.WithTimeout(ctx, provenanceBudget)
 	defer cancel()
+	// provenanceWorkers checks at a time: one after another, a few dozen
+	// revisions over a slow registry outlast the budget and the later ones
+	// read not checked on every refresh.
+	var g errgroup.Group
+	g.SetLimit(provenanceWorkers)
 	for i := range col.Revisions {
-		col.Revisions[i].Provenance = check(pctx, id, col.Revisions[i].ResolvedRef, contracts[i])
+		g.Go(func() error {
+			col.Revisions[i].Provenance = check(pctx, id, col.Revisions[i].ResolvedRef, contracts[i])
+			return nil
+		})
 	}
+	_ = g.Wait() // every goroutine returns nil
 	if owners != nil {
 		var views []fleet.ContractRevision
 		for _, r := range col.Revisions {

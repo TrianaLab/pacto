@@ -111,6 +111,10 @@ var notPageReads = map[string]string{
 	"get-service-sources":        "legacy doc-export host (pacto doc --format html), served from bundles",
 	"get-service-versions":       "legacy doc-export host (pacto doc --format html), served from bundles",
 	"get-service-version":        "legacy doc-export host (pacto doc --format html), served from bundles",
+	"block-list":                 "the building blocks of the configured catalogs, sized by the catalog, never by services",
+	"block-get":                  "one building block by reference, no fleet volume",
+	"fleet-related":              "its time and byte budget is TestFleetRelatedBudget, over the same fleet sizes",
+	"agent-prompt":               "one copy-ready prompt for one problem or scope, no fleet volume",
 }
 
 // TestEveryDashboardReadHasABudgetRow: every GET operation of the dashboard

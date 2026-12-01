@@ -102,8 +102,9 @@ const readinessNote = " A promote into a production Stage plans pacto.readiness 
 // cancel; the command layer passes true only when the caller is not a human
 // identity, so a person's credentials in an agent's hands propose nothing
 // through this server.
-// refs, when set, adds a ref argument to the record tools.
-func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs RecordReader, reads DeliveryReads) {
+// refs, when set, adds a ref argument to the record tools. outcomes, when
+// set, follows each proposed operation to its outcome.
+func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs RecordReader, reads DeliveryReads, outcomes *deliveryWatch) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_operation_types",
 		Annotations: readOnly(true),
@@ -256,7 +257,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 	})
 	registerDeliveryStatus(server, api, writes)
 	if writes {
-		registerDeliveryWrites(server, api)
+		registerDeliveryWrites(server, api, outcomes)
 	}
 }
 
@@ -301,7 +302,7 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 	})
 }
 
-func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
+func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI, outcomes *deliveryWatch) {
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_operation_propose",
 		Annotations: writes(false, false, true),
@@ -330,10 +331,18 @@ func registerDeliveryWrites(server *mcpsdk.Server, api DeliveryAPI) {
 				Plan  delivery.PlanAnswer `json:"plan"`
 			}{err.Error(), plan})
 		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if outcomes != nil && op != nil {
+			outcomes.track(ctx, op, a.CorrelationID)
+		}
 		return resultOrError(struct {
 			Operation *delivery.OperationObject `json:"operation"`
 			Plan      delivery.PlanAnswer       `json:"plan"`
-		}{op, plan}, err)
+			// Outcome says where the agent learns how the operation ends.
+			Outcome string `json:"outcome,omitempty"`
+		}{op, plan, outcomes.outcomePath(op, a.CorrelationID)}, nil)
 	})
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_delivery_cancel",
@@ -373,6 +382,11 @@ type requestArgs struct {
 	Name          string `json:"name"`
 	// CauseVerdict is a verdict the caller cites as its cause, as JSON.
 	CauseVerdict string `json:"cause_verdict"`
+	// The restore of a delivery.pacto.trianalab.io/restore.
+	RestoreConfiguration   string `json:"restore_configuration"`
+	RestoreSnapshot        string `json:"restore_snapshot"`
+	RestorePointInTime     string `json:"restore_point_in_time"`
+	RestoreTargetNamespace string `json:"restore_target_namespace"`
 }
 
 // errStageOrMembers refuses a request that names a Stage and members, or
@@ -392,6 +406,10 @@ func (a requestArgs) request() (delivery.Request, error) {
 	}
 	if a.Stage != "" && a.Namespace == "" {
 		return req, errNoNamespace
+	}
+	if a.RestoreConfiguration != "" || a.RestoreSnapshot != "" || a.RestorePointInTime != "" || a.RestoreTargetNamespace != "" {
+		req.Restore = &delivery.RestoreParams{Configuration: a.RestoreConfiguration, Snapshot: a.RestoreSnapshot,
+			PointInTime: a.RestorePointInTime, TargetNamespace: a.RestoreTargetNamespace}
 	}
 	if a.CauseVerdict != "" {
 		var v delivery.Verdict
@@ -427,7 +445,7 @@ func requestSchema(extra ...string) map[string]any {
 		"environment": {Type: "string", Description: "Member mode: the environment to promote the service in; the answer's members says which members it is " +
 			"placed on, where that placement came from (policy, advertised or unconfirmed) and what each member did with the newest request"},
 		"members": {Type: "array", Items: "string", Description: "Member mode: the member uids to plan for; empty is every placed member"},
-		"type":    {Type: "string", Description: "Operation type (default delivery.pacto.trianalab.io/promote); delivery.pacto.trianalab.io/provision plans the resources the running revision asks of its offerings"},
+		"type":    {Type: "string", Description: "Operation type (default delivery.pacto.trianalab.io/promote); delivery.pacto.trianalab.io/provision plans the resources the running revision asks of its offerings; delivery.pacto.trianalab.io/restore brings back a configuration's backup (restore_* fields)"},
 		"to": {Type: "string", Description: "The version to move to: a version (3.0.0), a tag or an artifact digest (sha256:...). " +
 			"A version or tag must name exactly one version pacto publish published that this Stage may take, or it is refused; " +
 			"pacto_delivery_candidates lists them. For an autonomy operation, the level; for a provision, a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)"},
@@ -439,6 +457,11 @@ func requestSchema(extra ...string) map[string]any {
 			"(at most 128 printable ASCII characters). Not part of the intent digest; pacto_delivery_history filters by it"},
 		"cause_verdict": {Type: "string", Description: "A verdict you cite as the cause, as JSON (a verdict from pacto_delivery_explain); " +
 			"the promoter runs it again and refuses a cause that does not hold"},
+		"restore_configuration": {Type: "string", Description: "For delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)"},
+		"restore_snapshot":      {Type: "string", Description: "For a restore: the backup or snapshot to restore; with neither it nor restore_point_in_time, the newest"},
+		"restore_point_in_time": {Type: "string", Description: "For a restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log"},
+		"restore_target_namespace": {Type: "string", Description: "For a restore: where to restore; empty is the namespace the backup came from. " +
+			"Only a person names a new namespace; an existing other namespace is refused (RestoreNotAllowed). A restore that replaces objects lists them and asks a person (DestructiveNeedsPerson)"},
 	}
 	for _, e := range extra {
 		switch e {

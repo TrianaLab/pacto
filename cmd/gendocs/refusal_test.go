@@ -38,13 +38,13 @@ func TestCodeCell(t *testing.T) {
 	}
 }
 
-// TestRefusalReferenceSkipsEmptyFamilies: a family that holds no code yet
-// (info, until a note lands) gets no section.
-func TestRefusalReferenceSkipsEmptyFamilies(t *testing.T) {
+// TestRefusalReferenceListsNotes: the info family holds the notes a value
+// check reports beside its refusals, so it has its own section.
+func TestRefusalReferenceListsNotes(t *testing.T) {
 	var b bytes.Buffer
 	_ = writeRefusalReference(&b)
-	if strings.Contains(b.String(), "## Notes Pacto reports") {
-		t.Fatal("an empty family has a section")
+	if !strings.Contains(b.String(), "## Notes Pacto reports") {
+		t.Fatal("the info family has no section")
 	}
 }
 

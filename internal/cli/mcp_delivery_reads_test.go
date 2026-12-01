@@ -158,7 +158,14 @@ func TestDeliveryReadToolsMatchRoutes(t *testing.T) {
 	// Arguments reach the route as its query.
 	text, _ := callText(t, session, "pacto_delivery_environments", map[string]any{"environment": "staging"})
 	sameAnswer(t, "environments?environment=staging", text, routeBody(t, h, context.Background(), "/api/delivery/environments?environment=staging"), "asOf")
-	expect(t, strings.Contains(text, "orders-staging") && !strings.Contains(text, "payments-prod"), "the filter applies: %s", text)
+	// The filter narrows the Stages; the moving changes stay the whole fleet's.
+	var envs struct {
+		Environments []struct {
+			Stage string `json:"stage"`
+		} `json:"environments"`
+	}
+	_ = json.Unmarshal([]byte(text), &envs)
+	expect(t, len(envs.Environments) == 1 && envs.Environments[0].Stage == "orders-staging", "the filter applies: %s", text)
 }
 
 // listing is the part of a list answer that says how complete it is.
@@ -308,10 +315,24 @@ func TestDeliveryReadToolsMirrorRouteParams(t *testing.T) {
 		tool := tools["pacto_delivery_"+route]
 		expect(t, tool != nil && strings.Contains(tool.Description, op.Description), "%s: description %q lacks %q", route, tool.Description, op.Description)
 		props, _ := tool.InputSchema.(map[string]any)["properties"].(map[string]any)
-		expect(t, len(props) == len(op.Parameters), "%s: %d arguments, the route takes %d", route, len(props), len(op.Parameters))
+		// The wrapper's own arguments never reach the route: every tool takes
+		// detail (its answer cap), a paged route's tool also cursor and
+		// page_size beside the route's, and describes offset and limit as
+		// deprecated.
+		wrapper := 1
+		expect(t, props["detail"] != nil, "%s: no detail", route)
+		if pactomcp.DeliveryReadPaged(route) {
+			wrapper = 3
+			expect(t, props["cursor"] != nil && props["page_size"] != nil, "%s: no cursor and page_size", route)
+		}
+		expect(t, len(props) == len(op.Parameters)+wrapper, "%s: %d arguments, the route takes %d", route, len(props), len(op.Parameters))
 		for _, p := range op.Parameters {
 			got, _ := props[p.Name].(map[string]any)
-			expect(t, p.In == "query" && got != nil && got["description"] == p.Description, "%s %s: %v, want %q", route, p.Name, got, p.Description)
+			desc, _ := got["description"].(string)
+			if wrapper > 1 && (p.Name == "offset" || p.Name == "limit") {
+				desc = strings.TrimPrefix(desc, "Deprecated: use cursor and page_size; removed in the next minor release. ")
+			}
+			expect(t, p.In == "query" && got != nil && desc == p.Description, "%s %s: %v, want %q", route, p.Name, got, p.Description)
 			typ := slices.DeleteFunc(jsonStrings(p.Schema["type"]), func(s string) bool { return s == "null" })[0]
 			expect(t, slices.Contains(jsonStrings(got["type"]), typ), "%s %s: type %v, want %s", route, p.Name, got["type"], typ)
 			expect(t, slices.Equal(slices.DeleteFunc(jsonStrings(got["enum"]), func(s string) bool { return s == "" }), jsonStrings(p.Schema["enum"])),

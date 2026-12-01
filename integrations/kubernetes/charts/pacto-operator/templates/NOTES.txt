@@ -230,6 +230,7 @@ Recorder: {{ if eq $recorderState "on" }}on{{ else }}off: {{ get $recorderWhy $r
 Upgrade CLIs and promoters before the recorder signs records; set
 delivery.recorder.enabled=false to keep it off.
 {{- end }}
+Copy an offering catalog: pacto block plan offering --start catalog:<pack> --registry <registry>
 {{- end }}
 {{- /* What the operator detected, read back on upgrade only. NOTES is the one
 template that looks the ConfigMap up, so detection changes no manifest. The
@@ -240,7 +241,7 @@ owner reference to the operator Deployment. */}}
 {{- $detected := dict }}
 {{- if .Release.IsUpgrade }}
 {{- $cm := lookup "v1" "ConfigMap" .Release.Namespace $detectedName }}
-{{- if eq (dig "metadata" "labels" "app.kubernetes.io/managed-by" "" $cm) "pacto-operator" }}
+{{- if has (dig "metadata" "labels" "app.kubernetes.io/managed-by" "" $cm) (list "pacto" "pacto-operator") }}
 {{- range (dig "metadata" "ownerReferences" list $cm) }}
 {{- if and (eq (get . "kind") "Deployment") (eq (get . "name") $fullname) }}
 {{- $detected = index ($cm.data | default dict) "detected.json" | default "{}" | fromJson }}
@@ -272,13 +273,12 @@ Pacto detected (inferred, as of {{ regexReplaceAll $unsafe (toString (get $detec
 {{- end }}
 {{- if $registryHint }}
 
-Most of the namespaces Pacto read pull from that registry. To push contracts
-there from CI (a proposal; review it before you use it):
+Most of the namespaces Pacto read pull from that registry. To publish
+contracts there from CI (a proposal; review it before you use it), run
+pacto ci init in the repository and give its trianalab/pacto steps:
 
-  - uses: trianalab/pacto-actions@v1
     with:
-      command: push
-      ref: {{ $registryHint }}
+      registry: {{ $registryHint | trimPrefix "oci://" | trimSuffix "/<service>:<version>" }}
 {{- end }}
 {{- if $exposureHint }}
 
@@ -374,7 +374,7 @@ operator writes; the ConfigMap's snapshotKey is forgeable by any ConfigMap
 writer. */}}
 {{- $keySecret := lookup "v1" "Secret" $.Release.Namespace (printf "%s-installation-key" $fullname) }}
 {{- $key := "" }}
-{{- if eq (dig "metadata" "labels" "app.kubernetes.io/managed-by" "" $keySecret) "pacto-operator" }}
+{{- if has (dig "metadata" "labels" "app.kubernetes.io/managed-by" "" $keySecret) (list "pacto" "pacto-operator") }}
 {{- $key = dig "data" "public.b64" "" $keySecret | toString | b64dec }}
 {{- end }}
 {{- $uid := toString (get $detected "cluster") }}

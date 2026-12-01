@@ -41,7 +41,7 @@ func TestMCPFleetOverviewHrefsOnlyWithDashboard(t *testing.T) {
 	q := buildProductQuery(t)
 	linked := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(q), Opts: FleetOptions{DashboardURL: "https://dash.example/"}}})
 	plain := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(q)}})
-	if text := resultText(t, callToolOn(t, linked, "pacto_fleet_overview", map[string]any{})); !strings.Contains(text, `"href": "https://dash.example/#/fleet/attention`) {
+	if text := resultText(t, callToolOn(t, linked, "pacto_fleet_overview", map[string]any{"detail": "full"})); !strings.Contains(text, `"href":"https://dash.example/#/fleet/attention`) {
 		t.Errorf("linked overview lacks a dashboard href:\n%s", text)
 	}
 	if text := resultText(t, callToolOn(t, plain, "pacto_fleet_overview", map[string]any{})); strings.Contains(text, "href") {

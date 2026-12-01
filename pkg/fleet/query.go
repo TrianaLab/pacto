@@ -48,6 +48,8 @@ type Query struct {
 	contracts func() map[ExternalKey][]ManagedResource
 	// declaredDeps memoizes buildDeclaredDeps for the status strips.
 	declaredDeps func() map[RevisionKey][]*Relationship
+	// content memoizes base.ContentID.
+	content func() string
 	// members memoizes mapMembers by grouping for pages of nodes and focuses
 	// (see pageMembers).
 	members *sync.Map
@@ -71,8 +73,13 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.declaredDeps = sync.OnceValue(q.buildDeclaredDeps)
 	q.overview = sync.OnceValue(q.buildOverview)
 	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
+	q.content = sync.OnceValue(s.ContentID)
 	return q
 }
+
+// ContentID is the clock-free content identity of the snapshot as built
+// (before any restriction narrowed it), computed once.
+func (q *Query) ContentID() string { return q.content() }
 
 // resolveService resolves a user-supplied identifier to exactly one service.
 // An exact canonical key (qualified "domain/name" or a bare default-domain name)
@@ -159,6 +166,22 @@ func (q *Query) Snapshot() *FleetSnapshot { return jsonClone(q.base) }
 // value that is about to be marshalled again. Any caller that might RETAIN or
 // mutate the result must use Snapshot() instead.
 func (q *Query) SnapshotForSerialization() *FleetSnapshot { return q.base }
+
+// BundleRepos is the bundle repositories q holds a revision of, by the
+// revision's resolved or requested reference: the building blocks a caller
+// whose view is q may see. A block no revision comes from is hidden, since
+// unknown is never visible.
+func (q *Query) BundleRepos() map[string]bool {
+	repos := map[string]bool{}
+	for _, r := range q.base.Revisions {
+		for _, ref := range []string{r.ResolvedRef, r.RequestedRef} {
+			if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); repo != "" {
+				repos[repo] = true
+			}
+		}
+	}
+	return repos
+}
 
 // SnapshotID returns the snapshot's content identity without copying.
 func (q *Query) SnapshotID() string { return q.snap.SnapshotID }
@@ -1292,6 +1315,8 @@ type StatusQuery struct {
 	// GoldenPathDeployed reports running services that declare service.template.
 	GoldenPathDeployed bool
 	Limit              int
+	// Offset is where the page starts in the ordered list.
+	Offset int
 }
 
 // StatusItem is one attention-worthy finding.
@@ -1306,7 +1331,7 @@ type StatusItem struct {
 type StatusResult struct {
 	Meta Meta `json:"meta"`
 	// Total is how many items matched before the limit cut the list; Truncated
-	// reports that Items holds fewer than Total.
+	// reports that more items follow this page.
 	Total     int          `json:"total"`
 	Truncated bool         `json:"truncated,omitempty"`
 	Items     []StatusItem `json:"items"`
@@ -1376,19 +1401,14 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 	// key because it is the only field that separates two unresolved dependencies
 	// of the same service: they share a Kind, a Name and a Code, and sort.Slice is
 	// not stable, so without it the truncated list would vary between runs on the
-	// same snapshot.
+	// same snapshot. Kind separates two entities of other kinds that share a key,
+	// so every page of the list reads it in one order.
 	sort.Slice(all, func(i, j int) bool {
 		a, b := all[i], all[j]
 		if a.sev != b.sev {
 			return a.sev < b.sev
 		}
-		if a.Code != b.Code {
-			return a.Code < b.Code
-		}
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		return a.Reason < b.Reason
+		return cmp.Or(cmp.Compare(a.Code, b.Code), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Reason, b.Reason)) < 0
 	})
 	items := make([]StatusItem, len(all))
 	for i, r := range all {
@@ -1399,11 +1419,10 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 		limit = DefaultStatusLimit
 	}
 	total := len(items)
-	if total > limit {
-		items = items[:limit]
-	}
+	end := min(max(sq.Offset, 0)+limit, total)
+	items = items[min(max(sq.Offset, 0), end):end]
 	providers, providersTruncated := boundProviders(q.snap.Providers)
-	return &StatusResult{Meta: q.meta(), Total: total, Truncated: total > limit, Items: items, Providers: providers, ProvidersTruncated: providersTruncated,
+	return &StatusResult{Meta: q.meta(), Total: total, Truncated: end < total, Items: items, Providers: providers, ProvidersTruncated: providersTruncated,
 		ContractCompleteness: q.fleetCompleteness()}
 }
 
@@ -1433,6 +1452,10 @@ type ExplainResult struct {
 	// Fields and ReplacesHidden are set for a service, as in [ServiceView].
 	Fields         *FieldsPreview `json:"fields,omitempty" doc:"Where each field of the service's current revision comes from"`
 	ReplacesHidden int            `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
+	// Related is set by [Query.ExplainWith] when it is asked for.
+	Related *Related `json:"related,omitempty" doc:"The subject with everything related to it: owner, domain and the related lists, each problem with its drill in and drill out"`
+	// Readiness is set for a service.
+	Readiness *ExplainReadiness `json:"readiness,omitempty" doc:"The service's readiness: score, minScore, each claim with its evidence, what is missing and the production promotions it would refuse"`
 }
 
 // ReasonReplacesInferred is the reason a service gives for each inferred
@@ -1444,6 +1467,76 @@ const ReasonReplacesInferred = "REPLACES_INFERRED"
 // service name first, then a target key/name. It never asserts absence or
 // compliance beyond the observed evidence.
 func (q *Query) Explain(subject string) (*ExplainResult, error) {
+	return q.ExplainWith(subject, "", nil)
+}
+
+// ExplainWith is [Query.Explain] of subject resolved as kind (as Explain
+// resolves it when kind is empty), with the subject's related entities
+// attached when rq is set: rq's List and paging apply, its Kind and Key are
+// the resolved subject's. An owner, a domain or an offering has no reasons
+// of its own, only its related entities.
+func (q *Query) ExplainWith(subject string, kind EntityKind, rq *RelatedQuery) (*ExplainResult, error) {
+	if kind == KindOwner || kind == KindDomain || kind == KindOffering {
+		return q.explainGroup(subject, kind, rq)
+	}
+	res, err := q.explainAs(subject, kind)
+	if err != nil || rq == nil {
+		return res, err
+	}
+	r := *rq
+	r.Kind, r.Key = EntityKind(res.Kind), res.Subject
+	res.Related, err = q.Related(r)
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+// explainAs explains subject resolved as kind; an empty kind resolves it as
+// Explain always has.
+func (q *Query) explainAs(subject string, kind EntityKind) (*ExplainResult, error) {
+	switch kind {
+	case "":
+		return q.explainSubject(subject)
+	case KindService:
+		s, err := q.resolveService(subject)
+		if err != nil {
+			return nil, err
+		}
+		return q.explainService(s), nil
+	case KindTarget:
+		tv, err := q.GetTarget(subject)
+		if err != nil {
+			return nil, err
+		}
+		return q.explainTarget(tv.Target), nil
+	case KindExternal:
+		return q.explainExternal(subject)
+	}
+	return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "explain answers " + strings.Join(relatedKinds(), ", ")}
+}
+
+// explainGroup explains an owner, a domain or an offering: no reasons of its
+// own, its related entities read once for both its identity and, when rq is
+// set, its related part.
+func (q *Query) explainGroup(subject string, kind EntityKind, rq *RelatedQuery) (*ExplainResult, error) {
+	r := RelatedQuery{}
+	if rq != nil {
+		r = *rq
+	}
+	r.Kind, r.Key = kind, subject
+	rel, err := q.Related(r)
+	if err != nil {
+		return nil, err
+	}
+	res := &ExplainResult{Meta: q.meta(), Subject: rel.Entity.Key, Kind: string(kind), Status: rel.Entity.Status, Reasons: []Reason{}}
+	if rq != nil {
+		res.Related = rel
+	}
+	return res, nil
+}
+
+func (q *Query) explainSubject(subject string) (*ExplainResult, error) {
 	if _, ok := ParseExternalSubject(subject); ok {
 		return q.explainExternal(subject)
 	}
@@ -1468,7 +1561,7 @@ func (q *Query) explainService(s *ServiceRecord) *ExplainResult {
 	// The canonical ServiceKey, matching explainTarget's TargetKey: ExplainResult
 	// carries no domain field, so a bare name would name a DIFFERENT service (with a
 	// different status) in any fleet holding two domains' worth of the same name.
-	res := &ExplainResult{Meta: q.meta(), Subject: string(s.Key), Kind: "service", Status: s.Status, Reasons: []Reason{}, Fields: q.fieldsOf(s)}
+	res := &ExplainResult{Meta: q.meta(), Subject: string(s.Key), Kind: "service", Status: s.Status, Reasons: []Reason{}, Fields: q.fieldsOf(s), Readiness: q.explainReadiness(s)}
 	var replaces []Replacement
 	replaces, _, res.ReplacesHidden = q.replacesOf(s.Key)
 	for _, r := range replaces {

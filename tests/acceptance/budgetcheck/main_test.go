@@ -72,12 +72,13 @@ func TestContractBudget(t *testing.T) {
 }
 
 func TestCallerBudget(t *testing.T) {
-	if out, err := checkFile("the CI caller", writeFile(t, "1\n2\n3\n4\n5\n"), maxCallerLines); err != nil || out != "budget: the CI caller has 5 lines (at most 5)" {
-		t.Fatalf("5 lines: %q %v", out, err)
+	lines := func(n int) string { return strings.Repeat("x\n", n) }
+	if out, err := checkFile("the CI caller", writeFile(t, lines(15)), maxCallerLines); err != nil || out != "budget: the CI caller has 15 lines (at most 15)" {
+		t.Fatalf("15 lines: %q %v", out, err)
 	}
-	_, err := checkFile("the CI caller", writeFile(t, "1\n2\n3\n4\n5\n6\n"), maxCallerLines)
-	if err == nil || err.Error() != "budget exceeded: the CI caller has 6 lines (max 5)" {
-		t.Fatalf("6 lines: %v", err)
+	_, err := checkFile("the CI caller", writeFile(t, lines(16)), maxCallerLines)
+	if err == nil || err.Error() != "budget exceeded: the CI caller has 16 lines (max 15)" {
+		t.Fatalf("16 lines: %v", err)
 	}
 }
 
@@ -169,7 +170,7 @@ func TestHarnessAllowlistIsPinned(t *testing.T) {
 	want := []string{
 		"delivery.image.pullPolicy", "delivery.image.repository", "delivery.image.tag",
 		"delivery.insecureRegistries", "delivery.promoter.poll", "delivery.promoter.resync",
-		"delivery.publishers.registry", "delivery.publishers.trustedRoot",
+		"delivery.publishers.registry", "delivery.publishers.trustedRoot", "delivery.publishers.trustedRootNamespaces",
 		"fullnameOverride", "global.imageRegistry",
 		"image.pullPolicy", "image.repository", "image.tag", "insecureRegistries",
 	}
