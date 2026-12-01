@@ -97,10 +97,14 @@ type importDraftOf struct {
 	acc     importAcceptance
 }
 
-// importPlanner is the import start of the offering kind: a block another
-// installation published, copied by digest after its signer was judged
-// against the publishers this installation trusts and the suite ran here.
-type importPlanner struct{ s *Service }
+// importPlanner is the import start of a consumed kind (offering, golden
+// path): a block of that kind another installation published, copied by
+// digest after its signer was judged against the publishers this
+// installation trusts for the kind and the suite ran here.
+type importPlanner struct {
+	s    *Service
+	kind block.Kind
+}
 
 // Plan plans the import c's start names.
 func (pl importPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
@@ -121,16 +125,21 @@ func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, i
 	if err != nil {
 		return block.Plan{}, importDraftOf{}, err
 	}
-	return pl.s.importEntry(ctx, ref, catalog, registry, c.Name, overlay)
+	return pl.s.importEntry(ctx, pl.kind, ref, catalog, registry, c.Name, overlay)
 }
 
-// importEntry plans importing ref, listed by catalog (empty for a bare
-// ref), into registry as name (the source's repository name when empty),
-// narrowed by overlay: the ref is pinned, its
-// signer judged, the suite run on it here and the overlay checked to only
-// narrow. The declarations are the acceptance; the files add the overlay.
-func (s *Service) importEntry(ctx context.Context, ref block.Ref, catalog, registry, name string, overlay []byte) (block.Plan, importDraftOf, error) {
-	j, refused := s.judgeImport(ctx, ref, block.KindOffering)
+// importEntry plans importing ref, a block of kind listed by catalog
+// (empty for a bare ref), into registry as name (the source's repository
+// name when empty), narrowed by overlay: the ref is pinned, its signer
+// judged by the publishers trusted for kind, the suite run on it here,
+// its kind matched and the overlay checked to only narrow. The
+// declarations are the acceptance; the files add the overlay.
+func (s *Service) importEntry(ctx context.Context, kind block.Kind, ref block.Ref, catalog, registry, name string, overlay []byte) (block.Plan, importDraftOf, error) {
+	j, refused := s.judgeImport(ctx, ref, kind)
+	if len(refused) == 0 && j.b.Kind != kind {
+		refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is a "+string(j.b.Kind)+
+			" block: import it with pacto block plan "+string(j.b.Kind)+"/<name> --start import:"+ref.String())}
+	}
 	if len(refused) == 0 {
 		var more []refusal.Refusal
 		j.b.Overlay, more = overlayDoc(overlay)

@@ -15,13 +15,18 @@ import (
 // goldenPathPlanner plans the golden-path kind: a service created from the
 // golden path its start pins (start golden-path), and a golden path
 // accepted from a template a catalog holds (start inferred, the template's
-// <namespace>/<name>, read by the caller), both through the declare engine.
+// <namespace>/<name>, read by the caller), both through the declare engine;
+// and a golden path another installation published, imported by digest as
+// a template (start import).
 type goldenPathPlanner struct{ s *Service }
 
 // Plan plans the created service c names. A golden path whose signature
 // no template key verified is held: the plan needs a person
 // (BlockSignatureUnverified), says who signs and has no intent digest.
 func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Start.Name() == "import" {
+		return importPlanner{pl.s, block.KindGoldenPath}.Plan(ctx, c)
+	}
 	req, err := goldenPathRequest(ctx, c)
 	if err != nil {
 		return block.Plan{}, err
@@ -36,6 +41,9 @@ func (pl goldenPathPlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 
 // Publish writes the created service as the declare engine does.
 func (pl goldenPathPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Start.Name() == "import" {
+		return importPlanner{pl.s, block.KindGoldenPath}.Publish(ctx, p, a)
+	}
 	req, _ := goldenPathRequest(ctx, p.Change) // Plan refused what it cannot build
 	return declareBlock(ctx, pl.s, req, p, a)
 }

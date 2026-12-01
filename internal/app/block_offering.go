@@ -40,7 +40,7 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 	case "catalog":
 		return catalogPlanner(pl).Plan(ctx, c)
 	case "import":
-		return importPlanner(pl).Plan(ctx, c)
+		return importPlanner{pl.s, block.KindOffering}.Plan(ctx, c)
 	}
 	return block.Plan{}, block.NoStart(c)
 }
@@ -54,7 +54,7 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 	case "catalog":
 		return catalogPlanner(pl).Publish(ctx, p, a)
 	case "import":
-		return importPlanner(pl).Publish(ctx, p, a)
+		return importPlanner{pl.s, block.KindOffering}.Publish(ctx, p, a)
 	}
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a wrapped draft is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
 }

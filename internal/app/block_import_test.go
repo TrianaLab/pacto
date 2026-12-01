@@ -693,3 +693,35 @@ func TestCatalogDefaultSignerJudgesEntries(t *testing.T) {
 		t.Fatal(err, string(p.Declarations))
 	}
 }
+
+// TestImportIsKindAware: the import start of the golden-path kind copies a
+// published golden path by digest as a template, judged by the publishers
+// trusted for golden paths; a block of another kind is refused at the
+// start, on either kind.
+func TestImportIsKindAware(t *testing.T) {
+	e := newImportEnv(t)
+	gp := block.Ref{Repo: e.host + "/vendor/catalog/go-http", Version: "1.0.0", Digest: e.gp}
+	change := func(kind block.Kind, ref block.Ref) block.Change {
+		return block.Change{Kind: kind, Name: "go-http", Registry: e.registry, Start: &block.Start{Import: &ref}}
+	}
+	ctx := e.ctx(t)
+	k := e.svc.BlockKernel()
+	for kind, ref := range map[block.Kind]block.Ref{block.KindOffering: gp, block.KindGoldenPath: e.src} {
+		if p, err := k.PlanChange(ctx, change(kind, ref)); !isRefusal(err, refusal.ArgumentInvalid) || p.IntentDigest != "" {
+			t.Errorf("%s %v %+v", kind, err, p)
+		}
+	}
+	p := e.plan(t, ctx, change(block.KindGoldenPath, gp))
+	if acc := acceptanceOf(t, p); acc.Target != e.registry+"/go-http:1.0.0@"+e.gp || acc.TrustedBy != trustedBySettings {
+		t.Fatalf("%+v", acc)
+	}
+	r, err := k.Publish(ctx, p, block.Approval{})
+	if err != nil || r.Digest != e.gp || len(e.acceptances(t, r.Repo, r.Digest)) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	// A publisher trusted only for offerings does not judge a golden path.
+	offeringsOnly := e.trusting(t, block.Publisher{Key: e.vendorPEM, Kinds: []block.Kind{block.KindOffering}})
+	if p, err := k.PlanChange(offeringsOnly, change(block.KindGoldenPath, gp)); !isRefusal(err, refusal.BlockSignatureUnverified) || p.IntentDigest != "" {
+		t.Fatalf("%v %+v", err, p)
+	}
+}
