@@ -2,10 +2,12 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -15,6 +17,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/rest"
+	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -194,22 +197,7 @@ func TestAdoptPlanShapesMatch(t *testing.T) {
 	}
 	_ = json.Unmarshal([]byte(out), &cli)
 
-	svc := app.NewService(nil, nil)
-	cmd := newMCPCommand(svc, "v", d)
-	cmd.SetContext(t.Context())
-	server, err := buildMCPServer(cmd, svc, "v", nil, d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ct, st := mcpsdk.NewInMemoryTransports()
-	if _, err := server.Connect(t.Context(), st, nil); err != nil {
-		t.Fatal(err)
-	}
-	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(t.Context(), ct, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = session.Close() }()
+	session := adoptionMCPSession(t, d)
 	res, err := session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: map[string]any{"kind": "adoption", "name": "payments",
 		"values": map[string]any{"namespace": "payments", "step": "oci"}}})
 	if err != nil || res.IsError {
@@ -236,6 +224,87 @@ func TestAdoptPlanShapesMatch(t *testing.T) {
 	}
 	if cli.Detail["operation"] == nil || !reflect.DeepEqual(cli.Detail, mcp.Detail) || !reflect.DeepEqual(cli.Detail, kernel) || cli.IntentDigest != "" || mcp.IntentDigest != "" {
 		t.Fatalf("cli %v\nmcp %v\nkernel %v", cli.Detail, mcp.Detail, kernel)
+	}
+}
+
+func adoptionMCPSession(t *testing.T, d deps) *mcpsdk.ClientSession {
+	t.Helper()
+	svc := app.NewService(nil, nil)
+	cmd := newMCPCommand(svc, "v", d)
+	cmd.SetContext(t.Context())
+	server, err := buildMCPServer(cmd, svc, "v", nil, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct, st := mcpsdk.NewInMemoryTransports()
+	if _, err := server.Connect(t.Context(), st, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return session
+}
+
+// failOnWrites wraps a fake cluster so every action is recorded and any
+// verb other than get, list or watch fails the test.
+func failOnWrites(t *testing.T, cluster func() (dynamic.Interface, error), record func(string)) func() (dynamic.Interface, error) {
+	return func() (dynamic.Interface, error) {
+		dyn, err := cluster()
+		if err != nil {
+			return nil, err
+		}
+		dyn.(*dynamicfake.FakeDynamicClient).PrependReactor("*", "*", func(a k8stesting.Action) (bool, runtime.Object, error) {
+			record(a.GetVerb() + " " + a.GetResource().Resource)
+			if v := a.GetVerb(); v != "get" && v != "list" && v != "watch" {
+				t.Errorf("the adoption plan wrote: %s %s", v, a.GetResource().Resource)
+				return true, nil, errors.New("read-only")
+			}
+			return false, nil, nil
+		})
+		return dyn, nil
+	}
+}
+
+// TestAdoptPlanToolIsReadOnly: pacto_block_plan {kind: adoption} is
+// annotated read-only and, over MCP, only reads the cluster: any create,
+// update, patch or delete fails the test.
+func TestAdoptPlanToolIsReadOnly(t *testing.T) {
+	d := adoptionDeps()
+	var mu sync.Mutex
+	var verbs []string
+	d.newDynamic = failOnWrites(t, d.newDynamic, func(a string) { mu.Lock(); verbs = append(verbs, a); mu.Unlock() })
+	session := adoptionMCPSession(t, d)
+	tools, err := session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan *mcpsdk.Tool
+	for _, tl := range tools.Tools {
+		if tl.Name == "pacto_block_plan" {
+			plan = tl
+		}
+	}
+	if plan == nil || plan.Annotations == nil || !plan.Annotations.ReadOnlyHint {
+		t.Fatalf("pacto_block_plan is not annotated read-only: %+v", plan)
+	}
+	res, err := session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: map[string]any{"kind": "adoption", "name": "payments",
+		"values": map[string]any{"namespace": "payments", "step": "oci"}}})
+	if err != nil || res.IsError {
+		t.Fatalf("%v %+v", err, res)
+	}
+	raw, _ := json.Marshal(res.StructuredContent)
+	var got struct {
+		Detail       map[string]any `json:"detail"`
+		IntentDigest string         `json:"intentDigest"`
+	}
+	_ = json.Unmarshal(raw, &got)
+	mu.Lock()
+	defer mu.Unlock()
+	if got.Detail["operation"] != "payments-staging-adopt-1" || got.IntentDigest != "" || len(verbs) == 0 {
+		t.Fatalf("detail %v intent %q actions %v", got.Detail, got.IntentDigest, verbs)
 	}
 }
 
