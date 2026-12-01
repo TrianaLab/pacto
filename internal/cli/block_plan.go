@@ -40,9 +40,8 @@ type blockArgs struct {
 	req      app.DeclareRequest
 	acc      app.AcceptOptions
 	// runTrust is whom the person trusts for this run on an import or a
-	// catalog start; templateTrust the golden-path start's template keys.
-	runTrust      app.RunTrust
-	templateTrust string
+	// catalog start; its key is also the golden-path start's template keys.
+	runTrust app.RunTrust
 	// acceptUnsigned is the digests of unsigned producer packages the
 	// person accepts on a catalog start.
 	acceptUnsigned []string
@@ -84,9 +83,8 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	trustFileFlag(f, &a.trustFile)
 	f.StringVar(&a.runTrust.Publisher, "trust-publisher", "", "with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)")
 	f.StringVar(&a.runTrust.Issuer, "trust-issuer", "", "the OIDC issuer of --trust-publisher (with catalog:, default GitHub Actions)")
-	f.StringVar(&a.runTrust.Key, "trust-key", "", "with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher")
+	f.StringVar(&a.runTrust.Key, "trust-key", "", "with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $"+app.TrustEnv+")")
 	f.StringArrayVar(&a.acceptUnsigned, "accept-unsigned", nil, "with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more")
-	f.StringVar(&a.templateTrust, "trust", "", "with golden-path:, the template key or trust config the golden path is verified with (default $"+app.TrustEnv+")")
 	f.StringVar(&a.overlay, "overlay", "", "with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more")
 }
 
@@ -349,12 +347,12 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 }
 
 // goldenPathCreate is what a golden-path start creates with: the template
-// keys --trust (or $PACTO_DELIVERY_TRUST) names, as pacto init --from reads
+// keys --trust-key (or $PACTO_DELIVERY_TRUST) names, as pacto init --from reads
 // them, and the allowed lists of the detection --detected names.
 func (a *blockArgs) goldenPathCreate(cmd *cobra.Command, svc *app.Service) (*app.CreateFrom, error) {
-	trust, err := templateTrust(a.templateTrust)
+	trust, err := templateTrust(a.runTrust.Key)
 	if err != nil {
-		return nil, refusal.New(refusal.ArgumentInvalid, "--trust", err.Error())
+		return nil, refusal.New(refusal.ArgumentInvalid, "--trust-key", err.Error())
 	}
 	create := &app.CreateFrom{Trust: trust}
 	if a.req.Detected != "" {
