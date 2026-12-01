@@ -479,10 +479,10 @@ type RepositoryTally struct {
 
 // CallerTally counts repositories by caller.
 type CallerTally struct {
-	V2      int `json:"v2"`
-	V1      int `json:"v1"`
-	None    int `json:"none"`
-	Unknown int `json:"unknown"`
+	Old      int `json:"old"`
+	Workflow int `json:"workflow"`
+	None     int `json:"none"`
+	Unknown  int `json:"unknown"`
 }
 
 // PlanTally counts repositories by last plan state.
@@ -497,7 +497,7 @@ type PlanTally struct {
 // repositoryTally tallies the repository rows of refs.
 func (q *Query) repositoryTally(refs []EntityRef) *RepositoryTally {
 	t := &RepositoryTally{ServicesWithoutRepository: q.servicesWithoutRepository()}
-	callers := map[string]*int{CallerOld: &t.ByCaller.V2, CallerWorkflow: &t.ByCaller.V1, CallerNone: &t.ByCaller.None, CallerUnknown: &t.ByCaller.Unknown}
+	callers := map[string]*int{CallerOld: &t.ByCaller.Old, CallerWorkflow: &t.ByCaller.Workflow, CallerNone: &t.ByCaller.None, CallerUnknown: &t.ByCaller.Unknown}
 	plans := map[string]*int{PlanClear: &t.ByPlan.Clear, PlanBlocked: &t.ByPlan.Blocked, PlanUnverified: &t.ByPlan.Unverified, PlanNone: &t.ByPlan.None, PlanUnknown: &t.ByPlan.Unknown}
 	for _, r := range refs {
 		f := r.RepositoryFacts

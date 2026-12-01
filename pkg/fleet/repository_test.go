@@ -330,7 +330,7 @@ func TestRepositoryFilters(t *testing.T) {
 
 func TestRepositoryAggregate(t *testing.T) {
 	agg := repoList(t, filterFleet(t), EntityFilter{}).Aggregate.Repositories
-	want := RepositoryTally{ByCaller: CallerTally{V2: 1, None: 1, Unknown: 1}, ByPlan: PlanTally{Unknown: 3}, Gaps: 1, Attested: 2, Inferred: 1}
+	want := RepositoryTally{ByCaller: CallerTally{Old: 1, None: 1, Unknown: 1}, ByPlan: PlanTally{Unknown: 3}, Gaps: 1, Attested: 2, Inferred: 1}
 	if agg == nil || *agg != want {
 		t.Fatalf("tally = %+v", agg)
 	}

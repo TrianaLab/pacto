@@ -4086,11 +4086,11 @@ export interface components {
             /** Format: int64 */
             none: number;
             /** Format: int64 */
+            old: number;
+            /** Format: int64 */
             unknown: number;
             /** Format: int64 */
-            v1: number;
-            /** Format: int64 */
-            v2: number;
+            workflow: number;
         };
         "Fleet.CapabilitiesPreview": {
             /** Format: int64 */
