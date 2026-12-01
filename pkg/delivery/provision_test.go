@@ -370,6 +370,12 @@ func TestRunningRevisionFromLabelledPacto(t *testing.T) {
 	if ref, why := RunningRevision(stage, Revision{}, pactos); ref != "oci://reg.example/pactos/invoices@"+c2 || why != "" {
 		t.Fatalf("got %q %q", ref, why)
 	}
+	// The operator's resolvedRef carries no scheme: the ref reads as the
+	// pointer path names it.
+	pactos = []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", "reg.example/pactos/invoices@"+c2, c2)}
+	if ref, why := RunningRevision(stage, Revision{}, pactos); ref != "oci://reg.example/pactos/invoices@"+c2 || why != "" {
+		t.Fatalf("scheme-less resolvedRef: got %q %q", ref, why)
+	}
 }
 
 func TestRunningRevisionDisagreementIsUnknown(t *testing.T) {
