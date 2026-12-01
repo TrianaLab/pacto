@@ -3,8 +3,9 @@ import { callerWord, planTone, planWord, badgeSnippet, repositorySegments, repos
 
 describe('repository words', () => {
   it('says every caller in words, and unknown is never connected', () => {
-    expect(callerWord('v2')).toBe('CI up to date (pacto-actions v2)');
-    expect(callerWord('v1')).toBe('CI from its own workflow');
+    expect(callerWord('old')).toBe('CI on an old version (pacto-actions)');
+    expect(callerWord('workflow')).toBe('CI from its own workflow');
+    expect(callerWord('v2')).toBe('CI unknown');
     expect(callerWord('none')).toBe('No CI run');
     expect(callerWord('unknown')).toBe('CI unknown');
     expect(callerWord(undefined)).toBe('CI unknown');
@@ -55,10 +56,12 @@ describe('badgeSnippet', () => {
 
 describe('repositorySegments', () => {
   it('partitions a tally by caller', () => {
-    const segs = repositorySegments({ byCaller: { v2: 4, v1: 1, none: 3, unknown: 2 } });
-    expect(segs.map((s) => [s.key, s.n])).toEqual([['v2', 4], ['v1', 1], ['none', 3], ['unknown', 2]]);
+    const segs = repositorySegments({ byCaller: { old: 4, workflow: 1, none: 3, unknown: 2 } });
+    expect(segs.map((s) => [s.key, s.n])).toEqual([['old', 4], ['workflow', 1], ['none', 3], ['unknown', 2]]);
     expect(segs.find((s) => s.key === 'unknown')?.tone).toBe('neutral');
-    expect(segs.find((s) => s.key === 'v2')?.tone).toBe('ok');
+    expect(segs.find((s) => s.key === 'old')?.tone).toBe('warn');
+    expect(segs.find((s) => s.key === 'workflow')?.tone).toBe('neutral');
+    expect(segs.some((s) => s.tone === 'ok')).toBe(false);
     expect(segs.every((s) => s.label.length > 0)).toBe(true);
   });
 

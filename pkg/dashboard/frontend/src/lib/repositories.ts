@@ -11,10 +11,13 @@ type Tally = components['schemas']['Fleet.RepositoryTally'];
 export type RepositoryTone = 'ok' | 'err' | 'warn' | 'neutral';
 
 const CALLER_WORD: Record<string, string> = {
-  v2: 'CI up to date (pacto-actions v2)',
-  v1: 'CI from its own workflow',
+  old: 'CI on an old version (pacto-actions)',
+  workflow: 'CI from its own workflow',
   none: 'No CI run',
 };
+
+/** The next step of a repository on the retired pacto-actions. */
+export const CALLER_OLD_NEXT_STEP = 'Move to trianalab/pacto@v5';
 
 /** callerWord is what calls Pacto in a repository's CI, in words. */
 export function callerWord(caller: string | undefined): string {
@@ -57,8 +60,10 @@ export interface RepositorySegment { key: string; label: string; n: number; tone
 /** repositorySegments partitions a repository tally by caller. */
 export function repositorySegments(tally: Pick<Tally, 'byCaller'> | undefined): RepositorySegment[] {
   const by = tally?.byCaller;
-  return (['v2', 'v1', 'none', 'unknown'] as const).map((key) => ({
-    key, label: callerWord(key), n: by?.[key] ?? 0, tone: key === 'v2' ? 'ok' : key === 'none' ? 'warn' : 'neutral',
+  // No caller is the ok tone: the certificate of the v5 action names the caller's own
+  // workflow, so it never proves the current action (Amendment 515-S13a).
+  return (['old', 'workflow', 'none', 'unknown'] as const).map((key) => ({
+    key, label: callerWord(key), n: by?.[key] ?? 0, tone: key === 'old' || key === 'none' ? 'warn' : 'neutral',
   }));
 }
 

@@ -2,7 +2,7 @@
   import { hashForHref, metricsUrl } from '../../lib/router.ts';
   import { formatWhen } from '../../lib/dateFormat.ts';
   import { countOf } from '../../lib/format.ts';
-  import { callerWord, planWord, planTone, badgeSnippet, BADGE_METRICS } from '../../lib/repositories.ts';
+  import { callerWord, planWord, planTone, badgeSnippet, BADGE_METRICS, CALLER_OLD_NEXT_STEP } from '../../lib/repositories.ts';
   import Fold from '../../components/Fold.svelte';
   import CopyableIdentifier from '../../components/CopyableIdentifier.svelte';
   import ProvenanceMark from '../../components/ProvenanceMark.svelte';
@@ -55,6 +55,11 @@
   {#if f.caller === 'none'}
     <div class="re-gap" role="note" data-testid="repository-gap">
       <p><strong>No CI run.</strong> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. Add the CI step in the repository:</p>
+      <CopyableIdentifier value="pacto ci init" label="command" />
+    </div>
+  {:else if f.caller === 'old'}
+    <div class="re-gap" role="note" data-testid="repository-old">
+      <p><strong>CI on an old version.</strong> Its newest verified publish was signed by the retired pacto-actions. {CALLER_OLD_NEXT_STEP}: run this in the repository to rewrite the CI step:</p>
       <CopyableIdentifier value="pacto ci init" label="command" />
     </div>
   {/if}
@@ -137,10 +142,12 @@
 
     <Fold title="CI connection" meta={callerWord(f.caller)} testid="repository-ci">
       <p>{callerWord(f.caller)}{f.callerReason ? `: ${f.callerReason}` : ''}.</p>
-      {#if f.caller !== 'v2'}
+      {#if f.caller === 'old'}
+        <p data-testid="repository-next-step">{CALLER_OLD_NEXT_STEP}: run this in the repository to rewrite the CI step:</p>
+      {:else}
         <p>Run this in the repository to write the CI step:</p>
-        <CopyableIdentifier value="pacto ci init" label="command" />
       {/if}
+      <CopyableIdentifier value="pacto ci init" label="command" />
     </Fold>
   </div>
 </div>

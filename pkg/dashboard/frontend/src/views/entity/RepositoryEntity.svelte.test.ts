@@ -27,7 +27,7 @@ function detail(facts: Record<string, any> = {}, extra: Record<string, any> = {}
     status: 'clear',
     actions: [],
     repository: {
-      facts: { caller: 'v2', callerReason: 'its newest verified publish was signed by the pacto-actions reusable workflow', plan: { state: 'clear', ref: 'refs/heads/main', at: '2026-11-24T09:00:00Z' }, services: [], servicesTotal: 2, owners: ['team:billing'], provenance: 'attested', ...facts },
+      facts: { caller: 'workflow', callerReason: 'its newest verified publish was signed by a workflow of the repository itself', plan: { state: 'clear', ref: 'refs/heads/main', at: '2026-11-24T09:00:00Z' }, services: [], servicesTotal: 2, owners: ['team:billing'], provenance: 'attested', ...facts },
       owners: [ref('owner', 'team:billing', 'billing')],
       services: [ref('service', 'ghcr.io/acme/payments', 'payments', { status: 'Compliant' }), ref('service', 'ghcr.io/acme/refunds', 'refunds')],
       servicesTotal: 2,
@@ -55,7 +55,8 @@ describe('RepositoryEntity', () => {
     const { target, done } = await render(detail());
     expect(text(target.querySelector('[data-testid=repository-plan]'))).toBe('Last plan checked');
     expect(target.querySelector('[data-testid=repository-plan]')?.className).toContain('badge-ok');
-    expect(text(target.querySelector('[data-testid=repository-caller]'))).toBe('CI up to date (pacto-actions v2)');
+    expect(text(target.querySelector('[data-testid=repository-caller]'))).toBe('CI from its own workflow');
+    expect(target.querySelector('[data-testid=repository-old]')).toBeNull();
     expect(target.querySelector('[data-testid=repository-figure]')).toBeTruthy();
     expect(text(target.querySelector('.fig-q'))).toBe('What does payments publish, and for whom?');
     for (const id of ['repository-publishes', 'repository-runs', 'repository-badges', 'repository-ci']) {
@@ -85,6 +86,17 @@ describe('RepositoryEntity', () => {
     expect(text(gap)).toContain('a declared service names it as its source');
     expect(gap?.querySelector('.copyable')?.getAttribute('title')).toBe('pacto ci init');
     expect(target.querySelector('.re-prov')?.className).toContain('re-muted');
+    done();
+  });
+
+  it('never reads the retired pacto-actions as healthy, and gives the step to trianalab/pacto@v5', async () => {
+    const { target, done } = await render(detail({ caller: 'old', callerReason: 'its newest verified publish was signed by the retired pacto-actions workflow: move to trianalab/pacto@v5' }));
+    expect(text(target.querySelector('[data-testid=repository-caller]'))).toBe('CI on an old version (pacto-actions)');
+    const old = target.querySelector('[data-testid=repository-old]');
+    expect(text(old)).toContain('Move to trianalab/pacto@v5');
+    expect(old?.querySelector('.copyable')?.getAttribute('title')).toBe('pacto ci init');
+    expect(text(target.querySelector('[data-testid=repository-next-step]'))).toContain('Move to trianalab/pacto@v5');
+    expect(target.querySelector('[data-testid=repository-gap]')).toBeNull();
     done();
   });
 

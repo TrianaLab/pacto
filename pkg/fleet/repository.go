@@ -29,13 +29,25 @@ func RepositoryKey(url string) string {
 // a certificate names it, at the caller's pin, as its subject.
 const PactoActionsWorkflow = "TrianaLab/pacto-actions/.github/workflows/ci.yml"
 
+// pactoActionsPrefix is every certificate subject of the retired
+// TrianaLab/pacto-actions repository, folded to lower case.
+const pactoActionsPrefix = "https://github.com/trianalab/pacto-actions/"
+
+// CallerOldNextStep is what a repository on the retired pacto-actions does
+// next: move to the caller pacto ci init writes.
+const CallerOldNextStep = "move to trianalab/pacto@v5"
+
 // The callers of a repository's CI (see [RepositoryFacts.Caller]).
 const (
-	// CallerV2 is the pacto-actions reusable workflow pacto ci init writes.
-	CallerV2 = "v2"
-	// CallerV1 is a GitHub workflow of the repository itself: the v1 action
-	// or a hand-written workflow.
-	CallerV1 = "v1"
+	// CallerOld is the retired TrianaLab/pacto-actions repository, any of its
+	// workflows at any ref (v1 and v2 alike): the next step is moving to
+	// trianalab/pacto@v5.
+	CallerOld = "old"
+	// CallerWorkflow is a GitHub workflow of the repository itself: the v5
+	// trianalab/pacto action is composite, so its certificate names the
+	// caller's workflow, and it reads the same as pacto-actions v1 or a
+	// hand-written workflow. The certificate alone never claims the v5 action.
+	CallerWorkflow = "workflow"
 	// CallerNone is a checked absence: every visible version of its services
 	// is unsigned or signed by a person.
 	CallerNone = "none"
@@ -79,7 +91,7 @@ type CIPlan struct {
 // RepositoryFacts is what a repository row knows: who calls its CI, its last
 // plan, its services and owners and where Pacto knows it from.
 type RepositoryFacts struct {
-	Caller       string       `json:"caller" enum:"v2,v1,none,unknown" doc:"What calls Pacto in its CI: v2 the pacto-actions reusable workflow, v1 a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell"`
+	Caller       string       `json:"caller" enum:"old,workflow,none,unknown" doc:"What calls Pacto in its CI: old the retired pacto-actions (next step: move to trianalab/pacto@v5), workflow a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell"`
 	CallerReason string       `json:"callerReason" doc:"Why the caller reads as it does, in words"`
 	Plan         CIPlan       `json:"plan"`
 	Services     []ServiceKey `json:"services" doc:"The visible services it publishes or is named for, at most 5"`
@@ -200,10 +212,10 @@ func repositoryCaller(snap *FleetSnapshot, e *repositoryEntry) (string, string) 
 	if e.newest != nil {
 		sig := e.newest.Provenance.Signature
 		switch {
-		case strings.HasPrefix(sig.Signer, "https://github.com/"+PactoActionsWorkflow+"@"):
-			return CallerV2, "its newest verified publish was signed by the pacto-actions reusable workflow"
+		case strings.HasPrefix(strings.ToLower(sig.Signer), pactoActionsPrefix):
+			return CallerOld, "its newest verified publish was signed by the retired pacto-actions workflow: " + CallerOldNextStep
 		case strings.HasPrefix(sig.Signer, strings.TrimSuffix(sig.SignerRepository, "/")+"/.github/workflows/"):
-			return CallerV1, "its newest verified publish was signed by a workflow of the repository itself"
+			return CallerWorkflow, "its newest verified publish was signed by a workflow of the repository itself"
 		default:
 			return CallerUnknown, "its newest verified publish was signed by a CI identity Pacto does not classify"
 		}
@@ -485,7 +497,7 @@ type PlanTally struct {
 // repositoryTally tallies the repository rows of refs.
 func (q *Query) repositoryTally(refs []EntityRef) *RepositoryTally {
 	t := &RepositoryTally{ServicesWithoutRepository: q.servicesWithoutRepository()}
-	callers := map[string]*int{CallerV2: &t.ByCaller.V2, CallerV1: &t.ByCaller.V1, CallerNone: &t.ByCaller.None, CallerUnknown: &t.ByCaller.Unknown}
+	callers := map[string]*int{CallerOld: &t.ByCaller.V2, CallerWorkflow: &t.ByCaller.V1, CallerNone: &t.ByCaller.None, CallerUnknown: &t.ByCaller.Unknown}
 	plans := map[string]*int{PlanClear: &t.ByPlan.Clear, PlanBlocked: &t.ByPlan.Blocked, PlanUnverified: &t.ByPlan.Unverified, PlanNone: &t.ByPlan.None, PlanUnknown: &t.ByPlan.Unknown}
 	for _, r := range refs {
 		f := r.RepositoryFacts
@@ -502,7 +514,9 @@ func (q *Query) repositoryTally(refs []EntityRef) *RepositoryTally {
 }
 
 // RepositoryCallers are the caller filter values.
-func RepositoryCallers() []string { return []string{CallerV2, CallerV1, CallerNone, CallerUnknown} }
+func RepositoryCallers() []string {
+	return []string{CallerOld, CallerWorkflow, CallerNone, CallerUnknown}
+}
 
 // RepositoryPlans are the plan filter values.
 func RepositoryPlans() []string {

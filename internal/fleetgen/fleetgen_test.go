@@ -475,7 +475,7 @@ func repoCounts(t *testing.T, snap *fleet.FleetSnapshot) map[string]int {
 }
 
 // TestFleetgenRepositories: about one repository per three declared
-// services, most called by the pacto-actions workflow, some by their own
+// services, most called by the retired pacto-actions (old), some by their own
 // workflow, a few from GitLab (unknown) and every tenth inferred only, with
 // no CI: an adoption gap the fleet reads from a pacto.inferred.yaml whose
 // citations match the bundle. The counts are stable for a seed.
@@ -488,8 +488,8 @@ func TestFleetgenRepositories(t *testing.T) {
 	if want := (declared + 2) / 3; c["total"] != want {
 		t.Errorf("%d repositories, want %d: %v", c["total"], want, c)
 	}
-	if c["publishing"] == 0 || c["v2"] <= c["v1"] || c["v1"] <= c["unknown"] || c["unknown"] == 0 {
-		t.Errorf("callers %v, want most v2, some v1, a few unknown", c)
+	if c["publishing"] == 0 || c["old"] <= c["workflow"] || c["workflow"] <= c["unknown"] || c["unknown"] == 0 {
+		t.Errorf("callers %v, want most old, some workflow, a few unknown", c)
 	}
 	if c["inferred"] == 0 || c["gap"] != c["inferred"] || c["none"] != c["gap"] || c["gapItems"] < c["gap"] {
 		t.Errorf("inferred %d, gaps %d, none %d, gap items %d", c["inferred"], c["gap"], c["none"], c["gapItems"])

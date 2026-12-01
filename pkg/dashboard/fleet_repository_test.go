@@ -26,7 +26,7 @@ func TestEntitiesDefaultKindsForCallerFilter(t *testing.T) {
 	q := fleet.NewQuery(snap)
 	base, cancel := startFleetTestServer(t, func(context.Context) (*fleet.Query, error) { return q, nil }, nil)
 	defer cancel()
-	for _, query := range []string{"caller=v2", "plan=unknown", "kinds=repository"} {
+	for _, query := range []string{"caller=old", "plan=unknown", "kinds=repository"} {
 		var list ProductEntityList
 		getJSON(t, base+"/api/fleet/entities?"+query, http.StatusOK, &list)
 		if list.Total != 1 || list.Entities[0].Kind != fleet.KindRepository || list.Entities[0].Href != "/fleet/repositories/github.com%2Facme%2Fpayments" {

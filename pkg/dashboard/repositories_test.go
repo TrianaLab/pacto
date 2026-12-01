@@ -46,7 +46,7 @@ func planOf(l ProductEntityList, key string) string {
 func TestDashboardRepositoriesReadRuns(t *testing.T) {
 	set := recordSet(planRec("invoices", "acme/invoices", "refs/heads/main", runrecord.VerdictBlocked, ago(2)))
 	o := badgeOpts(badgeFleet(t), &set)
-	for _, path := range []string{"/api/fleet/entities?kinds=repository", "/api/fleet/entities?caller=v1"} {
+	for _, path := range []string{"/api/fleet/entities?kinds=repository", "/api/fleet/entities?caller=workflow"} {
 		if code, l := repoList(t, o, path); code != http.StatusOK || planOf(l, invoicesRepo) != fleet.PlanBlocked {
 			t.Errorf("%s: %d %+v", path, code, l.Entities)
 		}

@@ -7046,10 +7046,10 @@ export interface components {
         };
         "Fleet.RepositoryFacts": {
             /**
-             * @description What calls Pacto in its CI: v2 the pacto-actions reusable workflow, v1 a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell
+             * @description What calls Pacto in its CI: old the retired pacto-actions (next step: move to trianalab/pacto@v5), workflow a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell
              * @enum {string}
              */
-            caller: "v2" | "v1" | "none" | "unknown";
+            caller: "old" | "workflow" | "none" | "unknown";
             /** @description Why the caller reads as it does, in words */
             callerReason: string;
             /** @description A declared service names it as its source and no CI publish from it was verified */
@@ -13462,8 +13462,8 @@ export interface operations {
                 outsideContract?: boolean;
                 /** @description A repository URL or key: keeps that repository and the services and revisions it publishes or that name it (repository, service and revision entities) */
                 repository?: string;
-                /** @description Keeps the repositories whose CI caller is this: v2 the pacto-actions reusable workflow, v1 a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell; with no kinds it lists repositories */
-                caller?: "v2" | "v1" | "none" | "unknown";
+                /** @description Keeps the repositories whose CI caller is this: old the retired pacto-actions, workflow a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell; with no kinds it lists repositories */
+                caller?: "old" | "workflow" | "none" | "unknown";
                 /** @description Keeps the repositories whose last CI plan is in this state; with no kinds it lists repositories */
                 plan?: "clear" | "blocked" | "unverified" | "none" | "unknown";
                 /** @description Keeps the repositories a declared service names as its source with no verified CI publish; with no kinds it lists repositories */

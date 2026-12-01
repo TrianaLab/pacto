@@ -664,7 +664,7 @@ func validateEntityFilter(f EntityFilter) error {
 		{"phase", f.Phase, "not a provisioning phase (requested, provisioning, ready, failed, deleting, unknown)", validPhaseBucket},
 		{"lifecycle", f.Lifecycle, "not a lifecycle filter (deprecated, sunset)", validLifecycleFilter},
 		{"class", f.Class, "not an external class (" + strings.Join(ExternalClasses(), ", ") + ")", validExternalClass},
-		{"caller", f.Caller, "not a caller (v2, v1, none, unknown)", validCaller},
+		{"caller", f.Caller, "not a caller (old, workflow, none, unknown)", validCaller},
 		{"plan", f.Plan, "not a plan state (clear, blocked, unverified, none, unknown)", validPlan},
 		{"repository", f.Repository, "longer than 1024 characters or holds a control character", validGroupFilter},
 	}); err != nil {

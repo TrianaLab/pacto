@@ -92,9 +92,9 @@ func TestFleetRepositoriesText(t *testing.T) {
 	res := &fleet.EntityList{
 		Meta: fleet.ProductMeta{AsOf: time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC), Completeness: fleet.CompletenessPartial},
 		Entities: []fleet.EntityRef{
-			{Kind: fleet.KindRepository, Key: "github.com/acme/invoices", RepositoryFacts: &fleet.RepositoryFacts{Caller: fleet.CallerV2,
+			{Kind: fleet.KindRepository, Key: "github.com/acme/invoices", RepositoryFacts: &fleet.RepositoryFacts{Caller: fleet.CallerOld,
 				Plan: fleet.CIPlan{State: fleet.PlanClear, Ref: "refs/heads/main", At: &at}, Services: []fleet.ServiceKey{"invoices"}, ServicesTotal: 1}},
-			{Kind: fleet.KindRepository, Key: "github.com/acme/payments", RepositoryFacts: &fleet.RepositoryFacts{Caller: fleet.CallerV1,
+			{Kind: fleet.KindRepository, Key: "github.com/acme/payments", RepositoryFacts: &fleet.RepositoryFacts{Caller: fleet.CallerWorkflow,
 				Plan: fleet.CIPlan{State: fleet.PlanNone}, Services: []fleet.ServiceKey{"payments", "refunds"}, ServicesTotal: 7}},
 			{Kind: fleet.KindRepository, Key: "github.com/acme/reports", RepositoryFacts: &fleet.RepositoryFacts{Caller: fleet.CallerNone,
 				Plan: fleet.CIPlan{State: fleet.PlanUnknown}, Gap: true}},
@@ -104,10 +104,10 @@ func TestFleetRepositoriesText(t *testing.T) {
 	}
 	var b bytes.Buffer
 	printRepositories(&b, res, map[string]string{"github.com/acme/reports": "github.com/acme/reports is named as the source of reports (from image-label) and no CI publish from it was verified"})
-	want := `repository                caller  last plan  ref              when              services
-github.com/acme/invoices  v2      clear      refs/heads/main  2026-11-23 09:12  invoices
-github.com/acme/payments  v1      none       -                -                 payments, refunds, +5
-github.com/acme/reports   none    -          -                -                 -
+	want := `repository                caller    last plan  ref              when              services
+github.com/acme/invoices  old       clear      refs/heads/main  2026-11-23 09:12  invoices
+github.com/acme/payments  workflow  none       -                -                 payments, refunds, +5
+github.com/acme/reports   none      -          -                -                 -
 asOf 2026-11-23T10:00Z  completeness partial  (2 services with no known repository)
 attention  1: github.com/acme/reports is named as the source of reports (from image-label) and no CI publish from it was verified (next: pacto ci init)
 `
@@ -148,7 +148,7 @@ func TestFleetRepositoriesWithoutStatsSaysUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"github.com/acme/payments  v2      -          -    -     payments",
+		"github.com/acme/payments  old     -          -    -     payments",
 		"completeness partial  (1 services with no known repository)",
 		"attention  1: github.com/acme/invoices is named as the source of invoices (from image-label) and no CI publish from it was verified (next: pacto ci init)",
 	} {
@@ -174,7 +174,7 @@ func TestFleetRepositoriesReadFlagName(t *testing.T) {
 		t.Fatalf("--stats-registry: %v", err)
 	}
 	out, _, err := runRoot(t, defaultDeps(), nil, "fleet", "repositories", "--stats-read-registry", path)
-	if err != nil || !strings.Contains(out, "github.com/acme/payments  v2      clear      refs/heads/main  2026-11-13 23:00  payments") {
+	if err != nil || !strings.Contains(out, "github.com/acme/payments  old     clear      refs/heads/main  2026-11-13 23:00  payments") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

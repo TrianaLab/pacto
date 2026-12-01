@@ -94,9 +94,9 @@ func repoKeys(m map[string]any) []string {
 
 func TestMCPEntitiesRepositoryArgs(t *testing.T) {
 	s := repoSession(t, repoFleet(t), FleetOptions{})
-	m, errText := entitiesCall(t, s, map[string]any{"caller": "v2"})
+	m, errText := entitiesCall(t, s, map[string]any{"caller": "old"})
 	if errText != "" || !slices.Equal(repoKeys(m), []string{"github.com/acme/pay"}) {
-		t.Fatalf("caller v2: %s %v", errText, m)
+		t.Fatalf("caller old: %s %v", errText, m)
 	}
 	if sum, _ := m["summary"].(string); !strings.HasPrefix(sum, "0 of 1 matched repositories have no CI connected") {
 		t.Errorf("summary = %q", sum)

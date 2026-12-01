@@ -147,7 +147,7 @@ func TestRepositoryAttestedWinsOverInferred(t *testing.T) {
 		ciRepoSvc{name: "invoices", ns: "shop", prov: ciRepoSigned(acmeX, v2Signer)},
 		ciRepoSvc{name: "refunds", ns: "shop", prov: unsignedProv(), repo: named(acmeX, contract.RepositoryRungGiven)})
 	f := oneRepo(t, q).RepositoryFacts
-	if f.Provenance != ProvenanceAttested || f.ServicesTotal != 2 || f.Caller != CallerV2 || f.Gap {
+	if f.Provenance != ProvenanceAttested || f.ServicesTotal != 2 || f.Caller != CallerOld || f.Gap {
 		t.Fatalf("facts = %+v", f)
 	}
 }
@@ -162,24 +162,30 @@ func TestRepositoryInferredOnlyIsMutedNotAttested(t *testing.T) {
 func TestInferredRepositoryHasNoCaller(t *testing.T) {
 	for _, prov := range []*BundleProvenance{nil, unsignedProv(), personSigned()} {
 		f := oneRepo(t, ciRepoFleet(t, ciRepoSvc{name: "invoices", ns: "shop", prov: prov, repo: named(invoiceURL, contract.RepositoryRungGitOps)})).RepositoryFacts
-		if f.Caller == CallerV1 || f.Caller == CallerV2 {
+		if f.Caller == CallerWorkflow || f.Caller == CallerOld {
 			t.Errorf("an inferred repository reads connected: %+v", f)
 		}
 	}
 }
 
-func TestCallerV2FromPactoActions(t *testing.T) {
-	f := oneRepo(t, ciRepoFleet(t, ciRepoSvc{name: "invoices", ns: "shop", prov: ciRepoSigned(acmeX, v2Signer)})).RepositoryFacts
-	if f.Caller != CallerV2 || !strings.Contains(f.CallerReason, "pacto-actions") {
-		t.Fatalf("caller %s: %s", f.Caller, f.CallerReason)
+func TestPactoActionsCallerIsOld(t *testing.T) {
+	for _, signer := range []string{
+		"https://github.com/" + PactoActionsWorkflow + "@0123abcdef0123abcdef0123abcdef0123abcdef",
+		"https://github.com/" + PactoActionsWorkflow + "@refs/tags/v2.0.0",
+		"https://github.com/trianalab/PACTO-ACTIONS/.github/workflows/release.yml@refs/heads/main",
+	} {
+		f := oneRepo(t, ciRepoFleet(t, ciRepoSvc{name: "invoices", ns: "shop", prov: ciRepoSigned(acmeX, signer)})).RepositoryFacts
+		if f.Caller != CallerOld || !strings.Contains(f.CallerReason, CallerOldNextStep) {
+			t.Errorf("%s: caller %s: %s", signer, f.Caller, f.CallerReason)
+		}
 	}
 }
 
-func TestCallerV1FromOwnWorkflow(t *testing.T) {
+func TestOwnWorkflowCallerIsWorkflow(t *testing.T) {
 	q := ciRepoFleet(t,
 		ciRepoSvc{name: "invoices", version: "1.0.0", ns: "shop", prov: ciRepoSigned(acmeX, v2Signer)},
 		ciRepoSvc{name: "invoices", version: "1.1.0", prov: ciRepoSigned(acmeX, ownWorkflow(acmeX))})
-	if f := oneRepo(t, q).RepositoryFacts; f.Caller != CallerV1 || !strings.Contains(f.CallerReason, "repository itself") {
+	if f := oneRepo(t, q).RepositoryFacts; f.Caller != CallerWorkflow || !strings.Contains(f.CallerReason, "repository itself") {
 		t.Fatalf("the newest publish decides: %s %s", f.Caller, f.CallerReason)
 	}
 	other := ciRepoFleet(t, ciRepoSvc{name: "invoices", ns: "shop", prov: ciRepoSigned(acmeX, ownWorkflow("https://github.com/acme/other"))})
@@ -225,7 +231,7 @@ func TestRepositoryCaseVariantsMerge(t *testing.T) {
 		ciRepoSvc{name: "invoices", ns: "shop", prov: ciRepoSigned(acmeX, v2Signer)},
 		ciRepoSvc{name: "refunds", ns: "shop", prov: unsignedProv(), repo: named("https://github.com/acme/x", contract.RepositoryRungImageLabel)})
 	r := oneRepo(t, q)
-	if r.Key != acmeXKey || r.RepositoryFacts.Caller != CallerV2 || r.RepositoryFacts.Gap || r.RepositoryFacts.ServicesTotal != 2 {
+	if r.Key != acmeXKey || r.RepositoryFacts.Caller != CallerOld || r.RepositoryFacts.Gap || r.RepositoryFacts.ServicesTotal != 2 {
 		t.Fatalf("case variants = %+v %+v", r, r.RepositoryFacts)
 	}
 	if l := repoList(t, q, EntityFilter{Repository: "https://github.com/ACME/X.git"}); l.Total != 1 {
@@ -311,7 +317,7 @@ func TestRepositoryFilters(t *testing.T) {
 	for _, bad := range []EntityFilter{
 		{Kinds: []EntityKind{KindRepository}, Caller: "v3"},
 		{Kinds: []EntityKind{KindRepository}, Plan: "green"},
-		{Kinds: []EntityKind{KindService}, Caller: CallerV2},
+		{Kinds: []EntityKind{KindService}, Caller: CallerOld},
 		{Kinds: []EntityKind{KindService}, NoCI: true},
 		{Kinds: []EntityKind{KindOwner}, Repository: acmeXKey},
 		{Kinds: []EntityKind{KindRepository}, Repository: "x\x00"},

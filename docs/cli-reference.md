@@ -1970,7 +1970,7 @@ pacto fleet entities [text] [flags]
 
 ```
       --business-domain string           exact business domain, (none) for none or (unknown) for unknown
-      --caller string                    repositories whose CI caller is this (v2, v1, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
+      --caller string                    repositories whose CI caller is this (old, workflow, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
       --capability string                services whose revisions declare this capability key, such as health or acme.io/cost
       --class string                     with --kind external, external systems of this class (vendor-api, managed-cloud, legacy, unclassified, other-egress)
       --cluster string                   entities in this cluster, by its UID as meta.clusters lists it: targets, services with a target or an inferred workload there and revisions a target there runs; other kinds ignore it
@@ -2222,7 +2222,7 @@ pacto fleet repositories [flags]
 **Flags:**
 
 ```
-      --caller string                repositories whose CI caller is this (v2, v1, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
+      --caller string                repositories whose CI caller is this (old, workflow, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
       --cursor string                continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]            help for repositories
       --limit int                    maximum results (0 = 100, capped at 500)
