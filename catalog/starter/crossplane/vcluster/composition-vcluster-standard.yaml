@@ -164,6 +164,10 @@ spec:
                 rbac:
                   clusterRole: {enabled: false}
                 controlPlane:
+                  # The kubeconfig names <name>.<namespace>.svc, which the chart's
+                  # serving certificate does not cover by default.
+                  proxy:
+                    extraSANs: [{{ printf "%s.%s.svc" $name $ns | quote }}]
                   distro:
                     k8s:
                       enabled: true
