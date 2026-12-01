@@ -123,3 +123,153 @@
   tests:
     - pkg/delivery.TestGatesRefuseAProxiedProvider
   mutation: providerClient's proxy wrapper removed (the base Proxy kept); TestGatesRefuseAProxiedProvider went red (the refused provider read Pass through the proxy).
+# --- Phase P1: kind baseline A, kernel and producers ---
+- id: S-02
+  source: kind-baseline
+  severity: critical
+  actor: A2
+  scenario: An offering exposed a field that grants access through a path the classes missed (hostPID, hostIPC, automountServiceAccountToken, labels, annotations such as eks.amazonaws.com/role-arn, a wrapped manifest's kind or namespace) or through a free object or list parameter set on a parent of one -> a team that may request the offering set any of them with a schema-valid value.
+  owner: 512-S7
+  files: [pkg/schemax/privileged.go:8, pkg/block/bindings.go:59, pkg/block/bindings.go:78, docs/building-blocks.md]
+  status: open
+  fix: 1cb017ff0
+  tests:
+    - pkg/block.TestPrivilegedTunableIsTierNotTunable
+    - pkg/block.TestOpenObjectOverPrivilegedIsTierNotTunable
+    - pkg/block.TestPrivilegedEnumNeedsPerson
+    - pkg/schemax.TestPrivilegedPaths
+  mutation: the grantsBelow call removed from checkBindings turns TestOpenObjectOverPrivilegedIsTierNotTunable red (4 cases); "*.hostPID" removed from the classes turns TestPrivilegedPaths red.
+  # Open only for the per-producer privileged list (schemax.Privileged's
+  # extra argument is nil at both call sites: pkg/block/bindings.go:59 and
+  # pkg/block/render.go privilegedOutside). Re-check after 515-S5b merges:
+  # the producer row passes its adapter's list to both call sites, and a
+  # table case in TestPrivilegedTunableIsTierNotTunable binds a field only
+  # that list names (TierNotTunable plus ParameterPrivileged); mutation: pass
+  # nil again, the case goes red. Then close as fixed.
+- id: S-03
+  source: kind-baseline
+  severity: critical
+  actor: A4
+  scenario: Installing an XRD, a Composition or a provider package needs write on apiextensions.crossplane.io and pkg.crossplane.io; if core held it, whoever held the operator's identity could install code that composes a ClusterRoleBinding -> cluster-admin through Pacto core.
+  owner: 515-S5
+  files: [integrations/kubernetes/charts/pacto-operator/templates/clusterrole.yaml:153, integrations/kubernetes/charts/pacto-operator/templates/idp/crossplane-adapter-rbac.yaml:50, integrations/kubernetes/config/rbac/role.yaml:50]
+  status: open
+  fix: 777b26705
+  tests:
+    - integrations/kubernetes/internal/controller.TestCoreHoldsNoInstallRBAC
+    - 'chart:tests/rbac_inventory_test.yaml#default: every rule, roleRef and subject of clusterrole.yaml is pinned'
+  mutation: create added to the clusterrole.yaml rule on compositeresourcedefinitions and compositions; TestCoreHoldsNoInstallRBAC went red.
+  # Core holds get, list and watch only on the install groups (checked).
+  # Re-check after 515-S5b merges: the pacto-producer-installer
+  # ServiceAccount exists only at level platform, its ClusterRole is exactly
+  # pkg.crossplane.io providers, functions, configurations,
+  # deploymentruntimeconfigs and apiextensions.crossplane.io
+  # compositeresourcedefinitions, compositions, and a VAP limits it to objects
+  # labelled pacto.trianalab.io/block with an accepted digest; write the
+  # helm-unittest cases "installer only at platform" and "installer verbs are
+  # exactly the listed set", run them and add create on providers to core to
+  # show TestCoreHoldsNoInstallRBAC red. Then close as fixed.
+- id: S-04
+  source: kind-baseline
+  severity: high
+  actor: A4
+  scenario: A provider-kubernetes Object or provider-helm Release passes an allowlist of managed-resource kinds while its manifest is a ClusterRole, and a Composition function can request Secrets -> arbitrary kinds and secret exfiltration behind an allowlisted offering.
+  owner: 515-S5
+  files: [pkg/schemax/privileged.go:17]
+  status: open
+  tests:
+    - pkg/schemax.TestPrivilegedPaths
+  mutation: '"*.manifest.kind" removed from the classes; TestPrivilegedPaths went red (spec.forProvider.manifest.kind read as not privileged).'
+  # Present on the branch: a claimant parameter can no longer pick a wrapped
+  # manifest's kind, API version or namespace (privileged classes, with S-02).
+  # ProducerResourceNotAllowed does not exist yet (512-S7b assigns it,
+  # the producer renderer and the per-producer list to 515-S5b). Re-check
+  # after 515-S5b and 515-S14 merge: ProducerResourceNotAllowed evaluates
+  # Object.spec.forProvider.manifest and the Release post-render inventory at
+  # plan, render, adapter and admission (VAP on the Crossplane
+  # ServiceAccount); write the render test "a ClusterRole inside an Object
+  # composes nothing", the admission helm-unittest and a function
+  # extra-resource case refusing Secret; mutation: skip the inner-manifest
+  # evaluation, the render test goes red.
+- id: S-10
+  source: kind-baseline
+  severity: high
+  actor: A4
+  scenario: Crossplane resolves package dependencies automatically and Helm https charts cannot be digest-pinned -> a pinned provider pulls unpinned, unreviewed packages that run with provider credentials.
+  owner: 515-S5
+  files: [integrations/kubernetes/internal/idpinstalls/installs.go:169]
+  status: open
+  tests:
+    - integrations/kubernetes/internal/idpinstalls.TestIdpInstallsRefusesUnpinnedChart
+  mutation: not run in P1; the only package install on the branch is the idp installer, whose digest refusal TestIdpInstallsRefusesUnpinnedChart pins.
+  # Present on the branch: the idp installer installs upstream charts only
+  # from an OCI reference pinned by digest. Pacto installs no Crossplane
+  # package yet. Re-check after 515-S5b and 515-S14 merge: every installed
+  # package renders skipDependencyResolution: true with each dependency a
+  # pinned block entry (TestProducerInstallSkipsDependencyResolution), Helm
+  # https is imported into the installation registry by digest with .prov
+  # verified and unsigned held (TestHelmHTTPSIsImportedByDigest), and a
+  # producer package is judged only by blocks.publishers entries listing
+  # producer (TestCatalogImportRefusesUntrustedPublisherPerKind); mutation:
+  # set the flag false in the renderer, the first test goes red.
+- id: S-13
+  source: kind-baseline
+  severity: medium
+  actor: A2
+  scenario: Two plans from the same block head both publish, or a delete planned while nothing used the block publishes after a consumer appeared -> a lost edit or an offering deleted while in use.
+  owner: 512-S7
+  files: [pkg/block/inuse.go:162, pkg/block/inuse.go:203, pkg/block/inuse.go:206, pkg/block/kernel.go:512]
+  status: fixed
+  fix: ee3962e83
+  tests:
+    - pkg/block.TestPublishRefusesStaleBase
+    - pkg/block.TestDeleteRechecksInUseAtPublish
+    - pkg/block.TestPublishRefusesStaleFacts
+  mutation: swap made to return the plan without reading the head and facts again turns TestPublishRefusesStaleBase red; the in-use read inside Publish for a delete or retire skipped turns TestDeleteRechecksInUseAtPublish red.
+- id: S-17
+  source: kind-baseline
+  severity: medium
+  actor: n/a
+  scenario: During the managed-by migration selectors on the new value miss objects written with pacto-operator, and the upgrade guide did not name the read-both window or the downgrade hazard -> objects read as foreign and an operator downgrading without warning.
+  owner: 512-S7
+  files: [integrations/kubernetes/internal/component/labels.go:54, pkg/block/labels.go:29, internal/app/block_touched.go:32, MIGRATION.md:629]
+  status: fixed
+  fix: b89080625
+  tests:
+    - tests/architecture.TestMigrationNamesTheManagedByWindow
+    - integrations/kubernetes/internal/component.TestOwnedSelectsBothValues
+    - integrations/kubernetes/internal/component.TestPrune_DeletesLegacyOwnedResource
+    - internal/app.TestTouchedRelations
+    - pkg/block.TestCheckLabelsLegacyAccepted
+  mutation: MIGRATION.md restored without the section turns TestMigrationNamesTheManagedByWindow red; the legacy value dropped from component.Selector turns TestOwnedSelectsBothValues and TestPrune_DeletesLegacyOwnedResource red; block.LegacyManagedBy emptied turns TestTouchedRelations and TestCheckLabelsLegacyAccepted red.
+  # The read-both selectors and the relabel landed in 4dc3ff5ee; the upgrade
+  # kind leg is 515-S12 P6a's.
+- id: S-20
+  source: kind-baseline
+  severity: medium
+  actor: A1
+  scenario: The test render redacted a Secret only at the top level, so a Secret wrapped in a provider-kubernetes Object's manifest or a List's items left the kernel with its data -> secret values in the Preview Code view and in plan answers.
+  owner: 512-S7
+  files: [pkg/block/render.go:83, pkg/block/render.go:94, integrations/kubernetes/internal/crossplaneadapter/sweep.go:28]
+  status: fixed
+  fix: 0c26f3768
+  tests:
+    - pkg/block.TestRenderScrubsSecretsAndWriteOnly
+    - pkg/block.TestPlanRenderIsScrubbed
+    - integrations/kubernetes/internal/crossplaneadapter.TestExpiredSandboxDeletedOnStart
+    - pkg/block.TestSandboxUnknownCostNeedsPerson
+  mutation: scrubSecrets made to stop at the top level (no recursion into children); TestRenderScrubsSecretsAndWriteOnly went red (the wrapped Secret kept its data).
+- id: S-23
+  source: kind-baseline
+  severity: medium
+  actor: A4
+  scenario: A provider downgrade strands CRD storage versions in use -> stored objects the target version cannot serve.
+  owner: 515-S5
+  files: [pkg/block/kinds.go:97]
+  status: open
+  # Producers are pending (pkg/block/kinds.go:97, 515-S5b); Pacto plans no
+  # provider downgrade on this branch. Re-check after 515-S5b merges: a
+  # downgrade plan lists the CRD storage versions in use and refuses
+  # VersionConflict when the target cannot serve them
+  # (TestProducerDowngradeRefusesStrandedStorageVersion); mutation: remove
+  # the check, the test goes red. Then close as fixed.
