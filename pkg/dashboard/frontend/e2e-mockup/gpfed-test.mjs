@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { arrivesGate } from './arrives.mjs'; await arrivesGate('gpfed-test'); // on the real build: the arrives-with expectations of jobs.yaml (M10)
 // Golden path zoom, behind-its-golden-path note, upgrade page (three-way merge, OriginUpgradeConflict, never pushes), how a dev uses it;
 // federation: pacto starter, Pacto installation data source with FederationCycle / FederationDepthExceeded, installations on Home (Fleet).
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */

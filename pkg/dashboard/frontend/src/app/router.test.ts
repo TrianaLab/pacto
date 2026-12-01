@@ -15,6 +15,7 @@ describe('the port router', () => {
     expect(route('#/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
     expect(route('#/fleet/services/a?tab=b')).toEqual({ kind: 'redirect', to: '#/services/a?tab=b' });
     expect(route('#/vulnerabilities?show=x&q=1')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security&q=1' });
+    expect(route('#/fleet/vulnerabilities')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security' });
   });
 
   it('lands the old ?scope= links on the Showing filter', () => {

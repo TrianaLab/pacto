@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { arrivesGate } from './arrives.mjs'; await arrivesGate('show-test'); // on the real build: the arrives-with expectations of jobs.yaml (M10)
 // The global scope switch is gone: Home starts by role; Home, Delivery and Metrics carry a local "Showing" filter in the URL with clear;
 // Waiting for you stays on top of Home whatever the filter; other pages show no filter.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */

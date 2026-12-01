@@ -17,6 +17,7 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   graph: () => import('./views/home/index.ts'),
   feed: () => import('./views/home/feed.ts'),
   changes: () => import('./views/changes/area.ts'), 'services/*/changes': () => import('./views/changes/area.ts'), 'externals/*/changes': () => import('./views/changes/area.ts'),
+  ...Object.fromEntries(['build', 'welcome', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
 };
 
 // The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses (its ovHref and
@@ -24,6 +25,7 @@ export const AREAS: Record<string, () => Promise<Area>> = {
 export const REDIRECTS: [RegExp, string][] = [
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/fleet\/?$/, '/'], [/^\/fleet\/graph/, '/graph'], [/^\/fleet\/attention/, '/'],
   [/^\/fleet\/golden-paths/, '/offerings?tab=golden-paths'], [/^\/fleet\/externals/, '/services?tab=externals'],
+  [/^\/fleet\/vulnerabilities\/?$/, '/?show=all&lens=security'],
   [/^\/fleet\/(services|owners|domains|offerings|sources|changes)(.*)/, '/$1$2'],
   [/^\/me\/?$/, '/'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/owners\/?$/, '/?group=team'],
 ];

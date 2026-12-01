@@ -1,4 +1,5 @@
 import * as ENV from './env.mjs';
+import { arrivesGate } from './arrives.mjs'; await arrivesGate('wizard-walk'); // on the real build: the arrives-with expectations of jobs.yaml (M10)
 // Walk every wizard end to end: on each step the primary action must advance (the URL step moves, or the flow reaches done).
 // The building-block entries are migrated to the goal flow (#/build/new?goal=offer&…); backup in wizard-walk.pre-goalflow.mjs.
 const { memServe } = await import('./serve-mem.mjs'); /* the mockup from memory, no single-threaded server in the loop */
