@@ -99,7 +99,7 @@ waivers:
     landmarks: [{ id: contracts-ghcr-io, real: 'h2:Artifacts every artifact and referrer' }]
     actions: [Remove imported catalog]
   - route: build-envs
-    owner: 510-S10 the platform builder
+    owner: 511-S9 the declarative platform update plans ladders
     added: 2026-11-30
     expires: 2027-03-31
     landmarks: [{ id: combined-graph-ladders, real: 'h2:Combined graph environments in promotion order' }, { id: ladders, anyFold: true }, { id: environments, anyFold: true }, group-targets-delivery, { id: history, real: 'h2:History and what Pacto writes', anyFold: true }]

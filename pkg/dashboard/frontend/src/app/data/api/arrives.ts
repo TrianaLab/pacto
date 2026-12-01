@@ -14,11 +14,9 @@ export type Arrival = { story: string; text: string; hint: string };
 // One arrives-with state per capability. story is the owning story's plan id, kept in data-arrives for the suite and the
 // waivers; the reader sees the product words.
 export const ARRIVES = {
-  blocks: { story: '510-S10', text: 'Blocks arrive with the platform builder', hint: 'Until then, you compose your platform in your contracts and Pacto reads it here.' },
-  draft: { story: '510-S10', text: 'Editing the platform map arrives with the platform builder', hint: 'Until then, the map is read-only: you change it in your contracts.' },
   create: { story: '510-S10', text: 'Creating blocks arrives with the platform builder', hint: 'Until then, you add offerings, environments and gates in your contracts and Pacto reads them.' },
-  ladders: { story: '510-S10', text: 'Editing ladders arrives with the platform builder', hint: 'Until then, your Stages declare the promotion order and Pacto reads it.' },
-  history: { story: '510-S10', text: 'Signed block history arrives with the platform builder', hint: 'Until then, the Audit log lists every artifact Pacto stored.' },
+  ladders: { story: '511-S9', text: 'Editing ladders arrives with the declarative platform update', hint: 'Until then, your Stages declare the promotion order and Pacto reads it.' },
+  history: { story: '511-S9', text: 'Signed ladder history arrives with the declarative platform update', hint: 'Until then, the Audit log lists every artifact Pacto stored.' },
   adoption: { story: '511-S9', text: 'Moving Argo CD and Flux objects to OCI arrives with the declarative platform update', hint: 'Until then, your GitOps tools keep reading from Git.' },
   settings: { story: '511-S9', text: 'Settings arrive with the declarative platform update', hint: 'Until then, you change the chart values of your Pacto installation with Helm.' },
   agents: { story: '511-S9', text: 'Agent access documents arrive with the declarative platform update', hint: 'Until then, agents use the scope of the token they connect with.' },
@@ -53,7 +51,6 @@ type Installation = components['schemas']['Fleet.Installation'];
 type Registry = components['schemas']['Auditlog.RegistryState'];
 type Count = components['schemas']['Auditlog.Count'];
 
-export type Envs = { names: string[]; tiers: Record<string, string>; asOf: string; completeness: string } | null;
 export type Offering = { name: string; href: string };
 export type Offerings = { items: Offering[]; count: number; asOf: string; completeness: string } | null;
 export type RegistryData = { registries: Registry[]; kinds: Count[]; total: number; hidden: number; asOf: string; completeness: string } | null;
@@ -63,7 +60,6 @@ export type Fact = { label: string; value: string; provenance: string; source: s
 // A read that fails is unknown: the page says so instead of failing whole.
 const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
-export const readEnvs = (): Promise<Envs> => cached('arr:envs', () => soft(api.deliveryEnvironments({}).then((e) => ({ names: e.environmentNames ?? [], tiers: e.environmentTiers ?? {}, asOf: e.asOf, completeness: e.completeness }))));
 export const readOfferings = (): Promise<Offerings> => cached('arr:offerings', () => soft(api.fleetEntities({ kinds: ['offering'], limit: 50 }).then((l) => ({
   items: (l.entities ?? []).map((e) => ({ name: e.label, href: '#/offerings/' + encodeURIComponent(e.key) })), count: l.count, asOf: l.meta.asOf, completeness: l.meta.completeness,
 }))));
@@ -131,7 +127,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   if (a === 'build' && !b) { const [map, cat] = await Promise.all([readMap(), readCatalog()]); return { map, cat }; }
   if (a === 'build' && b === 'new') return r.query.get('goal') === 'offer' ? { offerings: await readOfferings() } : {};
   if (a === 'build' && b === 'registry') return { registry: await readRegistry() };
-  if (a === 'build' && b === 'environments') return { envs: await readEnvs() };
+  if (a === 'build' && b === 'environments') return { map: await readMap() };
   if (a === 'welcome') return { found: await readFound() };
   if (a === 'settings') return { facts: await readInstallation() };
   return {};
