@@ -33,3 +33,9 @@ func TestEntityRouteExternal(t *testing.T) {
 		t.Errorf("external href = %q", got)
 	}
 }
+
+func TestEntityRouteEnvironment(t *testing.T) {
+	if got := Entity(fleet.KindEnvironment, "pr-482"); got != "/fleet/environments/pr-482" {
+		t.Errorf("environment href = %q", got)
+	}
+}
