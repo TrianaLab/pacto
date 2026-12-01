@@ -1,0 +1,6 @@
+# Known-open product defects the M12b checks find on feat/600-dashboard (#600). Each entry points at a row of
+# DEFECTS.md by id. A crawler failure that matches an entry prints XFAIL and does not fail the run; when the defect is
+# fixed the run prints FIXED? and the entry is deleted. Journey specs reference the same ids through known() in
+# journeys/lib.ts, which turns green by itself when the fix lands.
+#   crawler[]  match: a regex over "<route>@<width> <control key>"; got: optional regex over what the crawler saw
+crawler: []
