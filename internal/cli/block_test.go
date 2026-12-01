@@ -373,10 +373,22 @@ func TestBlockCaller(t *testing.T) {
 	if _, err = a.caller(cmd, svc, defaultDeps(), tpl); !isCode(err, refusal.TemplateNotFound) {
 		t.Fatal(err)
 	}
-	// A settings change reads the operator Deployment of the detection, whose managers tell who applies the release.
+}
+
+// TestBlockCallerSettings: a settings change reads the operator Deployment of the detection, whose managers tell
+// who applies the release.
+func TestBlockCallerSettings(t *testing.T) {
+	noKube(t)
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	cmd.SetErr(&strings.Builder{})
+	svc := app.NewService(nil, nil)
+	a := &blockArgs{req: app.DeclareRequest{Registry: "r"}}
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	initDynamic = func() (dynamic.Interface, error) { return dyn, nil }
 	settings := block.Change{Kind: block.KindSettings, Edit: &block.Edit{Values: map[string]any{"replicaCount": 2}}}
 	a.req.Detected = "k8s:pacto-system/pacto-operator-detected"
-	if _, err = a.caller(cmd, svc, defaultDeps(), settings); err == nil || !strings.Contains(err.Error(), "operator Deployment") {
+	if _, err := a.caller(cmd, svc, defaultDeps(), settings); err == nil || !strings.Contains(err.Error(), "operator Deployment") {
 		t.Fatal(err)
 	}
 	dep := &unstructured.Unstructured{}
@@ -385,7 +397,7 @@ func TestBlockCaller(t *testing.T) {
 	dep.SetNamespace("pacto-system")
 	dep.SetName("pacto-operator")
 	dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), dep)
-	if bc, err = a.caller(cmd, svc, defaultDeps(), settings); err != nil || bc.Release == nil || bc.Release.Name != "pacto-operator" {
+	if bc, err := a.caller(cmd, svc, defaultDeps(), settings); err != nil || bc.Release == nil || bc.Release.Name != "pacto-operator" {
 		t.Fatal(err, bc.Release)
 	}
 }
