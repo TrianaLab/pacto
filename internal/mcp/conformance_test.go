@@ -79,7 +79,7 @@ var mcpElsewhere = map[string]string{
 	"producer change on a production member":       "internal/app TestProducerPlanProductionNeedsPerson",
 	"producer publisher not trusted":               "internal/app TestProducerUntrustedPublisherHeld",
 	// pacto_block_get with detail install reads it per member.
-	"producer not installed on a member": "internal/app TestProducerNotInstalledPerCluster",
+	"producer not installed on a member": "internal/cli TestBlockGetInstallParity",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"
