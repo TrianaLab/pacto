@@ -133,7 +133,7 @@ choices:
 contract, schema, XRD and Composition, with today's values as defaults.
 Review the files and publish them with `pacto publish`. The resources start with
 `managementPolicies: ["Observe"]`, so adopting changes nothing. A difference
-raises `WrapWouldChangeWorkload`; once the render matches three reads in a
+raises [`WrapWouldChangeWorkload`](refusal-reference.md#provision); once the render matches three reads in a
 row, switching to managed is a planned `provision` update, and the workload
 outlives its offering (`deletionPolicy: Orphan`).
 
@@ -153,7 +153,7 @@ document and `pacto block test` runs its conformance suite. Agents call the tool
 ## Publish
 
 `pacto block publish` publishes the plan you reviewed, bound to its intent
-digest, and refuses a plan that moved since with `PlanStale`. Only a
+digest, and refuses a plan that moved since with [`PlanStale`](refusal-reference.md#registry-writes). Only a
 person's Sigstore login signs a published version. `pacto_block_publish`
 writes a draft a person accepts.
 
