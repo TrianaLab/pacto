@@ -32,7 +32,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
 		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
-		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}})
+		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation})
 }
 
 // errNoPlatformMap is why availability is unknown: the platform map, which

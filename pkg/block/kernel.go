@@ -227,6 +227,11 @@ type Options struct {
 	// declaration pins, from the member t.Cluster names first; nil reads
 	// none, so a packaged producer's schema is unknown.
 	ProducerSchema func(ctx context.Context, d producer.Doc, t Target) (producer.Schema, error)
+	// Installation reads the live installation facts the install detail
+	// needs (Producers, Profile) where Facts carries none; nil reads none.
+	// Only the install detail reads it, so no plan's intent depends on live
+	// cluster state.
+	Installation func(context.Context) Facts
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind

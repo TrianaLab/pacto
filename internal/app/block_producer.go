@@ -14,6 +14,7 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp"
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/internal/producerpkg"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -220,9 +221,14 @@ func (s *Service) producerMembers(ctx context.Context) ([]delivery.ClusterJoinSt
 	return approvedMembers(s.ClusterJoins(ctx, *opts))
 }
 
-// approvedMembers are list's approved members and whether it was read whole.
+// approvedMembers are list's approved members, the hub first when its own
+// snapshot names its key, and whether it was read whole. The hub advertises
+// no environments, so installing on it needs a person (fail closed).
 func approvedMembers(list delivery.ClusterJoinList) ([]delivery.ClusterJoinState, bool) {
 	approved := slices.DeleteFunc(slices.Clone(list.Clusters), func(st delivery.ClusterJoinState) bool { return st.State != delivery.JoinApproved })
+	if list.HubKeyID != "" {
+		approved = slices.Insert(approved, 0, delivery.ClusterJoinState{UID: list.Hub.UID, Name: list.Hub.Name, KeyID: list.HubKeyID, State: delivery.JoinApproved})
+	}
 	return approved, list.Completeness == fleet.CompletenessComplete
 }
 
@@ -275,6 +281,27 @@ func producerNeedsPerson(installs []producer.Install, members []delivery.Cluster
 		}
 	}
 	return false
+}
+
+// installation is what the cluster of the caller's kubeconfig holds: its
+// producer packages keyed by its UID, and profile platform while Pacto's
+// producer installer runs there; none read when it cannot be read.
+// ponytail: the current context only, keyed by UID; a member named by name,
+// or another context, reads unread until the hub's members are read too.
+func (s *Service) installation(ctx context.Context) block.Facts {
+	dyn, err := s.env().newDynamic()
+	if err != nil {
+		return block.Facts{}
+	}
+	inv, err := producerpkg.Installed(ctx, dyn)
+	if err != nil {
+		return block.Facts{}
+	}
+	f := block.Facts{Producers: map[string][]block.InstalledProducer{inv.UID: inv.Held}}
+	if inv.Installer {
+		f.Profile = block.ProfilePlatform
+	}
+	return f
 }
 
 // producerYAML is d as the YAML its declaration file holds.

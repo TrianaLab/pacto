@@ -105,6 +105,15 @@ func (k *Kernel) Install(ctx context.Context, r Ref, cluster string, now time.Ti
 		return InstallDetail{}, refusal.New(refusal.ContractInvalid, producer.File, err.Error())
 	}
 	f := k.facts(ctx)
+	if k.o.Installation != nil && (f.Producers == nil || f.Profile == "") {
+		live := k.o.Installation(ctx)
+		if f.Producers == nil {
+			f.Producers = live.Producers
+		}
+		if f.Profile == "" {
+			f.Profile = live.Profile
+		}
+	}
 	offerings, listErr := offeringsNaming(ctx, k, r.Repo)
 	out, err := installDetail(d, b.Files, r, f.Producers, cluster, now)
 	if err != nil {
