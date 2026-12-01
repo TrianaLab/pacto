@@ -57,8 +57,14 @@ func TestBlockTestAttachSigned(t *testing.T) {
 	if err != nil || len(b.Provenance.Verdicts) != 1 || b.Provenance.Verdicts[0].Verdict != rep.Verdict || b.Provenance.Verdict != rep.Verdict {
 		t.Fatalf("%+v %v", b.Provenance, err)
 	}
-	// A report about no published digest has nothing to attach to; a
-	// signer that cannot be read attaches nothing.
+}
+
+// TestBlockTestAttachRefusals: a report about no published digest has
+// nothing to attach to; a signer that cannot be read attaches nothing.
+func TestBlockTestAttachRefusals(t *testing.T) {
+	e := newImportEnv(t)
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Signing: declareSigning{Key: e.signKey}}})
+	rep := e.svc.BlockKernel().Test(e.ctx(t), e.src, block.TestOptions{})
 	if _, err := e.svc.AttachBlockTest(ctx, block.Report{Ref: block.Ref{Repo: e.src.Repo}}); !isRefusal(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}

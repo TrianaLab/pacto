@@ -623,6 +623,7 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", whyTrustFile, "trust-file"),
 		alike("block publish", "", "", whyTrustFile, "trust-file"),
 		alike("block test", "", "", whyTrustFile, "trust-file"),
+		alike("block test", "", "", whyLocal+": --attach signs the report with the person's key", "attach"),
 	)
 }
 
