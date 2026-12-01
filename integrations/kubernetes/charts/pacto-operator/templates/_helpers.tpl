@@ -144,15 +144,17 @@ owner check's, only when the dashboard declares (registry is set).
 {{- end }}
 
 {{/*
-The building-block trust list as YAML (blocks.publishers, blocks.catalogs),
-empty when both lists are: the ConfigMap <fullname>-blocks holds it and the
-operator reads it with --blocks-file.
+The building-block trust list as YAML (blocks.publishers, blocks.catalogs)
+with the data source settings (sources.allowedHosts), empty when every list
+is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
+--blocks-file.
 */}}
 {{- define "pacto-operator.blocks" -}}
 {{- $b := .Values.blocks | default dict }}
 {{- $out := dict }}
 {{- with $b.publishers }}{{ $_ := set $out "publishers" . }}{{ end }}
 {{- with $b.catalogs }}{{ $_ := set $out "catalogs" . }}{{ end }}
+{{- with (.Values.sources | default dict).allowedHosts }}{{ $_ := set $out "sources" (dict "allowedHosts" .) }}{{ end }}
 {{- with $out }}{{ toYaml . }}{{ end }}
 {{- end }}
 

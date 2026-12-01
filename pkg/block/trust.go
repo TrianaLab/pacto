@@ -89,6 +89,9 @@ func (t Trust) Validate() error {
 	if len(t.Catalogs) > MaxCatalogs {
 		return fmt.Errorf("trust list: %d catalogs, more than %d", len(t.Catalogs), MaxCatalogs)
 	}
+	if err := t.Sources.validate(); err != nil {
+		return fmt.Errorf("trust list: %w", err)
+	}
 	for i, p := range t.Publishers {
 		if err := p.validate(); err != nil {
 			return fmt.Errorf("trust list: publishers[%d]: %w", i, err)

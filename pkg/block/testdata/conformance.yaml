@@ -465,6 +465,29 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: applier overlap
+    kinds: [source]
+    fixture: ""
+    input: "a Flux source over cluster eu-prod namespace payments, which an Argo CD source already claims"
+    form: "pending: #600"
+    mcp: ApplierOverlap
+    check: n/a
+    plan: ApplierOverlap
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 kind step (an agent drafts the overlapping Flux source)"
+  - name: source in use
+    kinds: [source]
+    fixture: ""
+    input: "deleting the registry source of the registry the installation publishes to"
+    form: n/a
+    mcp: BlockInUse
+    check: n/a
+    plan: BlockInUse
+    publish: BlockInUse
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: unbound parameter
     kinds: [offering]
     fixture: ""

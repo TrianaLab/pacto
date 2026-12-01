@@ -41,6 +41,8 @@ var planElsewhere = map[string]string{
 	"placement in use":               "pending 511-S9",
 	"catalog in use":                 "pending 515-S14",
 	"block in use":                   "pending 515-S5b",
+	"applier overlap":                "internal/app TestSourcePlanApplierOverlap",
+	"source in use":                  "internal/app TestSourceDeleteInUse",
 	"unbound parameter":              "pkg/block TestUnboundParameterNotDeclared",
 	"parameter wider than its field": "pkg/block TestWiderThanBoundIsOutOfRange",
 	"privileged field tunable":       "pkg/block TestPrivilegedTunableIsTierNotTunable",

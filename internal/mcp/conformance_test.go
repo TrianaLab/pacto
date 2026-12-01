@@ -60,6 +60,8 @@ var mcpElsewhere = map[string]string{
 	"unknown environment":              "internal/app TestEnvironmentNotDeclared",
 	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
 	"untrusted publisher":              "internal/app TestImportHeldUntrustedPublisher",
+	"applier overlap":                  "internal/app TestSourcePlanApplierOverlap",
+	"source in use":                    "internal/app TestSourceDeleteInUse",
 	// pacto_block_plan is Kernel.PlanChange, so an offering draft's
 	// binding refusals reach it as the plan column answers them.
 	"unbound parameter":              "pkg/block TestConformancePlan",

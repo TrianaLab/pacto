@@ -165,6 +165,9 @@ type Trust struct {
 	Signers    []string    `json:"-" yaml:"-"`
 	Publishers []Publisher `json:"publishers,omitempty" yaml:"publishers,omitempty"`
 	Catalogs   []Catalog   `json:"catalogs,omitempty" yaml:"catalogs,omitempty"`
+	// Sources is the installation's data source settings (the chart's
+	// sources values), read with the trust list from the same file.
+	Sources SourceSettings `json:"sources,omitzero" yaml:"sources,omitempty"`
 }
 
 // Provenance is who published a block and where it came from. Signer is

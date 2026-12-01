@@ -480,3 +480,18 @@ func TestCatalogListTrustedRoot(t *testing.T) {
 		t.Fatalf("root %q: %v %s", root, err, stderr)
 	}
 }
+
+// TestSourcePlanParity: a source plans with its document as its values,
+// with no --block, and the CLI, MCP and HTTP hand the kernel the same
+// change.
+func TestSourcePlanParity(t *testing.T) {
+	s := newBlockSurfaces(t)
+	doc := map[string]any{"type": "grafana", "url": "https://g.acme.io", "datasource": "prom"}
+	raw, _ := json.Marshal(doc)
+	cli := s.cli(t, "source/prom", "--registry", "reg.io/acme", "--values-json", string(raw))
+	args := map[string]any{"kind": "source", "name": "prom", "registry": "reg.io/acme", "values": doc}
+	same(t, "source", cli, s.mcp(t, args), s.route(t, args))
+	if len(cli.Refusals) != 0 || !strings.Contains(string(cli.Declarations), `"Values":{"datasource":"prom","type":"grafana"`) {
+		t.Fatalf("%+v", cli)
+	}
+}

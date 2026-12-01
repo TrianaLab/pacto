@@ -139,6 +139,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
 | `OverlayWidens` | Pacto checked that an import overlay only narrows the publisher's parameter space | remove the widening part of the overlay and plan the import again | `pacto_block_plan` |
 | `BlockPublisherNotTrusted` | Pacto checked the block's signer against the publishers this installation trusts | a person adds the publisher to blocks.publishers or imports once with --trust-publisher and --trust-issuer, or --trust-key | `pacto_block_get` |
+| `ApplierOverlap` | Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them | give each applier its own namespaces, or remove the other source first | `pacto_block_plan` |
 
 ## Delivery
 

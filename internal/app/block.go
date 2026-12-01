@@ -43,7 +43,8 @@ func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) bloc
 // blockPlanners are the planners of the kinds this service plans, each a
 // thin caller of the engine that planned the kind before the kernel.
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
-	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s}}
+	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
+		block.KindSource: sourcePlanner{s}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change

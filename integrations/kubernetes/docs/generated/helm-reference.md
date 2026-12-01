@@ -291,5 +291,6 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 | `serviceAccount.automount` | `true` | Automount API credentials |
 | `serviceAccount.create` | `true` | Create a ServiceAccount for the controller |
 | `serviceAccount.name` | `""` | Name override (defaults to fullname) |
+| `sources.allowedHosts` | `[]` | Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage, a Terraform state backend, a child Pacto installation): a host or `*.<domain>`, with an optional `:port`. Empty allows no URL source. Read with the building-block trust list from the ConfigMap `<fullname>-blocks`. At most 64. |
 | `tolerations` | `[]` | Tolerations for the controller pod |
 | `zot.enabled` | `false` | Install [zot](https://zotregistry.dev) from its official chart as an in-cluster OCI registry with native referrers. Its values are the upstream chart's |

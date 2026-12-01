@@ -155,7 +155,7 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	}
 	c.Start = start
 	edit, err := a.edit()
-	if unfilled(edit, start) {
+	if unfilled(edit, start) && c.Kind != block.KindSource {
 		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path; the other starts read theirs from the cluster or the ref")
 	}
 	c.Edit = edit
@@ -177,7 +177,8 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 }
 
 // unfilled says e sets values that fill no block: no --block, and a start
-// other than a golden path, whose values fill its offerings.
+// other than a golden path, whose values fill its offerings. A source's
+// values are its own document.
 func unfilled(e *block.Edit, start *block.Start) bool {
 	return e != nil && (e.Values != nil || e.Environments != nil) && e.Block == nil && start.Name() != "golden-path"
 }

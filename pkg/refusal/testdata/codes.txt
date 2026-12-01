@@ -109,6 +109,7 @@ SchemaTooLarge
 OfferingRefNotPinned
 OverlayWidens
 BlockPublisherNotTrusted
+ApplierOverlap
 NoPrincipal
 SelfPrincipal
 NotAPerson

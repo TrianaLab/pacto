@@ -187,6 +187,14 @@ blocks:
   # one is still judged by `blocks.publishers`. At most 16.
   catalogs: []
 
+sources:
+  # -- Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage,
+  # a Terraform state backend, a child Pacto installation): a host or
+  # `*.<domain>`, with an optional `:port`. Empty allows no URL source. Read with
+  # the building-block trust list from the ConfigMap `<fullname>-blocks`. At
+  # most 64.
+  allowedHosts: []
+
 # -- namespace/name of an existing Secret that authenticates to `registry`, for
 # a registry without workload identity. Pacto proposes one it saw running pods
 # use (helm upgrade notes and Data sources) and never uses it until you name it

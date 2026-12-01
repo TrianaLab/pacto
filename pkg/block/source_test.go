@@ -1,0 +1,155 @@
+package block
+
+import (
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// TestSourceSchemasAreClosed (KB-S14-2, A5, DM-18): one closed schema per
+// source type, its type a const of its own name; a static token only ever
+// a secretKeyRef.
+func TestSourceSchemasAreClosed(t *testing.T) {
+	want := []string{"argocd", "backstage", "ci", "cloud-inventory", "cost", "crossplane", "flux", "grafana", "kubernetes", "pacto-installation", "registry", "terraform-state"}
+	if got := SourceTypes(); !slices.Equal(got, want) {
+		t.Fatalf("types %v", got)
+	}
+	for _, typ := range want {
+		raw, _ := SourceSchema(typ)
+		var doc struct {
+			AdditionalProperties *bool                     `json:"additionalProperties"`
+			Required             []string                  `json:"required"`
+			Properties           map[string]map[string]any `json:"properties"`
+		}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		if doc.AdditionalProperties == nil || *doc.AdditionalProperties || doc.Required[0] != "type" || doc.Properties["type"]["const"] != typ {
+			t.Errorf("%s: not closed on its type", typ)
+		}
+		if tok, ok := doc.Properties["token"]; ok && tok["required"].([]any)[0] != "secretKeyRef" {
+			t.Errorf("%s: token is not a secretKeyRef", typ)
+		}
+	}
+	if _, ok := SourceSchema("nope"); ok {
+		t.Error("an unknown type has a schema")
+	}
+	var kind struct{ OneOf []any }
+	if err := json.Unmarshal(sourceDocument(), &kind); err != nil || len(kind.OneOf) != len(want) {
+		t.Fatalf("document %v %v", len(kind.OneOf), err)
+	}
+}
+
+func src(name string, doc string) Source {
+	s := Source{Name: name}
+	_ = json.Unmarshal([]byte(doc), &s.Doc)
+	return s
+}
+
+// TestCheckSource: one code per mistake on a source instance.
+func TestCheckSource(t *testing.T) {
+	read := Facts{Read: true, Trust: &Trust{Sources: SourceSettings{AllowedHosts: []string{"*.acme.io", "argo.tools.net:8443"}}}}
+	others := []Source{src("argo-prod", `{"type":"argocd","url":"https://argo.acme.io","project":"p","cluster":"eu-prod","namespace":"payments"}`),
+		src("flux-all", `{"type":"flux","cluster":"us-west","namespace":"*"}`)}
+	for _, tc := range []struct {
+		name, doc string
+		facts     Facts
+		want      string
+	}{
+		{"unknown type", `{"type":"jenkins"}`, read, "ArgumentInvalid@values.type"},
+		{"inline token", `{"type":"grafana","url":"https://g.acme.io","datasource":"prom","token":"s3cr3t"}`, read, "ArgumentInvalid@values.token"},
+		{"unknown field", `{"type":"kubernetes","member":"eu-prod","endpoint":"https://1.2.3.4"}`, read, "ArgumentInvalid@values"},
+		{"missing field", `{"type":"flux","cluster":"eu-prod"}`, read, "ArgumentInvalid@values"},
+		{"bad currency", `{"type":"cost","url":"https://opencost.acme.io","clusters":["eu-prod"],"currency":"euro"}`, read, "ArgumentInvalid@values.currency"},
+		{"plain http", `{"type":"backstage","url":"http://bs.acme.io"}`, read, "ArgumentInvalid@values.url"},
+		{"allowed wildcard", `{"type":"cost","url":"https://opencost.acme.io","clusters":["eu-prod"],"currency":"EUR","token":{"secretKeyRef":{"name":"oc","key":"t"}}}`, read, ""},
+		{"allowed port", `{"type":"backstage","url":"https://argo.tools.net:8443/x"}`, read, ""},
+		{"port mismatch", `{"type":"backstage","url":"https://argo.tools.net/x"}`, read, "HostNotAllowed@values.url"},
+		{"host outside", `{"type":"backstage","url":"https://evil.example"}`, read, "HostNotAllowed@values.url"},
+		{"settings unread", `{"type":"backstage","url":"https://bs.acme.io"}`, Facts{}, "HostNotAllowed@values.url"},
+		{"applier overlap", `{"type":"flux","cluster":"eu-prod","namespace":"payments"}`, read, "ApplierOverlap@values.namespace"},
+		{"wildcard overlap", `{"type":"argocd","url":"https://argo2.acme.io","project":"p","cluster":"us-west","namespace":"web"}`, read, "ApplierOverlap@values.namespace"},
+		{"own namespace", `{"type":"flux","cluster":"eu-prod","namespace":"orders"}`, read, ""},
+		{"same name replaces itself", `{"type":"flux","cluster":"us-west","namespace":"*"}`, read, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name := "new"
+			if tc.name == "same name replaces itself" {
+				name = "flux-all"
+			}
+			got, person := CheckSource(src(name, tc.doc), others, tc.facts)
+			first := ""
+			if len(got) > 0 {
+				first = string(got[0].Code) + "@" + got[0].Path
+			}
+			if !strings.HasPrefix(first, tc.want) || (tc.want == "") != (first == "") || person != nil {
+				t.Fatalf("got %v %v, want %s", got, person, tc.want)
+			}
+		})
+	}
+	many := `{"type":"cost","url":"https://o.acme.io","clusters":[` + strings.TrimSuffix(strings.Repeat(`"A_",`, 20), ",") + `]}`
+	if r, _ := CheckSource(src("new", many), others, read); len(r) != maxSourceFindings {
+		t.Fatalf("schema refusals are capped: %d", len(r))
+	}
+	if r, _ := CheckSource(src("new", `{"type":"argocd","url":"https://a.acme.io","project":"p","cluster":"eu-prod","namespace":"*"}`), others, read); len(r) != 1 ||
+		!strings.Contains(r[0].Message, "namespace payments") {
+		t.Fatalf("a wildcard names the namespace it shares: %v", r)
+	}
+	s, _, _ := Kinds()[slices.IndexFunc(Kinds(), func(k KindSpec) bool { return k.Kind == KindSource })].Schema(t.Context(), nil, Target{})
+	if string(s) != string(sourceDocument()) {
+		t.Fatal("the source kind's schema of truth is its document")
+	}
+	r, _ := CheckSource(src("new", `{"type":"flux","cluster":"eu-prod","namespace":"payments"}`), others, read)
+	if !strings.Contains(r[0].Message, "flux new and argocd argo-prod both claim namespace payments of cluster eu-prod") {
+		t.Fatalf("overlap names both instances and the scope: %s", r[0].Message)
+	}
+	if _, person := CheckSource(src("new", `{"type":"flux","cluster":"eu-prod","namespace":"x"}`), nil, read); !slices.Equal(person, []refusal.Code{refusal.ApplierOverlap}) {
+		t.Fatalf("unread instances leave the overlap to a person: %v", person)
+	}
+}
+
+// TestSourceUses: BlockInUse for the registry the installation publishes
+// to, the only CI identity a Stage trusts, a source a gate reads and the
+// applier Pacto delivers through; an unread fact is never "not in use".
+func TestSourceUses(t *testing.T) {
+	reg := src("oci", `{"type":"registry","ref":"ghcr.io/acme"}`)
+	ci := src("gha", `{"type":"ci","issuer":"https://token.actions.githubusercontent.com","identity":"repo:acme/*"}`)
+	ci2 := src("gha2", `{"type":"ci","issuer":"https://token.actions.githubusercontent.com","identity":"repo:acme/*"}`)
+	graf := src("prom", `{"type":"grafana","url":"https://g.acme.io","datasource":"p"}`)
+	flux := src("flux", `{"type":"flux","cluster":"eu-prod","namespace":"*"}`)
+	full := SourceUseFacts{Registry: "ghcr.io/acme/platform", TrustedCI: []string{"repo:acme/*"}, GateSources: []string{"prom"}, DeliveryClusters: []string{"eu-prod"}, Sources: []Source{ci}}
+	for _, s := range []Source{reg, ci, graf, flux} {
+		if u, err := SourceUses(s, full); err != nil || len(u) != 1 {
+			t.Errorf("%s: %v %v", s.Name, u, err)
+		}
+		if _, err := SourceUses(s, SourceUseFacts{}); err == nil {
+			t.Errorf("%s: unread facts read as not in use", s.Name)
+		}
+	}
+	full.Sources = []Source{ci, ci2}
+	if u, err := SourceUses(ci, full); err != nil || u != nil {
+		t.Errorf("a second CI source with the same identity frees the first: %v %v", u, err)
+	}
+	none := SourceUseFacts{Registry: "quay.io/x", TrustedCI: []string{}, GateSources: []string{}, DeliveryClusters: []string{}}
+	for _, s := range []Source{reg, ci, graf, flux, src("k", `{"type":"kubernetes","member":"c"}`)} {
+		if u, err := SourceUses(s, none); err != nil || u != nil {
+			t.Errorf("%s: %v %v", s.Name, u, err)
+		}
+	}
+}
+
+// TestSourceSettingsBounds: sources.allowedHosts is bounded and closed.
+func TestSourceSettingsBounds(t *testing.T) {
+	if _, err := ParseTrust([]byte("sources:\n  allowedHosts: [\"*.acme.io\", \"g.tools.net:8443\"]\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, raw := range []string{"sources:\n  allowedHosts: [\"https://acme.io\"]\n", "sources:\n  other: 1\n",
+		"sources:\n  allowedHosts: [" + strings.Repeat("\"a.io\",", MaxAllowedHosts) + "\"a.io\"]\n"} {
+		if _, err := ParseTrust([]byte(raw)); err == nil {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+}
