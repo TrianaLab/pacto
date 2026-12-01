@@ -8,7 +8,7 @@ const BASE = process.env.BASE || ENV.PAGE + '?live=0';
 const b = await chromium.launch(); const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 for (const [w, h] of [[1440, 900], [390, 844]]) for (const r of ['#/build', '#/delivery', '&org=large#/delivery', '&org=large#/build']) {
   const p = await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c.newPage(); })();
-  for (let i = 0; i < 4; i++) { try { await p.goto(BASE + r); break; } catch { await p.waitForTimeout(400); } } await p.waitForTimeout(1300);
+  for (let i = 0; i < 4; i++) { try { await p.goto(BASE + r); break; } catch { await p.waitForTimeout(400); } } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(1300);
   const res = await p.evaluate(() => { const out = { n: 0, far: [], overlap: [], nopath: [] }; const M = [...document.querySelectorAll('.mt-map .mt-mk, .mt-map .mt-gate')].filter((m) => m.checkVisibility({ visibilityProperty: true }) && getComputedStyle(m).visibility !== 'hidden' && m.getBoundingClientRect().width > 0);
     const R = M.map((m) => m.getBoundingClientRect());
     M.forEach((m, i) => { out.n++; const [lad, seg] = (m.dataset.mseg || '|').split('|'); const map = m.closest('.mt-map'); const path = map.querySelector(`.mt-l[data-mhl="${CSS.escape(lad)}"] path.mt-p[data-seg="${CSS.escape(seg)}"]`);
