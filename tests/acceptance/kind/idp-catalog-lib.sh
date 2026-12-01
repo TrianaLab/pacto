@@ -173,7 +173,7 @@ settle() {
   local i question approved=""
   for i in $(seq 1 80); do
     concluded "$APP_NS" "$1" && return 0
-    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" plan.question)" && [ "$question" != "$approved" ]; then
+    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
       echo "  $1 is held ($question): carol approves"
       approve "$1"
       approved="$question"
