@@ -32,7 +32,8 @@ export const N = {
   'kafka-topic': 'messaging',
   'go-http-postgres': 'http-service',
   // delivery
-  'promote-billing': 'checkout-promote-20', // the demo's held promote (examples/demo/source_delivery.go)
+  'promote-billing': 'pay-agent-promote-22', // the demo's held promote alice may decide (examples/demo/source_delivery.go agentRegions)
+  'raise-payments': 'pay-agent-promote-21',
   'production': 'prod-us',
   // vulnerabilities
   'CVE-2026-48213': 'CVE-2026-48213',

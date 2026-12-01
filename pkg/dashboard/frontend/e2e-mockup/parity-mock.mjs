@@ -19,6 +19,12 @@ const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 // REAL=1 opens each route's `dashboard:` hash (the mockup scheme with demo names) instead of its `mock:` hash.
 // This file is the master now; e2e/parity-map.yaml is the retiring Svelte-side copy and is no longer compared.
 const HASH = ENV.REAL ? 'dashboard' : 'mock';
+// REAL=1 also reads a route's dashboardLandmarks and dashboardActions when it has them: the same page drawn from the demo's
+// data (its environment names, today's date, its event counts). In a dashboard landmark {mon} and {ymon} are today's and
+// yesterday's month (UTC, as History groups days), a trailing … matches a prefix, optional: true may be absent and a landmark without aboveFold sits wherever the data puts it.
+const MON = (d) => d.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+const fill = (k) => k.replace('{mon}', MON(new Date())).replace('{ymon}', MON(new Date(Date.now() - 864e5)));
+const same = (key, want) => (want.endsWith('…') ? key.startsWith(want.slice(0, -1)) : key === want);
 const ids = map.routes.map((r) => r.id);
 ok(new Set(ids).size === ids.length, 'route ids are unique');
 
@@ -45,19 +51,21 @@ for (const r of map.routes) {
   await p.goto(BASE + r[HASH]); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(1000);
   const s = await p.evaluate(probe, map.viewport.width);
   const keys = [...new Set(s.hs.map((h) => h.key))];
-  const want = r.landmarks.map((l) => l.mock);
-  ok(keys.join('|') === want.join('|'), `${r.id}: headings in order are exactly the landmarks${keys.join('|') === want.join('|') ? '' : ` (mockup: ${keys.join(' | ')})`}`);
-  const at = (id) => s.hs.find((h) => h.key === r.landmarks.find((l) => l.id === id)?.mock);
-  for (const l of r.landmarks) {
-    const hits = s.hs.filter((h) => h.key === l.mock);
+  const LM = (ENV.REAL && r.dashboardLandmarks ? r.dashboardLandmarks : r.landmarks).map((l) => ({ ...l, mock: fill(l.mock) }));
+  const present = LM.filter((l) => !l.optional || keys.some((k) => same(k, l.mock)));
+  const inOrder = keys.length === present.length && keys.every((k, i) => same(k, present[i].mock));
+  ok(inOrder, `${r.id}: headings in order are exactly the landmarks${inOrder ? '' : ` (mockup: ${keys.join(' | ')})`}`);
+  const at = (id) => { const l = LM.find((x) => x.id === id); return l && s.hs.find((h) => same(h.key, l.mock)); };
+  for (const l of present) {
+    const hits = s.hs.filter((h) => same(h.key, l.mock));
     ok(hits.length === (l.count ?? 1), `${r.id} ${l.id}: count ${hits.length}`);
-    if (hits.length) ok((hits[0].top < s.H) === l.aboveFold, `${r.id} ${l.id}: aboveFold ${l.aboveFold} (top ${Math.round(hits[0].top)})`);
+    if (hits.length && l.aboveFold != null) ok((hits[0].top < s.H) === l.aboveFold, `${r.id} ${l.id}: aboveFold ${l.aboveFold} (top ${Math.round(hits[0].top)})`);
   }
   for (const rel of r.relations ?? []) {
     const [a, , z] = rel.split(' '); const A = at(a), Z = at(z);
     ok(!!A && !!Z && Math.abs(A.top - Z.top) < 30 && Z.left - A.left > 150, `${r.id}: ${rel}`);
   }
-  for (const a of r.actions ?? []) {
+  for (const a of (ENV.REAL && r.dashboardActions ? r.dashboardActions : r.actions) ?? []) {
     const hit = a.endsWith('…') ? s.btn.some((t) => t.startsWith(a.slice(0, -1))) : s.btn.includes(a);
     ok(hit, `${r.id}: action "${a}"`);
   }
