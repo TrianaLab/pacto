@@ -297,7 +297,11 @@ func (demoOfferingPlanner) Plan(_ context.Context, c block.Change) (block.Plan, 
 	text += "configurations:\n- name: provisioning\n  schema: " + demoOfferingSchema + "\n  required: true\n"
 	producer, _ := contract.ContributionRef(c.Start.Inferred.Repo)
 	record := offeringRecord(contract.OfferingInferredFrom(producer, c.Name, c.Start.Inferred.Digest))
-	return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf(text + string(record))}, nil
+	// The producer is the installation the detection observed, as the app's
+	// planner names it; the kernel refuses an offering with none.
+	producers := fmt.Appendf(nil, "observed:\n  name: %q\n  detection: %q\n", c.Name, c.Start.Inferred.String())
+	return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf(text + string(record)),
+		Files: map[string][]byte{block.ProducersFile: producers}}, nil
 }
 
 // Publish writes nothing: the tab signs nothing.
