@@ -286,7 +286,8 @@ jobs:
     arrives:
       story: 511-S9 the declarative platform update
       restores: 'levels, scope, break-glass and agent access are Settings; day-2 operations on services return with M5 and M8'
-      routes: ['#/settings']
+      # the ops area draws 511-S9 on Touched by Pacto (what Pacto operates and adopts); #/settings joins when M10 merges
+      routes: ['#/sources/touched']
   - job: schema-test
     file: schema-test.mjs
     class: data-bound
