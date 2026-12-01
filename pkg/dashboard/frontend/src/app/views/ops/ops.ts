@@ -27,7 +27,7 @@ export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocke
 // ── Audit log ──
 type Ev = import('../../data/api/ops.ts').AuditEvent;
 // What an event is, in words, from its artifact type: the media types Pacto stores, else the media type itself.
-const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif/, 'scan'], [/openvex/, 'VEX'], [/vnd\.pacto\.run/, 'run record']];
+const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif/, 'scan'], [/openvex/, 'VEX'], [/vnd\.pacto\.run/, 'run record']];
 export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
 // The mockup's AUD_ACTS colour groups for the volume strip.
 const ACT_GROUP: Record<string, string> = { published: 'pub', signed: 'pub', imported: 'pub', 'evidence recorded': 'pub', proposed: 'pub', exported: 'pub', 'SBOM attached': 'pub', 'scan attached': 'pub', 'VEX recorded': 'pub', approved: 'ok', promoted: 'ok', provisioned: 'ok', 'gate verdict': 'ok', operated: 'ok', 'exception approved': 'ok', held: 'warn', 'changed without a plan': 'warn', 'break-glass requested': 'warn', 'break-glass approved': 'warn', refused: 'err', retired: 'neutral', deleted: 'neutral', 'break-glass revoked': 'neutral', 'break-glass expired': 'neutral' };
@@ -45,6 +45,7 @@ export function audObjHref(e: Ev): string {
   if (/vnd\.pacto\.bundle/.test(e.kind)) return `#/services/${o}/contract`;
   if (/vnd\.pacto\.block\.offering/.test(e.kind)) return `#/offerings/${o}`;
   if (/vnd\.pacto\.settings|helm/.test(e.kind)) return '#/settings';
+  if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }
 // The status word of an event's signature, as the mockup's audSig().

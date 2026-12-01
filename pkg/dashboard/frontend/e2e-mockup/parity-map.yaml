@@ -1376,7 +1376,9 @@ routes:
       - hubcontrol plane
   - id: source
     mock: '#/sources/k8s-production'
-    dashboard: '#/sources/k8s-production'
+    # the demo's cluster-wide Pacto reader reads every namespace and publishes no source declaration; the mesh source
+    # reads 38 namespaces (a paged list) and has Audit log events about it
+    dashboard: '#/sources/k8s-production-mesh'
     view: fleet-entity
     landmarks:
       - id: title

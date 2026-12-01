@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewMetrics from './ViewMetrics.svelte';
-import { bucketLabels, ago, srcModel, srcAgg, srcConnected } from './ops.ts';
+import { bucketLabels, ago, srcModel, srcAgg, srcConnected, kindWord, audObjHref } from './ops.ts';
 import { auditQuery, windowOf } from '../../data/api/ops.ts';
 import { route } from '../../router.ts';
 import type { Route } from '../../router.ts';
@@ -23,6 +23,10 @@ describe('ops helpers', () => {
     expect(q).toEqual({ registry: ['ghcr.io'], action: ['promoted', 'approved'], verdict: ['dangling'], since: '2026-11-30T09:00:00.000Z', match: 'sha256:ab' });
   });
   it('says how long ago', () => expect(ago('2026-11-30T09:00:00Z', Date.parse('2026-11-30T10:00:00Z'))).toBe('1h ago'));
+  it('names a data source event and links it to its source page', () => {
+    expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
+    expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
+  });
 });
 
 describe('Metrics', () => {
