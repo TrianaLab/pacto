@@ -2917,6 +2917,7 @@ export interface components {
             /** Format: int64 */
             hiddenCandidates?: number;
             hub: components["schemas"]["Delivery.ClusterRef"];
+            hubKeyID?: string;
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** Format: int64 */
             otherHubs: number;

@@ -228,6 +228,12 @@ func TestProducerMembers(t *testing.T) {
 	if m, read := approvedMembers(list); len(m) != 3 || !read {
 		t.Fatal(m, read)
 	}
+	list.Hub, list.HubKeyID = delivery.ClusterRef{UID: "hub-uid", Name: "hub"}, "hubkey"
+	m, _ := approvedMembers(list)
+	d := producer.Doc{Spec: producer.Spec{Install: []producer.Install{{Member: "hub-uid"}}}}
+	if len(m) != 4 || resolveInstall(&d, m, true) != nil || d.Spec.Install[0].Identity != "hubkey" || !producerNeedsPerson(d.Spec.Install, m) {
+		t.Fatal(m, d)
+	}
 }
 
 const awsPackageNext = "xpkg.upbound.io/upbound/provider-aws:v1.15.0@sha256:5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b5c3b"

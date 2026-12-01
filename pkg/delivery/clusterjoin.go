@@ -463,6 +463,9 @@ type ClusterJoinList struct {
 	Completeness fleet.Completeness `json:"completeness"`
 	Limitations  []fleet.Limitation `json:"limitations,omitempty"`
 	Clusters     []ClusterJoinState `json:"clusters"`
+	// HubKeyID is the installation key the hub's own snapshot names and is
+	// signed by: empty when it could not be read or its key did not sign it.
+	HubKeyID string `json:"hubKeyID,omitempty"`
 	// Hidden counts the rows the reader may not see; OtherHubs the verified
 	// join and group mapping records that name another hub and were not used.
 	Hidden    int `json:"hidden"`
