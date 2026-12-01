@@ -483,6 +483,11 @@ func TestNoRenderGrantsImpersonate(t *testing.T) {
 					continue
 				}
 				check(fmt.Sprintf("templates/%s %s on %v", tpl, d.Kind, r.Resources), r.Verbs)
+				// A wildcard group or resource grants every kind there is and
+				// every one installed later, Secrets and RBAC included (sec-c A9).
+				if slices.Contains(r.Resources, "*") || slices.Contains(r.APIGroups, "*") {
+					t.Errorf("templates/%s %s grants %v on groups %v resources %v", tpl, d.Kind, r.Verbs, r.APIGroups, r.Resources)
+				}
 			}
 		}
 	}
