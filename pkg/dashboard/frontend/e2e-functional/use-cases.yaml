@@ -1,0 +1,444 @@
+# The dashboard's use-case catalog (#600 M12b, maintainer clarification 2026-12-01). Every use case a person or an
+# agent has with Pacto, derived from five sources; gate.mjs proves each source item maps to at least one use case and
+# that each use case has a happy and an edge journey (a Playwright test titled "[<id>] happy: ..." and "[<id>] edge:
+# ...", listed by `playwright test --list` over playwright.functional.config.ts).
+#
+# Sources (gate.mjs reads each one; `sources:` below pins the two that live outside the repository):
+#   routes, actions  every route of e2e-mockup/parity-map.yaml (the approved mockup's routes and their action buttons)
+#   sections         every live builder section of src/app/inventory.json (the mockup's components and dialogs)
+#   ops              every operation of src/lib/generated/openapi.json the UI calls (src/lib/api.ts, src/app/data)
+#   cli, mcp         every user-facing command of docs/cli-reference.md and MCP tool of docs/mcp-reference.md,
+#                    docs/mcp-delivery-tools.md and docs/fleet-tools.md (the human/agent parity journeys)
+#   stories          the #452 user stories (adoption 508-517 and the P1/P2 issue plans in docs/superpowers/plans, which
+#                    is gitignored: the list is pinned in sources.stories and re-derived when the folder is present)
+#   docs             the docs' "Use Pacto" and "Run Pacto" jobs (docs cut #494; pinned in sources.docs)
+#
+# Fields: id, title, kind (write: changes state through the dashboard, read: shows it, parity: CLI/MCP or operator
+# surface whose dashboard side is asserted), and the source items it covers. actions and sections are prefixes
+# (an action written "Delete claim" covers "Delete claim postgresql"); cli items are whole commands.
+sources:
+  docs:
+    - Describe a service
+    - Check a change in CI
+    - See who a change affects
+    - Deliver a change
+    - Create infrastructure
+    - Investigate a problem
+    - Connect your tools
+    - Install and upgrade
+    - Several clusters
+    - Access and security
+    - Runtime conformance
+    - Troubleshooting and limits
+  stories: [457, 458, 459, 460, 461, 462, 463, 464, 465, 466, 467, 468, 469, 470, 471, 472, 473, 493-s1, 493-s2, 493-s3, 493-s4, 493-s5, 597,
+    508-S1, 508-S2, 508-S2a, 508-S3, 508-S4, 508-S5, 508-S6, 508-S7, 508-S8, 508-S9, 509-S1, 509-S2, 509-S3, 509-S4, 509-S5, 509-S6, 509-S7, 509-S8,
+    509-S9, 509-S10, 509-S11, 509-S12, 510-S1, 510-S2, 510-S3, 510-S4, 510-S5, 510-S6, 510-S7, 510-S8, 510-S9, 510-S10, 511-S1, 511-S2, 511-S3,
+    511-S4, 511-S5, 511-S6, 511-S7, 511-S8, 511-S9, 512-S1, 512-S2, 512-S3, 512-S4, 512-S5, 512-S6, 512-S7, 512-S7b, 513-S1, 513-S2, 513-S3, 513-S4,
+    513-S5, 513-S6, 513-S7, 513-S8, 514-S1, 514-S2, 514-S3, 514-S4, 514-S5, 514-S6, 514-S7, 515-S1, 515-S2, 515-S3, 515-S4, 515-S5, 515-S5b, 515-S6,
+    515-S7, 515-S8, 515-S9, 515-S10, 515-S11, 515-S12, 515-S13, 515-S13a, 515-S14, 515-S15, 516-S1, 516-S2, 516-S3, 516-S4, 516-S5, 516-S6, 516-S7,
+    516-S8, 516-S9, 517-S1, 517-S2, 517-S3, 517-S4, 517-S5, 517-S6, 517-S7]
+
+usecases:
+  # ---- write paths ----
+  - id: UC-OFFER-REQUEST
+    title: Request an offering for a service, with edited parameter values, a plan preview and refusals for bad values
+    kind: write
+    routes: [offerings, offering, offering-create]
+    actions: [Request (preview), Use in a service, Use an offering, See the contract change, Back, Details of]
+    sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
+    ops: [fleet-providers, fleet-entities]
+    cli: [pacto claim, pacto block plan]
+    mcp: [pacto_catalog_revision]
+    stories: [461, 462, 515-S5, 515-S9, 515-S10, 515-S11]
+    docs: [Create infrastructure]
+  - id: UC-OFFER-ACCEPT
+    title: Review an inferred offering (a Crossplane XRD the cluster runs) and accept it with a signature
+    kind: write
+    routes: [offering-accept]
+    actions: [Review and accept, Accept and sign, Cancel]
+    sections: ['Wrap as an offering', 'Touched by Pacto']
+    ops: [fleet-accept, fleet-accept-execute]
+    cli: [pacto accept]
+    mcp: [pacto_accept]
+    stories: [515-S3, 515-S4]
+  - id: UC-OFFER-AUTHOR
+    title: Create, retire or delete an offering and its producer from the Build area
+    kind: write
+    routes: [build-new, build-goal-offer]
+    actions: [+ New offering, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
+    sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
+    cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block test]
+    stories: [463, 515-S5b, 515-S8, 512-S7b, 515-S13]
+    docs: [Create infrastructure]
+  - id: UC-GP-CREATE
+    title: Create a service from a golden path, review the generated files and get refusals for a bad name
+    kind: write
+    routes: [golden-paths, golden-path, golden-path-create]
+    actions: [Create service, Download zip, Use in a service, Copy, Retire golden path, Delete golden path]
+    sections: ['Golden paths']
+    ops: [fleet-create-service, fleet-create-service-accept]
+    cli: [pacto init]
+    mcp: [pacto_create_service]
+    stories: [465, 515-S6]
+    docs: [Describe a service]
+  - id: UC-GP-ACCEPT
+    title: Accept a Backstage software template as a golden path, or open it in Backstage
+    kind: write
+    routes: [golden-paths]
+    actions: [+ New golden path, Accept as golden path, Open in Backstage]
+    stories: [515-S7, 516-S4]
+    docs: [Connect your tools]
+  - id: UC-DECLARE
+    title: Declare an inferred service, save and withdraw drafts, accept the declaration
+    kind: write
+    routes: [service-inferred, service-declare]
+    actions: [Save draft, Accept, Declare it, Withdraw draft]
+    ops: [fleet-declare, fleet-declare-accept]
+    cli: [pacto declare]
+    mcp: [pacto_declare]
+    stories: [508-S2, 508-S2a, 509-S1, 509-S3, 509-S4, 513-S3, 513-S5, 513-S6, 513-S7, 513-S8]
+    docs: [Describe a service]
+  - id: UC-CHECK-CHANGE
+    title: Check a change before it ships and see which consumers break, with verdicts and the diff
+    kind: write
+    routes: [changes, service-changes]
+    actions: [Check a change, Check another, Contract diff]
+    sections: ['Change analysis']
+    ops: [fleet-impact, fleet-impact-post, get-diff]
+    cli: [pacto impact, pacto diff, pacto ci, pacto validate]
+    mcp: [pacto_impact]
+    stories: [471, 508-S3, 517-S4]
+    docs: [Check a change in CI, See who a change affects]
+  - id: UC-PROMOTE
+    title: Promote a change along its ladder, confirm a placement, see the plan before it moves
+    kind: write
+    routes: [delivery, delivery-stages, stage]
+    actions: [dev, staging, production, audit, edge, test, prod, Temporary, Confirm placement, Confirm perf]
+    sections: ['Delivery:', 'Delivery, redesigned', 'Delivery as a live map', 'Stage page']
+    ops: [delivery-plan, delivery-propose, delivery-progress, delivery-inflight]
+    cli: [pacto delivery, pacto delivery plan, pacto delivery propose, pacto delivery ladder, pacto delivery ladder confirm, pacto delivery status, pacto delivery types, pacto delivery candidates, pacto delivery targets, pacto delivery targets publish]
+    mcp: [pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_operation_types, pacto_delivery_status, pacto_delivery_candidates]
+    stories: [466, 511-S1, 511-S5, 511-S6, 514-S6, 511-S4]
+    docs: [Deliver a change]
+  - id: UC-APPROVE
+    title: Approve or hold a promotion that waits for me; a person-only decision refuses an agent
+    kind: write
+    routes: [delivery-decision]
+    actions: [Approve, Hold, Withdraw request, Back to Delivery]
+    ops: [delivery-decide, delivery-inbox, delivery-operation]
+    cli: [pacto delivery approve, pacto delivery inbox, pacto delivery get, pacto delivery describe]
+    mcp: [pacto_delivery_inbox, pacto_delivery_get]
+    stories: [510-S3, 511-S3]
+    docs: [Deliver a change]
+  - id: UC-UNDO
+    title: Undo an action within its window, cancel an operation, roll back or restore a release
+    kind: write
+    routes: [service-inferred]
+    actions: [Roll back, Restore]
+    sections: ['Acting safely']
+    ops: [delivery-undo, delivery-cancel]
+    cli: [pacto delivery undo, pacto delivery cancel]
+    mcp: [pacto_delivery_undo_plan, pacto_delivery_cancel]
+    stories: [466]
+    docs: [Deliver a change]
+  - id: UC-BREAK-GLASS
+    title: Break glass on a held change, with the reason recorded and the person-only rule
+    kind: write
+    routes: [delivery, delivery-decision]
+    ops: [delivery-propose, delivery-decide]
+    stories: [472]
+    docs: [Deliver a change]
+  - id: UC-DAY2-OP
+    title: Run a governed day-2 operation (restart, scale, rotate a secret, pause or resume delivery)
+    kind: write
+    routes: [service-inferred, service-declare]
+    actions: [Restart, Scale, Rotate secret, Pause delivery, Resume delivery]
+    sections: ['Governed day-2 operations']
+    ops: [delivery-propose, delivery-operation]
+    stories: [472]
+    docs: [Deliver a change]
+  - id: UC-AUTONOMY
+    title: Read and change how much an agent may do on each step of a ladder (autonomy and trust)
+    kind: write
+    routes: [delivery-autonomy]
+    ops: [delivery-autonomy, delivery-trust]
+    cli: [pacto delivery autonomy, pacto delivery trust]
+    mcp: [pacto_delivery_autonomy, pacto_delivery_trust]
+    stories: [511-S7]
+    docs: [Deliver a change]
+  - id: UC-ENVIRONMENTS
+    title: Lay out environments and gates on the Build map, reorder and remove them, read the generated Code
+    kind: write
+    routes: [build, build-code, build-envs]
+    actions: [Visual, '{ } Code', + New gate, Public web service, Database for a service, postgresql, bucket, queue, certificate, cache, observability, Form, Move, Remove dev]
+    sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
+    ops: [delivery-environments, delivery-lifecycle]
+    cli: [pacto delivery environments, pacto delivery lifecycle]
+    mcp: [pacto_delivery_environments, pacto_delivery_lifecycle]
+    stories: [467, 511-S5]
+    docs: [Deliver a change]
+  - id: UC-ADD-CLUSTER
+    title: Add a cluster (the install command for a member) and read what Pacto found on it
+    kind: write
+    routes: [sources, sources-connect, cluster]
+    actions: [Add a cluster, What Pacto found at install, hubcontrol plane]
+    ops: [get-fleet-clusters, get-fleet-clusters-install]
+    cli: [pacto cluster, pacto cluster approve, pacto cluster install, pacto cluster list, pacto cluster map-groups, pacto cluster remove]
+    mcp: [pacto_cluster_list]
+    stories: [510-S5, 514-S1, 514-S2, 514-S3, 514-S4, 514-S5, 514-S7]
+    docs: [Several clusters]
+  - id: UC-CONNECT-SOURCE
+    title: Connect a data source (mesh, traces, cost, Backstage, OCI) through Start, Parameters and Preview
+    kind: write
+    routes: [sources, sources-connect, source]
+    actions: [Connect a data source, Connect it]
+    sections: ['Data sources and clusters', 'Data source detail']
+    ops: [get-sources, get-service-sources]
+    cli: [pacto otel, pacto otel observe, pacto fleet reconcile, pacto fleet publish-inferred]
+    stories: [509-S8, 509-S9, 509-S11, 517-S6, 517-S7]
+    docs: [Connect your tools]
+  - id: UC-SHARE-CATALOG
+    title: Share building blocks between installations; import and remove a catalog in the registry
+    kind: write
+    routes: [build-registry]
+    actions: [Remove imported catalog]
+    sections: ['OCIOps']
+    cli: [pacto pull, pacto push]
+    stories: [515-S14]
+    docs: [Connect your tools]
+  - id: UC-AUDIT
+    title: Read the audit log, filter and save a view, export NDJSON or CSV, verify the chain and step through problems
+    kind: write
+    routes: [audit, audit-chain]
+    actions: [Save this view, NDJSON, CSV, Only problems, Next problem (j), Previous (k)]
+    sections: ['Audit log']
+    ops: [get-audit, export-audit, verify-audit-event]
+    cli: [pacto fleet audit, pacto fleet audit verify, pacto delivery record, pacto delivery record get, pacto delivery record verify]
+    mcp: [pacto_fleet_audit, pacto_delivery_record_get, pacto_delivery_record_verify]
+    stories: [511-S2, 515-S1, 470]
+    docs: [Investigate a problem]
+  - id: UC-SETTINGS
+    title: Change an installation setting through the guided form (approvers, issuers, agent access) and see the chart values
+    kind: write
+    routes: [settings]
+    actions: [Reset overrides to default, Adopt live, Add to oidc issuers, Add to default approvers, Download the chart, Revoke Authoring scope, + New agent access]
+    sections: ['Settings:', 'Pacto observes itself']
+    ops: [me, session, capabilities]
+    cli: [pacto dashboard, pacto login, pacto logout]
+    stories: [510-S1, 510-S2, 510-S4, 510-S6, 510-S7, 511-S9, 513-S4]
+    docs: [Install and upgrade, Access and security]
+  - id: UC-SECURITY-LENS
+    title: Drill the security lens to an advisory and see who it affects; plan the upgrade, record VEX, add an exception
+    kind: write
+    routes: [home-security, vulnerability]
+    actions: [Security, Plan the upgrade, Record a VEX statement, Add an exception]
+    sections: ['Vulnerabilities']
+    stories: [515-S15]
+    docs: [Access and security]
+  - id: UC-REPO-BADGE
+    title: See which repositories run Pacto in CI, the caller version and last plan, and turn badges on or off
+    kind: write
+    routes: [repository]
+    actions: [Turn badges off]
+    sections: ['Repositories:']
+    cli: [pacto ci init]
+    stories: [508-S8, 508-S9, 515-S13a]
+    docs: [Check a change in CI]
+  - id: UC-WELCOME
+    title: First run - choose the production gate and authoring scope, copy the setup, find where the platform lives
+    kind: write
+    routes: [welcome]
+    actions: [Use Production gate, Use Authoring scope, Copy as Markdown, Where your platform lives]
+    sections: ['First run', 'Overview leads with the platform']
+    stories: [510-S8, 515-S2]
+    docs: [Install and upgrade]
+  - id: UC-SERVICE-LIFECYCLE
+    title: Deprecate a service or delete one of its claims, with the impact shown first
+    kind: write
+    routes: [service, contract]
+    actions: [Deprecate service, Delete claim]
+    stories: [466]
+  - id: UC-ASK-OWNER
+    title: From a problem, message the owner, rescan in CI, explain the cause or prompt an agent to fix everything
+    kind: write
+    routes: [service, owner, home]
+    actions: [Message owner, Rescan in CI, Explain cause, Prompt to fix all of these, Approve, Details]
+    sections: ['One truth per entity', 'Attention rail']
+    stories: [460]
+  # ---- parity: agent, CLI and operator surfaces with a dashboard side ----
+  - id: UC-AGENT
+    title: Every page offers the agent prompt and the Code view; the prompt names real MCP tools an agent can call
+    kind: parity
+    routes: [home, service, offerings, build, delivery, settings]
+    actions: [Agent prompt, '{ } Code']
+    sections: ['Agent prompts', 'Agents:', 'One page header for every route']
+    cli: [pacto agent, pacto mcp]
+    mcp: [pacto_capabilities, pacto_skill, pacto_schema]
+    stories: [473, 510-S9, 510-S10, 515-S12]
+  - id: UC-PUBLISH
+    title: Publish contract versions (from CI or the CLI) and read what was published
+    kind: parity
+    routes: [delivery-published]
+    ops: [delivery-published]
+    cli: [pacto delivery published, pacto publish, pacto pack, pacto lock, pacto migrate, pacto update]
+    mcp: [pacto_delivery_published, pacto_publish, pacto_publish_plan]
+    stories: [508-S6, 509-S5, 509-S6, 512-S1, 512-S2, 512-S3, 508-S7]
+    docs: [Check a change in CI]
+  - id: UC-AUTHOR
+    title: Write, validate and document a contract with the CLI or an agent
+    kind: parity
+    routes: [contract]
+    cli: [pacto validate, pacto generate, pacto doc, pacto explain, pacto graph, pacto tui, pacto version, pacto completion, pacto run]
+    mcp: [pacto_create, pacto_edit, pacto_check, pacto_schema]
+    stories: [508-S1, 508-S4, 508-S5, 513-S1, 513-S2]
+    docs: [Describe a service]
+  - id: UC-EVIDENCE
+    title: Send, sign and verify evidence and run records; publish stats
+    kind: parity
+    routes: [target, metrics-runs]
+    cli: [pacto evidence, pacto evidence keygen, pacto evidence provisioned, pacto evidence send, pacto evidence serve, pacto evidence sign, pacto evidence usage, pacto evidence verify, pacto stats publish]
+    stories: [493-s1, 493-s2, 509-S10, 516-S9]
+    docs: [Investigate a problem]
+  - id: UC-INSTALL
+    title: Install, upgrade and harden the operator; the dashboard reports its version, profile and health
+    kind: parity
+    routes: [settings, sources]
+    ops: [health]
+    stories: [510-S1, 510-S7, 512-S4, 512-S5, 512-S6, 511-S4]
+    docs: [Install and upgrade, Troubleshooting and limits]
+  - id: UC-GITOPS-GATE
+    title: Gate GitOps promotions (Kargo, Argo CD) on Pacto; the dashboard shows the gate on the ladder step
+    kind: parity
+    routes: [delivery]
+    stories: [516-S5, 516-S6, 511-S8]
+    docs: [Deliver a change]
+  - id: UC-BACKSTAGE
+    title: Export the fleet to Backstage and sit on top of any IDP
+    kind: parity
+    routes: [golden-paths]
+    cli: [pacto export, pacto export backstage]
+    stories: [516-S1, 516-S2, 516-S3, 516-S7, 516-S8]
+    docs: [Connect your tools]
+  - id: UC-RUNTIME
+    title: Check that what runs conforms to its contract; a target shows its conformance findings
+    kind: parity
+    routes: [target]
+    sections: ['Targets (TargetRecord)']
+    stories: [509-S10]
+    docs: [Runtime conformance]
+  - id: UC-REFUSALS
+    title: Every refusal has one stable code and a next command; read the refusals a ladder recorded
+    kind: parity
+    routes: [delivery-history]
+    ops: [delivery-refusals]
+    cli: [pacto delivery refusals, pacto delivery explain]
+    mcp: [pacto_delivery_refusals, pacto_delivery_explain]
+    stories: [512-S7]
+    docs: [Troubleshooting and limits]
+  # ---- read paths ----
+  - id: UC-HOME
+    title: See what needs attention across the fleet - the map, grouping, lenses, folds and drills
+    kind: read
+    routes: [home, home-team, home-cluster, home-externals, home-drill, me]
+    actions: [Domain, Team, Cluster, Environment, Both, Expected, Observed, Only problems]
+    sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'Mockup app', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
+    ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller]
+    cli: [pacto delivery caller, pacto fleet, pacto fleet overview, pacto fleet attention, pacto fleet status, pacto fleet map]
+    mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map]
+    stories: [457, 460, 509-S12]
+    docs: [See who a change affects]
+  - id: UC-MAP
+    title: Explore the dependency graph and a service's neighbourhood
+    kind: read
+    routes: [graph]
+    actions: [Groups, Services, Names]
+    ops: [fleet-neighborhood, get-global-graph]
+    cli: [pacto fleet graph, pacto fleet neighborhood, pacto fleet snapshot]
+    mcp: [pacto_fleet_graph, pacto_fleet_neighborhood]
+    stories: [509-S4, 509-S7]
+    docs: [See who a change affects]
+  - id: UC-FEED
+    title: Read what changed, page through it, and open a change's record and blame
+    kind: read
+    routes: [feed, changes, delivery-history]
+    actions: [Previous page, Next page]
+    ops: [fleet-feed, fleet-history, delivery-history, delivery-blame, delivery-record]
+    cli: [pacto delivery history, pacto delivery blame]
+    mcp: [pacto_delivery_history, pacto_delivery_blame]
+    stories: [459]
+    docs: [Investigate a problem]
+  - id: UC-SERVICE
+    title: Read a service - who owns it, what it calls, where it runs, its evidence and completeness
+    kind: read
+    routes: [service, target]
+    actions: [Copy billing]
+    sections: ['Services:', 'Service page', 'Detail pages']
+    ops: [fleet-entity-detail, get-service, list-services, get-service-dependents, get-service-refs]
+    cli: [pacto fleet get, pacto fleet entity, pacto fleet explain]
+    mcp: [pacto_fleet_get, pacto_fleet_entity, pacto_fleet_explain]
+    stories: [458, 514-S7]
+    docs: [See who a change affects]
+  - id: UC-CONTRACT
+    title: Read a contract and its versions, compare two versions, page its sections
+    kind: read
+    routes: [contract, revision, compare]
+    actions: [Compare, ‹ keys, keys ›, ‹ environments, environments ›, Copy confidential, Copy not published]
+    sections: ['Contract model', 'Contract page', 'Version history']
+    ops: [fleet-revision-document, fleet-versions, fleet-compare, get-service-versions, get-service-version]
+    cli: [pacto fleet versions]
+    mcp: [pacto_fleet_versions, pacto_fleet_revision_document, pacto_catalog_revision]
+    stories: [512-S1, 508-S7]
+    docs: [Describe a service]
+  - id: UC-EXTERNAL
+    title: Read an external service, who calls it, and its changes; claim the unclaimed ones
+    kind: read
+    routes: [external, external-changes]
+    ops: [fleet-providers]
+    cli: [pacto fleet providers, pacto fleet offerings]
+    stories: [509-S2, 517-S1, 517-S2, 517-S3, 517-S5]
+    docs: [See who a change affects]
+  - id: UC-OWNERS
+    title: Read owners, people and domains, and what each owns and waits for
+    kind: read
+    routes: [owner, person, domain]
+    actions: [See each service]
+    sections: ['Owners:', 'Domains:', 'Owner page']
+    ops: [fleet-team, fleet-person]
+    stories: [464, 457]
+  - id: UC-SEARCH
+    title: Find any entity from the search palette or a question, and list entities of a kind
+    kind: read
+    routes: [home]
+    sections: ['Search palette', 'Command palette']
+    ops: [fleet-search, fleet-entities]
+    cli: [pacto fleet search, pacto fleet entities]
+    mcp: [pacto_fleet_search, pacto_fleet_entities]
+    stories: [469, 509-S7]
+    docs: [See who a change affects]
+  - id: UC-METRICS
+    title: Read delivery metrics, cost and run records, filtered and paged
+    kind: read
+    routes: [metrics, metrics-runs]
+    sections: ['Metrics', 'Run records', 'Cost, read from OpenCost']
+    ops: [get-stats, get-stats-records]
+    cli: [pacto stats]
+    mcp: [pacto_stats]
+    stories: [468, 493-s3, 493-s4, 493-s5, 597]
+    docs: [Investigate a problem]
+  - id: UC-GLOSSARY
+    title: Read one sentence per term, in context and on the glossary page
+    kind: read
+    routes: [glossary]
+    sections: ['Glossary']
+  - id: UC-LIVE
+    title: The dashboard updates live, calmly, and refreshes on demand
+    kind: read
+    routes: [home]
+    sections: ['Calm live updates']
+    ops: [refresh, get-stats]
+    stories: [460]
+  - id: UC-LEGACY-READS
+    title: The service list, sources and stats reads the offline export and older clients use still answer
+    kind: read
+    routes: [home]
+    ops: [get-sources, list-services, get-service-sources]

@@ -1,0 +1,24 @@
+# Known-open product defects the M12b checks find on feat/600-dashboard (#600). Each entry points at a row of
+# DEFECTS.md by id. A crawler failure that matches an entry prints XFAIL and does not fail the run; when the defect is
+# fixed the run prints FIXED? and the entry is deleted. Journey specs reference the same ids through known() in
+# journeys/lib.ts, which turns green by itself when the fix lands.
+#   crawler[]  match: a regex over "<route>@<width> <control key>"; got: optional regex over what the crawler saw
+crawler:
+  - { defect: D-01, match: '^offering-create@\d+ text:svc$', got: 'no suggestions' }
+  - { defect: D-02, match: '^offering-create@\d+ text:(sz|backupRetentionDays)\.\*$' }
+  - { defect: D-08, match: '^service(-inferred|-declare)?@\d+ (select:(For|Snapshot|Reverts after)|text:(Reason|Replicas)|toggle:Restart the)' }
+  - { defect: D-16, match: '^build-envs@\d+ ' }
+  - { defect: D-20, match: '^settings@\d+ ' }
+  - { defect: D-24, match: '^service-declare@\d+ toggle:Accept ' }
+  - { defect: D-26, match: '^build-code@\d+ text:Platform map declarations' }
+  - { defect: D-31, match: '^(service|contract|revision|compare|cluster|external|golden-path|offering|owner|source|stage)@\d+ button:[▲?✕] ', got: 'nothing happened' }
+  - { defect: D-32, match: '^(home(-[a-z]+)?|me|graph)@\d+ text:Search$', got: 'no suggestions' }
+  - { defect: D-33, match: '^((contract|revision)@\d+ text:[ab]|changes@\d+ text:Service or)', got: 'no suggestions' }
+  - { defect: D-34, match: ' route:pageerror$', got: 'each_key_duplicate' }
+  - { defect: D-36, match: '^(home(-[a-z]+)?|me)@\d+ canvas:Fleet map', got: 'nothing happened' }
+  - { defect: D-38, match: '^(contract|revision|compare)@\d+ (select:Signed by|slider:Start of the range|text:j|toggle:Only breaking)' }
+  - { defect: D-39, match: '^golden-path-create@\d+ select:Language' }
+  - { defect: D-40, match: '^domain@\d+ link-target:#/domains/Domain%20unknown' }
+  - { defect: D-41, match: '^source@\d+ link-target:#/services/k8s-production-mesh' }
+  - { defect: D-35, match: '^home-drill@\d+ ', got: 'cannot click: covered by' }
+  - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
