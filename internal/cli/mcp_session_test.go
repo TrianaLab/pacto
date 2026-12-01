@@ -357,7 +357,8 @@ func TestHubTickUsesCapturedReviewedCaller(t *testing.T) {
 func TestHubStopsAfterDeadline(t *testing.T) {
 	w := newSessionWorld(t, false, time.Hour)
 	w.reads["carol"] = "a"
-	w.auth.expiry["carol"] = time.Now().Add(time.Second)
+	// Long enough for both sessions to connect and subscribe under -race.
+	w.auth.expiry["carol"] = time.Now().Add(3 * time.Second)
 	carol, toCarol := w.connect("carol")
 	alice, toAlice := w.connect("alice")
 	w.subscribe(carol)
