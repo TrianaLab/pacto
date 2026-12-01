@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,12 +16,14 @@ import (
 
 	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/ociindex"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
@@ -27,15 +31,24 @@ import (
 // alice, replayed through the engine when the story reaches them.
 //
 //  1. It proposes payments-api 5.0.0, which removes POST /v1/refunds: the
-//     proposed bundle joins the impact provider by ref and impact.Analyze
-//     judges it against the fleet.
-//  2. It publishes 4.3.0, which deprecates the operation: the version rule
-//     admits it, the tab's key signs it, the fleet refolds with it and dev
-//     picks it up.
+//     block kernel plans it, impact.Analyze judges it against the fleet and
+//     the kernel refuses it; the proposed bundle joins the impact provider
+//     by ref.
+//  2. It publishes 4.3.0, which deprecates the operation: the kernel plans
+//     it, the version rule admits it, the kernel publishes it with the
+//     agent's approval, the tab's key signs it, the fleet refolds with it
+//     and dev picks it up.
 //  3. It publishes refunds-worker 0.2.0, which asks the postgresql offering
 //     for a small database: dev and staging provision it on their own,
 //     production waits for a person and the agent's own approval does not
 //     count.
+//
+// The agent plans and publishes through the block kernel the agent's tools
+// call (pacto_block_plan, pacto_block_publish), with the same arguments and
+// the same agent approval; storyPlanner stands in for the service planner
+// of an installed Pacto, as demoOfferingPlanner does for offerings.
+// TestStoryParityWithTools pins each request's code and intent digest to
+// what the in-process tools answer for the same input.
 //
 // Each request appends what it leaves to the Audit log's registry. The
 // agent's inputs are embedded apart from ./bundles, since nothing publishes
@@ -48,7 +61,8 @@ const (
 	storyPerson     = "alice@acme.io"
 	storyTeam       = "team-payments-ops"
 	storyAgentUser  = "system:serviceaccount:agents:refunds-agent"
-	storyAgentActor = "agent:refunds-agent on behalf of " + storyPerson
+	storyAgentOf    = "agent:refunds-agent on behalf of "
+	storyAgentActor = storyAgentOf + storyPerson
 )
 
 // storyAlice is the person the story's agent works for, as the visitor acts
@@ -71,11 +85,14 @@ type storyWorld struct {
 	fold     *demoFolder
 	audit    *demoAuditStore
 	delivery *demoDelivery
+	kernel   *block.Kernel
+	planned  []block.Plan // the kernel's plan of each change the agent asked for, in order
 }
 
 // newStoryWorld is the world before any request: the story starts at boot.
 func newStoryWorld(boot time.Time, src, inputs *EmbedSource, fold *demoFolder, audit *demoAuditStore, d *demoDelivery) *storyWorld {
 	w := &storyWorld{boot: boot, src: src, inputs: inputs, fold: fold, audit: audit, delivery: d}
+	w.kernel = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: storyPlanner{w}}})
 	d.decided = w.decided
 	return w
 }
@@ -155,32 +172,62 @@ func (w *storyWorld) recordAs(actor, service, tag, kind, action, subject, code s
 	return d, w.audit.append(storyAuditRegistry+service, tag, d, verdict)
 }
 
-// request1 is the agent's proposal of payments-api 5.0.0 and the gate's
+// request1 is the agent's proposal of payments-api 5.0.0 and the kernel's
 // refusal of it: one refused entry about the proposed bundle, citing the
-// first code impact's one emitter gives, the code pacto ci and the PR
-// comment give for the same change.
+// code the kernel refused it with, the first code impact's one emitter
+// gives, the code pacto ci and the PR comment give for the same change.
 func (w *storyWorld) request1(ctx context.Context) error {
-	e := w.entry("payments-api", "5.0.0")
-	w.fold.byRef[w.ref("payments-api", "5.0.0")] = e.bundle
-	res, err := demoImpactProvider(w.fold.byRef)(ctx, w.fold.cur.Load().SnapshotForSerialization(), w.ref("payments-api", "4.2.0"), w.ref("payments-api", "5.0.0"), true)
-	if err != nil {
+	_, err := w.plan(ctx, w.agentArgs("payments-api", "5.0.0"))
+	r, ok := refusal.As(err)
+	switch {
+	case err == nil:
+		return errors.New("the fleet no longer refuses payments-api 5.0.0")
+	case !ok:
 		return err
 	}
-	if res.Gate != impact.GateBlocked {
-		return fmt.Errorf("the fleet no longer blocks payments-api 5.0.0: %s", res.GateReason)
-	}
+	e := w.entry("payments-api", "5.0.0")
+	w.fold.byRef[w.ref("payments-api", "5.0.0")] = e.bundle
 	d := auditDemoDesc(storyAuditRegistry+"payments-api", "5.0.0", auditContract, "proposed", storyAgentActor, "payments-api", "", w.stamp(w.boot.Add(-time.Minute)))
 	d.Digest = "sha256:" + e.hash // the proposed bundle itself, by the digest the impact provider resolves
 	// A proposal is pushed unsigned: nobody vouches for it before it is published.
 	if err := w.audit.append(storyAuditRegistry+"payments-api", "5.0.0", d, auditlog.VerdictUnsigned); err != nil {
 		return err
 	}
-	refusals := res.Refusals("pacto impact " + w.ref("payments-api", "4.2.0") + " " + w.ref("payments-api", "5.0.0"))
-	if len(refusals) == 0 {
-		return errors.New("the blocked proposal of payments-api 5.0.0 has no refusal")
-	}
-	_, err = w.record("payments-api", "5.0.0-refused", auditDecision, "refused", d.Digest, string(refusals[0].Code), w.stamp(w.boot.Add(-time.Minute)), auditlog.VerdictVerified)
+	_, err = w.record("payments-api", "5.0.0-refused", auditDecision, "refused", d.Digest, string(r.Code), w.stamp(w.boot.Add(-time.Minute)), auditlog.VerdictVerified)
 	return err
+}
+
+// agentArgs are the arguments the agent passes pacto_block_plan to publish
+// service at version from the bundle it wrote: a service change that starts
+// from that revision, on behalf of the story's person.
+func (w *storyWorld) agentArgs(service, version string) block.ChangeArgs {
+	start, _ := json.Marshal(map[string]any{"revision": map[string]string{"digest": "sha256:" + w.entry(service, version).hash}}) // plain strings always marshal
+	return block.ChangeArgs{Kind: string(block.KindService), Name: service, Registry: demoDeclareRegistry, Version: version, Start: start, OnBehalfOf: storyPerson}
+}
+
+// plan is the kernel's plan of args, as pacto_block_plan reads them.
+func (w *storyWorld) plan(ctx context.Context, args block.ChangeArgs) (block.Plan, error) {
+	c, err := args.Change()
+	if err != nil {
+		return block.Plan{}, err
+	}
+	p, err := w.kernel.PlanChange(ctx, c)
+	w.planned = append(w.planned, p)
+	return p, err
+}
+
+// agentPublish is the agent planning service at version, then publishing
+// the plan with its approval, as pacto_block_publish does: the revision it
+// added to the fleet.
+func (w *storyWorld) agentPublish(ctx context.Context, service, version string) (fleet.RawRevision, error) {
+	p, err := w.plan(ctx, w.agentArgs(service, version))
+	if err != nil {
+		return fleet.RawRevision{}, err
+	}
+	if _, err := w.kernel.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: storyPerson}); err != nil {
+		return fleet.RawRevision{}, err
+	}
+	return w.fold.story[len(w.fold.story)-1], nil
 }
 
 // request2 is the agent's publish of payments-api 4.3.0; the promoter then
@@ -188,7 +235,7 @@ func (w *storyWorld) request1(ctx context.Context) error {
 // read), so the impact gate reads unknown and the promote waits for
 // payments-ops to accept the unknown: Pacto never reads unknown as safe.
 func (w *storyWorld) request2(ctx context.Context) error {
-	rev, err := w.publish(ctx, "payments-api", "4.3.0")
+	rev, err := w.agentPublish(ctx, "payments-api", "4.3.0")
 	if err != nil {
 		return err
 	}
@@ -213,7 +260,7 @@ func (w *storyWorld) request2(ctx context.Context) error {
 // for a person, and the agent's approval is judged as the promoter judges
 // any approval: it does not count.
 func (w *storyWorld) request3(ctx context.Context) error {
-	rev, err := w.publish(ctx, "refunds-worker", "0.2.0")
+	rev, err := w.agentPublish(ctx, "refunds-worker", "0.2.0")
 	if err != nil {
 		return err
 	}
@@ -293,13 +340,60 @@ func (w *storyWorld) agentApproves(o *delivery.OperationObject, subject string) 
 	return err
 }
 
-// publish is the agent publishing service at version in the tab: the
-// version rule against the highest published version below it (the rule
-// pacto publish applies, pkg/diff's bump), a signature by the tab's key, the
-// revision added to the fleet, and the published record and its signature
-// in the Audit log.
-func (w *storyWorld) publish(ctx context.Context, service, version string) (fleet.RawRevision, error) {
-	e := w.inputs.byName[service][version]
+// storyPlanner plans and publishes, for the block kernel, the service
+// versions the agent wrote in the tab (a revision start pinning one of its
+// bundles): the version rule against the highest published version below
+// it (the rule pacto publish applies, pkg/diff's bump), then impact over the
+// fleet, whose blocked answer refuses the plan with impact's one emitter.
+type storyPlanner struct{ w *storyWorld }
+
+// Plan is the plan of c, or the first rule it fails.
+func (pl storyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	w := pl.w
+	if c.Start == nil || c.Start.Revision == nil {
+		return block.Plan{}, block.NoStart(c)
+	}
+	e := w.inputs.byName[c.Name][c.Version]
+	if e == nil || "sha256:"+e.hash != c.Start.Revision.Digest {
+		return block.Plan{}, refusal.New(refusal.NotFound, "start.revision", c.Start.Revision.String()+" is no bundle the agent wrote in this tab")
+	}
+	decl, _ := fs.ReadFile(e.bundle.FS, "pacto.yaml") // every bundle holds its contract
+	baseline := w.baseline(c.Name, c.Version)
+	p := block.Plan{Name: c.Name, Declarations: decl, IntentDigest: digestOf(string(decl) + "\n" + baseline + "\n" + c.Start.Revision.Digest)}
+	b := w.entry(c.Name, baseline)
+	if b == nil {
+		return p, nil
+	}
+	if cls := diff.Compare(ctx, b.bundle.Contract, e.bundle.Contract, b.bundle.FS, e.bundle.FS).Classification; diff.CheckBump(baseline, c.Version, diff.RequiredBump(cls, baseline)) != nil {
+		return p, refusal.New(refusal.VersionBumpRequired, "service.version", fmt.Sprintf("the version rule refuses %s %s: %s since %s", c.Name, c.Version, cls, baseline))
+	}
+	refs := maps.Clone(w.fold.byRef)
+	oldRef, newRef := w.ref(c.Name, baseline), w.ref(c.Name, c.Version)
+	refs[newRef] = e.bundle
+	res, err := demoImpactProvider(refs)(ctx, w.fold.cur.Load().SnapshotForSerialization(), oldRef, newRef, true)
+	if err != nil {
+		return p, err
+	}
+	if res.Gate == impact.GateBlocked {
+		p.Refusals = res.Refusals("pacto impact " + oldRef + " " + newRef)
+	}
+	return p, nil
+}
+
+// Publish publishes p in the tab for the agent the approval names; the tab
+// has no sign-in, so nobody publishes as a person.
+func (pl storyPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if !a.Agent {
+		return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, "approval", demoNoSignIn+", so only an agent's draft is written here")
+	}
+	c := p.Change
+	rev, err := pl.w.publish(ctx, c.Name, c.Version, storyAgentOf+a.OnBehalfOf)
+	return block.Ref{Repo: path.Join(c.Registry, c.Name), Version: c.Version, Digest: rev.Digest}, err
+}
+
+// baseline is the highest version of service published below version, ""
+// for none: the bundles and the versions the story published.
+func (w *storyWorld) baseline(service, version string) string {
 	published := slices.Collect(maps.Keys(w.src.byName[service]))
 	for _, r := range w.fold.story {
 		if r.Bundle.Contract.Service.Name == service {
@@ -312,12 +406,14 @@ func (w *storyWorld) publish(ctx context.Context, service, version string) (flee
 			baseline = v
 		}
 	}
-	if b := w.entry(service, baseline); b != nil {
-		c := diff.Compare(ctx, b.bundle.Contract, e.bundle.Contract, b.bundle.FS, e.bundle.FS).Classification
-		if err := diff.CheckBump(baseline, version, diff.RequiredBump(c, baseline)); err != nil {
-			return fleet.RawRevision{}, fmt.Errorf("the version rule refuses %s %s: %s since %s: %w", service, version, c, baseline, err)
-		}
-	}
+	return baseline
+}
+
+// publish is actor publishing service at version in the tab: a signature
+// by the tab's key, the revision added to the fleet, and the published
+// record and its signature in the Audit log.
+func (w *storyWorld) publish(ctx context.Context, service, version, actor string) (fleet.RawRevision, error) {
+	e := w.inputs.byName[service][version]
 	digest := "sha256:" + e.hash
 	statement, _ := json.Marshal(map[string]any{"subject": []map[string]any{{"name": storyAuditRegistry + service, "digest": map[string]string{"sha256": e.hash}}}})
 	sig, _ := edSigner{w.delivery.key}.Sign(ctx, "application/vnd.in-toto+json", statement) // ed25519 signing cannot fail
@@ -330,12 +426,12 @@ func (w *storyWorld) publish(ctx context.Context, service, version string) (flee
 		return rev, err
 	}
 	now := w.stamp(time.Now())
-	pub := auditDemoDesc(storyAuditRegistry+service, version, auditContract, "published", storyAgentActor, service, "", now)
+	pub := auditDemoDesc(storyAuditRegistry+service, version, auditContract, "published", actor, service, "", now)
 	pub.Digest = digest
 	if err := w.audit.append(storyAuditRegistry+service, version, pub, verdict); err != nil {
 		return rev, err
 	}
-	_, err := w.record(service, "ref-"+version+"-signed", auditSignature, "signed", digest, "", w.stamp(now), verdict)
+	_, err := w.recordAs(actor, service, "ref-"+version+"-signed", auditSignature, "signed", digest, "", w.stamp(now), verdict)
 	return rev, err
 }
 

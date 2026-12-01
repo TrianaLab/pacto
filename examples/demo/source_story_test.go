@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"maps"
 	"os"
 	"slices"
@@ -9,8 +11,12 @@ import (
 	"testing"
 	"time"
 
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
@@ -374,4 +380,186 @@ func TestStoryVisitorApprovesProduction(t *testing.T) {
 	if err := w.decided(o, storyPerson, delivery.Approve); err != nil || len(storyEvents(t, w)) != len(ev) {
 		t.Fatalf("a decision outside the story recorded: %v", err)
 	}
+}
+
+// storyTools are the agent's tools in-process over w, as an installed Pacto
+// serves them: pacto_block_plan and pacto_block_publish over w's kernel, and
+// pacto_impact over w's fleet, the agent's bundles resolvable by ref as the
+// registry holds them once pushed.
+func storyTools(t *testing.T, w *storyWorld) *mcpsdk.ClientSession {
+	t.Helper()
+	refs := maps.Clone(w.fold.byRef)
+	for _, s := range []string{"payments-api@5.0.0", "payments-api@4.3.0", "refunds-worker@0.2.0"} {
+		service, version, _ := strings.Cut(s, "@")
+		refs[w.ref(service, version)] = w.entry(service, version).bundle
+	}
+	server, err := mcp.New("test", mcp.Authoring{}, mcp.Modes{Transport: "stdio", Blocks: &mcp.BlockMode{Kernel: w.kernel, Writes: true},
+		Fleet: &mcp.FleetMode{Src: func(context.Context) (*fleet.Query, error) { return w.fold.cur.Load(), nil }, Opts: mcp.FleetOptions{
+			Impact: func(ctx context.Context, snap *fleet.FleetSnapshot, req mcp.ImpactRequest) (*impact.Result, error) {
+				return demoImpactProvider(refs)(ctx, snap, req.OldRef, req.NewRef, req.IncludeObserved)
+			}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t1, t2 := mcpsdk.NewInMemoryTransports()
+	if _, err := server.Connect(t.Context(), t1, nil); err != nil {
+		t.Fatal(err)
+	}
+	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "agent", Version: "1"}, nil).Connect(t.Context(), t2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return session
+}
+
+// callTool calls tool with args and decodes its structured answer into out.
+func callTool(t *testing.T, s *mcpsdk.ClientSession, tool string, args, out any) {
+	t.Helper()
+	res, err := s.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: tool, Arguments: args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(res.StructuredContent)
+	if err := json.Unmarshal(raw, out); err != nil {
+		t.Fatalf("%s answered %s: %v", tool, raw, err)
+	}
+}
+
+// TestStoryParityWithTools: each change the agent asks for in the story has
+// the code and the intent digest the agent's own tools answer for the same
+// input, asked of a fresh world at the same point of the story:
+// pacto_block_plan over the kernel, pacto_impact over the fleet for the
+// refused proposal, and pacto_block_publish writes the record the story's
+// publish writes, by the same agent on behalf of the same person.
+func TestStoryParityWithTools(t *testing.T) {
+	story := testStoryWorld(t)
+	if err := story.Run(3); err != nil {
+		t.Fatal(err)
+	}
+	changes := []struct{ service, version string }{{"payments-api", "5.0.0"}, {"payments-api", "4.3.0"}, {"refunds-worker", "0.2.0"}}
+	if len(story.planned) != len(changes) {
+		t.Fatalf("the story planned %d changes, want %d", len(story.planned), len(changes))
+	}
+	for i, c := range changes {
+		tools := testStoryWorld(t)
+		if err := tools.Run(i); err != nil {
+			t.Fatal(err)
+		}
+		session := storyTools(t, tools)
+		var plan struct {
+			IntentDigest string           `json:"intentDigest"`
+			Refusal      *refusal.Refusal `json:"refusal"`
+		}
+		callTool(t, session, "pacto_block_plan", toolArgs(t, tools.agentArgs(c.service, c.version)), &plan)
+		want, code := story.planned[i], refusal.Code("")
+		if len(want.Refusals) > 0 {
+			code = want.Refusals[0].Code
+		}
+		if plan.IntentDigest == "" || plan.IntentDigest != want.IntentDigest || (plan.Refusal == nil) != (code == "") || plan.Refusal != nil && plan.Refusal.Code != code {
+			t.Errorf("%s %s: the tool plans %s refused %+v, the story %s refused %s", c.service, c.version, plan.IntentDigest, plan.Refusal, want.IntentDigest, code)
+		}
+		if code != "" {
+			checkImpactParity(t, session, story, c.service, c.version, code)
+			continue
+		}
+		checkPublishParity(t, session, story, tools, c.service, c.version, plan.IntentDigest)
+	}
+}
+
+// checkPublishParity: pacto_block_publish of the plan under intent writes
+// service at version into tools' fleet, and its published record is the
+// story's: the same agent on behalf of the same person, digest and verdict.
+func checkPublishParity(t *testing.T, s *mcpsdk.ClientSession, story, tools *storyWorld, service, version, intent string) {
+	t.Helper()
+	var wrote struct {
+		Written bool   `json:"written"`
+		Ref     string `json:"ref"`
+	}
+	callTool(t, s, "pacto_block_publish", map[string]string{"intent_digest": intent, "on_behalf_of": storyPerson}, &wrote)
+	if !wrote.Written || !strings.HasSuffix(wrote.Ref, "@sha256:"+tools.entry(service, version).hash) || !inFleet(tools, service, version) {
+		t.Fatalf("%s %s: the tool wrote %+v", service, version, wrote)
+	}
+	if got, want := published(t, tools, service, version), published(t, story, service, version); got.Actor != want.Actor || got.Digest != want.Digest || got.Verdict != want.Verdict {
+		t.Errorf("%s %s: the tool's record %+v, the story's %+v", service, version, got, want)
+	}
+}
+
+// checkImpactParity: pacto_impact over the same fleet blocks the change,
+// and the consumers it reads as incompatible are exactly the ones the
+// kernel's refusals of the story's plan cite with code, as the story's
+// refused entry does.
+func checkImpactParity(t *testing.T, s *mcpsdk.ClientSession, story *storyWorld, service, version string, code refusal.Code) {
+	t.Helper()
+	var res struct {
+		Gate      string `json:"gate"`
+		Consumers []struct {
+			Service string `json:"service"`
+			Verdict string `json:"compatibilityVerdict"`
+		} `json:"consumers"`
+	}
+	callTool(t, s, "pacto_impact", map[string]any{"old_ref": story.ref(service, "4.2.0"), "new_ref": story.ref(service, version), "include_observed": true}, &res)
+	var tool, cited []string
+	for _, c := range res.Consumers {
+		if c.Verdict == impact.CompatibilityIncompatible {
+			tool = append(tool, c.Service)
+		}
+	}
+	for _, r := range story.planned[0].Refusals {
+		if r.Code == code {
+			cited = append(cited, r.Subject)
+		}
+	}
+	slices.Sort(tool)
+	slices.Sort(cited)
+	if res.Gate != impact.GateBlocked || len(tool) == 0 || !slices.Equal(tool, cited) {
+		t.Errorf("pacto_impact %s %s: gate %s breaks %v, the story's refusals cite %v", service, version, res.Gate, tool, cited)
+	}
+	if _, entry := lastCodeOf(t, story, "5.0.0-refused"); entry != string(code) {
+		t.Errorf("the story's refused entry cites %q, the kernel refused with %s", entry, code)
+	}
+}
+
+// toolArgs are args as an agent sends them: the fields it sets, none empty.
+func toolArgs(t *testing.T, args block.ChangeArgs) map[string]any {
+	t.Helper()
+	raw, _ := json.Marshal(args)
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range out {
+		if v == nil || v == "" {
+			delete(out, k)
+		}
+	}
+	return out
+}
+
+// published is w's published record of service at version.
+func published(t *testing.T, w *storyWorld, service, version string) auditlog.Event {
+	t.Helper()
+	for _, e := range storyEvents(t, w) {
+		if e.Action == "published" && e.Object == service && slices.Contains(e.Tags, version) {
+			return e
+		}
+	}
+	t.Fatalf("no published record of %s %s", service, version)
+	return auditlog.Event{}
+}
+
+// lastCodeOf is w's record tagged tag and the refusal code it cites.
+func lastCodeOf(t *testing.T, w *storyWorld, tag string) (auditlog.Event, string) {
+	t.Helper()
+	for _, e := range storyEvents(t, w) {
+		if slices.Contains(e.Tags, tag) {
+			m, err := w.audit.reg.Manifest(t.Context(), e.Registry+"/"+e.Repository, e.Digest)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return e, m.Annotations[ociindex.AnnCode]
+		}
+	}
+	t.Fatalf("no record tagged %s", tag)
+	return auditlog.Event{}, ""
 }
