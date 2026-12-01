@@ -180,6 +180,11 @@ func TestBlockCLIFlags(t *testing.T) {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	if _, _, err := w.run(t, "plan", "offering/pg", "--start", "import:r/p:1@sha256:p", "--overlay", missing); !isCode(err, refusal.ArgumentInvalid) ||
+		!strings.Contains(err.Error(), "--overlay") || !strings.Contains(err.Error(), missing) {
+		t.Errorf("unreadable --overlay: %v", err)
+	}
 }
 
 func TestBlockCLIValues(t *testing.T) {
