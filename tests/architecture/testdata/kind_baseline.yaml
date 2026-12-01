@@ -33,7 +33,7 @@ kinds:
       admission: "n/a: a golden path writes nothing to a cluster"
       after_apply: "n/a: a golden path writes nothing to a cluster"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 515-S11"
+    e2e: agent-infra.sh
   environment-offering: {pending: 515-S13}
   ladder: {pending: 511-S9}
   policy: {pending: 511-S9}
