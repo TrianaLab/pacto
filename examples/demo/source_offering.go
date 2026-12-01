@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -227,7 +228,7 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 	}
 	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}, NoDraft: demoOfferingNoDraft}
 	from := block.ParseRef(w.From)
-	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}})
+	k := demoBlocks()
 	planned, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindOffering, Name: name, Registry: registry, Version: in.Version, Owner: in.Owner,
 		Start: &block.Start{Inferred: &from}})
 	if r, ok := refusal.As(err); ok {
@@ -318,4 +319,45 @@ func demoOfferingSources() map[string]demoXRD {
 		out[demoOfferingRepository+"@"+x.digest()] = x
 	}
 	return out
+}
+
+// demoBlocks is the tab's block kernel: it plans the offering kind with
+// demoOfferingPlanner, as the accept page does, and reads no registry.
+func demoBlocks() *block.Kernel {
+	return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}})
+}
+
+// demoBlockWriter serves POST /api/block/plan and /api/block/publish in the
+// tab through demoBlocks: a plan is the kernel's, under the demo registry
+// when the change names none, and a publish answers the planner's refusal,
+// since the tab signs nothing.
+type demoBlockWriter struct{ k *block.Kernel }
+
+func (w demoBlockWriter) Plan(r *http.Request, _ *dashboard.DeclareWorkload, c block.Change) (block.Plan, string, error) {
+	c.Registry = cmp.Or(c.Registry, demoDeclareRegistry)
+	p, err := w.k.PlanChange(reqContext(r), c)
+	return p, "", err
+}
+
+// reqContext is r's context; the tab's handler hands the writer no request
+// (no middleware records it), so a nil one is the background.
+func reqContext(r *http.Request) context.Context {
+	if r == nil {
+		return context.Background()
+	}
+	return r.Context()
+}
+
+// Publish plans the change again and publishes it only when it is still the
+// plan the person reviewed.
+func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
+	now, _, err := w.Plan(r, s, p.Change)
+	if err != nil {
+		return block.Ref{}, false, err
+	}
+	if now.IntentDigest != p.IntentDigest {
+		return block.Ref{}, false, refusal.New(refusal.PlanStale, "intentDigest", "the change moved since the plan you reviewed (now "+now.IntentDigest+"): plan it again")
+	}
+	ref, err := w.k.Publish(reqContext(r), now, block.Approval{})
+	return ref, true, err
 }
