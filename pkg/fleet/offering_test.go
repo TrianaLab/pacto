@@ -1092,10 +1092,7 @@ func TestConsumeSnippet_ExposeUI(t *testing.T) {
 		t.Fatalf("expose = %+v", x)
 	}
 	routeRef := "oci://ghcr.io/acme/http-route:1.2.0@" + testDigest("ghcr.io/acme", "http-route", "1.2.0")
-	login, r := x.Slots[0], x.Slots[1]
-	if login.Slot != "login" || login.Ref != "" || login.Adds != "The login." || login.Configuration != "secrets-store-ui-login" ||
-		r.Slot != "route" || r.Ref != routeRef || r.Adds != "Routes through the Gateway API" || r.Labels["pacto.trianalab.io/block-version"] != "1.2.0" ||
-		r.Labels["pacto.trianalab.io/block"] != "http-route" || r.Labels["app.kubernetes.io/managed-by"] != "pacto" {
+	if !exposeUISlotsOK(x.Slots, routeRef) {
 		t.Errorf("slots = %+v", x.Slots)
 	}
 	for _, want := range []string{
@@ -1110,7 +1107,21 @@ func TestConsumeSnippet_ExposeUI(t *testing.T) {
 	if c := mustParse(t, "pactoVersion: \"2.4\"\nservice:\n  name: app\n  version: 1.0.0\n"+x.YAML); len(c.Configurations) != 3 {
 		t.Errorf("composite configurations = %+v", c.Configurations)
 	}
-	// A schema with no ui block, or one with no expose switch, offers none.
+}
+
+// exposeUISlotsOK checks the login slot no provider fills and the route slot
+// the catalog fills, in that order.
+func exposeUISlotsOK(slots []ConsumeUISlot, routeRef string) bool {
+	login, r := slots[0], slots[1]
+	return login.Slot == "login" && login.Ref == "" && login.Adds == "The login." && login.Configuration == "secrets-store-ui-login" &&
+		r.Slot == "route" && r.Ref == routeRef && r.Adds == "Routes through the Gateway API" && r.Labels["pacto.trianalab.io/block-version"] == "1.2.0" &&
+		r.Labels["pacto.trianalab.io/block"] == "http-route" && r.Labels["app.kubernetes.io/managed-by"] == "pacto"
+}
+
+// A schema with no ui block, or one with no expose switch, offers none.
+func TestConsumeSnippet_ExposeUIAbsent(t *testing.T) {
+	route := svc24("http-route", "1.2.0", "http-route")
+	route.Configurations = []contract.Configuration{{Name: "provisioning", Schema: "r.json", Required: true}}
 	if uiSlots([]byte(`{"properties":{"ui":{"properties":{"route":{"x-pacto-dependency":"http-route"}}}}}`), "s.json") != nil {
 		t.Error("ui with no expose has slots")
 	}
