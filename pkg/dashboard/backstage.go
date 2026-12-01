@@ -8,10 +8,12 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 )
 
-// RegisterRawRoutes registers the routes huma cannot describe: today only GET
+// RegisterRawRoutes registers the routes huma cannot describe: GET
 // /api/backstage/entities, multi-document YAML for a Backstage catalog
-// location. They are absent from the OpenAPI document on purpose.
+// location, and the refusal of the offline-only contract-view reads. They are absent from the OpenAPI document on purpose.
 func (s *Server) RegisterRawRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/services", offlineOnlyRead)
+	mux.HandleFunc("GET /api/services/", offlineOnlyRead)
 	if s.opts.Fleet == nil {
 		return
 	}
