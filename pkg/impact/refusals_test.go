@@ -49,7 +49,7 @@ func TestResultRefusalsPolicyRule(t *testing.T) {
 			Consumers: []AffectedConsumer{{Service: "web", CompatibilityVerdict: CompatibilityUnknown}}, unknownRanges: []string{"web"}, Policy: &Policy{UnknownRange: PolicyFail}},
 		GateCodePolicyUncontracted: {Classification: "BREAKING", Service: "payments", Completeness: fleet.CompletenessPartial,
 			Consumers: []AffectedConsumer{{Service: "batch", Uncontracted: true, Evidence: []Evidence{{Kind: EvidenceObservedCall}}}},
-			Policy: &Policy{Uncontracted: PolicyFail, UncontractedWindow: "24h0m0s"}},
+			Policy:    &Policy{Uncontracted: PolicyFail, UncontractedWindow: "24h0m0s"}},
 	} {
 		res.Gate, res.GateReason = res.gate()
 		if res.GateCode() != code {
