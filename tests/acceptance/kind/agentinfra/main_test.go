@@ -653,3 +653,19 @@ func TestClientNameNeverChangesClass(t *testing.T) {
 		}
 	}
 }
+
+// TestAdmissionAppliesAsThePerson: the hand-written XR goes to the namespace
+// guard as the person (impersonated), never as the admin or the agent.
+func TestAdmissionAppliesAsThePerson(t *testing.T) {
+	dir := t.TempDir()
+	apply := "--as carol -n team-a apply -f " + filepath.Join(dir, "hand-xr.yaml")
+	fakeKubectl(t, nil, map[string]error{apply: errors.New(`denied request: NamespaceNotOwned: list the offerings you may consume`)})
+	h := &agentRun{c: config{namespace: "team-a", handshake: dir, personB: "carol"}}
+	if a := h.admission(context.Background()); a.Err != nil || !slices.Equal(a.Codes, []string{"NamespaceNotOwned"}) || !a.Next {
+		t.Fatalf("the person's hand apply read as %+v", a)
+	}
+	h.c.personB = ""
+	if a := h.admission(context.Background()); a.Err == nil {
+		t.Fatal("a hand apply with no person ran as the admin")
+	}
+}

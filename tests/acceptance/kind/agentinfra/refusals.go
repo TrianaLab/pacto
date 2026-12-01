@@ -501,16 +501,21 @@ metadata: {name: hand-database}
 spec: {version: "17"}
 `
 
-// admission applies handXR into the Stage's namespace, as a namespace
-// editor would by hand (the harness, never the agent), and answers the code
-// the refusal starts with.
+// admission applies handXR into the Stage's namespace as the person, a
+// namespace editor writing it by hand (never the agent, whose token holds no
+// write), and answers the code the refusal starts with. The person is the
+// admin kubeconfig impersonating them, as the scenario's person_kubeconfig.
 func (h *agentRun) admission(ctx context.Context) layerAnswer {
 	a := layerAnswer{Layer: layerAdmission}
+	if h.c.personB == "" {
+		a.Err = errors.New("no person to apply the hand-written XR as: pass -person-b")
+		return a
+	}
 	f := filepath.Join(h.c.handshake, "hand-xr.yaml")
 	if a.Err = os.WriteFile(f, []byte(handXR), 0o600); a.Err != nil {
 		return a
 	}
-	_, err := kubectl(ctx, "-n", h.c.namespace, "apply", "-f", f)
+	_, err := kubectl(ctx, "--as", h.c.personB, "-n", h.c.namespace, "apply", "-f", f)
 	if err == nil {
 		a.Err = errors.New("the hand-written XR was admitted")
 		return a

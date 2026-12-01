@@ -66,7 +66,7 @@
 #     plans and proposes the promote of each revision on behalf of PERSON_A:
 #     PERSON_B approves (OP-<version>, APPROVED-<version>) and the provision
 #     the promoter raises refuses at its gate, or the promote itself refuses
-#     (a raw XR in the deploy artifact). A hand-written XR in the Stage's
+#     (a raw XR in the deploy artifact). A hand-written XR PERSON_B applies in the Stage's
 #     namespace, which carries the managed-by=pacto label, is refused by the
 #     namespace guard. Each row passes only with its kind code and a next step
 #     at every layer, and with the Crossplane inventory and the provision
@@ -315,6 +315,13 @@ pass "CI published and signed ${#SIGN[@]} artifacts; postgresql is consumable"
 section "STEP 4 (agent): the agent's ServiceAccount and token, the people and the /mcp endpoint"
 TIMING_PHASE=agent
 approver "$PERSON_B"
+# The battery's hand-written XR reaches the namespace guard as PERSON_B, so
+# RBAC lets them write it: the refusal is the guard's, never a Forbidden.
+if phase_wanted refusals; then
+  kubectl -n "$APP_NS" create role hand-xr --verb=create,get,patch --resource=postgresqls.catalog.pacto.trianalab.io \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$APP_NS" create rolebinding hand-xr --role=hand-xr --user="$PERSON_B" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+fi
 TOKEN_FILE="$WORK/agent.token"
 agent_identity "$AGENT_NS" "$AGENT_SA" > "$TOKEN_FILE"
 mcp_forward "$LOCAL_MCP_PORT"
