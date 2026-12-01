@@ -111,6 +111,24 @@ func TestCheckSource(t *testing.T) {
 	}
 }
 
+// TestOverlaps (A5): an overlap already published is one finding per pair,
+// whichever applier is listed first; a non-applier and a disjoint
+// namespace give none.
+func TestOverlaps(t *testing.T) {
+	all := []Source{src("crossplane", `{"type":"crossplane","member":"eu-prod"}`),
+		src("argo", `{"type":"argocd","url":"https://argo.acme.io","project":"p","cluster":"eu-prod","namespace":"payments"}`),
+		src("flux-all", `{"type":"flux","cluster":"eu-prod","namespace":"*"}`),
+		src("flux-web", `{"type":"flux","cluster":"us-west","namespace":"web"}`)}
+	got := Overlaps(all)
+	if len(got) != 2 || len(got["argo"]) != 1 || len(got["flux-all"]) != 1 || got["argo"][0].Code != refusal.ApplierOverlap ||
+		!strings.Contains(got["flux-all"][0].Message, "argocd argo and flux flux-all both claim namespace payments of cluster eu-prod") {
+		t.Fatalf("%+v", got)
+	}
+	if len(Overlaps(all[3:])) != 0 {
+		t.Fatal("one applier overlaps nothing")
+	}
+}
+
 // TestSourceUses: BlockInUse for the registry the installation publishes
 // to, the only CI identity a Stage trusts, a source a gate reads and the
 // applier Pacto delivers through; an unread fact is never "not in use".

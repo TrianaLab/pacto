@@ -286,6 +286,7 @@ func (s *Service) Fleet(ctx context.Context, opts FleetOptions) (*fleet.FleetSna
 	}
 	sources = append(sources, s.indexFleetSources(opts)...)
 	sources = append(sources, s.registrySources(opts)...)
+	sources = append(sources, s.installedSources(ctx, opts)...)
 	if opts.IncludeK8s || len(opts.K8sContexts) > 0 {
 		sources = append(sources, s.k8sSources(ctx, opts, fp.Promoters)...)
 	}

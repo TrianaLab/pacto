@@ -54,8 +54,12 @@ func openCostSpecs(cmd *cobra.Command) []fleetsrc.OpenCostSpec {
 	if fl == nil {
 		return nil
 	}
-	f := fl.Value.(*openCostFlag)
-	out := slices.Clone(f.specs)
+	return withOpenCostToken(fl.Value.(*openCostFlag).specs)
+}
+
+// withOpenCostToken is a copy of specs, each with the reader token.
+func withOpenCostToken(specs []fleetsrc.OpenCostSpec) []fleetsrc.OpenCostSpec {
+	out := slices.Clone(specs)
 	for i := range out {
 		out[i].Token = os.Getenv(openCostTokenEnv)
 	}

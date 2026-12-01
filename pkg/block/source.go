@@ -163,12 +163,36 @@ func CheckSource(s Source, others []Source, f Facts) (out []refusal.Refusal, per
 	}
 	for _, o := range others {
 		if o.Name != s.Name && claimsSame(s, o) {
-			out = append(out, *refusal.New(refusal.ApplierOverlap, "values.namespace",
-				fmt.Sprintf("%s %s and %s %s both claim namespace %s of cluster %s: give each applier its own namespaces",
-					s.Type(), s.Name, o.Type(), o.Name, scope(s, o), s.str("cluster"))))
+			out = append(out, overlap(s, o))
 		}
 	}
 	return out, nil
+}
+
+// Overlaps are the applier overlaps among instances already published, by
+// instance name, each pair's ApplierOverlap under both names: a finding,
+// since [CheckSource] refuses creating one but two writers can still race
+// past it.
+func Overlaps(all []Source) map[string][]refusal.Refusal {
+	out := map[string][]refusal.Refusal{}
+	for i, s := range all {
+		if !slices.Contains(appliers, s.Type()) {
+			continue
+		}
+		for _, o := range all[i+1:] {
+			if claimsSame(s, o) {
+				r := overlap(s, o)
+				out[s.Name], out[o.Name] = append(out[s.Name], r), append(out[o.Name], r)
+			}
+		}
+	}
+	return out
+}
+
+func overlap(s, o Source) refusal.Refusal {
+	return *refusal.New(refusal.ApplierOverlap, "values.namespace",
+		fmt.Sprintf("%s %s and %s %s both claim namespace %s of cluster %s: give each applier its own namespaces",
+			s.Type(), s.Name, o.Type(), o.Name, scope(s, o), s.str("cluster")))
 }
 
 func claimsSame(a, b Source) bool {
