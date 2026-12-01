@@ -407,6 +407,54 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The M12b end-to-end checks of every dashboard feature (#600): the use-case coverage gate, the control-effect
+  # crawler (every control of every parity route at 1440 and 390, compared with the approved mockup) on 4 shards and
+  # the journey specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 2. Known-open
+  # product defects are expected failures listed in e2e-functional/DEFECTS.md, so the leg turns green as fixes land.
+  # Not in `required` yet: tests/release/required_gate_test.go lists it as advisory until the orchestrator promotes it.
+  dashboard-functional:
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: gate, shard: 1, of: 1 }
+          - { leg: crawl, shard: 1, of: 4 }
+          - { leg: crawl, shard: 2, of: 4 }
+          - { leg: crawl, shard: 3, of: 4 }
+          - { leg: crawl, shard: 4, of: 4 }
+          - { leg: journeys, shard: 1, of: 2 }
+          - { leg: journeys, shard: 2, of: 2 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the demo build's `git describe` needs tags
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      - name: Functional checks over the built WASM demo
+        timeout-minutes: 35
+        run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Upload crawl report and traces
+        if: failure()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dashboard-functional-${{ matrix.leg }}-${{ strategy.job-index }}
+          path: |
+            pkg/dashboard/frontend/e2e-functional/.out
+            pkg/dashboard/frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The pre-release gate for the full SPEC 23 layout matrix. It runs on the
   # changesets Version PR only: merging that PR cuts the release, so `required`
   # holds the release until the full matrix is green. Every other pull request

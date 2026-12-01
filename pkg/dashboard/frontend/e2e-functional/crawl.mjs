@@ -152,7 +152,12 @@ async function crawlRoute(ctx, r, vp) {
         // one level down: the fields of a dialog, drawer or form the click opened
         if (!parent && !fx.nav) { const kids = await p.evaluate(() => { const o = window.__ctl.opened(); return o.length ? window.__ctl.list(o).filter((c) => c.nth === 0 && /text|select|slider|toggle/.test(c.kind)) : []; }); for (const k of kids.slice(0, 12)) await exercise(k, c.key); }
       }
-    } catch (e) { rec.err = e.message.split('\n')[0].slice(0, 120); dirty = true; }
+    } catch (e) {
+      rec.err = e.message.split('\n')[0].slice(0, 120); dirty = true;
+      // say why a click could not land: what covers the control's centre, or that it is off screen
+      const why = await el.evaluate((x) => { const b = x.getBoundingClientRect(); if (b.bottom < 0 || b.top > innerHeight || b.right < 0 || b.left > innerWidth) return 'off screen'; const t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); if (!t || x.contains(t) || t.contains(x)) return ''; const d = t.closest('[id]'); return 'covered by ' + t.tagName.toLowerCase() + (t.className && typeof t.className === 'string' ? '.' + t.className.split(' ')[0] : '') + (d ? ' in #' + d.id : ''); }).catch(() => '');
+      if (why) rec.err = 'cannot click: ' + why;
+    }
     p.off('download', ondl); ctx.off('page', onpop); results.push(rec);
   };
   for (const c of todo) await exercise(c);
@@ -205,8 +210,10 @@ const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]))
 for (const x of results) {
   if (x.kind === 'route') { F(x, 'the route loads without a page error', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err || x.eff); continue; }
-  if (x.err) { F(x, 'the control can be exercised', x.err); continue; }
   const m = MOCK[`${x.route}@${x.vp}`]?.[x.key];
+  // the mockup itself could not exercise this control, or it did nothing there either: same behaviour, no finding
+  if (m && (m.eff === 'error' || m.eff === 'none') && (x.err || x.eff === 'none')) continue;
+  if (x.err) { F(x, 'the control can be exercised', x.err); continue; }
   if (x.eff === 'none') F(x, m ? `an effect (the mockup: ${m.eff})` : 'an observable effect', /text|select|slider|toggle/.test(x.kind) ? 'the value does not change' : 'nothing happened');
   if (m?.suggest && !x.suggest) F(x, 'suggestions when a prefix is typed (the mockup suggests)', 'no suggestions');
 }

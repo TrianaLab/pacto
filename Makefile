@@ -17,7 +17,7 @@ endif
 
 IMAGE := ghcr.io/trianalab/pacto/dashboard
 
-.PHONY: build test test-browser-mockup test-integration test-fleet-budgets test-ociindex-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
+.PHONY: build test test-browser-mockup test-browser-functional test-integration test-fleet-budgets test-ociindex-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
         test-acceptance-compose-selftest \
         test-browser test-browser-layout-full test-browser-live test-browser-compose docs-screenshots \
         e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs docker-build docker-run \
@@ -266,6 +266,21 @@ PW_MOCK_PORT ?= 4611
 test-browser-mockup:
 	$(MAKE) -C examples/demo build
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts && npx playwright install chromium && REAL=1 PW_MOCK_PORT=$(PW_MOCK_PORT) BASE="http://127.0.0.1:$(PW_MOCK_PORT)/next.html?live=0" SERVE=../../../examples/demo/dist bash e2e-mockup/run.sh
+
+# The M12b end-to-end checks (#600, pkg/dashboard/frontend/e2e-functional): the use-case coverage gate, the
+# control-effect crawler over every parity route at 1440 and 390, and the journey specs (one happy and one edge
+# path per use case, plus the CLI/MCP parity journeys). FN_LEG picks gate, crawl, journeys or all; FN_SHARD=i/n
+# slices crawl and journeys. The demo is served on FN_PORT. CI runs it in the dashboard-functional job.
+FN_PORT ?= 8026
+FN_LEG ?= all
+FN_SHARD ?= 1/1
+test-browser-functional:
+	cd pkg/dashboard/frontend && npm ci --ignore-scripts
+	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/gate.mjs)
+	$(if $(filter crawl journeys all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install $(if $(CI),--with-deps )chromium)
+	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
+	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)
+	$(if $(filter journeys all,$(FN_LEG)),cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts --shard=$(FN_SHARD))
 
 # The dashboard screenshots in docs/assets/screenshots, captured from the built WASM
 # demo at 1600x1000 in both themes, so they are reproducible rather than hand-made.
