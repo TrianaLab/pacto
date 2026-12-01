@@ -72,6 +72,12 @@
   const hash = $derived('#' + route.path + '?' + route.query.toString());
   const sc = $derived((void hash, SCOPE.get()));
   const fleet = $derived(sc === 'fleet');
+  // the mockup's meMap/enterMe: Home with Me or My teams (and #/me) is the calm map beside your queue; its stylesheet hides
+  // the answer, the tiles, the legend and the rail under body.me-mode, and the class never outlives Home
+  $effect(() => {
+    document.body.classList.toggle('me-mode', !fs && !fleet);
+    return () => document.body.classList.remove('me-mode');
+  });
   const probs = $derived(problemsOf(items));
   const Fo = $derived(focus.L);
   const fi = $derived(focus.item);
