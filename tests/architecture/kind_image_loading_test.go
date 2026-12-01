@@ -199,6 +199,13 @@ func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
 	if !slices.Equal(defined, want) {
 		t.Errorf("ci.mk defines the environment-offerings targets %v, the script the phases %v: every phase needs exactly one target", defined, want)
 	}
+	_, aggregate, _ := strings.Cut(mk, "\ntest-acceptance-kind-environment-offerings:")
+	aggregate, _, _ = strings.Cut(aggregate, "\n\n")
+	for _, p := range phases {
+		if !strings.Contains(aggregate, prefix+p) {
+			t.Errorf("ci.mk test-acceptance-kind-environment-offerings does not run %s%s", prefix, p)
+		}
+	}
 	for _, p := range phases {
 		_, recipe, ok := strings.Cut(mk, "\n"+prefix+p+":\n")
 		if !ok {
