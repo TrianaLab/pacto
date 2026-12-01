@@ -93,6 +93,11 @@ export type CreateServiceAnswer = JSON200<'fleet-create-service'>;
 /** What accepting a create plan wrote and the person's own handover, or why nothing was. */
 export type CreateServiceAcceptAnswer = JSON200<'fleet-create-service-accept'>;
 type CreateServiceBody = operations['fleet-create-service']['requestBody']['content']['application/json'];
+type BlockChangeBody = operations['block-plan']['requestBody']['content']['application/json'];
+type BlockPublishBody = operations['block-publish']['requestBody']['content']['application/json'];
+export type BlockPlan = components['schemas']['BlockPlan'];
+export type BlockPublished = components['schemas']['BlockPublished'];
+export type BlockList = components['schemas']['BlockList'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
@@ -615,6 +620,15 @@ export const api = {
   /** Signs a reviewed declaration plan, saves it as a draft or accepts a draft, by its intent digest. */
   fleetDeclareAccept: (body: DeclareAcceptBody): Promise<DeclareAcceptAnswer> =>
     unwrap(client.POST('/api/fleet/declare/accept', { body })),
+  /** Lists the blocks the registry's organization index holds, one cursor page at a time. */
+  blockList: (query: operations['block-list']['parameters']['query'] = {}): Promise<BlockList> =>
+    unwrap(client.GET('/api/block/list', { params: { query } })),
+  /** Plans a change to any block through the kernel: the exact declarations it would publish. It writes nothing. */
+  blockPlan: (body: BlockChangeBody): Promise<BlockPlan> =>
+    unwrap(client.POST('/api/block/plan', { body })),
+  /** Publishes the plan a person reviewed, bound to its intent digest. */
+  blockPublish: (body: BlockPublishBody): Promise<BlockPublished> =>
+    unwrap(client.POST('/api/block/publish', { body })),
   /** Plans creating a service from a declared golden path. It writes nothing. */
   fleetCreateService: (body: CreateServiceBody): Promise<CreateServiceAnswer> =>
     unwrap(client.POST('/api/fleet/services', { body })),

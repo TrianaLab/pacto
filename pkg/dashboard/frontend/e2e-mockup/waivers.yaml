@@ -68,18 +68,18 @@ waivers:
     added: 2026-11-30
     expires: 2026-12-31
     actions: [Previous page, Next page]
+  # The palette's Starter catalog group lists the starter offerings; no dashboard read serves the starter catalog yet, so
+  # the demo's palette holds the offerings its catalog publishes and these three starter tiles are absent.
   - route: build
-    owner: 510-S10 the platform builder
-    added: 2026-11-30
-    expires: 2027-03-31
-    landmarks: [pacto-dashboard]
-    actions: [+ New gate, Public web service, Database for a service, postgresql, bucket, queue, certificate, cache, observability]
+    owner: 600-M11b the demo serves the starter catalog the palette lists
+    added: 2026-12-01
+    expires: 2026-12-31
+    actions: [certificate, cache, observability]
   - route: build-code
-    owner: 510-S10 the platform builder
-    added: 2026-11-30
-    expires: 2027-03-31
-    landmarks: [pacto-dashboard]
-    actions: [+ New gate, Public web service, Database for a service, postgresql, bucket, queue, certificate, cache, observability]
+    owner: 600-M11b the demo serves the starter catalog the palette lists
+    added: 2026-12-01
+    expires: 2026-12-31
+    actions: [certificate, cache, observability]
   - route: build-new
     owner: 510-S10 the platform builder
     added: 2026-11-30

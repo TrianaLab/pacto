@@ -5,6 +5,8 @@
 import { api } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { graphOf, type Rung, type Ladder } from './delivery.ts';
+import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
 
 export type Arrival = { story: string; text: string; hint: string };
@@ -74,6 +76,40 @@ export const readFound = (): Promise<Found> => cached('arr:found', async () => {
   return { services: o.summary.services, inferred: o.summary.inferredServices, goldenPaths: o.summary.goldenPaths, providers: (p?.providers ?? []).map((x) => ({ name: x.name, status: x.status })), asOf: o.meta.asOf, completeness: o.meta.completeness };
 });
 
+// The platform map (#600, M10b): the mockup's metro builder over the environments read. Stations are environments, each
+// ladder a line through them in promotion order, the gates on each step; the palette lists the gate types the ladders hold
+// and the offerings and golden paths of the catalog. Where an offering is available per environment is no read yet
+// (515-S13): the map never draws a guess.
+export type MapGate = { type: string; label: string; steps: number };
+export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; asOf: string; completeness: string } | null;
+export function mapOf(env: Parameters<typeof graphOf>[0]): NonNullable<PlatformMap> {
+  const { rungs, ladders } = graphOf(env);
+  const gates = new Map<string, MapGate>();
+  for (const l of ladders) for (const gs of Object.values(l.gates)) for (const g of gs) {
+    const m = gates.get(g.type) ?? { type: g.type, label: g.label, steps: 0 };
+    m.steps++;
+    gates.set(g.type, m);
+  }
+  return { rungs, ladders, gates: [...gates.values()], asOf: env.asOf, completeness: env.completeness };
+}
+export const readMap = (): Promise<PlatformMap> => cached('arr:map', () => soft(api.deliveryEnvironments({}).then(mapOf)));
+export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
+
+// The platform map as declarations: one Ladder document with every line, its stations and the gates on each step, all
+// values from the read. Code mode shows it and Preview the impact plans it.
+export function mapYaml(m: NonNullable<PlatformMap>): string {
+  const q = (v: string) => (/^[a-z0-9][a-z0-9.-]*$/.test(v) ? v : JSON.stringify(v));
+  const lines = ['apiVersion: pacto.trianalab.io/v1alpha1', 'kind: Ladder', 'metadata:', '  name: platform-map', 'spec:', '  environments:'];
+  for (const r of m.rungs) lines.push(`    - name: ${q(r.name)}`);
+  lines.push(m.ladders.length ? '  ladders:' : '  ladders: []');
+  for (const l of m.ladders) {
+    lines.push(`    - name: ${q(l.name)}`, `      path: [${l.path.map(q).join(', ')}]`);
+    const g = Object.entries(l.gates).filter(([, v]) => v.length);
+    if (g.length) { lines.push('      gates:'); for (const [k, v] of g) lines.push(`        "${k.replace('>', ' -> ')}": [${v.map((x) => q(x.type)).join(', ')}]`); }
+  }
+  return lines.join('\n') + '\n';
+}
+
 // The installation as the host reads it, one fact per row with where Pacto learned it. A fact the host has not read is
 // unknown, never a default.
 export function factsOf(i: Installation | null | undefined): Fact[] {
@@ -92,7 +128,7 @@ export const readInstallation = (): Promise<Fact[] | null> => cached('arr:instal
 // The page's read, by address. Vulnerabilities and repositories read nothing yet: their answers arrive with their stories.
 export async function load(r: Route): Promise<Record<string, unknown>> {
   const [a, b] = r.seg;
-  if (a === 'build' && !b) { const [envs, offerings] = await Promise.all([readEnvs(), readOfferings()]); return { envs, offerings }; }
+  if (a === 'build' && !b) { const [map, cat] = await Promise.all([readMap(), readCatalog()]); return { map, cat }; }
   if (a === 'build' && b === 'new') return r.query.get('goal') === 'offer' ? { offerings: await readOfferings() } : {};
   if (a === 'build' && b === 'registry') return { registry: await readRegistry() };
   if (a === 'build' && b === 'environments') return { envs: await readEnvs() };

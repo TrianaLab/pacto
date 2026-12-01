@@ -22,7 +22,7 @@
   {#if goal}<CfView {goal} step={stepOf(route.query)} offerings={data.offerings} />{:else}<CfChooser unknown={route.query.get('goal') || ''} />{/if}
 {:else if a === 'build' && b === 'registry'}<ViewRegistry registry={data.registry} />
 {:else if a === 'build' && b === 'environments'}<BuildEnvironments envs={data.envs} />
-{:else if a === 'build'}<ViewBuild {route} envs={data.envs} offerings={data.offerings} />
+{:else if a === 'build'}<ViewBuild {route} map={data.map} cat={data.cat} />
 {:else if a === 'welcome'}<ViewWelcome found={data.found} />
 {:else if a === 'settings'}<ViewSettings facts={data.facts} />
 {:else if a === 'vulnerabilities'}<ViewVuln id={b ?? ''} />
