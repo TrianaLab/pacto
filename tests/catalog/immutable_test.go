@@ -86,7 +86,7 @@ func TestCatalogPassesTheBlockSuite(t *testing.T) {
 		t.Fatal(err)
 	}
 	reports, err := built.Test(t.Context())
-	if err != nil || len(reports) != 17 {
+	if err != nil || len(reports) != 18 {
 		t.Fatalf("%d reports: %v", len(reports), err)
 	}
 	for _, r := range reports {

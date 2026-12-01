@@ -5,7 +5,7 @@ outside the lists composes nothing. Names, issuer URLs, client IDs and the
 client Secret's name and key; never a secret value. Beside them, the operator
 chart a member environment installs (idp.member: at this chart's version or
 its digest, over plain HTTP from an insecure registry, with the platform's
-extra values).
+extra values) and the publisher rule a child installation inherits.
 Crossplane's ServiceAccount may get only these two ConfigMaps and the listed
 client Secrets, by name.
 */}}
@@ -57,6 +57,11 @@ data:
   {{- end }}
   {{- if has (regexReplaceAll "/.*$" (trimPrefix "oci://" $memberChart) "") (.Values.insecureRegistries | default list) }}
   insecure: "true"
+  {{- end }}
+  {{- /* The publisher rule a child installation (the pacto offering) inherits. */}}
+  {{- with dig "publishers" "registry" "" (.Values.delivery | default dict) }}
+  publishersRegistry: {{ . | quote }}
+  publishersBranch: {{ dig "publishers" "defaultBranch" "main" $.Values.delivery | quote }}
   {{- end }}
   {{- with dig "member" "values" dict $idp }}
   values: |

@@ -70,6 +70,18 @@ tests:
         documentIndex: 1
       - notExists: {path: data.values}
         documentIndex: 1
+      - notExists: {path: data.publishersRegistry}
+        documentIndex: 1
+  - it: carries the publisher rule a child installation inherits
+    template: templates/idp/allowed.yaml
+    set:
+      profile: idp
+      delivery.publishers.registry: ghcr.io/acme
+    asserts:
+      - equal: {path: data.publishersRegistry, value: ghcr.io/acme}
+        documentIndex: 1
+      - equal: {path: data.publishersBranch, value: main}
+        documentIndex: 1
   - it: carries the member chart's digest, its insecure registry and the platform's member values
     template: templates/idp/allowed.yaml
     set:

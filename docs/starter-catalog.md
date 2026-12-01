@@ -30,6 +30,7 @@ list.
 | `observability` | offering | An OTLP endpoint and auto-instrumentation through the OpenTelemetry Operator |
 | `backup` | offering | Scheduled Velero backups as CSI snapshots, file copies or database-native backups |
 | `model` | offering | An OpenAI-compatible model endpoint, self-hosted on KServe or from a provider, with a quota per calling workload |
+| `pacto` | offering | A child Pacto installation that inherits its parent's publishers and then governs itself |
 | `http-postgres` | golden path | An HTTP API with a database and its backups, in Go, Python, Java, Node or .NET |
 | `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
 | `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
@@ -42,7 +43,7 @@ and no stored credential. The one exception is the `rds` producer of
 RDS provider signed in by workload identity. Some compose another project's
 objects, so that project must run: CloudNativePG for `postgresql`, the
 Gateway API and Envoy Gateway for `http-route` and `oidc-auth`, cert-manager for `certificate`,
-external-dns for `dns-record`, Flux for `vcluster` and `cache`, External Secrets
+external-dns for `dns-record`, Flux for `vcluster`, `cache` and `pacto`, External Secrets
 Operator for `secrets-store`, agent-sandbox for `agent-sandbox`, the
 OpenTelemetry Operator for `observability`, Velero for `backup` and Envoy
 AI Gateway (plus KServe for self-hosted models) for `model`. Each of these

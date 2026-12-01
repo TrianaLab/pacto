@@ -95,7 +95,7 @@ jq -e --arg v "$PACK_VERSION" '.exit.refusal.code == "ArgumentInvalid" and (.exi
   || fail "the pack tagged $NEXT_VERSION was not refused for its version: $(cat "$WORK/mismatch.json")"
 pass "the same pack tagged $NEXT_VERSION is refused: $(jq -r .exit.refusal.message "$WORK/mismatch.json")"
 idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
-OFFERINGS=(postgresql bucket queue http-route certificate oidc-auth dns-record vcluster secrets-store agent-sandbox cache observability backup model)
+OFFERINGS=(postgresql bucket queue http-route certificate oidc-auth dns-record vcluster secrets-store agent-sandbox cache observability backup model pacto)
 for e in "${OFFERINGS[@]}" http-postgres worker-queue agent-service; do
   [ "$(repo_tags "acme/$e")" = '["1.0.0"]' ] || fail "the copy left acme/$e with tags $(repo_tags "acme/$e")"
 done
@@ -104,7 +104,7 @@ for e in "${OFFERINGS[@]}"; do
 done
 pass "pacto block publish copied every row of the plan into $REG_HOST/acme"
 idp_configurations "$PLAN" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed: $(idp_configurations "$PLAN")"
-cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e '(.items | length) == 14 and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
+cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e '(.items | length) == 15 and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
 eventually 200 cfg_healthy || fail "the Configurations never all read Healthy: $(kubectl get configurations.pkg.crossplane.io -o wide 2>&1)"
 for k in postgresqls buckets routes tlscertificates oidcauths; do
   kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextensions.crossplane.io/$k.$GROUP" --timeout=120s >/dev/null \
