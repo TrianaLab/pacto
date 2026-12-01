@@ -405,9 +405,6 @@ func (d *demoDelivery) replay(start time.Time) error {
 	if err := d.frozenHeld(); err != nil {
 		return err
 	}
-	if err := d.agentRegions(); err != nil {
-		return err
-	}
 	for _, s := range d.stages {
 		s.Status.Proposal = d.proposal(s)
 	}
@@ -520,14 +517,17 @@ func watched(check *delivery.Recheck) delivery.Condition {
 // frozenHeld freezes checkout in prod-us, a region that advises, and raises
 // the promote of the version test offers there: a person of team checkout
 // approves it, and once approved it still waits until a person unfreezes the
-// Stage.
+// Stage. Then pay-agent raises its regional promotes (agentRegions).
 func (d *demoDelivery) frozenHeld() error {
 	st := d.stage("prod-us", "checkout")
 	st.Status.Level = delivery.LevelAdvise
 	st.Status.Frozen, st.Status.FrozenReason = true, "frozen by alice@example.com while the prod-us payment database fails over"
 	_, _, err := d.propose(delivery.Request{Namespace: "prod-us", Stage: "checkout", To: story.ArtifactDigest("checkout", "1.9.0"),
 		Reason: "checkout 1.9.0 passed test", OnBehalfOf: story.Dana.User}, story.PayAgent)
-	return err
+	if err != nil {
+		return err
+	}
+	return d.agentRegions()
 }
 
 // agentRegions has pay-agent promote the version test runs into the two
