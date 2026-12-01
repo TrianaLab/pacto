@@ -188,6 +188,7 @@ ReadOnlyProfile
 SourceURLHasCredentials
 SourceNotAllowedByProject
 PromotionOwned
+AdoptionSourceMismatch
 NotForThisCluster
 RequestExpired
 AmbiguousStage

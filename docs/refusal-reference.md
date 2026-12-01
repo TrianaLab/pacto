@@ -223,6 +223,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SourceURLHasCredentials` | Pacto checked the source URL it would sign into the plan and it carries a user, a query or a fragment, which may hold a credential | move the credential to the Argo CD repository Secret or the Flux secretRef, in Git | `pacto_block_plan` |
 | `SourceNotAllowedByProject` | Pacto checked the AppProject of the declared Application and its sourceRepos do not allow the signed bundle's OCI repository | add the OCI repository to the AppProject's sourceRepos, in Git | `pacto_block_plan` |
 | `PromotionOwned` | Pacto checked who owns promotion on the cluster and another tool's promoter does, or Pacto could not tell, so Pacto gates and switches no source | `pacto delivery ladder` | `pacto_delivery_status` |
+| `AdoptionSourceMismatch` | Pacto checked the source it recorded to return to against the source the adopt switched from and they differ, so it switches nothing back | `pacto delivery explain <operation>, then restore the source in Git and remove the apply-ref label with break-glass` | `pacto_delivery_explain` |
 
 ## Member clusters
 

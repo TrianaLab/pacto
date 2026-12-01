@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -188,8 +189,10 @@ func TestAdoptPassRecordsSourceInPrivateState(t *testing.T) {
 	ae := newAdoptEnv(t, nil)
 	ae.pass(t)
 	uid := ae.stage(t, "payments-staging", "payments-staging").UID
-	want := []recordedSource{{Stage: uid, Source: delivery.SourceRef{Kind: "git", URL: adoptGit, Revision: "main", Path: "deploy"}}}
-	if s := ae.state(t); !slices.Equal(s.Sources, want) {
+	want := []recordedSource{{Stage: uid, Object: delivery.DeclaredObject{Kind: delivery.KindApplication, Namespace: "payments-staging", Name: "payments"},
+		Source: delivery.SourceRef{Kind: "git", URL: adoptGit, Revision: "main", Path: "deploy"},
+		Spec:   map[string]any{"source": map[string]any{"repoURL": adoptGit, "targetRevision": "main", "path": "deploy"}}}}
+	if s := ae.state(t); !reflect.DeepEqual(s.Sources, want) {
 		t.Fatalf("sources %+v", s.Sources)
 	}
 	// A later pass never overwrites the first source: it is what a release
@@ -204,12 +207,12 @@ func TestAdoptPassRecordsSourceInPrivateState(t *testing.T) {
 		t.Fatal(err)
 	}
 	ae.pass(t)
-	if s := ae.state(t); !slices.Equal(s.Sources, want) {
+	if s := ae.state(t); !reflect.DeepEqual(s.Sources, want) {
 		t.Fatalf("overwritten %+v", s.Sources)
 	}
 	// A source over the bound is refused, never cut.
 	st := &placementState{}
-	if why := st.recordSource("u2", delivery.SourceRef{URL: strings.Repeat("x", maxRecordedSource)}); !strings.Contains(why, "at most 2048") || st.state.Sources != nil {
+	if why := st.recordSource(recordedSource{Stage: "u2", Source: delivery.SourceRef{URL: strings.Repeat("x", maxRecordedSource)}}); !strings.Contains(why, "at most 2048") || st.state.Sources != nil {
 		t.Fatalf("bound %q %+v", why, st.state.Sources)
 	}
 	// A Stage Pacto no longer owns takes its source with it.
@@ -448,9 +451,9 @@ func TestRaiseOperationSharedByStageAndEnvironment(t *testing.T) {
 	if squat, err := raiseOperation(t.Context(), f.c, stage, op.Name, spec); !strings.Contains(squat, "is taken by") || err != nil {
 		t.Fatalf("squat %q %v", squat, err)
 	}
-	// raiseAdopt reports a squat as an error.
+	// raiseSwitch reports a squat as an error.
 	f.r.Policy.ControllerUser = "other"
-	if _, err := f.r.raiseAdopt(t.Context(), stage, delivery.AdoptionPlan{Source: &delivery.SourceSwitch{To: delivery.SourceRef{Revision: dB}}}); err != nil {
+	if _, err := f.r.raiseSwitch(t.Context(), stage, delivery.TypeAdopt, delivery.AdoptionPlan{Source: &delivery.SourceSwitch{To: delivery.SourceRef{Revision: dB}}}); err != nil {
 		t.Fatalf("an open adopt is kept: %v", err)
 	}
 }
@@ -516,14 +519,14 @@ func TestAdoptPassWritesThatFail(t *testing.T) {
 		return errors.New("list refused")
 	}})
 	ae.r.APIReader = listFails
-	if _, err := ae.r.raiseAdopt(t.Context(), stage, plan); err == nil || err.Error() != "list refused" {
+	if _, err := ae.r.raiseSwitch(t.Context(), stage, delivery.TypeAdopt, plan); err == nil || err.Error() != "list refused" {
 		t.Fatalf("list %v", err)
 	}
 	ae.r.APIReader = ae.c
 	ae.r.Client = interceptor.NewClient(ae.c, interceptor.Funcs{Create: func(context.Context, client.WithWatch, client.Object, ...client.CreateOption) error {
 		return errors.New("create refused")
 	}})
-	if _, err := ae.r.raiseAdopt(t.Context(), stage, plan); err == nil || err.Error() != "create refused" {
+	if _, err := ae.r.raiseSwitch(t.Context(), stage, delivery.TypeAdopt, plan); err == nil || err.Error() != "create refused" {
 		t.Fatalf("create %v", err)
 	}
 	// Another actor's operation under the adopt's name is refused, and the
@@ -538,7 +541,7 @@ func TestAdoptPassWritesThatFail(t *testing.T) {
 	if err := ae.c.Create(t.Context(), squat); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ae.r.raiseAdopt(t.Context(), stage, plan); err == nil || !strings.Contains(err.Error(), "is taken by") {
+	if _, err := ae.r.raiseSwitch(t.Context(), stage, delivery.TypeAdopt, plan); err == nil || !strings.Contains(err.Error(), "is taken by") {
 		t.Fatalf("squat %v", err)
 	}
 	ae.r.Client = interceptor.NewClient(ae.c, interceptor.Funcs{Create: func(ctx context.Context, c client.WithWatch, o client.Object, opts ...client.CreateOption) error {
@@ -571,6 +574,14 @@ func TestAdoptPassFluxKustomizationFromGit(t *testing.T) {
 	pe.r.AdoptCandidate = func(context.Context, delivery.ServiceRef, string, string) (*delivery.AdoptionCandidate, string, error) {
 		return &delivery.AdoptionCandidate{URL: pe.root + "/payments-deploy", Digest: dB, Version: "1.0.0", Signed: true}, "", nil
 	}
+	// With no keyless publisher identity the pointer could verify, nothing
+	// is raised.
+	pe.pass(t)
+	if s := pe.stage(t, "payments-staging", "payments-staging"); adoptedCond(s) == nil || adoptedCond(s).Reason != string(refusal.NoSignedBundle) {
+		t.Fatalf("no identity %+v", s.Status.Conditions)
+	}
+	pe.accepted["payments"].Identity = &delivery.PublisherIdentity{Issuer: "https://token.actions.githubusercontent.com",
+		Subject: "https://github.com/acme/payments/.github/workflows/ci.yml@refs/heads/main", Repository: "https://github.com/acme/payments"}
 	pe.pass(t)
 	// The Stage applies through the pointer the switch creates.
 	if s := pe.stage(t, "payments-staging", "payments-staging"); s.Spec.ApplyRef != (delivery.ApplyRef{Kind: delivery.ApplierFlux, Name: "payments-staging"}) {
@@ -594,7 +605,7 @@ func TestAdoptPlanReadsThePassObjects(t *testing.T) {
 	stage := e.getStage()
 	envs := &EnvironmentReconciler{}
 	d := &delivery.ObjectsDiff{Unchanged: 1, Completeness: "complete"}
-	envs.keepAdoptObjects(stage, d)
+	envs.keepAdoptRead(stage, d, nil)
 	e.op.Environments = envs
 	op := opObj("a1", delivery.TypeAdopt, "", dB, adoptController)
 	op.Spec.Facet = delivery.FacetSource

@@ -35,7 +35,7 @@ tests:
           content:
             apiGroups: [source.toolkit.fluxcd.io]
             resources: [ocirepositories]
-            verbs: [get, list, watch, patch]
+            verbs: [get, list, watch, create, patch, delete]
         template: templates/delivery/rbac.yaml
         # the promoter ClusterRole (its binding shares the name)
         documentIndex: 1
@@ -44,7 +44,7 @@ tests:
           content:
             apiGroups: [helm.toolkit.fluxcd.io]
             resources: [helmreleases]
-            verbs: [get, list, watch]
+            verbs: [get, list, watch, patch]
         template: templates/delivery/rbac.yaml
         documentIndex: 1
       - containsDocument:
@@ -77,7 +77,7 @@ tests:
           content:
             apiGroups: [source.toolkit.fluxcd.io]
             resources: [ocirepositories]
-            verbs: [get, list, watch, patch]
+            verbs: [get, list, watch, create, patch, delete]
         template: templates/delivery/rbac.yaml
         documentIndex: 1
 

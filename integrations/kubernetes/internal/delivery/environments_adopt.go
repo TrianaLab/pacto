@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -43,7 +44,8 @@ import (
 // reason when Pacto cannot plan the switch, or while the adopt waits.
 const ConditionAdopted = "Adopted"
 
-// reasonAdoptWaiting is the Adopted reason while the adopt waits for a person.
+// reasonAdoptWaiting is the Adopted reason while the adopt or the release
+// waits for a person.
 const reasonAdoptWaiting = "AwaitingApproval"
 
 // adoptionsKey is the key of PlacementsConfigMap listing, per declared
@@ -57,9 +59,15 @@ const maxRecordedSource = 2048
 // recordedSource is the source a declared application applied from when its
 // adopt was raised, keyed by the managed Stage UID: what a release returns to.
 // Only the private state holds it, so whoever edits a Stage cannot change it.
+// Object is the declared object, Spec the spec fields a release patches back
+// (nil values remove what the adopt added) and Pointer the UID of the
+// pointer OCIRepository a Flux switch created, which a release deletes.
 type recordedSource struct {
-	Stage  types.UID          `json:"stage"`
-	Source delivery.SourceRef `json:"source"`
+	Stage   types.UID               `json:"stage"`
+	Object  delivery.DeclaredObject `json:"object"`
+	Source  delivery.SourceRef      `json:"source"`
+	Spec    map[string]any          `json:"spec,omitempty"`
+	Pointer types.UID               `json:"pointer,omitempty"`
 }
 
 // adoptionKinds are the kinds that declare a switch, with the flag that
@@ -152,12 +160,28 @@ func compareDeclared(a, b delivery.DeclaredObject) int {
 }
 
 // adoptPass plans the switch of every declared object, in a stable order,
-// and records what each got.
+// then the release of every switched one whose declaration is gone, and
+// records what each got.
 func (r *EnvironmentReconciler) adoptPass(ctx context.Context, st *placementState, production []string) {
 	st.adoptions = []delivery.Adoption{}
 	for _, o := range slices.SortedFunc(maps.Keys(st.declared), compareDeclared) {
 		st.adoptions = append(st.adoptions, r.adoptOne(ctx, st, o, production))
 	}
+	keep := st.state.Sources[:0]
+	for _, rec := range slices.Clone(st.state.Sources) {
+		if _, declared := st.declared[rec.Object]; declared {
+			keep = append(keep, rec)
+			continue
+		}
+		a, kept := r.releaseOne(ctx, st, rec)
+		if kept {
+			keep = append(keep, rec)
+		}
+		if a != nil {
+			st.adoptions = append(st.adoptions, *a)
+		}
+	}
+	st.state.Sources = keep
 }
 
 // adoptOne plans the switch of o and raises its adopt, or says why not.
@@ -189,13 +213,19 @@ func (r *EnvironmentReconciler) adoptOne(ctx context.Context, st *placementState
 		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), a.Refusal.Message)
 		return a
 	}
-	if why := st.recordSource(stage.UID, plan.Source.From); why != "" {
+	if o.Kind != delivery.KindApplication && t.e.deploy == nil {
+		a.Refusal = refusal.New(refusal.NoSignedBundle, "publish.deploy", "the accepted version of "+t.svc.Name+
+			" names no deploy artifact signed by a keyless publisher identity, which the pointer Pacto creates verifies").WithSubject(what)
+		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), a.Refusal.Message)
+		return a
+	}
+	if why := st.recordSource(recordedSource{Stage: stage.UID, Object: o, Source: plan.Source.From, Spec: restoreSpec(o.Kind, u)}); why != "" {
 		a.Refusal = refusal.New(refusal.Unplannable, "spec.source", why).WithSubject(what)
 		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), why)
 		return a
 	}
-	r.keepAdoptObjects(stage, plan.Objects)
-	name, err := r.raiseAdopt(ctx, stage, plan)
+	r.keepAdoptRead(stage, plan.Objects, t.e.deploy)
+	name, err := r.raiseSwitch(ctx, stage, delivery.TypeAdopt, plan)
 	if err != nil {
 		st.missed = append(st.missed, "the adopt of "+what+": "+err.Error())
 		return a
@@ -362,29 +392,75 @@ func (r *EnvironmentReconciler) liveObjects(ctx context.Context, kind string, u 
 	return objs, doc, nil
 }
 
-// recordSource records from as the source the managed Stage uid returns to
-// on release, unless one is recorded already: the first switch's source
-// stays. why says why it cannot be recorded.
-func (st *placementState) recordSource(uid types.UID, from delivery.SourceRef) string {
-	if slices.ContainsFunc(st.state.Sources, func(s recordedSource) bool { return s.Stage == uid }) {
+// recordSource records rec, the source its managed Stage returns to on
+// release, unless one is recorded already: the first switch's source stays.
+// why says why it cannot be recorded.
+func (st *placementState) recordSource(rec recordedSource) string {
+	if slices.ContainsFunc(st.state.Sources, func(s recordedSource) bool { return s.Stage == rec.Stage }) {
 		return ""
 	}
-	if b, _ := json.Marshal(from); len(b) > maxRecordedSource {
+	if b, _ := json.Marshal(rec); len(b) > maxRecordedSource {
 		return fmt.Sprintf("the source is %d bytes; Pacto records at most %d to return to", len(b), maxRecordedSource)
 	}
-	st.state.Sources = append(st.state.Sources, recordedSource{Stage: uid, Source: from})
+	st.state.Sources = append(st.state.Sources, rec)
 	return ""
 }
 
-// keepAdoptObjects keeps the objects diff the pass read for stage, which the
-// adopt's plan shows.
-func (r *EnvironmentReconciler) keepAdoptObjects(stage *dv1.Stage, d *delivery.ObjectsDiff) {
+// restoreSpec is the spec fields of u a release patches back: the Argo CD
+// source, the Flux sourceRef and path, or the HelmRelease chart. A field u
+// does not set is nil, so the patch removes what the adopt added.
+func restoreSpec(kind string, u *unstructured.Unstructured) map[string]any {
+	field := func(path ...string) any {
+		v, ok, _ := unstructured.NestedFieldCopy(u.Object, append([]string{"spec"}, path...)...)
+		if !ok {
+			return nil
+		}
+		return v
+	}
+	switch kind {
+	case delivery.KindApplication:
+		return map[string]any{"source": map[string]any{"repoURL": field("source", "repoURL"),
+			"targetRevision": field("source", "targetRevision"), "path": field("source", "path")}}
+	case delivery.KindHelmRelease:
+		return map[string]any{"chart": field("chart"), "chartRef": nil}
+	}
+	ref, _ := field("sourceRef").(map[string]any)
+	if _, ok := ref["namespace"]; ref != nil && !ok {
+		ref["namespace"] = nil // the adopt's pointer is in the object's namespace
+	}
+	return map[string]any{"sourceRef": ref, "path": field("path")}
+}
+
+// adoptRead is what the last adoption pass read for a managed Stage: the
+// objects diff the plan shows and the pointer a Flux switch creates.
+type adoptRead struct {
+	objects *delivery.ObjectsDiff
+	pointer *delivery.FluxApplierInput
+}
+
+// keepAdoptRead keeps what the pass read for stage: the objects diff the
+// adopt's plan shows and the pointer input a Flux switch creates from.
+func (r *EnvironmentReconciler) keepAdoptRead(stage *dv1.Stage, d *delivery.ObjectsDiff, pointer *delivery.FluxApplierInput) {
 	r.adoptMu.Lock()
 	defer r.adoptMu.Unlock()
 	if r.adoptObjects == nil {
-		r.adoptObjects = map[types.NamespacedName]*delivery.ObjectsDiff{}
+		r.adoptObjects = map[types.NamespacedName]adoptRead{}
 	}
-	r.adoptObjects[client.ObjectKeyFromObject(stage)] = d
+	r.adoptObjects[client.ObjectKeyFromObject(stage)] = adoptRead{objects: d, pointer: pointer}
+}
+
+// adoptPointer is a copy of the pointer input the last pass read for the
+// Stage key, nil when none did: the switch then waits for the next pass.
+// ponytail: in memory, so a promoter that restarts waits one pass.
+func (r *EnvironmentReconciler) adoptPointer(key types.NamespacedName) *delivery.FluxApplierInput {
+	r.adoptMu.Lock()
+	defer r.adoptMu.Unlock()
+	p := r.adoptObjects[key].pointer
+	if p == nil {
+		return nil
+	}
+	c := *p
+	return &c
 }
 
 // AdoptionObjects is the objects diff the last adoption pass read for the
@@ -397,26 +473,30 @@ func (r *EnvironmentReconciler) AdoptionObjects(key types.NamespacedName) *deliv
 	}
 	r.adoptMu.Lock()
 	defer r.adoptMu.Unlock()
-	return r.adoptObjects[key]
+	return r.adoptObjects[key].objects
 }
 
-// raiseAdopt raises the one open adopt of stage, named after its intent, and
-// returns its name; an adopt still open on the Stage is kept, whatever it
-// switches to.
-func (r *EnvironmentReconciler) raiseAdopt(ctx context.Context, stage *dv1.Stage, plan delivery.AdoptionPlan) (string, error) {
+// raiseSwitch raises the one open adopt or release (typ) of stage, named
+// after its intent, and returns its name; a source switch still open on the
+// Stage is kept, whatever it switches to. An adopt names the bundle digest
+// it moves to; a release the digest that runs, which stays.
+func (r *EnvironmentReconciler) raiseSwitch(ctx context.Context, stage *dv1.Stage, typ string, plan delivery.AdoptionPlan) (string, error) {
 	ops, err := stageOps(ctx, r.APIReader, stage.Namespace, stage.Name)
 	if err != nil {
 		return "", err
 	}
 	if i := slices.IndexFunc(ops, func(o dv1.Operation) bool {
-		return o.Spec.Type == delivery.TypeAdopt && o.Status.Phase != delivery.PhaseConcluded
+		return o.Spec.Facet == delivery.FacetSource && o.Status.Phase != delivery.PhaseConcluded
 	}); i >= 0 {
 		return ops[i].Name, nil
 	}
-	spec := delivery.OperationSpec{Type: delivery.TypeAdopt, Stage: stage.Name, Facet: delivery.FacetSource, Source: plan.Source,
-		Params: delivery.Params{To: plan.Source.To.Revision}, Actor: delivery.Actor{User: r.Policy.ControllerUser},
-		Reason: plan.Declaration}
-	name := stage.Name + "-adopt-" + strings.TrimPrefix(delivery.IntentDigest(spec, stage.Spec), "sha256:")[:10]
+	params, word := delivery.Params{To: plan.Source.To.Revision}, "-adopt-"
+	if typ == delivery.TypeRelease {
+		params, word = delivery.Params{From: plan.Source.From.Revision, To: plan.Source.From.Revision}, "-release-"
+	}
+	spec := delivery.OperationSpec{Type: typ, Stage: stage.Name, Facet: delivery.FacetSource, Source: plan.Source,
+		Params: params, Actor: delivery.Actor{User: r.Policy.ControllerUser}, Reason: plan.Declaration}
+	name := stage.Name + word + strings.TrimPrefix(delivery.IntentDigest(spec, stage.Spec), "sha256:")[:10]
 	squat, err := raiseOperation(ctx, r.Client, stage, name, spec)
 	if err != nil {
 		return "", err
@@ -460,4 +540,84 @@ func (r *EnvironmentReconciler) setAdopted(ctx context.Context, st *placementSta
 	if err != nil {
 		st.missed = append(st.missed, "the Stage "+stage.Namespace+"/"+stage.Name+" condition "+ConditionAdopted+": "+err.Error())
 	}
+}
+
+// releaseOne raises the release of the switched object rec records, whose
+// declaration is gone, from the source recorded when it was adopted. kept
+// says rec stays recorded: an object that is gone or was never switched
+// forgets it, so nothing is released.
+func (r *EnvironmentReconciler) releaseOne(ctx context.Context, st *placementState, rec recordedSource) (*delivery.Adoption, bool) {
+	var stage *dv1.Stage
+	for _, s := range st.byName {
+		if s.UID == rec.Stage {
+			stage = s
+		}
+	}
+	if stage == nil {
+		return nil, true // bound() forgets it once Pacto no longer owns the Stage
+	}
+	o := rec.Object
+	what := o.Kind + " " + o.Namespace + "/" + o.Name
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(declaredGVK(o.Kind))
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, u)
+	switch {
+	case apierrors.IsNotFound(err):
+		return nil, false
+	case err != nil:
+		st.missed = append(st.missed, "the released "+what+": "+err.Error())
+		return nil, true
+	case u.GetLabels()[delivery.ApplyRefLabel] != stage.Name || !isSwitched(o.Kind, u):
+		return nil, false // never switched: an open adopt finds no declaration and switches nothing
+	}
+	step, by, _ := delivery.ParseDeclaration(o, u.GetAnnotations(), false, false)
+	a := &delivery.Adoption{Object: o, Step: step, DeclaredBy: by, Stage: stage.Namespace + "/" + stage.Name, AsOf: r.Now().UTC().Format(time.RFC3339)}
+	if step == delivery.AdoptionObserve {
+		a.DeclaredBy = ""
+	}
+	in := delivery.AdoptionInput{Object: o, Step: step, Obj: u.Object, Service: stage.Spec.Service.Name, StageNamespace: stage.Namespace,
+		Environment: stage.Spec.Environment, DeliveryOn: true, Now: r.Now(), Recorded: &rec.Source}
+	in.Live, in.LiveDocs, in.LiveUnread = r.liveObjects(ctx, o.Kind, u)
+	plan := delivery.PlanAdoption(in)
+	if from, err := r.adoptedFrom(ctx, stage); err != nil {
+		st.missed = append(st.missed, "the adopt of "+what+": "+err.Error())
+		return a, true
+	} else if from != nil && *from != rec.Source {
+		plan.Refusals = append(plan.Refusals, refusal.New(refusal.AdoptionSourceMismatch, "source.to",
+			"Pacto recorded "+rec.Source.URL+" to return to, and the adopt it ran switched from "+from.URL).WithSubject(what))
+	}
+	if len(plan.Refusals) > 0 {
+		a.Refusal = plan.Refusals[0]
+		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), a.Refusal.Message)
+		return a, true
+	}
+	r.keepAdoptRead(stage, plan.Objects, nil)
+	name, err := r.raiseSwitch(ctx, stage, delivery.TypeRelease, plan)
+	if err != nil {
+		st.missed = append(st.missed, "the release of "+what+": "+err.Error())
+		return a, true
+	}
+	a.Operation = name
+	r.setAdopted(ctx, st, stage, reasonAdoptWaiting, "the release "+name+" waits for a person to approve the return to "+rec.Source.URL)
+	return a, true
+}
+
+// adoptedFrom is the source the newest adopt that switched stage moved from,
+// as its spec, which the recorder signs, holds; nil when no such adopt is
+// kept.
+// ponytail: an adopt the recorded TTL deleted is not compared; reading its
+// signed record would cover that.
+func (r *EnvironmentReconciler) adoptedFrom(ctx context.Context, stage *dv1.Stage) (*delivery.SourceRef, error) {
+	ops, err := stageOps(ctx, r.APIReader, stage.Namespace, stage.Name)
+	if err != nil {
+		return nil, err
+	}
+	var from *delivery.SourceRef
+	var at time.Time
+	for _, o := range ops {
+		if o.Spec.Type == delivery.TypeAdopt && o.Status.Applied && o.Spec.Source != nil && !o.CreationTimestamp.Time.Before(at) {
+			from, at = &o.Spec.Source.From, o.CreationTimestamp.Time
+		}
+	}
+	return from, nil
 }

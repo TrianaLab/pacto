@@ -133,7 +133,7 @@ type EnvironmentReconciler struct {
 	// adoptObjects is, by managed Stage, the objects diff the last adoption
 	// pass read, which the adopt's plan shows (AdoptionObjects).
 	adoptMu      sync.Mutex
-	adoptObjects map[types.NamespacedName]*delivery.ObjectsDiff
+	adoptObjects map[types.NamespacedName]adoptRead
 }
 
 // SetupWithManager registers the pass on Namespace and, when the cluster

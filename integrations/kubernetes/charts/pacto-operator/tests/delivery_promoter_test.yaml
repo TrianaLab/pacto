@@ -253,7 +253,7 @@ tests:
             name: PACTO_INSECURE_REGISTRIES
             value: reg:5000,other:5000
 
-  - it: grants the promoter only the digest write on Flux sources, nothing on workloads
+  - it: grants the promoter the digest write and the adoption pointer on Flux sources, nothing on workloads
     template: templates/delivery/rbac.yaml
     asserts:
       - contains:
@@ -261,6 +261,13 @@ tests:
           content:
             apiGroups: [source.toolkit.fluxcd.io]
             resources: [ocirepositories]
+            verbs: [get, list, watch, create, patch, delete]
+        documentIndex: 1
+      - contains:
+          path: rules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            resources: [kustomizations]
             verbs: [get, list, watch, patch]
         documentIndex: 1
       - contains:
@@ -583,3 +590,37 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: --admission-policies=d-pacto-operator-delivery-operation,d-pacto-operator-delivery-cancel,d-pacto-operator-delivery-approval,d-pacto-operator-delivery-pointer,d-pacto-operator-delivery-applier,d-pacto-operator-delivery-promoter-writes,d-pacto-operator-delivery-status,d-pacto-operator-delivery-applier-helmrelease
+
+  - it: grants the source switch verbs on Flux objects only with Flux delivery on
+    template: templates/delivery/rbac.yaml
+    set:
+      delivery.flux.enabled: false
+      delivery.argocd.enabled: true
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [kustomize.toolkit.fluxcd.io]
+            resources: [kustomizations]
+            verbs: [get, list, watch, patch]
+        documentIndex: 1
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [source.toolkit.fluxcd.io]
+            resources: [ocirepositories]
+            verbs: [get, list, watch, create, patch, delete]
+        documentIndex: 1
+
+  - it: grants patch on HelmReleases for their source switch when Flux delivery is on
+    template: templates/delivery/rbac.yaml
+    set:
+      delivery.flux.enabled: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [helm.toolkit.fluxcd.io]
+            resources: [helmreleases]
+            verbs: [get, list, watch, patch]
+        documentIndex: 1

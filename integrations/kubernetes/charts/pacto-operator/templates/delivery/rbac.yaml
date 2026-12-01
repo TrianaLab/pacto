@@ -47,9 +47,12 @@ rules:
     resources: [validatingadmissionpolicies, validatingadmissionpolicybindings]
     verbs: [get, list, watch]
   {{- if include "pacto-operator.delivery.flux" . }}
+  # It creates the pointer of a declared Kustomization or HelmRelease it
+  # switches to the signed bundle, and deletes it on the way back; admission
+  # holds it to pointers labelled managed-by=pacto.
   - apiGroups: [source.toolkit.fluxcd.io]
     resources: [ocirepositories]
-    verbs: [get, list, watch, patch]
+    verbs: [get, list, watch, create, patch, delete]
   {{- end }}
   # It emits Events on the operations and Stages it holds, concludes, rolls
   # back and freezes.
@@ -72,14 +75,16 @@ rules:
     verbs: [get]
   {{- end }}
   {{- if include "pacto-operator.delivery.flux" . }}
+  # It switches the source of a declared Kustomization or HelmRelease and
+  # back: admission holds the patch to sourceRef and path (chart and chartRef).
   - apiGroups: [kustomize.toolkit.fluxcd.io]
     resources: [kustomizations]
-    verbs: [get, list, watch]
+    verbs: [get, list, watch, patch]
   {{- end }}
   {{- if include "pacto-operator.delivery.fluxHelm" . }}
   - apiGroups: [helm.toolkit.fluxcd.io]
     resources: [helmreleases]
-    verbs: [get, list, watch]
+    verbs: [get, list, watch, patch]
   {{- end }}
   - apiGroups: [pacto.trianalab.io]
     resources: [pactos]

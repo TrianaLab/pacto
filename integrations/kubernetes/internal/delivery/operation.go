@@ -410,19 +410,27 @@ func (r *OperationReconciler) takeLock(ctx context.Context, op *dv1.Operation, s
 	if concludedOn(s.Status, op.UID) != nil {
 		return "", errConcluded // a stale read: this operation concluded already
 	}
-	if holder := s.Status.Locks[facet]; holder != "" && holder != uid {
-		free, err := r.lockFree(ctx, op, holder)
-		if err != nil {
-			return "", err
-		}
-		if !free {
-			return "waiting for operation " + holder + " to release the " + facet + " lock", errWait
+	// A source switch moves the pointer too, so it waits for a pointer
+	// operation as for another switch.
+	facets := []string{facet}
+	if facet == delivery.FacetSource {
+		facets = append(facets, delivery.FacetPointer)
+	}
+	for _, f := range facets {
+		if holder := s.Status.Locks[f]; holder != "" && holder != uid {
+			free, err := r.lockFree(ctx, op, holder)
+			if err != nil {
+				return "", err
+			}
+			if !free {
+				return "waiting for operation " + holder + " to release the " + f + " lock", errWait
+			}
 		}
 	}
 	if s.Status.Frozen && op.Spec.Type == delivery.TypePromote {
 		return "the Stage is frozen: " + s.Status.FrozenReason, errWait
 	}
-	if op.Spec.Facet != delivery.FacetProvision && s.Status.Pointer != op.Spec.Params.From {
+	if op.Spec.Facet != delivery.FacetProvision && op.Spec.Facet != delivery.FacetSource && s.Status.Pointer != op.Spec.Params.From {
 		return "", errPointerMoved
 	}
 	if s.Status.Locks == nil {
@@ -512,6 +520,9 @@ func (r *OperationReconciler) movePointer(ctx context.Context, op *dv1.Operation
 func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, error) {
 	if r.passed(op.Status.Times.ExecutionDeadline) {
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Errored, freeze: true, reason: "ExecutionDeadline: the applier did not confirm the version in time"})
+	}
+	if op.Spec.Facet == delivery.FacetSource {
+		return r.runSource(ctx, op, stage)
 	}
 	from, to := op.Spec.Params.From, op.Spec.Params.To
 	if !op.Status.Applied {

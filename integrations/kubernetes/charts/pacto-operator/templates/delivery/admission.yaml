@@ -22,8 +22,48 @@ their first approved promote. */}}
 {{- $promoterManaged := printf "request.userInfo.username == '%s' && (%s || %s)" $controller $managed $wasManaged }}
 {{- $applierLifecycle := $lifecycleRule }}
 {{- if $createAppliers }}{{ $applierLifecycle = printf "%s ||\n        (%s)" $lifecycleRule $promoterManaged }}{{ end }}
+{{- /* With Flux delivery on, the adopt of a declared Kustomization or
+HelmRelease creates its pointer, and the release deletes it: the promoter
+creates and deletes an OCIRepository labelled managed-by=pacto and named after
+its apply-ref label (<service>-<environment>), the managed Stage's name. */}}
+{{- $pointerLifecycle := $applierLifecycle }}
+{{- if and (include "pacto-operator.delivery.flux" .) (not $createAppliers) }}
+{{- $pointerLifecycle = printf "%s ||\n        (%s &&\n        (request.operation == 'DELETE' ? oldObject : object).metadata.name == (request.operation == 'DELETE' ? oldObject : object).metadata.labels['delivery.pacto.trianalab.io/apply-ref'])" $lifecycleRule $promoterManaged }}
+{{- end }}
 {{- $unsuspend := "" }}
 {{- if $createAppliers }}{{ $unsuspend = printf "(f == 'suspend' && request.userInfo.username == '%s' && %s) || " $controller $wasManaged }}{{ end }}
+{{- /* The source switch of a declared application (adopt, release): the
+promoter's one UPDATE that labels an object it did not create or drops that
+label. An adopt starts from an unlabelled object that declares
+pacto.trianalab.io/delivery: oci and labels it; a release starts from a
+labelled one that no longer declares it and drops the label. Each policy adds
+which fields the switch may change. */}}
+{{- $applyRefKey := "'delivery.pacto.trianalab.io/apply-ref'" }}
+{{- $labelled := printf "has(object.metadata.labels) && %s in object.metadata.labels && object.metadata.labels[%s] != ''" $applyRefKey $applyRefKey }}
+{{- $wasLabelled := printf "has(oldObject.metadata.labels) && %s in oldObject.metadata.labels" $applyRefKey }}
+{{- $declaresOCI := "has(object.metadata.annotations) && 'pacto.trianalab.io/delivery' in object.metadata.annotations && object.metadata.annotations['pacto.trianalab.io/delivery'] == 'oci'" }}
+{{- $adopts := printf "request.operation == 'UPDATE' && request.userInfo.username == '%s' && !(%s) && %s && %s" $controller $wasLabelled $labelled $declaresOCI }}
+{{- $releases := printf "request.operation == 'UPDATE' && request.userInfo.username == '%s' && %s && !(has(object.metadata.labels) && %s in object.metadata.labels) && !(%s)" $controller $wasLabelled $applyRefKey $declaresOCI }}
+{{- /* On an Argo CD Application the switch changes only spec.source.repoURL,
+path, targetRevision and helm.valueFiles, never spec.destination, project or
+sources; an adopt lands on an oci:// repository at a digest. Both Argo CD
+policies define variables.source and variables.oldSource. */}}
+{{- $argoSwitchVars := `
+    - name: switchHelm
+      expression: "has(object.spec.source) && has(object.spec.source.helm) ? object.spec.source.helm : {}"
+    - name: switchOldHelm
+      expression: "has(oldObject.spec.source) && has(oldObject.spec.source.helm) ? oldObject.spec.source.helm : {}"
+    - name: switchFields
+      expression: >-
+        object.spec.all(k, k == 'source' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
+        oldObject.spec.all(k, k == 'source' || k in object.spec) &&
+        variables.source.all(k, k in ['repoURL', 'path', 'targetRevision', 'helm'] || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
+        variables.oldSource.all(k, k in ['repoURL', 'path', 'targetRevision', 'helm'] || k in variables.source) &&
+        variables.switchHelm.all(k, k == 'valueFiles' || (k in variables.switchOldHelm && variables.switchHelm[k] == variables.switchOldHelm[k])) &&
+        variables.switchOldHelm.all(k, k == 'valueFiles' || k in variables.switchHelm)` }}
+{{- $argoAdopt := printf "%s && variables.switchFields &&\n        has(object.spec.source) && has(object.spec.source.repoURL) && object.spec.source.repoURL.startsWith('oci://') &&\n        has(object.spec.source.targetRevision) && object.spec.source.targetRevision.matches('^sha256:[a-f0-9]{64}$')" $adopts }}
+{{- $argoRelease := printf "%s && variables.switchFields" $releases }}
+{{- $argoSwitchRules := printf "\n    - name: adopts\n      expression: >-\n        %s\n    - name: releases\n      expression: >-\n        %s" $argoAdopt $argoRelease }}
 {{- /* Agents are told apart by how they sign in: a service account, any other
 system: user (control-plane components, nodes, anonymous), an unauthenticated
 request or a member of agentGroups. With the deprecated identities.humanGroups
@@ -360,7 +400,7 @@ spec:
         (variables.rootName == '' && variables.oldRootName == 'pacto-trusted-root'))
   validations:
     - expression: >-
-        {{ $applierLifecycle }}
+        {{ $pointerLifecycle }}
       message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
       reason: Forbidden
     - expression: >-
@@ -483,6 +523,8 @@ spec:
       expression: "has(object.spec.source) ? object.spec.source : {}"
     - name: oldSource
       expression: "has(oldObject.spec.source) ? oldObject.spec.source : {}"
+    {{- $argoSwitchVars }}
+    {{- $argoSwitchRules }}
   validations:
     - expression: >-
         {{ $lifecycleRule }}
@@ -496,12 +538,12 @@ spec:
       message: {{ include "pacto-operator.refusal.PointerGuarded" "spec.source.targetRevision is the Pacto delivery pointer: propose a promote, or use break-glass" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
       message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards the Pacto delivery pointer: only break-glass removes it" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass || (
+        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases || (
         variables.source.all(k, k == 'targetRevision' || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&
         variables.oldSource.all(k, k == 'targetRevision' || k in variables.source) &&
         (has(object.spec.sources) ? object.spec.sources : []) == (has(oldObject.spec.sources) ? oldObject.spec.sources : []) &&
@@ -552,18 +594,31 @@ spec:
       expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
     - name: guarded
       expression: "['sourceRef', 'path', 'images', 'patches', 'components', 'postBuild', 'namePrefix', 'nameSuffix', 'targetNamespace', 'serviceAccountName', 'kubeConfig', 'suspend', 'decryption']"
+    # The source switch moves only sourceRef and path; an adopt onto the
+    # pointer named after the apply-ref label, in the object's namespace.
+    - name: switchFields
+      expression: >-
+        variables.guarded.all(f, f in ['sourceRef', 'path'] || ((f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f])))
+    - name: adopts
+      expression: >-
+        {{ $adopts }} && variables.switchFields &&
+        has(object.spec.sourceRef) && object.spec.sourceRef.kind == 'OCIRepository' && !has(object.spec.sourceRef.namespace) &&
+        object.spec.sourceRef.name == object.metadata.labels['delivery.pacto.trianalab.io/apply-ref']
+    - name: releases
+      expression: >-
+        {{ $releases }} && variables.switchFields
   validations:
     - expression: >-
         {{ $applierLifecycle }}
       message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
       message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards what the Pacto delivery pointer runs: only break-glass removes it" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases ||
         variables.guarded.all(f, {{ $unsuspend }}(f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f]))
       message: {{ include "pacto-operator.refusal.PointerGuarded" "sourceRef, path, images, patches, components, postBuild, namePrefix, nameSuffix, targetNamespace, serviceAccountName, kubeConfig, suspend and decryption decide what the Pacto delivery pointer runs: only break-glass changes them" | quote }}
       reason: Forbidden
@@ -611,18 +666,31 @@ spec:
       expression: "request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
     - name: guarded
       expression: "['chartRef', 'chart', 'values', 'valuesFrom', 'postRenderers', 'targetNamespace', 'storageNamespace', 'serviceAccountName', 'kubeConfig', 'suspend']"
+    # The source switch moves only chart and chartRef; an adopt onto the
+    # pointer named after the apply-ref label, in the object's namespace.
+    - name: switchFields
+      expression: >-
+        variables.guarded.all(f, f in ['chartRef', 'chart'] || ((f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f])))
+    - name: adopts
+      expression: >-
+        {{ $adopts }} && variables.switchFields && !has(object.spec.chart) &&
+        has(object.spec.chartRef) && object.spec.chartRef.kind == 'OCIRepository' && !has(object.spec.chartRef.namespace) &&
+        object.spec.chartRef.name == object.metadata.labels['delivery.pacto.trianalab.io/apply-ref']
+    - name: releases
+      expression: >-
+        {{ $releases }} && variables.switchFields
   validations:
     - expression: >-
         {{ $applierLifecycle }}
       message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.releases ||
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
       message: {{ include "pacto-operator.refusal.PointerGuarded" "the delivery.pacto.trianalab.io/apply-ref label guards what the Pacto delivery pointer runs: only break-glass removes it" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation != 'UPDATE' || variables.breakGlass ||
+        request.operation != 'UPDATE' || variables.breakGlass || variables.adopts || variables.releases ||
         variables.guarded.all(f, {{ $unsuspend }}(f in object.spec) == (f in oldObject.spec) && (!(f in object.spec) || object.spec[f] == oldObject.spec[f]))
       message: {{ include "pacto-operator.refusal.PointerGuarded" "chartRef, chart, values, valuesFrom, postRenderers, targetNamespace, storageNamespace, serviceAccountName, kubeConfig and suspend decide what the Pacto delivery pointer runs: only break-glass changes them" | quote }}
       reason: Forbidden
@@ -903,13 +971,19 @@ spec:
     # promoter-writes holds that one to spec.ref.digest.
     - name: pointerWrite
       expression: "request.operation == 'UPDATE' && request.resource.resource == 'ocirepositories' && !variables.managed && !variables.wasManaged"
+    # The source switch of a declared Kustomization or HelmRelease it did not
+    # create: the applier policies hold it to its fields.
+    - name: sourceSwitch
+      expression: >-
+        request.resource.resource in ['kustomizations', 'helmreleases'] && !variables.managed && !variables.wasManaged &&
+        (({{ $adopts }}) || ({{ $releases }}))
   validations:
     - expression: >-
-        request.operation == 'DELETE' || variables.managed || variables.pointerWrite
+        request.operation == 'DELETE' || variables.managed || variables.pointerWrite || variables.sourceSwitch
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto" | quote }}
       reason: Forbidden
     - expression: >-
-        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite
+        request.operation == 'CREATE' || variables.wasManaged || variables.pointerWrite || variables.sourceSwitch
       message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter updates and deletes only objects labelled delivery.pacto.trianalab.io/managed-by=pacto" | quote }}
       reason: Forbidden
     {{- if $createAppliers }}
@@ -938,7 +1012,11 @@ spec:
 {{- if include "pacto-operator.delivery.argocd" . }}
 ---
 # The promoter on Argo CD: only an Application a Stage applies through, and
-# only spec.source.targetRevision in its spec.
+# only spec.source.targetRevision in its spec. The source switch of a declared
+# Application is the one exception: an adopt labels it and moves
+# spec.source to the signed bundle's oci:// repository at a digest, a release
+# returns it and drops the label, each changing only repoURL, path,
+# targetRevision and helm.valueFiles.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -961,13 +1039,17 @@ spec:
       expression: "has(object.spec.source) ? object.spec.source : {}"
     - name: oldSource
       expression: "has(oldObject.spec.source) ? oldObject.spec.source : {}"
+    {{- $argoSwitchVars }}
+    {{- $argoSwitchRules }}
   validations:
     - expression: >-
+        variables.adopts || variables.releases ||
         has(oldObject.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in oldObject.metadata.labels &&
         has(object.metadata.labels) && 'delivery.pacto.trianalab.io/apply-ref' in object.metadata.labels
-      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter writes only to an Application labelled delivery.pacto.trianalab.io/apply-ref" | quote }}
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the promoter writes only to an Application labelled delivery.pacto.trianalab.io/apply-ref, or switches the source of one that declares pacto.trianalab.io/delivery: oci, or no longer does" | quote }}
       reason: Forbidden
     - expression: >-
+        variables.adopts || variables.releases ||
         object.spec.all(k, k == 'source' || (k in oldObject.spec && object.spec[k] == oldObject.spec[k])) &&
         oldObject.spec.all(k, k in object.spec) &&
         variables.source.all(k, k == 'targetRevision' || (k in variables.oldSource && variables.source[k] == variables.oldSource[k])) &&

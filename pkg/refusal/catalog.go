@@ -218,6 +218,9 @@ const (
 	// PromotionOwned: another tool's promoter owns promotion here, so the
 	// operator plans no switch.
 	PromotionOwned Code = "PromotionOwned"
+	// AdoptionSourceMismatch: the source the promoter recorded to return to
+	// differs from the one the adopt carried, so it plans no release.
+	AdoptionSourceMismatch Code = "AdoptionSourceMismatch"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -483,6 +486,7 @@ var catalog = []Entry{
 	{Code: SourceURLHasCredentials, Family: FamilyDelivery, Meaning: "Pacto checked the source URL it would sign into the plan and it carries a user, a query or a fragment, which may hold a credential", Next: "move the credential to the Argo CD repository Secret or the Flux secretRef, in Git", MCP: "pacto_block_plan", NoClosest: true},
 	{Code: SourceNotAllowedByProject, Family: FamilyDelivery, Meaning: "Pacto checked the AppProject of the declared Application and its sourceRepos do not allow the signed bundle's OCI repository", Next: "add the OCI repository to the AppProject's sourceRepos, in Git", MCP: "pacto_block_plan"},
 	{Code: PromotionOwned, Family: FamilyDelivery, Meaning: "Pacto checked who owns promotion on the cluster and another tool's promoter does, or Pacto could not tell, so Pacto gates and switches no source", Next: "pacto delivery ladder", MCP: status},
+	{Code: AdoptionSourceMismatch, Family: FamilyDelivery, Meaning: "Pacto checked the source it recorded to return to against the source the adopt switched from and they differ, so it switches nothing back", Next: "pacto delivery explain <operation>, then restore the source in Git and remove the apply-ref label with break-glass", MCP: explain, NoClosest: true},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},
