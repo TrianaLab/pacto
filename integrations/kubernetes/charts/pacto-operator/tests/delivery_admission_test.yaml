@@ -91,6 +91,21 @@ tests:
           path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises a service-wide autonomy raise. Next: leave it to Pacto and read it with pacto delivery get <operation>")].reason'
           value: Forbidden
 
+  - it: lets only the promoter raise adopt and release operations
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    documentSelector:
+      path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises adopt and release operations. Next: leave it to Pacto and read it with pacto delivery get <operation>")].message'
+      value: "WrittenByPacto: only the Pacto delivery promoter raises adopt and release operations. Next: leave it to Pacto and read it with pacto delivery get <operation>"
+    asserts:
+      - equal:
+          path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises adopt and release operations. Next: leave it to Pacto and read it with pacto delivery get <operation>")].expression'
+          value: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' || !(object.spec.type in ['delivery.pacto.trianalab.io/adopt', 'delivery.pacto.trianalab.io/release'])"
+      - equal:
+          path: 'spec.validations[?(@.message == "WrittenByPacto: only the Pacto delivery promoter raises adopt and release operations. Next: leave it to Pacto and read it with pacto delivery get <operation>")].reason'
+          value: Forbidden
+
   - it: reserves the -ramp- names to the promoter
     capabilities:
       apiVersions:

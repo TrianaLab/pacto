@@ -85,7 +85,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.cause.verdict.phase` | `string` | yes |  | `pre`, `verify` |  |
 | `spec.cause.verdict.result` | `string` | yes |  | `Pass`, `Fail`, `Unknown` | Result is a gate verdict. |
 | `spec.correlationID` | `string` | no |  |  |  |
-| `spec.facet` | `string` | yes |  | `pointer`, `freeze`, `level`, `upstream`, `trust`, `ramp`, `provision` |  |
+| `spec.facet` | `string` | yes |  | `pointer`, `freeze`, `level`, `upstream`, `trust`, `ramp`, `provision`, `source` |  |
 | `spec.intentDigest` | `string` | no |  |  | IntentDigest is what plan() returned; the promoter recomputes it. |
 | `spec.onBehalfOf` | `object` | no |  |  | Principal is a person an agent says it acts for. It is asserted, never verified. |
 | `spec.onBehalfOf.user` | `string` | yes |  |  |  |
@@ -105,8 +105,21 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.params.to` | `string` | no |  |  |  |
 | `spec.params.undoes` | `string` | no |  |  | Undoes is the uid of the operation a rollback undoes. |
 | `spec.reason` | `string` | no |  |  |  |
+| `spec.source` | `object` | no |  |  | Source is the source switch an adopt or release asks for, bound by the intent digest so an approval covers exactly this switch. |
+| `spec.source.from` | `object` | yes |  |  | SourceRef is one source an applier may read what it applies from: a Git repository or an OCI artifact. It is signed into records, so it never carries a credential. |
+| `spec.source.from.chart` | `string` | no |  |  | Chart is the chart a Helm source renders, when it is one. |
+| `spec.source.from.kind` | `string` | yes |  | `git`, `oci` |  |
+| `spec.source.from.path` | `string` | no |  |  |  |
+| `spec.source.from.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
+| `spec.source.from.url` | `string` | yes |  |  |  |
+| `spec.source.to` | `object` | yes |  |  | SourceRef is one source an applier may read what it applies from: a Git repository or an OCI artifact. It is signed into records, so it never carries a credential. |
+| `spec.source.to.chart` | `string` | no |  |  | Chart is the chart a Helm source renders, when it is one. |
+| `spec.source.to.kind` | `string` | yes |  | `git`, `oci` |  |
+| `spec.source.to.path` | `string` | no |  |  |  |
+| `spec.source.to.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
+| `spec.source.to.url` | `string` | yes |  |  |  |
 | `spec.stage` | `string` | yes |  |  | Stage is the name of a Stage in the operation's namespace. |
-| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision` |  |
+| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/adopt`, `delivery.pacto.trianalab.io/release` |  |
 | `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
 | `status` | `object` | no |  |  | OperationStatus is written only by the promoter. |
 | `status.actorClass` | `string` | no |  |  | ActorClass is who raised an operation, as the promoter classifies the apiserver identity. It is derived, never asserted by the client. |

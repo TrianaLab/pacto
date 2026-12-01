@@ -16,7 +16,7 @@ import (
 )
 
 // Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge,
-// trust, the service-wide autonomy ramp and provision.
+// trust, the service-wide autonomy ramp, provision, adopt and release.
 const (
 	TypePromote  = "delivery.pacto.trianalab.io/promote"
 	TypeRollback = "delivery.pacto.trianalab.io/rollback"
@@ -39,6 +39,13 @@ const (
 	// accepted offerings: create, update, replace or delete. It moves no
 	// pointer.
 	TypeProvision = "delivery.pacto.trianalab.io/provision"
+	// TypeAdopt switches a declared applier's source from Git to the signed
+	// OCI bundle of the version it runs. Only the promoter raises it, and
+	// always for a person to approve.
+	TypeAdopt = "delivery.pacto.trianalab.io/adopt"
+	// TypeRelease is adopt's inverse: it switches the applier back to the
+	// source the adopt recorded, once the declaration is removed.
+	TypeRelease = "delivery.pacto.trianalab.io/release"
 )
 
 // Gate ids.
@@ -132,6 +139,13 @@ const (
 	// DefaultRecheck is how often a shipped version is checked again.
 	DefaultRecheck = "1m"
 )
+
+// sourcePreGates and sourceFloorText are what adopt and release share: the
+// switch is judged like the promote of the version it delivers, readiness
+// included, and always waits for a person.
+var sourcePreGates = []string{GatePublished, GateApplier, GateManifests, GateImpact, GateEnvironment, GateReadiness}
+
+const sourceFloorText = "always one person: the switch changes what applies; agents and the promoter never count, whatever the Stage's level; into a production Stage, a readiness below minScore or expired (pacto.readiness) is rejected, and one Pacto cannot read asks a person to accept the unknown"
 
 var tier0 = []OperationType{
 	{
@@ -257,6 +271,32 @@ var tier0 = []OperationType{
 		VerifyGates:       []string{},
 		ApprovalFloor:     "a person decides any gate Pacto cannot answer, every delete, replace or shrink of a stateful offering, every change in production or in an environment Pacto cannot tell is not production, and every change on a Stage whose level is not automatic; no autonomy level lifts the first three. A refused offering, out-of-range parameters or a revision that is not the running one is rejected and nobody can accept it",
 		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeAdopt, Version: "1.0.0", Facet: FacetSource,
+		Description:       "Raised by the promoter only, for an application declared pacto.trianalab.io/delivery: oci: switch its applier's source from Git to the signed OCI bundle of the version it runs. The applier keeps applying, and the version does not change.",
+		Params:            []string{"from", "to"},
+		Raisers:           []ActorClass{ClassController},
+		PreGates:          sourcePreGates,
+		VerifyGates:       []string{},
+		ApprovalFloor:     sourceFloorText,
+		Inverse:           TypeRelease,
+		Cancellable:       "until the source moves",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeRelease, Version: "1.0.0", Facet: FacetSource,
+		Description:       "Raised by the promoter only, once the pacto.trianalab.io/delivery declaration is removed: switch the applier back to the source the adopt recorded.",
+		Params:            []string{"from", "to"},
+		Raisers:           []ActorClass{ClassController},
+		PreGates:          sourcePreGates,
+		VerifyGates:       []string{},
+		ApprovalFloor:     sourceFloorText,
+		Inverse:           TypeAdopt,
+		Cancellable:       "until the source moves",
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,
 	},

@@ -3113,6 +3113,7 @@ export interface components {
             onBehalfOf?: components["schemas"]["Delivery.Principal"];
             params?: components["schemas"]["Delivery.Params"];
             reason?: string;
+            source?: components["schemas"]["Delivery.SourceSwitch"];
             stage: string;
             type: string;
             witnessed?: boolean;
@@ -3483,6 +3484,17 @@ export interface components {
             service: components["schemas"]["Delivery.ServiceRef"];
             /** @description The newest digests its Stages' registry watch judged, newest first; each at is when the verdict was first reached */
             verdicts: components["schemas"]["Delivery.PublisherVerdict"][] | null;
+        };
+        "Delivery.SourceRef": {
+            chart?: string;
+            kind: string;
+            path?: string;
+            revision?: string;
+            url: string;
+        };
+        "Delivery.SourceSwitch": {
+            from: components["schemas"]["Delivery.SourceRef"];
+            to: components["schemas"]["Delivery.SourceRef"];
         };
         "Delivery.StageAt": {
             /** @description The business domain the artifact's contract declares */

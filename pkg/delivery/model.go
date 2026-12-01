@@ -40,6 +40,10 @@ const (
 	// FacetProvision is the resources the running revision asks a provider
 	// for (TypeProvision).
 	FacetProvision = "provision"
+	// FacetSource is where an adopted applier reads what it applies: an
+	// adopt switches it from a Git source to the signed OCI bundle and a
+	// release switches it back (TypeAdopt, TypeRelease).
+	FacetSource = "source"
 )
 
 // Result is a gate verdict.
@@ -732,13 +736,41 @@ type Cause struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// SourceRef is one source an applier may read what it applies from: a Git
+// repository or an OCI artifact. It is signed into records, so it never
+// carries a credential.
+type SourceRef struct {
+	// +kubebuilder:validation:Enum=git;oci
+	Kind string `json:"kind"`
+	// +kubebuilder:validation:MaxLength=512
+	URL string `json:"url"`
+	// Revision is a Git branch, tag or commit, or an OCI digest.
+	// +optional
+	// +kubebuilder:validation:MaxLength=512
+	Revision string `json:"revision,omitempty"`
+	// +optional
+	// +kubebuilder:validation:MaxLength=512
+	Path string `json:"path,omitempty"`
+	// Chart is the chart a Helm source renders, when it is one.
+	// +optional
+	// +kubebuilder:validation:MaxLength=512
+	Chart string `json:"chart,omitempty"`
+}
+
+// SourceSwitch is the source an adopt or release moves an applier from and
+// to.
+type SourceSwitch struct {
+	From SourceRef `json:"from"`
+	To   SourceRef `json:"to"`
+}
+
 // OperationSpec is the intent. It is frozen at admission.
 type OperationSpec struct {
-	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision
+	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision;delivery.pacto.trianalab.io/adopt;delivery.pacto.trianalab.io/release
 	Type string `json:"type"`
 	// Stage is the name of a Stage in the operation's namespace.
 	Stage string `json:"stage"`
-	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision
+	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision;source
 	Facet string `json:"facet"`
 	// +optional
 	Params Params `json:"params,omitzero"`
@@ -754,6 +786,10 @@ type OperationSpec struct {
 	OnBehalfOf *Principal `json:"onBehalfOf,omitempty"`
 	// +optional
 	Cause *Cause `json:"cause,omitempty"`
+	// Source is the source switch an adopt or release asks for, bound by
+	// the intent digest so an approval covers exactly this switch.
+	// +optional
+	Source *SourceSwitch `json:"source,omitempty"`
 	// Witnessed marks an override the promoter raised for an edit it saw but
 	// did not make. Only the promoter may set it.
 	// +optional

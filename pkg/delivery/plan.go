@@ -29,20 +29,23 @@ import (
 // against one policy cannot be admitted under another. The cited cause is
 // bound, so a proposal cannot cite a cause the reviewed plan did not show; the
 // correlation id is not, so changing a ticket id never stales a reviewed plan.
-// A cause-less spec hashes as it did before the cause was bound, but a client
-// and a promoter of different releases disagree on a cause-citing digest, and
+// The source switch of an adopt or release is bound too, so an approval
+// covers exactly the switch the person saw. A cause-less and source-less
+// spec hashes as it did before either was bound, but a client
+// and a promoter of different releases disagree on a digest that cites either, and
 // the promoter finishes such an operation Rejected PlanStale.
 func IntentDigest(spec OperationSpec, stage StageSpec) string {
 	b, _ := json.Marshal(struct {
-		Type                string     `json:"type"`
-		Stage               string     `json:"stage"`
-		Facet               string     `json:"facet"`
-		Params              Params     `json:"params"`
-		Reason              string     `json:"reason"`
-		OnBehalfOf          *Principal `json:"onBehalfOf"`
-		Cause               *Cause     `json:"cause,omitempty"`
-		StagePolicySnapshot StageSpec  `json:"stagePolicySnapshot"`
-	}{spec.Type, spec.Stage, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, stage})
+		Type                string        `json:"type"`
+		Stage               string        `json:"stage"`
+		Facet               string        `json:"facet"`
+		Params              Params        `json:"params"`
+		Reason              string        `json:"reason"`
+		OnBehalfOf          *Principal    `json:"onBehalfOf"`
+		Cause               *Cause        `json:"cause,omitempty"`
+		Source              *SourceSwitch `json:"source,omitempty"`
+		StagePolicySnapshot StageSpec     `json:"stagePolicySnapshot"`
+	}{spec.Type, spec.Stage, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, spec.Source, stage})
 	return sha256Hex(b)
 }
 
@@ -251,6 +254,9 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 	case TypeProvision:
 		planProvisionOp(in, &p)
 		routeToServiceTeam(in, &p)
+	case TypeAdopt, TypeRelease:
+		sourceFloor(in, &p)
+		routeToServiceTeam(in, &p)
 	}
 	holdForRecords(in, &p)
 	p.Predicted = predict(in, &p)
@@ -433,6 +439,17 @@ func trustFloor(in PlanInput, p *Plan) {
 	p.Floor = Floor{Human: true, Decision: Approve, Owners: runningTeam(in)}
 	p.Question = fmt.Sprintf("%s: %s (issuer %s, repository %s, attested). Confirm it may publish %s? Asked of: %s",
 		svc, cmp.Or(in.Spec.Reason, "new signer "+id.Subject), id.Issuer, id.Repository, svc, ownersOrAnyone(p.Floor.Owners, in.RequireOwnerTeam))
+}
+
+// sourceFloor always asks a person: a source switch changes what applies,
+// whatever the Stage's level, and no agent or promoter approval counts.
+func sourceFloor(in PlanInput, p *Plan) {
+	p.Floor = Floor{Human: true, Decision: Approve}
+	what := "Move " + in.Stage.Service.Name + " to its signed OCI bundle"
+	if in.Spec.Type == TypeRelease {
+		what = "Return " + in.Stage.Service.Name + " to its previous source"
+	}
+	p.Question = what + "? The applier keeps applying."
 }
 
 // runningTeam is the owner team the contract running on the Stage declares,

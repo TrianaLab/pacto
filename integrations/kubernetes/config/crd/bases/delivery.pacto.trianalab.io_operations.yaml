@@ -128,6 +128,7 @@ spec:
                 - trust
                 - ramp
                 - provision
+                - source
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -209,6 +210,77 @@ spec:
                 type: object
               reason:
                 type: string
+              source:
+                description: |-
+                  Source is the source switch an adopt or release asks for, bound by
+                  the intent digest so an approval covers exactly this switch.
+                properties:
+                  from:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                  to:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                required:
+                - from
+                - to
+                type: object
               stage:
                 description: Stage is the name of a Stage in the operation's namespace.
                 type: string
@@ -224,6 +296,8 @@ spec:
                 - delivery.pacto.trianalab.io/trust
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
+                - delivery.pacto.trianalab.io/adopt
+                - delivery.pacto.trianalab.io/release
                 type: string
               witnessed:
                 description: |-
@@ -1214,6 +1288,7 @@ spec:
                 - trust
                 - ramp
                 - provision
+                - source
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -1295,6 +1370,77 @@ spec:
                 type: object
               reason:
                 type: string
+              source:
+                description: |-
+                  Source is the source switch an adopt or release asks for, bound by
+                  the intent digest so an approval covers exactly this switch.
+                properties:
+                  from:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                  to:
+                    description: |-
+                      SourceRef is one source an applier may read what it applies from: a Git
+                      repository or an OCI artifact. It is signed into records, so it never
+                      carries a credential.
+                    properties:
+                      chart:
+                        description: Chart is the chart a Helm source renders, when
+                          it is one.
+                        maxLength: 512
+                        type: string
+                      kind:
+                        enum:
+                        - git
+                        - oci
+                        type: string
+                      path:
+                        maxLength: 512
+                        type: string
+                      revision:
+                        description: Revision is a Git branch, tag or commit, or an
+                          OCI digest.
+                        maxLength: 512
+                        type: string
+                      url:
+                        maxLength: 512
+                        type: string
+                    required:
+                    - kind
+                    - url
+                    type: object
+                required:
+                - from
+                - to
+                type: object
               stage:
                 description: Stage is the name of a Stage in the operation's namespace.
                 type: string
@@ -1310,6 +1456,8 @@ spec:
                 - delivery.pacto.trianalab.io/trust
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
+                - delivery.pacto.trianalab.io/adopt
+                - delivery.pacto.trianalab.io/release
                 type: string
               witnessed:
                 description: |-

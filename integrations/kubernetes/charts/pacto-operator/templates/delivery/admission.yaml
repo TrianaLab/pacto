@@ -124,6 +124,11 @@ spec:
       message: {{ include "pacto-operator.refusal.WrittenByPacto" "only the Pacto delivery promoter raises a service-wide autonomy raise" | quote }}
       reason: Forbidden
     - expression: >-
+        request.userInfo.username == '{{ $controller }}' ||
+        !(object.spec.type in ['delivery.pacto.trianalab.io/adopt', 'delivery.pacto.trianalab.io/release'])
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "only the Pacto delivery promoter raises adopt and release operations" | quote }}
+      reason: Forbidden
+    - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/override' || variables.breakGlass ||
         (variables.witnessed && request.userInfo.username == '{{ $controller }}')
       message: {{ include "pacto-operator.refusal.NotPermitted" "only break-glass may raise an override" | quote }}

@@ -247,6 +247,8 @@ func TestDeliveryCommandReadVerbs(t *testing.T) {
 		{"json", []string{"types"}, false, []string{`"id": "delivery.pacto.trianalab.io/promote"`}},
 		{"text", []string{"describe", "rollback"}, false, []string{"inverse:        delivery.pacto.trianalab.io/promote"}},
 		{"text", []string{"describe", "delivery.pacto.trianalab.io/unfreeze"}, false, []string{"inverse:        none"}},
+		{"text", []string{"describe", "adopt"}, false, []string{"inverse:        delivery.pacto.trianalab.io/release", "raisers:        controller", "pacto.readiness"}},
+		{"text", []string{"types"}, false, []string{"delivery.pacto.trianalab.io/adopt", "delivery.pacto.trianalab.io/release"}},
 		{"text", []string{"describe", "scale"}, true, []string{"unknown operation type"}},
 		// This cluster publishes no policy the caller can read, so whether the
 		// promoter inspects the version is unknown, and a person is asked.
