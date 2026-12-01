@@ -932,7 +932,7 @@
 - path: docs/provision-infrastructure.md
   type: guide
   audience: platform
-  job: 'Create infrastructure through offerings: request, plan, gates, apply and follow it.'
+  job: 'Build offerings from four starts, then create infrastructure through them: request, plan, gates, apply and follow it.'
   duplicates:
   - docs/first-party-adapter.md
   - docs/platform-offerings.md
@@ -948,13 +948,16 @@
   - pkg/dashboard/frontend/src/views/entity/serviceContext.svelte.test.ts -> provision-infrastructure/
   - pkg/fleet/provisioning.go -> provision-infrastructure/#write-an-adapter
   - pkg/fleet/provisioning_suggestion_test.go -> provision-infrastructure/#write-an-adapter
-  claims_moved_to: null
+  claims_moved_to: 'P8: the build-your-platform content lands here (job-based IA allows no new page): the four offering starts
+    (inferred, catalog, authored, wrapped) as the first diagram, the wrap drawer moved out of the first-party adapter diagram (anchor
+    #adopt-a-wrapped-workload kept), the publish drawer split into the authored start, Plan and Publish. The builder flow, Code view,
+    pacto export kustomize/helm and sharing (blocks.publishers, import start) are not on the branch.'
   anatomy: true
   max_words: 1200
   llms_full: true
-  phase: P5j
+  phase: P8
   done: true
-  pending: 515-S11
+  pending: 515-S11, '#600 builder and Code view', 515-S14
   interactive: true
 - path: docs/autonomy-reference.md
   type: reference
@@ -2760,7 +2763,7 @@
   to: docs/contract-reference/index.md#building-blocks
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#building-blocks as one H2 section; phase P8 condenses it and links it from the narrative pages.'
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#building-blocks as one H2 section. P8: a Commands and tools table (CLI and MCP side by side, same refusal code at every step) added; linked from docs/provision-infrastructure.md.'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -2776,7 +2779,7 @@
   to: docs/contract-reference/index.md#starter-catalog
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#starter-catalog as one H2 section; phase P8 condenses it and links it from the narrative pages.'
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#starter-catalog as one H2 section. P8: kept complete as reference; the catalog start is summarised in docs/provision-infrastructure.md#from-the-starter-catalog, which links it.'
   anatomy: false
   max_words: 1200
   llms_full: false

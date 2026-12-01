@@ -4,41 +4,72 @@ Write the database your service needs into its contract: Pacto checks the
 request before anything is provisioned and shows what was provisioned.
 
 This page follows the [demo's](examples/dashboard-demo.md) PostgreSQL
-offering from both sides: the platform team that offers it and the developer
-who asks for one. Infrastructure comes only through offerings, and every
-change is planned and checked before it applies.
+offering from both sides: the platform team that builds the offering and the
+developer who asks for one. Infrastructure comes only through offerings, and
+every change is planned and checked before it applies.
 
-Select a box for each step, from publishing an offering to retiring a resource:
+A platform team builds each offering from one of four starts. Select a box
+for each:
 
 ```mermaid
 flowchart LR
-    %% caption: The consumer contract is the request; an adapter provisions and reports back.
-    accTitle: Provisioning through contracts
-    accDescr: The platform team publishes an offering. A service consumes it in its contract, which is the request. An adapter provisions the resource and reports its status. The service uses the resource, which can be updated or retired.
-    publish[("Publish an offering")]:::registry --> consume("Consume it"):::service
-    consume --> request{{"Request"}}:::gate
-    request --> adapter("Adapter"):::external
-    adapter --> status("Status"):::service
-    status --> resources("What a service uses"):::service
-    status --> use("Use the resource"):::service
-    use --> retire[["Update or retire"]]:::stage
+    %% caption: Four starts, one plan and one signed publish.
+    accTitle: Where an offering comes from
+    accDescr: An offering starts from what Pacto found, from the starter catalog, from scratch or from a workload that already runs. Every start goes through the same plan, which a person reviews and publishes to the registry.
+    found("What Pacto found"):::core --> plan{{"Plan"}}:::gate
+    catalog[("Starter catalog")]:::registry --> plan
+    scratch("From scratch"):::actor --> plan
+    wrap("Running workload"):::service --> plan
+    plan --> publish[("Publish")]:::registry
 ```
 
-- An offering is a contract with a provisioning schema that says what consumers may ask for.
-- A consumer contract references the offering and writes its values; `pacto validate` checks them against the schema.
-- An adapter you choose provisions the resource and reports its status as signed evidence.
-- Unknown means Pacto cannot say, and is never read as success.
-- A new provider version lists every consumer whose values it would reject.
+- Start from the Crossplane APIs Pacto found, a signed catalog, your own files or a workload that runs today.
+- Every start writes nothing until a person reviews its plan.
+- The same plan answers in the CLI and over MCP, so an agent can prepare it.
+- A published offering is a signed bundle in your registry; Pacto needs no Git access.
 
 <div class="pd-details" markdown>
-<section data-for="publish" data-kicker="Platform team" markdown>
+<section data-for="found" data-kicker="Start: inferred" markdown>
 
-## Publish an infrastructure contract
+## From what Pacto found
 
-A platform team publishes a contract for each infrastructure it offers,
-such as a PostgreSQL database.
+When a cluster runs Crossplane, the operator publishes each XRD it reads as an
+[inferred offering](contract-reference/index.md#inferred-offerings). An
+inferred offering is offered to nobody until a person accepts it:
 
-An infrastructure contract describes what consumers may ask for:
+```bash
+pacto block plan offering/xbucket \
+  --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 \
+  --detected k8s:pacto-system/pacto-operator-detected \
+  --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-storage
+```
+
+Agents call `pacto_block_plan` with start `inferred`.
+
+</section>
+<section data-for="catalog" data-kicker="Start: catalog" markdown>
+
+## From the starter catalog
+
+Each Pacto release publishes an optional, signed
+[starter catalog](contract-reference/index.md#starter-catalog) of offerings,
+such as `postgresql`, `http-route`, `certificate` and `oidc-auth`, and golden
+paths. Copy it into your registry:
+
+```bash
+pacto block plan offering --start catalog --registry ghcr.io/acme/pacto -o json > catalog.plan.json
+pacto block publish --plan catalog.plan.json
+```
+
+Pacto checks its signature first and never overwrites a tagged repository.
+
+</section>
+<section data-for="scratch" data-kicker="Start: authored" markdown>
+
+## From scratch
+
+Write the offering's contract yourself, next to your own XRD and
+Compositions:
 
 ```yaml
 pactoVersion: "2.4"
@@ -64,20 +95,93 @@ policies:
 ```
 
 - `configurations[]` holds the provisioning schema: the fields a consumer
-  controls, their types, ranges and defaults. In the demo a consumer chooses
-  `size` and `storageGi` and may turn on `highAvailability` and `backups`.
-- `policies[]` holds the platform rules every consumer contract must meet.
-- `service.lifecycle` announces a deprecation, a sunset date and a successor.
-  Consumers are warned with `DEPENDENCY_SERVICE_DEPRECATED` and
-  `DEPENDENCY_SERVICE_SUNSET`.
-- `service.offering` and `service.summary` list the contract on the dashboard's
-  Offerings page, in `pacto fleet search --offering postgresql` and in
-  `pacto_fleet_search`.
+  controls, with their types, ranges and defaults, closed as the
+  [offering parameter rules](contract-reference/index.md#offering-schema) require.
+- `service.lifecycle` warns consumers of a deprecation, a sunset and a
+  successor.
+- `service.offering` lists it on the dashboard's Offerings page.
 
-Publish each version with `pacto push` or `pacto publish`; consumers pin each
-published version.
+Publish each version with `pacto push` or `pacto publish`.
 
 </section>
+<section data-for="wrap" data-kicker="Start: wrapped" markdown>
+
+## Adopt a wrapped workload
+
+A Helm release or a group of plain objects that ran before Pacto becomes an
+offering that renders what runs today. Read it into a file and choose the
+values consumers may set:
+
+```yaml
+kind: helm
+name: cache
+namespace: team-a
+chart: redis
+chartVersion: 20.1.0
+repository: oci://registry-1.docker.io/bitnamicharts
+values:
+  replica:
+    replicaCount: 2
+choices:
+  - path: replica.replicaCount
+    tier: tunable
+    minimum: 1
+    maximum: 5
+```
+
+`pacto block plan offering/cache --start wrap:cache.yaml -o json` drafts the
+contract, schema, XRD and Composition, with today's values as defaults.
+Review the files and publish them with `pacto publish`. The resources start with
+`managementPolicies: ["Observe"]`, so adopting changes nothing. A difference
+raises `WrapWouldChangeWorkload`; once the render matches three reads in a
+row, switching to managed is a planned `provision` update, and the workload
+outlives its offering (`deletionPolicy: Orphan`).
+
+</section>
+<section data-for="plan" data-kicker="Check" markdown>
+
+## Plan and check
+
+`pacto block plan` prints the exact declarations a start would publish and
+the codes that need a person, and writes nothing. `-o yaml` prints the
+declarations alone, to read the code. `pacto block check` checks a block's
+document and `pacto block test` runs its conformance suite. Agents call the tools of the same names, such as `pacto_block_plan`. See [Building blocks](contract-reference/index.md#building-blocks).
+
+</section>
+<section data-for="publish" data-kicker="Publish" markdown>
+
+## Publish
+
+`pacto block publish` publishes the plan you reviewed, bound to its intent
+digest, and refuses a plan that moved since with `PlanStale`. Only a
+person's Sigstore login signs a published version. `pacto_block_publish`
+writes a draft a person accepts.
+
+</section>
+</div>
+
+Once an offering is published, a developer consumes it. Select a box for each
+step, from asking for a resource to retiring it:
+
+```mermaid
+flowchart LR
+    %% caption: The consumer contract is the request; an adapter provisions and reports back.
+    accTitle: Provisioning through contracts
+    accDescr: A service consumes an offering in its contract, which is the request. An adapter provisions the resource and reports its status. The service uses the resource, which can be updated or retired.
+    consume("Consume it"):::service --> request{{"Request"}}:::gate
+    request --> adapter("Adapter"):::external
+    adapter --> status("Status"):::service
+    status --> resources("What a service uses"):::service
+    status --> use("Use the resource"):::service
+    use --> retire[["Update or retire"]]:::stage
+```
+
+- A consumer contract references the offering and writes its values; `pacto validate` checks them against the schema.
+- An adapter you choose provisions the resource and reports its status as signed evidence.
+- Unknown means Pacto cannot say, and is never read as success.
+- A new provider version lists every consumer whose values it would reject.
+
+<div class="pd-details" markdown>
 <section data-for="consume" data-kicker="Developer" markdown>
 
 ## Consume it
@@ -245,18 +349,16 @@ and every change it applies is a planned and gated `provision` operation:
 flowchart LR
     %% caption: Every create, update and delete is planned, gated and recorded before it applies.
     accTitle: The first-party adapter
-    accDescr: A running revision asks for a change, Pacto plans a provision operation, its gates check it, a person approves destructive or production changes, and the adapter applies the signed intent and reports back. A workload that ran before Pacto can be adopted observe-only, and a backup restore passes the same gates.
+    accDescr: A running revision asks for a change, Pacto plans a provision operation, its gates check it, a person approves destructive or production changes, and the adapter applies the signed intent and reports back. A backup restore passes the same gates.
     fpplan("Provision plan"):::core --> fpgates{{"Gates"}}:::gate
     fpgates --> fpapply("Crossplane adapter"):::external
     fpapply --> fpcheck("Conformance"):::service
-    fpwrap("Wrapped workload"):::service --> fpapply
     restore("Restore a backup"):::service --> fpgates
 ```
 
 - Publishing never deletes anything: a delete is planned only when the running revision stops using the offering.
 - A destructive change or a production environment always waits for a person.
 - The adapter writes only objects it created and never one Argo CD, Flux or Helm owns.
-- A workload that ran before Pacto can be adopted with no change to what runs.
 - A backup is restored through the same plan, gates and approval.
 
 <div class="pd-details" markdown>
@@ -324,19 +426,6 @@ as `PROVISIONING_NONCONFORMANT`. A composition can also set `status.expiresAt`
 (RFC 3339), such as a certificate's end of validity, which raises
 `PROVISIONING_EXPIRING` within 14 days, and the message of a `False` `Ready`
 condition says why the resource is not ready.
-
-</section>
-<section data-for="fpwrap" data-kicker="Adopt" markdown>
-
-## Adopt a wrapped workload
-
-A Helm release or a group of plain objects that ran before Pacto can become an
-offering that renders what runs today, with
-`managementPolicies: ["Observe"]`, so adopting it changes nothing. A
-difference raises `WrapWouldChangeWorkload`; once the render matches three
-reads in a row, the report says `ready-to-manage`. Switching to managed is a
-planned `provision` update with `wrap: manage` that passes the same gates, and
-the workload outlives its offering (`deletionPolicy: Orphan`).
 
 </section>
 <section data-for="restore" data-kicker="Restore" markdown>

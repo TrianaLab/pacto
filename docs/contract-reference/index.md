@@ -6226,6 +6226,29 @@ through one kernel, so every kind gets the same checks. `pacto block list`,
 `get`, `check`, `plan`, `publish` and `test` are the commands over it; the
 [CLI reference](../cli-reference.md#pacto-block) lists their flags.
 
+### Commands and tools
+
+Each command has an MCP tool that answers the same, so a person and an agent
+work on the same plan:
+
+| Step | Command | MCP tool |
+|---|---|---|
+| Find a block | `pacto block list` | `pacto_block_list` |
+| Read a block, its fields or its setup steps | `pacto block get` | `pacto_block_get` |
+| Check a document and its values | `pacto block check` | `pacto_block_check` |
+| Plan a change from a start or an edit | `pacto block plan` | `pacto_block_plan` |
+| Publish the plan a person reviewed | `pacto block publish` | `pacto_block_publish` |
+| Run the conformance suite | `pacto block test` | `pacto_block_test` |
+
+`pacto validate` and `pacto init --from` call the same kernel, and
+`pacto block publish` plans again before it writes, so a rule refuses a change
+with the same code at every step; the
+[refusal reference](../refusal-reference.md) lists the codes. A plan's starts
+are `inferred`, `catalog` and `wrap` for an offering, `golden-path` for a new
+service and `workload` or `external` to declare what already runs; see
+[Create infrastructure](../provision-infrastructure.md) for the offering
+starts.
+
 ### What every kind declares
 
 Each block kind is one row of data in the kernel. A row names:
