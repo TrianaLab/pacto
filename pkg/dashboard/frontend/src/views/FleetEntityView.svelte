@@ -28,6 +28,7 @@
   import OfferingEntity from './entity/OfferingEntity.svelte';
   import ExternalEntity from './entity/ExternalEntity.svelte';
   import InferredServiceEntity from './entity/InferredServiceEntity.svelte';
+  import RepositoryEntity from './entity/RepositoryEntity.svelte';
 
   // The unified entity route for every kind. It resolves the
   // product entity-detail endpoint (NarrowedEntityDetail) -- never the raw snapshot --
@@ -189,6 +190,7 @@
     titlePrefix={kindLabel(kind)}
     {kind}
     status={detail?.status || ''}
+    showStatus={!detail?.repository}
     {actions}
     asOf={detail?.meta?.asOf}
     {revalidating}
@@ -267,6 +269,8 @@
           <OfferingEntity {detail} />
         {:else if detail.external}
           <ExternalEntity {detail} {canDeclare} {declareQuery} />
+        {:else if detail.repository}
+          <RepositoryEntity {detail} />
         {/if}
         {#snippet failed(err, reset)}
           <EmptyState error title={`Couldn’t show this ${kindLabel(kind).toLowerCase()}`} message="Part of its record could not be drawn. Refresh to try again." onRetry={reset} />

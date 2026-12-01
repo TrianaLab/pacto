@@ -325,5 +325,9 @@ test.describe('Hostile identities render as text and keep their key', () => {
     await encoded.click();
     // Decoded exactly once: a second decode would silently turn this into "already/encoded".
     await expect(page.locator('h1')).toHaveText('Service: domain-x/already%2Fencoded');
+
+    // 508-S9: a repository key is one whole escaped segment too, decoded exactly once.
+    await page.goto(`/#/fleet/repositories/${encodeURIComponent('github.com/acme/a%2Fb')}`);
+    await expect(page.locator('h1')).toHaveText('Repository: github.com/acme/a%2Fb');
   });
 });

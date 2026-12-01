@@ -578,6 +578,24 @@ export function installScaleFixture(): void {
         });
       }
     }
+    // 508-S9: the repository page at its longest: 200-character owners and services
+    // past the figure's five a side, 60 publishes with 300-character refs, every run
+    // state and badges for two services.
+    if (route === '/api/fleet/entities/repository') {
+      const r = doc.repository as Record<string, unknown> | undefined;
+      if (r) {
+        const ref0 = { kind: 'service', status: 'Compliant' };
+        r.services = Array.from({ length: 8 }, (_, i) => ({ ...ref0, key: `ghcr.io/acme/${longName(`service-${i}`)}`, label: longName(`service-${i}`), href: `/fleet/services/svc-${i}` }));
+        r.servicesTotal = 240;
+        r.owners = Array.from({ length: 7 }, (_, i) => ({ kind: 'owner', key: `team:${longName(`team-${i}`)}`, label: longName(`team-${i}`), href: `/fleet/owners/team-${i}` }));
+        const longRef = `refs/heads/${longName('release')}`.padEnd(300, 'r').slice(0, 300);
+        r.publishes = Array.from({ length: 60 }, (_, i) => ({ revision: { kind: 'revision', key: `ghcr.io/acme/svc@sha256:${String(i).padStart(64, '0')}`, label: `${longName('service')} 1.0.${i}`, href: `/fleet/revisions/r-${i}` },
+          service: 'ghcr.io/acme/svc', version: `1.0.${i}`, signature: 'verified', ref: longRef, commit: 'f'.repeat(40), at: '2026-11-24T09:00:00Z' }));
+        r.publishesTotal = 1200;
+        r.runs = ['clear', 'blocked', 'unverified'].map((state, i) => ({ state, kind: 'impact', service: longName(`service-${i}`), ref: longRef, at: '2026-11-24T09:00:00Z', runUrl: `https://ci.example/${longName('run')}`, joinedBy: 'repository' }));
+        r.badges = [longName('service-0'), longName('service-1')];
+      }
+    }
     // The external list's hidden line: systems only services you cannot see declare.
     if (route === '/api/fleet/entities' && q.get('kinds') === 'external' && !narrowed) doc.hidden = 12;
     // 'external entity name only, hidden, folded and truncated': the states a demo
@@ -3651,6 +3669,16 @@ export const ROUTES: Route[] = [
   { name: 'owner entity', hash: '#/fleet/owners/team:catalog-team' },
   { name: 'domain entity', hash: '#/fleet/domains/commerce' },
   { name: 'offering entity', hash: '#/fleet/offerings/messaging' },
+  // 508-S9: the repository page with every section open.
+  {
+    name: 'repositories: detail',
+    open: async (page) => {
+      await page.goto(`/#/fleet/repositories/${encodeURIComponent('github.com/trianalab/pacto-demo')}`);
+      const body = page.locator('.repository-entity');
+      await expect(body).toBeVisible({ timeout: 30_000 });
+      await body.locator('details').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+    },
+  },
   { name: 'offering entity postgresql unsigned provisioning', hash: '#/fleet/offerings/postgresql' },
   { name: 'offering entity adapters', hash: '#/fleet/offerings/security-scanning' },
   { name: 'offering entity unresolved uses', hash: '#/fleet/offerings/shared-config' },

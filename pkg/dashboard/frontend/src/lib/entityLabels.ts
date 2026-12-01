@@ -34,6 +34,7 @@ export function kindLabel(kind: string | undefined): string {
     case 'domain': return 'Domain';
     case 'offering': return 'Platform offering';
     case 'external': return 'External system';
+    case 'repository': return 'Repository';
     default: return kind ? kind[0].toUpperCase() + kind.slice(1) : 'Entity';
   }
 }

@@ -238,6 +238,7 @@ export type ServiceEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type RevisionEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'revision' };
@@ -249,6 +250,7 @@ export type RevisionEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type TargetEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'target' };
@@ -260,6 +262,7 @@ export type TargetEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type OwnerEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'owner' };
@@ -271,6 +274,7 @@ export type OwnerEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type SourceEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'source' };
@@ -282,6 +286,7 @@ export type SourceEntityDetail = Detail & {
   domain?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type DomainEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'domain' };
@@ -293,6 +298,7 @@ export type DomainEntityDetail = Detail & {
   source?: never;
   offering?: never;
   external?: never;
+  repository?: never;
 };
 export type OfferingEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'offering' };
@@ -304,6 +310,7 @@ export type OfferingEntityDetail = Detail & {
   source?: never;
   domain?: never;
   external?: never;
+  repository?: never;
 };
 export type ExternalEntityDetail = Detail & {
   entity: DetailEntity & { kind: 'external' };
@@ -315,6 +322,19 @@ export type ExternalEntityDetail = Detail & {
   source?: never;
   domain?: never;
   offering?: never;
+  repository?: never;
+};
+export type RepositoryEntityDetail = Detail & {
+  entity: DetailEntity & { kind: 'repository' };
+  repository: NonNullable<Detail['repository']>;
+  service?: never;
+  revision?: never;
+  target?: never;
+  owner?: never;
+  source?: never;
+  domain?: never;
+  offering?: never;
+  external?: never;
 };
 
 /** NarrowedEntityDetail is the discriminated view of a ProductEntityDetail. */
@@ -326,7 +346,8 @@ export type NarrowedEntityDetail =
   | SourceEntityDetail
   | DomainEntityDetail
   | OfferingEntityDetail
-  | ExternalEntityDetail;
+  | ExternalEntityDetail
+  | RepositoryEntityDetail;
 
 export const isServiceDetail = (d: ProductEntityDetail): d is ServiceEntityDetail =>
   d.entity?.kind === 'service';
@@ -345,7 +366,7 @@ export const isOfferingDetail = (d: ProductEntityDetail): d is OfferingEntityDet
 
 // DETAIL_KINDS is the closed set of entity-detail payload discriminants; it doubles
 // as the payload-field names (each kind's payload lives under the same key).
-const DETAIL_KINDS = ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external'] as const;
+const DETAIL_KINDS = ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external', 'repository'] as const;
 
 /**
  * narrowEntityDetail validates the runtime invariant the generated broad shape

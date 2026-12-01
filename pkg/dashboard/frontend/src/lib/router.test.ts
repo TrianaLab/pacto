@@ -929,6 +929,20 @@ describe('external-system routes', () => {
   });
 });
 
+describe('repository routes (508-S9)', () => {
+  it('round-trips a three-segment key as one escaped segment', () => {
+    const key = 'github.com/acme/x';
+    const url = fleetEntityUrl('repository', key);
+    expect(url).toBe('#/fleet/repositories/github.com%2Facme%2Fx');
+    expect(parseHash(url)).toEqual({ view: 'fleet-entity', params: { kind: 'repository', key } });
+    expect(parseHash('#/fleet/repositories/github.com%2Facme%2Fx').params.key).toBe('github.com/acme/x');
+  });
+
+  it('opens the same page from the key written out under #/repositories', () => {
+    expect(parseHash('#/repositories/github.com/acme/x')).toEqual({ view: 'fleet-entity', params: { kind: 'repository', key: 'github.com/acme/x' } });
+  });
+});
+
 describe('fleetServicesUrl group (509-S3)', () => {
   it('carries the group key and parses it back', () => {
     const url = fleetServicesUrl({ declaration: 'inferred', group: 'argocd/shop/shop' });

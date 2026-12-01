@@ -35,10 +35,10 @@ export interface Route {
 // plural segment; the product entity-detail facade takes the singular kind. These
 // two maps are the ONE place the frontend translates between them.
 const KIND_PLURAL: Record<string, string> = {
-  service: 'services', revision: 'revisions', target: 'targets', owner: 'owners', source: 'sources', domain: 'domains', offering: 'offerings', external: 'externals',
+  service: 'services', revision: 'revisions', target: 'targets', owner: 'owners', source: 'sources', domain: 'domains', offering: 'offerings', external: 'externals', repository: 'repositories',
 };
 const PLURAL_KIND: Record<string, string> = {
-  services: 'service', revisions: 'revision', targets: 'target', owners: 'owner', sources: 'source', domains: 'domain', offerings: 'offering', externals: 'external',
+  services: 'service', revisions: 'revision', targets: 'target', owners: 'owner', sources: 'source', domains: 'domain', offerings: 'offering', externals: 'external', repositories: 'repository',
 };
 
 export function parseHash(hash: string | null | undefined): Route {
@@ -108,6 +108,12 @@ export function parseHash(hash: string | null | undefined): Route {
   if (path === 'fleet' || path.startsWith('fleet/')) {
     return parseFleet(path, query);
   }
+
+  // #/repositories/<host>/<path>: a repository page by its key written out, as a
+  // README link or the issue's address names it. The same page as
+  // #/fleet/repositories/<escaped key>.
+  const repoMatch = path.match(/^repositories\/(.+)$/);
+  if (repoMatch) return { view: 'fleet-entity', params: { kind: 'repository', key: decodeURIComponent(repoMatch[1]) } };
 
   if (path === 'delivery' || path.startsWith('delivery/')) {
     return parseDelivery(path, query);
@@ -275,7 +281,7 @@ function parseFleet(path: string, query: string): Route {
     return { view: views[rest], params };
   }
 
-  const ent = rest.match(/^(services|revisions|targets|owners|sources|domains|offerings|externals)\/(.+)$/);
+  const ent = rest.match(/^(services|revisions|targets|owners|sources|domains|offerings|externals|repositories)\/(.+)$/);
   if (ent) {
     // correlationID is the ticket or incident id an investigation carries into the
     // operations its page plans (the same key the delivery history filters by).
