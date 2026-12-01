@@ -95,6 +95,11 @@ func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructure
 	}
 	spec, _ := root["properties"].(map[string]any)
 	params := mapSchema(spec["spec"])
+	// spec.restore is written by the provider adapter when a governed
+	// restore operation runs, never chosen by a consumer: no parameter.
+	if props, ok := params["properties"].(map[string]any); ok {
+		delete(props, adapterRestoreKey)
+	}
 	cls := classes(xrd, compositions)
 	if len(cls) > 0 {
 		names := make([]any, len(cls))
@@ -156,6 +161,10 @@ func pickVersion(xrd *unstructured.Unstructured) (map[string]any, error) {
 	}
 	return nil, errors.New("no version is both served and referenceable")
 }
+
+// adapterRestoreKey is the spec field the provider adapter renders a
+// restore onto (crossplaneadapter's restoreKey).
+const adapterRestoreKey = "restore"
 
 // mapSchema is a closed copy of the XRD's spec schema: every x-kubernetes-*
 // keyword is dropped (provider hints stay out of the contract) but
