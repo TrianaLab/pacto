@@ -381,6 +381,9 @@ describe('parseHash — fleet product IA', () => {
     // A phase only narrows the consumers of an offering.
     expect(fleetServicesUrl({ consumes: 'pg', phase: 'failed' })).toBe('#/fleet/services?consumes=pg&phase=failed');
     expect(fleetServicesUrl({ phase: 'failed' })).toBe('#/fleet/services');
+    // 508-S9: the By repository lens and its segment round-trip.
+    expect(fleetServicesUrl({ tab: 'repos', rf: 'gap', ownerKey: 'team:a' })).toBe('#/fleet/services?tab=repos&ownerKey=team%3Aa&rf=gap');
+    expect(parseHash('#/fleet/services?tab=repos&rf=gap')).toEqual({ view: 'fleet-services', params: { tab: 'repos', rf: 'gap' } });
     expect(parseHash('#/fleet/services?consumes=pg&phase=failed').params).toEqual({ consumes: 'pg', phase: 'failed' });
   });
 

@@ -8,6 +8,7 @@
   import PostureBars from '../../components/viz/PostureBars.svelte';
   import ScopeHealth from '../../components/ScopeHealth.svelte';
   import ScopedPostureFigure from '../../components/figure/ScopedPostureFigure.svelte';
+  import RepositoriesWithoutCI from '../../components/RepositoriesWithoutCI.svelte';
 
   // The owner page: the owner-scoped operational posture, bounded
   // previews of the owner's services, revisions and deployments, and an attention
@@ -65,6 +66,8 @@
       <EntityRefList items={d.deployments?.items ?? []} />
     </PreviewSection>
   </div>
+
+  {#if owner}<RepositoriesWithoutCI ownerKey={owner} />{/if}
 
   <PreviewSection title="Needs attention" total={d.attention?.total ?? 0} count={d.attention?.count ?? 0} truncated={d.attention?.truncated} viewAllHref={attnHref} viewAllLabel="View all for this owner" empty="Nothing needs attention.">
     <ul class="oe-attn">

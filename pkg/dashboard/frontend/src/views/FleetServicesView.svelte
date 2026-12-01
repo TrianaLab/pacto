@@ -305,7 +305,7 @@
   <Breadcrumbs trail={[{ label: 'Overview', href: fleetOverviewUrl() }, { label: 'Services' }]} />
   <!-- The Services nav item hosts the external systems list, so its header links there. -->
   <PageHeader glyph="service" title="Services" count={list ? `${formatCount(total)} service${total === 1 ? '' : 's'}` : ''} asOf={list?.meta?.asOf} {revalidating} paging={view.paging}
-    actions={[{ label: 'External systems the services declare', href: fleetExternalsUrl() }]} />
+    actions={[{ label: 'By repository', href: fleetServicesUrl({ tab: 'repos' }) }, { label: 'External systems the services declare', href: fleetExternalsUrl() }]} />
 
   {#if state.kind === 'ready' && matched === 0 && inferredMatched > 0}
     <p class="page-answer t-body" data-testid="services-answer">

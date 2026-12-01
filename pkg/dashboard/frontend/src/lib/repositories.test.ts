@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { callerWord, planTone, planWord, badgeSnippet, repositorySegments, repositoryFigureModel, BADGE_METRICS, MAX_REPOSITORY_MARKS } from './repositories.ts';
+import { callerWord, planTone, planWord, badgeSnippet, repositorySegments, repositoryQuery, repositoryKeyOf, repositoryFigureModel, BADGE_METRICS, MAX_REPOSITORY_MARKS } from './repositories.ts';
 
 describe('repository words', () => {
   it('says every caller in words, and unknown is never connected', () => {
@@ -55,18 +55,35 @@ describe('badgeSnippet', () => {
 });
 
 describe('repositorySegments', () => {
-  it('partitions a tally by caller', () => {
-    const segs = repositorySegments({ byCaller: { old: 4, workflow: 1, none: 3, unknown: 2 } });
-    expect(segs.map((s) => [s.key, s.n])).toEqual([['old', 4], ['workflow', 1], ['none', 3], ['unknown', 2]]);
-    expect(segs.find((s) => s.key === 'unknown')?.tone).toBe('neutral');
+  it('partitions a tally into the lens segments, the gap from the one gap count', () => {
+    const segs = repositorySegments({ byCaller: { old: 4, workflow: 1, none: 3, unknown: 2 }, byPlan: { clear: 1, blocked: 5, unverified: 6, none: 0, unknown: 7 }, gaps: 2 });
+    expect(segs.map((s) => [s.key, s.n])).toEqual([['workflow', 1], ['old', 4], ['gap', 2], ['blocked', 5], ['unverified', 6], ['unknown', 2]]);
     expect(segs.find((s) => s.key === 'old')?.tone).toBe('warn');
-    expect(segs.find((s) => s.key === 'workflow')?.tone).toBe('neutral');
+    expect(segs.find((s) => s.key === 'blocked')?.tone).toBe('err');
     expect(segs.some((s) => s.tone === 'ok')).toBe(false);
     expect(segs.every((s) => s.label.length > 0)).toBe(true);
   });
 
   it('reads a missing tally as zeroes', () => {
     expect(repositorySegments(undefined).every((s) => s.n === 0)).toBe(true);
+  });
+
+  it('maps each URL value to its filter and an unknown one to none', () => {
+    expect(repositoryQuery('gap')).toEqual({ noCi: true });
+    expect(repositoryQuery('old')).toEqual({ caller: 'old' });
+    expect(repositoryQuery('blocked')).toEqual({ plan: 'blocked' });
+    expect(repositoryQuery('unknown')).toEqual({ caller: 'unknown' });
+    expect(repositoryQuery('v2')).toEqual({});
+    expect(repositoryQuery('')).toEqual({});
+  });
+});
+
+describe('repositoryKeyOf', () => {
+  it('writes a repository URL as the fleet keys it', () => {
+    expect(repositoryKeyOf('https://GitHub.com/Acme/Payments.git')).toBe('github.com/Acme/Payments');
+    expect(repositoryKeyOf('http://gitlab.com/acme/x/')).toBe('gitlab.com/acme/x');
+    expect(repositoryKeyOf('github.com/acme/x')).toBe('github.com/acme/x');
+    expect(repositoryKeyOf('HOST')).toBe('host');
   });
 });
 

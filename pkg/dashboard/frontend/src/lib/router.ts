@@ -501,7 +501,8 @@ function setPaging(qs: URLSearchParams, p: ListPaging) {
 
 // SERVICE_FILTERS are the Services list filters, in their URL order: the route
 // parses exactly these and fleetServicesUrl writes exactly these.
-const SERVICE_FILTERS = ['text', 'owner', 'ownerKey', 'ownership', 'gap', 'status', 'domain', 'businessDomain', 'capability', 'offering', 'consumes', 'phase', 'createdFrom', 'declaration', 'group', 'cluster'];
+// tab=repos opens the By repository lens (508-S9), where rf is its segment.
+const SERVICE_FILTERS = ['tab', 'text', 'owner', 'ownerKey', 'ownership', 'gap', 'status', 'domain', 'businessDomain', 'capability', 'offering', 'consumes', 'phase', 'createdFrom', 'declaration', 'group', 'cluster', 'rf'];
 
 // fleetServicesUrl builds the product service-list route, preserving the backend
 // filters the list implements and the page offset in the URL so a filtered/paged
@@ -510,7 +511,7 @@ const SERVICE_FILTERS = ['text', 'owner', 'ownerKey', 'ownership', 'gap', 'statu
 // target-only Entities filter and source was never wired into the Services list, so
 // carrying them would be an inert URL filter.
 export function fleetServicesUrl(opts: {
-  text?: string; owner?: string; ownerKey?: string; ownership?: string; gap?: string; status?: string; domain?: string;
+  tab?: string; rf?: string; text?: string; owner?: string; ownerKey?: string; ownership?: string; gap?: string; status?: string; domain?: string;
   businessDomain?: string; capability?: string; offering?: string; consumes?: string; phase?: string; createdFrom?: string; declaration?: string; group?: string; cluster?: string; offset?: number;
 } & ListPaging = {}): string {
   const qs = new URLSearchParams();

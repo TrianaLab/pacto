@@ -268,6 +268,10 @@ func (q *Query) repositoryRef(e *repositoryEntry) EntityRef {
 	}
 	r := repositoryEntityRef(e.key)
 	r.Status, r.Services, r.RepositoryFacts = plan.State, len(keys), facts
+	if !e.attested {
+		// The declaration filter keeps attested repositories as declared.
+		r.Declaration = DeclarationInferred
+	}
 	return r
 }
 

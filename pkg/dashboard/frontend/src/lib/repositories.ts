@@ -54,17 +54,43 @@ export function badgeSnippet(origin: string, service: string, metric: string, re
   return `[![${text}](${base}/badge/${encodeURIComponent(service)}/${metric}.svg)](${base}/${fleetEntityUrl('repository', repository)})`;
 }
 
-/** One caller segment of a repository tally. */
-export interface RepositorySegment { key: string; label: string; n: number; tone: RepositoryTone }
+/** One segment of the Services repository lens: its URL value, words, count and query. */
+export interface RepositorySegment { key: string; label: string; n: number; tone: RepositoryTone; query: RepositoryQuery }
+/** The repository filters of GET /api/fleet/entities a lens segment sets. */
+export interface RepositoryQuery { caller?: 'old' | 'workflow' | 'none' | 'unknown'; plan?: 'blocked' | 'unverified'; noCi?: boolean }
 
-/** repositorySegments partitions a repository tally by caller. */
-export function repositorySegments(tally: Pick<Tally, 'byCaller'> | undefined): RepositorySegment[] {
-  const by = tally?.byCaller;
-  // No caller is the ok tone: the certificate of the v5 action names the caller's own
-  // workflow, so it never proves the current action (Amendment 515-S13a).
-  return (['old', 'workflow', 'none', 'unknown'] as const).map((key) => ({
-    key, label: callerWord(key), n: by?.[key] ?? 0, tone: key === 'old' || key === 'none' ? 'warn' : 'neutral',
-  }));
+/**
+ * repositorySegments is the lens's segmented filter over a repository tally: the
+ * callers, the adoption gap (the one gap predicate the aggregate counts) and the
+ * plans worth a look. No segment is the ok tone: the certificate of the v5 action
+ * names the caller's own workflow, so it never proves the current action
+ * (Amendment 515-S13a), and unknown is never connected.
+ */
+export function repositorySegments(tally: Pick<Tally, 'byCaller' | 'byPlan' | 'gaps'> | undefined): RepositorySegment[] {
+  const c = tally?.byCaller, p = tally?.byPlan;
+  return [
+    { key: 'workflow', label: callerWord('workflow'), n: c?.workflow ?? 0, tone: 'neutral', query: { caller: 'workflow' } },
+    { key: 'old', label: `${callerWord('old')}: move to v5`, n: c?.old ?? 0, tone: 'warn', query: { caller: 'old' } },
+    { key: 'gap', label: '▲ No CI run', n: tally?.gaps ?? 0, tone: 'warn', query: { noCi: true } },
+    { key: 'blocked', label: '✕ Last plan blocked', n: p?.blocked ?? 0, tone: 'err', query: { plan: 'blocked' } },
+    { key: 'unverified', label: '? Last plan unverified', n: p?.unverified ?? 0, tone: 'neutral', query: { plan: 'unverified' } },
+    { key: 'unknown', label: '? CI unknown', n: c?.unknown ?? 0, tone: 'neutral', query: { caller: 'unknown' } },
+  ];
+}
+
+/** repositoryQuery is the filter a lens segment URL value stands for; none for an unknown value. */
+export function repositoryQuery(rf: string): RepositoryQuery {
+  return repositorySegments(undefined).find((s) => s.key === rf)?.query ?? {};
+}
+
+/**
+ * repositoryKeyOf is the repository key of a URL, as the fleet writes it: no scheme,
+ * no .git, no trailing slash and a lowercase host (fleet.RepositoryKey).
+ */
+export function repositoryKeyOf(url: string): string {
+  const s = url.replace(/^https?:\/\//, '').replace(/\/$/, '').replace(/\.git$/, '');
+  const i = s.indexOf('/');
+  return i < 0 ? s.toLowerCase() : s.slice(0, i).toLowerCase() + s.slice(i);
 }
 
 /** The owners and services a repository figure names on each side; the rest is "N more". */

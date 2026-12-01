@@ -6,6 +6,7 @@
   import { kindLabel, serviceKeyName } from '../lib/entityLabels.ts';
   import { formatWhen } from '../lib/dateFormat.ts';
   import { fleetOverviewUrl, fleetGraphFocusUrl, fleetChangesUrl, fleetEntityUrl, hashForHref, replaceHash, serviceDeclareUrl } from '../lib/router.ts';
+  import { repositoryKeyOf } from '../lib/repositories.ts';
   import { fleetEntityBreadcrumbs } from '../lib/breadcrumbs.ts';
   import { postureAnswer, revisionAnswer } from '../lib/answers.ts';
   import { currentEntity } from '../lib/currentEntity.svelte.ts';
@@ -166,6 +167,12 @@
       else if (a === 'service' && detail.target?.service?.href) out.push({ label: 'Open service', href: hashForHref(detail.target.service.href) });
       // An inferred offering a person may accept here: the page's own Accept panel.
       else if (a === 'accept-offering' && canDeclare) out.push({ label: 'Accept', href: serviceDeclareUrl(e.key) });
+    }
+    // The repositories a verified CI certificate attests for a service's revisions open
+    // their page from the header (508-S9), at most two.
+    if (e.kind === 'service') {
+      const repos = new Set((detail.service?.signatures?.items ?? []).map((i) => i.signature?.status === 'verified' ? i.signature.signerRepository : '').filter(Boolean).map(repositoryKeyOf));
+      for (const k of [...repos].slice(0, 2)) out.push({ label: `Repository ${k.slice(k.lastIndexOf('/') + 1)}`, href: fleetEntityUrl('repository', k) });
     }
     return out;
   });

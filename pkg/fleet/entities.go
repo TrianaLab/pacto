@@ -753,7 +753,7 @@ func validateFilterCombos(f EntityFilter) error {
 		{"environment", f.Environment, []EntityKind{KindTarget, KindService}},
 		{"capability", f.Capability, []EntityKind{KindService}},
 		{"template", f.Template, []EntityKind{KindService, KindRevision}},
-		{"declaration", f.Declaration, []EntityKind{KindService, KindOffering}},
+		{"declaration", f.Declaration, []EntityKind{KindService, KindOffering, KindRepository}},
 		{"group", f.Group, []EntityKind{KindService}},
 		{"createdFrom", f.CreatedFrom, []EntityKind{KindService}},
 		{"domain", f.Domain, []EntityKind{KindService, KindRevision, KindTarget}},

@@ -305,6 +305,8 @@ func TestRepositoryFilters(t *testing.T) {
 		"owner key":  {EntityFilter{OwnerKey: "team:billing"}, []string{acmeXKey, "gitlab.com/acme/gl"}},
 		"owner":      {EntityFilter{Owner: "pay"}, []string{"github.com/acme/invoices"}},
 		"text":       {EntityFilter{Text: "gitlab"}, []string{"gitlab.com/acme/gl"}},
+		"attested":   {EntityFilter{Declaration: DeclarationDeclared}, []string{acmeXKey, "gitlab.com/acme/gl"}},
+		"inferred":   {EntityFilter{Declaration: DeclarationInferred}, []string{"github.com/acme/invoices"}},
 	} {
 		if got := keys(repoList(t, q, c.f)); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)

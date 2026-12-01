@@ -80,7 +80,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	addDeclarationFlag(cmd)
 	// Only entities answers carry the inferred golden paths, so only its help names them.
 	f.Lookup("template").Usage = "golden paths only (with the inferred ones a catalog holds listed apart), or exclude to leave them out"
-	f.Lookup("declaration").Usage += "; with --template, inferred lists the golden paths a catalog holds and declared leaves them out"
+	f.Lookup("declaration").Usage += "; with --template, inferred lists the golden paths a catalog holds and declared leaves them out; with --kind repository, declared keeps the repositories a verified CI certificate attests"
 	f.String("group", "", "inferred services the cluster groups under this key (rule/namespace/name: workload.group.key in pacto fleet entity --output-format json)")
 	f.String("created-from", "", "services created from this golden path, by key; "+fleet.NoOrigin+" for no declared origin or "+fleet.UnresolvedOrigin+" for an origin that resolves to no golden path")
 	f.String("sort", "", "order: name, health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first)")

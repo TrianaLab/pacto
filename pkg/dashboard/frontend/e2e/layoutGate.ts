@@ -596,6 +596,27 @@ export function installScaleFixture(): void {
         r.badges = [longName('service-0'), longName('service-1')];
       }
     }
+    // 508-S9: repository lists at their longest: 200-character names and owners, a
+    // tally of thousands, and every caller and plan. __pactoRepoCalm answers no gap.
+    if (route === '/api/fleet/entities' && q.get('kinds') === 'repository') {
+      const calm = (window as unknown as { __pactoRepoCalm?: boolean }).__pactoRepoCalm;
+      const noCi = q.get('noCi') === 'true';
+      const total = noCi ? (calm ? 0 : 1240) : 4800;
+      const off = Number(q.get('offset') || 0), lim = Number(q.get('limit') || 25);
+      const callers = ['workflow', 'old', 'none', 'unknown'], plans = ['clear', 'blocked', 'unverified', 'none', 'unknown'];
+      doc.entities = Array.from({ length: Math.max(0, Math.min(lim, total - off)) }, (_, k) => {
+        const i = off + k, name = longName(`repository-${i}`), key = `github.com/${longName('organization')}/${name}`;
+        const caller = noCi ? 'none' : callers[i % 4], inferred = noCi || i % 5 === 4;
+        return { kind: 'repository', key, label: name, secondary: key.slice(0, key.lastIndexOf('/')), href: `/fleet/repositories/${encodeURIComponent(key)}`, status: plans[i % 5], services: 1200 + i,
+          ...(inferred ? { declaration: 'inferred' } : {}),
+          repositoryFacts: { caller, callerReason: 'synthetic', plan: { state: noCi ? 'unknown' : plans[i % 5] }, services: ['s'], servicesTotal: 1200 + i,
+            owners: [`team:${longName(`team-${i}`)}`, `team:${longName(`team-${i + 1}`)}`], provenance: inferred ? 'inferred' : 'attested', rungs: inferred ? ['image-label', 'repository-map'] : [], gap: caller === 'none' } };
+      });
+      doc.total = total; doc.count = (doc.entities as unknown[]).length; doc.offset = off; doc.limit = lim; doc.truncated = off + lim < total;
+      doc.aggregate = { ...(doc.aggregate as object ?? {}), repositories: noCi
+        ? { byCaller: { workflow: 0, old: 0, none: total, unknown: 0 }, byPlan: { clear: 0, blocked: 0, unverified: 0, none: 0, unknown: total }, gaps: total, attested: 0, inferred: total, servicesWithoutRepository: 3150 }
+        : { byCaller: { workflow: 1200, old: 1200, none: 1200, unknown: 1200 }, byPlan: { clear: 960, blocked: 960, unverified: 960, none: 960, unknown: 960 }, gaps: 1240, attested: 3840, inferred: 960, servicesWithoutRepository: 3150 } };
+    }
     // The external list's hidden line: systems only services you cannot see declare.
     if (route === '/api/fleet/entities' && q.get('kinds') === 'external' && !narrowed) doc.hidden = 12;
     // 'external entity name only, hidden, folded and truncated': the states a demo
@@ -3677,6 +3698,39 @@ export const ROUTES: Route[] = [
       const body = page.locator('.repository-entity');
       await expect(body).toBeVisible({ timeout: 30_000 });
       await body.locator('details').evaluateAll((ds) => { for (const d of ds) (d as HTMLDetailsElement).open = true; });
+    },
+  },
+  { name: 'repositories: services lens', list: true, hash: '#/fleet/services?tab=repos' },
+  {
+    name: 'repositories: services lens table', list: true,
+    open: async (page) => {
+      await page.goto('/#/fleet/services?tab=repos&rf=gap');
+      const t = page.locator('[data-testid="repository-lens-table"]');
+      await expect(t).toBeVisible({ timeout: 30_000 });
+      await t.evaluate((d) => { (d as HTMLDetailsElement).open = true; });
+    },
+  },
+  {
+    name: 'repositories: data sources figure', list: true,
+    open: async (page) => {
+      await page.goto('/#/fleet/sources');
+      const f = page.locator('[data-testid="repository-ci-figure"]');
+      await expect(f).toBeVisible({ timeout: 30_000 });
+    },
+  },
+  {
+    name: 'repositories: my work with gaps',
+    open: async (page) => {
+      await page.goto('/#/fleet/owners/team:catalog-team');
+      await expect(page.locator('[data-testid="repositories-without-ci"] li').first()).toBeVisible({ timeout: 30_000 });
+    },
+  },
+  {
+    name: 'repositories: my work calm',
+    open: async (page) => {
+      await page.evaluate(() => { (window as unknown as { __pactoRepoCalm?: boolean }).__pactoRepoCalm = true; });
+      await page.goto('/#/fleet/owners/team:catalog-team');
+      await expect(page.locator('[data-testid="repositories-without-ci-calm"]')).toBeVisible({ timeout: 30_000 });
     },
   },
   { name: 'offering entity postgresql unsigned provisioning', hash: '#/fleet/offerings/postgresql' },
