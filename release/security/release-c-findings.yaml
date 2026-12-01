@@ -675,3 +675,220 @@
   # other namespace is refused); one that replaces workloads or volumes
   # needs a person and lists them; an unreadable target is Unknown. fix
   # names the commit that landed it; the audit changed no code here.
+- id: SEC-C-008
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: A copy of Pacto's own dashboard bundle under another service name passed pacto mcp's self-bundle check, which matched the service name only -> generated tools for Pacto's own write API, acting with the server's credential, without --allow-self-api.
+  owner: 510-S10
+  files: [internal/cli/mcp.go]
+  status: fixed
+  fix: ff515f914
+  tests:
+    - internal/cli.TestMCPRefusesSelfBundleWithoutAllowSelfAPI
+  mutation: isSelfAPI replaced by the service-name check alone; TestMCPRefusesSelfBundleWithoutAllowSelfAPI went red (renamed copy served).
+  # The self bundle is Pacto's by name or by an OpenAPI interface serving
+  # /api/block/publish, the kernel's route; the published demo contract and
+  # the renamed copy are both cases. --allow-self-api alone exposes no write:
+  # --allow-writes and loopback still apply (SEC-C-014).
+- id: SEC-C-009
+  source: threat-model:A1
+  severity: low
+  actor: A1
+  scenario: ci.yml's dashboard filter omitted internal/cli/testdata/agent-paths.yaml, which the frontend's uiCallsOnlyMappedOperations reads -> a pull request that only dropped a mapping skipped that check and merged with a dashboard operation no agent can reach.
+  owner: 510-S10
+  files: [.github/workflows/ci.yml, tests/release/required_gate_test.go]
+  status: fixed
+  fix: 1af9e8dd2
+  tests:
+    - tests/release.TestAgentPathChecksAreInTheRequiredGate
+  mutation: the agent-paths.yaml line removed from the dashboard filter; TestAgentPathChecksAreInTheRequiredGate went red.
+- id: SEC-C-010
+  source: threat-model:A2
+  severity: medium
+  actor: A2
+  scenario: The person who asked for a change approved it signed in through another authenticator (oidc:dana@example.com asked, dana@example.com or corp:dana@example.com approved), or as the unprefixed name an agent asserted it acts for -> the asker decided their own change.
+  owner: 511-S9
+  files: [pkg/delivery/lifecycle.go]
+  status: fixed
+  fix: abd198ccc
+  tests:
+    - pkg/delivery.TestApprovalGateRefusesAuthorAndAuthorAliases
+  mutation: samePerson reduced to the exact lower-cased comparison; TestApprovalGateRefusesAuthorAndAuthorAliases went red (4 cases).
+  # samePerson serves AdmitPrincipal (SelfPrincipal, NotAPerson) and
+  # AskedBy (OwnChange) in the CLI, the dashboard, the promoter's admission
+  # and the demo. The chart's CEL first line still compares exact names; the
+  # promoter's admission.go re-runs AdmitPrincipal, so an agent naming its
+  # own unprefixed name is refused there.
+- id: SEC-C-011
+  source: threat-model:A1
+  severity: high
+  actor: A1
+  scenario: An MCP tool or a dashboard route made a signer or wrote a registry itself -> a block write that skips the kernel's plan, intent digest and person checks.
+  owner: 512-S7
+  files: [tests/architecture/block_write_test.go]
+  status: refuted
+  tests:
+    - tests/architecture.TestEveryWritePathGoesThroughBlock
+  mutation: a signing.Keyed call added to internal/cli/dashboard_sign.go; TestEveryWritePathGoesThroughBlock went red.
+  refuter: No file of internal/mcp, pkg/dashboard, internal/cli/dashboard* or internal/cli/mcp* calls a signer constructor or an oras registry write; the CLI files that sign are commands a person runs and are listed with why.
+- id: SEC-C-012
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: Text a contract, target or finding carries (an injected instruction) reached a tool, prompt or resource description or the server instructions -> fleet data changed what a tool tells the agent it does.
+  owner: 510-S10
+  files: [internal/mcp/compose.go]
+  status: refuted
+  tests:
+    - internal/mcp.TestFleetTextNeverEntersToolDescriptions
+  mutation: the injected string appended to instructionsFor in internal/mcp/compose.go; TestFleetTextNeverEntersToolDescriptions went red.
+  refuter: Every listing of the widest composition (fleet, delivery, blocks, bundle) is built before any snapshot is read; fleet text appears only in tool results.
+- id: SEC-C-013
+  source: threat-model:A1
+  severity: high
+  actor: A1
+  scenario: An agent decided an operation through a dashboard route or an MCP tool -> a change approved with no person.
+  owner: 511-S9
+  files: [pkg/dashboard/delivery_decide.go, pkg/delivery/lifecycle.go, internal/mcp/delivery.go]
+  status: refuted
+  tests:
+    - pkg/dashboard.TestAgentCannotApprove
+    - internal/mcp.TestAgentCannotApprove
+  mutation: the IsHuman case of mayDecide and of personMay both made false; pkg/dashboard.TestAgentCannotApprove went red (agent group and service account approved).
+  refuter: delivery-decide is the only decision route and refuses an agent twice (mayDecide, then ApprovalRefusal); no MCP tool decides, and every delivery tool says there is no approve tool. The CLI keyless path refuses an agent signer with KeylessRefusal (internal/cli.TestApproveKeylessFailures, pkg/delivery.TestApprovalAgentRefusedWhateverAccess).
+- id: SEC-C-014
+  source: threat-model:A1
+  severity: high
+  actor: A1
+  scenario: pacto mcp served generated write tools or a service credential beyond loopback -> every remote caller acted with the server's credential.
+  owner: 510-S10
+  files: [internal/cli/mcp_remote.go]
+  status: refuted
+  tests:
+    - internal/cli.TestMCPRemoteFlags
+  mutation: the writes term dropped from mcpRemote's loopback check; TestMCPRemoteFlags went red ([--allow-writes] beyond loopback started).
+  refuter: mcpRemote refuses --auth and --allow-writes on any non-loopback bind (errServiceCredsBeyondLoopback), with or without --auth-issuer.
+- id: SEC-C-015
+  source: threat-model:A1
+  severity: high
+  actor: A1
+  scenario: The agent ClusterRole the chart renders held a write verb on a workload, a core resource, an approval, a status or a pointer -> an agent changed what runs without a plan.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/templates/delivery/_helpers.tpl]
+  status: refuted
+  tests:
+    - chart:tests/delivery_chart_test.yaml#grants agents no write but proposing and cancelling operations
+    - chart:tests/delivery_chart_test.yaml#grants agents only reads on the Flux pointers under profile idp
+  mutation: patch added to the agent rules' operations verbs; both chart cases went red.
+  refuter: The -agent ClusterRole writes only Operations (create, delete); every other rule is get, list or watch, in the default and the idp profile.
+- id: SEC-C-016
+  source: threat-model:A2
+  severity: high
+  actor: A2
+  scenario: A person with service rights only published a platform kind (offering, golden path or any other) from a shared dashboard -> a platform block signed by someone with no platform right.
+  owner: '#600'
+  files: [internal/cli/dashboard_block.go, internal/cli/dashboard_declare.go]
+  status: refuted
+  tests:
+    - internal/cli.TestPlatformKindsNeedPlatformRole
+  mutation: mayDeclareTemplate made to return nil on a shared host; TestPlatformKindsNeedPlatformRole went red (golden path planned and offered).
+  refuter: A shared dashboard plans two platform starts only, each gated on a platform right (update pactos in the installation namespace; update on the offering's source object, else the owner policy's default approvers); every other platform kind is refused there and planned in a terminal under the person's own credentials.
+- id: SEC-C-017
+  source: threat-model:A9
+  severity: high
+  actor: A9
+  scenario: Code other than the break-glass handler built a role binding, or a chart rule granted a wildcard group or resource -> an elevation path besides break-glass.
+  owner: 511-S9
+  files: [tests/architecture/role_binding_test.go, integrations/kubernetes/internal/controller/rbac_test.go]
+  status: refuted
+  tests:
+    - tests/architecture.TestOnlyTheBreakGlassHandlerBindsElevatedRoles
+    - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
+  mutation: a map literal of kind ClusterRoleBinding added to pkg/delivery/next.go turned TestOnlyTheBreakGlassHandlerBindsElevatedRoles red; a resources ["*"] rule added to leader-election-role.yaml turned TestNoRenderGrantsImpersonate red.
+  refuter: Three files build a binding (node agent's own Role, pacto-dashboard, the -deployer ClusterRole per namespace), none elevated; no render grants a wildcard verb, group or resource. The break-glass operation itself is S-07's re-check after 511-S9.
+- id: SEC-C-018
+  source: threat-model:A12
+  severity: high
+  actor: A12
+  scenario: An Argo CD or Flux object editor removed or changed spec.verify on a Pacto pointer, or deleted the pointer -> the pointer accepted another signer's artifact.
+  owner: 512-S7
+  files: [integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml]
+  status: refuted
+  tests:
+    - integrations/kubernetes/internal/admission.TestPointerGuardsVerify
+    - integrations/kubernetes/internal/admission.TestPointerCreateAndDelete
+    - chart:tests/delivery_admission_test.yaml#pointer guards spec.verify
+  mutation: the spec.verify equality in the pointer policy replaced by true; TestPointerGuardsVerify went red (envtest).
+  refuter: The pointer policy keeps spec.verify to break-glass except the promoter's trustedRootSecretRef change, and creating or deleting a labelled pointer to break-glass or the GitOps controller.
+- id: SEC-C-019
+  source: threat-model:A12
+  severity: medium
+  actor: A12
+  scenario: Removing a Pacto gate annotation from an Argo CD Application or Flux object went unrecorded -> a governed object left the gate silently.
+  owner: 511-S9
+  files: [pkg/delivery]
+  status: open
+  # The gate annotation (pacto.trianalab.io/gate) is not on this branch.
+  # Re-check after 511-S9 (27b gates) merges: write
+  # TestGateAnnotationRemovalIsAFinding (a fake Application whose gate
+  # annotation is dropped yields a finding attributed to the editor, never
+  # a pass), mutation: skip the finding, the test goes red. Then close.
+- id: SEC-C-020
+  source: threat-model:A13
+  severity: high
+  actor: A13
+  scenario: The dashboard answered a delivery read with its own credential for a caller whose RBAC refuses it -> a confused deputy showing another namespace's objects.
+  owner: '#600'
+  files: [internal/cli/dashboard_shared.go]
+  status: refuted
+  tests:
+    - internal/cli.TestSharedReadsServesWhatRBACAllows
+  mutation: sharedReads.allow made to return nil whatever the review said; TestSharedReadsServesWhatRBACAllows went red (alice listed every namespace).
+  refuter: The shared cache answers a list or get only after a SubjectAccessReview for the caller (user, uid, groups, extra) allows it; anything else is the caller's own client. The dashboard reads no Secret.
+- id: SEC-C-021
+  source: threat-model:A9
+  severity: high
+  actor: A9
+  scenario: A write-scale level (observe, govern, platform) granted more than it needs (escalate, bind, impersonate, cluster-wide secrets, a wildcard, claim kinds outside accepted offerings) -> elevation through the chart RBAC.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/templates]
+  status: open
+  # Write-scale levels are not on this branch (values hold profile
+  # default|hardened|idp only). Present and pinned: no render grants
+  # impersonate, escalate, bind (but the -deployer resourceNames bind) or a
+  # wildcard verb, group or resource (SEC-C-017), and no ClusterRole names
+  # secrets (TestNoClusterRoleGrantsSecrets). Re-check after 511-S9 (27c)
+  # merges: a helm-unittest snapshot of the exact rules for each of the six
+  # renders (observe|govern|platform x cluster|namespace) and
+  # TestObserveHoldsNoWriteVerb, TestGovernWritesOnlyPactoKinds,
+  # TestPlatformWritesOnlyAcceptedClaimKinds; mutation: add a verb to a
+  # level, its test goes red. Then close.
+- id: SEC-C-022
+  source: threat-model:A9
+  severity: high
+  actor: A9
+  scenario: An identity other than a named, bounded installer could install packages, or core could impersonate it -> code installed through Pacto core.
+  owner: 515-S5
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/installer.yaml]
+  status: open
+  # pacto-producer-installer is not on this branch. Re-check after 515-S5b
+  # merges: it renders only at platform; its ClusterRole holds exactly the
+  # KB-S5-2 resources (helm-unittest equal on rules); its admission policy
+  # restricts objects by label and accepted digest (envtest case); no render
+  # grants impersonate (TestNoRenderGrantsImpersonate already holds). Mutation
+  # per check. Then close.
+- id: SEC-C-023
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: A change an agent identity made to a workload outside a plan was not attributed to that agent -> an agent's direct write read as nobody's.
+  owner: 510-S10
+  files: [pkg/delivery]
+  status: open
+  # No code on this branch reports a change without a plan, and no doc
+  # claims it; agents hold no workload write (SEC-C-015), so the path needs
+  # an RBAC grant outside Pacto. Re-check after the story that ships the
+  # attribution (27e or 511-S9 day-2) merges: a test with a fake audit event
+  # of an agent identity patching a Deployment yields a finding naming that
+  # identity; mutation: drop the actor, the test goes red. Then close.
