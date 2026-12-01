@@ -128,6 +128,15 @@ func TestPrivilegedTunableIsTierNotTunable(t *testing.T) {
 			t.Errorf("%s: %+v %v", node, refused, person)
 		}
 	}
+	// Every class KB-S7-2 names, bound by a free tunable (sec-c S-02).
+	for _, field := range []string{"spec.forProvider.serviceAccount.annotations", "spec.forProvider.securityContext.privileged", "spec.forProvider.hostNetwork",
+		"spec.forProvider.service.type", "spec.forProvider.ingressClassName", "spec.forProvider.policy", "spec.forProvider.rbac.create",
+		"spec.forProvider.hostPID", "spec.forProvider.metadata.annotations"} {
+		refused, person := judge(t, boundBlock(t, `{"v":{"type":"string","x-pacto-tier":"tunable"}}`, "{fromFieldPath: spec.v, toFieldPath: "+field+"}"))
+		if len(refused) != 1 || refused[0].Code != refusal.TierNotTunable || !slices.Equal(person, []refusal.Code{refusal.ParameterPrivileged}) {
+			t.Errorf("%s: %+v %v", field, refused, person)
+		}
+	}
 }
 
 // TestPrivilegedContractConstAllowed: a contract parameter fixed by a const
@@ -164,6 +173,42 @@ func TestPrivilegedEnumNeedsPerson(t *testing.T) {
 	b = boundBlock(t, `{"size":{"type":"integer"},"tier":{"type":"string"}}`, "{fromFieldPath: spec.size}")
 	if p, err = plan(b); err == nil || p.Refusals[0].Code != refusal.ParameterNotDeclared {
 		t.Fatalf("an unbound drafted parameter planned: %+v %v", p.Refusals, err)
+	}
+}
+
+// TestOpenObjectOverPrivilegedIsTierNotTunable: a free object or list
+// parameter that sets a field holding a privileged one, or a field the
+// schema does not know, reaches the privileged field through its values, so
+// it is TierNotTunable and needs a person; one that fixes its value, holds a
+// scalar or sets a field with nothing privileged under it is judged as
+// before (sec-c S-02).
+func TestOpenObjectOverPrivilegedIsTierNotTunable(t *testing.T) {
+	forProvider := "{fromFieldPath: spec.cfg, toFieldPath: spec.forProvider}"
+	unknown := "{fromFieldPath: spec.cfg, toFieldPath: spec.forProvider.extra}"
+	ports := "{fromFieldPath: spec.cfg, toFieldPath: spec.forProvider.ports}"
+	for node, patch := range map[string]string{
+		`{"type":"object"}`:                          forProvider,
+		`{"type":"object","x-pacto-tier":"tunable"}`: unknown,
+		`{}`:               unknown,
+		`{"type":"array"}`: unknown,
+	} {
+		refused, person := judge(t, boundBlock(t, `{"cfg":`+node+`}`, patch))
+		if len(refused) != 1 || refused[0].Code != refusal.TierNotTunable || !slices.Equal(person, []refusal.Code{refusal.ParameterPrivileged}) {
+			t.Errorf("%s -> %s: %+v %v", node, patch, refused, person)
+		}
+	}
+	for node, patch := range map[string]string{
+		`{"type":"array","items":{"type":"integer","minimum":1}}`: ports,
+		`{"type":"object","const":{"allocatedStorage":20}}`:       forProvider,
+		`{"type":"string"}`: unknown,
+	} {
+		if refused, person := judge(t, boundBlock(t, `{"cfg":`+node+`}`, patch)); len(refused) != 0 || person != nil {
+			t.Errorf("%s -> %s: %+v %v", node, patch, refused, person)
+		}
+	}
+	maps := map[string]any{"additionalProperties": map[string]any{"properties": map[string]any{"roleArn": map[string]any{}}}}
+	if !privilegedUnder(maps, "spec.tags") || privilegedUnder(map[string]any{"items": map[string]any{"type": "string"}}, "spec.list") {
+		t.Fatal("a map value or list item is judged below its path")
 	}
 }
 
