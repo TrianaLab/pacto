@@ -427,6 +427,7 @@ pacto block plan <kind>[/<name>] [flags]
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
+      --variables string                 with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
 ```
 
@@ -521,6 +522,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
+      --variables string                 with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
 ```
 
@@ -613,6 +615,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
+      --variables string                 with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
 ```
 

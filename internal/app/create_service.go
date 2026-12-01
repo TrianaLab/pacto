@@ -49,6 +49,8 @@ type CreateFrom struct {
 	// Skeleton is the language the service starts from, among the golden
 	// path's skeletons; empty picks the only one.
 	Skeleton string
+	// Variables are the values of the golden path's template variables.
+	Variables map[string]any
 	// Caller is the reviewed person or agent the create runs for: the
 	// default revision names them, and only their own drafts are listed.
 	Caller            string
@@ -113,14 +115,17 @@ type CreateRefusal = refusal.Refusal
 // the pacto init that recreates the folder (with the values file it reads),
 // how complete the consumable read was and the sensitive files it writes.
 type CreatePlan struct {
-	Path                   string             `json:"path"`
-	Signature              fleet.CreationStep `json:"signature"`
-	Namespace              string             `json:"namespace"`
-	Revision               string             `json:"revision"`
-	InitCLI                string             `json:"initCLI"`
-	ValuesFile             string             `json:"valuesFile,omitempty"`
-	ConsumableAsOf         string             `json:"consumableAsOf,omitempty"`
-	ConsumableCompleteness string             `json:"consumableCompleteness"`
+	Path       string             `json:"path"`
+	Signature  fleet.CreationStep `json:"signature"`
+	Namespace  string             `json:"namespace"`
+	Revision   string             `json:"revision"`
+	InitCLI    string             `json:"initCLI"`
+	ValuesFile string             `json:"valuesFile,omitempty"`
+	// VariablesFile is the text of CreateVariablesFile when the create set
+	// template variables.
+	VariablesFile          string `json:"variablesFile,omitempty"`
+	ConsumableAsOf         string `json:"consumableAsOf,omitempty"`
+	ConsumableCompleteness string `json:"consumableCompleteness"`
 	// Sensitive are the files the created service gets that only a person
 	// approves (CI, code owners, a Dockerfile or a secret reference).
 	Sensitive []string `json:"sensitive,omitempty"`
@@ -142,6 +147,10 @@ type CreatedService struct {
 // offering value: the planned dependencies and configurations, whole, since
 // pacto init merges an array as a whole.
 const CreateValuesFile = "pacto-create-values.yaml"
+
+// CreateVariablesFile is the variables file InitCLI reads when a create set
+// template variables.
+const CreateVariablesFile = "pacto-create-variables.yaml"
 
 // createRevisionPrefix starts the default revision of a created service.
 const createRevisionPrefix = "pacto-create:"
@@ -191,7 +200,7 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	// The sensitive files go to the scratch folder: the plan lists them and
 	// the block planner holds them for a person.
 	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)},
-		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, ConfirmSensitive: func([]string) bool { return true }})
+		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, ConfirmSensitive: func([]string) bool { return true }})
 	if err != nil {
 		return err
 	}
@@ -212,6 +221,10 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	pl.plan.Create = &CreatePlan{Path: c.Path, Signature: signatureStep(r.Steps), Namespace: c.Namespace, Revision: c.Revision,
 		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete),
 		Sensitive: r.Sensitive}
+	if len(c.Variables) > 0 {
+		data, _ := yaml.Marshal(c.Variables) // ponytail: decoded values always marshal
+		pl.plan.Create.VariablesFile = string(data)
+	}
 	pl.plan.Notes = append(pl.plan.Notes, fmt.Sprintf(createdNote, c.Path))
 	for _, n := range ladderNotes {
 		pl.plan.Notes = append(pl.plan.Notes, string(n.Code)+" "+n.Path+": "+n.Message+"; whether every environment of the "+r.Ladder+" ladder offers what the golden path bundles is unknown")
@@ -814,7 +827,8 @@ func createIntent(c CreateFrom) string {
 	data, _ := json.Marshal(struct {
 		Path, Owner, Namespace, Repository, Revision, Skeleton string
 		Offerings                                              []OfferingPick
-	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks}) // ponytail: decoded values always marshal
+		Variables                                              map[string]any `json:",omitempty"`
+	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks, c.Variables}) // ponytail: decoded values always marshal
 	return string(data)
 }
 
@@ -836,6 +850,9 @@ func (req DeclareRequest) createInit(values bool) string {
 	}
 	if values {
 		parts = append(parts, "--values", CreateValuesFile)
+	}
+	if len(c.Variables) > 0 {
+		parts = append(parts, "--variables", CreateVariablesFile)
 	}
 	return strings.Join(parts, " ")
 }

@@ -27,6 +27,7 @@ type ChangeArgs struct {
 	Owner        string                    `json:"owner"`
 	Start        json.RawMessage           `json:"start"`
 	Language     string                    `json:"language"`
+	Variables    map[string]any            `json:"variables"`
 	Block        string                    `json:"block"`
 	Values       map[string]any            `json:"values"`
 	Environments map[string]map[string]any `json:"environments"`
@@ -117,6 +118,12 @@ func (a ChangeArgs) Change() (Change, error) {
 			return c, refusal.New(refusal.ArgumentInvalid, "language", "language picks a golden path's skeleton: it goes with start golden_path")
 		}
 		start.Skeleton = a.Language
+	}
+	if a.Variables != nil {
+		if start.Name() != "golden-path" {
+			return c, refusal.New(refusal.ArgumentInvalid, "variables", "variables set a golden path's template variables: they go with start golden_path")
+		}
+		start.Variables = a.Variables
 	}
 	if start != nil && start.Revision != nil {
 		start.Revision.Repo = path.Join(a.Registry, a.Name) // a revision pins a digest of the subject's repository, as pacto block plan names it

@@ -65,8 +65,9 @@ var mcpElsewhere = map[string]string{
 	"privileged field exposed":       "pkg/block TestConformancePlan",
 	// The golden-path planner answers these on pacto_block_plan with start
 	// upgrade_origin or golden_path, as notes that need a person.
-	"golden path upgrade conflict": "internal/app TestUpgradeOriginMergesAndReportsConflicts",
-	"sensitive template file":      "internal/app TestCreateHoldsSensitiveFilesForAPerson",
+	"golden path upgrade conflict":   "internal/app TestUpgradeOriginMergesAndReportsConflicts",
+	"sensitive template file":        "internal/app TestCreateHoldsSensitiveFilesForAPerson",
+	"template variable out of range": "internal/app TestBlockPlanVariables",
 	// pacto_delivery_operation_plan answers a restore.
 	"restore over a non-empty namespace": "internal/mcp TestMCPPlanRestore",
 	"restore into another namespace":     "internal/mcp TestMCPPlanRestore",

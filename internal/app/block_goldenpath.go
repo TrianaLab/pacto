@@ -114,7 +114,7 @@ func goldenPathRequest(ctx context.Context, c block.Change) (DeclareRequest, err
 		return DeclareRequest{}, err
 	}
 	from.Path, from.Owner, from.Offerings, from.SignedOnly = contract.OCIScheme+c.Start.GoldenPath.String(), cmp.Or(c.Owner, from.Owner), picks, true
-	from.Skeleton = c.Start.Skeleton
+	from.Skeleton, from.Variables = c.Start.Skeleton, c.Start.Variables
 	req.Service, req.Create = c.Name, &from
 	return req, nil
 }

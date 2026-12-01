@@ -73,6 +73,10 @@ func (e *echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error
 	if c.Start != nil && c.Start.Skeleton != "" {
 		decl += "language: " + c.Start.Skeleton + "\n"
 	}
+	if c.Start != nil && c.Start.Variables != nil {
+		data, _ := json.Marshal(c.Start.Variables)
+		decl += "variables: " + string(data) + "\n"
+	}
 	return block.Plan{Declarations: []byte(decl), Files: map[string][]byte{"a.json": []byte("{}")}, IntentDigest: "sha256:" + c.Name}, nil
 }
 
@@ -289,6 +293,21 @@ func TestBlockPlanLanguage(t *testing.T) {
 	}
 	res = blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "start": map[string]any{"workload": "billing/invoices"}, "language": "python"})
 	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "language" {
+		t.Errorf("workload: %s", contentText(res))
+	}
+}
+
+// TestBlockPlanVariables: variables reach a golden-path start as the
+// template variables it renders, and are refused with any other start.
+func TestBlockPlanVariables(t *testing.T) {
+	s := blockServer(t, true, &echoPlanner{}, pgBlock(t))
+	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"golden_path": pgRef},
+		"variables": map[string]any{"replicas": 3}})
+	if res.IsError || blockAnswer(t, res)["declarations"] != "start: golden-path\nvariables: {\"replicas\":3}\n" {
+		t.Errorf("golden path: %s", contentText(res))
+	}
+	res = blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "start": map[string]any{"workload": "billing/invoices"}, "variables": map[string]any{"replicas": 3}})
+	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "variables" {
 		t.Errorf("workload: %s", contentText(res))
 	}
 }

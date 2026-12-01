@@ -1605,6 +1605,10 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+            /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
+            variables?: {
+                [key: string]: unknown;
+            };
             /** @description The version published, MAJOR.MINOR.PATCH above the newest */
             version?: string;
         };
@@ -1747,6 +1751,10 @@ export interface components {
             };
             /** @description The values set once */
             values?: {
+                [key: string]: unknown;
+            };
+            /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
+            variables?: {
                 [key: string]: unknown;
             };
             /** @description The version published, MAJOR.MINOR.PATCH above the newest */

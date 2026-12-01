@@ -646,9 +646,11 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "class", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "issuer", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "signer", "stage", "start", "timestamp-url", "trust", "trusted-root", "values", "values-json", "version"),
 		alike("block publish", "", "", why, "signer", "issuer", "trust"),
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
-		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why}},
+		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},
+			{"block plan --variables", "pacto_block_plan.variables", plan + " body.variables", why + "; the CLI reads the variables from a YAML or JSON file"},
+			{"block publish --variables", "", pub + " body.variables", whyPub}},
 		[]surfaceRow{{"block publish --language", "", pub + " body.language", whyPub}},
-		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language"),
+		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language", "variables"),
 		alike("block publish", "", "", why+"; pacto_block_publish writes an upgrade's working tree only from the CLI", "upgrade-origin"),
 		alike("block test", "", "", why+"; an upgrade writes a working tree, never a block to test", "upgrade-origin"),
 	)

@@ -1728,3 +1728,40 @@ func TestCreateHoldsSensitiveFilesForAPerson(t *testing.T) {
 		t.Fatalf("%+v %+v", p.NeedsPerson, p.Notes)
 	}
 }
+
+// TestBlockPlanVariables: a golden-path start's variables are checked
+// against the path's variables schema (a value outside it is
+// ParameterOutOfRange at plan), rendered into the create, bound into the
+// intent and named in the pacto init that recreates the folder.
+func TestBlockPlanVariables(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	golden := goldenHTTP(e.host, "2.4", "")
+	golden[block.VariablesFile] = variablesSchema
+	golden["deploy/values.yaml"] = "replicas: 1\nhost: a.example\n"
+	digest := e.publishBundle(t, e.host+"/acme/paths/go-http", "1.3.0", golden, nil)
+	e.path = "oci://" + e.host + "/acme/paths/go-http@" + digest
+	plan := func(vars map[string]any) (block.Plan, *BlockSeen, error) {
+		base := claimBase(e.declareEnv)
+		base.Create = &CreateFrom{Namespace: "team-billing", Caller: "ana@acme.com", Consumable: e.consumable(t), Trust: e.signPath(t)}
+		c := block.Change{Kind: block.KindGoldenPath, Name: "invoices", Registry: e.host + "/acme", Owner: "billing",
+			Start: &block.Start{GoldenPath: ptr(block.ParseRef(e.path)), Variables: vars}}
+		seen := &BlockSeen{}
+		p, err := e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), BlockCaller{Declare: base, Seen: seen}), c)
+		return p, seen, err
+	}
+	if _, _, err := plan(map[string]any{"replicas": 9}); codeOf(err) != refusal.ParameterOutOfRange {
+		t.Fatalf("replicas 9: %v", err)
+	}
+	p3, _, err := plan(map[string]any{"replicas": 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p4, seen, err := plan(map[string]any{"replicas": 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := seen.DeclarePlan.Create
+	if p3.IntentDigest == p4.IntentDigest || !strings.Contains(cp.InitCLI, "--variables "+CreateVariablesFile) || cp.VariablesFile != "replicas: 4\n" {
+		t.Fatalf("%s %s %+v", p3.IntentDigest, p4.IntentDigest, cp)
+	}
+}

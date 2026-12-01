@@ -538,9 +538,9 @@ rows:
   - name: template variable out of range
     kinds: [golden-path]
     fixture: ""
-    input: "replicas: 9 against a golden path variable whose maximum is 5 (template/variables.schema.json), with pacto init --from --variables"
+    input: "replicas: 9 against a golden path variable whose maximum is 5 (template/variables.schema.json), with pacto init --from --variables or a golden-path start's variables"
     form: "pending: #600"
-    mcp: n/a
+    mcp: ParameterOutOfRange
     check: n/a
     plan: n/a
     admission: n/a

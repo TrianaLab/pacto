@@ -40,4 +40,12 @@ func TestChangeArgsChange(t *testing.T) {
 	if _, err := (ChangeArgs{Start: json.RawMessage(`{"workload":"w"}`), Language: "go"}).Change(); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
+	// variables set the golden path's template variables, with no other start.
+	c, err = ChangeArgs{Start: json.RawMessage(`{"golden_path":"oci://r/g:1@sha256:d"}`), Variables: map[string]any{"replicas": 3}}.Change()
+	if err != nil || c.Start.Variables["replicas"] != 3 {
+		t.Fatalf("%v %+v", err, c.Start)
+	}
+	if _, err := (ChangeArgs{Variables: map[string]any{"replicas": 3}}).Change(); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
 }

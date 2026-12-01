@@ -192,6 +192,9 @@ func TestBlockStartParity(t *testing.T) {
 		"External":      {[]string{"external:stripe", "--offering", "payments"}, map[string]any{"external": map[string]any{"identity": "stripe", "offering": "payments"}}, nil},
 		"UpgradeOrigin": {[]string{"upgrade-origin:reg.io/acme/paths/http:2.0.0@sha256:q"}, map[string]any{"upgrade_origin": map[string]any{"to": "reg.io/acme/paths/http:2.0.0@sha256:q"}}, nil},
 		"Revision":      {[]string{"revision:sha256:r"}, map[string]any{"revision": map[string]any{"digest": "sha256:r"}}, nil},
+		// Variables are no start of their own: they set a golden-path start's template variables.
+		"Variables": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--variables", writeFile(t, "variables.yaml", "replicas: 3\n")},
+			map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"}, map[string]any{"variables": map[string]any{"replicas": 3}}},
 		// Skeleton is no start of its own: language picks it on a golden-path start.
 		"Skeleton": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--language", "go"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"},
 			map[string]any{"language": "go"}},

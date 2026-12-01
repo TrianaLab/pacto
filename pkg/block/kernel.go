@@ -58,6 +58,9 @@ type Start struct {
 	// Skeleton is the language a golden-path start creates the service
 	// in, among the path's skeletons; empty picks the only one.
 	Skeleton string
+	// Variables are the values of the golden path's template variables a
+	// golden-path start renders, checked against its variables schema.
+	Variables map[string]any
 }
 
 // Name is the start's name as the CLI types it (workload, golden-path),

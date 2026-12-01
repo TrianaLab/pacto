@@ -32,6 +32,7 @@ type blockArgs struct {
 	// what the change does to the block.
 	block, action string
 	language      string
+	variables     string
 	envValues     []string
 	// accept names, with a workload start, the dependencies whose proposed
 	// range is accepted, else the proposed fields an accept edit accepts.
@@ -55,6 +56,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.Registry, "registry", "", "the registry the block is published to, as host/path")
 	f.StringVarP(&a.req.Namespace, "namespace", "n", "", "with workload:, the namespace of the workload (default: every namespace the name is found in)")
 	f.StringVar(&a.req.Dir, "dir", "", "with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)")
+	f.StringVar(&a.variables, "variables", "", "with golden-path:, a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json")
 	f.StringVar(&a.language, "language", "", "with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists")
 	f.BoolVar(&a.upgrade, "upgrade-origin", false, "move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref")
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
@@ -157,6 +159,14 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 			return c, refusal.New(refusal.ArgumentInvalid, "--language", "--language picks a golden path's skeleton: it goes with --start golden-path:<ref>")
 		}
 		start.Skeleton = a.language
+	}
+	if a.variables != "" {
+		if start.Name() != "golden-path" {
+			return c, refusal.New(refusal.ArgumentInvalid, "--variables", "--variables sets a golden path's template variables: it goes with --start golden-path:<ref>")
+		}
+		if err := readValues(a.variables, &start.Variables); err != nil {
+			return c, refusal.New(refusal.ArgumentInvalid, "--variables", "reading "+a.variables+": "+err.Error())
+		}
 	}
 	edit, err := a.edit()
 	if edit != nil && edit.Block == nil && start.Name() != "golden-path" {
