@@ -122,6 +122,7 @@ func TestE2EFilterCoversEnvironmentOfferings(t *testing.T) {
 		"pkg/envoffering/**",
 		"internal/app/clusterjoin.go",
 		"internal/app/block_environment.go",
+		"internal/app/ci_environment.go",
 		"internal/cli/block*.go",
 		"integrations/kubernetes/**",
 		"catalog/**",
@@ -131,7 +132,7 @@ func TestE2EFilterCoversEnvironmentOfferings(t *testing.T) {
 		}
 	}
 	matrix := kindMatrixScenarios(t)
-	for _, leg := range []string{"environment-offerings-create", "environment-offerings-retire", "environment-offerings-refusals"} {
+	for _, leg := range []string{"environment-offerings-create", "environment-offerings-retire", "environment-offerings-refusals", "environment-offerings-ci"} {
 		if !slices.Contains(matrix, leg) {
 			t.Errorf("the ci-e2e-kind matrix does not run %s", leg)
 		}

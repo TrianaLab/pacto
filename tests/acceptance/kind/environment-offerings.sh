@@ -57,9 +57,16 @@
 #            approved its create) waits with EnvironmentDeleteNeedsPerson.
 #            The cluster inventory (claim, composite, managed) is the same
 #            before and after each.
+#   ci       the pull request's build: pacto ci --publish --environment
+#            pr-999 (declared nowhere) exits 1 with EnvironmentNotDeclared,
+#            publishing nothing and raising no Operation; pacto ci --publish
+#            --environment pr-482 publishes payments 0.9.0 (declaring pr-482,
+#            a route and its certificate), reports waiting for pr-482 while
+#            the promoter (never the run) creates it, then names the promotion
+#            a person confirms; after it the route answers over HTTPS.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-env-offerings}"
-ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals}"
+ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals ci}"
 EXPIRES_IN="${EXPIRES_IN:-25m}"
 LOCAL_REG_PORT=5641
 LOCAL_VC_PORT=5642
@@ -172,12 +179,10 @@ target_is() { env_targets "$1" | jq -e --arg n "$2" --arg s "$3" --arg c "${4:-}
 
 # --- setup -------------------------------------------------------------------
 
-# payments_publish VERSION ENVIRONMENTS [CONFIGURATIONS] — publish payments
-# VERSION with pacto ci --publish (bundle, deploy artifact and index entry),
-# its environments[] and configurations[] the YAML given; sets
-# BUNDLE_<version> and DEPLOY_<version> (dots as underscores).
-payments_publish() {
-  local ver="$1" d="$REPO/payments" out v="${1//./_}"
+# payments_commit VERSION ENVIRONMENTS [CONFIGURATIONS] — commit payments
+# VERSION, its environments[] and configurations[] the YAML given.
+payments_commit() {
+  local ver="$1" d="$REPO/payments"
   mkdir -p "$d"
   cp "$FIX/payments/render.sh" "$FIX/payments/.pactoignore" "$d/"
   cp "$WORK/sign.pem" "$d/sign.pem"
@@ -204,13 +209,26 @@ publish:
 YAML
   git -C "$REPO" add -A
   git -C "$REPO" -c user.email=ci@acme.test -c user.name=ci commit -qm "payments $ver"
+}
+# published VERSION — sets BUNDLE_<version> and DEPLOY_<version> (dots as
+# underscores) from the registry; fails when either is missing.
+published() {
+  local v="${1//./_}"
+  printf -v "BUNDLE_$v" '%s' "$(digest_at acme/payments "$1")"
+  printf -v "DEPLOY_$v" '%s' "$(digest_at acme/apps/payments "$1")"
+  local b="BUNDLE_$v" dp="DEPLOY_$v"
+  [ -n "${!b}" ] && [ -n "${!dp}" ]
+}
+# payments_publish VERSION ENVIRONMENTS [CONFIGURATIONS] — commit payments
+# VERSION and publish it with pacto ci --publish (bundle, deploy artifact and
+# index entry); sets BUNDLE_<version> and DEPLOY_<version>.
+payments_publish() {
+  local out
+  payments_commit "$@"
   export REG_HOST
   out="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" 2>&1)" \
-    || { echo "$out" >&2; fail "pacto ci --publish of payments $ver failed"; }
-  printf -v "BUNDLE_$v" '%s' "$(digest_at acme/payments "$ver")"
-  printf -v "DEPLOY_$v" '%s' "$(digest_at acme/apps/payments "$ver")"
-  local b="BUNDLE_$v" dp="DEPLOY_$v"
-  [ -n "${!b}" ] && [ -n "${!dp}" ] || { echo "$out" >&2; fail "pacto ci --publish left no bundle or deploy artifact for payments $ver"; }
+    || { echo "$out" >&2; fail "pacto ci --publish of payments $1 failed"; }
+  published "$1" || { echo "$out" >&2; fail "pacto ci --publish left no bundle or deploy artifact for payments $1"; }
 }
 # ci_sign REPO@DIGEST... — the organization's CI signs each, as $CI_SUBJECT.
 # Every keylesssign run is a Sigstore of its own, so each writes its root and
@@ -632,10 +650,68 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
   pass "$op: dropping qa-1 waits for a person with EnvironmentDeleteNeedsPerson"
 }
 
+# --- the pull request's CI publishes into its environment -------------------------
+
+phase_ci() {
+  eo_setup
+  JOINSIGN="$WORK/joinsign"
+  (cd "$_PACTO_ROOT" && go build -o "$JOINSIGN" ./tests/acceptance/kind/joinsign) || fail "building joinsign failed"
+  section "CI (undeclared): pacto ci --publish --environment pr-999 publishes nothing"
+  TIMING_PHASE=undeclared
+  payments_commit 0.9.0 "$(env_entry "$ENV" temporary "$(in_minutes 120)" "$VCLUSTER_REF" '{class: vcluster-small, kubernetesVersion: "1.36"}')" "$(payments_route)"
+  export REG_HOST
+  local out
+  out="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" --environment pr-999 2>&1)" \
+    && fail "pacto ci --publish --environment pr-999 succeeded: $out"
+  grep -q EnvironmentNotDeclared <<<"$out" || fail "pacto ci --publish --environment pr-999 was not refused EnvironmentNotDeclared: $out"
+  [ -z "$(digest_at acme/payments 0.9.0)" ] || fail "pacto ci --publish --environment pr-999 published payments 0.9.0"
+  [ "$(env_ops pr-999 | jq '.items | length')" = 0 ] || fail "an Operation exists for pr-999"
+  pass "pacto ci --publish --environment pr-999: EnvironmentNotDeclared, nothing published, no Operation"
+
+  section "CI (publish): the pull request's build publishes payments 0.9.0 into $ENV and waits for it"
+  TIMING_PHASE=publish
+  member_provisioning
+  local log="$WORK/ci-$ENV.log" pid rc=0
+  (cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" --environment "$ENV" --wait 30m \
+    --detected "k8s:$NS/$DETECTED") > "$log" 2>&1 &
+  pid=$!
+  eventually 200 published 0.9.0 || { cat "$log" >&2; fail "pacto ci --publish --environment $ENV published no payments 0.9.0"; }
+  # The organization's CI signs what the pull request published; the hub
+  # then accepts the revision that declares $ENV and the promoter creates it.
+  ci_sign "${OFFERINGS_SIGNED[@]}" "acme/payments@$BUNDLE_0_9_0" "acme/apps/payments@$DEPLOY_0_9_0"
+  trust --set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust
+  created "$ENV"
+  wait "$pid" || rc=$?
+  [ "$rc" = 0 ] || { cat "$log" >&2; fail "pacto ci --publish --environment $ENV exited $rc"; }
+  grep -q "waiting for environment $ENV" "$log" || { cat "$log" >&2; fail "pacto ci never reported waiting for $ENV"; }
+  grep -q "environment $ENV is ready; a person confirms the promotion with:" "$log" || { cat "$log" >&2; fail "pacto ci did not name the promotion of payments into $ENV"; }
+  eop "$OP" | jq -e '.spec.actor.user | test("controller|pacto-operator-delivery")' >/dev/null \
+    || fail "$OP was not raised by the controller: the CI run raised it"
+  pass "pacto ci waited for $ENV and named the promotion; $OP was raised by the controller"
+
+  section "CI (route): a person confirms the promotion and payments answers over HTTPS"
+  TIMING_PHASE=route
+  member_up "$ENV"
+  joined "$ENV" "$OP"
+  member_platform
+  vc create clusterrolebinding alice-requests --clusterrole=edit --user=oidc:alice@acme.test --dry-run=client -o yaml | vc apply -f - >/dev/null
+  vc create clusterrolebinding bob-approves --clusterrole=edit --user=oidc:bob@acme.test --dry-run=client -o yaml | vc apply -f - >/dev/null
+  joinsign_person req-ci both request -cluster "$M_UID" -requester oidc:alice@acme.test -email alice@acme.test \
+    -service payments -environment "$ENV" -digest "$DEPLOY_0_9_0" -reason "preview payments 0.9.0 in $ENV"
+  member_plan() {
+    (cd "$WORK" && reg "$PACTO" delivery plan --service payments --environment "$ENV" --to "$DEPLOY_0_9_0" \
+      --registry "$REG_HOST/acme" --output-format json 2>/dev/null) || true
+  }
+  intent() { member_plan | jq -r '.members.members[]?.next // empty' | grep -oE -- '--intent [^ ]+' | cut -d' ' -f2 | head -1 || true; }
+  APPROVED=" "
+  route_up
+}
+
 case "$ENV_OFFERINGS_PHASES" in
   create) phase_create ;;
   retire) phase_retire ;;
   refusals) phase_refusals ;;
-  *) fail "unknown phase $ENV_OFFERINGS_PHASES (ENV_OFFERINGS_PHASES: create, retire or refusals)" ;;
+  ci) phase_ci ;;
+  *) fail "unknown phase $ENV_OFFERINGS_PHASES (ENV_OFFERINGS_PHASES: create, retire, refusals or ci)" ;;
 esac
 timing_end

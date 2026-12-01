@@ -192,6 +192,26 @@ apply only to a contract that declares no `publish` section, and
   accept; a `compatibility: unknown` range never counts as accepting. A
   dependency cycle publishes in name order.
 
+## Publish into an environment
+
+`pacto ci --publish --environment pr-482` publishes into a declared
+environment: a temporary one a contract declares on an environment offering
+(`environments[].offering`) or a rung of the ladder. The config key
+`publish.environment` (or `PACTO_PUBLISH_ENVIRONMENT`) names it too.
+
+- A name no bundle of the run, no newest accepted revision in the registry
+  and no ladder rung declares is refused `EnvironmentNotDeclared` before
+  anything is built. The run never creates an environment: the promoter does,
+  from the accepted declaration.
+- Once published, the run reads the promotion of each deploy artifact into
+  the environment from the hub (the current kubeconfig context, read with
+  `--detected`), the same plan `pacto delivery plan --service --environment`
+  shows. While the environment is not ready it reports
+  `waiting for environment pr-482` with the hold, such as `READINESS_UNKNOWN`.
+- Once ready, the row names the command a person confirms the promotion with.
+  After `--wait` (default 15 minutes), or with no hub to read, the run exits
+  `1` with `held:` and why.
+
 ## Reproducible builds
 
 Two runs over the same commit publish byte-identical bundles, charts and

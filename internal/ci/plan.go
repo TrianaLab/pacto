@@ -37,6 +37,11 @@ type Plan struct {
 	Reason string `json:"reason"`
 	// Refused is why a publish run as a whole was refused, "" when it ran.
 	Refused string `json:"refused,omitempty"`
+	// Environment is the declared environment a publish run publishes
+	// into (--environment), "" for none; Held is why the run stopped
+	// waiting for it to be ready, "" when it is.
+	Environment string `json:"environment,omitempty"`
+	Held        string `json:"held,omitempty"`
 }
 
 // SnapshotInfo is the fleet snapshot impact ran over: when, how complete
@@ -131,6 +136,8 @@ const (
 	StateFailed    = "failed"
 	StateBlocked   = "blocked"
 	StateRefused   = "refused"
+	// StateHeld is a publish run whose environment was not ready in time.
+	StateHeld = "held"
 )
 
 // Impact is a row's gate and the text the IMPACT column prints.
@@ -203,6 +210,8 @@ func (p *Plan) SettlePublish(root string) {
 		p.Gate, p.Exit, p.Reason = StateFailed, 1, fmt.Sprintf("not published: %d of %d services", bad, len(p.Rows))
 	case p.Unreadable > 0:
 		p.Gate, p.Exit, p.Reason = StateFailed, 1, fmt.Sprintf("not published: %d folders could not be read", p.Unreadable)
+	case p.Held != "":
+		p.Gate, p.Exit, p.Reason = StateHeld, 1, "held: "+p.Held
 	}
 }
 
@@ -211,7 +220,7 @@ func (p *Plan) SettlePublish(root string) {
 // summary can be public.
 func (p *Plan) redact() {
 	redactAll(p.Notes)
-	p.Registry.Value = Redact(p.Registry.Value)
+	p.Registry.Value, p.Held = Redact(p.Registry.Value), Redact(p.Held)
 	for i := range p.Rows {
 		r := &p.Rows[i]
 		r.Impact.Text, r.Reason, r.Repository = Redact(r.Impact.Text), Redact(r.Reason), Redact(r.Repository)
