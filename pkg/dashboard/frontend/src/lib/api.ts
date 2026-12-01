@@ -135,6 +135,8 @@ export type DeliveryQuery<P extends keyof paths> =
   paths[P] extends { get: { parameters: { query?: infer Q } } } ? NonNullable<Q> : never;
 /** Which slice of a list an answer holds. */
 export type DeliveryPage = components['schemas']['Page'];
+export type AdoptionPage = components['schemas']['AdoptionPage'];
+export type AdoptionRow = components['schemas']['Delivery.AdoptionRow'];
 export type DeliveryPlan = components['schemas']['Delivery.PlanAnswer'];
 export type DeliveryRequest = components['schemas']['Delivery.Request'];
 export type DeliveryDecision = components['schemas']['DecideInputBody']['decision'];
@@ -632,6 +634,9 @@ export const api = {
     unwrap(client.GET('/api/delivery/inbox', { params: { query } })),
   deliveryEnvironments: (query: DeliveryQuery<'/api/delivery/environments'> = {}): Promise<DeliveryEnvironments> =>
     unwrap(client.GET('/api/delivery/environments', { params: { query } })),
+  /** The declared adoptions the caller may list; a Fleet host serves it whatever the delivery capability. */
+  deliveryAdoptions: (query: DeliveryQuery<'/api/delivery/adoptions'> = {}): Promise<AdoptionPage> =>
+    unwrap(client.GET('/api/delivery/adoptions', { params: { query } })),
   deliveryAutonomy: (query: DeliveryQuery<'/api/delivery/autonomy'> = {}): Promise<DeliveryAutonomy> =>
     unwrap(client.GET('/api/delivery/autonomy', { params: { query } })),
   deliveryPublished: (query: DeliveryQuery<'/api/delivery/published'> = {}): Promise<DeliveryPublished> =>

@@ -468,7 +468,7 @@
       {@render migrating()}
     {/if}
   {:else if route.view === 'fleet-overview'}
-    <FleetOverview params={route.params} {refreshTick} />
+    <FleetOverview params={route.params} {refreshTick} profile={capabilities?.installation?.profile?.value ?? []} />
   {:else if route.view === 'fleet-services'}
     <FleetServicesView
       text={route.params.text || ''}

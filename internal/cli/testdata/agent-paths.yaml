@@ -14,6 +14,7 @@ block-plan: {tool: pacto_block_plan}
 block-publish: {tool: pacto_block_publish}
 block-test: {tool: pacto_block_test}
 capabilities: {tool: pacto_capabilities}
+delivery-adoptions: {tool: pacto_block_plan}
 delivery-autonomy: {tool: pacto_delivery_autonomy}
 delivery-blame: {tool: pacto_delivery_blame}
 delivery-caller: {tool: pacto_delivery_caller}
