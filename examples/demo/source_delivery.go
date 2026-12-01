@@ -803,6 +803,8 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 		spec.Params = delivery.Params{From: cmpOr(req.From, st.Status.Pointer), To: req.To}
 	case t.Facet == delivery.FacetLevel:
 		spec.Params = delivery.Params{From: cmpOr(req.From, string(delivery.CurrentLevel(st.Spec, st.Status))), To: req.To}
+	case t.Facet == delivery.FacetRestore: // as the cluster dashboard plans it: the running revision, restored
+		spec.Params = delivery.Params{From: st.Status.Pointer, To: st.Status.Pointer, Restore: req.Restore}
 	}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
 	return spec, nil

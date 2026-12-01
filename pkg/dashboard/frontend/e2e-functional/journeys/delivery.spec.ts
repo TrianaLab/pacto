@@ -7,6 +7,8 @@ import { open, view, title, api, known, draws, pagesIfLong, unknownEntity } from
 const DECISION = 'pay-agent-promote-22'; // the demo's held promote alice may decide (names.mjs)
 const NS = 'payments';
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
+// a dialog field by its label, the themed select's visible combobox rather than its hidden native select
+const field = (page: Page, label: string) => dialog(page).getByLabel(label).filter({ visible: true }).first();
 
 test.describe('UC-PROMOTE', () => {
   test('[UC-PROMOTE] happy: the ladders draw their environments in order and a promotion shows its plan first', async ({ page }) => {
@@ -69,7 +71,11 @@ test.describe('UC-BREAK-GLASS', () => {
     await expect(bg, 'the service offers break-glass').toBeVisible();
     await bg.click();
     await expect(dialog(page)).toContainText(/approv/i);
-    await known('D-08', async () => { await expect(dialog(page).locator('textarea, input').first(), 'break-glass asks for its reason').toBeVisible({ timeout: 3000 }); });
+    await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
+    await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
+    await dialog(page).getByRole('button', { name: 'Copy the command' }).click();
+    await expect(dialog(page).locator('.ferr'), 'no reason, no break-glass').toContainText('ParameterRequired');
+    await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/override');
   });
   test('[UC-BREAK-GLASS] edge: break-glass without a reason is refused', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
@@ -88,6 +94,19 @@ test.describe('UC-DAY2-OP', () => {
       await page.keyboard.press('Escape');
       await expect(dialog(page)).toHaveCount(0);
     }
+  });
+  test('[UC-DAY2-OP] edge: scale asks for replicas, a revert time and a reason; pause plans on the Stage', async ({ page }) => {
+    await open(page, '#/services/legacy-billing');
+    await view(page).getByRole('button', { name: 'Scale', exact: true }).first().click();
+    for (const f of ['Replicas', 'Reverts after', 'Reason']) await expect(field(page, f), `Scale asks for ${f}`).toBeVisible();
+    await page.keyboard.press('Escape');
+    await view(page).getByRole('button', { name: 'Restore', exact: true }).first().click();
+    for (const f of ['Snapshot', 'Point in time', 'Reason']) await expect(field(page, f), `Restore asks for ${f}`).toBeVisible();
+    await page.keyboard.press('Escape');
+    // an inferred service has no Stage: Pause says so and plans nothing
+    await view(page).getByRole('button', { name: 'Pause delivery', exact: true }).first().click();
+    await expect(dialog(page)).toContainText(/no Stage of legacy-billing/);
+    await expect(dialog(page).getByRole('button', { name: /^Plan pause/ })).toBeDisabled();
   });
   test('[UC-DAY2-OP] edge: an operation the dashboard cannot run yet says so instead of pretending, and runs nothing', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
