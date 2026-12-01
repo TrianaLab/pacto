@@ -133,7 +133,7 @@ choices:
 contract, schema, XRD and Composition, with today's values as defaults.
 Review the files and publish them with `pacto publish`. The resources start with
 `managementPolicies: ["Observe"]`, so adopting changes nothing. A difference
-raises [`WrapWouldChangeWorkload`](refusal-reference.md#provision); once the render matches three reads in a
+is [refused](refusal-reference.md#provision); once the render matches three reads in a
 row, switching to managed is a planned `provision` update, and the workload
 outlives its offering (`deletionPolicy: Orphan`).
 
@@ -153,7 +153,7 @@ document and `pacto block test` runs its conformance suite. Agents call the tool
 ## Publish
 
 `pacto block publish` publishes the plan you reviewed, bound to its intent
-digest, and refuses a plan that moved since with [`PlanStale`](refusal-reference.md#registry-writes). Only a
+digest, and [refuses](refusal-reference.md#registry-writes) a plan that moved since. Only a
 person's Sigstore login signs a published version. `pacto_block_publish`
 writes a draft a person accepts.
 
@@ -190,8 +190,9 @@ Find the offering on the Offerings page or with
 `pacto fleet versions postgresql --range '^16.0.0'` (`pacto_fleet_versions`).
 The service's contract references it twice: a dependency carries the version
 range and puts the service in impact answers, and a configuration reference
-carries the request. Inline `values` are the defaults; each environment file
-merges its own values on top.
+carries the request. Set the values once in `values`; an environment file may
+change only the fields the offering marks `tunable`, within their bounds
+([offering parameters](contract-reference/index.md#offering-parameters)).
 
 ```yaml
 pactoVersion: "2.4"
@@ -208,21 +209,10 @@ configurations:
     values:
       size: medium
       storageGi: 50
-environments:
-  - name: production
-    file: environments/production.yaml
 ```
 
-```yaml
-# environments/production.yaml
-database:
-  highAvailability: true
-  backups:
-    retentionDays: 14
-```
-
-`pacto validate` checks the inline and merged values against the offering's
-schema, and fails with `CONFIG_REF_UNRESOLVED` when it cannot fetch the
+`pacto validate` (`pacto_check` for an agent) checks the values against the
+offering's parameters, and fails with `CONFIG_REF_UNRESOLVED` when it cannot fetch the
 offering. `pacto lock` pins the reference to a digest in `pacto.lock`.
 
 </section>
@@ -231,10 +221,11 @@ offering. `pacto lock` pins the reference to a digest in `pacto.lock`.
 ## Request provisioning
 
 The published consumer revision is the request: it names the offering
-version, the configuration and the values for each environment. `pacto_edit`
-with `add_configuration_refs` returns who the edit affects (`impact`), the
-remaining steps with their tool and command (`chain`) and who acts on the
-published revision (`executor`) before anything runs.
+version, the configuration and the values for each environment. An agent
+follows the MCP prompt `pacto_create_infrastructure`: it finds the offering
+with `pacto_fleet_entities`, adds it with `pacto_edit`, checks the contract
+with `pacto_check`, plans the provision, proposes it for a person and follows
+the outcome on `pacto://changes/delivery`. The agent never approves.
 
 </section>
 <section data-for="adapter" data-kicker="Provision" markdown>
@@ -292,10 +283,6 @@ neither failure nor success. The status is Unknown when:
 - no provider has reported for that use;
 - the newest report is older than 24 hours or about an older revision;
 - two producers with current reports disagree (`PROVISIONING_CONFLICT`).
-
-When nobody has reported, the status may suggest accepting the
-[inferred offerings](contract-reference/index.md#accept-an-inferred-offering) of a
-cluster that runs Crossplane, or writing an adapter.
 
 </section>
 <section data-for="resources" data-kicker="View" markdown>
@@ -375,14 +362,19 @@ and the delivery recorder running. The `Provisioner` row of
 environment asks for a change. Plan it yourself:
 
 ```bash
-pacto delivery plan --type provision --stage invoices-staging -n team-billing
+pacto delivery plan --type provision --stage invoices-production -n team-billing
 ```
 
+Growing the database's storage in production plans, in part:
+
 ```text
-type:      provision  invoices sha256:7c1e... (0.3.0) in staging
-provision: delete  PostgreSQLInstance team-billing/invoices-database-staging-1f2e3d4c  offering postgresql class small  stateful (deletionPolicy Orphan)
-gates:     pacto.provisionTarget Pass; pacto.offering Pass; pacto.parameters Pass; pacto.impact Pass; pacto.destructive Unknown (DestructiveNeedsPerson)
 predicted: Held
+  pacto.provisionTarget Pass     sha256:7c1e0a2b3c4d runs in production
+  pacto.offering    Pass     every offering is pinned, accepted and in range
+  pacto.parameters  Pass     every value is inside its offering's parameters
+  pacto.impact      Checked  no other consumer's report names these resources
+  pacto.destructive Pass     no change deletes, replaces or shrinks a stateful resource
+provision: update  PostgreSQLInstance  team-billing/invoices-database-production  offering postgresql@sha256:4b2a00000000...  class small  fields storageGi  stateful (deletionPolicy Orphan)
 ```
 
 </section>
@@ -390,18 +382,18 @@ predicted: Held
 
 ## Provision gates
 
-| Gate | Passes when | Code when it fails |
-|---|---|---|
-| `pacto.provisionTarget` | The revision to provision is the one running in the environment; a sandbox instance runs outside production and expires within 24 hours | `ProvisionNotRunning`, `SandboxInProduction` |
-| `pacto.offering` | The reference pins a digest and the offering is accepted and in the dependency's range | `OfferingNotAccepted`, `ProviderCannotSatisfy` |
-| `pacto.parameters` | Every value is inside the offering's parameters | `ParameterOutOfRange` |
-| `pacto.impact` | No other consumer's current report names the resource | none: it asks the other consumer's owners |
-| `pacto.destructive` | No change deletes, replaces or shrinks a stateful resource | `DestructiveNeedsPerson` (Unknown) |
+| Gate | Passes when |
+|---|---|
+| `pacto.provisionTarget` | The revision to provision is the one running in the environment; a sandbox instance runs outside production and expires within 24 hours |
+| `pacto.offering` | The reference pins a digest and the offering is accepted and in the dependency's range |
+| `pacto.parameters` | Every value is inside the offering's parameters |
+| `pacto.impact` | No other consumer's current report names the resource; otherwise it asks that consumer's owners |
+| `pacto.destructive` | No change deletes, replaces or shrinks a stateful resource; otherwise it reads Unknown and waits for a person |
 
 A refused provision is kept as a signed record, listed by
-`pacto delivery refusals` with its code and a `Next:` command. In a namespace
-Pacto manages, a claim written by hand is refused with
-[`NamespaceNotOwned`](refusal-reference.md#provision).
+`pacto delivery refusals` with its
+[code and a `Next:` command](refusal-reference.md#provision). In a namespace
+Pacto manages, a claim written by hand is refused.
 
 </section>
 <section data-for="fpapply" data-kicker="Apply" markdown>
@@ -424,8 +416,7 @@ After a resource reads Ready, the adapter compares the values it was asked for
 with what it observes and reports the paths that differ, never their values,
 as `PROVISIONING_NONCONFORMANT`. A composition can also set `status.expiresAt`
 (RFC 3339), such as a certificate's end of validity, which raises
-`PROVISIONING_EXPIRING` within 14 days, and the message of a `False` `Ready`
-condition says why the resource is not ready.
+`PROVISIONING_EXPIRING` within 14 days.
 
 </section>
 <section data-for="restore" data-kicker="Restore" markdown>
@@ -443,8 +434,7 @@ pacto delivery plan -n team-a --stage invoices-staging --type restore \
 ```
 
 It targets the namespace the backup came from or a new one a person names,
-and refuses any other with
-[`RestoreNotAllowed`](refusal-reference.md#provision). A restore that
+and [refuses](refusal-reference.md#provision) any other. A restore that
 replaces objects, or whose target Pacto cannot read, waits for a person. Once
 approved, the adapter writes `spec.restore` on the claim and the offering's
 Composition runs it. To undo a restore, restore an earlier backup.

@@ -951,13 +951,18 @@
   claims_moved_to: 'P8: the build-your-platform content lands here (job-based IA allows no new page): the four offering starts
     (inferred, catalog, authored, wrapped) as the first diagram, the wrap drawer moved out of the first-party adapter diagram (anchor
     #adopt-a-wrapped-workload kept), the publish drawer split into the authored start, Plan and Publish. The builder flow, Code view,
-    pacto export kustomize/helm and sharing (blocks.publishers, import start) are not on the branch.'
+    pacto export kustomize/helm and sharing (blocks.publishers, import start) are not on the branch. P9: no refusal code is copied
+    (each links the refusal reference); the consumer side carries the tier rule (only tunable fields change per environment; the
+    environment-file example a contract-tier field would refuse was cut), the agent path through the pacto_create_infrastructure
+    prompt and a provision plan in the CLI''s real output format. Cut as low value: the status suggestion to accept inferred offerings
+    (the inferred start covers it) and the False Ready message detail. docs/offering-only-check.md (515-S11) and the environments
+    as offerings section (515-S13, environments[].offering) are not on the branch.'
   anatomy: true
   max_words: 1200
   llms_full: true
-  phase: P8
+  phase: P9
   done: true
-  pending: 515-S11, '#600 builder and Code view', 515-S14
+  pending: 515-S11, 515-S13, '#600 builder and Code view', 515-S14
   interactive: true
 - path: docs/autonomy-reference.md
   type: reference

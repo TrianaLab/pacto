@@ -230,6 +230,9 @@ at a time:
   your Flux or Argo CD source ([Deliver a change](integrations/kubernetes/delivery-operations.md)).
   `delivery.enabled=false` leaves it and changes nothing that runs.
 
+Teams then get databases and other infrastructure only through the offerings
+you publish ([Create infrastructure](provision-infrastructure.md)).
+
 For an evaluation cluster, the operator chart's quickstart profile installs
 an in-cluster registry, sign-in through Dex and [delivery](glossary.md#delivery):
 
