@@ -29,8 +29,12 @@
     function canon(hash) { window.history.replaceState(null, "", hash); }
     // The ported dashboard (next.html, #600) keeps the approved mockup's addresses: Home is #/, and its own router lands
     // the old #/fleet addresses on the new ones.
+    // The demo opens Home on the whole fleet (Showing: Everything); the product's own default stays the reader's team, and
+    // the picker still moves to it. A Home address that already says what it shows is kept, and so is the mockup
+    // detector suite's (?live=0, make test-browser-mockup), which checks the approved mockup's own default.
     if (PORT) {
-      if (h === "" || h === "#") { canon("#/"); }
+      var fleet = !/(^|[?&])live=0(&|$)/.test(window.location.search.slice(1));
+      if (h === "" || h === "#" || h === "#/") { canon(fleet ? "#/?show=all" : "#/"); }
       return;
     }
     if (h === "" || h === "#" || h === "#/") {
