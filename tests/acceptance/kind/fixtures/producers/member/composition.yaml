@@ -1,0 +1,30 @@
+# Composes the connection Secret through provider-kubernetes: an Object whose
+# manifest is a Secret named after the composite, holding the key endpoint.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: kube-secret
+spec:
+  compositeTypeRef: {apiVersion: e2e.pacto.run/v1alpha1, kind: XKubeSecret}
+  mode: Pipeline
+  pipeline:
+    - step: patch-and-transform
+      functionRef: {name: function-patch-and-transform}
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: secret
+            base:
+              apiVersion: kubernetes.m.crossplane.io/v1alpha1
+              kind: Object
+              spec:
+                forProvider:
+                  manifest:
+                    apiVersion: v1
+                    kind: Secret
+                    metadata: {name: unset}
+                    stringData: {endpoint: unset}
+            patches:
+              - {type: FromCompositeFieldPath, fromFieldPath: metadata.name, toFieldPath: spec.forProvider.manifest.metadata.name}
+              - {type: FromCompositeFieldPath, fromFieldPath: spec.data, toFieldPath: spec.forProvider.manifest.stringData.endpoint}

@@ -1,0 +1,27 @@
+# Wraps a ClusterRole in a provider-kubernetes Object: the inner manifest is
+# what the producer inventory reads, at any depth.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xaccess-clusterrole
+spec:
+  compositeTypeRef: {apiVersion: e2e.pacto.run/v1alpha1, kind: XAccess}
+  mode: Pipeline
+  pipeline:
+    - step: patch-and-transform
+      functionRef: {name: function-patch-and-transform}
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: role
+            base:
+              apiVersion: kubernetes.m.crossplane.io/v1alpha1
+              kind: Object
+              spec:
+                forProvider:
+                  manifest:
+                    apiVersion: rbac.authorization.k8s.io/v1
+                    kind: ClusterRole
+                    metadata: {name: e2e-composed-access}
+                    rules: [{apiGroups: [""], resources: [secrets], verbs: [get]}]

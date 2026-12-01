@@ -49,7 +49,7 @@ kinds:
       admission: producer package not digest pinned
       after_apply: "n/a: the installer verifies the declaration before it writes (515-S5b P5)"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 515-S5b P11"
+    e2e: producer-install.sh
   cluster-member: {pending: 515-S14}
   catalog: {pending: 515-S14}
   placement: {pending: 511-S9}
