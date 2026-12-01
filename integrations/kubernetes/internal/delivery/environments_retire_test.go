@@ -120,8 +120,8 @@ func TestExpiredEnvironmentsRetiredOnStart(t *testing.T) {
 	pe.at(time.Date(2026, 11, 19, 0, 0, 0, 0, time.UTC))
 	pe.pass(t)
 	pe.seed(t, "payments-staging", "payments-staging")
-	restarted := *pe.r // the operator restarts: nothing is carried in memory
-	pe.r = &restarted
+	// The operator is down until 2026-12-01: a pass reads its state from the
+	// cluster, never from memory, so the next pass is the first after start.
 	pe.at(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	pe.pass(t)
 	if pe.has(t, &dv1.Stage{}, "payments-staging", "payments-staging") {
