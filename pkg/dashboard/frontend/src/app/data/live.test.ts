@@ -125,3 +125,12 @@ describe('live data from the real poll', () => {
     expect(live.pending).toBe(0);
   });
 });
+
+describe('the frame version', () => {
+  it('draws one v whether or not the host sends one', async () => {
+    const { versionOf } = await import('./frame.svelte.ts');
+    expect(versionOf('v4.6.1')).toBe('4.6.1');
+    expect(versionOf('4.6.1')).toBe('4.6.1');
+    expect(versionOf(undefined)).toBe('');
+  });
+});
