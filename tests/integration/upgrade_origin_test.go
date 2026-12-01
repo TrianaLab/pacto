@@ -22,6 +22,12 @@ import (
 // changed and the CI workflow listed as OriginUpgradeConflict) and pacto
 // block publish writes it into the working tree with service.origin on
 // 1.1.0, leaving the conflicting files as the team had them.
+//
+// Amendment A7 also runs this through pacto_block_plan {start:
+// {upgrade_origin}}. That half is deferred to 510-S10 (#624), which owns
+// the pacto_block_* MCP tools (none exists before it; the block plan row
+// of internal/cli/surface_parity_test.go points there): 510-S10 extends
+// this test to MCP over the same registry and asserts the same plan.
 func TestUpgradeOriginEndToEnd(t *testing.T) {
 	t.Setenv("PACTO_DELIVERY_TRUST", "")
 	reg := newTestRegistry(t)
