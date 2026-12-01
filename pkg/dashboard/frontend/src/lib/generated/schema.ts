@@ -3928,9 +3928,32 @@ export interface components {
             configuration: boolean;
             dependency: boolean;
             entries: components["schemas"]["Fleet.ConsumeEntries"];
+            exposeUI?: components["schemas"]["Fleet.ConsumeUIExposure"];
             policy: boolean;
             ref: string;
             yaml: string;
+        };
+        "Fleet.ConsumeUIExposure": {
+            /** @description The configuration entry whose ui block the slots fill */
+            configuration: string;
+            slots: components["schemas"]["Fleet.ConsumeUISlot"][] | null;
+            /** @description The address the team gets: https on the host set on the route slot */
+            url: string;
+            /** @description The consume snippet with ui.expose on and one configuration per slot, as one declaration */
+            yaml: string;
+        };
+        "Fleet.ConsumeUISlot": {
+            /** @description What the slot adds: its provider's summary, else the slot's description */
+            adds: string;
+            /** @description The configuration the slot names in the composite */
+            configuration: string;
+            /** @description The labelling contract on every object the slot adds, placeholders in angle brackets */
+            labels: {
+                [key: string]: string;
+            };
+            offering: string;
+            ref?: string;
+            slot: string;
         };
         "Fleet.ContactsPreview": {
             /** Format: int64 */

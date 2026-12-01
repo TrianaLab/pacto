@@ -1181,6 +1181,8 @@ type ConsumeSnippet struct {
 	Policy        bool           `json:"policy"`
 	Entries       ConsumeEntries `json:"entries"`
 	YAML          string         `json:"yaml"`
+	// ExposeUI is "Expose the UI" when a configuration declares a ui block.
+	ExposeUI *ConsumeUIExposure `json:"exposeUI,omitempty"`
 }
 
 // ConsumeEntries are the contract entries of a consume snippet, one field per

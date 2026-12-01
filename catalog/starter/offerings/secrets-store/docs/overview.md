@@ -35,7 +35,11 @@ configuration of the service that provisions it from the catalog:
 | `login` | `oidc-auth` | the login in front of the route |
 
 Each slot is replaceable with any configuration that provides the same
-offering. An exposed UI with no `login` slot is refused with
+offering. On the offering page of the dashboard, "Expose the UI" fills the
+four slots from the catalog, shows the address the team gets, what each
+slot adds and its labels, and turns the snippet into the composite as one
+declaration; `pacto_fleet_get` returns the same composite as
+`consume.exposeUI`. An exposed UI with no `login` slot is refused with
 `UIExposedWithoutLogin` by `pacto check`, the plan, MCP and the dashboard.
 
 ## What the service reads
