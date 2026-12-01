@@ -620,6 +620,7 @@ func blockRows() []surfaceRow {
 		alike("block get", "", "", whyOutput+"; the CLI reads the registry it names and prints a provider's setup steps with --setup", "registry", "setup"),
 		alike("block plan", "", "", "pacto_block_plan and POST /api/block/plan name an adoption's kind and step in body.values {kind, namespace, step}", "kind", "step"),
 		alike("block plan", "", "", "a local file a person commits: MCP and the dashboard answer the patch as the plan's declarations", "out", "force"),
+		alike("", "", "GET /api/delivery/adoptions", "the dashboard's Adoption block lists every declared object you may list; pacto block plan adoption/<name> and pacto_block_plan {kind: adoption} read one", "namespace", "offset", "limit"),
 		[]surfaceRow{{CLI: "block plan --explain", Reason: "pacto_block_get with detail schema explains the field of the block the start pins"}},
 		alike("block list", "", "", "the objects a block touched, read through the kernel's inventory port: the CLI only", "touched", "relation"),
 		alike("block check", "", "", whyProfile, "profile"),

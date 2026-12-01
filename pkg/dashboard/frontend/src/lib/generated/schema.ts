@@ -144,6 +144,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/delivery/adoptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Declared adoptions
+         * @description The Applications, Kustomizations and HelmReleases that declare a step (the impact gate or delivery from the signed OCI bundle), each with the Stage and open Operation the operator placed beside it, the approval it waits for and how to revert. Only the kinds and namespaces you may list: the others are named in unlisted and the answer is partial. It only reads.
+         */
+        get: operations["delivery-adoptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/delivery/autonomy": {
         parameters: {
             query?: never;
@@ -1441,6 +1461,28 @@ export interface components {
             path: string;
             subject?: string;
         };
+        AdoptionPage: {
+            adoptions: components["schemas"]["Delivery.AdoptionRow"][] | null;
+            asOf: string;
+            /** @enum {string} */
+            completeness: "complete" | "partial" | "unknown";
+            /**
+             * Format: int64
+             * @description The offset of the next page; absent on the last
+             */
+            nextOffset?: number;
+            /** Format: int64 */
+            offset: number;
+            /** @description Why the list is empty or unknown */
+            reason?: string;
+            /**
+             * Format: int64
+             * @description How many objects you may list declare a step
+             */
+            total: number;
+            /** @description The kinds and namespaces you may not list; their objects are left out */
+            unlisted?: string[] | null;
+        };
         AggregatedService: {
             merged: components["schemas"]["ServiceDetails"];
             name: string;
@@ -2614,6 +2656,24 @@ export interface components {
             groups?: string[] | null;
             user: string;
         };
+        "Delivery.AdoptionRow": {
+            /** @description The approval the open source switch waits for; empty with none open */
+            approval?: string;
+            asOf: string;
+            declaredBy?: string;
+            gate?: string;
+            gateReason?: string;
+            object: components["schemas"]["Delivery.DeclaredObject"];
+            operation?: string;
+            reconciledAt?: string;
+            refusal?: components["schemas"]["Refusal.Refusal"];
+            /** @description How to revert the declared step */
+            revert: string;
+            /** @description The service the Stage beside the object delivers; empty before the operator placed one */
+            service?: string;
+            stage?: string;
+            step: string;
+        };
         "Delivery.AdvertisedEnvironment": {
             name: string;
             source: string;
@@ -2823,6 +2883,11 @@ export interface components {
         "Delivery.Deadlines": {
             approval?: string;
             execution?: string;
+        };
+        "Delivery.DeclaredObject": {
+            kind: string;
+            name: string;
+            namespace: string;
         };
         "Delivery.ExplainedVerdict": {
             citation?: {
@@ -11490,6 +11555,69 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "delivery-adoptions": {
+        parameters: {
+            query?: {
+                /** @description Only the objects of this namespace; every namespace you may list when empty */
+                namespace?: string;
+                /** @description The first object of the page */
+                offset?: number;
+                /** @description Objects per page (0 = 50) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptionPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

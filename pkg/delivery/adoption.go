@@ -399,3 +399,27 @@ func verifyClusterStatement(bundle []byte, what, cluster string, trust *TrustCon
 	}
 	return TargetSnapshotVerdict{}, fmt.Errorf("signature: %w", err)
 }
+
+// AdoptionRow is one declared object as the adoption list answers it: the
+// declaration and what the operator placed beside it (Stage, open
+// Operation), the service its Stage delivers, the approval the open switch
+// waits for and how to revert.
+type AdoptionRow struct {
+	Adoption
+	Service  string `json:"service,omitempty" doc:"The service the Stage beside the object delivers; empty before the operator placed one"`
+	Approval string `json:"approval,omitempty" doc:"The approval the open source switch waits for; empty with none open"`
+	Revert   string `json:"revert" doc:"How to revert the declared step"`
+}
+
+// AdoptionList is the declared objects a reader may list, when they were
+// read, how completely, and what was left out: Unlisted names each kind or
+// namespace the reader may not list, whose objects are absent, never
+// counted. Reason says why the list is empty or unknown (no Argo CD or Flux
+// kind served, no cluster read).
+type AdoptionList struct {
+	Adoptions    []AdoptionRow `json:"adoptions"`
+	AsOf         string        `json:"asOf"`
+	Completeness string        `json:"completeness" enum:"complete,partial,unknown"`
+	Unlisted     []string      `json:"unlisted,omitempty" doc:"The kinds and namespaces you may not list; their objects are left out"`
+	Reason       string        `json:"reason,omitempty" doc:"Why the list is empty or unknown"`
+}
