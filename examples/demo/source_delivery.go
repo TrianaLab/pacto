@@ -63,6 +63,7 @@ type demoDelivery struct {
 	later func(func()) // runs the promoter's next step
 	at    time.Time    // the clock while the story is replayed at load
 
+	org     string // the organization profile (source_delivery_org.go)
 	persona string
 	authAt  map[string]time.Time
 
@@ -75,6 +76,10 @@ type demoDelivery struct {
 	// hold (source_provisioning.go).
 	provisionRefused []dashboard.ProvisionRefusal
 	n                int
+	// rolled counts the versions rolloutService published; rollLater runs
+	// each of its steps (source_delivery_rollout.go).
+	rolled    int
+	rollLater func(func())
 
 	key     ed25519.PrivateKey
 	keyHint string
@@ -119,7 +124,10 @@ func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, e
 		streams: map[string]*stream{}, key: key, keyHint: hex.EncodeToString(sum[:4])}
 	t := now()
 	d.authAt = map[string]time.Time{story.PayAgent.Name: t, story.Alice.Name: t.Add(-30 * time.Minute), story.Carol.Name: t.Add(-30 * time.Minute)}
-	return d, d.replay(t.Add(-6 * time.Hour))
+	// The replay steps its clock 7 minutes per event, about 11 hours in all:
+	// starting 12 hours back keeps every replayed event in the past, so the
+	// newest is the newest in History.
+	return d, d.replay(t.Add(-12 * time.Hour))
 }
 
 // KeyHint names the key the tab signs records with.
@@ -259,6 +267,13 @@ func (d *demoDelivery) ownPaths() {
 		}
 		d.stages = append(d.stages, s)
 	}
+	// pay-agent forks from test into the same two regions, where it advises
+	// (agentRegions).
+	for _, region := range []string{"prod-eu", "prod-us"} {
+		s := newStage("pay-agent", region)
+		s.Status.Conditions = []delivery.Condition{ready}
+		d.stages = append(d.stages, s)
+	}
 	audit := newStage("audit-log", story.Prod)
 	audit.Spec.Candidates = delivery.Candidates{Registry: &delivery.RegistryCandidates{}}
 	audit.Status.Conditions = []delivery.Condition{ready}
@@ -266,6 +281,7 @@ func (d *demoDelivery) ownPaths() {
 	notify.Spec.Candidates = delivery.Candidates{UpstreamRecords: &delivery.RemoteStage{Repository: "registry.example/edge/records", Stream: "edge-cluster/staging/notification-worker"}}
 	notify.Status.Conditions = []delivery.Condition{ready}
 	d.stages = append(d.stages, audit, notify)
+	d.rolloutStages()
 }
 
 // detectAppliers writes every Stage's status.applier, as the stage reconciler
@@ -361,6 +377,7 @@ func (d *demoDelivery) replay(start time.Time) error {
 		}
 	}
 	d.ownPaths()
+	d.selfStages()
 	d.detectAppliers(start)
 	// Placed before the story starts.
 	for _, p := range []struct{ svc, env, v string }{
@@ -518,14 +535,32 @@ func watched(check *delivery.Recheck) delivery.Condition {
 // frozenHeld freezes checkout in prod-us, a region that advises, and raises
 // the promote of the version test offers there: a person of team checkout
 // approves it, and once approved it still waits until a person unfreezes the
-// Stage.
+// Stage. Then pay-agent raises its regional promotes (agentRegions).
 func (d *demoDelivery) frozenHeld() error {
 	st := d.stage("prod-us", "checkout")
 	st.Status.Level = delivery.LevelAdvise
 	st.Status.Frozen, st.Status.FrozenReason = true, "frozen by alice@example.com while the prod-us payment database fails over"
 	_, _, err := d.propose(delivery.Request{Namespace: "prod-us", Stage: "checkout", To: story.ArtifactDigest("checkout", "1.9.0"),
 		Reason: "checkout 1.9.0 passed test", OnBehalfOf: story.Dana.User}, story.PayAgent)
-	return err
+	if err != nil {
+		return err
+	}
+	return d.agentRegions()
+}
+
+// agentRegions has pay-agent promote the version test runs into the two
+// regions beside prod, where its Stages advise: each promote waits at the
+// gate for a person of team payments, so alice has a change on the map to
+// approve and one to hold.
+func (d *demoDelivery) agentRegions() error {
+	for _, region := range []string{"prod-eu", "prod-us"} {
+		d.stage(region, "pay-agent").Status.Level = delivery.LevelAdvise
+		if _, _, err := d.propose(delivery.Request{Namespace: region, Stage: "pay-agent", To: story.ArtifactDigest("pay-agent", "1.0.0"),
+			Reason: "pay-agent 1.0.0 passed test", OnBehalfOf: story.Dana.User}, story.PayAgent); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // decideHeld is alice's answer to a replayed change the plan held.
@@ -973,8 +1008,8 @@ var undeclared = delivery.FindingView{Code: "DEPENDENCY_UNDECLARED", Severity: "
 // verdict and the Stage's own checks (pay-agent's evals, run by the story's
 // signing runner). in names the operation, if any, and the facet.
 func (d *demoDelivery) checks(env, svc, digest string, in delivery.GateInput, at time.Time) []delivery.Verdict {
-	v := versionOf(svc, digest)
-	r, _ := story.Revision(svc, v)
+	r := d.Describe(context.Background(), d.stage(env, svc), digest)
+	v := r.Bundle.Contract.Service.Version
 	var findings []delivery.FindingView
 	if svc == "payments" && v == "2.4.2" {
 		findings = append(findings, undeclared)
@@ -1418,6 +1453,12 @@ func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, dig
 	if r, ok := orgRevision(st.Spec.Service.Name, digest); ok { // the organization's (source_delivery_org.go)
 		return r
 	}
+	if r, ok := selfRevision(st.Spec.Service.Name, digest); ok {
+		return r
+	}
+	if r, ok := rolloutRevision(st.Spec.Service.Name, digest); ok {
+		return r
+	}
 	r, err := story.Revision(st.Spec.Service.Name, versionOf(st.Spec.Service.Name, digest))
 	if err != nil || r.Digest == "" {
 		return delivery.Revision{Digest: digest, Err: "not a version in this demo"}
@@ -1462,6 +1503,7 @@ func (d *demoDelivery) PublishRefusals(context.Context, string) (*dashboard.Publ
 func (d *demoDelivery) wire(opts *dashboard.Options) {
 	opts.Delivery = func(*http.Request) (dashboard.DeliveryAPI, error) { return d, nil }
 	opts.Auth = &dashboard.Auth{Login: true, State: d.State}
+	opts.SelfNamespace = selfNamespace
 }
 
 // pactifyPlan is what `pacto init --plan --owner risk` plans for the story's
@@ -1560,10 +1602,7 @@ func (d *demoDelivery) Heartbeat(context.Context) (*time.Time, *int32, error) {
 
 func (d *demoDelivery) Environments(context.Context) (*delivery.EnvironmentsView, []delivery.PlacementRow, bool, error) {
 	now := d.now()
-	declared := []delivery.LadderRung{
-		{Name: story.Test, Source: "the chart value delivery.environments.ladder", Provenance: delivery.RungDeclared},
-		{Name: story.Prod, Upstream: story.Test, Source: "the chart value delivery.environments.ladder", Provenance: delivery.RungDeclared},
-	}
+	declared := d.orgLadderRungs()
 	proposal := delivery.ProposeLadder([]string{story.Test, story.Prod, demoLeaf}, delivery.LadderInput{
 		Namespaces: []string{"checkout-perf", "orders-perf", "payments-perf"}, Services: []string{"checkout", "orders", "payments"}})
 	view := &delivery.EnvironmentsView{Declared: declared, Proposal: proposal, ProposalDigest: delivery.ProposalDigest(proposal),

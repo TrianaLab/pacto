@@ -1,0 +1,24 @@
+<script lang="ts">
+  // The mockup's lgNode(): one environment of the layered graph. Each upstream step arrives as a port with its gates and
+  // the changes moving along it or parked at it; inside, the targets as dots and the changes verifying there.
+  import GateBtn from './GateBtn.svelte';
+  import TokChip from './TokChip.svelte';
+  import EnvDots from './EnvDots.svelte';
+  import Gico from './Gico.svelte';
+  import { edgeGate, type MapX } from './delivery.ts';
+  import { plural } from '../../kit/kit.ts';
+  import type { Gate, Ladder, Rung, Tok } from '../../data/api/delivery.ts';
+  type Props = { r: Rung; k: number; X: MapX; lad: Ladder | null; ladder: string; ongate: (g: Gate, r: Rung, from: string) => void; ontok: (t: Tok) => void; onenv: (id: string, why: boolean) => void };
+  let { r, k, X, lad, ladder, ongate, ontok, onenv }: Props = $props();
+  const on = $derived(!lad || lad.path.includes(r.id));
+  const inN = $derived(X.toks.filter((t) => t.k === k && t.at === 'n'));
+  const attn = $derived((r.envs || []).filter((e) => e.st === 'held' || e.st === 'unknown').length);
+  const nm = (id: string) => X.rungs.find((x) => x.id === id)?.name || id;
+  const ports = $derived(r.ups.map((u) => {
+    const onE = !lad || lad.path.some((x, i) => i && lad.path[i - 1] === u && x === r.id);
+    const here = X.toks.filter((t) => t.k === k && t.at === 'c' && t.from === u);
+    return { u, onE, gates: edgeGate(X, r, u, lad && onE ? lad : null), mv: here.filter((t) => t.st === 'moving'), park: here.filter((t) => t.st !== 'moving') };
+  }));
+</script>
+
+<section class="lm-n{r.source === 'inferred' ? ' inf' : ''}{on ? '' : ' dim'}" data-env={r.id} aria-labelledby="lmn-{r.id}">{#each ports as p (p.u)}<div class="lm-port{p.onE ? '' : ' dim'}" data-edge="{p.u}>{r.id}" role="group" aria-label="{nm(p.u)} promotes to {r.name}"><span class="lm-pf"><span class="lm-auto" aria-hidden="true"><Gico k="auto" /></span>from {nm(p.u)}</span><span class="lm-gs">{#each p.gates as g (g.type)}<GateBtn {g} {r} from={p.u} onopen={ongate} />{/each}</span>{#if p.mv.length}<span class="lm-lane">{#each p.mv as t (t.id)}<TokChip {t} {ladder} onopen={ontok} />{/each}</span>{/if}{#if p.park.length}<div class="lm-park">{#each p.park as t (t.id)}<TokChip {t} {ladder} onopen={ontok} />{/each}</div>{/if}</div>{/each}<h3 class="lm-nh"><button type="button" class="lm-nb" id="lmn-{r.id}" data-envd={r.id} onclick={() => onenv(r.id, false)}>{r.name}</button><span class="lm-nc">{plural(r.envs.length, 'target')}</span></h3><EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} {ladder} onopen={ontok} />{/each}</div>{/if}<p class="lm-nf">{#if attn}<span><span class="g g-warn" aria-hidden="true">▲</span>{attn} off</span>{/if}<button type="button" class="linkb" data-envd={r.id} data-why="1" onclick={() => onenv(r.id, true)}>Why {r.name}?</button></p></section>

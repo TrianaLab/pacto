@@ -10,7 +10,29 @@ const BASE = process.env.BASE || ENV.PAGE + '?live=0';
 const R = { '': ['', 'web', 'data', 'regulated', 'edge'], large: ['', 'standard', 'batch', 'partner'], flat: [''] };
 const b = await chromium.launch(); const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-const go = async (u) => { for (let i = 0; i < 4; i++) { try { await p.goto(u); break; } catch { await p.waitForTimeout(400); } } await p.waitForTimeout(700); };
+const go = async (u) => { for (let i = 0; i < 4; i++) { try { await p.goto(u); break; } catch { await p.waitForTimeout(400); } } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); };
+// On the real build the ladders are the delivery read's (P37d): each org's ladder ids come from the model the map drew, and
+// every step's gates are checked in the model and in the drawn markers. The Build picker, gateAttach and the create flow
+// arrive with the building-block API.
+if (ENV.REAL) {
+  for (const org of Object.keys(R)) {
+    await go(`${BASE}${org ? '&org=' + org : ''}&n=${Math.random()}#/delivery`); await ENV.loaded(p).catch(() => {});
+    await p.waitForFunction(() => window.lmModel?.(), null, { timeout: 30000 }).catch(() => {});
+    const lads = ['', ...(await p.evaluate(() => (window.lmModel?.()?.L.ladders || []).map((l) => l.id)))];
+    for (const lad of lads) {
+      if (lad) { await go(`${BASE}${org ? '&org=' + org : ''}&n=${Math.random()}#/delivery?ladder=${encodeURIComponent(lad)}`); await ENV.loaded(p).catch(() => {}); await p.waitForFunction(() => window.lmModel?.(), null, { timeout: 30000 }).catch(() => {}); }
+      const dup = await p.evaluate(() => { const X = window.lmModel?.(); if (!X) return ['no model']; const bad = [];
+        for (const l of X.L.ladders) l.path.forEach((b2, i) => { if (!i) return; const t = (l.gates[`${l.path[i - 1]}>${b2}`] || []).map((g) => g.type); if (new Set(t).size !== t.length) bad.push(`delivery ${l.id} ${l.path[i - 1]}>${b2}: ${t.join(',')}`); });
+        const drawn = {}; for (const e of document.querySelectorAll('#lm-host [data-gate]')) { if (!e.checkVisibility()) continue; const [to, t, from] = e.dataset.gate.split('|'); const k = `${from}>${to}|${e.closest('[data-edge], [data-env]')?.dataset.edge || e.closest('[data-env]')?.dataset.env || ''}`; (drawn[k] ||= []).push(t); }
+        for (const [k, t] of Object.entries(drawn)) if (new Set(t).size !== t.length) bad.push(`drawn ${k}: ${t.join(',')}`);
+        return bad; });
+      ok(!dup.length, `${org || 'default'} #/delivery${lad ? '?ladder=' + lad : ''}: no step holds two gates of one type${dup.length ? ' — ' + dup.slice(0, 3).join('; ') : ''}`);
+    }
+  }
+  for (const w of ['the platform map: no step holds two gates of one type', 'the Build picker disables types already on the step', 'attaching a duplicate is refused with GateAlreadyOnStep', 'the create flow disables rules already on the step and refuses a duplicate', 'the gate Code states the rule']) ENV.arrives('Build, with the building-block API (510-S10)', w);
+  ok(!errs.length, `no page errors${errs.length ? ' — ' + [...new Set(errs)].slice(0, 2).join(' | ') : ''}`);
+  await b.close(); const f = out.filter((x) => x.startsWith('FAIL')); console.log(out.join('\n')); console.log(f.length ? `GATE-DUP FAILS ${f.length}` : 'gate-dup: ALL PASS'); process.exit(f.length ? 1 : 0);
+}
 for (const [org, lads] of Object.entries(R)) for (const lad of lads) {
   await go(`${BASE}${org ? '&org=' + org : ''}&n=${Math.random()}#/delivery${lad ? '?ladder=' + lad : ''}`);
   const dup = await p.evaluate(() => { const bad = []; const X = lmModel(); const rid = (id) => X.L.rungs.find((r) => r.id === id);

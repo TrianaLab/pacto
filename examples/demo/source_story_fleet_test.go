@@ -52,6 +52,9 @@ func TestStoryRevisionsJoinStages(t *testing.T) {
 				continue
 			}
 			r := d.Describe(t.Context(), &st, dg)
+			if synthetic(t, st, r, dg) {
+				continue
+			}
 			if got := service[delivery.ContractDigest(r.ContractRef)]; got != st.Spec.Service.Name {
 				t.Errorf("%s/%s %s names contract %q, which the story fleet holds for %q", st.Metadata.Namespace, st.Metadata.Name, dg, r.ContractRef, got)
 			}
@@ -94,4 +97,24 @@ func rowsLinkRevisions(t *testing.T, d *demoDelivery, snap *fleet.FleetSnapshot)
 			t.Errorf("payments %s runs %s with no revision link", row.Namespace, row.Version)
 		}
 	}
+}
+
+// synthetic reports whether st runs no story bundle, and checks the contract
+// its revision r of dg carries: Pacto's own Stages carry their release, and
+// search-indexer (source_delivery_rollout.go) each version it published.
+func synthetic(t *testing.T, st delivery.StageObject, r delivery.Revision, dg string) bool {
+	t.Helper()
+	switch {
+	case st.Spec.Service.Name == rolloutService:
+		if r.Bundle == nil || r.Bundle.Contract.Service.Name != rolloutService {
+			t.Errorf("%s/%s %s carries no contract of its service", st.Metadata.Namespace, st.Metadata.Name, dg)
+		}
+	case st.Metadata.Namespace == selfNamespace:
+		if r.Bundle == nil || r.Bundle.Contract.Service.Name != st.Spec.Service.Name || r.Bundle.Contract.Service.Version != selfVersion {
+			t.Errorf("%s/%s %s carries no %s contract of its service", st.Metadata.Namespace, st.Metadata.Name, dg, selfVersion)
+		}
+	default:
+		return false
+	}
+	return true
 }

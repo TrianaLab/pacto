@@ -109,6 +109,9 @@ func TestStatsTopologyMatchesDemoStages(t *testing.T) {
 	}
 	var got, want []string
 	for _, s := range stages {
+		if s.Metadata.Namespace == selfNamespace { // Pacto's own Stages keep no records in the story, and the map folds them apart
+			continue
+		}
 		got = append(got, s.Metadata.Namespace+"/"+s.Metadata.Name+" "+upstreamKind(s.Spec.Candidates))
 	}
 	for _, svc := range story.StatsServices() {

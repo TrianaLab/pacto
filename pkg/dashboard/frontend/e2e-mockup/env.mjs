@@ -33,3 +33,9 @@ export const NOT_ORIGIN = new RegExp('^(?!' + ORIGIN.replace(/[.*+?^${}()|[\]\\/
 // booted(page): the page has drawn its heading. The approved HTML draws at once; the real build boots its data first (the
 // demo's engine takes seconds under load), so a job's fixed settle sleep starts from here instead of from load.
 export const booted = (p, timeout = 20000) => p.waitForSelector('h1', { timeout }).catch(() => {});
+// loaded(page): resolve once the page region has drawn (a page, or its not-yet or error state) and no area read is pending (#app aria-busy, see RenderView). The
+// approved HTML draws at once; the real build reads first (the demo boots its engine), so a fixed sleep is never enough there.
+export const loaded = (p, ms = 60000) => p.waitForFunction(() => { const a = document.querySelector('#app'); return !!a && a.getAttribute('aria-busy') !== 'true' && a.children.length > 0 && !!a.querySelector('h1, h2, .empty'); }, null, { timeout: ms, polling: 100 });
+// arrives(owner, what): on the real build, a check whose route arrives with another story prints this line instead of ok or
+// FAIL; jobs.yaml lists the same checks under the job's arrives: with that owner, which turns them back on when it lands.
+export const arrives = (owner, what) => console.log(`arrives-with (${owner}): ${what}`);

@@ -1,0 +1,134 @@
+// Delivery's page logic (#600, phase M8): the mockup's helpers for the live map, verbatim where they only read the model.
+// The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
+import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
+import { withQ, plural } from '../../kit/kit.ts';
+import { pathOf } from '../../ui.svelte.ts';
+import { toYaml, type DlvModel } from '../../data/api/delivery.ts';
+import type { CodeSpec } from '../../ui.svelte.ts';
+
+export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean };
+
+// a target's glyph by its state
+export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'], rolling: ['run', '→'], held: ['warn', '▲'], unknown: ['unknown', '?'], running: ['run', '→'], passed: ['ok', '✓'], expired: ['warn', '▲'] };
+// a change's glyph by its state
+export const TKG: Record<string, [string, string]> = { waiting: ['wait', '⧗'], running: ['run', '→'], moving: ['run', '→'], passed: ['ok', '✓'] };
+export const PV0 = 'Hover a chip, gate or environment for a preview; select it for details.';
+
+export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', '); };
+
+// the reason a held change shows on its chip, in one or two words
+export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/^held: breaks/.test(w)) return 'breaks consumers'; if (/^paused/.test(w)) return 'paused'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/held by you/.test(w)) return 'held by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };
+
+// the gates on the step from `from` into r (the mockup's edgeGate): the ladder's own when one is asked, else the first ladder's with that step
+export function edgeGate(L: MapX, r: Rung, from: string, lad?: Ladder | null): Gate[] {
+  const k = `${from}>${r.id}`;
+  return (lad?.gates[k] ?? L.ladders.find((l) => l.gates[k])?.gates[k]) ?? [];
+}
+// every gate into r, one per type, over every step into it
+export function gatesOf(L: MapX, r: Rung): Gate[] {
+  const seen = new Map<string, Gate>();
+  for (const u of r.ups) for (const g of edgeGate(L, r, u)) if (!seen.has(g.type)) seen.set(g.type, g);
+  return [...seen.values()];
+}
+
+// The environment graph's layers: an environment's depth is one more than its deepest upstream (a cycle stops at 0).
+export function lgLayers(rungs: Rung[]): Record<string, number> {
+  const lay: Record<string, number> = {}; const by = new Map(rungs.map((r) => [r.id, r]));
+  const go = (id: string, seen = new Set<string>()): number => { if (id in lay) return lay[id]; if (seen.has(id)) return 0; seen.add(id); const r = by.get(id); const v = r && r.ups.length ? 1 + Math.max(...r.ups.map((u) => go(u, seen))) : 0; lay[id] = v; return v; };
+  rungs.forEach((r) => go(r.id)); return lay;
+}
+// one column per depth, each ordered by its upstreams' positions so branches and merges do not cross
+export function lgCols(rungs: Rung[]): number[][] {
+  const lay = lgLayers(rungs); const cols: number[][] = []; rungs.forEach((r, i) => (cols[lay[r.id]] ||= []).push(i)); const pos: Record<string, number> = {};
+  cols.forEach((c, li) => { const bary = (i: number) => { const u = rungs[i].ups; return u.length ? u.reduce((a, x) => a + (pos[x] ?? 0), 0) / u.length : 0; }; if (li) c.sort((a, b) => bary(a) - bary(b)); c.forEach((i, j) => (pos[rungs[i].id] = j)); });
+  return cols.filter(Boolean);
+}
+
+export const dlvTabs: [string, string, null, string][] = [['Now', '#/delivery', null, 'inbox'], ['History', '#/delivery/history', null, 'history'], ['Published', '#/delivery/published', null, 'published']];
+export const ladderHref = (id: string) => withQ('#/delivery', { ladder: id });
+export const targetGroups = (ts: Target[]) => { const groups = new Map<string, Target[]>(); ts.forEach((e) => (groups.get(e.group) || groups.set(e.group, []).get(e.group)!).push(e)); return [...groups]; };
+
+// The mockup's flipFirst/flipPlay: when the live poll moves a change, its chip glides from where it was (never under
+// reduced motion). First is read before the update lands, play after.
+const RM = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const flipFirst = () => { const m = new Map<string, DOMRect>(); document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => m.set(el.dataset.tok!, el.getBoundingClientRect())); return m; };
+export const flipPlay = (m: Map<string, DOMRect> | null) => { if (RM() || !m) return; document.querySelectorAll<HTMLElement>('#app [data-tok]').forEach((el) => { const a = m.get(el.dataset.tok!); if (!a || typeof el.animate !== 'function') return; const b = el.getBoundingClientRect(); const dx = a.left - b.left, dy = a.top - b.top; if (Math.abs(dx) + Math.abs(dy) < 2) return; el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 1100, easing: 'cubic-bezier(.3,.7,.25,1)' }); }); };
+// The mockup's lmTick on the real poll: every poll that lands re-reads the model and the map redraws in place. Call it
+// before the update lands; the function it returns, after it, glides each moved chip from where it was.
+export const lmTick = () => { const first = flipFirst(); return () => flipPlay(first); };
+
+// The Code view on Delivery: the environment graph and its ladders as the environments read answers them, with each
+// step's gates and where the order was read from. Read, never written here: the ladder itself lives where its source says.
+export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'>): CodeSpec {
+  const doc = {
+    environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).filter(([, g]) => g.length).map(([k, g]) => [k.replace('>', ' -> '), g.map((x) => x.type)])) })),
+  };
+  return { title: 'Environments and ladders', ref: 'delivery/environments', cmd: 'pacto delivery status', mcp: 'pacto_delivery_environments', files: [{ name: 'environments.yaml', kind: 'environments read', text: `# The environments and ladders as Pacto read them, as of ${M.asOf}\n${toYaml(doc).trimStart()}`, nodiff: true }] };
+}
+
+// ── The metro map (the mockup's metroCore and its helpers, live mode): environments are stations drawn once, each ladder a
+// coloured line with its own dash, the gates markers on the segments, the same legend, semantic zoom and list fallback.
+export type MetroG = { rungs: { id: string; name: string }[]; lads: { id: string; name: string; path: string[] }[] };
+export type MFocus = { raw: string; a: string; b?: string; env: string | null; ladder: string | null; gate: string | null } | null;
+export const LINE_DASH = ['', '10 5', '2 4', '12 4 2 4', '6 3', '1 3'];
+// the mockup's mFocus/mFHref/mUp: ?focus=env:<id> or ladder:<id>, one level deeper after a slash
+export const mFocus = (f: string): MFocus => { if (!f) return null; const [a, b] = f.split('/'); return { raw: f, a, b, env: a.startsWith('env:') ? a.slice(4) : null, ladder: a.startsWith('ladder:') ? a.slice(7) : null, gate: b?.startsWith('gate:') ? b.slice(5) : null }; };
+export const mFHref = (f: string | null) => withQ(pathOf(), { focus: f || '' });
+export const mUp = (F: MFocus) => (!F ? null : F.b ? F.a : '');
+// closing a zoom goes one level up, replacing the address so Back leaves the page
+export const mZoomOut = (F: MFocus) => { localStorage.setItem('pacto-zoom-hint', '1'); location.replace(mFHref(mUp(F))); };
+// stations by depth over every ladder's edges, one column per depth
+export function mLayout(G: MetroG) {
+  const edges = G.lads.flatMap((l) => l.path.slice(1).map((b, i) => [l.path[i], b])); const depth: Record<string, number> = {};
+  const dOf = (id: string, seen = new Set<string>()): number => { if (depth[id] != null) return depth[id]; if (seen.has(id)) return 0; seen.add(id); const ups = edges.filter(([, b]) => b === id).map(([a]) => a); depth[id] = ups.length ? 1 + Math.max(...ups.map((u) => dOf(u, new Set(seen)))) : 0; return depth[id]; };
+  G.rungs.forEach((r) => dOf(r.id)); const cols: string[][] = []; G.rungs.forEach((r) => (cols[depth[r.id]] ||= []).push(r.id)); const C = cols.filter(Boolean); const pos: Record<string, { c: number; r: number }> = {}; C.forEach((col, c) => col.forEach((id, r) => (pos[id] = { c, r })));
+  return { cols: C, pos, rows: Math.max(1, ...C.map((x) => x.length)) };
+}
+// a marker sits in the last gap before its destination, on the curve
+export function mkPos(x1: number, x2: number, y1: number, y2: number, half: number) {
+  const xt = x2 - x1 > 2.5 * half ? x2 - half : (x1 + x2) / 2; const xm = (x1 + x2) / 2; let lo = 0, hi = 1, t = 0.5;
+  for (let i = 0; i < 24; i++) { t = (lo + hi) / 2; const x = (1 - t) ** 3 * x1 + 3 * (1 - t) * t * xm + t ** 3 * x2; if (x < xt) lo = t; else hi = t; }
+  return { x: xt, y: (1 - t) ** 3 * y1 + 3 * (1 - t) ** 2 * t * y1 + 3 * (1 - t) * t ** 2 * y2 + t ** 3 * y2 };
+}
+// rows are laid out from estimates; after paint the real station heights are remembered and the map lays out again once
+export const MT_H: Record<string, number> = {};
+export function mtFit(root: ParentNode = document) { let grew = false; for (const el of root.querySelectorAll<HTMLElement>('.mt-map .mt-st[data-mh]')) { if (!el.checkVisibility?.()) continue; const [k, h] = el.dataset.mh!.split('|'); if (Math.abs(el.offsetHeight - +h) > 6) { MT_H[k] = el.offsetHeight; grew = true; } } return grew; }
+// After paint every gate marker is placed ON its own ladder's segment: the first point, walking back from the destination,
+// where it clears the stations and the markers already placed; two gate stacks never overlap.
+const MK_PREF = [0.78, 0.82, 0.74, 0.86, 0.7, 0.9].concat(Array.from({ length: 22 }, (_, i) => 0.67 - i * 0.03), [0.93, 0.96]);
+export function mtPlace(root: ParentNode = document) {
+  for (const map of root.querySelectorAll<HTMLElement>('.mt-map')) {
+    if (map.classList.contains('z') || !map.checkVisibility?.()) continue;
+    const MR = map.getBoundingClientRect(); const pad = 3; type B = { l: number; r: number; t: number; b: number };
+    const ov = (a: B, b: B) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+    const S = [...map.querySelectorAll('.mt-st')].map((e) => { const r = e.getBoundingClientRect(); return { l: r.left - pad, r: r.right + pad, t: r.top - pad, b: r.bottom + pad }; }); const placed: B[] = [];
+    const segOf = (m: HTMLElement) => { const [lad, sg] = m.dataset.mseg!.split('|'); return map.querySelector<SVGPathElement>(`.mt-l[data-mhl="${CSS.escape(lad)}"] path.mt-p[data-seg="${CSS.escape(sg)}"]`); };
+    for (const m of [...map.querySelectorAll<HTMLElement>('[data-mseg]')].map((m) => [m, segOf(m)?.getTotalLength?.() ?? 1e9] as const).sort((x, y) => x[1] - y[1]).map((x) => x[0])) {
+      const path = segOf(m); const ctm = path?.getScreenCTM?.(); if (!path || !ctm) continue;
+      const L = path.getTotalLength(); const w = m.offsetWidth, h = m.offsetHeight; let best: { cost: number; pt: DOMPoint; R: B } | null = null;
+      for (const f of MK_PREF) { const pt = path.getPointAtLength(L * f).matrixTransform(ctm); const R = { l: pt.x - w / 2 - pad, r: pt.x + w / 2 + pad, t: pt.y - h / 2 - pad, b: pt.y + h / 2 + pad }; const cost = S.reduce((a, x) => a + ov(R, x), 0) * 40 + placed.reduce((a, x) => a + ov(R, x), 0) * 1000; if (!best || cost < best.cost) best = { cost, pt, R }; if (cost === 0) break; }
+      if (!best) continue; placed.push(best.R); m.style.left = `${best.pt.x - MR.left}px`; m.style.top = `${best.pt.y - MR.top}px`;
+    }
+  }
+}
+// neighbours under the zoomed card keep their shape but not their text
+export function mUnder() { const c = document.querySelector('.mt-card')?.getBoundingClientRect(); if (!c) return; document.querySelectorAll('.mt-wrap.zoomed .mt-st').forEach((el) => { const r = el.getBoundingClientRect(); el.classList.toggle('under', !(r.right < c.left || r.left > c.right || r.bottom < c.top || r.top > c.bottom)); }); }
+// the services a ladder takes, in words (the mockup's ladRule): the read names how many follow it, not the rule
+export const ladRule = (l: Pick<Ladder, 'services'>) => (l.services ? plural(l.services, 'service') : 'no services yet');
+
+// The mockup's targetWhy: why a target runs this environment, from the placement the read gives it: a placement rule, the
+// Stage a person or Pacto wrote, the GitOps source already applying it, or an inference from names. null when the read
+// gives no placement (unknown, never guessed).
+const DECIDED: Record<string, string> = {
+  policy: 'a placement rule (placement decides targets, not the ladder)', 'hand-written': 'the Stage a person wrote for it',
+  pacto: 'the Stage Pacto created for it from the installation ladder', 'gitops-source': 'the GitOps source that already applies it',
+  'inferred-from': 'Pacto inferred it from what runs there; accept or refuse it on the cluster', 'environment-name': 'Pacto inferred it from the namespace named after the environment; accept or refuse it on the cluster',
+};
+export function targetWhy(t: Target): { kind: string; text: string; by: string; confirmed: string } | null {
+  const p = t.place; if (!p) return null;
+  const kind = p.source === 'policy' ? 'placement' : /inferred|environment-name/.test(p.source) || p.provenance === 'inferred' ? 'namespace' : 'declared';
+  return { kind, text: p.evidence || `${p.provenance}: ${p.source || 'source unknown'}`, by: DECIDED[p.source] ?? `${p.provenance} placement`, confirmed: p.confirmedBy };
+}
+// The mockup's ladderOf: the ladder a service follows on the map, the one its changes move along as the read places them.
+export const ladderOf = (svc: string, X: Pick<MapX, 'toks' | 'ladders'>) => { const id = X.toks.find((t) => t.svc === svc && t.lad)?.lad; return X.ladders.find((l) => l.id === id) ?? null; };

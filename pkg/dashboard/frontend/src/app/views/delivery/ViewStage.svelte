@@ -1,0 +1,45 @@
+<script module lang="ts">
+  // The mockup's viewStage (#600, phase M8): one service in one environment. Where its changes come from, where it is
+  // placed and each target's own state, then its promotions; Request promotion plans on the server and proposes after
+  // the undo window. The page's data loads before it renders.
+  import { readStage } from '../../data/api/delivery.ts';
+  import type { Route } from '../../router.ts';
+  export async function load(r: Route): Promise<Record<string, unknown>> {
+    return { S: await readStage(r.seg[1] ?? '', r.seg[2] || 'production') };
+  }
+</script>
+
+<script lang="ts">
+  import Crumb from '../../kit/Crumb.svelte';
+  import Fig from '../../kit/Fig.svelte';
+  import Focus, { type FocusSpec } from '../../kit/Focus.svelte';
+  import Tv from '../../kit/Tv.svelte';
+  import Table from '../../kit/Table.svelte';
+  import Cli from '../../kit/Cli.svelte';
+  import AgentPrompt from '../../AgentPrompt.svelte';
+  import Pager from './Pager.svelte';
+  import DlvAudit from './DlvAudit.svelte';
+  import { promptOf } from '../../kit/prompts.ts';
+  import { openDialog, copyText } from '../../ui.svelte.ts';
+  import { G, plural, detailHref } from '../../kit/kit.ts';
+  import type { StageM, Promo } from '../../data/api/delivery.ts';
+  let { S, route }: { S: StageM; route: Route } = $props();
+  const spec = $derived(promptOf({ kind: 'Stage', name: `${S.svc} · ${S.env}`, goal: `Plan and request the promotion of ${S.svc} to ${S.env}`, ev: [`Running ${S.running || 'a version Pacto cannot name'} in ${S.env}`], codes: [], cmd: `pacto delivery plan --stage ${S.targets[0]?.stage ?? S.svc} -n ${S.targets[0]?.ns ?? 'default'}`, mcp: 'pacto_delivery_operation_plan, pacto_impact', steps: ['Run the impact from what runs to the candidate and list affected consumers.', 'If nothing breaks, request the promotion; the Stage gate and its approvers decide.', 'Never approve your own request or skip a gate.'] }));
+  const focus = $derived<FocusSpec>({ center: { label: `${S.svc} → ${S.env}`, sub: S.life || (S.running ? `${S.running} applied` : 'version unknown'), tone: S.tone }, lt: 'Comes from', rt: 'Placed in',
+    left: S.from ? [{ label: S.from.label, sub: S.from.sub, tone: 'ok', href: S.from.href, edge: { label: 'promotes' } }] : [],
+    right: S.targets.map((t) => ({ label: t.label, sub: t.sub, tone: t.tone, edge: { label: t.tone === 'unknown' ? 'unknown' : 'applied', style: t.tone === 'unknown' ? 'dash' : 'solid' } })) });
+  const per = 20;
+  const pg = $derived(Math.min(Math.max(1, Math.ceil(S.hist.length / per)), Math.max(1, +(route.query.get('shp') || 1))));
+  const SW: Record<string, string> = { verified: 'ok', refused: 'err', 'rolled back': 'warn', unverified: 'warn', 'in progress': 'unknown' };
+  const notOk = $derived(S.hist.filter((h) => h.outcome === 'refused' || h.outcome === 'rolled back').length);
+</script>
+
+<Crumb parts={[['Delivery', '#/delivery'], ['Stages', '#/delivery/stages'], [`${S.svc} / ${S.env}`]]} />
+<div class="ph"><h1>{S.svc} → {S.env}</h1><span class="asof">{S.running ? `running ${S.running}` : ''}</span>{#if S.promote || S.code}<span class="ph-actions">{#if S.promote}<button type="button" class="btn primary" data-act={S.promote}>Request promotion</button>{/if}{#if S.code}<button type="button" class="btn code-btn" data-code="1" aria-haspopup="dialog" onclick={() => S.code && openDialog({ kind: 'code', code: S.code })}><span aria-hidden="true">{'{ }'}</span> Code</button>{/if}</span>{/if}</div>
+<p class="headline hl-{S.tone}"><span class="g g-{S.tone}" aria-hidden="true">{G[S.tone]}</span> {S.headline}</p><div class="ap-row"><AgentPrompt {spec} /></div>
+{#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
+<Fig question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>
+<div class="folds"><details class="fold" id="st-hist" open><summary><b>History</b><span class="more">{plural(S.hist.length, 'promotion')} · {notOk} refused or rolled back</span></summary><div class="fold-b">{#if S.hist.length}<ul class="plist" aria-label="promotions">{#each S.hist.slice((pg - 1) * per, pg * per) as h, i (i)}<li><span class="k"><a href="{detailHref('svc', S.svc)}">{h.ver}</a></span><span><span class="stw"><span class="g g-{SW[h.outcome]}">{G[SW[h.outcome]]}</span>{h.outcome}</span></span><span>{h.by === 'automatic' ? 'automatic' : `by ${h.by}`}</span><span class="more">{h.date}</span></li>{/each}</ul><Pager k="shp" n={S.hist.length} {per} p={pg} label="promotions" />{:else}<p class="more">No promotion recorded here yet.</p>{/if}</div></details><details class="fold" id="st-val"><summary><b>Values</b><span class="more">{S.values ? `${S.values}, the artifact this Stage runs` : 'no values file read'}</span></summary><div class="fold-b">{#if S.values}<span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span>{:else}<p class="more">The applier of {S.svc} in {S.env} reports no values file Pacto can read, so which values it applies is unknown.</p>{/if}</div></details></div>
+<Tv n="{S.hist.length} rows"><Table cols={[{ l: 'Version', w: '20%', v: (h: Promo) => h.ver }, { l: 'Outcome', w: '20%', v: (h: Promo) => h.outcome }, { l: 'Decided by', w: '35%', v: (h: Promo) => h.by }, { l: 'Date', w: '25%', v: (h: Promo) => h.date }]} rows={S.hist} label="Promotions" page={+(route.query.get('page') || 1)} /></Tv>
+<DlvAudit object={S.svc} ref="stage/{S.svc}/{S.env}" label="{S.svc} in {S.env}" env={S.env} />
+<Cli s="pacto delivery status --service {S.svc}" mcp="pacto_delivery_status, pacto_delivery_history" />

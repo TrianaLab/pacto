@@ -7,11 +7,30 @@ const { chromium } = await import(NM + 'playwright/index.mjs'); const AxeBuilder
 const BASE = ENV.PAGE + '?live=0';
 const b = await chromium.launch(); const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m); const errs = [];
 const p = await (await (async () => { const c = await b.newContext({ viewport: { width: 1440, height: 1000 } }); await memServe(c); return c; })()).newPage(); p.on('pageerror', (e) => errs.push(e.message));
-const go = async (h) => { for (let i = 0; i < 4; i++) { try { await p.goto(BASE + '&n=' + Math.random() + h); break; } catch { await p.waitForTimeout(400); } } await p.waitForTimeout(900); };
+const go = async (h) => { for (let i = 0; i < 4; i++) { try { await p.goto(BASE + '&n=' + Math.random() + h); break; } catch { await p.waitForTimeout(400); } } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); };
 const CASES = [['policy', { pbundle: 'oci://ghcr.io/acme/policies/pci:1.4.0@sha256:5c2f91e0a7d4b3c18e6f20d9a1b7c4e3f8a2d6b0c9e1f4a7b3d8c2e6f0a9b1d4' }, { pbundle: '' }, 'ParameterRequired', /policy bundle|pci:1\.4\.0/], ['impact', { unknownImp: 'deny' }, null, null, /No breaking change/], ['readiness', { ruleN: 70 }, { ruleN: 140 }, 'ParameterOutOfRange', /Readiness 70/],
   ['approval', { appWho: 'role:release-manager', appN: 2 }, { appWho: '' }, 'ParameterRequired', /never the author/], ['runtime', {}, null, null, /pacto\.runtime/], ['window', { winHours: '09:00-17:00' }, { winHours: '9 to 5' }, 'ParameterOutOfRange', /break-glass operation and needs 2 approvals/],
   ['progressive', { progWaves: '10,50,100' }, { progWaves: '50,10' }, 'ParameterOutOfRange', /Waves of 10,50,100%/], ['external', { extProv: 'security-scan' }, { extProv: 'stranger' }, 'BlockPublisherNotTrusted', /signed by sigstore:security@acme\.io/]];
 await go('#/');
+// On the real build the gates come from the delivery read (P37d): every marker on the Delivery map is one closed gate type,
+// one per type per step, each exactly the read's. The Build halves (gate blocks, drop, reuse, BlockInUse) arrive with the
+// building-block API and the verdict referrers with the Audit log port.
+if (ENV.REAL) {
+  await go("#/delivery");
+  const G = await p.evaluate(() => { const X = lmModel(); const read = {}; for (const l of X?.L.ladders || []) for (const [k, gs] of Object.entries(l.gates)) gs.forEach((g) => (read[k] ||= new Set()).add(g.type));
+    const drawn = [...document.querySelectorAll('#lm-host [data-gate]')].map((e) => e.dataset.gate.split('|')); return { model: !!X, read: Object.fromEntries(Object.entries(read).map(([k, v]) => [k, [...v]])), drawn }; });
+  const CLOSED = ['check', 'impact', 'readiness', 'person', 'verify', 'soak', 'vuln'];
+  ok(G.model && G.drawn.length > 0, `the Delivery map draws the read's gates (${G.drawn.length} markers)`);
+  ok(G.drawn.every(([, t]) => CLOSED.includes(t)), `every gate is one closed type (${[...new Set(G.drawn.map((x) => x[1]))].join(', ')})`);
+  const steps = {}; for (const [to, t, from] of G.drawn) if (from) (steps[`${from}>${to}`] ||= []).push(t);
+  ok(Object.values(steps).every((ts) => new Set(ts).size === ts.length), 'one gate per type on every step');
+  ok(Object.entries(steps).every(([k, ts]) => ts.every((t) => (G.read[k] || []).includes(t))), 'each gate on a step is one the read serves for it');
+  await p.click('#lm-host [data-gate]:visible'); await p.waitForTimeout(300); const dg = await p.textContent('#dlg-root'); ok(/Set in/.test(dg) && /State/.test(dg), 'a gate opens its rule, where it is set and its state'); await p.keyboard.press('Escape');
+  for (const w of ['every gate kind is a block with a closed schema (create flow step 2, valid and invalid values)', 'the Build palette, a drop onto a segment and one block on two ladders', 'delete refused with BlockInUse naming the places']) ENV.arrives('Build, with the building-block API (510-S10)', w);
+  ENV.arrives('Audit log, with the Metrics and sources port (M9)', 'gate verdicts as referrers in the Audit log, Run again');
+  ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
+  console.log(out.join('\n')); const nf = out.filter((x) => x.startsWith('FAIL')).length; console.log(nf ? `GATES FAILS ${nf}` : 'gates: ALL PASS'); await b.close(); process.exit(nf ? 1 : 0);
+}
 const seedGate = (t, v, tried) => p.evaluate(([t, v, tried]) => { const M = { policy: { bundle: v.pbundle }, readiness: { min: v.ruleN }, approval: { who: 'appWho' in v ? String(v.appWho).split(',').map((x) => x.trim()).filter(Boolean) : undefined, n: v.appN }, window: { hours: v.winHours }, progressive: { waves: v.progWaves }, external: { prov: v.extProv } }[t] || {};
   const r = { t, ...CF_RULE0()[t] }; for (const [k, x] of Object.entries(M)) if (x !== undefined) r[k] = x; sessionStorage.setItem('pacto-cf', JSON.stringify({ goal: 'gate', touched: {}, tried: tried ? { 2: true } : {}, seg: 'production', name: 'gate-' + t, teams: 'all', teamList: [], rules: [r] })); }, [t, v, tried]);
 for (const [t, good, badv, code, words] of CASES) {

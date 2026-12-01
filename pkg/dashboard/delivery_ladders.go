@@ -1,0 +1,516 @@
+package dashboard
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+)
+
+// Delivery's live metro map (#600 P37d): the ladders the services follow,
+// the gates on each step of a ladder and the changes moving through it. A
+// ladder is a chain of environments, root to leaf, that at least one
+// service's Stages declare through their upstream links (a Stage that reads
+// another cluster's records starts its chain at that cluster's Stage), or
+// that the installation ladder declares; the gates of a step are the ones the Stages
+// into its environment run, one per type; a moving change is an operation
+// that has not concluded. All of it is read from the Stages and operations
+// the caller may list, over every page.
+
+// The gate types a step shows, in the order they are drawn: one per type
+// per step (amendment "one gate per type per step").
+const (
+	GateTypeCheck     = "check"
+	GateTypeImpact    = "impact"
+	GateTypeReadiness = "readiness"
+	GateTypePerson    = "person"
+	GateTypeVerify    = "verify"
+	GateTypeSoak      = "soak"
+)
+
+var gateTypeOrder = []string{GateTypeCheck, GateTypeImpact, GateTypeReadiness, GateTypePerson, GateTypeVerify, GateTypeSoak}
+
+// The states of a gate on a step.
+const (
+	GateClear   = "clear"
+	GateHolding = "holding"
+	GateUnknown = "unknown"
+)
+
+// maxLadders bounds the ladders one answer draws (the map's six line
+// styles, then the rest folded by count); maxLadderDepth bounds a chain.
+const (
+	maxLadders     = 12
+	maxLadderDepth = 16
+	maxMoving      = 200
+)
+
+// DeliveryLadder is one chain of environments services are promoted along.
+type DeliveryLadder struct {
+	ID         string          `json:"id" doc:"Stable id: the stations joined by >"`
+	Name       string          `json:"name" doc:"The ladder's name: its stations in promotion order"`
+	Colour     int             `json:"colour" minimum:"0" maximum:"5" doc:"The line style key, 0 to 5, in the order the ladders are listed: the map draws each with its own colour and dash"`
+	Stations   []string        `json:"stations" doc:"The environments in promotion order"`
+	Provenance string          `json:"provenance" enum:"declared,confirmed,inferred" doc:"declared: the installation ladder the chart declares or the upstream links the Stages declare; confirmed: the installation ladder includes a rung a person confirmed; inferred: Pacto inferred it and nobody confirmed it"`
+	Source     string          `json:"source" doc:"Where the ladder was read from, in words"`
+	Services   int             `json:"services" doc:"How many services the caller can see follow it; 0 for an installation ladder no Stage follows yet"`
+	Segments   []LadderSegment `json:"segments" doc:"One per step, from each station to the next"`
+}
+
+// LadderSegment is one step of a ladder and the gates a promotion passes on it.
+type LadderSegment struct {
+	From   string        `json:"from"`
+	To     string        `json:"to"`
+	Stages int           `json:"stages" doc:"How many Stages promote along this step; 0 means its gates are unknown"`
+	Gates  []SegmentGate `json:"gates" doc:"At most one gate per type, in the order check, impact, readiness, person, verify, soak"`
+}
+
+// SegmentGate is one gate on a step.
+type SegmentGate struct {
+	Type   string `json:"type" enum:"check,impact,readiness,person,verify,soak" doc:"check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge"`
+	Rule   string `json:"rule" doc:"The rule, in words"`
+	State  string `json:"state" enum:"clear,holding,unknown" doc:"holding: a change on this step is held by this gate now; unknown: a change's verdict on it is Unknown, never counted as passed; clear: nothing on this step waits on it"`
+	Stages int    `json:"stages" doc:"How many of the step's Stages run this gate"`
+}
+
+// MovingChange is one change that has not concluded, where it is on its ladder.
+type MovingChange struct {
+	Cluster     string            `json:"cluster,omitempty"`
+	Namespace   string            `json:"namespace"`
+	Name        string            `json:"name" doc:"The operation"`
+	Stage       string            `json:"stage"`
+	Service     string            `json:"service"`
+	Type        string            `json:"type"`
+	Version     string            `json:"version,omitempty" doc:"The version it moves to, when its artifact could be read"`
+	Environment string            `json:"environment" doc:"The environment it moves into"`
+	From        string            `json:"from,omitempty" doc:"The environment it comes from, when its Stage takes versions from an upstream Stage"`
+	Ladder      string            `json:"ladder,omitempty" doc:"The id of the ladder its Stage is on"`
+	State       string            `json:"state" enum:"moving,verifying,waiting" doc:"moving: planned or applying; verifying: applied, its verify gates running; waiting: held for a person at the gate into the environment"`
+	Progress    *MovingProgress   `json:"progress,omitempty" doc:"While verifying: the verify gates that passed of those the Stage runs"`
+	Reason      string            `json:"reason,omitempty" doc:"Why it waits, or what it is doing, in words"`
+	Phase       delivery.Phase    `json:"phase"`
+	Decision    delivery.Decision `json:"decision,omitempty"`
+}
+
+// MovingProgress is how far a change got.
+type MovingProgress struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
+}
+
+// ladderChain is one Stage chain: its environments and the Stage into each.
+type ladderChain struct {
+	envs   []string
+	stages []*delivery.StageObject
+}
+
+// upstreamStageOf is the Stage st takes versions from among byKey, in another
+// environment; nil when it takes them from elsewhere.
+func upstreamStageOf(st *delivery.StageObject, byKey map[string]*delivery.StageObject) *delivery.StageObject {
+	u := st.Spec.Candidates.UpstreamStage
+	if u == nil {
+		return nil
+	}
+	up := byKey[delivery.StageKey(delivery.ObjectMeta{Cluster: st.Metadata.Cluster, Namespace: cmp.Or(u.Namespace, st.Metadata.Namespace)}, u.Name)]
+	if up == nil || up.Spec.Environment == st.Spec.Environment {
+		return nil
+	}
+	return up
+}
+
+// stageChains are the root-to-leaf chains of stages through their upstream
+// links: only chains of two environments or more, a cycle or a chain past
+// maxLadderDepth cut where it repeats or ends.
+func stageChains(stages []delivery.StageObject) []ladderChain {
+	byKey := map[string]*delivery.StageObject{}
+	for i := range stages {
+		byKey[delivery.StageKey(stages[i].Metadata, stages[i].Metadata.Name)] = &stages[i]
+	}
+	down := map[*delivery.StageObject][]*delivery.StageObject{}
+	var roots []*delivery.StageObject
+	for i := range stages {
+		st := &stages[i]
+		switch up, remote := upstreamStageOf(st, byKey), remoteStation(st); {
+		case up != nil:
+			down[up] = append(down[up], st)
+		case remote != nil:
+			down[remote], roots = []*delivery.StageObject{st}, append(roots, remote)
+		default:
+			roots = append(roots, st)
+		}
+	}
+	var out []ladderChain
+	var walk func(path []*delivery.StageObject)
+	walk = func(path []*delivery.StageObject) {
+		next := down[path[len(path)-1]]
+		if len(next) == 0 || len(path) >= maxLadderDepth {
+			if len(path) > 1 {
+				out = append(out, chainOf(path))
+			}
+			return
+		}
+		for _, n := range next {
+			if !slices.Contains(path, n) {
+				walk(append(slices.Clip(path), n))
+			}
+		}
+	}
+	for _, r := range roots {
+		walk([]*delivery.StageObject{r})
+	}
+	return out
+}
+
+// remoteStation stands for the Stage in another cluster st takes versions
+// from through its signed records: a station named <cluster>/<namespace>
+// after the stream it reads, with no Stage of its own here (no name). nil
+// when st reads no other cluster's records.
+func remoteStation(st *delivery.StageObject) *delivery.StageObject {
+	r := st.Spec.Candidates.UpstreamRecords
+	if r == nil || r.Stream == "" {
+		return nil
+	}
+	name := r.Stream
+	if parts := strings.SplitN(r.Stream, "/", 3); len(parts) == 3 {
+		name = parts[0] + "/" + parts[1]
+	}
+	return &delivery.StageObject{Spec: delivery.StageSpec{Environment: name, Service: st.Spec.Service}}
+}
+
+func chainOf(path []*delivery.StageObject) ladderChain {
+	c := ladderChain{stages: path}
+	for _, st := range path {
+		c.envs = append(c.envs, st.Spec.Environment)
+	}
+	return c
+}
+
+// ladderAcc gathers the chains of one environment path.
+type ladderAcc struct {
+	ladder   DeliveryLadder
+	services map[string]bool
+	// into are the Stages into each station, by station index.
+	into [][]*delivery.StageObject
+}
+
+// installationChains are the installation ladder's chains of declared and
+// confirmed rungs, root to leaf, of two rungs or more.
+func installationChains(v *delivery.EnvironmentsView) [][]delivery.LadderRung {
+	if v == nil {
+		return nil
+	}
+	rungs := slices.Concat(v.Declared, v.Confirmed)
+	names := map[string]bool{}
+	for _, r := range rungs {
+		names[r.Name] = true
+	}
+	var out [][]delivery.LadderRung
+	var walk func(path []delivery.LadderRung)
+	walk = func(path []delivery.LadderRung) {
+		last, grew := path[len(path)-1], false
+		for _, r := range rungs {
+			if r.Upstream == last.Name && len(path) < maxLadderDepth && !slices.ContainsFunc(path, func(p delivery.LadderRung) bool { return p.Name == r.Name }) {
+				grew = true
+				walk(append(slices.Clip(path), r))
+			}
+		}
+		if !grew && len(path) > 1 {
+			out = append(out, path)
+		}
+	}
+	for _, r := range rungs {
+		if r.Upstream == "" || !names[r.Upstream] {
+			walk([]delivery.LadderRung{r})
+		}
+	}
+	return out
+}
+
+// deliveryLadders are the ladders of stages and the installation ladder v,
+// each step with its gates judged from ops; and, by Stage key, the id of the
+// first ladder each Stage is on.
+func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, map[string]string) {
+	accs := map[string]*ladderAcc{}
+	var order []string
+	get := func(envs []string) *ladderAcc {
+		id := strings.Join(envs, ">")
+		if a := accs[id]; a != nil {
+			return a
+		}
+		a := &ladderAcc{ladder: DeliveryLadder{ID: id, Name: strings.Join(envs, " → "), Stations: envs, Provenance: "declared",
+			Source: "the upstream links the Stages declare"}, services: map[string]bool{}, into: make([][]*delivery.StageObject, len(envs))}
+		accs[id], order = a, append(order, id)
+		return a
+	}
+	for _, c := range installationChains(v) {
+		var envs []string
+		for _, r := range c {
+			envs = append(envs, r.Name)
+		}
+		a := get(envs)
+		a.ladder.Source = cmp.Or(c[0].Source, "the installation ladder")
+		if slices.ContainsFunc(c, func(r delivery.LadderRung) bool { return r.Provenance == delivery.RungConfirmed }) {
+			a.ladder.Provenance = "confirmed"
+		}
+	}
+	onLadder := map[string]string{}
+	for _, c := range stageChains(stages) {
+		a := get(c.envs)
+		for i, st := range c.stages {
+			a.services[st.Spec.Service.Name] = true
+			if st.Metadata.Name == "" { // another cluster's Stage: nothing of it is read here
+				continue
+			}
+			k := delivery.StageKey(st.Metadata, st.Metadata.Name)
+			if _, seen := onLadder[k]; !seen {
+				onLadder[k] = a.ladder.ID
+			}
+			if !slices.Contains(a.into[i], st) {
+				a.into[i] = append(a.into[i], st)
+			}
+		}
+	}
+	production := v.Production()
+	opsOf := operationsByStage(ops)
+	out := make([]DeliveryLadder, 0, len(order))
+	for _, id := range order {
+		a := accs[id]
+		a.ladder.Services = len(a.services)
+		for i := 1; i < len(a.ladder.Stations); i++ {
+			a.ladder.Segments = append(a.ladder.Segments, segmentOf(a.ladder.Stations[i-1], a.ladder.Stations[i], a.into[i], production, opsOf))
+		}
+		out = append(out, a.ladder)
+	}
+	// Declared first (the chart's own), then the ladders most services follow.
+	slices.SortStableFunc(out, func(x, y DeliveryLadder) int {
+		return cmp.Or(cmp.Compare(rankOf(x), rankOf(y)), cmp.Compare(y.Services, x.Services), cmp.Compare(x.Name, y.Name))
+	})
+	out = out[:min(len(out), maxLadders)]
+	for i := range out {
+		out[i].Colour = i % 6
+	}
+	return out, onLadder
+}
+
+// rankOf puts the installation ladder before the ladders only Stages declare.
+func rankOf(l DeliveryLadder) int {
+	if strings.HasPrefix(l.Source, "the upstream links") {
+		return 1
+	}
+	return 0
+}
+
+// operationsByStage are the operations that have not concluded, by Stage key.
+func operationsByStage(ops []delivery.OperationObject) map[string][]*delivery.OperationObject {
+	out := map[string][]*delivery.OperationObject{}
+	for i := range ops {
+		if o := &ops[i]; o.Status.Phase != delivery.PhaseConcluded {
+			k := delivery.StageKey(o.Metadata, o.Spec.Stage)
+			out[k] = append(out[k], o)
+		}
+	}
+	return out
+}
+
+// segmentOf is the step from to to: the gates its Stages run, one per type,
+// each judged from their open operations.
+func segmentOf(from, to string, into []*delivery.StageObject, production []string, opsOf map[string][]*delivery.OperationObject) LadderSegment {
+	seg := LadderSegment{From: from, To: to, Stages: len(into), Gates: []SegmentGate{}}
+	byType := map[string]*SegmentGate{}
+	states, mixed := map[string]string{}, map[string]bool{}
+	for _, st := range into {
+		for _, g := range stageGates(st, production) {
+			if have := byType[g.Type]; have != nil {
+				have.Stages++
+				mixed[g.Type] = mixed[g.Type] || have.Rule != g.Rule
+				continue
+			}
+			g.Stages = 1
+			byType[g.Type] = &g
+		}
+		for _, o := range opsOf[delivery.StageKey(st.Metadata, st.Metadata.Name)] {
+			judge(states, o)
+		}
+	}
+	for _, t := range gateTypeOrder {
+		g := byType[t]
+		if g == nil {
+			continue
+		}
+		switch {
+		case g.Stages < len(into):
+			g.Rule += " (on " + strconv.Itoa(g.Stages) + " of " + strconv.Itoa(len(into)) + " Stages)"
+		case mixed[t]:
+			g.Rule += " (other Stages differ)"
+		}
+		g.State = cmp.Or(states[t], GateClear)
+		seg.Gates = append(seg.Gates, *g)
+	}
+	return seg
+}
+
+// judge marks in states, by gate type, what o's verdicts say: a Fail holds,
+// an Unknown is unknown; a held change none of whose verdicts failed or is
+// unknown waits on a person.
+func judge(states map[string]string, o *delivery.OperationObject) {
+	attributed := false
+	for _, v := range o.Status.Verdicts {
+		t := gateTypeOfVerdict(v.Gate)
+		switch {
+		case t == "" || v.Result == delivery.Pass:
+		case v.Result == delivery.Fail:
+			states[t], attributed = GateHolding, true
+		case states[t] != GateHolding:
+			states[t], attributed = GateUnknown, true
+		}
+	}
+	if o.Status.Phase == delivery.PhaseHeld && !attributed {
+		states[GateTypePerson] = GateHolding
+	}
+}
+
+// gateTypeOfVerdict is the gate type a verdict's gate shows as; "" for the
+// pre-gates every promote runs that no step draws.
+func gateTypeOfVerdict(gate string) string {
+	switch gate {
+	case delivery.GateContract:
+		return GateTypeCheck
+	case delivery.GateImpact, delivery.GateDiff:
+		return GateTypeImpact
+	case delivery.GateReadiness:
+		return GateTypeReadiness
+	case delivery.GateAutonomy:
+		return GateTypePerson
+	case delivery.GateRuntime, delivery.GateSuites:
+		return GateTypeVerify
+	}
+	if strings.HasPrefix(gate, "pacto.") {
+		return ""
+	}
+	return GateTypeVerify // a provider the Stage names
+}
+
+// stageGates are the gates a promotion into st passes, in gateTypeOrder.
+func stageGates(st *delivery.StageObject, production []string) []SegmentGate {
+	g := []SegmentGate{{Type: GateTypeCheck, Rule: "The contract check passes"}}
+	if st.Spec.Gates.Impact.DeclaredConsumersOnly {
+		g = append(g, SegmentGate{Type: GateTypeImpact, Rule: "No declared consumer breaks"})
+	} else {
+		g = append(g, SegmentGate{Type: GateTypeImpact, Rule: "No consumer breaks; a break with no consumer in sight waits for a person"})
+	}
+	if delivery.ProductionEnvironment(st.Spec.Environment, production) {
+		g = append(g, SegmentGate{Type: GateTypeReadiness, Rule: "The declared readiness meets its minimum score"})
+	}
+	switch lvl := st.Status.Level; {
+	case st.Spec.Approval.Always:
+		g = append(g, SegmentGate{Type: GateTypePerson, Rule: "A person approves every promotion"})
+	case lvl == "" || lvl == delivery.LevelObserve || lvl == delivery.LevelAdvise:
+		g = append(g, SegmentGate{Type: GateTypePerson, Rule: "A person approves: the Stage is at level " + string(cmp.Or(lvl, delivery.LevelObserve))})
+	}
+	if checks := st.Spec.Gates.Verify.Checks; len(checks) > 0 {
+		names := make([]string, 0, len(checks))
+		for _, c := range checks {
+			names = append(names, c.Name)
+		}
+		g = append(g, SegmentGate{Type: GateTypeVerify, Rule: "Verified after release by " + strings.Join(names, ", ")})
+	}
+	if w := st.Spec.Gates.Verify.Window; w != "" {
+		g = append(g, SegmentGate{Type: GateTypeSoak, Rule: "Judged over " + w + " after release"})
+	}
+	return g
+}
+
+// movingChanges are the version changes (the pointer facet) of ops that have not concluded on
+// a Stage of byKey, held ones first, then by environment and service, at
+// most maxMoving, and how many there are. read names the versions.
+func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) ([]MovingChange, int) {
+	out := []MovingChange{}
+	for _, o := range ops {
+		k := delivery.StageKey(o.Metadata, o.Spec.Stage)
+		st := byKey[k]
+		if t, _ := delivery.TypeByID(o.Spec.Type); st == nil || o.Status.Phase == delivery.PhaseConcluded || t.Facet != delivery.FacetPointer {
+			continue
+		}
+		m := MovingChange{Cluster: o.Metadata.Cluster, Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Stage: o.Spec.Stage,
+			Service: st.Spec.Service.Name, Type: o.Spec.Type, Version: read[o.Spec.Params.To].Version, Environment: st.Spec.Environment,
+			Ladder: onLadder[k], Phase: o.Status.Phase, Reason: cmp.Or(o.Status.Question, o.Status.Message)}
+		if up := upstreamStageOf(st, byKey); up != nil {
+			m.From = up.Spec.Environment
+		}
+		if p := o.Status.Plan; p != nil {
+			m.Decision = p.Floor.Decision
+		}
+		m.State, m.Progress = movingState(o, st)
+		out = append(out, m)
+	}
+	slices.SortFunc(out, func(a, b MovingChange) int {
+		return cmp.Or(cmp.Compare(stateRank(a.State), stateRank(b.State)), cmp.Compare(a.Environment, b.Environment), cmp.Compare(a.Service, b.Service), cmp.Compare(a.Name, b.Name))
+	})
+	return out[:min(len(out), maxMoving)], len(out)
+}
+
+func stateRank(s string) int { return slices.Index([]string{"waiting", "verifying", "moving"}, s) }
+
+// movingState is where o is and, while it verifies, how many of st's verify
+// gates (its checks and the contract check that always verifies) passed.
+func movingState(o delivery.OperationObject, st *delivery.StageObject) (string, *MovingProgress) {
+	switch o.Status.Phase {
+	case delivery.PhaseHeld:
+		return "waiting", nil
+	case delivery.PhaseVerifying:
+		p := &MovingProgress{Total: len(st.Spec.Gates.Verify.Checks) + 1}
+		n := 0
+		for _, v := range o.Status.Verdicts {
+			if v.Phase == "verify" {
+				n++
+				if v.Result == delivery.Pass {
+					p.Done++
+				}
+			}
+		}
+		p.Total = max(p.Total, n)
+		return "verifying", p
+	}
+	return "moving", nil
+}
+
+// liveMap is the metro map's part of the environments answer: the ladders
+// of stages and v and the changes moving on stages, with the versions they
+// move to read through api.
+func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, []MovingChange, int) {
+	ladders, onLadder := deliveryLadders(stages, ops, v)
+	byKey := map[string]*delivery.StageObject{}
+	for i := range stages {
+		byKey[delivery.StageKey(stages[i].Metadata, stages[i].Metadata.Name)] = &stages[i]
+	}
+	var on []digestsOn
+	for _, o := range ops {
+		if st := byKey[delivery.StageKey(o.Metadata, o.Spec.Stage)]; st != nil && o.Status.Phase != delivery.PhaseConcluded {
+			on = append(on, digestsOn{st, []string{o.Spec.Params.To}})
+		}
+	}
+	moving, total := movingChanges(ops, byKey, onLadder, describedAll(ctx, api, nil, on...))
+	return ladders, moving, total
+}
+
+// temporaryEnvironments are the temporary environments of the fleet as the
+// caller sees it, of the services that match q and service; none on a host
+// with no fleet, and a fleet that cannot be read marks l partial and names
+// none.
+func (s *Server) temporaryEnvironments(ctx context.Context, in *environmentsInput, l *Listing) []fleet.TemporaryEnvironment {
+	if s.opts.Fleet == nil {
+		return []fleet.TemporaryEnvironment{}
+	}
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		l.Completeness, l.Unreadable = "partial", append(l.Unreadable, "the temporary environments: the fleet snapshot is unavailable")
+		return []fleet.TemporaryEnvironment{}
+	}
+	return filter(q.TemporaryEnvironments(s.now()), func(e fleet.TemporaryEnvironment) bool {
+		return matches(in.Q, e.Service) && (in.Service == "" || e.Service == in.Service)
+	})
+}

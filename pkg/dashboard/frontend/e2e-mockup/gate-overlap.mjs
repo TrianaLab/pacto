@@ -12,7 +12,7 @@ const b = await chromium.launch(); const out = []; const ok = (c, m) => out.push
 for (const w of W) { const c = await b.newContext({ viewport: { width: w, height: w < 700 ? 844 : 900 } }); await memServe(c); const p = await c.newPage();
   for (const [org, lads] of Object.entries(R)) for (const lad of lads) {
     const url = `${BASE}${org ? '&org=' + org : ''}&n=${Math.random()}#/delivery${lad ? '?ladder=' + lad : ''}`;
-    for (let i = 0; i < 4; i++) { try { await p.goto(url); break; } catch { await p.waitForTimeout(400); } } await p.waitForTimeout(1200);
+    for (let i = 0; i < 4; i++) { try { await p.goto(url); break; } catch { await p.waitForTimeout(400); } } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(1200);
     const res = await p.evaluate(() => { const vis = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.getBoundingClientRect().width > 0;
       const C = [...document.querySelectorAll('.metro-live .mt-map .lm-g, .metro-live .mt-map .mt-wait')].filter((e) => vis(e) && !e.closest('.mt-st')); /* line gates only; a station's own entry gates sit in its card */
       const name = (e) => `${e.closest('[data-mseg]')?.dataset.mseg || '?'} ${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 30)}`;

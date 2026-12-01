@@ -755,8 +755,21 @@ type environmentsOutput struct {
 		// PromotionOwnedBy is the installation's, from the promoter's view.
 		PromotionOwnedBy []string `json:"promotionOwnedBy,omitempty" doc:"The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder"`
 		// Members are read only with service, on a hub with members.
-		Members []delivery.MemberPlan `json:"members,omitempty" doc:"With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members"`
+		// Ladders and Moving are the live metro map's (#600 P37d), over every page.
+		Ladders     []DeliveryLadder             `json:"ladders" doc:"The ladders the services that match q, service and domain follow, over every page: the installation ladder first, then the chains their Stages' upstream links declare, most services first; each step with its gates"`
+		Moving      []MovingChange               `json:"moving" doc:"The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200"`
+		MovingTotal int                          `json:"movingTotal" doc:"How many changes have not concluded, of which moving lists at most 200"`
+		Temporary   []fleet.TemporaryEnvironment `json:"temporary" doc:"The environments the running revisions of the services that match q and service declare temporary (pactoVersion 2.4), soonest to expire first; they sit beside the ladders"`
+		Pacto       *PactoSelf                   `json:"pacto,omitempty" doc:"Without service: Pacto's own services, the Stages in the namespace Pacto itself runs in on this cluster, which the board, the counts and the ladders leave out; absent when this host does not know that namespace or no Stage you can read is there"`
+		Members     []delivery.MemberPlan        `json:"members,omitempty" doc:"With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members"`
 	}
+}
+
+// PactoSelf is Pacto's own services as the Stages that deliver them show
+// them: observed, as of the answer's asOf and with its completeness.
+type PactoSelf struct {
+	Namespace string           `json:"namespace" doc:"The namespace Pacto itself runs in"`
+	Stages    []EnvironmentRow `json:"stages" nullable:"false" doc:"Each Stage there, by service"`
 }
 
 // StageCounts is how many Stages are in each state that needs a person.
@@ -802,14 +815,15 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 		}
 	}
 	byStage := delivery.StagesByName(stages)
-	stages = filter(stages, func(st delivery.StageObject) bool {
-		return matches(in.Q, st.Spec.Service.Name) && delivery.OfService(st, in.Service, in.Domain)
-	})
+	self, stages := s.selfApart(in, stages)
 	out := &environmentsOutput{}
 	out.Body.Listing, out.Body.Environments = l, []EnvironmentRow{}
 	out.Body.EnvironmentNames, out.Body.EnvironmentTiers = environmentsListed(stages)
-	paused := pausesOf(ctx, api, &out.Body.Listing, stages)
+	paused := pausesOf(ctx, api, &out.Body.Listing, append(slices.Clip(stages), self...))
+	out.Body.Pacto = pactoSelf(ctx, f, s.opts.SelfNamespace, self, held, paused, caller)
 	byEnv := countByEnvironment(stages, held, paused)
+	out.Body.Ladders, out.Body.Moving, out.Body.MovingTotal = liveMap(ctx, f, stages, ops, inst.view)
+	out.Body.Temporary = s.temporaryEnvironments(ctx, in, &out.Body.Listing)
 	if in.Service != "" {
 		out.Body.Promotion = promotionGraph(stages, byStage, l)
 		out.Body.Promotion.Last = lastPromotion(out.Body.Promotion, ops)
@@ -854,6 +868,42 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 			cmp.Compare(a.Cluster, b.Cluster))
 	})
 	return out, nil
+}
+
+// selfApart splits stages into Pacto's own (those in the namespace Pacto
+// itself runs in, on this cluster; none when the read asks for one service)
+// and the others that q, service and domain keep.
+func (s *Server) selfApart(in *environmentsInput, stages []delivery.StageObject) (self, rest []delivery.StageObject) {
+	ns := s.opts.SelfNamespace
+	for _, st := range stages {
+		switch {
+		case ns != "" && in.Service == "" && st.Metadata.Cluster == "" && st.Metadata.Namespace == ns:
+			self = append(self, st)
+		case matches(in.Q, st.Spec.Service.Name) && delivery.OfService(st, in.Service, in.Domain):
+			rest = append(rest, st)
+		}
+	}
+	return self, rest
+}
+
+// pactoSelf is the board rows of Pacto's own Stages, by service; nil when
+// there is none.
+func pactoSelf(ctx context.Context, f fanned, ns string, stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused, caller delivery.Caller) *PactoSelf {
+	if len(stages) == 0 {
+		return nil
+	}
+	var on []digestsOn
+	for i := range stages {
+		on = append(on, digestsOn{&stages[i], []string{stages[i].Status.Pointer}})
+	}
+	read := describedAll(ctx, f, nil, on...)
+	out := &PactoSelf{Namespace: ns}
+	for _, st := range stages {
+		out.Stages = append(out.Stages, environmentRowOf(st, held, paused, caller, read, false))
+	}
+	narrowRows(ctx, f, out.Stages, caller.Class, f.access(stages)(""))
+	slices.SortFunc(out.Stages, func(a, b EnvironmentRow) int { return cmp.Compare(a.Service, b.Service) })
+	return out
 }
 
 // countStages is the sorted services of stages and how many of the stages

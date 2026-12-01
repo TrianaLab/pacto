@@ -79,5 +79,7 @@ export async function loadInbox() {
     return;
   }
   const inbox = await api.deliveryInbox({ limit: 1 }).catch(() => null);
-  frame.inbox = inbox ? (inbox.heldPage?.total ?? inbox.held?.length ?? 0) : null;
+  // the held decisions, plus the installation ladder's proposal when this person may confirm it (Delivery's Needs you lists both)
+  const lad = inbox?.ladder; const proposal = lad?.canConfirm && lad.proposal?.length && !lad.unread ? 1 : 0;
+  frame.inbox = inbox ? (inbox.heldPage?.total ?? inbox.held?.length ?? 0) + proposal : null;
 }

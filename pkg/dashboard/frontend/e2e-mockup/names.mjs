@@ -36,7 +36,8 @@ export const N = {
   'opensearch': 'security-scanning',
   'go-http-postgres': 'http-service',
   // delivery
-  'promote-billing': 'payments-promote-2',
+  'promote-billing': 'pay-agent-promote-22', // the demo's held promote alice may decide (examples/demo/source_delivery.go agentRegions)
+  'raise-payments': 'pay-agent-promote-21',
   'production': 'prod-us',
   // vulnerabilities
   'CVE-2026-48213': 'CVE-2026-48213',

@@ -372,6 +372,8 @@
   var engineURL = new URL("engine.js" + new URL(scriptURL).search, scriptURL);
   var fleetSize = new URLSearchParams(window.location.search).get("fleet");
   if (fleetSize) { engineURL.searchParams.set("fleet", fleetSize); }
+  var org = new URLSearchParams(window.location.search).get("org"); // large or flat: Delivery's organization profile
+  if (org) { engineURL.searchParams.set("org", org); }
   var worker = new Worker(engineURL);
   var calls = {};
   var nextCall = 0;
@@ -401,9 +403,13 @@
       // __pactoServe(method, path, body?, headers?) resolves to { status, body,
       // contentType }. A test may wrap it; the fetch shim reads it at call time.
       window.__pactoServe = function (method, path, body, headers) { return call("serve", [method, path, body, headers || {}]); };
-      // The ported dashboard reads as a person on a team, as the approved mockup does (alice, team payments); the tours
-      // of the current dashboard start as pay-agent and switch persona themselves.
-      if (PORT && m.persona) { window.__pactoPersona("alice", false).then(resolveReady, resolveReady); } else { resolveReady(); }
+      // The ported dashboard signs in as a person: alice of the payments team, who may approve. An agent in the user
+      // chip is never the demo default (?as=pay-agent or carol picks another persona).
+      if (PORT && m.persona) {
+        call("persona", [new URLSearchParams(window.location.search).get("as") || "alice", false]).then(resolveReady, resolveReady);
+      } else {
+        resolveReady();
+      }
     } else if (m.type === "failed") {
       failed();
     }

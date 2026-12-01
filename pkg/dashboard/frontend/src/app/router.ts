@@ -21,6 +21,8 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'),
   ...Object.fromEntries(['services', 'targets', 'externals', 'owners', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
   metrics: () => import('./views/ops/area.ts'), audit: () => import('./views/ops/area.ts'), sources: () => import('./views/ops/area.ts'),
+  delivery: () => import('./views/delivery/ViewDelivery.svelte'),
+  stages: () => import('./views/delivery/ViewStage.svelte'),
 };
 
 // The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses (its ovHref and

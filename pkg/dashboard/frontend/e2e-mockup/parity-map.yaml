@@ -17,7 +17,9 @@
 #              landmarks[] (id = the dashboard's [data-landmark], mock = h1 or h2:<heading
 #              text without numbers>, aboveFold, count when more than one), relations
 #              ("a left-of b": same row, a first), actions (accessible names of buttons;
-#              a trailing "…" matches a prefix)
+#              a trailing "…" matches a prefix), dashboardLandmarks and dashboardActions (REAL=1
+#              reads them instead when the demo's data draws the same page differently: its names,
+#              today's date, its counts; see parity-mock.mjs)
 #
 # Gaps of the real build are waived per route in waivers.yaml, each dated, with an owner (parity-mock.mjs, REAL=1).
 mockup: 452-post-C-dashboard.approved-2026-11-27.html
@@ -1112,6 +1114,20 @@ routes:
       - Hold
       - Approve
       - Confirm perf
+    # the demo's stations and decisions: alice may approve or hold pay-agent and confirm the perf proposal; the demo has
+    # no production placement to confirm, so its Approve stands for the mockup's Confirm placement
+    dashboardActions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - test
+      - prod
+      - prod-eu
+      - prod-us
+      - edge-cluster/staging
+      - Temporary
+      - Hold
+      - Approve
+      - Confirm perf
   - id: delivery-stages
     mock: '#/delivery/stages'
     dashboard: '#/delivery/stages'
@@ -1139,6 +1155,20 @@ routes:
       - edge
       - Temporary
       - Confirm placement
+      - Hold
+      - Approve
+      - Confirm perf
+    # the demo's stations and decisions: alice may approve or hold pay-agent and confirm the perf proposal; the demo has
+    # no production placement to confirm, so its Approve stands for the mockup's Confirm placement
+    dashboardActions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - test
+      - prod
+      - prod-eu
+      - prod-us
+      - edge-cluster/staging
+      - Temporary
       - Hold
       - Approve
       - Confirm perf
@@ -1172,6 +1202,20 @@ routes:
       - Hold
       - Approve
       - Confirm perf
+    # the demo's stations and decisions: alice may approve or hold pay-agent and confirm the perf proposal; the demo has
+    # no production placement to confirm, so its Approve stands for the mockup's Confirm placement
+    dashboardActions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - test
+      - prod
+      - prod-eu
+      - prod-us
+      - edge-cluster/staging
+      - Temporary
+      - Hold
+      - Approve
+      - Confirm perf
   - id: delivery-history
     mock: '#/delivery/history'
     dashboard: '#/delivery/history'
@@ -1187,6 +1231,20 @@ routes:
       - '{ } Code'
       - Previous page
       - Next page
+    # the demo's History: today's changes, and yesterday's when the replay reached back past midnight; its few changes
+    # fit one page, so the pager does not show
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: today
+        mock: 'h2:Today, {mon}'
+        aboveFold: true
+      - id: yesterday
+        mock: 'h2:Yesterday, {ymon}'
+        optional: true
+    dashboardActions:
+      - '{ } Code'
   - id: delivery-published
     mock: '#/delivery/published'
     dashboard: '#/delivery/published'
@@ -1208,9 +1266,12 @@ routes:
       - '{ } Code'
       - Previous page
       - Next page
+    # the demo publishes a handful of versions: one page, so the pager does not show
+    dashboardActions:
+      - '{ } Code'
   - id: delivery-decision
     mock: '#/delivery/decisions/promote-billing'
-    dashboard: '#/delivery/decisions/payments-promote-2'
+    dashboard: '#/delivery/decisions/pay-agent-promote-22'
     view: delivery-change
     landmarks:
       - id: title
@@ -1230,7 +1291,7 @@ routes:
       - Back to Delivery
   - id: stage
     mock: '#/stages/invoices/production'
-    dashboard: '#/stages/payments-service/prod-us'
+    dashboard: '#/stages/checkout/prod-us'
     view: delivery-stage
     landmarks:
       - id: title
@@ -1245,6 +1306,17 @@ routes:
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
+    # the demo's Stage, and its Audit log counts the events the demo stored about it
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: flows-into-production
+        mock: h2:What flows into prod-us, and where does it go?
+        aboveFold: true
+      - id: audit-log
+        mock: 'h2:Audit log …'
+        aboveFold: false
   - id: metrics
     mock: '#/metrics'
     dashboard: '#/metrics'

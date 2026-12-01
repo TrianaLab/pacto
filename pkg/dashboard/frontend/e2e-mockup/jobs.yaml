@@ -7,8 +7,10 @@
 #              mock-only   assert through mockup-only globals (its seed model); `real:` names the equivalent check
 #   file       the script; areas the route areas it opens (#/<area>); names the literal mockup names it still holds
 #   globals    the mockup globals it calls (each one needs a real equivalent before the job runs on the real build)
-#   arrives    on the real build the job asserts the arrives-with state of the owning story on these routes instead
-#              (arrives.mjs); the owning story deletes the block when it lands and the job's own checks run again
+#   arrives    on the real build, one of two shapes. A map {story, routes, restores}: the job asserts the arrives-with
+#              state of the owning story on these routes instead (arrives.mjs). A list of {owner, checks}: those checks
+#              print an arrives-with line naming their owner instead of ok or FAIL (env.mjs arrives). The owner deletes the
+#              entry when it lands and the job's own checks run again
 #   realjob    on the real build the job runs <job>.real.mjs instead (real.mjs): the same behaviours read from the page
 jobs:
   - job: code-btn
@@ -20,32 +22,32 @@ jobs:
   - job: vqa-large-delivery
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the delivery routes with the org=large fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the delivery routes with the org=large fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=delivery subset of ROUTES'
   - job: vqa-large-environments
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the environments routes with the org=large fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the environments routes with the org=large fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=environments subset of ROUTES'
   - job: vqa-large-ladder
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the ladder routes with the org=large fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the ladder routes with the org=large fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=ladder subset of ROUTES'
   - job: vqa-flat-delivery
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the delivery routes with the org=flat fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the delivery routes with the org=flat fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=delivery subset of ROUTES'
   - job: vqa-flat-environments
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the environments routes with the org=flat fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the environments routes with the org=flat fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=environments subset of ROUTES'
   - job: vqa-flat-ladder
     file: vqa.mjs
     class: data-bound
-    checks: 'detector matrix on the ladder routes with the org=flat fixture profile (demo engine only, M11)'
+    checks: 'detector matrix on the ladder routes with the org=flat fixture profile (the demo engine reads ?org=; titleTruncated and markScrollers are hooks.ts hooks, __vqaLong is vqa-detect.js)'
     routes: 'R=ladder subset of ROUTES'
   - job: vqa-full-0
     file: vqa.mjs
@@ -124,11 +126,19 @@ jobs:
     class: data-bound
     checks: 'Delivery at org=large: environments in order, grouped prod dots, wave progress, held and unknown targets, 60-target panel'
     routes: [delivery]
+    real: 'REAL=1: the same questions against the map the delivery read drew (lmModel from hooks.ts): every environment read, in promotion order, Globex''s three ladders branching at integration, one connection per step, prod''s dots, held and unknown marks and gates as read, the zoom''s targets and filter, the temporary box, Why?, Code and org=flat'
+    arrives:
+      - owner: 'a rollout across many clusters: cluster region labels, a waves gate and wave progress on the delivery read'
+        checks: '60 prod targets in 4 region groups, wave progress, the waves gate, region groups in the details panel, 40 temporary environments'
   - job: dlv-prov
     file: dlv-prov.mjs
     class: data-bound
     checks: 'provenance and the ladder editor (Build, Environments): Why? panels, gate rules per edge, refusals at the field'
     routes: [build, delivery]
+    real: 'REAL=1: at org=large, the map''s source in words, Why? (upstreams, the ladders through it, where it is edited), a target''s placement as read, a gate''s rule and where it is set, and the per-ladder gates on a shared step'
+    arrives:
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'the ladder block''s published count, ladder names, per-member placement rules, gates that differ per ladder on one step, the ladder editor'
   - job: dlv-ladder
     file: dlv-ladder.mjs
     class: mock-only
@@ -136,7 +146,10 @@ jobs:
     routes: [delivery, services]
     names: [invoices]
     globals: [lmModel, orgLadder]
-    real: 'the ladder read from the delivery read (P37d) through the page'
+    real: 'REAL=1: orgLadder and lmModel are hooks.ts hands on the read the map drew; the cases are the demo ladders (test>prod-us, and build>integration>batch-soak>prod at org=large) and the chip checkout@1.9.0; the live change is search-indexer, which the demo moves through test, prod-eu and prod-us on its own'
+    arrives:
+      - owner: 'Service pages, with the entity pages port (M5)'
+        checks: 'the service page says which ladder it follows (LadLine)'
   - job: axe-new
     file: axe-new.mjs
     class: generic
@@ -149,6 +162,18 @@ jobs:
     checks: 'delete, retire, expire and withdraw: header menu, lifecycle dialog with impact, refusal code, second person, undo'
     routes: [build, clusters, delivery, golden-paths, offerings, services, settings, sources]
     names: [go-http-postgres, invoices, legacy-billing]
+    real: 'REAL=1: Delivery''s Withdraw request on the demo''s held change (names.mjs): header action, lifecycle dialog with impact, prompt and Code, the kit''s confirm, undo; withdrawn through delivery-cancel after the window'
+    arrives:
+      - owner: 'Offerings and golden paths (M7), deletes with the building-block API (510-S10)'
+        checks: 'Delete offering (dns-record, postgresql OfferingInUse), Retire golden path'
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'Delete block, Revoke agent access, Remove imported catalog (CatalogInUse), the Build map delete paths'
+      - owner: 'Settings, with the building-block API (510-S10)'
+        checks: 'Reset overrides to default'
+      - owner: 'Clusters, with the Metrics and sources port (M9)'
+        checks: 'Expire now on a temporary environment'
+      - owner: 'Service pages, with the entity pages port (M5)'
+        checks: 'Retire version (VersionInUse), Deprecate service, Delete claim, Withdraw draft'
   - job: state-keep
     file: state-keep.mjs
     class: generic
@@ -291,7 +316,12 @@ jobs:
     checks: 'gates: closed schema, drop on a ladder segment, reuse, BlockInUse on delete, verdicts in the Audit log (gatesAt, mGet)'
     routes: [audit, build]
     globals: [gatesAt, mGet]
-    real: 'gates read from the delivery read through the page'
+    real: 'REAL=1: the Delivery map draws the read''s gates (P37d), each one closed type, one per type per step, each one the read serves for its step, and a gate opens its rule'
+    arrives:
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'gate blocks with a closed schema in the create flow; the Build palette, drop and reuse; BlockInUse on delete'
+      - owner: 'Audit log, with the Metrics and sources port (M9)'
+        checks: 'gate verdicts as referrers in the Audit log, Run again'
   - job: gate-on-line
     file: gate-on-line.mjs
     class: data-bound
@@ -435,7 +465,10 @@ jobs:
     checks: 'one gate type per promotion step in the maps, the Build picker and the create flow'
     routes: [build, delivery]
     globals: [CFd, cfYaml, gateAttach, gatesAt, lmModel, mGraph]
-    real: 'step gates read from the delivery read (P37d) through the page, not gatesAt/gateAttach'
+    real: 'REAL=1: every org and every ladder the read names (lmModel from hooks.ts): no step holds two gates of one type, in the model and in the drawn markers'
+    arrives:
+      - owner: 'Build, with the building-block API (510-S10)'
+        checks: 'the platform map, the Build picker, gateAttach refusing GateAlreadyOnStep, the create flow and its Code'
   - job: dead-button-0
     file: dead-button.mjs
     class: generic
