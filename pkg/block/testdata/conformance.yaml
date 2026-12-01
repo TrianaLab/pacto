@@ -544,7 +544,7 @@ rows:
     plan: ProviderConfigMissing
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S13 P11"
+    kind: ProviderConfigMissing
   - name: static credentials refused
     kinds: [environment-offering]
     input: "an environment on target prod-eu whose ProviderConfig holds a static key (spec.credentials.source Secret) under profile idp, not listed in idp.environments.allowStaticCredentials"
@@ -554,7 +554,7 @@ rows:
     plan: StaticCredentialsRefused
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S13 P11"
+    kind: StaticCredentialsRefused
   - name: target not allowed
     kinds: [service, environment-offering]
     fixture: target-not-allowed
@@ -565,7 +565,7 @@ rows:
     plan: TargetNotAllowed
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S13 P11"
+    kind: TargetNotAllowed
   - name: environment delete needs a person
     kinds: [environment-offering]
     input: "dropping a persistent environment from the newest accepted revision of its service, so its delete is no declared expiry"
@@ -575,4 +575,4 @@ rows:
     plan: EnvironmentDeleteNeedsPerson
     admission: n/a
     after_apply: n/a
-    kind: "pending: 515-S13 P11"
+    kind: EnvironmentDeleteNeedsPerson

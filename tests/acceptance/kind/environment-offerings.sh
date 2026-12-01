@@ -33,14 +33,18 @@
 #            version the organization's CI never signed is never applied
 #            there; a name nobody declares is refused EnvironmentNotDeclared.
 #   retire   the same through the composite, pr-482 expiring EXPIRES_IN
-#            ahead (default 20m): the hub's member plan holds payments with
+#            ahead (default 25m): the hub's member plan holds payments with
 #            READINESS_UNKNOWN while the environment is not ready; after the
 #            join a person's signed member request applies payments there;
-#            once the expiry passes the delete Operation concludes with no
-#            person, the composite is gone and the member reads removed.
-#            Not run here: a route and a certificate inside the produced
-#            cluster, since its member baseline holds no recorder key or
-#            Evidence Server trust, so its own provider adapter never runs.
+#            the organization provisions a recorder key and an Evidence
+#            Server trust in pacto-environments (hub.memberRecorderKeySecret,
+#            hub.memberEvidenceTrustSecret), so the member provisions
+#            payments' http-route and certificate itself, and GET
+#            https://payments.<domain>/ through the member's gateway, trusting
+#            only the run's CA, matches the route (the paused workload serves
+#            no HTTP, so any answer but 000 or 404); once the expiry passes
+#            the delete Operation concludes with no person, the composite is
+#            gone and the member reads removed.
 #   refusals the environment-cloud offering (an XRD with no Composition whose
 #            target maps to a fixture ProviderConfig kind): prod-eu (no such
 #            ProviderConfig) reads unavailable with ProviderConfigMissing and
@@ -56,9 +60,10 @@
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-env-offerings}"
 ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-create retire refusals}"
-EXPIRES_IN="${EXPIRES_IN:-20m}"
+EXPIRES_IN="${EXPIRES_IN:-25m}"
 LOCAL_REG_PORT=5641
 LOCAL_VC_PORT=5642
+LOCAL_GW_PORT=5643
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
 # shellcheck source=tests/acceptance/kind/delivery-lib.sh
@@ -96,6 +101,14 @@ dump_environments() {
   kubectl -n "$ENVNS" get "$VCXRD,$CLOUD_XRD" -o yaml 2>/dev/null || true
   kubectl -n "$ENVNS" get helmreleases.helm.toolkit.fluxcd.io,pods -o wide 2>/dev/null || true
   kubectl get environmentconfigs.apiextensions.crossplane.io pacto-member-baseline -o yaml 2>/dev/null || true
+  if [ -n "${VC_KUBECONFIG:-}" ]; then
+    echo "--- the member: operations, XRs, gateways and the adapter ---"
+    vc get operations.delivery.pacto.trianalab.io -A -o yaml 2>/dev/null | tail -200 || true
+    vc get "$XR_KINDS,configurations.pkg.crossplane.io" -A -o wide 2>/dev/null || true
+    vc get gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io,certificates.cert-manager.io -A -o wide 2>/dev/null || true
+    vc -n "$IDP_NS" get deploy -o wide 2>/dev/null || true
+    vc -n "$IDP_NS" logs "deploy/$ADAPTER" --tail=100 2>/dev/null || true
+  fi
   echo "--- pacto cluster list ---"
   clusters 2>&1 || true
 }
@@ -269,12 +282,13 @@ eo_setup() {
 # namespaces of the environments it takes requests for created, and the
 # request signers listed so far (MEMBER_SIGNERS).
 MEMBER_SIGNERS='[]'
+MEMBER_EXTRA='{}'
 member_values() {
   MEMBER_VALUES="$(jq -nc --arg op "$OP_REPO" --arg dl "$DL_REPO" --arg v "$VER" --arg reg "$REG_HOST" \
-    --argjson signers "$MEMBER_SIGNERS" \
+    --argjson signers "$MEMBER_SIGNERS" --argjson extra "$MEMBER_EXTRA" \
     '{global: {imageRegistry: ""}, image: {repository: $op, tag: $v, pullPolicy: "Never"}, insecureRegistries: [$reg],
       delivery: {image: {repository: $dl, tag: $v, pullPolicy: "Never"}, insecureRegistries: [$reg],
-        environments: {createNamespaces: true}, identities: {signers: $signers}}}')"
+        environments: {createNamespaces: true}, identities: {signers: $signers}}} * $extra')"
 }
 
 # The people: the hub lists each request signer, and so does the member
@@ -379,16 +393,89 @@ phase_create() {
   pass "payments 0.9.1 ($DEPLOY_0_9_1), which the organization's CI never signed, is never applied in the member"
 }
 
+# --- the member provisions --------------------------------------------------------
+
+PAY_HOST="payments.$DOMAIN"
+# payments_route — payments' configurations: a public route to PAY_HOST with
+# the certificate tls issued by the run's CA.
+payments_route() {
+  printf 'configurations:\n'
+  printf '  - {name: route, ref: "%s", configuration: provisioning, required: true, values: {class: gateway, host: %s, visibility: public, tls: {certificate: tls}}}\n' "$(ref http-route)" "$PAY_HOST"
+  printf '  - {name: tls, ref: "%s", configuration: provisioning, required: true, values: {class: issued, host: %s, issuer: e2e-ca}}\n' "$(ref certificate)" "$PAY_HOST"
+}
+# member_provisioning — the organization provisions, in pacto-environments,
+# the recorder key and the Evidence Server trust each produced cluster
+# provisions with, and the member allows the run's domain and issuer.
+member_provisioning() {
+  local pubs=() f
+  kubectl create namespace "$ENVNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  openssl genpkey -algorithm ed25519 -out "$KEYS/member-recorder.pem" 2>/dev/null || fail "openssl could not generate the member recorder's key"
+  "$PACTO" evidence keygen --out "$KEYS/member-evidence" --key-id runtime >/dev/null || fail "pacto evidence keygen failed"
+  kubectl -n "$ENVNS" create secret generic member-recorder-key --from-file=key.pem="$KEYS/member-recorder.pem" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done
+  kubectl -n "$ENVNS" create secret generic member-evidence-trust "${pubs[@]}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  MEMBER_EXTRA="$(jq -nc --arg d "$DOMAIN" '{idp: {allowed: {domains: [$d], issuers: ["e2e-ca"]}}}')"
+  pass "the organization provisions member-recorder-key and member-evidence-trust in $ENVNS"
+}
+# member_platform — what the platform team adds in the member, as on the hub:
+# the copied offerings' Configurations, the ClusterIssuer e2e-ca and the
+# kinds the starter Compositions compose; then the member runs its adapter.
+member_platform() {
+  idp_configurations "$WORK/catalog-plan.json" | vc apply -f - >/dev/null || fail "applying the Configurations in the member failed"
+  vc wait --for=condition=Healthy configurations.pkg.crossplane.io --all --timeout=600s >/dev/null \
+    || fail "the member's Configurations never read Healthy: $(vc get configurations.pkg.crossplane.io -o wide 2>&1)"
+  vc -n cert-manager create secret tls e2e-ca-issuer --cert="$KEYS/e2e-ca.crt" --key="$KEYS/e2e-ca.key" --dry-run=client -o yaml | vc apply -f - >/dev/null
+  eventually 60 vc apply -f "$WORK/cluster-issuer.yaml" >/dev/null || fail "the member's cert-manager never accepted the ClusterIssuer e2e-ca"
+  starter_compose_rbac | vc apply -f - >/dev/null
+  member_adapter() { vc -n "$IDP_NS" get deploy "$ADAPTER" -o json 2>/dev/null | jq -e '.status.readyReplicas >= 1' >/dev/null; }
+  eventually 200 member_adapter || fail "the member never ran $ADAPTER: $(vc -n "$IDP_NS" get deploy -o wide 2>&1)"
+  pass "the member runs $ADAPTER; its Configurations, the ClusterIssuer e2e-ca and the compose role are in place"
+}
+# route_up — payments' route and certificate read Ready in the member, a
+# person approving each member promote held for them, and GET
+# https://PAY_HOST/ through the member's gateway matches the route.
+route_up() {
+  local i id svc
+  provisioned_ok() { vc get "routes.$GROUP,tlscertificates.$GROUP" -A -o json 2>/dev/null |
+    jq -e '(.items | length) >= 2 and all(.items[]; any(.status.conditions[]?; .type == "Ready" and .status == "True"))' >/dev/null; }
+  for i in $(seq 1 200); do
+    provisioned_ok && break
+    id="$(intent)"
+    if [ -n "$id" ] && [[ "$APPROVED" != *" $id "* ]]; then
+      APPROVED+="$id "
+      joinsign_person "approve-$i" member approve-intent -email bob@acme.test -intent "$id"
+    fi
+    [ "$i" != 200 ] || fail "payments' route and certificate never read Ready in the member: $(vc get "routes.$GROUP,tlscertificates.$GROUP" -A -o json 2>&1 | jq -c '[.items[]? | {k: .kind, n: .metadata.name, c: .status.conditions}]')"
+    sleep 3
+  done
+  svc="$(vc -n "$GWNS" get svc -l gateway.envoyproxy.io/owning-gatewayclass=pacto -o jsonpath='{.items[0].metadata.name}')"
+  [ -n "$svc" ] || fail "the member's Envoy Gateway runs no proxy Service for the GatewayClass pacto"
+  vc -n "$GWNS" port-forward "svc/$svc" "$LOCAL_GW_PORT:443" >/dev/null 2>&1 &
+  eventually 30 port_open "$LOCAL_GW_PORT" || fail "the port-forward to the member's gateway $svc never opened"
+  member_https() {
+    curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --cacert "$KEYS/e2e-ca.crt" \
+      --connect-to "$PAY_HOST:443:127.0.0.1:$LOCAL_GW_PORT" "https://$PAY_HOST/" 2>/dev/null || true
+  }
+  # The route matched when the proxy answers anything but 404 over a TLS
+  # session curl verified against the run's CA alone: the paused workload
+  # serves no HTTP, so the upstream may fail.
+  matched() { local s; s="$(member_https)"; [ -n "$s" ] && [ "$s" != 000 ] && [ "$s" != 404 ]; }
+  eventually 100 matched || fail "GET https://$PAY_HOST/ through the member's gateway $svc does not match the route: $(member_https)"
+  pass "GET https://$PAY_HOST/ through the member's gateway $svc, trusting only the run's CA, answers $(member_https)"
+}
+
 phase_retire() {
   eo_setup
   JOINSIGN="$WORK/joinsign"
   (cd "$_PACTO_ROOT" && go build -o "$JOINSIGN" ./tests/acceptance/kind/joinsign) || fail "building joinsign failed"
-  section "RETIRE (declare): payments 0.9.0 declares $ENV expiring in $EXPIRES_IN"
+  section "RETIRE (declare): payments 0.9.0 declares $ENV expiring in $EXPIRES_IN, a route and its certificate"
   TIMING_PHASE=declare
   EXPIRES="$(in_minutes "${EXPIRES_IN%m}")"
-  payments_publish 0.9.0 "$(env_entry "$ENV" temporary "$EXPIRES" "$VCLUSTER_REF" '{class: vcluster-small, kubernetesVersion: "1.36"}')"
+  payments_publish 0.9.0 "$(env_entry "$ENV" temporary "$EXPIRES" "$VCLUSTER_REF" '{class: vcluster-small, kubernetesVersion: "1.36"}')" "$(payments_route)"
   ci_sign "${OFFERINGS_SIGNED[@]}" "acme/payments@$BUNDLE_0_9_0" "acme/apps/payments@$DEPLOY_0_9_0"
-  trust
+  member_provisioning
+  trust --set hub.memberRecorderKeySecret=member-recorder-key --set hub.memberEvidenceTrustSecret=member-evidence-trust
   created "$ENV"
   CREATE_OP="$OP"
 
@@ -405,6 +492,7 @@ phase_retire() {
   member_up "$ENV"
   joined "$ENV" "$CREATE_OP"
 
+  member_platform
   section "RETIRE (deploy): a person's member request applies payments in $ENV"
   TIMING_PHASE=deploy
   vc create clusterrolebinding alice-requests --clusterrole=edit --user=oidc:alice@acme.test --dry-run=client -o yaml | vc apply -f - >/dev/null
@@ -413,12 +501,18 @@ phase_retire() {
     -service payments -environment "$ENV" -digest "$DEPLOY_0_9_0" -reason "preview payments 0.9.0 in $ENV"
   intent() { member_plan | jq -r '.members.members[]?.next // empty' | grep -oE -- '--intent [^ ]+' | cut -d' ' -f2 | head -1 || true; }
   has_intent() { [ -n "$(intent)" ]; }
+  APPROVED=" "
   if eventually 60 has_intent; then
+    APPROVED+="$(intent) "
     joinsign_person approve-090 member approve-intent -email bob@acme.test -intent "$(intent)"
   fi
   applied() { member_plan | jq -e --arg u "$M_UID" 'any(.members.members[]?; .uid == $u and (.state == "applied" or .state == "concluded"))' >/dev/null; }
   eventually 200 applied || fail "payments 0.9.0 was never applied in $ENV: $(member_plan | jq -c .members)"
   pass "payments 0.9.0 applied in $ENV on $M_UID after alice's request: $(member_plan | jq -c --arg u "$M_UID" 'first(.members.members[] | select(.uid == $u)) | {state, operation}')"
+
+  section "RETIRE (route): the member provisions payments' route and certificate, served over HTTPS"
+  TIMING_PHASE=route
+  route_up
 
   section "RETIRE (expire): once $EXPIRES passes the delete runs with no person"
   TIMING_PHASE=expire
