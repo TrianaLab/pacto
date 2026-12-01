@@ -171,7 +171,9 @@ func TestUpgradeOriginRefusals(t *testing.T) {
 		return dir
 	}
 	svc := "pactoVersion: \"2.4\"\nservice:\n  name: a\n  version: 1.0.0\n"
+	origin, _ := os.ReadFile(filepath.Join(f.dir, "pacto.yaml"))
 	for why, c := range map[string]struct{ dir, want string }{
+		"no skeleton":  {write(strings.Replace(string(origin), "  origin:", "  origin:\n    skeleton: go", 1)), "offers no skeleton go"},
 		"no origin":    {write(svc), "declares no service.origin"},
 		"local origin": {write(svc + "  origin: {ref: ../paths/x, digest: sha256:x}\n"), "local path"},
 		"moved base":   {write(svc + "  origin: {ref: oci://" + f.repo + ":1.0.0, digest: sha256:other}\n"), "base of the merge is unknown"},
@@ -191,6 +193,12 @@ func TestUpgradeOriginRefusals(t *testing.T) {
 	}
 	if _, err := (&Service{}).upgradeTarget(t.Context(), "r/x", block.Ref{}); err == nil {
 		t.Error("no bundle store listed versions")
+	}
+	// The golden-path planner answers an upgrade it cannot plan with why.
+	noService := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Dir: t.TempDir(), Create: &CreateFrom{Trust: f.trust}}})
+	if _, err := (goldenPathPlanner{f.svc}).Plan(noService, block.Change{Kind: block.KindGoldenPath, Start: &block.Start{UpgradeOrigin: &block.Ref{}}}); err == nil ||
+		!strings.Contains(err.Error(), "reading the service's contract") {
+		t.Errorf("planner: %v", err)
 	}
 }
 

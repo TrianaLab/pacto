@@ -229,9 +229,13 @@ jq -n --arg iss "$OIDC_ISSUER" --arg fulcio "$FULCIO_URL" --arg tsa "$TSA_URL" -
 helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values -f "$WORK/sigstore-values.yaml" \
   --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root and signer did not roll out"
 kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
-FROM="$(inferred | jq -r '.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from' | head -1)"
-FROM="${FROM#oci://}"
-[ -n "$FROM" ] || fail "the inferred redis-cache names no reference to accept it from"
+# The upgrade restarts the readers, so the inferred offering is read again.
+inferred_from() {
+  FROM="$(inferred | jq -r '.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from' | head -1)"
+  FROM="${FROM#oci://}"
+  [ -n "$FROM" ]
+}
+eventually 40 inferred_from || fail "the inferred redis-cache names no reference to accept it from: $(inferred | jq -c '[.offerings[] | {label, from}]')"
 LOGIN=(--oidc-issuer-url "$OIDC_ISSUER" --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url= --trusted-root "$KEYS/trusted_root.json")
 DECL=(block plan offering/redis-cache --start "inferred:$FROM" --registry "$REG_HOST/acme/offerings" --version 1.0.0 --owner team-platform --detected "k8s:$NS/$DETECTED" "${LOGIN[@]}")
 plan="$(reg "$PACTO" "${DECL[@]}" -o json 2>/dev/null)" || fail "pacto block plan offering/redis-cache did not plan: $plan"

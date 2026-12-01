@@ -106,6 +106,24 @@ func TestBlockSandboxProposesOperation(t *testing.T) {
 	}
 }
 
+// TestSandboxRequestIsAProvisionOfNoRevision: a sandbox goes only on a
+// provision, and names neither from nor to.
+func TestSandboxRequestIsAProvisionOfNoRevision(t *testing.T) {
+	d, _, _ := sandboxFixture(t)
+	sb := &delivery.SandboxParams{Offering: "postgresql"}
+	for _, c := range []struct {
+		req  delivery.Request
+		want string
+	}{
+		{delivery.Request{Namespace: "prod", Stage: "payments-staging", Type: delivery.TypePromote, Sandbox: sb}, "a sandbox is a"},
+		{delivery.Request{Namespace: "prod", Stage: "payments-staging", Type: delivery.TypeProvision, Sandbox: sb, To: "sha256:x"}, "no consumer revision"},
+	} {
+		if _, _, err := d.Plan(context.Background(), c.req); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.want, err)
+		}
+	}
+}
+
 // TestBlockSandboxNeedsOfferingAndStage: only a published offering has a
 // sandbox, and it lands only on a Stage the caller names.
 func TestBlockSandboxNeedsOfferingAndStage(t *testing.T) {

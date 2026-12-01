@@ -501,7 +501,7 @@ no_pacto_cr
 pass "payments declared at 1.0.0, linked by image digest, no inferred row left and no Pacto CR"
 if [ "$MODE" = agent ]; then
   agent_sees_declared() {
-    agent_ok pacto_fleet_get '{"service":"payments"}' | jq -e '.meta.asOf and .meta.completeness
+    agent_ok pacto_fleet_get '{"service":"payments","detail":"full"}' | jq -e '.meta.asOf and .meta.completeness
       and .service.declaration == "declared" and any(.revisions[]; .version == "1.0.0")' >/dev/null
   }
   eventually 30 agent_sees_declared || fail "${AGENT_FLEET_TOOLS[1]} never read payments declared at 1.0.0 for the agent: $(agent ${AGENT_FLEET_TOOLS[1]} '{"service":"payments"}')"
