@@ -258,6 +258,12 @@ plugins:
         service-changes.md: impact-what-if.md#a-services-changes-and-history
         verify-a-record.md: investigate-a-problem.md#verify-a-record
         write-a-source.md: any-platform.md#write-a-source
+        building-blocks.md: contract-reference/index.md#building-blocks
+        starter-catalog.md: contract-reference/index.md#starter-catalog
+        expose-a-service.md: contract-reference/index.md#expose-a-service
+        offering-schema.md: contract-reference/index.md#offering-schema
+        golden-path-templates.md: contract-reference/index.md#golden-path-templates
+        mcp-agent-flows.md: mcp-reference.md#mcp-agent-flows
 
 # Assemble first-party integration docs into this one root site at build time.
 # Manifest-driven discovery via integrations/*/integration.yaml; see the hook.

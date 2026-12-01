@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // createAppearsWithin is how soon the fleet shows a created service: the
@@ -73,7 +74,7 @@ func (c *dashboardCreator) caller(r *http.Request) string {
 // person's own kubeconfig, which the API server authorizes. The namespace is
 // the caller's to name and nothing downstream reads it: a grant in any
 // namespace passes, so only resourceNames narrows who creates which name
-// (docs/golden-paths.md says so); placement is a delivery story's.
+// (docs/developers.md says so); placement is a delivery story's.
 func (c *dashboardCreator) mayCreate(ctx context.Context, in dashboard.CreateServiceInput) error {
 	if c.id.auth.Local() {
 		return nil
@@ -103,10 +104,10 @@ func (c *dashboardCreator) request(r *http.Request, p dashboard.CreateServicePat
 	if in.FromDraft != nil {
 		req.FromDraft = in.FromDraft.Tag
 	}
-	consumable, partial, asOf := consumableOfferings(p.View)
-	req.Create = &app.CreateFrom{Path: p.Ref, Owner: in.Owner, Namespace: in.Namespace, Repository: in.Repository, Revision: in.Revision,
+	consumable, partial, asOf := consumableOfferings(p.View, p.Installations)
+	req.Create = &app.CreateFrom{Path: p.Ref, Owner: in.Owner, Namespace: in.Namespace, Repository: in.Repository, Revision: in.Revision, Skeleton: in.Language,
 		Caller: c.caller(r), Offerings: picksOf(in.Offerings), Consumable: consumable, ConsumablePartial: partial, ConsumableAsOf: asOf,
-		Trust: c.id.trust, ReviewURL: "#/fleet/services/" + url.PathEscape(string(p.Key))}
+		Trust: c.id.trust, ReviewURL: "#/fleet/services/" + url.PathEscape(string(p.Key)), AllowedFor: allowedFor(p.View, p.Installations)}
 	if c.push != nil {
 		req.Create.OpenIndex = pushRepo(c.push, oci.InstallationRepository(strings.TrimSuffix(c.registry, "/"), oci.IndexRepository))
 	}
@@ -116,6 +117,12 @@ func (c *dashboardCreator) request(r *http.Request, p dashboard.CreateServicePat
 		req.Dynamic, _ = c.client(r, cfg)
 	}
 	return req
+}
+
+// allowedFor is the allowed lists of the installation each environment
+// targets among ins, read through q, the caller's view.
+func allowedFor(q *fleet.Query, ins []fleet.InstallationInput) func(string) *validation.AllowedLists {
+	return func(env string) *validation.AllowedLists { return q.EnvironmentAllowed(env, ins) }
 }
 
 // picksOf is the offering values of a create input.
@@ -130,8 +137,8 @@ func picksOf(in []dashboard.CreateServiceOffering) []app.OfferingPick {
 // consumableOfferings is the caller's consumable-offerings read on their
 // restricted view q, by offering, with every consumable provider's
 // repository; partial when the read is not complete; and when it was taken.
-func consumableOfferings(q *fleet.Query) (map[string]app.CreateOffering, bool, string) {
-	list, providers := consumableRead(q)
+func consumableOfferings(q *fleet.Query, ins []fleet.InstallationInput) (map[string]app.CreateOffering, bool, string) {
+	list, providers := consumableRead(q, ins)
 	out := map[string]app.CreateOffering{}
 	for _, e := range list.Entities {
 		p := providers[e.Key]
@@ -147,9 +154,10 @@ func consumableOfferings(q *fleet.Query) (map[string]app.CreateOffering, bool, s
 
 // consumableRead is the consumable offerings list of q and, per offering,
 // the provider a pick appends: the first by service key. A configuration
-// may reference any consumable provider (CreateOffering.Repositories).
-func consumableRead(q *fleet.Query) (*fleet.EntityList, map[string]fleet.ConsumableProvider) {
-	list, _ := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: true, Limit: fleet.MaxEntityLimit}) // ponytail: a fixed valid filter
+// may reference any consumable provider (CreateOffering.Repositories). Its
+// parameters carry the allowed values of the installations ins.
+func consumableRead(q *fleet.Query, ins []fleet.InstallationInput) (*fleet.EntityList, map[string]fleet.ConsumableProvider) {
+	list, _ := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: true, Limit: fleet.MaxEntityLimit, Installations: ins}) // ponytail: a fixed valid filter
 	out := map[string]fleet.ConsumableProvider{}
 	for _, e := range list.Entities {
 		out[e.Key] = e.Consumable.Providers[0]
@@ -159,8 +167,8 @@ func consumableRead(q *fleet.Query) (*fleet.EntityList, map[string]fleet.Consuma
 
 // offeringViews are the offerings the caller may consume, the ones the
 // golden path requests first, each with its classes and fields.
-func offeringViews(q *fleet.Query, requested []string) []dashboard.CreateServiceOfferingView {
-	_, providers := consumableRead(q)
+func offeringViews(q *fleet.Query, ins []fleet.InstallationInput, requested []string) []dashboard.CreateServiceOfferingView {
+	_, providers := consumableRead(q, ins)
 	var first, rest []dashboard.CreateServiceOfferingView
 	for _, name := range slices.Sorted(maps.Keys(providers)) {
 		p := providers[name]
@@ -199,9 +207,9 @@ func (c *dashboardCreator) Plan(r *http.Request, p dashboard.CreateServicePath, 
 	if err := c.mayCreate(r.Context(), in); err != nil {
 		return nil, err
 	}
-	ans := &dashboard.CreateServiceAnswer{Signing: c.mode(r), Write: dashboard.DeclareWrite{Available: c.CanWrite()}, Offerings: offeringViews(p.View, p.Requests),
+	ans := &dashboard.CreateServiceAnswer{Signing: c.mode(r), Write: dashboard.DeclareWrite{Available: c.CanWrite()}, Offerings: offeringViews(p.View, p.Installations, p.Requests),
 		ConsumableCompleteness: string(fleet.CompletenessComplete)}
-	_, partial, asOf := consumableOfferings(p.View)
+	_, partial, asOf := consumableOfferings(p.View, p.Installations)
 	ans.ConsumableAsOf = asOf
 	if partial {
 		ans.ConsumableCompleteness = string(fleet.CompletenessPartial)
@@ -256,7 +264,7 @@ func createValuesFile(text string) *dashboard.CreateServiceFile {
 // Accept implements dashboard.ServiceCreator: the review in the namespace,
 // then the plan the person reviewed (its intent digest), then the write.
 func (c *dashboardCreator) Accept(r *http.Request, p dashboard.CreateServicePath, in dashboard.CreateServiceAcceptInput) (*dashboard.CreateServiceAcceptAnswer, error) {
-	ctx := r.Context()
+	ctx := dashboardActor(r)
 	if err := c.mayCreate(ctx, in.CreateServiceInput); err != nil {
 		return nil, err
 	}

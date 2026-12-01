@@ -321,7 +321,7 @@ label. Close the rest with RBAC on workloads, Stages and pointers.
 People declare an inferred service from the dashboard, signed with a second
 OIDC client (`dashboard.auth.oidc.signClientID`) whose audience the API server
 does not accept. Without it they save an unsigned draft that someone accepts
-with `pacto declare --from-draft`.
+with `pacto block publish --from-draft`.
 
 </section>
 <section data-for="signer-to-ownerrule" data-kicker="Owner change" markdown>

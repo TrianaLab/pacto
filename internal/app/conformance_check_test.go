@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -29,13 +31,13 @@ func TestConformanceCheck(t *testing.T) {
 	if err := contract.DecodeYAML(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	svc := NewService(&testutil.MockBundleStore{}, nil)
+	svc := conformanceService()
 	for _, row := range doc.Rows {
 		if row.Check == "n/a" {
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {
-			res, err := svc.Validate(t.Context(), ValidateOptions{Path: filepath.Join(conformanceDir, "conformance", row.Fixture)})
+			res, err := svc.Validate(t.Context(), ValidateOptions{Path: filepath.Join(conformanceDir, "conformance", row.Fixture), Profile: block.ProfilePlatform})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -49,6 +51,37 @@ func TestConformanceCheck(t *testing.T) {
 				t.Fatalf("pacto check answered %v, the table says %s: %+v", codes, row.Check, res.Errors)
 			}
 		})
+	}
+}
+
+// conformanceService validates against a registry whose every reference
+// pulls the conformance offering pg.
+func conformanceService() *Service {
+	return NewService(&testutil.MockBundleStore{PullFn: func(context.Context, string) (*contract.Bundle, error) {
+		return loadLocalBundle(filepath.Join(conformanceDir, "conformance", "pg"))
+	}}, nil)
+}
+
+// TestUnpinnedRefExitCodes: pacto check --profile idp refuses the
+// fixture's tag-only offering reference with OfferingRefNotPinned and
+// Next: pacto lock; with no profile it passes with the warning, which
+// says the profile was not read; under another profile it warns alone.
+func TestUnpinnedRefExitCodes(t *testing.T) {
+	path := filepath.Join(conformanceDir, "conformance", "unpinned")
+	idp, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: block.ProfilePlatform})
+	if err != nil || idp.Valid || len(idp.Errors) != 1 || idp.Errors[0].Code != string(refusal.OfferingRefNotPinned) ||
+		!strings.HasSuffix(idp.Errors[0].Message, "Next: pacto lock") || !strings.Contains(idp.Next, "pacto validate --profile idp") {
+		t.Fatalf("%+v %v", idp, err)
+	}
+	for profile, unread := range map[string]bool{"": true, "hardened": false} {
+		res, err := conformanceService().Validate(t.Context(), ValidateOptions{Path: path, Profile: profile})
+		if err != nil || !res.Valid {
+			t.Fatalf("%q: %+v %v", profile, res, err)
+		}
+		i := slices.IndexFunc(res.Warnings, func(w contract.ValidationWarning) bool { return w.Code == string(refusal.OfferingRefNotPinned) })
+		if i < 0 || strings.Contains(res.Warnings[i].Message, "profile not read") != unread || !strings.HasSuffix(res.Warnings[i].Message, "Next: pacto lock") {
+			t.Fatalf("%q: %+v", profile, res.Warnings)
+		}
 	}
 }
 
@@ -165,5 +198,129 @@ func TestCheckOpenOfferingRefusesEveryValue(t *testing.T) {
 	if len(res.Errors) != 1 || res.Errors[0].Code != string(refusal.OfferingSchemaOpen) || res.Errors[0].Path != "configurations[database].values" ||
 		!strings.HasPrefix(res.Errors[0].Message, "configuration database of offering postgresql 16.1.0: the offering's configuration schema is open at schema") {
 		t.Fatalf("got %+v", res.Errors)
+	}
+}
+
+// TestAllowedListUncheckedIsNotAnError: pacto check reads no installation
+// list, so a host closed against one is a note, inline and per
+// environment: a warning naming the next step, and the contract validates.
+func TestAllowedListUncheckedIsNotAnError(t *testing.T) {
+	files := map[string]string{
+		"orders/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: ../pg, required: false, values: {region: eu, host: invoices.example.com}}\n" +
+			"environments:\n  - {name: production, file: environments/production.yaml}\n",
+		"orders/environments/production.yaml": "database: {region: us}\n",
+	}
+	for _, f := range []string{"pacto.yaml", "schema.json"} {
+		data, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", "pg", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files["pg/"+f] = string(data)
+	}
+	orders := writeTree(t, "orders", files)
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: orders})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notes []string
+	for _, w := range res.Warnings {
+		if w.Code == string(refusal.AllowedListUnchecked) {
+			notes = append(notes, w.Path+" "+w.Message)
+		}
+	}
+	if !res.Valid || len(notes) != 1 || !strings.HasPrefix(notes[0], "configurations[database].values.host configuration database: host: checked at plan") ||
+		!strings.Contains(notes[0], ". Next: plan the change against its environment") {
+		t.Fatalf("valid=%v notes=%v errors=%+v", res.Valid, notes, res.Errors)
+	}
+	if err := os.WriteFile(filepath.Join(orders, "environments/production.yaml"), []byte("database: {host: a.apps.acme.io}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, err = NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: orders}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(res.Warnings, func(w contract.ValidationWarning) bool {
+		return w.Code == string(refusal.AllowedListUnchecked) && w.Path == "environments[production].database.host" &&
+			strings.HasPrefix(w.Message, "environment production: configuration database: host: checked at plan")
+	}) {
+		t.Fatalf("no environment note: %+v", res.Warnings)
+	}
+}
+
+// TestCheckRefusesOpenOffering: pacto check on a contract that declares
+// service.offering refuses its own open parameter schema with
+// OfferingSchemaOpen, the code acceptance and the plan give, naming the
+// open paths and the next step.
+func TestCheckRefusesOpenOffering(t *testing.T) {
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: filepath.Join(conformanceDir, "conformance", "open-offering")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Valid || len(res.Errors) != 1 || res.Errors[0].Code != string(refusal.OfferingSchemaOpen) || res.Errors[0].Path != "configurations[0].schema" ||
+		res.Errors[0].Message != "the parameter schema schema.json is open at schema. Next: close the offering's parameter schema (additionalProperties: false) and publish it again" {
+		t.Fatalf("valid=%v errors=%+v", res.Valid, res.Errors)
+	}
+	// The same schema on a service that offers nothing is its own business.
+	dir := writeTree(t, "svc", map[string]string{
+		"svc/pacto.yaml":  "pactoVersion: \"2.5\"\nservice: {name: svc, version: 1.0.0, owner: {team: t}}\nconfigurations:\n  - {name: default, schema: schema.json, required: false}\n",
+		"svc/schema.json": `{"type":"object","properties":{"sizeGi":{"type":"integer","default":900,"maximum":64}}}`,
+	})
+	if res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: dir}); err != nil || !res.Valid {
+		t.Fatalf("err=%v errors=%+v", err, res.Errors)
+	}
+}
+
+// TestCheckRefusesInlineSensitive: a literal for a writeOnly parameter, or
+// one whose name reads sensitive, is ParameterSensitive inline and per
+// environment, and no message echoes it.
+func TestCheckRefusesInlineSensitive(t *testing.T) {
+	orders := writeTree(t, "orders", map[string]string{
+		"pg/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: postgresql, version: 16.1.0, offering: postgresql, owner: {team: t}}\nconfigurations:\n  - {name: default, schema: schema.json, required: false}\n",
+		"pg/schema.json": `{"type":"object","additionalProperties":false,"properties":{"password":{"type":"string","writeOnly":true,"x-pacto-tier":"tunable"},` +
+			`"apiToken":{"type":"string","x-pacto-tier":"tunable"}}}`,
+		"orders/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: ../pg, required: false, values: {password: hunter2, apiToken: tok-123}}\n" +
+			"environments:\n  - {name: production, file: environments/production.yaml}\n",
+		"orders/environments/production.yaml": "database: {password: hunter3}\n",
+	})
+	res, err := NewService(&testutil.MockBundleStore{}, nil).Validate(t.Context(), ValidateOptions{Path: orders})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var at []string
+	for _, e := range res.Errors {
+		if strings.Contains(e.Message, "hunter") || strings.Contains(e.Message, "tok-123") {
+			t.Errorf("%s echoes the value: %s", e.Path, e.Message)
+		}
+		at = append(at, e.Code+" "+e.Path)
+	}
+	want := []string{"ParameterSensitive configurations[database].values.apiToken", "ParameterSensitive configurations[database].values.password",
+		"ParameterSensitive environments[production].database.password"}
+	slices.Sort(at)
+	if res.Valid || !slices.Equal(at, want) {
+		t.Fatalf("got %v", at)
+	}
+}
+
+// TestCheckAcceptsSecretReference: a sensitive parameter set to a Secret
+// reference, the shape the consume snippet writes, passes check inline and
+// per environment; a reference missing its key is still refused.
+func TestCheckAcceptsSecretReference(t *testing.T) {
+	ref := func(name string) string { return "{secretKeyRef: {name: " + name + ", key: password}}" }
+	tree := func(env string) map[string]string {
+		return map[string]string{
+			"pg/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: postgresql, version: 16.1.0, offering: postgresql, owner: {team: t}}\nconfigurations:\n  - {name: default, schema: schema.json, required: false}\n",
+			"pg/schema.json": `{"type":"object","additionalProperties":false,"required":["password"],"properties":{"password":{"type":"string","writeOnly":true,"x-pacto-tier":"tunable"},` +
+				`"apiToken":{"type":"string","x-pacto-tier":"tunable"}}}`,
+			"orders/pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: database, ref: ../pg, required: false, values: {password: " + ref("pg") + ", apiToken: " + ref("api") + "}}\n" +
+				"environments:\n  - {name: production, file: environments/production.yaml}\n",
+			"orders/environments/production.yaml": "database: {password: " + env + "}\n",
+		}
+	}
+	svc := NewService(&testutil.MockBundleStore{}, nil)
+	if res, err := svc.Validate(t.Context(), ValidateOptions{Path: writeTree(t, "orders", tree(ref("pg-prod")))}); err != nil || !res.Valid {
+		t.Fatalf("err=%v errors=%+v", err, res.Errors)
+	}
+	res, err := svc.Validate(t.Context(), ValidateOptions{Path: writeTree(t, "orders", tree("{secretKeyRef: {name: pg-prod}}"))})
+	if err != nil || res.Valid {
+		t.Fatalf("err=%v errors=%+v", err, res.Errors)
 	}
 }

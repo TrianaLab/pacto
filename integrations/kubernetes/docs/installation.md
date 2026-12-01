@@ -144,6 +144,22 @@ install fails when another Crossplane runs. Turning it off removes the core and
 keeps its CRDs and claims. The [first-party adapter](../../provision-infrastructure.md#read-the-plan)
 then writes the claims of installed XRDs and never Secrets.
 
+### Gateway, certificates and DNS
+
+Each install is off by default, runs through Flux from a chart pinned by
+digest and is refused over a running install. See
+[Expose a service over HTTPS](../../contract-reference/index.md#expose-a-service).
+
+| Value | What it does |
+|---|---|
+| `idp.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service) |
+| `idp.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
+| `idp.externalDNS.install` | Installs external-dns for the names under `idp.allowed.domains` only. Needs `idp.externalDNS.provider`; grant the zone through `idp.externalDNS.serviceAccountAnnotations`, since static keys are refused |
+| `idp.allowed.domains`, `idp.allowed.issuers`, `idp.allowed.identityProviders`, `idp.allowed.models` | The installation's allowed lists, which the provision gate checks. An empty list allows nothing |
+
+These installs run as the ServiceAccount `<fullname>-idp-installer`, which
+holds no RBAC verb; the chart README lists the privilege each product adds.
+
 ### Namespace guard
 
 In the namespaces Pacto manages (labelled
@@ -155,7 +171,7 @@ through offerings:
   [`NamespaceNotOwned`](../../refusal-reference.md#provision).
 - Labels, finalizers, status and deletes pass, so Argo CD, Flux and the garbage
   collector keep working.
-- The next step: `pacto fleet offerings --consumable`, add one as a dependency
+- The next step: `pacto block list --kind offering --consumable`, add one as a dependency
   and run `pacto block plan service/<name>`.
 - Off: `idp.namespaceGuard.enabled=false` keeps every resource in place.
 

@@ -196,7 +196,8 @@ nothing at all, use `--root`.
 
 | Tools | Mode | Read or write |
 |---|---|---|
-| `pacto_create`, `pacto_edit` | every mode but `--root`, over stdio only | Write contract files. `pacto_create` with `pactify: true` does what `pacto init` does for a folder or a cluster (see [What pacto init reads](contract-reference/index.md#pactify)) |
+| `pacto_edit` | every mode but `--root`, over stdio only | Write contract files |
+| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` drafts only a new contract and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [What pacto init reads](contract-reference/index.md#pactify)) |
 | `pacto_check` | every mode but `--root`, over stdio only | Read |
 | `pacto_schema` | every mode but `--root` | Read |
 | `pacto_capabilities` | every mode but `--root` | Read: what this server serves and who the caller is |
@@ -232,6 +233,9 @@ standard input and output. The contract file tools run only this way.
 
 The agent sends a bearer token with every request, such as one for the
 read-only `pacto-viewer` ServiceAccount.
+Add `?scope=read-only` to the `/mcp` URL to drop the tools that ask for or
+cancel a change; `?scope=authoring` keeps what the cluster allows. Neither adds
+a tool the cluster does not allow.
 
 </section>
 </div>

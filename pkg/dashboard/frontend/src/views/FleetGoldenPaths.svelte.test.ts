@@ -4,7 +4,7 @@
  * source and the services created from it.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mount, unmount } from 'svelte';
+import { mount, unmount, flushSync } from 'svelte';
 
 const { entitiesFn, declareFn } = vi.hoisted(() => ({ entitiesFn: vi.fn(), declareFn: vi.fn() }));
 vi.mock('../lib/api.ts', async (importOriginal) => {
@@ -69,6 +69,24 @@ describe('FleetGoldenPathsView', () => {
     expect(rows[0].querySelector('a.entity-link')?.getAttribute('href')).toBe('#/fleet/services/ghcr.io%2Facme%2Fhttp-service');
     expect(rows[0].querySelector('a[data-testid="path-noncompliant"]')?.getAttribute('href')).toBe('#/fleet/services?status=NonCompliant&createdFrom=ghcr.io%2Facme%2Fhttp-service');
     expect(rows[1].querySelector('[data-testid="path-noncompliant"]')).toBeNull();
+    done();
+  });
+
+  it('says a golden path declares no readiness checks, with a tip reachable by focus', async () => {
+    entitiesFn.mockResolvedValue(listResp([pathRef('http-service', { signature: 'verified', noReadiness: true }), pathRef('worker', { signature: 'verified' })]));
+    const { target, done } = mountView();
+    await vi.waitFor(() => expect(target.querySelectorAll('[data-testid="golden-path-list"] tbody tr').length).toBe(2));
+    const [bare, ready] = Array.from(target.querySelectorAll('[data-testid="golden-path-list"] tbody tr'));
+    const line = bare.querySelector('td[data-label="Status and signature"] [data-testid="path-no-readiness"]') as HTMLElement;
+    expect(line.classList.contains('t-meta')).toBe(true);
+    expect(line.textContent).toContain('No readiness checks');
+    expect(ready.querySelector('[data-testid="path-no-readiness"]')).toBeNull();
+    const btn = line.querySelector('.help-btn') as HTMLButtonElement;
+    expect(btn.getAttribute('aria-label')).toBe('No readiness checks');
+    btn.focus(); flushSync();
+    const tip = line.querySelector('.prov-tip') as HTMLElement;
+    expect(tip.hidden).toBe(false);
+    expect(tip.textContent).toContain('Services created from it start without readiness checks.');
     done();
   });
 
@@ -203,7 +221,7 @@ describe('FleetGoldenPathsView inferred golden paths', () => {
     // Capabilities still unknown: no reason and no button.
     expect(await reasons({ declares: null })).toEqual(['', false]);
     // A host that declares nothing for this caller: the CLI line, never the RBAC right.
-    expect(await reasons({ declares: false })).toEqual(['Accept it from a terminal: pacto declare template:default/c', false]);
+    expect(await reasons({ declares: false })).toEqual(['Accept it from a terminal: pacto block plan golden-path/<name> --start inferred:default/c', false]);
     expect(await reasons({ declares: true })).toEqual(['Accepting needs update pactos in the installation namespace', false]);
   });
 
@@ -250,7 +268,7 @@ describe('FleetGoldenPathsView inferred golden paths', () => {
     declareFn.mockResolvedValue({
       plan: { service: 'springboot-service', version: '0.1.0', bundleRepo: 'ghcr.io/acme/springboot-service', state: 'declared', deploy: 'none', ranges: [],
         signer: { class: 'person', source: 'login' }, intentDigest: 'sha256:abc', contract: { text: 'x' }, record: { text: 'y' } },
-      signing: { mode: 'fresh-login', identity: 'ana@acme.com' }, signedIn: true, write: { available: true }, command: 'pacto declare template:default/springboot-service',
+      signing: { mode: 'fresh-login', identity: 'ana@acme.com' }, signedIn: true, write: { available: true }, command: 'pacto block plan golden-path/springboot-service --start inferred:default/springboot-service',
     });
     entitiesFn.mockResolvedValue(withInferred([], [tpl('springboot-service')]));
     const props = $state({ refreshTick: 0, text: '', declare: 'template:default/springboot-service', signed: 'sha256:abc', canAccept: true });

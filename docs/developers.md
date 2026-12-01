@@ -41,9 +41,7 @@ You can start from somewhere else too:
 
 - **A golden path.** See [Publish a golden path](#golden-paths) below.
 - **A running cluster.** `pacto init --cluster --namespace <ns> --out <dir>` drafts a contract for each workload no Pacto describes ([Draft from a running cluster](contract-reference/index.md#draft-from-a-running-cluster)).
-- **An agent.** The MCP tool `pacto_create` with `pactify: true` plans the same contracts and writes them only when the agent sets `dry_run` to false.
-
-<!-- TODO(494-rebase): name the pacto_block_* tool an agent uses here once the block kernel lands; pacto_create is folded into it. -->
+- **An agent.** The MCP tool `pacto_block_plan` with kind `service`, start `scratch` and a `dir` plans the contract of one folder and writes nothing.
 
 </section>
 <section data-for="gaps" data-kicker="Step 2 of 6" markdown>
@@ -282,9 +280,9 @@ the values of each offering, **Review** and **Sign as** to publish it. The
 handover gives you a `pacto init --from` command and a zip of the files; Pacto
 holds no Git token.
 
-An agent calls `pacto_create` with `from` over stdio, or
-`pacto_create_service` on the dashboard's `/mcp`, which writes only a
-`draft-<n>` that a person signs. Both need `create` on
+An agent plans the same service with `pacto_block_plan`, kind `golden-path`
+and start `golden_path`, over `pacto mcp --transport stdio`, and
+`pacto_block_publish` writes only a `draft-<n>` that a person signs. Both need `create` on
 `services.pacto.trianalab.io` in the namespace the caller names; a default
 install lets nobody create until granted.
 

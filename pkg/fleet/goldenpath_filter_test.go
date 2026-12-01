@@ -4,6 +4,8 @@ import (
 	"errors"
 	"slices"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
 )
 
 func TestEntityFilterTemplate(t *testing.T) {
@@ -137,5 +139,27 @@ func checkPathRefs(t *testing.T, refs []EntityRef, path ServiceKey) {
 	}
 	if len(refs) != 4 {
 		t.Errorf("an empty template filter lists every service: %d", len(refs))
+	}
+}
+
+func TestTemplateRowNoReadiness(t *testing.T) {
+	q := goldenFleet(t)
+	path := q.snap.Services[NewServiceKeyDomain(acme, "http-service")]
+	rev := q.snap.Revisions[path.Revisions[0]]
+	if ref := q.serviceListRef(path, OriginCount{}); !ref.NoReadiness || !q.templateDetail(path).NoReadiness {
+		t.Fatalf("no readiness: %+v", ref)
+	}
+	rev.Contract.Readiness = &contract.Readiness{Expires: "2099-12-31"}
+	if ref := q.serviceListRef(path, OriginCount{}); ref.NoReadiness || q.templateDetail(path).NoReadiness {
+		t.Errorf("readiness declared: %+v", ref)
+	}
+	svc := q.snap.Services[NewServiceKeyDomain(acme, "gift-cards")]
+	q.snap.Revisions[svc.Revisions[0]].Contract.Readiness = nil
+	if q.serviceListRef(svc, OriginCount{}).NoReadiness {
+		t.Error("a service row is no golden path row")
+	}
+	rev.Contract = nil
+	if q.serviceListRef(path, OriginCount{}).NoReadiness {
+		t.Error("an unreadable golden path reads no readiness")
 	}
 }

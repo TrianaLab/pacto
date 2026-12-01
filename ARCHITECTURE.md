@@ -95,7 +95,7 @@ which import Kubernetes. The import-boundary gate
 |-------|----------|----------------|
 | **Core** | `pkg/` | Pure, reusable domain logic. No CLI dependencies, no side effects beyond minimal I/O. |
 | **Application** | `internal/app` | Use-case orchestration. Each CLI command maps to one service method. Returns structured results (never prints). |
-| **Interfaces** | `internal/cli`, `internal/tui`, `cmd/` | Thin adapters. Flag parsing, output formatting, process bootstrap. Zero business logic. |
+| **Interfaces** | `internal/cli`, `cmd/` | Thin adapters. Flag parsing, output formatting, process bootstrap. Zero business logic. |
 
 Infrastructure adapters live in `internal/` because they depend on external
 systems or framework-specific details.

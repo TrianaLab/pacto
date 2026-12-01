@@ -1,0 +1,9 @@
+pactoVersion: "2.5"
+service:
+  name: cache
+  version: 1.0.0
+  offering: cache
+  owner:
+    team: team-data
+configurations:
+  - {name: default, schema: schema.json, required: false}

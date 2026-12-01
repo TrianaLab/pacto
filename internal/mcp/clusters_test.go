@@ -22,15 +22,15 @@ func TestClusterListToolReadOnly(t *testing.T) {
 	list := delivery.ClusterJoinList{Repository: "ghcr.io/acme/pacto-targets", AsOf: "2026-11-20T10:00:00Z", Completeness: fleet.CompletenessComplete,
 		Clusters: []delivery.ClusterJoinState{{UID: "77ad31b0", Name: "us-west", State: delivery.JoinPending}}}
 	server := mustNew("test", Authoring{}, clusterModes(t, func(context.Context) (delivery.ClusterJoinList, error) { return list, nil }))
-	tool := listTools(t, server)["pacto_cluster_list"]
+	tool := listTools(t, server)["pacto_fleet_clusters"]
 	if tool == nil {
-		t.Fatal("pacto_cluster_list not listed")
+		t.Fatal("pacto_fleet_clusters not listed")
 	}
 	if a := tool.Annotations; a == nil || !a.ReadOnlyHint {
 		t.Errorf("annotations = %+v", tool.Annotations)
 	}
 	var got delivery.ClusterJoinList
-	decode(t, callToolOn(t, server, "pacto_cluster_list", map[string]any{}), &got)
+	decode(t, callToolOn(t, server, "pacto_fleet_clusters", map[string]any{}), &got)
 	if len(got.Clusters) != 1 || got.Clusters[0].State != delivery.JoinPending || got.Repository != list.Repository {
 		t.Errorf("answer = %+v", got)
 	}
@@ -42,18 +42,18 @@ func TestClusterListToolReadOnly(t *testing.T) {
 	failing := mustNew("test", Authoring{}, clusterModes(t, func(context.Context) (delivery.ClusterJoinList, error) {
 		return delivery.ClusterJoinList{}, errors.New("401 from ghcr.io")
 	}))
-	if r := callToolOn(t, failing, "pacto_cluster_list", map[string]any{}); !r.IsError {
+	if r := callToolOn(t, failing, "pacto_fleet_clusters", map[string]any{}); !r.IsError {
 		t.Error("an unread list answered as a list")
 	}
 }
 
 func TestClusterListToolAbsentWithoutProvider(t *testing.T) {
 	m := clusterModes(t, nil)
-	if listTools(t, mustNew("test", Authoring{}, m))["pacto_cluster_list"] != nil {
-		t.Error("pacto_cluster_list registered without a provider")
+	if listTools(t, mustNew("test", Authoring{}, m))["pacto_fleet_clusters"] != nil {
+		t.Error("pacto_fleet_clusters registered without a provider")
 	}
-	if strings.Contains(instructionsFor(Authoring{}, m), "pacto_cluster_list") {
-		t.Error("instructions name pacto_cluster_list without a provider")
+	if strings.Contains(instructionsFor(Authoring{}, m), "pacto_fleet_clusters") {
+		t.Error("instructions name pacto_fleet_clusters without a provider")
 	}
 }
 
@@ -62,7 +62,7 @@ func TestClusterListToolAbsentWithoutProvider(t *testing.T) {
 func TestNoClusterWriteTool(t *testing.T) {
 	for name, server := range instructionCombos(t) {
 		for tool := range listTools(t, server) {
-			if strings.HasPrefix(tool, "pacto_cluster_") && tool != "pacto_cluster_list" {
+			if strings.HasPrefix(tool, "pacto_cluster_") && tool != "pacto_cluster_list" { // the deprecated alias
 				t.Errorf("%s registers %s", name, tool)
 			}
 		}
@@ -94,7 +94,7 @@ func TestMCPTextNeverCallsAClusterAnAgent(t *testing.T) {
 		}
 	}
 	if !strings.Contains(clusterListTool().Description, "member") {
-		t.Error("pacto_cluster_list does not say member")
+		t.Error("pacto_fleet_clusters does not say member")
 	}
 }
 
@@ -110,7 +110,7 @@ func TestClusterListToolShowsMappings(t *testing.T) {
 			Mappings []map[string]any `json:"mappings"`
 		} `json:"clusters"`
 	}
-	decode(t, callToolOn(t, server, "pacto_cluster_list", map[string]any{}), &got)
+	decode(t, callToolOn(t, server, "pacto_fleet_clusters", map[string]any{}), &got)
 	if len(got.Clusters) != 1 || len(got.Clusters[0].Mappings) != 1 {
 		t.Fatalf("%+v", got)
 	}
@@ -130,7 +130,7 @@ func TestClusterListToolCarriesCandidates(t *testing.T) {
 			Reason: "the candidate states no cluster UID"}}}
 	server := mustNew("test", Authoring{}, clusterModes(t, func(context.Context) (delivery.ClusterJoinList, error) { return list, nil }))
 	var got delivery.ClusterJoinList
-	decode(t, callToolOn(t, server, "pacto_cluster_list", map[string]any{}), &got)
+	decode(t, callToolOn(t, server, "pacto_fleet_clusters", map[string]any{}), &got)
 	if !reflect.DeepEqual(got.Candidates, list.Candidates) || got.HiddenCandidates != 1 || got.CandidatesCompleteness != fleet.CompletenessComplete {
 		t.Errorf("answer = %+v", got)
 	}

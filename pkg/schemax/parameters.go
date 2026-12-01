@@ -9,7 +9,8 @@ import (
 // dot-notation path, type, tier (see [TierAt]), whether its parent object
 // requires it and the bounds its schema declares. A sensitive field (one that
 // is writeOnly, holds a writeOnly node or sits under a writeOnly object) has
-// no Default and no Enum, since either can hold its value.
+// no Default and no Enum, since either can hold its value. Allowed is the
+// installation list the field is closed against (see [Allowed]), "" for none.
 type Parameter struct {
 	Path             string
 	Type             string
@@ -25,6 +26,7 @@ type Parameter struct {
 	Pattern          string
 	Default          any
 	Sensitive        bool
+	Allowed          string
 }
 
 // Parameters lists the leaf fields of the configuration schema doc (a parsed
@@ -83,6 +85,9 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 		p.Type, _ = list[0].(string)
 	}
 	p.Pattern, _ = node["pattern"].(string)
+	if list, ok := Allowed(node); ok {
+		p.Allowed = list
+	}
 	if sensitive {
 		return p
 	}
@@ -101,7 +106,8 @@ func parameter(root, node map[string]any, path []string, required, sensitive boo
 // following properties from the root ("" is the root), that compose their
 // schema with allOf, anyOf or oneOf in a way [Parameters] cannot enumerate. A
 // node whose oneOf or anyOf members each hold a const or an enum is not one:
-// Parameters reads it as an enum.
+// Parameters reads it as an enum. Nor is an allOf of if/then rules only,
+// the form a node carries more than one coded rule in.
 // ponytail: an allOf is never merged; merge its members' properties when a consume schema needs it.
 func Composed(doc any) []string {
 	if d, ok := doc.(Doc); ok {
@@ -117,7 +123,8 @@ func composedWalk(node map[string]any, path []string, out *[]string) {
 	if node == nil {
 		return
 	}
-	_, all := node["allOf"]
+	allOf, all := node["allOf"]
+	all = all && !onlyRules(allOf) // if/then rules constrain values, never which fields exist
 	_, anyOf := node["anyOf"]
 	_, one := node["oneOf"]
 	if all || ((anyOf || one) && choices(node) == nil) {

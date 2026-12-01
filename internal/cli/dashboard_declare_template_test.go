@@ -90,21 +90,21 @@ func TestDashboardDeclareDetectedTemplateRefused(t *testing.T) {
 	tw = springTemplate(true)
 	tw.Template.NameTaken = true
 	p, _ = h.d.Plan(h.req(), tw, dashboard.DeclareInput{ServiceKey: tw.Key})
-	expect(t, p.Refusal != nil && p.Refusal.Code == "TemplateNameTaken", "name taken %+v", p)
+	expect(t, p.Refusal != nil && p.Refusal.Code == "NameTaken", "name taken %+v", p)
 	// So is a name a declared golden path holds.
 	tw = springTemplate(true)
 	tw.Template.DeclaredAs = "ghcr.io/acme/springboot-service"
 	p, _ = h.d.Plan(h.req(), tw, dashboard.DeclareInput{ServiceKey: tw.Key})
-	expect(t, p.Refusal != nil && p.Refusal.Code == "TemplateNameTaken" && strings.Contains(p.Refusal.Message, "golden path ghcr.io/acme/springboot-service"), "declared %+v", p)
+	expect(t, p.Refusal != nil && p.Refusal.Code == "NameTaken" && strings.Contains(p.Refusal.Message, "golden path ghcr.io/acme/springboot-service"), "declared %+v", p)
 }
 
 // TestDashboardTemplateNameTakenHidden: a repository holding a service the
 // person's view does not show refuses naming nothing it holds.
 func TestDashboardTemplateNameTakenHidden(t *testing.T) {
-	taken := &app.DeclareError{Code: "TemplateNameTaken", CLI: "pacto publish <dir>", Message: "ghcr.io/acme/springboot-service already holds springboot-service 1.0.0"}
+	taken := &app.DeclareError{Code: "NameTaken", CLI: "pacto publish <dir>", Message: "ghcr.io/acme/springboot-service already holds springboot-service 1.0.0"}
 	tw := springTemplate(true)
 	r := claimRedacted(tw, app.DeclareRequest{}, nil, taken)
-	expect(t, r != nil && r.Code == "TemplateNameTaken" && !strings.Contains(r.Message, "1.0.0") && strings.Contains(r.Message, "hidden"), "hidden %+v", r)
+	expect(t, r != nil && r.Code == "NameTaken" && !strings.Contains(r.Message, "1.0.0") && strings.Contains(r.Message, "hidden"), "hidden %+v", r)
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("k8s", fleet.SourceKindKubernetes,
 		&fleet.Collection{Targets: []fleet.RawTarget{{Scope: "shop", Kind: "kubernetes", Name: "springboot-service", Service: "springboot-service"}}}))
 	if err != nil {
@@ -148,5 +148,5 @@ func TestDashboardDeclareTemplateAcceptSignsOrDrafts(t *testing.T) {
 	expect(t, slices.Contains(h.reviews, "/pacto-delivery/pactos/update/"), "reviews %v", h.reviews)
 	// A second acceptance into the same repository is refused.
 	p, _ = h.d.Plan(h.req(), tw, dashboard.DeclareInput{ServiceKey: tw.Key})
-	expect(t, p.Refusal != nil && p.Refusal.Code == "TemplateNameTaken", "again %+v", p)
+	expect(t, p.Refusal != nil && p.Refusal.Code == "NameTaken", "again %+v", p)
 }

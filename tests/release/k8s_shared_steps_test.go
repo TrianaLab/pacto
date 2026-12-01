@@ -78,6 +78,7 @@ print("\n".join(sorted(m.signed_coordinates())))
 		"ghcr.io/trianalab/pacto/delivery",
 		"ghcr.io/trianalab/pacto/external-catalog",
 		"ghcr.io/trianalab/pacto/operator",
+		"ghcr.io/trianalab/pacto/starter-catalog",
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("signed coordinates = %v, want %v", got, want)

@@ -66,7 +66,7 @@ func TestMCPPlanAndDashboardPlanAgreeWithMember(t *testing.T) {
 	api, err := id.delivery(httptest.NewRequest(http.MethodGet, "/", nil))
 	expect(t, err == nil, "delivery: %v", err)
 	dash := memberSources(t, api.(dashDelivery).act.Members(t.Context(), "prod", nil))
-	mcp := memberSources(t, deliveryClientsFor(id.trust, id.policyNS, id.planMembers, d)(e.hub()).Members(t.Context(), "prod", nil))
+	mcp := memberSources(t, deliveryClientsFor(id.trust, id.policyNS, "", id.planMembers, d)(e.hub()).Members(t.Context(), "prod", nil))
 	expect(t, len(dash) == 1 && reflect.DeepEqual(dash, mcp), "dashboard %v, mcp %v", dash, mcp)
 
 	cmd := newMCPCommand(svc, "test", d)

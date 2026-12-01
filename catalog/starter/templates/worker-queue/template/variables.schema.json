@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "worker-queue variables",
+  "description": "The values a service created from the worker-queue golden path chooses.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "retentionHours": {
+      "type": "integer",
+      "description": "How long the queue keeps a message, in hours, set once.",
+      "minimum": 168,
+      "maximum": 720,
+      "default": 168,
+      "x-pacto-tier": "contract",
+      "x-pacto-renders": ["pacto.yaml#/configurations/0/values/retentionHours"]
+    },
+    "productionMaxMessageKiB": {
+      "type": "integer",
+      "description": "The largest message the queue accepts in production, in KiB.",
+      "minimum": 64,
+      "maximum": 8192,
+      "default": 1024,
+      "x-pacto-tier": "tunable",
+      "x-pacto-renders": ["environments/production.yaml#/jobs/maxMessageKiB"]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "action": "synchronize",
+  "number": 7,
+  "pull_request": {
+    "number": 7,
+    "title": "Bump payments to 4.0.0",
+    "head": {"ref": "bump-payments", "sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "repo": {"full_name": "acme/shop"}},
+    "base": {"ref": "main", "sha": "0000000000000000000000000000000000000001", "repo": {"full_name": "acme/shop"}}
+  }
+}

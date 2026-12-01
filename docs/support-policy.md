@@ -106,6 +106,7 @@ Each release artifact ships with these checks:
 | `ghcr.io/trianalab/pacto/delivery` | Cosign signature (keyless) and SLSA build provenance |
 | `ghcr.io/trianalab/pacto/dashboard` | Cosign signature (keyless) and SLSA build provenance |
 | `ghcr.io/trianalab/pacto/external-catalog` | Cosign signature (keyless) |
+| `ghcr.io/trianalab/pacto/starter-catalog` | Cosign signature (keyless), and one on each entry under `ghcr.io/trianalab/pacto/catalog/` |
 | CLI binaries on the GitHub release | `checksums.txt` (SHA-256), an SPDX SBOM and SLSA build provenance. **No Cosign signature.** |
 | `ghcr.io/trianalab/pacto/dashboard-contract` | Nothing. **Unsigned.** |
 | The demo contract bundles (`ghcr.io/trianalab/pacto/<service>`) | Nothing. **Unsigned.** |

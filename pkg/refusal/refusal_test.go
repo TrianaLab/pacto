@@ -120,7 +120,8 @@ func TestCatalogHoldsAmendmentCodes(t *testing.T) {
 
 func TestCodeSchemaEnumIsCatalog(t *testing.T) {
 	s := CodeSchema()
-	if s["type"] != "string" || !slices.Equal(s["enum"].([]string), catalogCodes()) ||
+	refusals := slices.DeleteFunc(catalogCodes(), func(c string) bool { return slices.Contains(CodesOf(FamilyInfo), Code(c)) })
+	if s["type"] != "string" || !slices.Equal(s["enum"].([]string), refusals) ||
 		!strings.Contains(s["description"].(string), CatalogVersion) {
 		t.Fatalf("CodeSchema = %v", s)
 	}
@@ -157,11 +158,11 @@ func TestPersonCodesFlagged(t *testing.T) {
 }
 
 func TestRefusedJSONKeepsKeys(t *testing.T) {
-	blob, err := json.Marshal(&Refusal{Code: PlanStale, Message: "the plan changed", CLI: "pacto declare x --dry-run"})
+	blob, err := json.Marshal(&Refusal{Code: PlanStale, Message: "the plan changed", CLI: "pacto block plan service --start workload:x"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(blob), `{"code":"PlanStale","path":"","message":"the plan changed","cli":"pacto declare x --dry-run"}`; got != want {
+	if got, want := string(blob), `{"code":"PlanStale","path":"","message":"the plan changed","cli":"pacto block plan service --start workload:x"}`; got != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}
 }
@@ -210,7 +211,7 @@ func TestInfoCodesNeverRefuse(t *testing.T) {
 // TestNoRemovedCode: the codes one code per mistake removed (they were
 // never released) appear nowhere in the tree, CHANGELOGs aside.
 func TestNoRemovedCode(t *testing.T) {
-	removed := []string{"Offering" + "NotConsumable", "OFFERING_" + "NOT_CONSUMABLE", "Offering" + "Unknown", "Environment" + "NotFound", "DNSZone" + "NotAllowed"}
+	removed := []string{"Template" + "NameInvalid", "Template" + "NameTaken", "Offering" + "NotConsumable", "OFFERING_" + "NOT_CONSUMABLE", "Offering" + "Unknown", "Environment" + "NotFound", "DNSZone" + "NotAllowed"}
 	args := []string{"-C", "../..", "grep", "-n", "-w"}
 	for _, c := range removed {
 		args = append(args, "-e", c)
@@ -222,5 +223,16 @@ func TestNoRemovedCode(t *testing.T) {
 	}
 	if code := err.(*exec.ExitError).ExitCode(); code != 1 {
 		t.Fatalf("git grep: %v\n%s", err, out)
+	}
+}
+
+// TestCodesOf: a family's codes in catalog order, notes only under info.
+func TestCodesOf(t *testing.T) {
+	params := CodesOf(FamilyParameters)
+	if !slices.Contains(params, PublicRouteWithoutTLS) || slices.Contains(params, AllowedListUnchecked) || params[0] != ParameterNotDeclared {
+		t.Fatalf("parameters %v", params)
+	}
+	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked}) {
+		t.Fatalf("info %v", got)
 	}
 }

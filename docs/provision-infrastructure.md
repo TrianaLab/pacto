@@ -210,7 +210,8 @@ and `pacto_fleet_entity` list every resource a service consumes:
 
 A Failed resource leaves the service's compliance unchanged and raises
 `PROVISIONING_FAILED` in the `provisioning` attention category;
-`PROVISIONING_STALE` means the last report is older than the freshness window.
+`PROVISIONING_STALE` means the last report is older than the freshness window,
+and `PROVISIONING_EXPIRING` that the resource expires within 14 days.
 
 </section>
 <section data-for="use" data-kicker="Developer" markdown>
@@ -244,17 +245,19 @@ and every change it applies is a planned and gated `provision` operation:
 flowchart LR
     %% caption: Every create, update and delete is planned, gated and recorded before it applies.
     accTitle: The first-party adapter
-    accDescr: A running revision asks for a change, Pacto plans a provision operation, its gates check it, a person approves destructive or production changes, and the adapter applies the signed intent and reports back. A workload that ran before Pacto can be adopted observe-only.
+    accDescr: A running revision asks for a change, Pacto plans a provision operation, its gates check it, a person approves destructive or production changes, and the adapter applies the signed intent and reports back. A workload that ran before Pacto can be adopted observe-only, and a backup restore passes the same gates.
     fpplan("Provision plan"):::core --> fpgates{{"Gates"}}:::gate
     fpgates --> fpapply("Crossplane adapter"):::external
     fpapply --> fpcheck("Conformance"):::service
     fpwrap("Wrapped workload"):::service --> fpapply
+    restore("Restore a backup"):::service --> fpgates
 ```
 
 - Publishing never deletes anything: a delete is planned only when the running revision stops using the offering.
 - A destructive change or a production environment always waits for a person.
 - The adapter writes only objects it created and never one Argo CD, Flux or Helm owns.
 - A workload that ran before Pacto can be adopted with no change to what runs.
+- A backup is restored through the same plan, gates and approval.
 
 <div class="pd-details" markdown>
 <section data-for="fpplan" data-kicker="Plan" markdown>
@@ -287,7 +290,7 @@ predicted: Held
 
 | Gate | Passes when | Code when it fails |
 |---|---|---|
-| `pacto.provisionTarget` | The revision to provision is the one running in the environment | `ProvisionNotRunning` |
+| `pacto.provisionTarget` | The revision to provision is the one running in the environment; a sandbox instance runs outside production and expires within 24 hours | `ProvisionNotRunning`, `SandboxInProduction` |
 | `pacto.offering` | The reference pins a digest and the offering is accepted and in the dependency's range | `OfferingNotAccepted`, `ProviderCannotSatisfy` |
 | `pacto.parameters` | Every value is inside the offering's parameters | `ParameterOutOfRange` |
 | `pacto.impact` | No other consumer's current report names the resource | none: it asks the other consumer's owners |
@@ -317,7 +320,10 @@ and another adapter can take over from the same signed intents.
 
 After a resource reads Ready, the adapter compares the values it was asked for
 with what it observes and reports the paths that differ, never their values,
-as `PROVISIONING_NONCONFORMANT`.
+as `PROVISIONING_NONCONFORMANT`. A composition can also set `status.expiresAt`
+(RFC 3339), such as a certificate's end of validity, which raises
+`PROVISIONING_EXPIRING` within 14 days, and the message of a `False` `Ready`
+condition says why the resource is not ready.
 
 </section>
 <section data-for="fpwrap" data-kicker="Adopt" markdown>
@@ -331,6 +337,28 @@ difference raises `WrapWouldChangeWorkload`; once the render matches three
 reads in a row, the report says `ready-to-manage`. Switching to managed is a
 planned `provision` update with `wrap: manage` that passes the same gates, and
 the workload outlives its offering (`deletionPolicy: Orphan`).
+
+</section>
+<section data-for="restore" data-kicker="Restore" markdown>
+
+## Restore a backup
+
+An offering lists what it can restore under `x-pacto-restore` (`snapshot`,
+`pointInTime`, `namespace`). Plan the restore of one configuration like any
+other operation; agents call `pacto_delivery_operation_plan` and
+`pacto_delivery_operation_propose` with the `restore_*` fields:
+
+```bash
+pacto delivery plan -n team-a --stage invoices-staging --type restore \
+  --configuration database --point-in-time 2026-11-30T10:00:00Z
+```
+
+It targets the namespace the backup came from or a new one a person names,
+and refuses any other with
+[`RestoreNotAllowed`](refusal-reference.md#provision). A restore that
+replaces objects, or whose target Pacto cannot read, waits for a person. Once
+approved, the adapter writes `spec.restore` on the claim and the offering's
+Composition runs it. To undo a restore, restore an earlier backup.
 
 </section>
 </div>

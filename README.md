@@ -216,6 +216,16 @@ curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/scripts/get-pa
 building from source, pinning a version, installing without `sudo` and
 uninstalling.
 
+## GitHub Action
+
+`uses: trianalab/pacto@v4` plans every Pacto contract in a pull request and
+keeps one comment on it: the verdict, who the change affects, what changed
+in each contract, refusals with their next step and inline suggestions on
+`pacto.yaml`. On a push to the default branch it publishes the changed
+services. It installs the Pacto release of its own commit, checked against
+its checksum and provenance. `pacto ci init` writes the caller; see
+[GitHub Actions](https://pacto.run/latest/github-actions/).
+
 ## Documentation
 
 Full documentation at **[pacto.run](https://pacto.run)**.

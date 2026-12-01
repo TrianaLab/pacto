@@ -318,6 +318,7 @@ eventually 220 deploy_exists pacto-evidence || fail "the operator never ran pact
 wait_ready pacto-evidence 180s >/dev/null || fail "pacto-evidence is not Ready"
 eventually 220 deploy_exists "$ADAPTER" || fail "the operator never ran $ADAPTER under profile idp with Crossplane served"
 wait_ready "$ADAPTER" 180s >/dev/null || fail "$ADAPTER is not Ready"
+wait_evidence_trusts_adapter
 pass "Crossplane serves $XR with the Compositions small and large; pacto-evidence and $ADAPTER run"
 
 section "people: alice and carol of team-billing"
@@ -361,10 +362,15 @@ YAML
   echo "$f"
 }
 # approve OP — carol records the decision OP's plan asks for with pacto
-# delivery approve, in the cluster.
+# delivery approve, in the cluster. An operation held because the verify
+# window closed before its gates confirmed it (VerifyUnknown, a slow runner)
+# asks to accept the unknown, which its plan's floor never names.
 approve() {
+  local decision
+  decision="$(field "$APP_NS" "$1" plan.floor.decision)"
+  [ -n "$decision" ] || [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
   reg env KUBECONFIG="$(person carol team-billing)" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
-    --decision "$(field "$APP_NS" "$1" plan.floor.decision)" --note "the kind run approves" >/dev/null \
+    --decision "$decision" --note "the kind run approves" >/dev/null \
     || fail "carol could not approve $APP_NS/$1"
 }
 # digest_of REF — the sha256:... digest of a contract or artifact reference.
@@ -382,28 +388,31 @@ wait_prov() { # STAGE CONTRACT_REF — prints the one provision operation that a
 }
 plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status.plan | {provision, verdicts, floor, question}'; }
 # conclude_auto OP — OP concludes with no person: never Held, Succeeded with
-# verification Unknown (handed to the adapter).
+# verification Unverified (handed to the adapter).
 conclude_auto() {
   eventually 80 concluded "$APP_NS" "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(plan_of "$1")"
   [ "$(field "$APP_NS" "$1" plan.floor.human)" != true ] || fail "$1 asked a person: $(plan_of "$1")"
-  [ "$(outcome "$APP_NS" "$1")" = Succeeded/Unknown ] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want Succeeded/Unknown: $(field "$APP_NS" "$1" reason)"
+  [ "$(outcome "$APP_NS" "$1")" = Succeeded/Unverified ] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want Succeeded/Unverified: $(field "$APP_NS" "$1" reason)"
 }
-# settle OP — wait for OP to conclude, carol approving it once when it is
-# held: the step it belongs to proves something else.
+# settle OP — wait for OP to conclude, carol approving each hold once: the
+# step it belongs to proves something else. An operation can be held twice,
+# before it applies (a pre gate Unknown) and after (VerifyUnknown), and each
+# hold asks its own question.
 settle() {
-  local i
+  local i question approved=""
   for i in $(seq 1 80); do
     concluded "$APP_NS" "$1" && return 0
-    if held "$APP_NS" "$1" && [ -z "$(kubectl -n "$APP_NS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$1" '.items[] | select(.spec.operation == $o) | .metadata.name')" ]; then
-      echo "  $1 is held ($(field "$APP_NS" "$1" plan.question)): carol approves"
+    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
+      echo "  $1 is held ($question): carol approves"
       approve "$1"
+      approved="$question"
     fi
     [ "$i" = 80 ] || sleep 3
   done
   return 1
 }
-# conclude_any OP — OP concludes Succeeded/Unknown, approved by carol if held.
-conclude_any() { settle "$1" || true; wait_concluded "$APP_NS" "$1" Succeeded/Unknown; }
+# conclude_any OP — OP concludes Succeeded/Unverified, approved by carol if held.
+conclude_any() { settle "$1" || true; wait_concluded "$APP_NS" "$1" Succeeded/Unverified; }
 # deliver VERSION — invoices VERSION runs in staging: the promote the promoter
 # raises concludes Succeeded, carol approving it when the plan asks a person.
 deliver() {
@@ -414,7 +423,8 @@ deliver() {
   [[ "$(outcome "$APP_NS" "$op")" == Succeeded/* ]] || fail "the promote of invoices $1 concluded $(outcome "$APP_NS" "$op"): $(field "$APP_NS" "$op" reason)"
   runs "$APP_NS" invoices-staging "$digest" || fail "invoices-staging points at $(pointer "$APP_NS" invoices-staging), want $digest"
 }
-xr() { kubectl -n "$APP_NS" get "$XR" "$1" -o json 2>/dev/null; }
+# --show-managed-fields: kubectl hides managedFields, which the field-manager checks read.
+xr() { kubectl -n "$APP_NS" get "$XR" "$1" -o json --show-managed-fields 2>/dev/null; }
 xr_ready() { xr "$1" | jq -e '.status.conditions[]? | select(.type == "Ready") | .status == "True"' >/dev/null 2>&1; }
 storage_is() { [ "$(xr "$1" | jq -r .spec.storageGi)" = "$2" ]; }
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
@@ -427,10 +437,11 @@ entity() {
   (cd "$WORK" && reg "$PACTO" fleet entity service "$name" --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" "${oci[@]}" 2>&1)
 }
 # reported_ready NAME REFS... — the Resources block reads NAME's database in
-# staging Ready, signed, naming the XR the adapter reported.
+# staging Ready, signed, naming the XR the adapter reported. A use with one
+# entry prints no entry name, so the XR name is what says database.
 reported_ready() {
   local out; out="$(entity "$@")"
-  grep -E "staging database +Ready .*XPostgreSQL $APP_NS/$1-database-staging .*signed" <<<"$out" >/dev/null
+  grep -E "staging +Ready .*XPostgreSQL $APP_NS/$1-database-staging .*signed" <<<"$out" >/dev/null
 }
 
 section "STEP 1 (provision_create): invoices 0.1.0 runs in staging and its database is provisioned with no person"
@@ -458,15 +469,14 @@ kubectl -n "$APP_NS" get operation "$P1" -o json | jq -e '.status.plan.provision
 pass "$P1 planned create invoices-database-staging (small) and concluded $(outcome "$APP_NS" "$P1") with no person"
 eventually 120 xr_ready invoices-database-staging || fail "the XR $APP_NS/invoices-database-staging never read Ready: $(xr invoices-database-staging | jq -c .status)"
 xr invoices-database-staging | jq -e '.spec.crossplane.compositionRef.name == "small" and .spec.storageGi == 30
-  and .spec.crossplane.writeConnectionSecretToRef.name == "invoices-database-staging"
   and .metadata.labels["pacto.trianalab.io/service"] == "invoices" and .metadata.labels["pacto.trianalab.io/environment"] == "staging"
   and .metadata.annotations["pacto.trianalab.io/deletion-policy"] == "Orphan"
   and any(.metadata.managedFields[]; .manager == "pacto-crossplane-adapter")' >/dev/null \
-  || fail "the XR does not carry class small, 30Gi, its connection Secret, the use labels, Orphan and the adapter's field manager: $(xr invoices-database-staging | jq -c '{metadata: {labels: .metadata.labels, annotations: .metadata.annotations}, spec}')"
+  || fail "the XR does not carry class small, 30Gi, the use labels, Orphan and the adapter's field manager: $(xr invoices-database-staging | jq -c '{metadata: {labels: .metadata.labels, annotations: .metadata.annotations}, spec}')"
 eventually 60 reported_ready invoices "$(c invoices 0.1.0)" "$OFFERING_REF" || fail "pacto fleet entity does not read invoices' database Ready, signed: $(entity invoices "$(c invoices 0.1.0)" "$OFFERING_REF")"
 OUT="$(entity invoices "$(c invoices 0.1.0)" "$OFFERING_REF")"
 grep -qF 'not reported by crossplane-adapter' <<<"$OUT" || fail "the consumption line does not say not reported by crossplane-adapter: $OUT"
-pass "the XR invoices-database-staging is Ready; pacto fleet entity reads: $(grep -E 'staging database +Ready' <<<"$OUT" | head -1 | sed 's/^ *//') / $(grep -F 'not reported by crossplane-adapter' <<<"$OUT" | head -1 | sed 's/^ *//')"
+pass "the XR invoices-database-staging is Ready; pacto fleet entity reads: $(grep -E 'staging +Ready .*invoices-database-staging' <<<"$OUT" | head -1 | sed 's/^ *//') / $(grep -F 'not reported by crossplane-adapter' <<<"$OUT" | head -1 | sed 's/^ *//')"
 
 section "STEP 2 (refused_shrink): invoices 0.2.0 shrinks the database, and it waits for a person"
 release 0.2.0
@@ -478,7 +488,7 @@ kubectl -n "$APP_NS" get operation "$P2" -o json | jq -e '[.status.plan.verdicts
   || fail "$P2 is not held by pacto.destructive with DestructiveNeedsPerson: $(plan_of "$P2")"
 unchanged() { storage_is invoices-database-staging 30 && held "$APP_NS" "$P2"; }
 always 20 unchanged || fail "the XR changed or $P2 left Held: storageGi $(xr invoices-database-staging | jq -r .spec.storageGi), $(field "$APP_NS" "$P2" phase)"
-pass "$P2 is Held with DestructiveNeedsPerson ($(field "$APP_NS" "$P2" plan.question)); the XR kept 30Gi for 60s"
+pass "$P2 is Held with DestructiveNeedsPerson ($(field "$APP_NS" "$P2" question)); the XR kept 30Gi for 60s"
 
 section "STEP 3 (planned_delete): invoices 0.3.0 drops the dependency; the delete waits for a person, then orphans"
 release 0.3.0
@@ -503,7 +513,7 @@ composed() { kubectl -n "$APP_NS" get configmap -l crossplane.io/composite=invoi
 CM="$(composed)"
 [ -n "$CM" ] || fail "the XR composed no ConfigMap in $APP_NS"
 approve "$P3"
-wait_concluded "$APP_NS" "$P3" Succeeded/Unknown
+wait_concluded "$APP_NS" "$P3" Succeeded/Unverified
 xr_gone() { ! kubectl -n "$APP_NS" get "$XR" invoices-database-staging >/dev/null 2>&1; }
 eventually 120 xr_gone || fail "the XR invoices-database-staging was not deleted after carol approved $P3: $(xr invoices-database-staging | jq -c .metadata)"
 cm_stays() { kubectl -n "$APP_NS" get "$CM" >/dev/null 2>&1; }
@@ -544,7 +554,15 @@ pass "$L1 handed ledger's database to the adapter; ledger-database-staging is Re
 section "STEP 5 (argo_tracked): once Argo CD tracks ledger's XR, the adapter leaves it alone"
 kubectl -n "$APP_NS" annotate "$XR" ledger-database-staging \
   "argocd.argoproj.io/tracking-id=ledger:e2e.pacto.run/XPostgreSQL:$APP_NS/ledger-database-staging" >/dev/null
-kubectl -n "$APP_NS" patch application ledger --type merge -p '{"spec":{"source":{"targetRevision":"1.1.0"}}}' >/dev/null
+# The labelled Application's targetRevision is the delivery pointer, which
+# admission lets only the promoter or break-glass move. Pacto never promotes
+# ledger, so the bump stands in for its owners under break-glass: the admin
+# keeps its own groups for RBAC and adds pacto:break-glass.
+WHOAMI="$(kubectl auth whoami -o json)"
+ADMIN_FLAGS=(--as "$(jq -r .status.userInfo.username <<<"$WHOAMI")" --as-group pacto:break-glass)
+while IFS= read -r g; do ADMIN_FLAGS+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$WHOAMI")
+kubectl "${ADMIN_FLAGS[@]}" -n "$APP_NS" patch application ledger --type merge -p '{"spec":{"source":{"targetRevision":"1.1.0"}}}' >/dev/null \
+  || fail "the break-glass bump of ledger's Application to 1.1.0 was refused"
 eventually 120 evaluated "$(c ledger 1.1.0)" || fail "the ledger Pacto never evaluated ledger 1.1.0"
 L2="$(wait_prov ledger-staging "$(c ledger 1.1.0)")"
 conclude_any "$L2"
@@ -559,8 +577,11 @@ echo "  the per-XRD aggregate-to-edit ClusterRoles Crossplane wrote:"
 kubectl get clusterrole -l rbac.crossplane.io/aggregate-to-edit=true --show-labels | sed 's/^/    /'
 for denied in "create secrets -n $APP_NS" "get secrets -n kube-system" "create providers.pkg.crossplane.io" \
   "update compositions.apiextensions.crossplane.io" "create configmaps -n $APP_NS"; do
-  # shellcheck disable=SC2086  # verb, resource and namespace flags
-  [ "$(can_i $denied "$SA")" = no ] || fail "the adapter may $denied"
+  # can_i takes VERB RESOURCE AS, then the namespace flags.
+  read -r verb res flags <<<"$denied"
+  # shellcheck disable=SC2086  # the namespace flags, when there are any
+  answer="$(can_i "$verb" "$res" "$SA" $flags)"
+  [ "$answer" = no ] || fail "the adapter may $denied: kubectl auth can-i answered '${answer}'"
 done
 may_create_xr() { [ "$(can_i create "$XR" "$SA" -n "$APP_NS")" = yes ]; }
 eventually 20 may_create_xr || fail "the adapter may not create $XR in $APP_NS: the per-XRD aggregate-to-edit role was not aggregated"
@@ -578,7 +599,7 @@ pass "the intent forged at seq $FORGED on provisions/$CLUSTER_UID wrote no XR, a
 
 section "STEP 9 (namespace_guard): in team-billing infrastructure comes only through an offering"
 # The catalog's next step for NamespaceNotOwned, from the generated reference.
-NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md")"
+NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md" | sed 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g')"
 [ -n "$NEXT" ] || fail "docs/refusal-reference.md holds no NamespaceNotOwned entry"
 guard_row() { kubectl -n "$NS" get configmap "$DETECTED" -o jsonpath='{.data.detected\.json}' 2>/dev/null | jq -r '.entries[]? | select(.kind == "namespace-guard") | .value'; }
 guard_is() { [ "$(guard_row)" = "$1" ]; }

@@ -13,11 +13,11 @@ import (
 // package that call the owner rule: one rule for every surface, never a
 // re-implemented membership check. A story that adds a caller adds its row.
 var ownerRightCallers = map[string][]string{
-	// The declare-time check (pacto declare, pacto_declare, the dashboard),
+	// The declare-time check (pacto block plan, pacto_block_plan, the dashboard),
 	// and who may accept a claim draft joining another team's offering: a
 	// member of that team under the same rule (517-S7).
 	"delivery.DecideOwnerRight(": {"internal/app/declare.go", "internal/app/declare_claim_offering.go"},
-	// A created service's first owner (pacto_create_service, the dashboard).
+	// A created service's first owner (pacto_block_plan with a golden path, the dashboard).
 	"delivery.DecideFirstOwner(": {"internal/app/create_service.go", "internal/app/declare.go"},
 	// The fleet's owner pass over published bundles, and the operator's
 	// OwnerVerified condition over running ones.

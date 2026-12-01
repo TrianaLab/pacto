@@ -5,14 +5,18 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/trianalab/pacto/v4/internal/pactify"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
-// servicePlanner plans the service kind: a workload declared from the
-// cluster (start workload), an external system claimed (start external),
-// both through the declare engine, and the ranges a service accepts (edit
-// accept) through pacto accept's engine.
+// servicePlanner plans the service kind: a new contract drafted as pacto
+// init drafts it (start scratch), a workload declared from the cluster
+// (start workload), an external system claimed (start external), both
+// through the declare engine, and the ranges a service accepts (edit
+// accept) through the accept engine.
 type servicePlanner struct{ s *Service }
 
 // Plan plans c through the engine its start or edit names.
@@ -26,6 +30,9 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		record, _ := json.Marshal(p.record) // plain data; marshalling cannot fail
 		return block.Plan{Name: p.Service, Declarations: record, IntentDigest: p.IntentDigest}, nil
 	}
+	if c.Start.Name() == "scratch" {
+		return planScratch(ctx, pl.s, c)
+	}
 	req, err := serviceRequest(ctx, c)
 	if err != nil {
 		return block.Plan{}, err
@@ -35,6 +42,9 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 
 // Publish writes p as its engine does, bound to p's intent digest.
 func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if p.Change.Start.Name() == "scratch" {
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a new contract is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
+	}
 	if !accepts(p.Change) {
 		req, _ := serviceRequest(ctx, p.Change) // Plan refused any other start
 		return declareBlock(ctx, pl.s, req, p, a)
@@ -58,7 +68,7 @@ func accepts(c block.Change) bool { return c.Edit != nil && c.Edit.Accept != nil
 // (dependency or dependency=range), an empty field accepting every
 // proposed range.
 func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
-	opts := blockCaller(ctx).Accept
+	opts := BlockCallerOf(ctx).Accept
 	opts.Ref, opts.OnBehalfOf = c.Name, cmp.Or(c.OnBehalfOf, opts.OnBehalfOf)
 	for _, r := range c.Edit.Accept {
 		switch {
@@ -76,7 +86,7 @@ func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 // serviceRequest is the caller's declare request for c: the workload it
 // names, or the external system it claims under c's name and owner.
 func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := blockCaller(ctx).Declare
+	req := BlockCallerOf(ctx).Declare
 	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	switch c.Start.Name() {
 	case "workload":
@@ -88,4 +98,45 @@ func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error)
 		return req, block.NoStart(c)
 	}
 	return req, nil
+}
+
+// planScratch drafts a new service's contract and writes nothing: with no
+// folder, the two-line contract that names c's service and owner, reading
+// no folder at all; with the folder c's scratch start names, the files pacto
+// init would add to it. The intent digest names every file of the draft.
+func planScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, error) {
+	dir := c.Start.Scratch.Dir
+	if dir == "" {
+		return blankContract(c)
+	}
+	r, err := s.Init(ctx, InitOptions{Dir: dir, Name: c.Name, Owner: c.Owner, Registry: c.Registry, Plan: true})
+	if err != nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", err.Error())
+	}
+	files := map[string][]byte{}
+	for _, f := range r.Files {
+		if f.Action == pactify.Add {
+			files[f.Path] = []byte(f.Content)
+		}
+	}
+	return block.Plan{Name: r.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
+}
+
+// blankContract is the smallest contract that publishes and delivers: the
+// service's declared name, which publishing needs, and its owner team,
+// which delivery needs, in flow style on two lines.
+func blankContract(c block.Change) (block.Plan, error) {
+	if !contract.ValidServiceName(c.Name) {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "a new contract names its service: a lower-case name of letters, digits and dashes")
+	}
+	fields := "name: " + c.Name
+	switch {
+	case c.Owner == "":
+	case !contract.ValidSlug(c.Owner):
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "owner", "the owner is a team name: lower-case letters, digits and dashes, such as team-payments")
+	default:
+		fields += ", owner: {team: " + c.Owner + "}"
+	}
+	files := map[string][]byte{DefaultContractPath: []byte("service:\n  {" + fields + "}\n")}
+	return block.Plan{Name: c.Name, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
 }

@@ -48,7 +48,7 @@ function detail(key: string, label: string, service: Record<string, any> = {}, e
 }
 
 const CLI = `pacto init <folder> --from oci://${PATH}@sha256:${'a'.repeat(64)} --owner <team>`;
-const MCP = `pacto_create from="oci://${PATH}@sha256:${'a'.repeat(64)}"`;
+const MCP = `pacto_block_plan with kind golden-path, start golden_path: oci://${PATH}@sha256:${'a'.repeat(64)}, name and owner`;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- test fixture builder
 const template = (extra: Record<string, any> = {}) => ({
   provenance: 'declared',
@@ -80,6 +80,15 @@ async function render(d: unknown, props: Record<string, unknown> = {}) {
 beforeEach(() => { detailFn.mockReset(); entitiesFn.mockReset(); });
 
 describe('ServiceEntity: a golden path', () => {
+  it('shows no MCP call for a golden path in a local directory', async () => {
+    const local = template({ instantiate: { ref: '/srv/paths/http-service', cli: 'pacto init <name> --from /srv/paths/http-service --owner <team>', mcp: '' } });
+    const { target, done } = await render(detail(PATH, 'http-service', { template: local }, { template: true }));
+    const create = target.querySelector('[data-testid="golden-path-create"]')!;
+    expect(create.textContent).toContain('pacto init <name> --from /srv/paths/http-service');
+    expect(create.textContent).not.toContain('MCP');
+    expect(create.querySelectorAll('button.copyable-btn').length).toBe(1);
+    done();
+  });
   it('shows the badge, the plugins, the pinned command, the signature, the requirements and the created services', async () => {
     const { target, done } = await render(detail(PATH, 'http-service', { template: template() }, { template: true, summary: 'An HTTP API on the platform runtime' }));
     const gp = target.querySelector('[data-testid="golden-path"]')!;
@@ -105,6 +114,7 @@ describe('ServiceEntity: a golden path', () => {
     const created = target.querySelector('[data-testid="golden-path-created"]')!;
     expect(created.textContent).toContain('gift-cards');
     expect(created.textContent).toContain('2 services you may not see');
+    expect(target.querySelector('[data-testid="golden-path-by-revision"]')).toBeNull();
     expect(Array.from(created.querySelectorAll('a')).map((a) => a.getAttribute('href')))
       .toContain('#/fleet/services?createdFrom=ghcr.io%2Facme%2Fhttp-service');
     done();
@@ -143,6 +153,31 @@ describe('ServiceEntity: a golden path', () => {
     const create = target.querySelector('[data-testid="golden-path-create"]')!;
     expect(create.textContent).toContain('no digest-pinned reference: publish the golden path to get a copyable command');
     expect(create.querySelectorAll('button.copyable-btn').length).toBe(0);
+    done();
+  });
+
+  it('shows the ladder its services follow and the languages it offers only when it names them', async () => {
+    let { target, done } = await render(detail(PATH, 'http-service', { template: template({ ladder: 'data', skeletons: [{ id: 'go', name: 'Go', ref: 'skeletons/go' }, { id: 'dotnet', ref: 'skeletons/dotnet' }] }) }, { template: true }));
+    const line = target.querySelector('[data-testid="golden-path-ladder"]') as HTMLElement;
+    expect(line.textContent).toContain('Ladder');
+    expect(line.textContent).toContain('data');
+    expect(line.textContent).toContain('Go, dotnet');
+    done();
+    ({ target, done } = await render(detail(PATH, 'http-service', { template: template() }, { template: true })));
+    expect(target.querySelector('[data-testid="golden-path-ladder"]')).toBeNull();
+    done();
+  });
+
+  it('says the golden path declares no readiness checks only when it declares none', async () => {
+    let { target, done } = await render(detail(PATH, 'http-service', { template: template({ noReadiness: true }) }, { template: true }));
+    const line = target.querySelector('[data-testid="golden-path-no-readiness"]') as HTMLElement;
+    expect(line.textContent).toContain('No readiness checks');
+    const btn = line.querySelector('.help-btn') as HTMLButtonElement;
+    btn.focus(); flushSync();
+    expect((line.querySelector('.prov-tip') as HTMLElement).textContent).toContain('Services created from it start without readiness checks.');
+    done();
+    ({ target, done } = await render(detail(PATH, 'http-service', { template: template() }, { template: true })));
+    expect(target.querySelector('[data-testid="golden-path-no-readiness"]')).toBeNull();
     done();
   });
 
@@ -190,6 +225,15 @@ describe('ServiceEntity: a golden path', () => {
   });
 });
 
+describe('ServiceEntity: a golden path used by several revisions', () => {
+  it('counts the services per revision they came from', async () => {
+    const byRevision = [{ version: '1.2.0', services: 12 }, { version: '1.3.0', services: 3 }];
+    const { target, done } = await render(detail(PATH, 'http-service', { template: template({ byRevision }) }, { template: true }));
+    expect(target.querySelector('[data-testid="golden-path-by-revision"]')?.textContent).toBe('12 on 1.2.0, 3 on 1.3.0');
+    done();
+  });
+});
+
 describe('ServiceEntity: a service created from a golden path', () => {
   const origin = {
     ref: `oci://${PATH}:1.0.0`, digest: `sha256:${'b'.repeat(64)}`, provenance: 'declared',
@@ -219,6 +263,18 @@ describe('ServiceEntity: a service created from a golden path', () => {
     expect(deployed.querySelector('.tag')?.className).not.toContain('tone-ok');
     expect(rows[1].querySelector('.tag')?.className).toContain('tone-ok');
     done();
+  });
+
+  it('marks a service behind its golden path discreetly, with the upgrade in the tooltip', async () => {
+    const behind = { ...origin, behind: { version: '1.0.0', newest: '1.1.0', upgrade: 'pacto block plan golden-path/gift-cards --start upgrade-origin:ghcr.io/acme/http-service:1.1.0 --dir <checkout of gift-cards>' } };
+    const { target, done } = await render(detail('ghcr.io/acme/gift-cards', 'gift-cards', { origin: behind }));
+    const mark = target.querySelector('[data-testid="service-origin-behind"]')!;
+    expect(mark.textContent).toBe('Behind its golden path (1.1.0 available)');
+    expect(mark.getAttribute('title')).toContain('pacto block plan golden-path/gift-cards --start upgrade-origin:');
+    done();
+    const current = await render(detail('ghcr.io/acme/gift-cards', 'gift-cards', { origin }));
+    expect(current.target.querySelector('[data-testid="service-origin-behind"]')).toBeNull();
+    current.done();
   });
 
   it('gives the reason when the origin does not resolve', async () => {

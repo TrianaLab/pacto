@@ -1,0 +1,115 @@
+# The agent-service golden path: an AI agent as a service, in Go, Python,
+# Java, Node or .NET (pacto init --from --language picks the skeleton). Its
+# tools are an mcp interface (the agent's tool scope); it runs its code in
+# an agent-sandbox, calls a model within its quota, reads the provider key
+# through secrets-store and sends telemetry to observability. Its new
+# services follow the ladder named default: rename it to your platform
+# map's ladder in your copy. The configuration references name the
+# offerings of the same catalog; the catalog builder pins each to the
+# digest it packs, and a catalog start repoints them to the organization's
+# copies. It writes a CI workflow, a sensitive file a person confirms.
+pactoVersion: "2.6"
+service:
+  name: agent-service
+  version: 1.0.0
+  summary: An AI agent with its tools, a sandbox for its code, a model within quota, its secrets and telemetry
+  owner:
+    team: platform
+  template:
+    ladder: default
+    skeletons:
+      - {id: go, name: Go, ref: skeletons/go}
+      - {id: python, name: Python, ref: skeletons/python}
+      - {id: java, name: Java (Spring), ref: skeletons/java}
+      - {id: node, name: Node (TypeScript), ref: skeletons/node}
+      - {id: dotnet, name: .NET, ref: skeletons/dotnet}
+interfaces:
+  - name: tools
+    type: mcp
+    ref: interfaces/tools.json
+    visibility: internal
+dependencies:
+  - name: agent-sandbox
+    required: true
+    compatibility: ^1.0.0
+  - name: model
+    required: true
+    compatibility: ^1.0.0
+  - name: secrets-store
+    required: true
+    compatibility: ^1.0.0
+  - name: observability
+    required: true
+    compatibility: ^1.0.0
+configurations:
+  - name: sandbox
+    ref: oci://ghcr.io/trianalab/pacto/catalog/agent-sandbox:1.0.0
+    configuration: provisioning
+    required: true
+    values:
+      class: gvisor
+      warmPoolSize: 1
+  - name: model
+    ref: oci://ghcr.io/trianalab/pacto/catalog/model:1.0.0
+    configuration: provisioning
+    required: true
+    values:
+      class: granite-3-1-8b
+      requestsPerMinute: 60
+  - name: secrets
+    ref: oci://ghcr.io/trianalab/pacto/catalog/secrets-store:1.0.0
+    configuration: provisioning
+    required: true
+    values:
+      class: openbao
+      serviceAccountName: agent
+      entries: []
+  - name: telemetry
+    ref: oci://ghcr.io/trianalab/pacto/catalog/observability:1.0.0
+    configuration: provisioning
+    required: true
+    values:
+      class: otel-collector
+      endpoint: https://otlp.example.com
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+capabilities:
+  - type: health
+  - type: metrics
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: eval-suite
+      type: report
+      category: testing
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 30
+      description: The agent's eval suite passes on the model it calls
+    - id: tool-scope-review
+      type: document
+      category: security
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 30
+      description: A person reviewed which tools the agent may call and what its sandbox may reach
+    - id: tls-certificate
+      type: other
+      category: security
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 20
+      description: The certificate of the agent's tools endpoint is Ready and not expiring
+    - id: runbook
+      type: document
+      category: documentation
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 20
+      description: An on-call runbook for the agent, including what to do when its quota runs out

@@ -83,7 +83,7 @@ read from a local directory reads **Not checked**.
 ### Declare an inferred service { #declare-an-inferred-service }
 
 A service Pacto only inferred offers **Declare this service**. It plans what
-[`pacto declare`](integrations/kubernetes/delivery-setup.md#declare-a-running-service) would publish, with
+[`pacto block publish service --start workload:<name>`](integrations/kubernetes/delivery-setup.md#declare-a-running-service) would publish, with
 your own credentials, and signs it with **Sign as** or saves an unsigned draft.
 The panel always shows the CLI command that does the same.
 

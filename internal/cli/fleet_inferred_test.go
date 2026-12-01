@@ -142,11 +142,11 @@ func TestFleetAttentionPrintsInferredCaller(t *testing.T) {
 	expect(t, strings.Contains(out, " (inferred service "+string(fleet.NewServiceKey(billingName))+")\n"), "attention lacks the caller:\n%s", out)
 }
 
-// TestInferredEnvNeverReachesCLIOrMCPOrTUI: no environment value, Secret,
+// TestInferredEnvNeverReachesCLIOrMCP: no environment value, Secret,
 // ConfigMap, header, exec, argument or annotation of the Decision 9 object,
 // and no terminal escape, reaches the CLI's text or JSON or the fleet MCP
-// tools. The TUI half is TestDetailRendersInferredWorkload.
-func TestInferredEnvNeverReachesCLIOrMCPOrTUI(t *testing.T) {
+// tools.
+func TestInferredEnvNeverReachesCLIOrMCP(t *testing.T) {
 	q := inferredQuery(t, true)
 	view, err := q.GetService(billingName)
 	expect(t, err == nil, "get: %v", err)
@@ -178,11 +178,11 @@ func TestInferredEnvNeverReachesCLIOrMCPOrTUI(t *testing.T) {
 // none.
 func TestPrintAttentionPrintsCLI(t *testing.T) {
 	res := &fleet.AttentionList{Count: 2, Total: 2, Items: []fleet.AttentionItem{
-		{Entity: fleet.EntityRef{Kind: fleet.KindService, Key: "ledger"}, Label: "ledger", NextAction: &fleet.NextAction{Verb: "declare", Tool: "pacto_declare", CLI: "pacto declare ledger --namespace shop"}},
+		{Entity: fleet.EntityRef{Kind: fleet.KindService, Key: "ledger"}, Label: "ledger", NextAction: &fleet.NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: "pacto block plan service --start workload:ledger --namespace shop"}},
 		{Entity: fleet.EntityRef{Kind: fleet.KindExternal, Key: "stripe"}, Label: "stripe", NextAction: &fleet.NextAction{Verb: "edit-contract", Tool: "pacto_edit", CLI: "pacto ci"}},
 	}}
 	out := printed(t, func(c *cobra.Command) error { return printFleetAttention(c, res, "text") })
-	if strings.Count(out, "(action: declare: pacto declare ledger --namespace shop)") != 1 || strings.Count(out, "(action: edit-contract: pacto ci)") != 1 || strings.Contains(out, "pacto_") {
+	if strings.Count(out, "(action: declare: pacto block plan service --start workload:ledger --namespace shop)") != 1 || strings.Count(out, "(action: edit-contract: pacto ci)") != 1 || strings.Contains(out, "pacto_") {
 		t.Errorf("attention:\n%s", out)
 	}
 }
@@ -200,9 +200,9 @@ func TestCLIJSONNextActionHasNoTool(t *testing.T) {
 		"overview":  func(c *cobra.Command) error { return printFleetOverview(c, q.Overview(), "json") },
 	} {
 		out := printed(t, print)
-		expect(t, strings.Contains(out, `"nextAction"`) && strings.Contains(out, `"cli": "pacto declare billing --namespace shop"`), "%s lacks the action:\n%s", name, out)
+		expect(t, strings.Contains(out, `"nextAction"`) && strings.Contains(out, `"cli": "pacto block plan service --start workload:billing --namespace shop"`), "%s lacks the action:\n%s", name, out)
 		expect(t, !strings.Contains(out, `"tool"`), "%s names a tool:\n%s", name, out)
 	}
 	out := printed(t, func(c *cobra.Command) error { return printFleetEntity(c, inferredDetail(t, q), "text") })
-	expect(t, strings.Contains(out, "\nNext: pacto declare billing --namespace shop\n"), "entity text lacks the command:\n%s", out)
+	expect(t, strings.Contains(out, "\nNext: pacto block plan service --start workload:billing --namespace shop\n"), "entity text lacks the command:\n%s", out)
 }

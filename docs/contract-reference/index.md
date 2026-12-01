@@ -332,6 +332,11 @@ service:
 | `plugins[].name` | string | Yes | Pattern: `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, at most 63 characters. Pacto runs the `pacto-plugin-<name>` binary it finds. Listed once: a repeat reports `DUPLICATE_TEMPLATE_PLUGIN` |
 | `plugins[].description` | string | No | 1 to 200 characters on one line with no control characters |
 | `plugins[].options` | map of string | No | At most 32 entries, each value at most 1024 characters. Passed to the plugin |
+| `ladder` | string | No | `"2.6"`. Pattern: `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, at most 63 characters. The ladder the services created from the path follow. The platform map stores the assignment, so a created service's contract never names it |
+| `skeletons` | array | No | `"2.6"`. 1 to 16 languages a service may start from. `pacto init --from --language <id>` picks one |
+| `skeletons[].id` | string | Yes | Pattern: `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, at most 63 characters, such as `go`, `python`, `java`, `node` or `dotnet`. Listed once: a repeat reports `DUPLICATE_TEMPLATE_SKELETON` |
+| `skeletons[].name` | string | No | 1 to 63 characters with no control characters, such as `.NET` |
+| `skeletons[].ref` | string | Yes | A folder of the bundle (`skeletons/<id>`), an `oci://` reference pinned by digest or an `https://` git repository pinned by a full commit (`#<40 hex>`). A tag or a branch is refused |
 
 - `service.summary` describes the golden path.
 - Creation removes the path's `service.offering`, and the
@@ -358,8 +363,9 @@ service:
 |-------|------|----------|-------------|
 | `ref` | string | Yes | 1 to 512 characters with no control characters. An `oci://` reference or a directory path: any other scheme or an `oci://` reference that does not parse reports `INVALID_ORIGIN_REF` |
 | `digest` | string | Yes | Pattern: `^sha256:[a-f0-9]{64}$`. The content digest of the golden path bundle, as `pacto.lock` records it |
+| `skeleton` | string | No | `"2.6"`. The id of the skeleton the service started from, which an upgrade merges again |
 
-- `pacto init --from` and `pacto_create` write it, and the graph shows it
+- `pacto init --from` and `pacto_block_plan` with start `golden_path` write it, and the graph shows it
   labelled declared.
 - A golden path derived from another golden path sets both fields.
 - Changes to either field are non-breaking
@@ -928,7 +934,7 @@ dependencies:
 - Without `compatibility` the range is `unknown`, so impact cannot tell
   whether a change breaks this service. `pacto ci` proposes a range, which the
   owner accepts with
-  [`pacto accept`](../ci.md#accept-proposed-ranges).
+  [`pacto block publish service/<ref>`](../ci.md#accept-proposed-ranges).
 - `pacto graph` shows the dependency as resolved by name, and a catalog
   closure that meets it reads `partial` (`DEPENDENCY_BY_NAME`).
 - `pacto lock` and `pacto validate --closure` cannot follow it: they fail
@@ -1133,7 +1139,7 @@ Announces a deliberate breaking change to the consumers it affects. Needs
 every change to `breaks` as non-breaking.
 
 Each consumer owner accepts the break with
-[`pacto accept --break`](../ci.md#ship-a-breaking-change). Without `expires`,
+[`pacto block publish service/<ref> --break`](../ci.md#ship-a-breaking-change). Without `expires`,
 `pacto ci` records the commit time plus 30 days, and an expired announcement
 blocks again.
 
@@ -3138,9 +3144,9 @@ hidden: {services: 1, callers: 2}
 
 #### Declaration
 
-[`pacto declare`](../integrations/kubernetes/delivery-setup.md#declare-a-running-service) adds a
+[`pacto block publish service --start workload:<name>`](../integrations/kubernetes/delivery-setup.md#declare-a-running-service) adds a
 `declaration` block after `fields`, and so does
-[`pacto claim`](../operational-graph-reference.md#claim-an-external-system). It says who
+[`pacto block publish service --start external:<identity>`](../operational-graph-reference.md#claim-an-external-system). It says who
 declared the service, which workload or external system it came from and which
 proposed ranges the signer accepted.
 
@@ -3223,7 +3229,7 @@ example.
 
 ### When Pacto writes it
 
-- `pacto init` and the MCP tool `pacto_create` (with `pactify: true`) on a
+- `pacto init` and the MCP tool `pacto_block_plan` (start `scratch` with a `dir`) on a
   folder that holds a `pactoVersion: "2.5"` `pacto.yaml` say how many values
   it declares and how many Pacto completed. They write no file: the record is
   generated, so a committed copy would go stale on the next commit.
@@ -3564,7 +3570,7 @@ External dependencies: 2 (sqs:newsletter-signups, stripe), inferred
   catalog changes the record and nothing else.
 - When the organization catalog cannot be read, the default classifies alone
   and **Unknown** says so.
-- MCP `pacto_create` uses the catalog the server was started with.
+- MCP `pacto_block_plan` uses the catalog the server was started with.
 
 ### Draft from a running cluster
 
@@ -3631,7 +3637,7 @@ Each draft also holds a `pacto.inferred.yaml`, completed by the engine
   from the folder, so the cluster facts stay in the draft. A published bundle
   whose record carries cluster facts fails validation with
   `INFERRED_RECORD_INVALID`, unless the record holds a declaration.
-- `pacto declare <workload> --registry <registry>` publishes the draft as a
+- `pacto block publish service --start workload:<workload> --registry <registry>` publishes the draft as a
   contract-only version you sign, with its cluster facts; a key or an ambient
   token writes a `draft-<n>` tag a person accepts
   ([Declare a running service](../integrations/kubernetes/delivery-setup.md#declare-a-running-service)).
@@ -3651,28 +3657,24 @@ one.
 
 ### From an agent
 
-<!-- TODO(494-rebase): name the pacto_block_* tools here once the block kernel lands; pacto_create and pacto_declare are folded into it. -->
+The MCP tool `pacto_block_plan` with kind `service` and start `scratch` and a
+`dir` plans the contract of one folder for an agent and writes nothing
+([AI assistants](../mcp-integration.md)). Several folders or a whole cluster are
+drafted with `pacto init` on the command line.
 
-The MCP tool `pacto_create` with `pactify: true` and `paths` plans the same
-contracts for an agent. It plans only, unless the agent sets `dry_run` to
-false ([AI assistants](../mcp-integration.md)).
-
-- With `cluster`, it takes `max_items`, `call_window` and `continue`, the
-  `--max-items`, `--call-window` and `--continue` flags. A read stopped by
-  `max_items` returns `continue`, and the next call passes it back to resume
-  the read.
-- `pacto_declare` plans a declaration of a running workload. An agent's write
-  is a `draft-<n>` tag, and the person it acts for accepts it with
-  `pacto declare <workload> --from-draft draft-<n>`
-  ([the agent write contract](../mcp-reference.md#declare-a-running-service)).
+- `pacto_block_plan` with start `workload` plans a declaration of a running
+  workload, and `pacto_block_publish` writes it as a `draft-<n>` tag the
+  person it acts for accepts with
+  `pacto block publish service --start workload:<workload> --from-draft draft-<n>`
+  ([plan and publish a block](../mcp-reference.md#plan-and-publish-a-block)).
 
 ### Declare a running workload
 
-`pacto declare <workload>` publishes a contract-only version of a running
+`pacto block publish service --start workload:<workload>` publishes a contract-only version of a running
 workload without a repository, signed by you
 ([declare a running service](../integrations/kubernetes/delivery-setup.md#declare-a-running-service)).
 
-- `pacto declare <workload> --draft` writes an unsigned `draft-<n>` tag with
+- `pacto block publish service --start workload:<workload> --draft` writes an unsigned `draft-<n>` tag with
   no login, for someone to accept later with `--from-draft draft-<n>`. Every
   plan lists the drafts waiting.
 - The dashboard does the same from an inferred service's page:
@@ -3680,7 +3682,7 @@ workload without a repository, signed by you
   signs with a fresh login of yours or saves a draft, and accepts the drafts
   that `--draft`, an agent or the panel wrote.
 - An external system has no workload: name its owner with
-  [`pacto claim <identity> --owner <team>`](../operational-graph-reference.md#claim-an-external-system),
+  [`pacto block plan service --start external:<identity> --owner <team>`](../operational-graph-reference.md#claim-an-external-system),
   which publishes through the same declaration.
 
 ### What's next
@@ -5129,13 +5131,15 @@ The snippet carries the entries as YAML in `yaml` and as structured entries
 in `entries` (`dependency`, `configurations` and `policy`), so an agent need
 not parse YAML. The dependency `ref` is the provider's registry repository
 without a tag or digest. A deprecated current revision adds a comment saying
-so. An unpublished provider has no snippet.
+so. A provider no registry publishes has no snippet.
 
 ### Offerings you may consume
 
-Ask which offerings you may consume with `pacto fleet offerings --consumable`,
-with `pacto_fleet_entities` and `consumable: true`, or with the **Only
-offerings you may consume** filter of the Offerings view. Each row lists the
+List the offerings you may consume with
+`pacto block list --kind offering --consumable` (details:
+`pacto fleet offerings --consumable`), `pacto_fleet_entities` with
+`consumable: true`, or the Offerings view's **Only offerings you may
+consume** filter. Each row lists the
 providers in your view whose newest revision is accepted, with:
 
 - `acceptance` and `publisher`: `declaration` for a person's verified
@@ -5269,7 +5273,7 @@ in the operator profiles for the flag, the chart value and the read-only rule.
 
 | Offering field | Read from the XRD |
 |---|---|
-| `service.name`, `service.offering` | The claim kind (`spec.claimNames.kind`), else the kind (`spec.names.kind`), lowercased |
+| `service.name`, `service.offering` | The annotation `pacto.trianalab.io/offering`, else the claim kind (`spec.claimNames.kind`), else the kind (`spec.names.kind`), lowercased |
 | `service.version` | `0.0.0-inferred.<generation>.<k>`, the XRD's generation; the person sets the real version on acceptance |
 | `service.summary` | The first line of the schema description, else `Inferred from XRD <name>` |
 | `provisioning` configuration | `openAPIV3Schema.properties.spec` of the served, referenceable version |
@@ -5279,6 +5283,13 @@ The mapper keeps every bound and enum, drops the `x-kubernetes-*` keywords
 and sets `additionalProperties: false` on every typed object. A field that
 keeps unknown values keeps no type, so acceptance names it open. An XRD that
 no Composition selects gets no `class` and a `NO_CLASS` finding.
+
+An XRD names the offering it backs with the annotation
+`pacto.trianalab.io/offering` when no kind can spell it, for example
+`http-route` on an XRD of kind `Route`. The value must be a DNS label; any
+other value falls back to the kind and the record gets a
+`SLUG_ANNOTATION_INVALID` finding. The Crossplane adapter resolves an offering
+to its XRD with the same rule.
 
 ### The format
 
@@ -5327,8 +5338,8 @@ producer, its classes, when it was made and the command that accepts it:
 
 ```text
 $ pacto fleet offerings --inferred --detected k8s:pacto-system/pacto-operator-detected --discover ghcr.io/acme
-OFFERING  PROVENANCE  FROM                                                        CLASSES       ASOF
-xbucket   inferred    CompositeResourceDefinition xbuckets.storage.acme.io gen 2  large, small  2026-11-23T10:02:00Z
+OFFERING  PROVENANCE  FROM                                                        CLASSES       ASOF                  PUBLISHER
+xbucket   inferred    CompositeResourceDefinition xbuckets.storage.acme.io gen 2  large, small  2026-11-23T10:02:00Z  -
                       producer crossplane-6f1c
           accept: pacto block plan offering/xbucket --start inferred:ghcr.io/acme/pacto-inferred/crossplane-6f1c/services:xbucket_0.0.0-inferred.2.0 --detected k8s:pacto-system/pacto-operator-detected --registry <registry> --version <version> --owner <team>
 asOf 2026-11-23T10:05:00Z  completeness complete
@@ -5373,11 +5384,10 @@ summary, the lifecycle and the owner you set before. Without `--dir` its
 schema comes from the new contribution, so tier marks you set reset; the plan
 names each schema that changed.
 
-An agent's `pacto_declare` with `service: offering:<name>` takes `version`,
-`owner` and `from` (the `inferredOffering.ref` of the inferred row) and, over
-stdio, writes a `draft-<n>`. A person accepts it with the full command the
-answer's `acceptCLI` names, `--from-draft` included. Over HTTP the server only
-plans the acceptance. On the dashboard, the page of an inferred offering offers
+An agent's `pacto_block_plan` with kind `offering`, `name`, start `inferred`
+(the `inferredOffering.ref` of the inferred row), `version` and `owner`, then
+`pacto_block_publish`, writes a `draft-<n>` over stdio. A person accepts it
+with `pacto block publish service --start workload:<name>` and `--from-draft`. On the dashboard, the page of an inferred offering offers
 **Accept this offering**, which plans and publishes the same way; on a shared
 dashboard it needs `update` on the source object in its cluster.
 
@@ -5411,8 +5421,8 @@ offering page adds it to the provider:
 
 ```text
 $ pacto fleet offerings
-OFFERING    PROVENANCE  FROM                                      CLASSES  ASOF
-postgresql  declared    ghcr.io/acme/offerings/postgresql 16.1.0  -        2026-11-23T10:00:00Z
+OFFERING    PROVENANCE  FROM                                      CLASSES  ASOF                  PUBLISHER
+postgresql  declared    ghcr.io/acme/offerings/postgresql 16.1.0  -        2026-11-23T10:00:00Z  acme
             drift: source object changed since accepted (now generation 4)
 asOf 2026-11-23T10:05:00Z  completeness complete  (+1 inferred: pacto fleet offerings --inferred)
 ```
@@ -5730,6 +5740,8 @@ fleet observes. `pacto fleet entities --created-from http-service` and
 path.
 
 The [creation checklist](#creation-checklist) lists how each step is derived.
+[Golden path variables and upgrades](#golden-path-templates) covers template
+variables, sensitive files and moving a service to a newer revision.
 
 ### Creation checklist
 
@@ -5748,7 +5760,7 @@ fleet holds. Each step is `done` only on its signal:
 | `provisioning` | every provider reports `Ready` | `failed` on any `Failed`; `unknown` without reports; `not-applicable` when nothing provisions |
 
 The `delivery` step appears only in the step list `pacto init --from
---delivery` and `pacto_create` with `delivery` return. It is `planned`, then
+--delivery` returns. It is `planned`, then
 `done`, when the Pacto resource and every Stage were planned. Otherwise it is
 `unknown` with the reason.
 
@@ -5756,8 +5768,9 @@ The `delivery` step appears only in the step list `pacto init --from
 
 `POST /api/fleet/services` plans a service created from a golden path, and
 `POST /api/fleet/services/accept` signs the plan or saves it as a draft.
-`pacto_create_service` takes the same inputs in snake case, plus
-`on_behalf_of`, `dry_run` and `intent_digest`.
+`pacto_block_plan` with kind `golden-path` and start `golden_path` plans the
+same service, its offering values under `values` and `environments`, and
+`pacto_block_publish` writes its draft.
 
 | Field | Meaning |
 |---|---|
@@ -5768,6 +5781,7 @@ The `delivery` step appears only in the step list `pacto init --from
 | `cluster` | The cluster of that namespace; empty for the only one. Over MCP, the cluster the caller signed in against |
 | `repository` | Where `0.1.0` goes; defaults to `<registry>/<name>` |
 | `revision` | The publish revision; defaults to `pacto-create:<signer>:<RFC3339 time>` |
+| `language` | The skeleton the service starts from, one of the golden path's `skeletons`; empty picks its only one. The dashboard form offers them as a choice and shows the path's ladder read-only |
 | `offerings` | `[{offering, values, environments}]`: values set once, and per environment on tunable fields only |
 | `fromDraft` | `{tag, digest}` of an agent's created draft to review and sign; dashboard only |
 
@@ -5778,7 +5792,7 @@ SHA is fine. The plan answers both, and the write sends them back.
 
 Each refusal of an input carries `code`, `message` and `field`, plus
 `closest`, `allowed`, `cli` and `mcp` when they apply: `cli` and `mcp` are the
-`pacto init` command and the `pacto_create_service` fragment that set the fix. `field` is
+`pacto init` command and the `pacto_block_plan` fragment that set the fix. `field` is
 `configurations[<name>].values.<key>` for a value set once,
 `environments[<env>].<configuration>.<key>` for a value set per environment,
 `environments[<env>]` or `offerings[<offering>]`. A refused plan has no
@@ -5976,3 +5990,727 @@ pacto generate readme my-service
 - **Follow the protocol.** Return clean relative paths, write errors to stderr and exit non-zero on failure.
 - **Be deterministic.** Given the same input, produce the same output.
 - **Handle missing optional fields.** Only `pactoVersion` and `service` are required, so a contract may omit `workload`, `state`, `configurations`, `dependencies` or `capabilities`.
+
+## Offering parameter rules { #offering-schema }
+
+An offering's provisioning configuration schema is the space of values its
+consumers may ask for. This page lists the rules Pacto applies to that schema
+and the keywords an offering author may write into it. The same rules apply
+to every offering: one your team writes, one accepted from an
+[inferred offering](#inferred-offerings) and one copied from the
+[starter catalog](#starter-catalog). `pacto validate`, `pacto_check`, the
+acceptance and the provision gate answer with the same codes, listed in the
+[refusal reference](../refusal-reference.md).
+
+### Closed, bounded and tiered
+
+A schema is closed when every object sets `additionalProperties: false` and
+every field has a type or an enum. An open schema is refused with
+`OfferingSchemaOpen`, naming each open path, by `pacto validate` and at
+acceptance, and its offering is never one you may consume.
+
+| Rule | Refused with |
+|---|---|
+| The schema nests at most 32 schemas deep and declares at most 256 properties, checked before it is compiled | `SchemaTooLarge` |
+| Every `default` is inside its own field's type, enum, bounds and pattern | `DefaultOutOfRange` |
+| A consumer never writes a value inline for a `writeOnly` field or a field whose name holds `password`, `passwd`, `secret`, `token`, `key`, `credential`, `private` or `dsn`; the value is never echoed | `ParameterSensitive` |
+
+A consumer sets a sensitive field to a Secret reference,
+`{secretKeyRef: {name: <secret>, key: <key>}}`, with a Secret name and key
+Kubernetes accepts. The [consume snippet](#consume-snippet)
+writes one with the placeholder `<secret>`, which `pacto validate` refuses
+until you name the Secret that holds the value. Pacto never reads the value
+behind the reference: when the field has an enum, bounds, a pattern or an
+installation list, the plan notes `SECRET_VALUE_UNCHECKED` and a person
+decides.
+
+### Keywords
+
+JSON Schema validation ignores these keywords; Pacto reads them. A keyword
+whose value names no known tier, list, offering or code makes the schema
+open.
+
+| Keyword | Value | Meaning |
+|---|---|---|
+| `x-pacto-tier` | `contract` or `tunable` | `contract` is set once for every environment and `tunable` may change per environment, within its bounds. A field with none reads `contract`. See [Offering parameters](#offering-parameters) |
+| `x-pacto-allowed` | `domains`, `issuers`, `identity-providers` or `models` | The value must be in that list of the installation its environment targets. See [The allowed lists](#the-allowed-lists) |
+| `x-pacto-dependency` | An offering name | The value names another configuration of the same consumer whose provider declares that offering; any other name is `ParameterOutOfRange`, and an unresolved one the note `DEPENDENCY_OFFERING_UNCHECKED` |
+| `x-pacto-refusal` | A code of the `parameters` family | On a `then` subschema: a value that fails it is refused with that code, and the subschema's `description` is the next step |
+
+The `http-route` offering of the starter catalog uses all four:
+
+```json
+{
+  "properties": {
+    "host": {"type": "string", "x-pacto-allowed": "domains", "x-pacto-tier": "contract"},
+    "visibility": {"type": "string", "enum": ["internal", "public"], "x-pacto-tier": "contract"},
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"certificate": {"type": "string", "x-pacto-dependency": "certificate"}}
+    }
+  },
+  "if": {"properties": {"visibility": {"const": "public"}}, "required": ["visibility"]},
+  "then": {
+    "required": ["tls"],
+    "x-pacto-refusal": "PublicRouteWithoutTLS",
+    "description": "name a certificate configuration in tls.certificate, or make the route internal"
+  }
+}
+```
+
+To give a node more than one coded rule, put each `if` and `then` pair in
+its own member of an `allOf` that holds nothing else. Any other `allOf`
+makes the fields under it read `contract`.
+
+Pacto reads the lists from the installation's advertisement and the
+promoter's flags only. A composition that enforces them for resources
+created outside Pacto reads the same chart values from the ConfigMap
+`<release>-idp-allowed`, as the
+[reference compositions](#the-compositions-check-the-lists-too)
+do.
+
+### Pin by digest
+
+A consumer names an offering by version and digest, such as
+`oci://ghcr.io/acme/pacto/postgresql:1.0.0@sha256:<digest>`, so what it
+asked for never changes under it. The consume snippet writes that form, and
+[`pacto lock`](#lockfile) pins a reference that lacks it. An offering
+reference without a digest is `OfferingRefNotPinned`: an error with
+`pacto validate --profile idp` and a warning without it. The provision gate
+holds such a change for a person with the same code.
+
+### Name the offering an XRD backs
+
+An XRD names its offering with the annotation `pacto.trianalab.io/offering`
+when no kind can spell it, such as `http-route` on the kind `Route`. The
+operator's mapper and the provider adapter read it with the same rule; see
+[Inferred offerings](#inferred-offerings).
+
+### What an adapter reports
+
+A composition can publish `status.expiresAt` (RFC 3339), and the message of
+a `Ready` condition that is `False` says why the resource is not ready. The
+first-party adapter reads both into its report, and any adapter sends them
+with `pacto evidence provisioned --expires-at` and `--reason`. See
+[Provider reports](../operational-graph-reference.md#provisioning-reports).
+
+### Setup steps
+
+A block that needs a cloud account or an external service ships its setup
+steps inside its bundle:
+
+- `docs/setup/aws.md`, `docs/setup/gcp.md`, `docs/setup/azure.md` and
+  `docs/setup/generic.md`: copy-paste commands for each provider, at most
+  64 KiB each;
+- `docs/setup/agent-prompt.md`: a prompt that has an agent run them.
+
+The block's readiness claims check that the setup is done, such as a DNS
+zone that answers. Read the steps with
+`pacto block get offering/<name> --registry <registry> --setup <provider>`.
+A provider outside the four, or one the block ships no steps for, is
+`ArgumentInvalid`.
+
+## Golden path variables and upgrades { #golden-path-templates }
+
+A golden path can declare the values a new service chooses, names the files
+only a person approves and lets the services created from it follow its new
+revisions. The [golden paths reference](#golden-paths-reference) covers
+classification, discovery and the creation checklist.
+
+### Template variables
+
+A golden path declares the values a new service chooses in
+`template/variables.schema.json`: a closed JSON Schema whose every variable
+carries a tier, bounds or an enum, and `x-pacto-renders`, the fields it sets
+as `<file>#<JSON pointer>` of a YAML or JSON file of the path:
+
+```json
+{"type": "object", "additionalProperties": false, "properties": {
+  "replicas": {"type": "integer", "minimum": 1, "maximum": 5, "default": 2,
+    "x-pacto-tier": "tunable", "x-pacto-renders": ["deploy/values.yaml#/replicas"]}}}
+```
+
+`pacto init --from --variables <file>` and `pacto_create` with `variables`
+check the values against it before anything is read: a value outside a
+variable is `ParameterOutOfRange`, an unknown one `ParameterNotDeclared` and a
+missing required one `ParameterRequired`. A variable with no value takes its
+default; one with neither leaves its fields as the path wrote them. The schema
+file is not copied into the new service. `pacto block test` renders each
+variable at its minimum, default and maximum and fails one that changes no
+file. Between two revisions of a path, a variable removed or narrowed, or a
+new required one with no default, grades as breaking.
+
+A variable never chooses a language or an offering: one named `language`,
+`skeleton`, `offering` or after a configuration the path bundles, or whose
+values name a skeleton or a bundled offering, fails `pacto block test` with
+`ContractInvalid`. The language is a skeleton and the offering a bundle.
+
+### Languages
+
+A golden path offers the languages a service may start from in
+`service.template.skeletons` (pactoVersion `"2.6"`). Each skeleton has an
+`id`, a `name` and a `ref`: a folder of the bundle (`skeletons/<id>`), an
+`oci://` reference pinned by digest or an `https://` git repository pinned by
+a full commit. A tag or a branch is refused.
+
+```yaml
+service:
+  template:
+    ladder: data
+    skeletons:
+      - {id: go, name: Go, ref: skeletons/go}
+      - {id: python, name: Python, ref: skeletons/python}
+```
+
+`pacto init --from <ref> --language <id>`,
+`pacto block plan golden-path --start golden-path:<ref> --language <id>` and
+`pacto_create` with `language` copy that skeleton's files to the service root and leave the other skeletons
+out. A path with one skeleton needs no `--language`; a path with several
+refuses a create without one and lists the ids. `service.origin.skeleton`
+records the pick, and an upgrade merges the same skeleton of the new
+revision. This release copies only a skeleton the bundle ships; a skeleton
+from another reference is refused with `ArgumentInvalid`.
+
+### The ladder its services follow
+
+`service.template.ladder` names the ladder the services created from the
+path follow. The platform map stores the assignment as an origin rule, so a
+created service's contract never names its ladder. Every environment of the
+ladder must offer each offering the path bundles: a create from the path is
+refused with `OfferingNotAccepted` at `environments.<env>` for an environment
+that does not. While no platform map is read, the plan notes
+`AVAILABILITY_UNCHECKED`, which is unknown, never a pass.
+
+### Retire and delete
+
+Retiring a golden path is always allowed: the services created from it keep
+running. Deleting one is refused with `GoldenPathInUse` while any service's
+`service.origin` names a revision of it, and when what uses it could not be
+read.
+
+### Sensitive files
+
+A file that changes CI (`.github/workflows/`, `.gitlab-ci.yml` and other CI
+configuration), `CODEOWNERS`, a `Dockerfile` or a secret reference is
+sensitive. `pacto init --from` lists them under Sensitive and writes them only
+once you confirm at the prompt or pass `--confirm-sensitive`; without it the
+creation is refused with `TemplateFileSensitive` and nothing is written. An
+agent's `pacto_create` never confirms one, and a golden-path plan holds them
+for a person. Every path a golden path writes is relative, with no `..`.
+
+### Upgrade to a newer revision
+
+The detail of a service created from an older revision than the newest one
+in the view carries `origin.behind`: the version it came from, the newest and
+the command that plans the upgrade. It is information, never a compliance
+failure. A golden path's detail counts its services per revision in
+`byRevision`, and `pacto ci` adds `behind` to the row of a service whose path
+has a newer version on the registry.
+
+`pacto block plan golden-path --upgrade-origin --dir <checkout>`, or
+`--start upgrade-origin:<ref>` for a given revision, merges the path's change
+since the revision `service.origin` records over the service's files and contract and
+moves `service.origin` to the new digest. A file both changed in the same
+lines, a sensitive file and a dependency or configuration the new revision
+drops while the service still holds it are listed as `OriginUpgradeConflict`
+and left as they are. `pacto block publish` writes the result into the
+working tree; Pacto never pushes it.
+
+## Building blocks { #building-blocks }
+
+A building block is one versioned, signed thing Pacto plans and publishes: a
+service, an [offering](#platform-offerings), a
+[golden path](../developers.md#golden-paths) and the other kinds below. Every block goes
+through one kernel, so every kind gets the same checks. `pacto block list`,
+`get`, `check`, `plan`, `publish` and `test` are the commands over it; the
+[CLI reference](../cli-reference.md#pacto-block) lists their flags.
+
+### What every kind declares
+
+Each block kind is one row of data in the kernel. A row names:
+
+- where the kind's schema of truth lives, read at the exact version a block
+  names
+- the field each parameter of a block sets
+- who uses a block of the kind, and the one code a delete or retire of a used
+  block is refused with
+- the object kinds its adapter writes and the access it grants
+- the changes that always need a person, such as a delete or a retire
+- the record its publish writes
+
+A field that does not apply records why. A test fails the build when a kind
+lacks one. The kernel knows fourteen kinds: `service`, `offering`,
+`golden-path`, `environment-offering`, `ladder`, `policy`, `agent-access`,
+`settings`, `adoption`, `source`, `producer`, `cluster-member`, `catalog` and
+`placement`. A kind whose row is still being filled has no planner, so
+`pacto block plan` refuses it with `ArgumentInvalid`.
+
+`pacto block get <ref> --detail schema --path <field>` explains a field from
+the kind's schema: its type, enum, bounds, default, description, deprecation,
+the field a parameter binds to and the reference page its schema source
+declares. `pacto block plan --explain <field>` answers the same for the block
+a start pins, and plans nothing.
+
+### Parameters bind to real fields
+
+A block's parameters are the values a consumer may set. Each one must set a
+real field:
+
+- An offering's class selects the Composition the claim uses.
+- Any other parameter binds through the Composition patch that reads it, else
+  to the composite field of the producer the offering's `producers.yaml`
+  names, pinned to a digest.
+
+A producer in `producers.yaml` may name the environments it makes the
+offering in, so one claim shape has a producer per environment:
+
+```yaml
+producers:
+  - {name: cloudnative-pg, ref: <ref>@sha256:<digest>, environments: [dev, staging]}
+  - {name: rds, ref: <ref>@sha256:<digest>, environments: [production]}
+```
+
+An environment two producers name does not read. When every producer names
+its environments, an environment the platform map makes the offering
+available in and no producer names is `OfferingWithoutProducer` at
+`producers.<env>`; with no platform map read the plan notes
+`AVAILABILITY_UNCHECKED` and needs a person. A producer that names no
+environment makes the offering everywhere.
+
+Pacto checks each parameter against its bound field:
+
+| Finding | Code |
+|---|---|
+| The parameter sets no field | `ParameterNotDeclared` |
+| Its type, enum or bounds are wider than the field's | `ParameterOutOfRange` |
+| A default lies outside its own parameter's schema | `DefaultOutOfRange` |
+| It exposes a field that grants access, such as a service account, a role, a security context or a load balancer, other than as a fixed value or a tunable enum | `TierNotTunable` |
+| It exposes such a field at all | `ParameterPrivileged`: a person publishes |
+
+When the schema a parameter binds to cannot be read, every parameter is
+unknown and the block is refused with `RegistryUnreadable` or
+`ClusterUnreachable`. An offering whose bundle names no producer is refused
+with `OfferingWithoutProducer`.
+
+### Deleting a block in use
+
+A change that deletes or retires a block always needs a person
+(`DestructiveNeedsPerson`). Before that, Pacto reads who uses the block and
+refuses the change with the kind's in-use code, such as `VersionInUse` for a
+service version or `OfferingInUse` for an offering. The refusal names up to
+ten places and counts the places you may not see, without naming them. When
+the uses cannot be read, or a kind cannot tell yet, the change is refused
+too: an unknown answer never counts as "not in use".
+
+`pacto block publish` checks the uses again, so a consumer that appears after
+the plan still blocks the delete. Publish also compares the block's head in
+the registry with the head the plan read. When another publish moved it in
+between, the publish is refused with `PlanStale`; plan again and review the
+new plan.
+
+### What Pacto labels
+
+Every object Pacto writes for a block carries the same labels, so any object
+leads back to its block, service and environment:
+
+| Key | Value |
+|---|---|
+| `app.kubernetes.io/managed-by` | `pacto` |
+| `pacto.trianalab.io/block` | the block's name |
+| `pacto.trianalab.io/block-version` | the block's version |
+| `pacto.trianalab.io/service` | the consuming service |
+| `pacto.trianalab.io/environment` | the environment |
+| `pacto.trianalab.io/source` (annotation) | the block as `<repository>@<digest>` |
+
+`pacto block test` renders the block and refuses an object that lacks one of
+these labels with `ObjectNotLabeled`.
+
+`pacto block test <ref> --sandbox --stage <namespace>/<name>` starts a sandbox
+instance of a published offering on that Stage. It is a provision operation
+proposed with your identity, so the provision gates and the approval rules
+apply. A sandbox never runs in production (`SandboxInProduction`). Its
+resource carries `pacto.trianalab.io/expires`, and the Crossplane adapter
+deletes it once that time has passed.
+
+Objects Pacto adopts or wraps are labelled only when their ownership moves to
+Pacto. Objects Pacto only observes are never labelled.
+`pacto block list --touched --relation <relation>` lists what Pacto touches
+by relation: `managed`, `adopted`, `wrapped` or `observed`. With no inventory
+source configured, the list is partial.
+
+#### The managed-by migration
+
+Releases before this one wrote `app.kubernetes.io/managed-by: pacto-operator`.
+The operator now writes `pacto`, reads both values and relabels the objects
+it owns on its next reconcile, with one `PactoRelabeled` Event and one log
+line per batch. `pacto block list --touched --relation managed` marks an object
+that still carries the old value as `legacy`. Both values are read until
+core 6. Once the operator has relabelled its objects, downgrading to an earlier
+operator is unsupported: an earlier operator does not recognize the objects
+labelled `pacto`.
+
+## Starter catalog { #starter-catalog }
+
+With `profile: idp`, the platform team publishes the offerings developers
+consume and the golden paths they start from. Each Pacto release also
+publishes a starter catalog: signed offerings and golden paths you copy into
+your registry, so developers have something to consume on the first day.
+
+The catalog is optional. Once copied, its entries are ordinary bundles in
+your registry: the same [registry discovery](../operational-graph-reference.md),
+acceptance rules, gates and adapter apply to them as to anything your team
+writes. Pacto shows only who signed each one. Platform mode works with no catalog
+at all: `pacto block list --kind offering` then answers an empty, complete
+list.
+
+### What it holds
+
+| Entry | Kind | What a consumer gets |
+|---|---|---|
+| `postgresql` | offering | A PostgreSQL database run by CloudNativePG or Amazon RDS, picked per environment, with point-in-time recovery |
+| `bucket` | offering | An S3-compatible bucket |
+| `queue` | offering | A NATS JetStream queue |
+| `http-route` | offering | An HTTP or HTTPS route through the Gateway API; see [Expose a service over HTTPS](#expose-a-service) |
+| `certificate` | offering | A cert-manager certificate from an allowed issuer |
+| `oidc-auth` | offering | An OpenID Connect login in front of a route |
+| `dns-record` | offering | A DNS record published by external-dns |
+| `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
+| `secrets-store` | offering | Secrets from OpenBao or a cloud secret manager, synced by External Secrets Operator |
+| `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
+| `cache` | offering | A Valkey cache |
+| `observability` | offering | An OTLP endpoint and auto-instrumentation through the OpenTelemetry Operator |
+| `backup` | offering | Scheduled Velero backups as CSI snapshots, file copies or database-native backups |
+| `model` | offering | An OpenAI-compatible model endpoint, self-hosted on KServe or from a provider, with a quota per calling workload |
+| `pacto` | offering | A child Pacto installation that inherits its parent's publishers and then governs itself |
+| `http-postgres` | golden path | An HTTP API with a database and its backups, in Go, Python, Java, Node or .NET |
+| `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
+| `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
+
+Each offering comes with a Crossplane Configuration package: an XRD and
+Compositions that compose Kubernetes objects in the consumer's namespace
+through provider-agnostic Crossplane functions, with no Crossplane provider
+and no stored credential. The one exception is the `rds` producer of
+`postgresql`, which an environment picks and which needs the Crossplane AWS
+RDS provider signed in by workload identity. Some compose another project's
+objects, so that project must run: CloudNativePG for `postgresql`, the
+Gateway API and Envoy Gateway for `http-route` and `oidc-auth`, cert-manager for `certificate`,
+external-dns for `dns-record`, Flux for `vcluster`, `cache` and `pacto`, External Secrets
+Operator for `secrets-store`, agent-sandbox for `agent-sandbox`, the
+OpenTelemetry Operator for `observability`, Velero for `backup` and Envoy
+AI Gateway (plus KServe for self-hosted models) for `model`. Each of these
+ships setup steps: `pacto block get offering/<name> --setup generic`. Every offering schema is closed and
+tiered and lists its classes as an enum, as the
+[offering parameter rules](#offering-schema) require of any offering.
+Every image, function and upstream chart a Composition uses is pinned by
+digest. The vcluster chart has no upstream OCI release, so each Pacto
+release mirrors its upstream archive byte for byte to
+`ghcr.io/trianalab/pacto/mirror/vcluster-chart` and the Compositions pin
+that digest.
+
+### Before you start
+
+- An installation with `profile: idp` and Crossplane, with
+  `idp.crossplane.install=true` or one that already runs. See
+  [Choose an installation profile](../integrations/kubernetes/installation.md#idp).
+- A registry path your organization publishes to, such as
+  `ghcr.io/acme/pacto`, and credentials that may push there.
+- For routes, certificates and logins: the gateway, cert-manager and the
+  installation's allowed lists, set up in
+  [Expose a service over HTTPS](#before-you-ask-for-a-route).
+
+### Copy it into your registry
+
+Plan the copy, review it, then publish exactly that plan:
+
+```bash
+pacto block plan offering --start catalog --registry ghcr.io/acme/pacto -o json > catalog.plan.json
+pacto block publish --plan catalog.plan.json
+```
+
+Run the plan without `-o json` to read its rows.
+
+`--start catalog` reads the catalog published with your Pacto version.
+`--start catalog:oci://ghcr.io/trianalab/pacto/starter-catalog:<version>`
+names one version, and any other signed catalog works the same way.
+
+Before it reads a byte of the catalog, Pacto checks its signature: by default
+against the Pacto release workflow, or against `--signer` and `--issuer`, or
+against a key or trust config with `--trust`. It refuses a catalog whose own
+version differs from the tag you named. The publish checks the catalog
+again, so give it the same `--signer`, `--issuer` or `--trust`. The plan
+lists one row per entry:
+
+- `copy`: the entry lands at `<registry>/<name>`, and a Crossplane package at
+  `<registry>/crossplane/<name>`, byte for byte with its signatures. Your
+  copy still reads as signed by TrianaLab.
+- `keep`: the repository already holds a tag, so it is yours and the copy
+  never overwrites it.
+- `rewrite`: a golden path whose references name other entries of the same
+  catalog. Pacto points them at your copies, pinned by digest, and signs the
+  rewritten golden path as you on publish, with your login or `--sign-key`.
+- `skip`: a golden path that references an entry you `keep`, whose repository
+  does not hold the catalog's revision of it. Pacto does not copy it: pinned
+  to your own offering, it would name a revision that is not there. Copy it
+  by hand, pinned to your own version.
+
+A copy writes its version tag last, so a publish that fails half way leaves
+the entry untagged and the next plan copies it again. The publish prints
+each entry's action, where it landed and its organization index entry.
+
+The copy writes with the credentials of the person who runs
+`pacto block publish`; Pacto records nothing as itself.
+
+The plan also holds one Crossplane `Configuration` per package it copies,
+after its first document. Apply them once the publish succeeds:
+
+```bash
+jq -r .declarations catalog.plan.json | awk 'seen; /^---$/ { seen = 1 }' | kubectl apply -f -
+```
+
+### Accept what you copied
+
+A copied offering is declared, and its publisher reads `trianalab`. Developers
+cannot consume it until your installation accepts that signer: add a publisher
+rule, pin or policy that covers the Pacto release identity, or re-sign the
+bundles in your own CI. Until then it is listed with the reason
+`not-accepted`; see
+[Offerings you may consume](#offerings-you-may-consume).
+The golden paths Pacto rewrote are already signed by you.
+
+### Add your own
+
+Your own offerings sit beside the copied ones with no Pacto change:
+
+- Push an offering bundle to your registry, signed by your CI.
+- Write an XRD and Compositions, and accept the
+  [inferred offering](#accept-an-inferred-offering) the
+  operator reads from it.
+
+Both follow the [offering parameter rules](#offering-schema):
+`pacto validate` refuses an open schema with `OfferingSchemaOpen` and a
+default outside its own range with `DefaultOutOfRange`. Your offerings list
+your organization as publisher.
+
+### Replace or remove an entry
+
+Names decide which offering is yours. To replace a copied entry, remove it,
+then push your own under the same name. An offering you push before the copy
+is never touched, and copying the catalog again reads `keep` for it:
+"exists (yours)".
+
+To remove an entry, delete it from the registry and the cluster: every tag of
+its repository, the organization index tags (`<registry>/pacto-index`) whose
+entry names it and its Crossplane `Configuration`.
+
+```bash
+oras manifest delete --force ghcr.io/acme/pacto/queue:1.0.0
+oras manifest delete --force ghcr.io/acme/pacto/pacto-index:<tag naming queue>
+kubectl delete configurations.pkg.crossplane.io <configuration of queue>
+```
+
+An index entry left behind whose bundle is gone reads
+`REGISTRY_LISTING_ENTRY_UNREADABLE`, and the answer reads `partial`, so the
+offering reads unknown, never absent.
+
+### Readiness from the start
+
+Both golden paths declare a readiness section with `minScore: 80`, including
+a `tls-certificate` claim: the route's certificate is Ready and not expiring.
+A service created from a golden path with `pacto init --from` or
+`pacto block plan golden-path` starts with those claims as required checks:
+each claim keeps its `id`, `type`, `category`, `weight` and `description`,
+reads `not-done` with the evidence
+`required by golden path <name> <version>; add evidence` and expires 90 days
+after creation.
+
+The new service therefore scores below its `minScore` until its owner adds
+evidence, and promotion to production holds with `READINESS_BELOW_MINIMUM`.
+A golden path without a readiness section reads "no readiness checks" on its
+row, and the services created from it carry the `no-readiness` gap.
+
+### Who published an offering
+
+`pacto fleet offerings` prints a `PUBLISHER` column, and the dashboard's
+Offerings list shows the publisher as one muted line under the offering name,
+with the signer, issuer and signature status in its provenance mark. The
+label is the GitHub owner of a workflow identity, an email, `key:` and the
+first 12 hex digits of a public key's fingerprint, `unsigned` or
+`not checked`. The label names who signed; whether your installation accepts
+that signer is the acceptance, read separately.
+
+```text
+$ pacto fleet offerings
+OFFERING     PROVENANCE  FROM                                      CLASSES   ASOF                  PUBLISHER
+certificate  declared    ghcr.io/acme/pacto/certificate 1.0.0      issued    2026-12-02T10:00:00Z  trianalab
+http-route   declared    ghcr.io/acme/pacto/http-route 1.0.0       gateway   2026-12-02T10:00:00Z  trianalab
+redis-cache  declared    ghcr.io/acme/offerings/redis-cache 1.0.0  small     2026-12-02T10:00:00Z  acme
+asOf 2026-12-02T10:05:00Z  completeness complete
+```
+
+## Expose a service over HTTPS { #expose-a-service }
+
+A service reaches users through three offerings of the
+[starter catalog](#starter-catalog): `http-route` serves it at a host,
+`certificate` gives that host a TLS certificate and `oidc-auth` puts a login
+in front of it. The service's contract asks for all three; the platform
+decides which hosts, issuers and identity providers are allowed, and Pacto
+refuses anything outside them before a resource exists.
+
+### Before you ask for a route
+
+The platform team installs the implementations and sets the installation's
+allowed lists in the operator chart, under `profile: idp` with Flux:
+
+```yaml
+profile: idp
+idp:
+  flux: {install: true}
+  crossplane: {install: true}
+  gateway: {install: true}
+  certManager: {install: true}
+  allowed:
+    domains: [apps.acme.io]
+    issuers: [letsencrypt]
+    identityProviders:
+      - name: corp-sso
+        issuer: https://sso.acme.io
+        clientID: invoices
+        clientSecret: {name: corp-sso-client, key: client-secret}
+        namespaces: [invoices]
+```
+
+- `idp.gateway.install` installs Envoy Gateway through Flux, pinned by
+  digest, and the two GatewayClasses the reference compositions target:
+  `pacto` (public, a LoadBalancer Service) and `pacto-internal` (a ClusterIP
+  Service).
+- `idp.certManager.install` installs cert-manager the same way. The issuers
+  in `idp.allowed.issuers` are ClusterIssuers you create.
+- Each install is refused outside profile idp, without Flux and when that
+  implementation already runs. See the
+  [Helm values reference](../integrations/kubernetes/helm-reference.md).
+
+### Ask for a route
+
+The service names one configuration per offering, and the configurations
+point at each other by name:
+
+```yaml
+configurations:
+  - name: route
+    ref: oci://ghcr.io/acme/pacto/http-route:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {class: gateway, host: invoices.apps.acme.io, visibility: public, tls: {certificate: tls}, auth: {policy: login}}
+  - name: tls
+    ref: oci://ghcr.io/acme/pacto/certificate:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {class: issued, host: invoices.apps.acme.io, issuer: letsencrypt}
+  - name: login
+    ref: oci://ghcr.io/acme/pacto/oidc-auth:1.0.0@sha256:<digest>
+    configuration: provisioning
+    values: {class: oidc, identityProvider: corp-sso, route: route}
+```
+
+`tls.certificate` names the configuration that provides the `certificate`
+offering, and `route` the one that provides `http-route`: a name that points
+at another offering is refused with `ParameterOutOfRange`, listing the
+configurations that fit. The provider adapter renders each name as the object
+it created for that configuration in the same environment.
+
+A `public` route needs `tls`, or it is refused with `PublicRouteWithoutTLS`.
+An offering whose producer ships a web UI may declare a `ui` block that
+composes the same four offerings: `route`, `tls`, `hostname` (a
+`dns-record`) and `login` (an `oidc-auth`). The UI stays inside the cluster
+until `ui.expose` is on, and an exposed UI with no `login` slot is refused
+with `UIExposedWithoutLogin`. The offering page's "Expose the UI" switch fills the four
+slots from the catalog and shows the composite declaration.
+A public route lands on the `pacto` GatewayClass and an `internal` one on
+`pacto-internal`, so an internal route never reaches the public proxy.
+
+### The allowed lists
+
+Every value an offering field closes against a list is checked against the
+list of the installation its environment targets. Lists are never merged
+across installations.
+
+| Field rule | Allowed when | Refused with |
+|---|---|---|
+| `x-pacto-allowed: domains` | The host equals an allowed domain or ends with `.` and one, ignoring case and a trailing dot; a host with `*` is refused | `HostNotAllowed` |
+| `x-pacto-allowed: issuers` | The issuer is in the list | `IssuerNotAllowed` |
+| `x-pacto-allowed: identity-providers` | The identity provider is in the list | `IdentityProviderNotAllowed` |
+| `x-pacto-allowed: models` | The model class is in the list (`idp.allowed.models`); the `model` starter closes its `class` with it | `ClassNotOffered` |
+
+An empty list allows nothing. Where no list was read, such as
+`pacto validate` offline or `pacto_check`, the field gets the note
+`ALLOWED_LIST_UNCHECKED`: the value is checked when the provision is planned,
+against the list of its environment, and an unread list there holds the
+change for a person. An unread list never passes. Each refusal names the
+allowed values and the next step; see the
+[refusal reference](../refusal-reference.md).
+
+### A host belongs to one service
+
+A suffix rule alone would let any team claim another team's host. So the
+provision gate also refuses a host another service already holds, with
+`HostNotAllowed` and `host is held by <service> in <environment>`: a
+current, signed provisioning report of that service's route or certificate
+for the host, read through your view of the fleet. When the gate cannot read
+the provisioning reports of the environment, the check reads Unknown and a
+person decides.
+
+### The compositions check the lists too
+
+The Pacto gate covers changes made through Pacto. Anyone with RBAC on the
+`catalog.pacto.trianalab.io` kinds can create a resource directly, so every
+reference composition reads the lists from the ConfigMap
+`<release>-idp-allowed` and checks them again. A host, issuer or identity
+provider outside them composes nothing, and the resource reads `Ready` False
+with the reason, which the adapter reports.
+
+The `oidc-auth` composition copies an identity provider's client secret only
+into the namespaces its entry lists in `namespaces` (none by default). A
+resource in any other namespace gets no secret and no login.
+
+### Certificates that expire
+
+The certificate composition publishes the certificate's end of validity as
+`status.expiresAt`. The resource raises `PROVISIONING_EXPIRING`, a warning
+within 14 days of it and an error once past. Both golden
+paths of the starter catalog require a `tls-certificate` readiness claim, so
+a created service keeps its readiness below `minScore` until its owner shows
+the certificate is Ready and renewing.
+
+### DNS records
+
+`idp.externalDNS.install` installs external-dns through Flux. It publishes
+the host of every route and the record of every `dns-record` resource, only
+under `idp.allowed.domains`, and removes a record when its route or resource
+goes. A name outside the allowed domains is `HostNotAllowed`.
+
+external-dns reaches your DNS zone through federated identity
+(`idp.externalDNS.serviceAccountAnnotations`); a Secret of static keys is
+refused under profile idp. The `dns-record` offering ships setup steps for
+AWS, Google Cloud, Azure and any other provider, plus a prompt for an agent:
+
+```bash
+pacto block get offering/dns-record --registry ghcr.io/acme/pacto --setup aws
+```
+
+### Bring another gateway
+
+The reference `http-route` composition targets the GatewayClass names only.
+To use another Gateway API implementation:
+
+1. Set `idp.gateway.install=false`. Flux removes the Envoy Gateway release and
+   keeps its CRDs.
+2. Install your implementation and create both GatewayClasses, `pacto` and
+   `pacto-internal`, for it.
+
+Routes and certificates keep serving HTTPS with the same contracts. The
+reference `oidc-auth` composition composes an Envoy Gateway `SecurityPolicy`,
+so with another implementation it reads `Ready` False with its reason, raised
+as a `provisioning` attention item. Replace it with an `oidc-auth`
+composition for your implementation: publish it as your own `oidc-auth`
+package, as
+[Replace or remove an entry](#replace-or-remove-an-entry)
+describes. Contracts do not change.

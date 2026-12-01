@@ -103,11 +103,14 @@ func CoverageRecord(c Coverage, pactoVersion string, now time.Time) Record {
 }
 
 // ExpectedID is the id r must carry: a coverage record's is a function of its
-// snapshot, every other kind's is ID(kind, service, old, new). An operation
+// snapshot, a feedback record's of the report, every other kind's is ID(kind, service, old, new). An operation
 // record's id is a Kubernetes UID, which this never matches.
 func ExpectedID(r Record) string {
-	if r.Kind == KindCoverage && r.Coverage != nil {
+	switch {
+	case r.Kind == KindCoverage && r.Coverage != nil:
 		return ID(KindCoverage, CoverageService, "", r.Coverage.SnapshotAsOf.UTC().Format(time.RFC3339))
+	case r.Kind == KindFeedback:
+		return feedbackID(r)
 	}
 	return ID(r.Kind, r.Service, r.OldRevision, r.NewRevision)
 }

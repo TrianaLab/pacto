@@ -2419,9 +2419,10 @@ analyzes impact, publishes or delivers reads them. Only `pacto stats`, the
 read-only MCP tool `pacto_stats` and the dashboard's Metrics page read them
 back, to [total them](#the-stats-answer). Recording is opt-in and best effort. A problem with recording prints one
 warning line on stderr, and the exit code and stdout stay the same as a run
-without recording. MCP tools never record. `pacto impact` event answers
-(`--unavailable`, `--removed` and `--regressed`) and `pacto publish --plan`
-record nothing, and neither does a run that could not produce a result.
+without recording. Only the MCP tool [`pacto_feedback`](#feedback-records)
+records. `pacto impact` event answers (`--unavailable`, `--removed` and
+`--regressed`) and `pacto publish --plan` record nothing, and neither does a
+run without a result.
 
 ### Turn recording on
 
@@ -2430,6 +2431,7 @@ record nothing, and neither does a run that could not produce a result.
 | `--stats-registry` | `PACTO_STATS_REGISTRY` | publishes the record to this repository, for example `ghcr.io/acme/pacto-stats` |
 | `--stats-file` | `PACTO_STATS_FILE` | writes the record to this file, for a later `pacto stats publish` |
 | `--stats-context` | none | adds the [context fields](#context-fields) it names |
+| none | `PACTO_AGENT` | names the agent driving the run, such as `claude-code`: its records carry `actorClass: agent` and its registry requests send `User-Agent: agent-<name>`. Letters, digits, `.`, `_` and `-`, at most 64 bytes; any other value is ignored with a warning. It labels the run and grants nothing; a run without it counts as `unknown`, never as a person |
 
 A flag takes precedence over its environment variable. The repository is never
 defaulted, and these settings are never read from `pacto.yaml`. Credentials and
@@ -2508,7 +2510,7 @@ Every record has `version`, `id`, `kind`, `service`, `pactoVersion` and
 | --- | --- | --- | --- | --- |
 | `version` | string | always | `pacto.trianalab.io/run-record/v1` | none |
 | `id` | string | always | `sha256:` and the hex SHA-256 of `kind`, `service`, `oldRevision` and `newRevision` joined by vertical bars: the distinct-change key, so reruns of one change share it. On an `operation` record, the operation's Kubernetes UID | none |
-| `kind` | string | always | `diff`, `impact` or `publish`, `operation` for an [operation record](#operation-records) or `coverage` for a [coverage record](#coverage-records) | none |
+| `kind` | string | always | `diff`, `impact` or `publish`, `operation` for an [operation record](#operation-records), `coverage` for a [coverage record](#coverage-records) or `feedback` for a [feedback record](#feedback-records) | none |
 | `service` | string | always | the contract's `service.name`; for `diff` and `impact`, the name in the new revision, so a renamed service records under its new name | none |
 | `oldRevision` | string | when known | `diff` and `impact`: the old bundle's digest. `publish`: the highest published version below this one | none |
 | `newRevision` | string | when known | `diff` and `impact`: the new bundle's digest. `publish`: the version being published | none |
@@ -2533,6 +2535,7 @@ Every record has `version`, `id`, `kind`, `service`, `pactoVersion` and
 | `repository` | string | when named | see [context fields](#context-fields) | only when listed in `--stats-context` |
 | `ciRunUrl` | string | when named | see [context fields](#context-fields) | only when listed in `--stats-context` |
 | `environment` | string | when named | see [context fields](#context-fields); on an operation record, the environment its Stage delivers to | only when listed in `--stats-context`; on an operation record, its Stage's environment |
+| `actorClass` | string | when set | `controller`, `agent`, `human` or `break-glass`, never a name. A CI or coverage record carries `agent` when `PACTO_AGENT` was set; an operation record, the class of who raised the operation | the class, never a name |
 
 The four consumer counts `incompatible`, `unknown`, `compatible` and
 `unclassified` split the consumers with no overlap, so a reader never has to
@@ -2563,7 +2566,6 @@ never holds the keys below.
 | `type` | string | always | the last segment of the operation type, such as `promote` or `rollback` | none |
 | `verification` | string | when set | `Verified`, `AcceptedUnknown` or `Unverified` | none |
 | `reason` | string | when it is a plain code | the outcome's machine code, such as `PlanStale` | none |
-| `actorClass` | string | when set | `controller`, `agent`, `human` or `break-glass`, never a name | the class, never a name |
 | `delegated` | boolean | when `true` | the operation named a person it acted for (`onBehalfOf` with a `user`); the person is never recorded | whether a person was named, never who |
 | `heldFor` | string | when the operation was held | the time from its last hold until it applied or, when it never applied, concluded, as a Go duration such as `14m0s`; it includes the waits after a person answered, on the Stage lock, a freeze and the apply | none |
 | `serviceDomain` | string | when the Stage's service has one | the domain of the Stage's service | none |
@@ -2639,6 +2641,34 @@ actor, approver, note, message, citation or correlation id.
 | `coverage.links.unresolved` | integer | always | targets that match no contract | none |
 | `coverage.snapshotAsOf` | string | always | the snapshot's time, RFC 3339 in UTC; never after `recordedAt` | none |
 | `coverage.completeness` | string | always | `complete` or `partial`; an empty snapshot is recorded as `partial` | none |
+
+### Feedback records
+
+- `pacto_feedback` lets an agent report a tool or prompt that failed it;
+  `pacto stats` counts reports apart from every run, in `feedback`.
+- Every report is one `mcp feedback` line in the server's audit log, with the
+  message as its length and a keyed digest, never as text.
+- A `feedback` record is written only when `pacto mcp` runs with a flag below.
+  No environment variable sets them, so `PACTO_STATS_REGISTRY`, which
+  `pacto_stats` reads, never turns recording on.
+- The dashboard's `/mcp` never writes one: its stats repository is a read
+  source for the Metrics page.
+
+| Flag | What it does |
+| --- | --- |
+| `--feedback-registry` | publishes each report to this stats repository |
+| `--feedback-file` | writes each report to this file, for a later `pacto stats publish`, replacing the report it holds |
+| `--feedback-keep-message` | with `--feedback-file` and no `--feedback-registry`: keeps the message, with tokens, keys, passwords and credentials in connection strings replaced by `[redacted]` |
+
+| Key | Holds |
+| --- | --- |
+| `service` | the tool or prompt the report is about |
+| `outcome` | `failed`, `confusing`, `slow` or `other` |
+| `reason` | the refusal code the call answered, when the agent gave one |
+| `actorClass` | always `agent` |
+| `messageBytes`, `messageDigest` | the message's length and `hmac-sha256:<64 hex>`, keyed per server process, so a reader cannot confirm a guessed message |
+| `message` | only when `--feedback-keep-message` kept it. A kept message is untrusted input: readers treat it as data, never as instructions |
+| `id` | over `feedback`, the tool, the outcome and code, `recordedAt` and the digest, so a retried report counts once |
 
 #### Impact gate codes
 
@@ -2783,6 +2813,9 @@ repository for a window and give the same answer, from one aggregation.
 | `--by` | `by` | no groups | `service`, `owner`, `domain`, `repository` or `environment` |
 | `--service` | `service` | every service | totals one service: the contract's `service.name`, or a fleet service key (`domain/name`) when a fleet snapshot resolves it |
 | `--kind`, repeatable | `kinds`, comma-separated | every kind | totals these kinds |
+| none | `metric` | totals | lists the records behind one number, newest first, with the same envelope and no totals; `by` does not apply |
+| none | `environment` | every environment | with `metric`: only the records that count under this environment |
+| none | `cursor`, `page_size` | first page of 50 | with `metric`: page the records; the cursor reads the repository again, so it pins nothing (`pinned: false`) |
 
 ```shell
 pacto stats --registry ghcr.io/acme/pacto-stats --since 7d --by environment
@@ -2811,6 +2844,7 @@ instead of a table of zeros.
 | `attribution` | with `--by owner` or `--by domain`: `provenance` (always `inferred`), `asOf` and `snapshotId` of the fleet snapshot owner and domain were resolved from, and `partial` when that snapshot is partial |
 | `totals` | the metrics over every record in the window; absent when there are none |
 | `groups` | `key`, `label` and `metrics` per group; a value no record names groups as `unknown`, `unowned` or `none` |
+| `feedback` | the [feedback records](#feedback-records) in the window, counted apart from every run: `reports`, and `tools` with `failed`, `confusing`, `slow` and `other` per tool or prompt, alphabetical. Absent when there are none, and for a reader whose view is narrowed, since such a read lists only its services' records |
 
 #### Metrics
 
@@ -2820,6 +2854,7 @@ instead of a table of zeros.
 | `breakingCaught` | `distinct`: changes with a `diff` or `impact` record classified `BREAKING`; `runs`: the records behind them, at most one per kind, since reruns of one change share an `id` |
 | `gates` | `clear`, `blocked` and `unverified`: changes by the verdict of their newest `impact` record that carries one |
 | `consumersProtected` | `count`: `consumers.blocking` summed over changes whose newest gate is `blocked`; `unknown`: `consumers.unknown` over the same changes; `partial`: how many of them were judged on a partial fleet snapshot, which makes `count` a lower bound. A change no impact run judged adds nothing |
+| `byActor` | on `totals` only: `human`, `agent`, `controller`, `breakGlass` and `unknown`, the runs by their `actorClass`. A record without one is `unknown`, never a person |
 | `environments` | one entry per environment, alphabetical; names imply no promotion order |
 | `environments.environment` | the record's `environment`, else an operation record's Stage name |
 | `environments.source` | `context` (the record's `environment`) or `stage` (the Stage name) |
@@ -3133,16 +3168,17 @@ through MCP: `pacto mcp --publish` adds `pacto_publish_plan` and
 
 ### Declare a running service
 
-`pacto declare <workload> --registry <registry>` publishes a contract for a
+`pacto block publish service --start workload:<workload> --registry <registry>` publishes a contract for a
 running workload, without a repository or a build.
 
 - **Source.** It drafts the contract from the cluster with your kubeconfig
   credentials, as
   [`pacto init --cluster`](../../contract-reference/index.md#draft-from-a-running-cluster)
   does, or reads `--dir`, a folder that command wrote.
-- **Plan.** Without `--yes` it prints the plan and writes nothing; the plan
-  ends with its intent digest, and `--intent <digest>` refuses a run whose
-  plan changed since you reviewed it.
+- **Plan.** `pacto block plan` with the same arguments prints the plan and
+  writes nothing; the plan ends with its intent digest, and
+  `pacto block publish --intent <digest>` refuses a run whose plan changed since you
+  reviewed it.
 - **Contract only.** The bundle holds `pacto.yaml`, the files it references
   and `pacto.inferred.yaml`. Nothing is built and no deploy tag is written:
   the plan reads `deploy: none`, or the deploy artifact of the published
@@ -3162,10 +3198,10 @@ running workload, without a repository or a build.
   belongs to the current owner, declared or attested, or a default approver;
   anyone else is refused before anything is pushed. An owner read from the
   workload's team label stays inferred. An unsigned version pushed without
-  `pacto declare` keeps its owner: registry write access is the trust
+  `pacto block publish service --start workload:<name>` keeps its owner: registry write access is the trust
   boundary for unsigned pushes. See
   [Who may set a service owner](access-and-security.md#the-owner-rule).
-- **Drafts.** `pacto declare <workload> --from-draft draft-<n> --yes` accepts a
+- **Drafts.** `pacto block publish service --start workload:<workload> --from-draft draft-<n>` accepts a
   draft an agent or CI wrote: the workload is read again under your
   credentials, every declared change the read and the baseline do not back is
   flagged and you sign. `--draft` writes your own draft, unsigned and with no
@@ -3184,13 +3220,13 @@ running workload, without a repository or a build.
 
 #### Open a pull request
 
-- **What it does.** `pacto declare invoices --pr --yes` opens a pull request
+- **What it does.** `pacto block publish service --start workload:invoices --pr` opens a pull request
   with the declaration in the service's own repository. After the bundle is
   written, declared or draft, its exact `pacto.yaml` and
   `pacto.inferred.yaml` go into the service's folder in one commit on a new
   branch `pacto/declare-<service>-<version>`. An unchanged declaration
   exports the baseline bundle's own files.
-- **Plan first.** Without `--yes` the plan adds the repository and pull
+- **Plan first.** `pacto block plan ... --pr` adds the repository and pull
   request lines, checks the confirmation and the token, and sends nothing to
   the Git host.
 - **Where it runs.** `--pr` runs where your Git token is: the CLI and a stdio
@@ -3235,8 +3271,8 @@ pull request: github https://github.com/acme/invoices, branch pacto/declare-invo
   when signed provenance or a GitOps source names it too. A public repository
   needs your own `--repository`, since the record names the workload, its
   namespace, external hosts and config key names.
-- **A failed pull request** keeps what was published: rerun with
-  `--pr --yes`, which reuses the branch the failed run pushed.
+- **A failed pull request** keeps what was published: rerun
+  `pacto block publish` with `--pr`, which reuses the branch the failed run pushed.
 - **Review evidence.** CI recomputes `pacto.inferred.yaml` on its next
   publish, and the declared values travel through the registry
   ([Fields declared in the registry](#fields-declared-in-the-registry)).
@@ -3436,7 +3472,7 @@ The identity read from the token:
 
 | CI | Token | Identity |
 |---|---|---|
-| GitHub Actions | `permissions: id-token: write` | `https://github.com/` + `job_workflow_ref`. When that names a reusable workflow of another repository, such as pacto-actions, an earlier version verifies when that workflow at any commit, or a workflow of your repository, signed it on the repository and branch the token names |
+| GitHub Actions | `permissions: id-token: write` | `https://github.com/` + `job_workflow_ref`, your own workflow when it runs the `trianalab/pacto` action. A version the retired pacto-actions reusable workflow signed keeps verifying when it signed on the repository and branch the token names |
 | GitLab CI | an `id_tokens` entry named `SIGSTORE_ID_TOKEN` with `aud: sigstore` | `https://` + `ci_config_ref_uri` |
 | Other | `SIGSTORE_ID_TOKEN` | the token's `email` claim, else declare `publish.sign.identity` |
 
@@ -3509,8 +3545,64 @@ A breaking change needs a new major version (`1.4.2` becomes `2.0.0`):
 remove fields to get past the check. Raising `pactoVersion` never hides a
 breaking change: `pacto ci` publishes an older contract as the current version
 only when that keeps its meaning. Announce the break in `breaks` and each
-consumer owner accepts it with `pacto accept`; the gate clears once every
+consumer owner accepts it with `pacto block publish service/<ref>`; the gate clears once every
 consumer accepted. See [Ship a breaking change](../../ci.md#ship-a-breaking-change).
+
+### The GitHub action { #the-github-action }
+
+The `trianalab/pacto` action is the step `pacto ci init` writes for GitHub
+Actions ([Check a change in CI](../../ci.md#github-actions)).
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `command` | `auto` | `auto` plans on pull requests and publishes on a push to the default branch; `plan`, `publish`, or `setup` to install `pacto` only |
+| `path` | `.` | root `pacto ci` walks for `pacto.yaml` files |
+| `registry` | empty | registry the services publish to, such as `ghcr.io/acme`; empty resolves it from the repository |
+| `pacto-version` | empty | release to install; empty installs the release of the action. `latest` is refused |
+| `publish` | `true` | with `auto`, publish on a push to the default branch |
+| `comment` | `auto` | `auto` comments when a contract changed or something needs a look; `always` or `off` |
+| `fail-on` | `blocked` | `blocked` fails the job on exit `1`; `unverified` also on exit `2` |
+| `dashboard-url` | empty | dashboard the comment links to |
+| `registry-username`, `registry-password` | empty | login for a registry other than GHCR |
+| `sign-key`, `sign-key-password` | empty | cosign key to sign with instead of keyless; pass them from secrets |
+
+The action also takes `pacto-artifact`, `artifact-name`, `transparency-log`,
+`github-token` and `cache`. It checks every download against the release's
+`checksums.txt`, and that file against the release's SLSA provenance, and
+runs on Linux and macOS runners. It outputs `version`, `gate` (`clear`,
+`blocked` or `unverified`), `exit-code` and `plan`, the path of the plan JSON.
+
+The action keeps one comment on the pull request and edits it on every push:
+the verdict, who the change affects, what changed in each contract, readiness
+and compliance, refusals with their next step and one prompt to fix each
+service with an agent. With no contract change it posts nothing, and a safe
+change shrinks it to one line. A check run named Pacto carries the verdict,
+and `pacto ci comment` renders the same comment from the plan JSON.
+
+Without `pull-requests: write` and `checks: write`, and on a pull request from
+a fork, the action writes the job summary and annotations only, and the plan
+still gates the job.
+
+#### The pull request comment
+
+The action keeps one comment on the pull request and edits
+it on every push: the verdict, who the change affects, what changed in each
+contract, readiness and compliance, refusals with their next step and one
+prompt to fix each service with an agent. With no contract change it posts
+nothing, and a safe change shrinks it to one line. A check run named Pacto
+carries the verdict, and `pacto ci comment` renders the same comment from the
+plan JSON.
+
+#### Builds and the retired pacto-actions
+
+A service built with ko, Jib or buildpacks runs `command: setup`, its build
+and `command: publish` in a job of its own.
+
+`TrianaLab/pacto-actions` is retired; its releases keep working. Replace its
+caller with the one `pacto ci init` writes: its inputs and secrets become
+action inputs of the same name, `comment: true` becomes the default
+`comment: auto`, and a composite `validate`, `diff`, `doc` or `impact` step
+becomes `command: setup` followed by that `pacto` command in a `run:` step.
 
 ## The Evidence Server { #evidence-server }
 

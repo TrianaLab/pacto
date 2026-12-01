@@ -100,6 +100,13 @@ itself.
 `propose` with the plan's intent digest raises the operation, and refuses with
 `PlanStale` when anything moved since the plan.
 
+A restore (`pacto delivery propose --type restore --configuration <name>`)
+brings back the backup of one configuration through an offering that lists
+it under `x-pacto-restore`. It moves no version, admits only the namespace
+the backup came from or a new one a person names (`RestoreNotAllowed`), and
+waits for a person before it replaces anything. See
+[Restore a backup](../../provision-infrastructure.md#restore-a-backup).
+
 ### Operations Pacto raises { #confirm-a-new-publisher }
 
 The promoter raises its own operations and holds them for a person: a `trust`

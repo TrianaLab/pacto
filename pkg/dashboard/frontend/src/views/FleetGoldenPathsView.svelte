@@ -45,6 +45,7 @@
   const GUIDE = 'https://pacto.run/latest/developers/#golden-paths';
   // The fleet checks who signed a path against a publisher rule, pin or policy;
   // the path's own contract never decides who may sign it.
+  const NO_READINESS = 'Services created from it start without readiness checks.';
   const SIGNATURE_NOTE = 'Checked against a publisher rule, pin or policy. A path\'s own contract never decides who may sign it.';
   const pageOffset = $derived(urlInt(offset));
   const pageLimit = $derived(urlInt(limit) || PAGE_SIZE);
@@ -94,7 +95,7 @@
   const whyNoAccept = (t) => !t.acceptable ? 'Set dashboard.backstage.url to accept templates from this catalog'
     : t.nameTaken ? 'The name is held by a service that is no golden path'
       : canAccept || declares === null ? ''
-        : !declares ? `Accept it from a terminal: pacto declare ${t.entity}`
+        : !declares ? `Accept it from a terminal: pacto block plan golden-path/<name> --start inferred:${t.entity.replace(/^template:/, '')}`
           : 'Accepting needs update pactos in the installation namespace';
 
   // The Declare panel of the inferred golden path being accepted: opened by Accept, or
@@ -262,6 +263,7 @@
                   <span data-testid="path-signature" title={s.value === 'verified' ? SIGNATURE_NOTE : undefined}><IdentityBadge label={s.label} tone={s.value === 'verified' ? 'neutral' : s.tone} /></span>
                 </span>
                 {#if s.value === 'verified'}<span class="visually-hidden">{SIGNATURE_NOTE}</span>{/if}
+                {#if ref.noReadiness}<span class="t-meta gp-noready" data-testid="path-no-readiness">No readiness checks<ProvenanceMark label="No readiness checks" text={NO_READINESS} /></span>{/if}
               </td>
               <td data-label="Services created"><a data-testid="path-created" href={fleetServicesUrl({ createdFrom: ref.key })}>{formatCount(ref.created ?? 0)}</a></td>
               <td data-label="Non-compliant">{#if ref.nonCompliant}<a data-testid="path-noncompliant" href={fleetServicesUrl({ createdFrom: ref.key, status: 'NonCompliant' })}>{formatCount(ref.nonCompliant)}</a>{:else}0{/if}</td>
@@ -319,6 +321,7 @@
   .gp-inferred, .gp-inferred th { color: var(--c-text-2); font-weight: normal; }
   .gp-iname { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
   .gp-iname a { color: inherit; }
+  .gp-noready { display: flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-1); }
   .gp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; }
   .gp-actions a { color: var(--c-accent); }
   .gp-why { overflow-wrap: anywhere; white-space: normal; }

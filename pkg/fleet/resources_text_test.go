@@ -43,7 +43,7 @@ func TestConsumptionTextNamesEntryAndProvenance(t *testing.T) {
 }
 
 // ResourceLines prints owner and availability (unknown when unset), a cut
-// request list, each status and each consumption, as the CLI and TUI share it.
+// request list, each status and each consumption, as the CLI prints it.
 func TestResourceLines(t *testing.T) {
 	at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
 	u := OfferingUse{

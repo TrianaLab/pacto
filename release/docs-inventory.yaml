@@ -2750,3 +2750,116 @@
   phase: P5k
   done: true
   pending: null
+- path: docs/building-blocks.md
+  type: reference
+  audience: platform
+  job: 'How every block kind is declared, checked, planned, deleted and labelled.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#building-blocks
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#building-blocks as one H2 section; phase P8 condenses it and links it from the narrative pages.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P8
+  done: true
+  pending: null
+- path: docs/starter-catalog.md
+  type: reference
+  audience: platform
+  job: 'The signed starter catalog: what it holds, copying it, accepting and replacing entries.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#starter-catalog
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#starter-catalog as one H2 section; phase P8 condenses it and links it from the narrative pages.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P8
+  done: true
+  pending: null
+- path: docs/expose-a-service.md
+  type: reference
+  audience: platform
+  job: 'Serve a service over HTTPS with the http-route, certificate and oidc-auth offerings.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#expose-a-service
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#expose-a-service as one H2 section; phase P9 condenses it and links it from the narrative pages.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P9
+  done: true
+  pending: null
+- path: docs/offering-schema.md
+  type: reference
+  audience: platform
+  job: 'Offering parameter rules: closed schemas, allowed values, dependencies, refusals and setup.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#offering-schema
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#offering-schema as one H2 section; phase P14 condenses it and links it from the narrative pages.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: true
+  pending: null
+- path: docs/golden-path-templates.md
+  type: reference
+  audience: platform
+  job: 'Golden path variables, sensitive files and upgrades.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#golden-path-templates
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#golden-path-templates as one H2 section; phase P14 condenses it and links it from the narrative pages.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: true
+  pending: null
+- path: docs/mcp-agent-flows.md
+  type: reference
+  audience: agent
+  job: 'Related context, change notices, small answers and flows for a connected agent.'
+  duplicates: []
+  decision: merge
+  to: docs/mcp-reference.md#mcp-agent-flows
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/mcp-reference.md#mcp-agent-flows as one H2 section; phase P12 condenses it and links it from the narrative pages.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P12
+  done: true
+  pending: null
+- path: docs/maintainers/mcp-tool-review.md
+  type: record
+  audience: all
+  job: Records the MCP tool review of 510-S10 and the deprecated aliases it kept.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14
+  done: false
+  pending: null
+  reason: maintainer record outside the reader nav, added by wave 8 (510-S10)

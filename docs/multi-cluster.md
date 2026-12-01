@@ -101,7 +101,7 @@ For a private registry, add a pull-only Secret to the hub's
 ## A person approves each member
 
 The new cluster shows as pending on Data sources, in
-`pacto cluster list --registry ghcr.io/acme` and in `pacto_cluster_list`.
+`pacto cluster list --registry ghcr.io/acme` and in `pacto_fleet_clusters`.
 Compare the key id with the member's admin, then:
 
 ```sh

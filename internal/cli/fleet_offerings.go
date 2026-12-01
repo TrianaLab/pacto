@@ -28,7 +28,8 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			"its source object, producer, classes and the pacto block plan offering/<name> command a person runs to accept it. " +
 			"With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, " +
 			"each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), " +
-			"tunable fields with their bounds, guarantees and a snippet (in --output-format json) to add to a contract. " +
+			"tunable fields with their bounds, the values a field closed against an installation list may take (read from --detected), " +
+			"guarantees and a snippet (in --output-format json) to add to a contract. " +
 			"Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown.",
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: noCompletions,
@@ -41,7 +42,11 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			consumable, _ := cmd.Flags().GetBool("consumable")
 			limit, _ := cmd.Flags().GetInt("limit")
 			offset, _ := cmd.Flags().GetInt("offset")
-			f := fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: consumable, Limit: limit, Offset: offset}
+			detected, _ := cmd.Flags().GetString("detected")
+			f := fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: consumable}
+			if consumable {
+				f.Installations = fleet.DeclaredInstallations(cmd.Context(), svc.InstallationConfig(detected))
+			}
 			what := fleet.DeclarationDeclared
 			switch {
 			case inferred:
@@ -49,12 +54,20 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			case consumable:
 				what = "consumable"
 			}
+			p, offset, limit, err := cliPage(cmd, q, f, offset, limit)
+			if err != nil {
+				return err
+			}
+			f.Offset, f.Limit = offset, limit
 			res, err := q.Entities(f)
 			if err != nil {
 				return err
 			}
-			detected, _ := cmd.Flags().GetString("detected")
-			return printFleetOfferings(cmd, offeringsAnswer(q.SnapshotForSerialization(), res), what, detected, v.GetString(outputFormatKey))
+			answer := offeringsAnswer(q.SnapshotForSerialization(), res)
+			if format := v.GetString(outputFormatKey); format != "json" {
+				return printFleetOfferings(cmd, answer, what, detected, format)
+			}
+			return printJSON(cmd, p.answer(answer, offset+res.Count, res.NextOffset != nil))
 		},
 	}
 	f := cmd.Flags()
@@ -64,6 +77,7 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("inferred", "consumable")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
+	addPageFlags(cmd)
 	return cmd
 }
 
@@ -216,18 +230,27 @@ func printOfferingRows(w io.Writer, res *fleetOfferings, detected string) {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "OFFERING\tPROVENANCE\tFROM\tCLASSES\tASOF")
+	_, _ = fmt.Fprintln(tw, "OFFERING\tPROVENANCE\tFROM\tCLASSES\tASOF\tPUBLISHER")
 	for _, o := range res.Offerings {
 		if f := o.InferredOffering; f != nil {
 			printInferredOffering(tw, o, f, detected)
 			continue
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t-\t%s\n", o.Label, fleet.DeclarationDeclared, orDash(o.From), timeText(o.AsOf))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t-\t%s\t%s\n", o.Label, fleet.DeclarationDeclared, orDash(o.From), timeText(o.AsOf), publishersText(o.EntityRef))
 		for _, d := range o.Drift {
 			_, _ = fmt.Fprintf(tw, "\t%s\n", driftLine(d))
 		}
 	}
 	_ = tw.Flush()
+}
+
+// publishersText is who signed an offering row's providers, or a dash.
+func publishersText(e fleet.EntityRef) string {
+	t := orDash(strings.Join(e.Publishers, ", "))
+	if e.PublishersMore > 0 {
+		t += fmt.Sprintf(" +%d more", e.PublishersMore)
+	}
+	return t
 }
 
 // printInferredOffering prints an inferred offering's row, its producer and
@@ -238,7 +261,7 @@ func printInferredOffering(w io.Writer, o fleetOffering, f *fleet.InferredOfferi
 		from += fmt.Sprintf(" gen %d", f.Generation)
 	}
 	classes := orDash(strings.Join(f.Classes, ", "))
-	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", f.Offering, fleet.DeclarationInferred, from, classes, timeText(f.AsOf))
+	_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t-\n", f.Offering, fleet.DeclarationInferred, from, classes, timeText(f.AsOf))
 	_, _ = fmt.Fprintf(w, "\t\tproducer %s\n", f.Producer)
 	accept := app.DeclareRequest{Service: fleet.OfferingSubjectPrefix + f.Offering, From: o.From, Detected: cmp.Or(detected, "k8s:<namespace>/<configmap>")}.Command("")
 	if f.AcceptedAs != nil {
@@ -277,11 +300,14 @@ func printConsumable(w io.Writer, o fleet.EntityRef) {
 			state += ", deprecated"
 		}
 		_, _ = fmt.Fprintf(w, "%s  %s  %s  %s  %s, publisher %s\n", o.Label, serviceName(p.Service), p.Version, shortDigest(p.Digest), state, p.Publisher)
-		var contract, tunable []string
+		var contract, tunable, allowed []string
 		for _, x := range p.Parameters {
 			path := x.Path
 			if len(p.SchemaPaths) > 1 {
 				path = x.Configuration + "." + path // several configurations may share a field name
+			}
+			if x.AllowedList != "" {
+				allowed = append(allowed, path+": "+allowedText(x))
 			}
 			if x.Tier == schemax.TierTunable {
 				tunable = append(tunable, strings.TrimSpace(path+" "+boundsText(x)))
@@ -298,6 +324,9 @@ func printConsumable(w io.Writer, o fleet.EntityRef) {
 			consumableLine(w, "contract", strings.Join(contract, ", ")+"  (set once, same in every environment)")
 		}
 		consumableLine(w, "tunable", strings.Join(tunable, ", "))
+		for _, line := range allowed {
+			_, _ = fmt.Fprintf(w, "  %s\n", line)
+		}
 		if p.ParametersTruncated {
 			consumableLine(w, "parameters", fmt.Sprintf("%d of %d shown", len(p.Parameters), p.ParametersTotal))
 		}
@@ -307,6 +336,31 @@ func printConsumable(w io.Writer, o fleet.EntityRef) {
 	if c.ProvidersTruncated {
 		_, _ = fmt.Fprintf(w, "  ... %d of %d providers shown\n", len(c.Providers), c.ProvidersTotal)
 	}
+}
+
+// allowedText is what a field closed against an installation list may
+// take: per installation its values (under a domain, else one of them),
+// and whether some installation's list is unknown.
+func allowedText(p fleet.OfferingParameter) string {
+	verb := "one of "
+	if p.AllowedList == schemax.AllowedDomains {
+		verb = "under "
+	}
+	var parts []string
+	for _, a := range p.Allowed {
+		text := verb + strings.Join(a.Values, ", ")
+		if len(a.Values) == 0 {
+			text = "nothing: the installation allows no " + p.AllowedList
+		}
+		if len(p.Allowed) > 1 {
+			text = a.Installation + " " + text
+		}
+		parts = append(parts, text)
+	}
+	if p.AllowedUnknown {
+		parts = append(parts, "the allowed "+p.AllowedList+" of an installation are not read here: the gate checks them at plan")
+	}
+	return strings.Join(parts, "; ")
 }
 
 // serviceName is a service reference's domain and name, the readable form of its key.

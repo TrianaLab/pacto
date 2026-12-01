@@ -156,6 +156,7 @@ Snapshot sources carry:
 | `TARGET_SNAPSHOT_INVALID` | Missing (a pinned tag), a bad signature, a cluster other than its tag, an unknown predicate or an `asOf` in the future; not used, `unavailable` |
 | `TARGET_SNAPSHOT_BOUND` | More than 32 cluster tags, a snapshot over 8 MiB or the 20 second read timeout; `partial` or `unavailable` |
 | `TARGET_SNAPSHOT_SCOPED` | The publishing operator watches only the namespaces the message names (`controller.watchNamespaces`), so any other namespace is unknown; `partial` |
+| `ladder` | The installation ladder's declared and confirmed rungs, which the operator reads in the delivery namespace. `pacto ci` states what merging triggers from it when a key scoped to the cluster verified a fresh snapshot; clusters whose ladders differ leave it unknown, and no such snapshot falls back to the current cluster |
 | Text line | `pacto fleet status` and `pacto fleet snapshot` print one per source, such as `Source targets-<uid> (target-snapshot): available, ref <repository>@<digest>, signed by <signer>, asOf <time>`; `unverified` replaces the signer when no trust entry verified it, and a source that is not available ends with its reason |
 
 ### Observed calls under a restricted view
@@ -268,6 +269,8 @@ provisioning:
     outcome: Observed              # the default; any other outcome carries no phase
     producer: platform-adapter
     observedAt: 2026-11-06T09:00:00Z
+    expiresAt: 2026-12-06T09:00:00Z # optional: when it stops being usable unless renewed
+    reason: renewal pending        # optional: why it is not Ready, in the provider's words
 ```
 
 The file is unsigned, so every surface shows its reports as unverified. See
@@ -635,7 +638,7 @@ Overview reads as "Resources through offerings: 3 of 7". The
 outside contract, and `pacto fleet entities --outside-contract` (MCP
 `outside_contract`) lists those systems.
 
-Two paths lead into a contract, both through `pacto claim --offering` or the
+Two paths lead into a contract, both through `pacto block publish service --start external:<identity> --offering` or the
 External page: join an offering that already has providers, or propose a new
 one. The claim records the offering as intent in
 `run.pacto.external.offering`, never as `service.offering`, and joining an
@@ -730,6 +733,7 @@ sidebar badge counts only items above `info`.
 | `health` | `HEALTH_FAILING`, a target whose own health check is failing | warning |
 | `provisioning` | `PROVISIONING_FAILED`, a provider reports a resource Failed | error |
 | `provisioning` | `PROVISIONING_STALE`, the last report about the current revision is stale | warning |
+| `provisioning` | `PROVISIONING_EXPIRING`, the provider says the resource expires within 14 days, or it expired | warning within 14 days, error once past |
 | `unknown` | the cause: `COLLECTION_FAILED`, `HEALTH_FAILING`, `EVIDENCE_STALE`, `OBSERVATION_UNSUPPORTED`, `EVIDENCE_INSUFFICIENT` or `EVIDENCE_MISSING`, else `UNKNOWN` | warning |
 | `stale` | `STALE_EVIDENCE` | warning |
 | `unknown`, `stale` | `EXTENSION_UNREPORTED`, no fresh producer report on an extension capability of a revision in use | warning |
@@ -767,11 +771,11 @@ named only when the answering server registers it.
   `MISSING_READINESS`, `DEPENDENCY_RANGE_UNSATISFIED`, `GOLDEN_PATH_DEPLOYED`,
   `INFERRED_REPLACED`, an `UNCONTRACTED_CALLER` with no workload Pacto can
   name and a range that excludes a provider's successor.
-- `declare` (`pacto_declare`, `pacto declare <workload> --namespace <ns>`) on
+- `declare` (`pacto_block_plan`, `pacto block plan service --start workload:<workload> --namespace <ns>`) on
   an inferred service's `INFERRED_PROVIDER` and an `UNCONTRACTED_CALLER` whose
   workload Pacto can name. The dashboard links it to the inferred service's
   [Declare panel](investigate-a-problem.md#declare-an-inferred-service).
-- `claim` (`pacto_declare`, `pacto claim <identity> --owner <team>`) on
+- `claim` (`pacto_block_plan`, `pacto block plan service --start external:<identity> --owner <team>`) on
   `UNOWNED_EXTERNAL` and an unclaimed external system's `INFERRED_PROVIDER`
   ([claim an external system](#claim-an-external-system)).
   A claimed one's `INFERRED_PROVIDER` carries `edit-contract`, to point the
@@ -1168,7 +1172,7 @@ dependencies of shop/cart (1 node(s)):
 ### When a declaration replaces an inferred service
 
 When a person declares a service from its inferred twin with
-[`pacto declare`](integrations/kubernetes/delivery-setup.md#declare-a-running-service), the declared
+[`pacto block publish service --start workload:<name>`](integrations/kubernetes/delivery-setup.md#declare-a-running-service), the declared
 bundle's `pacto.inferred.yaml` names that twin in `declaration.inferredFrom`.
 The fleet then shows one service: the inferred service stops being listed, its
 observed calls as caller and as callee resolve to the declared service, and
@@ -2104,7 +2108,7 @@ A provider announces a deliberate break in
 
 - `accepted`: the consumer's declared owner signed a counted acceptance of
   exactly this break (provider, version and the digest of its announcement)
-  with [`pacto accept --break`](ci.md#ship-a-breaking-change), or the
+  with [`pacto block publish service/<ref> --break`](ci.md#ship-a-breaking-change), or the
   consumer's own published ranges admit the new version, a source shows where
   it runs and no revision that refuses it runs there. An accepted consumer
   never blocks.
@@ -2383,28 +2387,28 @@ routed to the installation's default approvers for routing only. Both name
 the fix:
 
 ```text
-$ pacto claim stripe --owner team-platform --registry ghcr.io/acme --yes
+$ pacto block publish service --start external:stripe --owner team-platform --registry ghcr.io/acme
 claimed external:stripe -> oci://ghcr.io/acme/stripe:0.1.0
   signed by alice@acme.com (person), inferredFrom: stripe, no Git write
 ```
 
-`pacto claim` is [`pacto declare`](integrations/kubernetes/delivery-setup.md#declare-a-running-service)
-for a system with no workload; without `--yes` it prints the plan. It
+The `external:` start is the [`workload:` start](integrations/kubernetes/delivery-setup.md#declare-a-running-service)
+for a system with no workload; `pacto block plan` prints the plan. It
 publishes `service.external` and `service.owner.team`, signed by your Sigstore
 login, with a [record](contract-reference/index.md#declaration) that
-names `inferredFrom: external:stripe`, to `<registry>/<name>` (`--name` or the
-identity's last segment), never under `pacto-inferred`. Naming the first
+names `inferredFrom: external:stripe`, to `<registry>/<name>` (the
+`service/<name>` name, else the identity's last segment), never under `pacto-inferred`. Naming the first
 owner takes a default approver of the [owner policy](integrations/kubernetes/access-and-security.md#the-owner-rule). An
-agent's `pacto_declare` with `service: external:stripe` writes a `draft-<n>` a
-person accepts with `--from-draft`; over HTTP it only plans. The External
+agent's `pacto_block_publish` with start `external: {identity: stripe}`
+writes a `draft-<n>` a person accepts with `--from-draft`. The External
 page offers **Claim** in its Owner line.
 
 ### After a claim
 
 The claimed contract wins: the fleet and impact name its owner and explain
 says `EXTERNAL_CLAIMED`. The operator keeps publishing under
-`pacto-inferred/stripe`. A range there stays `unknown` until you point it at
-the claimed repository, as `INFERRED_PROVIDER` then says. A ref-less
+`pacto-inferred/stripe`. A range there stays `unknown` until it points at
+the claimed repository. A ref-less
 `external: true` dependency never resolves to the claimed contract, whose
 versions say nothing about the vendor's API.
 
@@ -2499,7 +2503,7 @@ A provider adapter reports the state of a resource with the
 `ResourceProvisioned` observation kind. The report is about the consumer's
 contract revision, and its observation subject is the consumer's
 `configuration` or `dependency` that asked for the resource. Decoding rejects
-any key beyond these seven:
+any key beyond these nine:
 
 | Key | Meaning |
 |-----|---------|
@@ -2510,6 +2514,8 @@ any key beyond these seven:
 | `usageNotReported` | Optional. `true` when this adapter reports no usage for the resource by design. Resources then reads "not reported by" and the producer instead of a gap. |
 | `mismatches` | Optional. At most 20 dot paths where the resource observed after apply differs from the request, such as `spec.storageGi`. Paths only: a value with a colon, an equals sign or a space is rejected. A current signed report with mismatches raises `PROVISIONING_NONCONFORMANT`. |
 | `wrap` | Optional. On a report about a [wrapped workload](provision-infrastructure.md#adopt-a-wrapped-workload) adopted read-only: `observe` while its render differs from what runs (`mismatches` lists the paths and raises `WrapWouldChangeWorkload` instead) or has matched too few times, `ready-to-manage` once it matched. A `ready-to-manage` report plans the switch to managed. |
+| `expiresAt` | Optional. When the resource stops being usable unless renewed (RFC 3339), such as a certificate's end of validity. Within 14 days of it the resource raises `PROVISIONING_EXPIRING` as a warning, and as an error once past. |
+| `reason` | Optional. Why the resource is not Ready, in the provider's words: at most 256 printable bytes, and a URL with credentials is rejected. A `Failed` report's reason reaches its attention item. |
 
 Any other outcome carries no payload; the observation's
 `subject.environment` names its environment. `pacto evidence
@@ -2523,8 +2529,9 @@ pacto evidence provisioned \
   --external-ref databases/orders-production > report.json
 ```
 
-`--usage-not-reported` sets `usageNotReported`, and each `--mismatch-path`
-adds a path to `mismatches`. An Evidence Server older than these fields
+`--usage-not-reported` sets `usageNotReported`, each `--mismatch-path`
+adds a path to `mismatches`, and `--expires-at` and `--reason` set
+`expiresAt` and `reason`. An Evidence Server older than these fields
 rejects them, so upgrade the server first.
 
 The subject defaults to `<repository>/<environment or default>/<kind>/<name>`,
@@ -3169,7 +3176,7 @@ The rules, in order:
 
 - **A `Pacto` resource wins.** A workload a `Pacto` targets is never linked;
   the `Pacto` evaluates it. A declaration that names the workload
-  ([`pacto declare`](#when-a-declaration-replaces-an-inferred-service))
+  ([`pacto block publish`](#when-a-declaration-replaces-an-inferred-service))
   wins over a link too.
 - **The annotation wins over the digest.** Its value must be a strict OCI
   reference, `oci://host/repo:tag` or `oci://host/repo@sha256:<64 hex>`, with

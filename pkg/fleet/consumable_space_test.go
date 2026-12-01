@@ -248,3 +248,15 @@ func TestOfferingSchemaOnlyForConsumableProvider(t *testing.T) {
 		t.Errorf("ref: %v %v", err, doc)
 	}
 }
+
+// TestConsumableAllOfOfRulesListed: an allOf holding only if/then rules
+// (the form a node carries more than one coded rule in) is no composed
+// schema, so the offering stays consumable with its fields.
+func TestConsumableAllOfOfRulesListed(t *testing.T) {
+	rules := `{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string"},"tls":{"type":"boolean"}},
+"allOf":[{"if":{"properties":{"tls":{"const":false}}},"then":{"x-pacto-refusal":"PublicRouteWithoutTLS"}},
+{"if":{"properties":{"host":{"const":"x"}}},"then":{"x-pacto-refusal":"IssuerNotAllowed"}}]}`
+	if p := spaceOf(t, csmSpaceRev(rules)); p.ParametersTotal != 2 {
+		t.Errorf("provider = %+v", p)
+	}
+}

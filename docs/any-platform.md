@@ -156,7 +156,7 @@ reported reads `Reported by: my-idp`, and goes stale when it stops reporting.
 
 - A contributed service reads `inferred` and `contributed by my-idp`. Its
   calls never satisfy a range and never clear a gate until a person runs
-  [`pacto declare`](integrations/kubernetes/delivery-setup.md#declare-a-running-service).
+  [`pacto block publish service --start workload:<name>`](integrations/kubernetes/delivery-setup.md#declare-a-running-service).
 - A consumer that no producer reports on reads `Unknown`, never ready.
 - Each producer shows as its own `producer/<id>` row in
   [Detected providers](operational-graph-reference.md#producers).

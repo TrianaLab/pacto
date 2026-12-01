@@ -10,8 +10,6 @@ import (
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/trianalab/pacto/v4/internal/pactify"
-	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -30,14 +28,30 @@ const contractIntro = "Pacto is the control plane for what agents and people cha
 // schemaSentence describes pacto_schema, the one contract tool every server offers.
 const schemaSentence = "Call pacto_schema for the full JSON Schema and for how to describe an AI agent as a service. "
 
-// stdioInstructions describe the four contract-authoring tools a stdio server offers.
+// stdioInstructions describe the contract-file and building-block tools a
+// stdio server offers.
 const stdioInstructions = contractIntro +
-	"Use pacto_create to write a new contract, or with pactify to read one from an existing service folder " +
-	"(add describe_only when you are asked to describe or document a service). " +
-	"Use pacto_edit to change a contract and pacto_check to validate it and get suggestions. " +
-	schemaSentence +
-	"To create a service from a golden path, pass from to pacto_create (over stdio only); " +
-	"golden paths are listed by pacto mcp --fleet (pacto_fleet_entities template=only) or pacto fleet entities --template."
+	"Use the contract-file tools on a local pacto.yaml: pacto_edit to change it and pacto_check to validate it and get suggestions. " +
+	schemaSentence
+
+// blockReadsSentence names the building-block reads every block mode serves.
+const blockReadsSentence = "Use pacto_block_list, pacto_block_get, pacto_block_check and pacto_block_test to find, read, check and test building blocks. "
+
+// blockSentence is what a server says of the block tools it serves: every
+// block an agent writes, a new contract included, goes through them.
+func blockSentence(b *BlockMode) string {
+	switch {
+	case b.Writes:
+		return blockReadsSentence + "Use pacto_block_plan before any block write and pacto_block_publish to write the plan's draft: with kind service, " +
+			"start scratch drafts a new contract (with a dir, read from an existing service folder as pacto init reads it), start workload " +
+			"declares a running workload and accept takes the ranges a service accepts; with kind golden-path, start golden_path creates a " +
+			"service from a golden path pacto fleet entities --template lists."
+	case b.Plans:
+		return blockReadsSentence + "pacto_block_plan with kind service and start scratch drafts a new contract from a name and an owner here; " +
+			"every other plan and pacto_block_publish run beside you, from pacto mcp --transport stdio."
+	}
+	return blockReadsSentence + "Plan and publish blocks beside you with pacto_block_plan and pacto_block_publish, from pacto mcp --transport stdio."
+}
 
 // remoteInstructions describe the contract tools an HTTP server offers: only
 // pacto_schema (see Authoring.Remote).
@@ -45,33 +59,15 @@ const remoteInstructions = contractIntro + schemaSentence + remoteAuthoringSente
 
 // remoteAuthoringSentence says where the file tools run when this server does
 // not offer them.
-const remoteAuthoringSentence = "Over this HTTP server only pacto_schema is offered from the contract tools; " +
-	"pacto_create, pacto_edit and pacto_check run beside the agent over stdio, from pacto mcp --transport stdio."
+const remoteAuthoringSentence = "Over this HTTP server only pacto_schema is offered from the contract-file tools; " +
+	"pacto_edit and pacto_check run beside the agent over stdio, from pacto mcp --transport stdio."
 
-// baseFor is the instructions for the contract tools a server registers,
-// with pacto_declare named only when it registers.
+// baseFor is the instructions for the contract tools a server registers.
 func baseFor(a Authoring) string {
-	switch {
-	case a.Remote:
-		out := remoteInstructions + writeSentences(Authoring{Declare: a.Declare}, remoteDeclareSentence, "")
-		if a.CreateService != nil {
-			out += " " + createServiceSentence
-		}
-		return out
+	if a.Remote {
+		return remoteInstructions
 	}
-	return stdioInstructions + writeSentences(a, declareSentence, acceptSentence)
-}
-
-// writeSentences names the registry write tools a registers.
-func writeSentences(a Authoring, declare, accept string) string {
-	out := ""
-	if a.Declare != nil {
-		out += " " + declare
-	}
-	if a.Accept != nil {
-		out += " " + accept
-	}
-	return out
+	return stdioInstructions
 }
 
 // Validator runs the `pacto validate` path for the bundle in dir: lockfile
@@ -86,68 +82,28 @@ func writeSentences(a Authoring, declare, accept string) string {
 // so a drifted pacto.lock passed pacto_check and then failed CI.
 type Validator func(ctx context.Context, dir string) (validation.Report, error)
 
-// Initializer creates a service from a golden path: `pacto init --from` for an
-// agent. The command layer supplies it (app.Service.InitFrom), so this package
-// never pulls a bundle or reads a trust config itself.
-type Initializer func(ctx context.Context, opts pactify.Options, from FromRequest) (*pactify.Result, error)
-
-// FromRequest is the golden path pacto_create creates from and what the caller
-// gives it on top of the planner options.
-type FromRequest struct {
-	// Ref is an oci:// reference or a directory.
-	Ref string
-	// Values are merged over the path's contract, then Set is applied.
-	Values map[string]any
-	Set    []string
-	// RunPlugins are the plugins the path names that the caller asked to run.
-	RunPlugins []string
-}
-
 // Authoring is what the authoring tools need from the command layer.
 //
 // A nil Validate is not a downgrade: Check falls back to local validation with
 // no policy resolver, which fails a ref-based policy closed with
 // POLICY_REF_UNRESOLVED, so the agent is told the contract cannot be confirmed
-// valid rather than told it is. A nil Init refuses pacto_create from: the
-// command layer leaves it nil over HTTP, where every caller would pull with this
-// process's registry credentials.
+// valid rather than told it is.
 //
 // Remote is set when the server answers over HTTP. Then only pacto_schema
-// registers: pacto_create, pacto_edit and pacto_check read and write this
-// process's folders, read its kubeconfig and follow refs with its registry
-// credentials, which every remote caller would borrow.
-//
-// Catalog is the external catalog pacto_create with pactify classifies with:
-// the one the server was started with, never one a caller names, so folder
-// content cannot steer an agent into picking the classifier. Nil is the
-// default catalog. CatalogUnavailable says why the organization catalog the
-// server names could not be read.
-//
-// Declare, when set, registers pacto_declare: over stdio it plans and writes
-// drafts, over HTTP it plans with the caller's own credentials only. Accept,
-// when set, registers pacto_accept the same way. CreateService, when set,
-// registers pacto_create_service over HTTP only: the command layer sets it
-// only when the server has a registry.
+// registers: pacto_edit and pacto_check read and write this process's
+// folders and follow refs with its registry credentials, which every
+// remote caller would borrow.
 type Authoring struct {
-	Validate           Validator
-	Init               Initializer
-	Remote             bool
-	Catalog            *externalcatalog.Catalog
-	CatalogUnavailable string
-	Declare            Declarer
-	Accept             Acceptor
-	CreateService      CreateServicer
+	Validate Validator
+	Remote   bool
 }
 
 // newBareServer builds a server with no tools registered at all. A mode whose
 // surface must stay read-only cannot go through newServer, because two of the
 // authoring tools write to the filesystem; it still comes through here so every
 // mode shares one implementation identity and one place options are set.
-func newBareServer(version, instructions string) *mcpsdk.Server {
-	server := mcpsdk.NewServer(
-		&mcpsdk.Implementation{Name: "pacto", Version: version},
-		&mcpsdk.ServerOptions{Instructions: instructions},
-	)
+func newBareServer(version string, opts mcpsdk.ServerOptions) *mcpsdk.Server {
+	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "pacto", Version: version}, &opts)
 	server.AddReceivingMiddleware(argumentRefusals)
 	registerRefusals(server)
 	return server
@@ -155,8 +111,8 @@ func newBareServer(version, instructions string) *mcpsdk.Server {
 
 // newServer builds a server with the given instructions and the authoring tools.
 func newServer(version, instructions string, a Authoring, opts EditOptions) *mcpsdk.Server {
-	server := newBareServer(version, instructions)
-	registerTools(server, version, a, opts)
+	server := newBareServer(version, mcpsdk.ServerOptions{Instructions: instructions})
+	registerTools(server, a, opts)
 	return server
 }
 
@@ -169,25 +125,13 @@ func newServer(version, instructions string, a Authoring, opts EditOptions) *mcp
 // to nothing and be read as the 0 that means "unlimited" — the caller asked to
 // bound a traversal and got an unbounded one.
 //
-// opts is what the edit adds about who it affects and the steps after it;
-// pacto_create shares its Served. version is the Pacto an inferred record
-// pacto_create completes names.
-func registerTools(server *mcpsdk.Server, version string, a Authoring, opts EditOptions) {
+// opts is what the edit adds about who it affects and the steps after it.
+func registerTools(server *mcpsdk.Server, a Authoring, opts EditOptions) {
 	if !a.Remote {
-		addTool(server, createTool(), createHandler(a, opts.Served, version))
 		addTool(server, editTool(), editHandler(a.Validate, opts))
 		addTool(server, checkTool(), checkHandler(a.Validate))
 	}
 	addTool(server, schemaTool(), schemaHandler(a.Remote))
-	if a.Declare != nil {
-		registerDeclare(server, a.Declare, a.Remote)
-	}
-	if a.Accept != nil && !a.Remote {
-		registerAccept(server, a.Accept)
-	}
-	if a.CreateService != nil && a.Remote {
-		registerCreateService(server, a.CreateService)
-	}
 }
 
 // jsonResult marshals v to JSON and returns it as a CallToolResult with text
@@ -207,9 +151,10 @@ func jsonResult(v any) (*mcpsdk.CallToolResult, error) {
 	return r, nil
 }
 
-// jsonText is v as indented JSON text content and nothing else.
+// jsonText is v as compact JSON text content and nothing else: compact JSON
+// costs an agent about a quarter fewer tokens than indented JSON.
 func jsonText(v any) (*mcpsdk.CallToolResult, error) {
-	data, err := json.MarshalIndent(v, "", "  ")
+	data, err := json.Marshal(v)
 	if err != nil {
 		return nil, fmt.Errorf("marshaling result: %w", err)
 	}

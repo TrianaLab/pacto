@@ -208,8 +208,11 @@ Observed traffic adds `audit-log`, a consumer no contract declares:
 
 ```bash
 pacto dashboard examples/demo/bundles --port 8899
-pacto mcp examples/demo/pacto-dashboard --base-url http://127.0.0.1:8899
+pacto mcp examples/demo/pacto-dashboard --base-url http://127.0.0.1:8899 --allow-self-api
 ```
+
+`--allow-self-api` opts in to the dashboard's API as one tool per operation:
+Pacto otherwise serves its own API as curated tools.
 
 Serving a bundle drops its mutating operations unless you pass
 `--allow-writes`:

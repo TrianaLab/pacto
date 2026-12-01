@@ -1,0 +1,129 @@
+//go:build !race
+
+package cli
+
+import (
+	"bytes"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+)
+
+// TestAgentBudgetCLI: every CLI twin of an MCP fleet read, with
+// --output-format json, answers within its row of the budget table: its
+// output size and its time as the median of 5 after one warm-up, over one
+// generated snapshot whose build is excluded: at 3000 services always, at
+// 10000 with PACTO_SCALE_FULL=1. It runs through make test-fleet-budgets,
+// never under the race detector.
+func TestAgentBudgetCLI(t *testing.T) {
+	sizes := []int{3000}
+	if os.Getenv("PACTO_SCALE_FULL") == "1" {
+		sizes = append(sizes, 10000)
+	}
+	orig := buildQuery
+	t.Cleanup(func() { buildQuery = orig })
+	t.Setenv("PACTO_NO_UPDATE_CHECK", "1")
+	for _, n := range sizes {
+		q := mapFleet(t, n)
+		buildQuery = func(*cobra.Command, *app.Service) (*fleet.Query, error) { return q, nil }
+		for _, args := range cliBudgetCalls(t, q) {
+			row := cliBudgetRow(t, args)
+			var size int
+			took := medianRun(func() { size = runCLIBudget(t, args) })
+			t.Logf("n=%d %v: %v, %d bytes", n, args, took.Round(time.Millisecond), size)
+			limit := time.Duration(row.MS3000) * time.Millisecond
+			if n > 3000 {
+				limit = time.Duration(row.MS10000) * time.Millisecond
+			}
+			if took > limit || size > row.Bytes {
+				t.Errorf("n=%d %v: %v and %d bytes, budget %v and %d", n, args, took, size, limit, row.Bytes)
+			}
+		}
+	}
+}
+
+// cliBudgetCalls are the CLI twins of TestAgentBudget's reads over q.
+func cliBudgetCalls(t *testing.T, q *fleet.Query) [][]string {
+	t.Helper()
+	first := func(kind fleet.EntityKind) string {
+		l, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{kind}, Limit: 1})
+		if err != nil || len(l.Entities) == 0 {
+			t.Fatalf("no %s in the generated fleet: %v", kind, err)
+		}
+		return l.Entities[0].Key
+	}
+	svc, owner, domain := first(fleet.KindService), first(fleet.KindOwner), first(fleet.KindDomain)
+	m, err := q.Map(fleet.MapQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return [][]string{
+		{"fleet", "search"},
+		{"fleet", "get", svc},
+		{"fleet", "graph", svc},
+		{"fleet", "status"},
+		{"fleet", "explain", svc},
+		{"fleet", "explain", svc, "--detail", "full"},
+		{"fleet", "explain", owner, "--kind", "owner"},
+		{"fleet", "entities"},
+		{"fleet", "entities", "--kind", "service", "--page-size", "500"},
+		{"fleet", "entity", "service", svc},
+		{"fleet", "entity", "owner", owner},
+		{"fleet", "entity", "domain", domain},
+		{"fleet", "attention"},
+		{"fleet", "neighborhood", svc},
+		{"fleet", "map"},
+		{"fleet", "map", "--group", m.Groups[0].Key},
+		{"fleet", "overview"},
+		{"fleet", "offerings"},
+		{"fleet", "providers"},
+	}
+}
+
+// cliBudgetRow is the cli row of the command args run.
+func cliBudgetRow(t *testing.T, args []string) fleet.Budget {
+	t.Helper()
+	read := strings.Join(args[:2], " ")
+	for _, b := range fleet.Budgets().Reads {
+		if b.Surface == "cli" && b.Read == read {
+			return b
+		}
+	}
+	t.Fatalf("budgets.json has no cli row for %s", read)
+	return fleet.Budget{}
+}
+
+// runCLIBudget runs a pacto command with --output-format json and returns
+// the size of what it printed.
+func runCLIBudget(t *testing.T, args []string) int {
+	t.Helper()
+	root := NewRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"})
+	root.SetArgs(append(slices.Clone(args), "--output-format", "json"))
+	var out, errb bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&errb)
+	if err := root.Execute(); err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, errb.String())
+	}
+	return out.Len()
+}
+
+// medianRun runs f once to warm up, then 5 times, and returns the median.
+func medianRun(f func()) time.Duration {
+	f()
+	times := make([]time.Duration, 5)
+	for i := range times {
+		start := time.Now()
+		f()
+		times[i] = time.Since(start)
+	}
+	slices.Sort(times)
+	return times[2]
+}

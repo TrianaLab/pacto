@@ -251,7 +251,11 @@ func validateConfigAgainstSchema(ctx context.Context, parsed any, cfg contract.C
 // validator pacto check and the delivery gate use, so a running value gets the code and path it
 // gets before it ships. nil when the ref names no offering whose schema reads, or the values are
 // not an object. OfferingSchemaOpen describes the offering's schema, not the running value, so it
-// is no mismatch: conformance then rests on the schema's own validation.
+// is no mismatch: conformance then rests on the schema's own validation. A rule block.Check
+// cannot judge here (an installation list, a sibling configuration) is no mismatch either:
+// conformance is the value against the contract, and those rules are installation policy the
+// pacto.parameters gate (Unknown when unread) and the composition (composes nothing) judge
+// before the value runs.
 func parameterMismatches(ctx context.Context, r validation.ResolvedConfigRef, parsed any) []evidence.ParameterMismatch {
 	params, why := validation.OfferingSchema(r)
 	values, ok := parsed.(map[string]any)
