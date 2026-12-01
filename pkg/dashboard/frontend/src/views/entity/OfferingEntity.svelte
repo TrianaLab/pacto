@@ -74,7 +74,7 @@
             <LifecycleBadge lifecycle={p.lifecycle} detail={false} />
           </div>
           {#if p.summary}<p class="oe-summary t-body-2">{p.summary}</p>{/if}
-          {#if p.publisher}<p class="oe-note oe-pub" class:oe-pub-verified={p.signature?.status === 'verified'} data-testid="provider-publisher"><span class="cell-clip" title={p.publisher}>Publisher <bdi>{p.publisher}</bdi></span><ProvenanceMark label={`Publisher: ${p.publisher}`} text={publisherTip(p.signature)} /></p>{/if}
+          {#if p.publisher}<p class="oe-note oe-pub" class:oe-pub-verified={p.signature?.status === 'verified'} data-testid="provider-publisher"><span class="cell-clip" title={p.publisher}>Publisher <bdi>{p.publisher}</bdi></span><ProvenanceMark label={`Publisher: ${p.publisher}`} text={publisherTip(p.signature, p.import)} /></p>{/if}
           <OfferingAvailability availability={p.availability} compact />
           <!-- A provider accepted from an inferred offering: one line on whether its source object changed since. -->
           <!-- A confirmed drift is a warning; an unknown one keeps the neutral hatch of unknown. -->

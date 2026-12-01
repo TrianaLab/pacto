@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"testing/fstest"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -56,11 +58,12 @@ type RunTrust struct{ Publisher, Issuer, Key string }
 func (t RunTrust) empty() bool { return t == RunTrust{} }
 
 // importAcceptance is what an import declares and the consumer signs: the
-// source by digest, where it lands, who signed it and who trusted that
+// source by digest, the catalog that listed it, where it lands, who signed it and who trusted that
 // signer, the publisher's suite verdict beside the local one and the
 // overlay's digest. Publish adds the state, the actor and when.
 type importAcceptance struct {
 	Source           string `json:"source" yaml:"source"`
+	Catalog          string `json:"catalog,omitempty" yaml:"catalog,omitempty"`
 	Target           string `json:"target" yaml:"target"`
 	SignedBy         string `json:"signedBy" yaml:"signedBy"`
 	TrustedBy        string `json:"trustedBy" yaml:"trustedBy"`
@@ -114,18 +117,19 @@ func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, i
 	if c.Edit != nil {
 		overlay = c.Edit.Overlay
 	}
-	ref, err := pl.s.catalogEntryRef(ctx, *c.Start.Import)
+	ref, catalog, err := pl.s.catalogEntryRef(ctx, *c.Start.Import)
 	if err != nil {
 		return block.Plan{}, importDraftOf{}, err
 	}
-	return pl.s.importEntry(ctx, ref, registry, c.Name, overlay)
+	return pl.s.importEntry(ctx, ref, catalog, registry, c.Name, overlay)
 }
 
-// importEntry plans importing ref into registry as name (the source's
-// repository name when empty), narrowed by overlay: the ref is pinned, its
+// importEntry plans importing ref, listed by catalog (empty for a bare
+// ref), into registry as name (the source's repository name when empty),
+// narrowed by overlay: the ref is pinned, its
 // signer judged, the suite run on it here and the overlay checked to only
 // narrow. The declarations are the acceptance; the files add the overlay.
-func (s *Service) importEntry(ctx context.Context, ref block.Ref, registry, name string, overlay []byte) (block.Plan, importDraftOf, error) {
+func (s *Service) importEntry(ctx context.Context, ref block.Ref, catalog, registry, name string, overlay []byte) (block.Plan, importDraftOf, error) {
 	j, refused := s.judgeImport(ctx, ref, true)
 	if len(refused) == 0 {
 		var more []refusal.Refusal
@@ -144,7 +148,7 @@ func (s *Service) importEntry(ctx context.Context, ref block.Ref, registry, name
 	if j.b.Overlay != nil {
 		d.overlay, _ = json.Marshal(j.b.Overlay) // decoded from JSON, so it marshals
 	}
-	d.acc = importAcceptance{Source: j.src.Repo + "@" + j.src.Digest, Target: d.target + ":" + d.version + "@" + j.src.Digest,
+	d.acc = importAcceptance{Source: j.src.Repo + "@" + j.src.Digest, Catalog: catalog, Target: d.target + ":" + d.version + "@" + j.src.Digest,
 		SignedBy: j.signedBy, TrustedBy: j.trustedBy, PublisherVerdict: j.verdict, LocalVerdict: j.report.Verdict}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -462,16 +466,9 @@ func (s *Service) importOverlay(ctx context.Context, r block.Ref) (schemax.Doc, 
 	if err != nil {
 		return nil, err
 	}
-	var best importAcceptance
-	for _, d := range refs[:min(len(refs), maxImportReferrers)] {
-		raw, _, err := reg.Layer(ctx, r.Repo, d)
-		if err != nil {
-			return nil, err
-		}
-		var a importAcceptance
-		if json.Unmarshal(raw, &a) == nil && a.State == importAccepted && a.AcceptedAt > best.AcceptedAt {
-			best = a
-		}
+	best, err := newestAcceptance(ctx, reg, r.Repo, refs)
+	if err != nil {
+		return nil, err
 	}
 	if best.OverlayDigest == "" {
 		return nil, nil
@@ -485,6 +482,49 @@ func (s *Service) importOverlay(ctx context.Context, r block.Ref) (schemax.Doc, 
 		return nil, fmt.Errorf("%w: %s", errOverlayMissing, refused[0].Message)
 	}
 	return doc, nil
+}
+
+// newestAcceptance is the newest accepted import among the acceptance
+// referrers digests of repo, at most maxImportReferrers of them read; the
+// zero acceptance when none is accepted. An agent's draft never is.
+func newestAcceptance(ctx context.Context, reg publish.Registry, repo string, digests []string) (importAcceptance, error) {
+	var best importAcceptance
+	for _, d := range digests[:min(len(digests), maxImportReferrers)] {
+		raw, _, err := reg.Layer(ctx, repo, d)
+		if err != nil {
+			return importAcceptance{}, err
+		}
+		var a importAcceptance
+		if json.Unmarshal(raw, &a) == nil && a.State == importAccepted && a.AcceptedAt > best.AcceptedAt {
+			best = a
+		}
+	}
+	return best, nil
+}
+
+// The verdicts an import record may name: the local suite's, and the
+// publisher's, which may have none. Any other reads unknown.
+var (
+	localImportVerdicts     = []string{block.VerdictPassed, block.VerdictFailed, block.VerdictIncomplete}
+	publisherImportVerdicts = append(slices.Clone(localImportVerdicts), "none")
+)
+
+// fleetImport is a as the fleet shows it: its strings bounded, a verdict
+// no suite reaches unknown.
+// ponytail: the record's signature is not judged, like importOverlay's; it
+// is shown, never used, and a planted record clears nothing.
+func (a importAcceptance) fleetImport() *fleet.BlockImport {
+	at, _ := time.Parse(time.RFC3339Nano, a.AcceptedAt)
+	return &fleet.BlockImport{Catalog: capReason(a.Catalog), Source: capReason(a.Source), AsOf: at,
+		PublisherVerdict: verdictIn(a.PublisherVerdict, publisherImportVerdicts), LocalVerdict: verdictIn(a.LocalVerdict, localImportVerdicts)}
+}
+
+// verdictIn is v when known lists it, else unknown.
+func verdictIn(v string, known []string) string {
+	if slices.Contains(known, v) {
+		return v
+	}
+	return "unknown"
 }
 
 // isImportType says a referrer of artifactType is a consumer's own

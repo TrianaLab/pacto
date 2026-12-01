@@ -75,25 +75,26 @@ func (cs blockCatalogs) Judge(ctx context.Context, b *block.Block) {
 
 // catalogEntryRef is the pinned reference of the entry ref names as
 // <catalog>/<entry> in a catalog the installation reads, read through the
-// listing's own verified reader; any other ref is returned as it is.
-func (s *Service) catalogEntryRef(ctx context.Context, ref block.Ref) (block.Ref, error) {
+// listing's own verified reader, and that catalog's name; any other ref is
+// returned as it is, with no catalog.
+func (s *Service) catalogEntryRef(ctx context.Context, ref block.Ref) (block.Ref, string, error) {
 	name, entry, ok := strings.Cut(ref.Repo, "/")
 	trust := BlockCallerOf(ctx).Facts.Trust
 	if !ok || ref.Version != "" || ref.Digest != "" || strings.Contains(entry, "/") || trust == nil {
-		return ref, nil
+		return ref, "", nil
 	}
 	i := slices.IndexFunc(trust.Catalogs, func(c block.Catalog) bool { return c.Name == name })
 	if i < 0 {
-		return ref, nil
+		return ref, "", nil
 	}
 	entries, err := blockCatalogs{s}.Entries(ctx, trust.Catalogs[i])
 	if err != nil {
-		return ref, err
+		return ref, "", err
 	}
 	for _, e := range entries {
 		if e.Name == entry {
-			return e.Ref, nil
+			return e.Ref, name, nil
 		}
 	}
-	return ref, refusal.New(refusal.NotFound, "--start", "the catalog "+name+" lists no offering or golden path named "+entry)
+	return ref, "", refusal.New(refusal.NotFound, "--start", "the catalog "+name+" lists no offering or golden path named "+entry)
 }

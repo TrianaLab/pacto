@@ -124,14 +124,15 @@ func TestCatalogSourceRefusals(t *testing.T) {
 }
 
 // TestImportByCatalogEntryName: import:<catalog>/<entry> imports the entry
-// that catalog lists, pinned by the digest it names; an entry it does not
+// that catalog lists, pinned by the digest it names, and the acceptance
+// names that catalog; an entry it does not
 // list is NotFound and a catalog it cannot read refuses as the listing does.
 func TestImportByCatalogEntryName(t *testing.T) {
 	e := newImportEnv(t)
 	row := e.signedCatalog(t)
 	ctx := e.reading(t, []block.Catalog{row}, block.Publisher{Key: e.vendorPEM})
 	acc := acceptanceOf(t, e.plan(t, ctx, e.change(block.Ref{Repo: "starter/postgresql"}, "")))
-	if acc.Source != e.host+"/vendor/catalog/postgresql@"+e.pg {
+	if acc.Source != e.host+"/vendor/catalog/postgresql@"+e.pg || acc.Catalog != "starter" {
 		t.Fatalf("%+v", acc)
 	}
 	if _, err := e.svc.BlockKernel().PlanChange(ctx, e.change(block.Ref{Repo: "starter/redis"}, "")); !isRefusal(err, refusal.NotFound) {

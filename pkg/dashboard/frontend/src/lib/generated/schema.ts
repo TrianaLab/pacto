@@ -4035,9 +4035,32 @@ export interface components {
              */
             total: number;
         };
+        "Fleet.BlockImport": {
+            /**
+             * Format: date-time
+             * @description When the import was accepted, with the local verdict it names
+             */
+            asOf: string;
+            /** @description The catalog the block was imported from; empty when it was imported by its ref */
+            catalog?: string;
+            /**
+             * @description The suite verdict this installation reached when it imported the block
+             * @enum {string}
+             */
+            localVerdict: "passed" | "failed" | "incomplete" | "unknown";
+            /**
+             * @description The publisher's signed suite verdict, shown beside the local one and never used for it
+             * @enum {string}
+             */
+            publisherVerdict: "passed" | "failed" | "incomplete" | "none" | "unknown";
+            /** @description The publisher's repository and the digest the copy keeps */
+            source: string;
+        };
         "Fleet.BundleProvenance": {
             /** Format: date-time */
             checkedAt: string;
+            /** @description The newest accepted import record attached to the digest; absent when the bundle was not imported or the record could not be read */
+            import?: components["schemas"]["Fleet.BlockImport"];
             /** @description The owner rule's verdict on the owner this revision sets; absent when no check ran */
             ownerRight?: components["schemas"]["Fleet.OwnerRightCheck"];
             referrers: components["schemas"]["Fleet.ReferrersPreview"];
@@ -4620,6 +4643,8 @@ export interface components {
             hiddenProviders?: number;
             /** @description The image an inferred service runs, on list rows */
             image?: string;
+            /** @description On an offering list row: the catalogs, or refs, its visible providers' current revisions were imported from, at most 3 */
+            importedFrom?: string[] | null;
             /** @description On a row of the inferred offering list: the producer, source object, generation, classes and asOf */
             inferredOffering?: components["schemas"]["Fleet.InferredOfferingFacts"];
             /**
@@ -9211,6 +9236,8 @@ export interface components {
             currentRevision?: components["schemas"]["ProductRef"];
             /** @description When the provider was accepted from an inferred offering: whether its source changed since */
             drift?: components["schemas"]["Fleet.OfferingDrift"];
+            /** @description When the provider's current revision is a building block imported from another installation: where from, the publisher's suite verdict and the local one */
+            import?: components["schemas"]["Fleet.BlockImport"];
             interfaces: components["schemas"]["Fleet.InterfacesPreview"];
             latestSupported?: components["schemas"]["ProductRef"];
             lifecycle?: components["schemas"]["Contract.InterfaceLifecycle"];
@@ -9471,6 +9498,8 @@ export interface components {
             href: string;
             /** @description The image an inferred service runs, on list rows */
             image?: string;
+            /** @description On an offering list row: the catalogs, or refs, its visible providers' current revisions were imported from, at most 3 */
+            importedFrom?: string[] | null;
             /** @description On a row of the inferred offering list: the producer, source object, generation, classes and asOf */
             inferredOffering?: components["schemas"]["Fleet.InferredOfferingFacts"];
             /**
