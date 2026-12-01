@@ -176,7 +176,13 @@ spec:
                         repository: {{ $k8sRepo }}
                         tag: {{ trimPrefix (printf "%s:" $k8sRepo) $k8s | quote }}
                       apiServer:
-                        extraArgs: [{{ printf "--service-account-issuer=%s" $issuer | quote }}]
+                        # The issuer replaces the default one and, with it, the
+                        # default API audience. The syncer asks for the virtual
+                        # pods' tokens with the kubernetes.default audiences, so
+                        # the API server keeps accepting them.
+                        extraArgs:
+                          - {{ printf "--service-account-issuer=%s" $issuer | quote }}
+                          - {{ printf "--api-audiences=https://kubernetes.default.svc.cluster.local,https://kubernetes.default.svc,https://kubernetes.default,%s" $issuer | quote }}
                   statefulSet:
                     image:
                       registry: ""

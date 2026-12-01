@@ -71,7 +71,8 @@ func TestVClusterExposesIdentity(t *testing.T) {
 			t.Errorf("%s: kubeconfig exported to %v", c, secrets)
 		}
 		args := values["controlPlane"].(map[string]any)["distro"].(map[string]any)["k8s"].(map[string]any)["apiServer"].(map[string]any)["extraArgs"].([]any)
-		if !slices.Contains(args, any("--service-account-issuer=https://preview-env.team-a.svc")) {
+		if !slices.Contains(args, any("--service-account-issuer=https://preview-env.team-a.svc")) ||
+			!slices.Contains(args, any("--api-audiences=https://kubernetes.default.svc.cluster.local,https://kubernetes.default.svc,https://kubernetes.default,https://preview-env.team-a.svc")) {
 			t.Errorf("%s: API server args %v", c, args)
 		}
 		pvc := values["controlPlane"].(map[string]any)["statefulSet"].(map[string]any)["persistence"].(map[string]any)["volumeClaim"].(map[string]any)
