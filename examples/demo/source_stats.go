@@ -22,6 +22,11 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 	if err != nil {
 		return nil, err
 	}
+	org, err := orgStats(now) // the organization's runs (source_org.go)
+	if err != nil {
+		return nil, err
+	}
+	records = append(records, org...)
 	if coverage != nil {
 		records = append(records, story.CoverageRecords(now, *coverage)...)
 	}

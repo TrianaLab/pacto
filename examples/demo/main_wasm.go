@@ -101,7 +101,7 @@ func main() {
 			panic(err)
 		}
 		// The Audit log: a seeded history of the services it shows.
-		opts.Audit, opts.AuditCheck = demoAudit(time.Now(), auditServices(q))
+		opts.Audit, opts.AuditCheck = demoAudit(time.Now(), auditServices(q), orgAudit(q)...)
 		// The observed capability is derived from the snapshot's observed edges;
 		// the demo carries them, so no flag is needed.
 	}
@@ -122,6 +122,8 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	// The organization's Stages, their week and a promoter that keeps moving them (source_delivery_org.go).
+	d.orgDelivery(time.Now()).live(9*time.Second, refresh)
 	d.provisioning(src, snap) // gift-cards' provisioning (source_provisioning.go)
 	d.wire(&opts)
 	// Declare an inferred service from its page (source_declare.go): nobody

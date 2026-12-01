@@ -773,7 +773,7 @@
     target: '[data-testid="provision-changes"]'
   }, {
     title: "What Pacto did this month",
-    text: "This month Pacto caught 2 breaking changes and blocked 2 changes at a gate, counted from unsigned statistics this demo generated from the story; each number links to the records it counts.",
+    text: "This month Pacto caught 24 breaking changes and blocked 24 changes at a gate, counted from unsigned statistics this demo generated from the story and the teams around it; each number links to the records it counts.",
     hash: "#/metrics",
     target: '[data-testid="metrics-tiles"] .mx-tile:first-child'
   }, {

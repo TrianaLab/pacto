@@ -20,6 +20,11 @@ func TestDemoStatsServesTheStory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	org, err := orgStats(story.Now) // the organization's runs follow the story's
+	want = append(want, org...)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name     string
 		coverage *runrecord.Coverage

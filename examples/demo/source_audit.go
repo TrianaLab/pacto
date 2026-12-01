@@ -76,7 +76,7 @@ type auditDemoObject struct {
 // registries (one unreachable, so its part reads unknown), with exactly one
 // referrer whose subject is gone, one invalid signature, one signer the
 // installation does not trust and one unsigned revision.
-func demoAudit(now time.Time, services []string) (*auditlog.Reader, auditlog.Checker) {
+func demoAudit(now time.Time, services []string, extra ...auditDemoObject) (*auditlog.Reader, auditlog.Checker) {
 	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
 	verdicts := map[string]string{}
 	var objects []auditDemoObject
@@ -89,6 +89,7 @@ func demoAudit(now time.Time, services []string) (*auditlog.Reader, auditlog.Che
 	}
 	// the golden path the catalog offers: its template contract
 	objects = append(objects, auditDemoObject{path: "ghcr.io/acme/golden-paths/http-service", name: "http-service", kind: auditContract, revisions: 2})
+	objects = append(objects, extra...) // the organization's objects (source_org.go)
 	actors := []string{"alice@acme.io", "ana@acme.io", "agent:claude on behalf of ana@acme.io", "bob@acme.io"}
 	ci := "repo:acme/payments:ref:refs/heads/main"
 	at := func(object, revision int, step time.Duration) time.Time {

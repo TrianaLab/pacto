@@ -97,7 +97,7 @@ func demoMemberSources() []fleet.Source {
 		id, synced := "targets-"+m.uid, demoNow().Add(-m.snapshotAge)
 		st := &fleet.SourceState{Status: fleet.SourceAvailable, Ref: demoTargetsRepository + "@sha256:" + m.digest,
 			Signer: "member:" + m.name, Cluster: cl, LastSuccessfulSync: &synced}
-		out = append(out, fleet.NewMemorySource(id, fleet.SourceKindTargetSnapshot, &fleet.Collection{Cluster: cl, Targets: m.targets, State: st}))
+		out = append(out, fleet.NewMemorySource(id, fleet.SourceKindTargetSnapshot, &fleet.Collection{Cluster: cl, Targets: append(m.targets, orgMemberTargets(m.name)...), State: st}))
 	}
 	return out
 }

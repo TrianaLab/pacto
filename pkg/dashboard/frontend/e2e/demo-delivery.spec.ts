@@ -148,7 +148,7 @@ async function playTour(page: Page, reload: boolean) {
   await next.click();
   // What Pacto did this month: the numbers the demo's own run records total.
   await expect(page.getByTestId('demo-tour-title')).toHaveText('What Pacto did this month');
-  await expect(text).toContainText('caught 2 breaking changes and blocked 2 changes');
+  await expect(text).toContainText('caught 24 breaking changes and blocked 24 changes');
   await expect(page).toHaveURL(/#\/metrics$/);
   const caught = page.getByTestId('metrics-tiles').locator('.mx-tile').first();
   await expect(caught).toContainText('Breaking changes caught', { timeout: T });
