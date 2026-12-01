@@ -42,7 +42,7 @@ export type DlvModel = {
   counts: { moving: number; atGate: number; held: number; needYou: number } | null;
 };
 // One line of History: what moved where, how it ended and who signed it (the mockup's dlvHistory entry).
-export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: 'verified' | 'refused' | 'unverified' | ''; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string };
+export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: 'verified' | 'refused' | 'unverified' | ''; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
 
 // A vulnerability gate reads unknown until Pacto reads scans (515-S15): it never counts as passed.
 // The gate's short label: the mockup's words (check, impact, readiness 70, soak 2h, person), read from its rule.
@@ -133,11 +133,17 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
   });
 }
 
+// The environment a held change moves into: where the environments read places it (an inbox item's to is the artifact
+// digest, never a place), else its namespace.
+const envAt = new Map<string, string>();
+// the namespace of every change the map read, by operation name: a decision page still finds it once it concluded
+const nsOf = new Map<string, string>();
+const envOfHeld = (h: Pick<Held, 'namespace' | 'name'>) => envAt.get(opKey(h.namespace, h.name)) || h.namespace;
 // What waits for this person: the inbox's held decisions they may answer, each with Approve and Hold.
 export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h) => ({
     key: opKey(h.namespace, h.name),
-    title: `${h.service}${h.toVersion ? ' ' + h.toVersion : ''} → ${h.to || h.stage}: ${h.question || 'waits for your decision'}`,
+    title: `${h.service}${h.toVersion ? ' ' + h.toVersion : ''} → ${envOfHeld(h)}: ${h.question || 'waits for your decision'}`,
     ev: h.reason || '', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`,
     acts: [[`approve:${opKey(h.namespace, h.name)}`, 'Approve'], [`hold:${opKey(h.namespace, h.name)}`, 'Hold']],
   }));
@@ -151,6 +157,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
   const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
   const fl = more.inflight;
   const { rungs, ladders } = graphOf(env);
+  for (const m of env.moving ?? []) { envAt.set(opKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
   const needs = needsOf(inbox?.held ?? []);
   const mine = new Set(needs.map((n) => n.key));
   return {
@@ -172,7 +179,7 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
     const outcome: HEntry['outcome'] = e.outcome === 'Failed' || e.outcome === 'Rejected' || e.outcome === 'Errored' ? 'refused' : e.verification === 'Verified' ? 'verified' : e.outcome === 'Succeeded' ? 'unverified' : '';
     out.push({
       at: (e.finished || e.applied || e.since || '').slice(0, 16).replace('T', ' '), text: `${svc}${ver ? ' ' + ver : ''} → ${env}`, svc, env, outcome,
-      by: e.actor || '', auto: e.actorClass === 'controller', ref: e.record || '', digest: e.to || '', cls: outcome === 'refused' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
+      by: e.actor || '', auto: e.actorClass === 'controller', ref: e.record || '', digest: e.to || '', op: e.operation || '', cls: outcome === 'refused' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
       href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`,
     });
   }
@@ -205,16 +212,19 @@ export const takeFocus = () => { const k = focusKey; focusKey = null; return k; 
 const lmRefresh = () => { live.tick++; };
 function decide(p: { verb: string; ns: string; name: string }) {
   const key = opKey(p.ns, p.name); const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
-  const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h?.to || h?.stage || '';
+  const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
   const text = p.verb === 'hold' ? `You held ${what}${to ? ' out of ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
   if (!decided.has(key) && frame.inbox != null && held.some((x) => x.namespace === p.ns && x.name === p.name)) frame.inbox = Math.max(0, frame.inbox - 1);
-  focusKey = key;
+  focusKey = key; signed.delete(key);
   decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: new Date().toISOString().slice(0, 16).replace('T', ' ') });
   lmRefresh();
 }
 function undecide(key: string) { if (decided.delete(key) && frame.inbox != null) frame.inbox++; lmRefresh(); }
+// a decision signed here stays in Just now until History reads its operation (the mockup keeps the line once signed)
+// ponytail: kept for the page's life; a decision History never lists (a withdrawn request) stays until a reload
+const signed = new Map<string, PendingDecision>();
 // once written (or refused), the server's answer replaces the window's: forget the cache and read again
-function settled(key: string) { decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
+function settled(key: string, ok = false) { const d = decided.get(key); if (ok && d) signed.set(key, d); decided.delete(key); forget(); void loadInbox(); lmRefresh(); }
 // The mockup's needsYou(): what waits for this person, without what they decided inside the undo window, and every change
 // on the map as that decision leaves it.
 export function needsYou(M: DlvModel): DlvModel {
@@ -228,7 +238,9 @@ export function needsYou(M: DlvModel): DlvModel {
   return { ...M, needs: M.needs.filter((n) => !decided.has(n.key)), toks };
 }
 // Just now with the decisions of the undo window first
-export const withDecided = (h: HEntry[]): HEntry[] => [...[...decided.values()].reverse().map((d): HEntry => ({ at: d.at, text: d.text, svc: d.svc, env: d.env, outcome: '', by: 'you', auto: false, ref: '', digest: '', cls: '', href: `#/delivery/decisions/${encodeURIComponent(d.key.slice(d.key.indexOf('/') + 1))}` })), ...h];
+const nameOf = (key: string) => key.slice(key.indexOf('/') + 1);
+// (History lists a change still moving at the time it was raised, far down: the signed line stays until History says how it ended)
+export const withDecided = (h: HEntry[]): HEntry[] => [...[...[...signed.values()].filter((d) => !h.some((e) => e.op === nameOf(d.key) && e.outcome)), ...decided.values()].reverse().map((d): HEntry => ({ at: d.at, text: d.text, svc: d.svc, env: d.env, outcome: '', by: 'you', auto: false, ref: '', digest: '', cls: '', href: `#/delivery/decisions/${encodeURIComponent(d.key.slice(d.key.indexOf('/') + 1))}` })), ...h];
 // the model the map last drew, for the suite's orgLadder and lmModel hooks (hooks.ts); null before Delivery first reads
 let last: DlvModel | null = null;
 export const lastModel = () => last;
@@ -329,9 +341,21 @@ export function toYaml(v: unknown, ind = ''): string {
   return typeof v === 'string' && (/^[\s\-?:,[\]{}#&*!|>'"%@`]|: |\s#|\s$/.test(v) || /^(true|false|null|~|[-+.\d][\d.eE+-]*)$/i.test(v) || !v) ? JSON.stringify(v) : String(v);
 }
 
+// ponytail: History pages of 200 Stages, at most 10 (2000 Stages); a decision past them reads as not found
+async function inHistory(id: string): Promise<{ ns: string; name: string } | null> {
+  for (let offset = 0, i = 0; i < 10; i++) {
+    const h = await api.deliveryHistory('', '', { limit: 200, offset }).catch(() => null);
+    const sh = h?.histories?.find((x) => x.entries?.some((e) => e.operation === id));
+    if (sh) return { ns: sh.namespace, name: id };
+    if (!h?.page?.nextOffset) return null;
+    offset = h.page.nextOffset;
+  }
+  return null;
+}
 export async function readDecision(id: string): Promise<DecisionM | null> {
   const { model, inbox, env } = await readModel();
-  const at = locate(id, env, inbox);
+  // a concluded change leaves the inbox and the map: the namespace it was last read in, else the History page that lists it
+  const at = locate(id, env, inbox) ?? (nsOf.has(id) ? { ns: nsOf.get(id)!, name: id } : await inHistory(id));
   if (!at) return null;
   const A = await api.deliveryOperation(at.ns, at.name).catch((e: { status?: number }) => { if (e.status === 404) return null; throw e; });
   if (!A?.operation) return null;
@@ -432,19 +456,39 @@ export const setHeld = (h: Pending[]) => { held = h; };
 const remember = (h: Pending) => { held = [...held.filter((x) => x.namespace !== h.namespace || x.name !== h.name), h]; };
 const parse = (id: string) => { const m = id.match(/^(approve|accept|hold|withdraw|undo):([^/]+)\/(.+)$/); return m ? { verb: m[1], ns: m[2], name: m[3] } : null; };
 
+// The gates on the step the change waits at, from the read the map drew: each one's state and rule (the mockup's Impact gate
+// and Readiness gate facts). A change the map did not place has none listed.
+const GATE_ST: Record<string, string> = { clear: '✓ clear', holding: '⧗ holding', unknown: '? unknown' };
+function gateFacts(key: string): [string, string][] {
+  const t = last?.toks.find((x) => x.key === key); const l = t && last?.ladders.find((x) => x.id === t.lad);
+  if (!t || !l || !t.from) return [];
+  return (l.gates[`${t.from}>${l.path[t.pi]}`] ?? []).map((g) => [`${g.type[0].toUpperCase()}${g.type.slice(1)} gate`, `${GATE_ST[g.state] ?? g.state}: ${g.rule}`]);
+}
 export function planOf(id: string): ActionPlan | null {
   const p = parse(id); if (!p) return null;
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   if (!h) return null;
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
-  const to = h.to || h.stage;
+  const to = envOfHeld(h);
   const facts: [string, string][] = [['Consumers', h.consumers?.length ? h.consumers.join(', ') : 'none listed'], ['Stage', h.stage]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
+  facts.push(...gateFacts(opKey(p.ns, p.name)));
   facts.push(signerOf(caller));
   const why = h.question || 'It waits for a person.';
   if (p.verb === 'withdraw') return { title: `Withdraw request: ${what} to ${to}`, plan: ['The request closes; nothing promotes', 'The signed record shows who withdrew it'], impact: 'Nothing changes where it runs now.', why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: ${what}`, facts };
   if (p.verb === 'hold') return { title: `Hold: keep ${what} out of ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Held: ${what}`, facts };
   return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${what} to ${to}`, plan: [`${what} moves into ${to}`, ...(h.reason ? [h.reason] : [])], impact: h.consumers?.length ? `${h.consumers.length} consumers move with it.` : '', why, signed: true, done: `${p.verb === 'accept' ? 'Accepted' : 'Approved'}: ${what}`, facts };
+}
+
+// The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,
+// named as the map names them (pacto.readiness is the Readiness gate).
+const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
+  const sp = planOf(id); const p = parse(id);
+  if (!sp || !p || p.verb === 'withdraw' || sp.facts?.some(([k]) => k.endsWith(' gate'))) return sp;
+  const A = await read(p.ns, p.name).catch(() => null);
+  const gates = (A?.operation?.status.plan?.verdicts ?? []).map((v) => [`${cap(v.gate.replace(/^pacto\./, ''))} gate`, `${RESULT[v.result] ?? v.result}${v.message ? ': ' + v.message : ''}`] as [string, string]);
+  return { ...sp, facts: [...(sp.facts ?? []).slice(0, -1), ...gates, ...(sp.facts ?? []).slice(-1)] };
 }
 
 // A refusal only a person can clear (AgentsMayNotApprove) opens the prompt that prepares the decision for a person.
@@ -481,17 +525,18 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   const write = () => (p.verb === 'withdraw' ? w.cancel(p.ns, p.name) : p.verb === 'undo' ? w.undo(p.ns, p.name) : w.decide(p.ns, p.name, p.verb === 'approve' ? 'approve' : p.verb === 'accept' ? 'accept-unknown' : 'reject'));
   const key = opKey(p.ns, p.name);
   if (p.verb !== 'undo') decide(p);
-  const t = setTimeout(() => { if (!undone) { written = write(); written.then(() => { settled(key); if (caller?.user) toast(`Signed as ${caller.user}`, 4000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
+  const t = setTimeout(() => { if (!undone) { written = write(); written.then(() => { settled(key, true); if (caller?.user) toast(`Signed as ${caller.user}`, 4000); }, (e: Error & { code?: string }) => { settled(key); refused(e, id); }); } }, WINDOW);
   return { undo: async () => {
     undone = true; clearTimeout(t);
     if (!written) { undecide(key); return; }
     const r = (await written) as { metadata?: { name?: string } } | undefined;
     if (p.verb === 'undo') { if (r?.metadata?.name) await w.cancel(p.ns, r.metadata.name); return; }
+    signed.delete(key);
     if (p.verb !== 'withdraw') await w.undo(p.ns, p.name);
   } };
 }
 
 // The kit's data-act hook: delivery answers its own ids and passes every other id on.
 const prevPlan = actions.plan, prevConfirm = actions.confirm;
-actions.plan = async (id) => (id.startsWith('undo:') ? undoPlan(id) : parse(id) ? planOf(id) : parseP(id) ? promotePlan(id) : prevPlan(id));
+actions.plan = async (id) => (id.startsWith('undo:') ? undoPlan(id) : parse(id) ? decisionPlan(id) : parseP(id) ? promotePlan(id) : prevPlan(id));
 actions.confirm = async (id) => (parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id));

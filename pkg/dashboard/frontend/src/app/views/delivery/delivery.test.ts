@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
@@ -38,7 +38,7 @@ const ENV = {
   pacto: { namespace: 'pacto-system', stages: [{ environment: 'prod', service: 'pacto-dashboard', version: '5.0.0', verified: true }] },
 } as unknown as DeliveryEnvironments;
 const INBOX = { held: [
-  { namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', to: 'prod', toVersion: '1.5.0', question: 'approve the promotion', reason: 'readiness 82, minimum 70', consumers: ['orders-service'], readOnly: false },
+  { namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', to: 'sha256:a', toVersion: '1.5.0', question: 'approve the promotion', reason: 'readiness 82, minimum 70', consumers: ['orders-service'], readOnly: false },
   { namespace: 'other', name: 'not-mine', service: 'billing', stage: 's', readOnly: true },
 ] } as unknown as DeliveryInbox;
 const route = (h: string): Route => { const [p, q = ''] = h.split('?'); return { path: p, seg: p.split('/').filter(Boolean), query: new URLSearchParams(q) }; };
@@ -68,6 +68,8 @@ describe('the Delivery data layer', () => {
   });
 
   it('lists only the decisions this person may answer, with Approve and Hold', () => {
+    modelOf(ENV, INBOX); // the environments read places the change: its title names prod, never the digest it moves to
+    expect(needsOf(INBOX.held!)[0].title).toBe('payments-service 1.5.0 → prod: approve the promotion');
     expect(needsOf(INBOX.held!)).toEqual([expect.objectContaining({ key: 'pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve'], ['hold:pay/payments-promote-2', 'Hold']] })]);
   });
 
@@ -134,6 +136,9 @@ describe('the Delivery data layer', () => {
       setHeld(INBOX.held!);
       expect(planOf('approve:pay/payments-promote-2')).toMatchObject({ title: 'Approve: payments-service 1.5.0 to prod', signed: true });
       expect(planOf('approve:nope/x')).toBeNull();
+      // with no step drawn, the dialog lists the operation's own verdicts before the signer
+      const sp = await decisionPlan('approve:pay/payments-promote-2', async () => OP);
+      expect(sp!.facts!.map(([k]) => k).slice(-3)).toEqual(['Impact gate', 'Readiness gate', 'Signer']);
       const write = vi.fn(async () => ({}));
       const cancel = vi.fn(async () => ({}));
       const undo = vi.fn(async () => ({}));
@@ -179,6 +184,10 @@ describe('the Delivery data layer', () => {
       await Promise.resolve(); await Promise.resolve();
       // once written the server's answer replaces the window's
       expect(needsYou(M0).toks[0].st).toBe('waiting');
+      // and Just now keeps the signed line until History reads its operation
+      expect(withDecided([])[0].text).toBe('You held payments-service 1.5.0 out of prod');
+      expect(withDecided([{ op: 'payments-promote-2', outcome: '' } as never])[0].text).toMatch(/^You held/);
+      expect(withDecided([{ op: 'payments-promote-2', outcome: 'refused' } as never]).some((e) => /You held/.test(e.text))).toBe(false);
     } finally { vi.useRealTimers(); }
   });
 });
