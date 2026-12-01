@@ -197,14 +197,7 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 		return catalogpack.Pack{}, "", "", refusal.New(refusal.BlockSignatureUnverified, at, "the catalog "+at+" is not copied: no signature by "+signedBy+" verifies: "+err.Error()).
 			WithCLI("name who signs the catalog: --trust-key <key or trust config>, or --trust-publisher <identity> --trust-issuer <issuer>")
 	}
-	raw, _, err := reg.Layer(ctx, ref.Repo, head.Digest)
-	var pack catalogpack.Pack
-	if err == nil && head.ArtifactType != catalogpack.ArtifactType {
-		err = errors.New("its artifact type is " + cmp.Or(head.ArtifactType, "none") + ", not " + catalogpack.ArtifactType)
-	}
-	if err == nil {
-		pack, err = catalogpack.Decode(raw)
-	}
+	pack, err := decodePack(ctx, reg, ref.Repo, head)
 	if err == nil && pack.Version != ref.Version {
 		err = fmt.Errorf("it is version %s, not %s", pack.Version, ref.Version)
 	}
@@ -212,6 +205,19 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 		return catalogpack.Pack{}, "", "", refusal.New(refusal.ArgumentInvalid, "--start", at+" is no catalog pack to copy: "+err.Error())
 	}
 	return pack, head.Digest, signedBy, nil
+}
+
+// decodePack is the catalog pack head names in repo, read after its
+// signature verified: refused when it is no catalog pack.
+func decodePack(ctx context.Context, reg publish.Registry, repo string, head *publish.Remote) (catalogpack.Pack, error) {
+	raw, _, err := reg.Layer(ctx, repo, head.Digest)
+	if err == nil && head.ArtifactType != catalogpack.ArtifactType {
+		err = errors.New("its artifact type is " + cmp.Or(head.ArtifactType, "none") + ", not " + catalogpack.ArtifactType)
+	}
+	if err != nil {
+		return catalogpack.Pack{}, err
+	}
+	return catalogpack.Decode(raw)
 }
 
 // verifier is how the pack's signature is checked, and who must have signed

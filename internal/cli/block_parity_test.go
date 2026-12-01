@@ -77,6 +77,12 @@ type blockSurfaces struct {
 
 func newBlockSurfaces(t *testing.T) *blockSurfaces {
 	t.Helper()
+	return newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}})
+}
+
+// newBlockSurfacesOver is blockSurfaces over a kernel with o's ports.
+func newBlockSurfacesOver(t *testing.T, o block.Options) *blockSurfaces {
+	t.Helper()
 	old := initDynamic
 	t.Cleanup(func() { initDynamic = old })
 	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
@@ -84,7 +90,8 @@ func newBlockSurfaces(t *testing.T) *blockSurfaces {
 	for _, s := range block.Kinds() {
 		planners[s.Kind] = parityPlanner{}
 	}
-	k := block.NewKernel(block.Options{Planners: planners, Registry: parityRegistry{}})
+	o.Planners = planners
+	k := block.NewKernel(o)
 	d := defaultDeps()
 	d.blockKernel = func(*app.Service) *block.Kernel { return k }
 	svc := app.NewService(nil, nil)
@@ -113,10 +120,10 @@ func newBlockSurfaces(t *testing.T) *blockSurfaces {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var o dashboard.Options
-	id.options(&o)
-	o.Blocks, o.BlockWrites = k, newDashboardBlocks(declarer, k)
-	return &blockSurfaces{d: d, session: session, http: dashboard.NewServer(o).APIHandler()}
+	var do dashboard.Options
+	id.options(&do)
+	do.Blocks, do.BlockWrites = k, newDashboardBlocks(declarer, k)
+	return &blockSurfaces{d: d, session: session, http: dashboard.NewServer(do).APIHandler()}
 }
 
 func (s *blockSurfaces) cli(t *testing.T, args ...string) planAnswer {
@@ -366,4 +373,77 @@ func TestImportTrustFlagsNotOnMCP(t *testing.T) {
 	if n == 0 {
 		t.Fatal("no block tool listed")
 	}
+}
+
+// parityCatalogs serves catalog a, two offerings of which one is trusted,
+// and fails catalog b.
+type parityCatalogs struct{}
+
+func (parityCatalogs) Entries(_ context.Context, c block.Catalog) ([]block.Block, error) {
+	if c.Name == "b" {
+		return nil, refusal.New(refusal.BlockSignatureUnverified, "catalog:b", "no signature by b@x verifies")
+	}
+	var out []block.Block
+	for _, n := range []string{"pg", "redis"} {
+		out = append(out, block.Block{Kind: block.KindOffering, Name: n, Ref: block.Ref{Repo: "vendor.io/a/" + n, Version: "1.0.0", Digest: "sha256:" + n},
+			Provenance: block.Provenance{Origin: block.OriginCatalog, Catalog: c.Name}})
+	}
+	return out, nil
+}
+
+func (parityCatalogs) Judge(_ context.Context, b *block.Block) {
+	b.Provenance.Publisher, b.Provenance.Trust, b.Provenance.Verdict = "pub@a", string(refusal.BlockPublisherNotTrusted), "none"
+	if b.Name == "pg" {
+		b.Provenance.Signer, b.Provenance.Trust = "pub@a", block.TrustTrusted
+	}
+}
+
+// listAnswer is a catalog listing as every surface answers it.
+type listAnswer struct {
+	Blocks []struct {
+		Kind, Name, Ref, Origin, Signer, Catalog, Publisher, Trust string
+		Verdict                                                    string `json:"publisherVerdict"`
+	} `json:"blocks"`
+	Partial     string   `json:"partial"`
+	Limitations []string `json:"limitations"`
+}
+
+// TestCatalogListParity: pacto block list --source catalogs,
+// pacto_block_list {source: catalogs} and GET /api/block/list?source=catalogs
+// answer the same entries, trust, partial and limitations; the text output
+// names each entry's catalog and trust and each limitation.
+func TestCatalogListParity(t *testing.T) {
+	trust := &block.Trust{Catalogs: []block.Catalog{{Name: "a", Ref: "vendor.io/catalogs/a:1.0.0"}, {Name: "b", Ref: "vendor.io/catalogs/b:1.0.0"}}}
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Catalogs: parityCatalogs{},
+		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Trust: trust} }})
+	cli, mcp, route := s.catalogAnswers(t)
+	if len(cli.Blocks) != 2 || cli.Blocks[0].Trust != block.TrustTrusted || cli.Blocks[1].Trust != string(refusal.BlockPublisherNotTrusted) || cli.Partial == "" || len(cli.Limitations) != 1 {
+		t.Fatalf("%+v", cli)
+	}
+	if !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli, route) {
+		t.Errorf("\n cli   %+v\n mcp   %+v\n route %+v", cli, mcp, route)
+	}
+	text, _, _ := runRoot(t, s.d, nil, "block", "list", "--source", "catalogs")
+	if !strings.Contains(text, "catalog a\ttrusted") || !strings.Contains(text, "limitation: catalog b: BlockSignatureUnverified") || !strings.Contains(text, "partial: ") {
+		t.Fatal(text)
+	}
+}
+
+// catalogAnswers is the catalog listing from the CLI, MCP and HTTP.
+func (s *blockSurfaces) catalogAnswers(t *testing.T) (cli, mcp, route listAnswer) {
+	t.Helper()
+	out, stderr, _ := runRoot(t, s.d, nil, "block", "list", "--source", "catalogs", "-o", "json")
+	if err := json.Unmarshal([]byte(out), &cli); err != nil || !strings.Contains(out, `"asOf"`) {
+		t.Fatalf("%v\n%s%s", err, out, stderr)
+	}
+	res, err := s.session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_list", Arguments: map[string]any{"source": "catalogs"}})
+	if err != nil || json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &mcp) != nil {
+		t.Fatal(err, res)
+	}
+	w := httptest.NewRecorder()
+	s.http.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/block/list?source=catalogs", nil))
+	if err := json.Unmarshal(w.Body.Bytes(), &route); err != nil {
+		t.Fatal(err, w.Body)
+	}
+	return cli, mcp, route
 }

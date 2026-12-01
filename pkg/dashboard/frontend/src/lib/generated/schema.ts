@@ -1600,6 +1600,8 @@ export interface components {
             };
         };
         BlockDetail: {
+            /** @description With source catalogs: the catalog the entry is listed in */
+            catalog?: string;
             /** @description With detail code: the block's declarations as published */
             declarations?: string;
             /** @description With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference */
@@ -1616,6 +1618,10 @@ export interface components {
             produces?: components["schemas"]["BlockOutput"][] | null;
             /** @description With detail setup and a provider: the provider */
             provider?: string;
+            /** @description With source catalogs: who signed the entry, when a signature names someone */
+            publisher?: string;
+            /** @description With source catalogs: the publisher's own suite verdict, shown and never used */
+            publisherVerdict?: string;
             /** @description The block's reference, repo:version@digest */
             ref: string;
             /** @description What the block needs from elsewhere */
@@ -1632,8 +1638,12 @@ export interface components {
             steps?: string;
             /** @description With detail suite: the block's own checks */
             suite?: components["schemas"]["Contract.Check"][] | null;
+            /** @description With source catalogs: trusted when blocks.publishers trusts the entry's publisher, else the code that would hold its import */
+            trust?: string;
         };
         BlockList: {
+            /** @description With source catalogs: when the catalogs were read (RFC 3339) */
+            asOf?: string;
             /** @description The blocks of this page you may see */
             blocks: components["schemas"]["BlockView"][] | null;
             /**
@@ -1641,6 +1651,8 @@ export interface components {
              * @description Blocks of this page your view of the fleet hides: counted, never named
              */
             hidden: number;
+            /** @description With source catalogs: each catalog left out and why */
+            limitations?: string[] | null;
             /** @description The cursor of the next page; absent on the last */
             nextCursor?: string;
             /** @description Why the page may miss blocks; absent when the index was read whole */
@@ -1750,6 +1762,8 @@ export interface components {
             ref: string;
         };
         BlockView: {
+            /** @description With source catalogs: the catalog the entry is listed in */
+            catalog?: string;
             /** @description The block's kind, such as service, offering or golden-path */
             kind: string;
             /** @description The name consumers know the block by */
@@ -1758,6 +1772,10 @@ export interface components {
             origin?: string;
             /** @description What the block produces */
             produces?: components["schemas"]["BlockOutput"][] | null;
+            /** @description With source catalogs: who signed the entry, when a signature names someone */
+            publisher?: string;
+            /** @description With source catalogs: the publisher's own suite verdict, shown and never used */
+            publisherVerdict?: string;
             /** @description The block's reference, repo:version@digest */
             ref: string;
             /** @description What the block needs from elsewhere */
@@ -1766,6 +1784,8 @@ export interface components {
             setup?: string[] | null;
             /** @description Who signed the block, set only when its signature verified */
             signer?: string;
+            /** @description With source catalogs: trusted when blocks.publishers trusts the entry's publisher, else the code that would hold its import */
+            trust?: string;
         };
         BlockerFix: {
             /** @description A shell command to run */
@@ -11273,6 +11293,8 @@ export interface operations {
                 kind?: string;
                 /** @description The registry whose organization index is listed, as host/path; the dashboard's when empty */
                 registry?: string;
+                /** @description Where to list from: the organization index (the default) or the catalogs the installation reads */
+                source?: "index" | "catalogs";
                 /** @description nextCursor of the previous page, with the same kind and registry */
                 cursor?: string;
                 /** @description Blocks per page (0 = 50; one page holds at most 50) */

@@ -434,3 +434,34 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 func (*fakeBlocks) Head(context.Context, string) (string, error) { return "", nil }
 
 func (*fakeBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
+
+// testCatalogs lists one offering per catalog, from another registry.
+type testCatalogs struct{}
+
+func (testCatalogs) Entries(_ context.Context, c block.Catalog) ([]block.Block, error) {
+	return []block.Block{{Kind: block.KindOffering, Name: c.Name + "-pg", Ref: block.Ref{Repo: "vendor.io/" + c.Name + "/pg", Version: "1.0.0", Digest: "sha256:pg"},
+		Provenance: block.Provenance{Origin: block.OriginCatalog, Catalog: c.Name}}}, nil
+}
+
+func (testCatalogs) Judge(_ context.Context, b *block.Block) { b.Provenance.Trust = block.TrustTrusted }
+
+// TestViewedCatalogsRestrictByCatalog: over HTTP a catalog listing names
+// the catalog whose repository the caller's view does not hold as a
+// limitation and lists the entries of the one it holds, wherever they
+// were published.
+func TestViewedCatalogsRestrictByCatalog(t *testing.T) {
+	trust := &block.Trust{Catalogs: []block.Catalog{{Name: "seen", Ref: "reg.io/acme/postgresql:1.0.0"}, {Name: "other", Ref: "reg.io/acme/other:1.0.0"}}}
+	k := block.NewKernel(block.Options{Catalogs: testCatalogs{}, Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Trust: trust} }})
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"postgresql@x": {ResolvedRef: "oci://reg.io/acme/postgresql@sha256:pg"}}})
+	f := &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: FleetOptions{
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: ViewedBlocks(k, f)}))
+	page := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{"source": block.SourceCatalogs}))
+	blocks, _ := page["blocks"].([]any)
+	lim, _ := page["limitations"].([]any)
+	if len(blocks) != 1 || blocks[0].(map[string]any)["catalog"] != "seen" || blocks[0].(map[string]any)["trust"] != block.TrustTrusted ||
+		len(lim) != 1 || !strings.Contains(lim[0].(string), "catalog other") || page["asOf"] == nil || page["hidden"] != nil {
+		t.Fatalf("%v", page)
+	}
+}

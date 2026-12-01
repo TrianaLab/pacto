@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -180,6 +181,54 @@ func TestAgentBudgetBlocks(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestAgentBudgetBlockCatalogs: pacto_block_list with source catalogs
+// answers within its row at the bound of 16 catalogs of 64 entries each,
+// the first and the last page: a page judges only its own entries.
+func TestAgentBudgetBlockCatalogs(t *testing.T) {
+	trust := &block.Trust{}
+	for i := range block.MaxCatalogs {
+		trust.Catalogs = append(trust.Catalogs, block.Catalog{Name: "c" + strconv.Itoa(i), Ref: "reg.io/catalogs/c" + strconv.Itoa(i) + ":1.0.0"})
+	}
+	k := block.NewKernel(block.Options{Catalogs: boundCatalogs{}, Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Trust: trust} }})
+	session := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
+	args := blockListArgs{Source: block.SourceCatalogs}
+	last := fleet.EncodeCursor(strconv.Itoa(block.MaxCatalogs*block.MaxCatalogEntries-1), 0, fleet.QueryDigest(args))
+	row := budgetRow(t, "mcp", "pacto_block_list source=catalogs")
+	for _, a := range []map[string]any{{"source": block.SourceCatalogs}, {"source": block.SourceCatalogs, "cursor": last}} {
+		var size int
+		took := medianOf(func() {
+			res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_list", Arguments: a})
+			if err != nil || res.IsError {
+				t.Fatalf("%v: %v %s", a, err, contentText(res))
+			}
+			size = answerBytes(res)
+		})
+		t.Logf("pacto_block_list %v: %v, %d bytes", a, took.Round(time.Millisecond), size)
+		if limit := row.ms(3000); took > limit || size > row.Bytes {
+			t.Errorf("pacto_block_list %v: %v and %d bytes, budget %v and %d", a, took, size, limit, row.Bytes)
+		}
+	}
+}
+
+// boundCatalogs lists MaxCatalogEntries offerings per catalog, each with
+// a long publisher identity.
+type boundCatalogs struct{}
+
+func (boundCatalogs) Entries(_ context.Context, c block.Catalog) ([]block.Block, error) {
+	out := make([]block.Block, block.MaxCatalogEntries)
+	for i := range out {
+		name := c.Name + "-offering-" + strconv.Itoa(i)
+		out[i] = block.Block{Kind: block.KindOffering, Name: name, Ref: block.Ref{Repo: "vendor.io/platform-a/offerings/" + name, Version: "1.0.0",
+			Digest: "sha256:" + strings.Repeat("a", 64)}, Provenance: block.Provenance{Origin: block.OriginCatalog, Catalog: c.Name}}
+	}
+	return out, nil
+}
+
+func (boundCatalogs) Judge(_ context.Context, b *block.Block) {
+	b.Provenance.Publisher = "https://github.com/platform-a/blocks/.github/workflows/release.yml@refs/heads/main from https://token.actions.githubusercontent.com"
+	b.Provenance.Signer, b.Provenance.Trust, b.Provenance.Verdict = b.Provenance.Publisher, block.TrustTrusted, block.VerdictPassed
 }
 
 // TestAgentBudgetStatsRecords: pacto_stats with metric answers within its

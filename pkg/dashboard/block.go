@@ -18,14 +18,18 @@ import (
 
 // BlockView is one building block as the block routes answer it.
 type BlockView struct {
-	Kind     string        `json:"kind" doc:"The block's kind, such as service, offering or golden-path"`
-	Name     string        `json:"name" doc:"The name consumers know the block by"`
-	Ref      string        `json:"ref" doc:"The block's reference, repo:version@digest"`
-	Origin   string        `json:"origin,omitempty" doc:"Where the block's draft came from: authored, inferred, wrapped, catalog or imported"`
-	Signer   string        `json:"signer,omitempty" doc:"Who signed the block, set only when its signature verified"`
-	Produces []BlockOutput `json:"produces,omitempty" doc:"What the block produces"`
-	Requires []BlockNeed   `json:"requires,omitempty" doc:"What the block needs from elsewhere"`
-	Setup    []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
+	Kind      string        `json:"kind" doc:"The block's kind, such as service, offering or golden-path"`
+	Name      string        `json:"name" doc:"The name consumers know the block by"`
+	Ref       string        `json:"ref" doc:"The block's reference, repo:version@digest"`
+	Origin    string        `json:"origin,omitempty" doc:"Where the block's draft came from: authored, inferred, wrapped, catalog or imported"`
+	Signer    string        `json:"signer,omitempty" doc:"Who signed the block, set only when its signature verified"`
+	Catalog   string        `json:"catalog,omitempty" doc:"With source catalogs: the catalog the entry is listed in"`
+	Publisher string        `json:"publisher,omitempty" doc:"With source catalogs: who signed the entry, when a signature names someone"`
+	Trust     string        `json:"trust,omitempty" doc:"With source catalogs: trusted when blocks.publishers trusts the entry's publisher, else the code that would hold its import"`
+	Verdict   string        `json:"publisherVerdict,omitempty" doc:"With source catalogs: the publisher's own suite verdict, shown and never used"`
+	Produces  []BlockOutput `json:"produces,omitempty" doc:"What the block produces"`
+	Requires  []BlockNeed   `json:"requires,omitempty" doc:"What the block needs from elsewhere"`
+	Setup     []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -43,7 +47,9 @@ type BlockNeed struct {
 }
 
 func blockViewOf(b block.Block) BlockView {
-	v := BlockView{Kind: string(b.Kind), Name: b.Name, Ref: b.Ref.String(), Origin: string(b.Provenance.Origin), Signer: b.Provenance.Signer}
+	p := b.Provenance
+	v := BlockView{Kind: string(b.Kind), Name: b.Name, Ref: b.Ref.String(), Origin: string(p.Origin), Signer: p.Signer,
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict}
 	for _, o := range b.Produces {
 		v.Produces = append(v.Produces, BlockOutput{Kind: o.Kind, Name: o.Name})
 	}
@@ -56,6 +62,7 @@ func blockViewOf(b block.Block) BlockView {
 type blockListInput struct {
 	Kind     string `query:"kind" maxLength:"64" doc:"List only blocks of this kind"`
 	Registry string `query:"registry" maxLength:"512" doc:"The registry whose organization index is listed, as host/path; the dashboard's when empty"`
+	Source   string `query:"source" enum:"index,catalogs" doc:"Where to list from: the organization index (the default) or the catalogs the installation reads"`
 	Cursor   string `query:"cursor" maxLength:"4096" doc:"nextCursor of the previous page, with the same kind and registry"`
 	PageSize int    `query:"pageSize" minimum:"0" maximum:"500" doc:"Blocks per page (0 = 50; one page holds at most 50)"`
 }
@@ -63,11 +70,13 @@ type blockListInput struct {
 // BlockList is one page of the blocks a registry's organization index
 // holds.
 type BlockList struct {
-	Blocks     []BlockView `json:"blocks" doc:"The blocks of this page you may see"`
-	NextCursor string      `json:"nextCursor,omitempty" doc:"The cursor of the next page; absent on the last"`
-	Partial    string      `json:"partial,omitempty" doc:"Why the page may miss blocks; absent when the index was read whole"`
-	Hidden     int         `json:"hidden" doc:"Blocks of this page your view of the fleet hides: counted, never named"`
-	Pinned     bool        `json:"pinned" doc:"Always false: the index is read live, so a page can shift when it changes"`
+	Blocks      []BlockView `json:"blocks" doc:"The blocks of this page you may see"`
+	NextCursor  string      `json:"nextCursor,omitempty" doc:"The cursor of the next page; absent on the last"`
+	Partial     string      `json:"partial,omitempty" doc:"Why the page may miss blocks; absent when the index was read whole"`
+	AsOf        string      `json:"asOf,omitempty" doc:"With source catalogs: when the catalogs were read (RFC 3339)"`
+	Limitations []string    `json:"limitations,omitempty" doc:"With source catalogs: each catalog left out and why"`
+	Hidden      int         `json:"hidden" doc:"Blocks of this page your view of the fleet hides: counted, never named"`
+	Pinned      bool        `json:"pinned" doc:"Always false: the index is read live, so a page can shift when it changes"`
 }
 
 type blockListOutput struct{ Body BlockList }
@@ -364,8 +373,11 @@ func (s *Server) blockList(ctx context.Context, k *block.Kernel, in *blockListIn
 	if err != nil {
 		return nil, err
 	}
-	digest := fleet.QueryDigest(map[string]string{"kind": in.Kind, "registry": in.Registry})
-	q := block.ListQuery{Kind: block.Kind(in.Kind), Registry: in.Registry}
+	digest := fleet.QueryDigest(map[string]string{"kind": in.Kind, "registry": in.Registry, "source": in.Source})
+	q := block.ListQuery{Kind: block.Kind(in.Kind), Registry: in.Registry, Source: in.Source}
+	if scope != nil {
+		q.Visible = func(repo string) bool { return scope[repo] }
+	}
 	if q.Limit, err = fleet.PageSize(in.PageSize); err == nil && in.Cursor != "" {
 		if q.Cursor, err = fleet.CursorSnapshot(in.Cursor); err == nil {
 			_, err = fleet.DecodeCursor(in.Cursor, q.Cursor, digest)
@@ -378,9 +390,10 @@ func (s *Server) blockList(ctx context.Context, k *block.Kernel, in *blockListIn
 	if err != nil {
 		return nil, blockError(err)
 	}
-	out := BlockList{Blocks: []BlockView{}, Partial: page.Partial}
+	out := BlockList{Blocks: []BlockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations}
 	for _, b := range page.Blocks {
-		if scope != nil && !scope[b.Ref.Repo] {
+		// A catalog listing is restricted by catalog, in the kernel.
+		if scope != nil && q.Source != block.SourceCatalogs && !scope[b.Ref.Repo] {
 			out.Hidden++
 			continue
 		}

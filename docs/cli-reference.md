@@ -256,6 +256,11 @@ pacto block get <oci://repo:version@digest | kind/name> [flags]
 ### `pacto block list`
 
 Lists the blocks a registry's organization index holds, one page at a time.
+--source catalogs lists instead the offerings and golden paths of every
+catalog the installation reads (blocks.catalogs), each catalog read only once
+its signature verifies, and each entry with its publisher and whether
+blocks.publishers trusts it: a catalog never vouches for a block. A catalog
+that cannot be read or does not verify is named and the page is partial.
 --touched lists instead every object Pacto touches, by relation: managed
 (Pacto wrote it), adopted or wrapped (ownership moved to Pacto) and observed
 (Pacto only reads it). A managed object still labelled with the old
@@ -271,6 +276,9 @@ pacto block list [flags]
   # The offerings ghcr.io/acme publishes
   pacto block list --registry ghcr.io/acme --kind offering
 
+  # The blocks of the catalogs the installation's trust file lists
+  pacto block list --source catalogs --trust-file blocks.yaml
+
   # The objects Pacto manages, before an operator upgrade relabels them
   pacto block list --touched --relation managed -o json
 ```
@@ -285,6 +293,7 @@ pacto block list [flags]
   -o, --output string          output: text or json (default "text")
       --registry string        the registry whose organization index is listed, as host/path
       --relation string        with --touched, list only this relation: managed, adopted, wrapped or observed
+      --source string          where to list from: index (the organization index) or catalogs (the catalogs the installation reads) (default "index")
       --touched[=true|false]   list the objects Pacto touches instead of blocks
       --trust-file string      a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
 ```
@@ -326,8 +335,9 @@ catalog:&lt;ref&gt; copies a signed catalog of offerings and golden paths into
 --registry (never over a repository that holds a tag). import:&lt;ref&gt; copies
 a block another installation published into --registry by digest, after
 its signer is judged against blocks.publishers and the conformance suite
-runs here; --overlay narrows its parameters. Each catalog entry is judged
-the same way. --trust-publisher and --trust-issuer, or --trust-key, trust a
+runs here; --overlay narrows its parameters. import:&lt;catalog&gt;/&lt;entry&gt; names
+an entry of a catalog the installation reads (pacto block list --source
+catalogs). Each catalog entry is judged the same way. --trust-publisher and --trust-issuer, or --trust-key, trust a
 publisher for this run only.
 
 --explain &lt;path&gt; plans nothing: it explains the field at the path of the
@@ -409,7 +419,7 @@ pacto block plan <kind>[/<name>] [flags]
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref> or revision:<digest>
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
@@ -504,7 +514,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref> or revision:<digest>
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster
@@ -589,7 +599,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --repository string                with workload:, the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr
       --sandbox[=true|false]             also start a test instance of the block that expires on its own
       --sign-key string                  sign with this key file: a key names no person, so the run writes a draft
-      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>
+      --start string                     where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref> or revision:<digest>
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-file string                a YAML file of the publishers and catalogs this installation trusts, in the shape of the chart's blocks values ({publishers, catalogs}), for use without a cluster

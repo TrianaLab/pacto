@@ -576,6 +576,7 @@ func blockRows() []surfaceRow {
 			{"block test <oci://repo:version@digest>", "pacto_block_test.ref", "POST /api/block/test body.ref", ""},
 			{"block list --cursor", "pacto_block_list.cursor", list + "?cursor", whyCLIPage},
 			{"block list --limit", "pacto_block_list.page_size", list + "?pageSize", "the CLI spells the page size --limit"},
+			{"block list --source", "pacto_block_list.source", list + "?source", ""},
 			{"", "pacto_block_get.detail", get + "?detail", whyDetail},
 			{"", "pacto_block_get.provider", get + "?provider", whyDetail},
 			{"block check --values", "pacto_block_check.values", "POST /api/block/check body.values", whyCheckDoc},

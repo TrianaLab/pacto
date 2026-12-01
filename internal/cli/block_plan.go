@@ -49,7 +49,7 @@ type blockArgs struct {
 
 // register adds the shared flags to f.
 func (a *blockArgs) register(f *pflag.FlagSet) {
-	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref>, upgrade-origin:<ref> or revision:<digest>")
+	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref> or revision:<digest>")
 	f.StringVar(&a.block, "block", "", "the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters")
 	f.StringVar(&a.action, "action", "", "what the change does to the block: edit (the default), delete or retire")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
@@ -450,8 +450,9 @@ catalog:<ref> copies a signed catalog of offerings and golden paths into
 --registry (never over a repository that holds a tag). import:<ref> copies
 a block another installation published into --registry by digest, after
 its signer is judged against blocks.publishers and the conformance suite
-runs here; --overlay narrows its parameters. Each catalog entry is judged
-the same way. --trust-publisher and --trust-issuer, or --trust-key, trust a
+runs here; --overlay narrows its parameters. import:<catalog>/<entry> names
+an entry of a catalog the installation reads (pacto block list --source
+catalogs). Each catalog entry is judged the same way. --trust-publisher and --trust-issuer, or --trust-key, trust a
 publisher for this run only.
 
 --explain <path> plans nothing: it explains the field at the path of the

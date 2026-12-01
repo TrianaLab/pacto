@@ -109,6 +109,14 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_block_list source=catalogs",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "16 catalogs of 64 entries each, whatever the fleet holds"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_block_get",
       "bytes": 8192,
       "ms3000": 100,

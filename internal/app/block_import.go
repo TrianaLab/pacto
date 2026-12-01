@@ -114,7 +114,11 @@ func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, i
 	if c.Edit != nil {
 		overlay = c.Edit.Overlay
 	}
-	return pl.s.importEntry(ctx, *c.Start.Import, registry, c.Name, overlay)
+	ref, err := pl.s.catalogEntryRef(ctx, *c.Start.Import)
+	if err != nil {
+		return block.Plan{}, importDraftOf{}, err
+	}
+	return pl.s.importEntry(ctx, ref, registry, c.Name, overlay)
 }
 
 // importEntry plans importing ref into registry as name (the source's
@@ -265,7 +269,8 @@ func (s *Service) pinImport(ctx context.Context, ref block.Ref) (block.Ref, *ref
 
 // importSigner judges who signed src against the publishers the
 // installation trusts and the run's own trust: the signer and who trusted
-// it, or the refusal that holds the import. An unread trust list with no
+// it, or the refusal that holds the import (with the signer it names when
+// a keyless signature names someone else). An unread trust list with no
 // run trust holds it; so does an attached signature none of them verifies:
 // BlockPublisherNotTrusted when a keyless signature names someone else,
 // BlockSignatureUnverified when nothing is signed or no signature verifies
@@ -295,7 +300,7 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref) (string, stri
 	if tm, rerr := declareRoot(caller.Declare.Signing.TrustedRoot); rerr == nil {
 		signers, _ := publish.SignersOf(ctx, reg, tm, caller.Declare.Signing.TrustedRoot == "", src.Repo, src.Digest)
 		if len(signers) > 0 {
-			return "", "", importNotTrusted(at, at+" is held: it is signed by "+signers[0].Subject+" from "+signers[0].Issuer+", a publisher this installation does not trust")
+			return signers[0].Subject + " from " + signers[0].Issuer, "", importNotTrusted(at, at+" is held: it is signed by "+signers[0].Subject+" from "+signers[0].Issuer+", a publisher this installation does not trust")
 		}
 	}
 	return "", "", importUnverified(at, at+" is held: no signature attached to it verifies under a publisher this installation trusts")

@@ -211,26 +211,40 @@ type Options struct {
 	// snapshot-backed inventory of 512-S7b P7 stopped at its Step 0 and its
 	// owner is assigned at the 512-S7b close (gaps file, P7).
 	Inventory Inventory
+	// Catalogs reads the catalogs the installation lists (blocks.catalogs);
+	// nil reads none, so a catalog listing is partial.
+	Catalogs Catalogs
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
 // when empty), from Cursor, at most Limit. Touched asks instead for the
 // objects Pacto touches (Kernel.Touched), only those of Relation when set.
+// Source is where the blocks are listed from: the organization index (""
+// or SourceIndex) or the catalogs the installation reads (SourceCatalogs).
+// Visible, when set, is whether the caller's view holds a catalog's
+// repository: a catalog it hides is named in the page's limitations, never
+// listed.
 type ListQuery struct {
 	Kind     Kind
 	Registry string
+	Source   string
 	Cursor   string
 	Limit    int
 	Touched  bool
 	Relation Relation
+	Visible  func(repo string) bool
 }
 
 // ListPage is one page of blocks, the cursor of the next ("" at the end)
 // and why the page may miss blocks ("" when the listing was read whole).
+// A catalog listing also says when it was read (RFC 3339) and, per
+// catalog, what it left out and why.
 type ListPage struct {
-	Blocks  []Block
-	Next    string
-	Partial string
+	Blocks      []Block
+	Next        string
+	Partial     string
+	AsOf        string
+	Limitations []string
 }
 
 // SetupIndex names the providers a block has setup steps for
@@ -496,17 +510,6 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 		return &refused[0]
 	}
 	return nil
-}
-
-// List is one page of the registry's blocks, at most MaxListPage.
-func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
-	if k.o.Registry == nil {
-		return ListPage{}, noRegistry()
-	}
-	if q.Limit <= 0 || q.Limit > MaxListPage {
-		q.Limit = MaxListPage
-	}
-	return k.o.Registry.List(ctx, q)
 }
 
 // Get is the block r pins and the providers it has setup steps for.

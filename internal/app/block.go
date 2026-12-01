@@ -24,7 +24,7 @@ import (
 // planners (service, offering, golden path), its registry and who uses a
 // block in the caller's fleet view.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses,
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, Catalogs: blockCatalogs{s},
 		Facts: func(ctx context.Context) block.Facts { return BlockCallerOf(ctx).Facts }})
 }
 

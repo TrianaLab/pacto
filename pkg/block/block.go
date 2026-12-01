@@ -169,9 +169,17 @@ type Trust struct {
 
 // Provenance is who published a block and where it came from. Signer is
 // set only when the block's signature verified.
+//
+// A catalog listing also sets Catalog, the catalog an entry is listed in;
+// Trust, how the installation judges the entry's publisher (TrustTrusted,
+// or the code that would hold its import); and Verdict, the publisher's own
+// suite verdict, shown beside the local one and never used for it.
 type Provenance struct {
 	Origin            Origin
 	Signer, Publisher string
+	Catalog           string
+	Trust             string
+	Verdict           string
 }
 
 // Facts are the installation facts a check reads, given explicitly so the

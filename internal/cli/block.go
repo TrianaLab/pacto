@@ -37,15 +37,22 @@ reviewed and runs a block's conformance suite. pacto validate and pacto init
 
 // blockView is a block as pacto block prints it.
 type blockView struct {
-	Kind     block.Kind          `json:"kind"`
-	Name     string              `json:"name"`
-	Ref      string              `json:"ref"`
-	Origin   block.Origin        `json:"origin,omitempty"`
-	Signer   string              `json:"signer,omitempty"`
-	Params   map[string]any      `json:"params,omitempty"`
-	Produces []block.Output      `json:"produces,omitempty"`
-	Requires []block.Requirement `json:"requires,omitempty"`
-	Setup    []string            `json:"setup,omitempty"`
+	Kind   block.Kind   `json:"kind"`
+	Name   string       `json:"name"`
+	Ref    string       `json:"ref"`
+	Origin block.Origin `json:"origin,omitempty"`
+	Signer string       `json:"signer,omitempty"`
+	// Catalog, Publisher, Trust and Verdict say, for a catalog entry, the
+	// catalog it is listed in, who signed it, how this installation judges
+	// that publisher and the publisher's own suite verdict.
+	Catalog   string              `json:"catalog,omitempty"`
+	Publisher string              `json:"publisher,omitempty"`
+	Trust     string              `json:"trust,omitempty"`
+	Verdict   string              `json:"publisherVerdict,omitempty"`
+	Params    map[string]any      `json:"params,omitempty"`
+	Produces  []block.Output      `json:"produces,omitempty"`
+	Requires  []block.Requirement `json:"requires,omitempty"`
+	Setup     []string            `json:"setup,omitempty"`
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference (pacto block get).
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
@@ -53,8 +60,9 @@ type blockView struct {
 
 // viewOf is b as pacto block prints it.
 func viewOf(b block.Block) blockView {
-	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: b.Provenance.Origin, Signer: b.Provenance.Signer,
-		Params: b.Params, Produces: b.Produces, Requires: b.Requires}
+	p := b.Provenance
+	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Params: b.Params, Produces: b.Produces, Requires: b.Requires}
 }
 
 // blockJSON says the caller asked for JSON, with -o or --output-format.
@@ -67,14 +75,22 @@ func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 	var kind, relation, output, trustFile string
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List the blocks a registry's organization index holds, one page at a time",
+		Short: "List the blocks a registry's organization index or the installation's catalogs hold, one page at a time",
 		Long: `Lists the blocks a registry's organization index holds, one page at a time.
+--source catalogs lists instead the offerings and golden paths of every
+catalog the installation reads (blocks.catalogs), each catalog read only once
+its signature verifies, and each entry with its publisher and whether
+blocks.publishers trusts it: a catalog never vouches for a block. A catalog
+that cannot be read or does not verify is named and the page is partial.
 --touched lists instead every object Pacto touches, by relation: managed
 (Pacto wrote it), adopted or wrapped (ownership moved to Pacto) and observed
 (Pacto only reads it). A managed object still labelled with the old
 managed-by value pacto-operator shows legacy until the operator relabels it.`,
 		Example: `  # The offerings ghcr.io/acme publishes
   pacto block list --registry ghcr.io/acme --kind offering
+
+  # The blocks of the catalogs the installation's trust file lists
+  pacto block list --source catalogs --trust-file blocks.yaml
 
   # The objects Pacto manages, before an operator upgrade relabels them
   pacto block list --touched --relation managed -o json`,
@@ -102,14 +118,23 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 			}
 			if blockJSON(v, output) {
 				return printJSON(cmd, struct {
-					Blocks  []blockView `json:"blocks"`
-					Next    string      `json:"next,omitempty"`
-					Partial string      `json:"partial,omitempty"`
-				}{views, page.Next, page.Partial})
+					Blocks      []blockView `json:"blocks"`
+					Next        string      `json:"next,omitempty"`
+					Partial     string      `json:"partial,omitempty"`
+					AsOf        string      `json:"asOf,omitempty"`
+					Limitations []string    `json:"limitations,omitempty"`
+				}{views, page.Next, page.Partial, page.AsOf, page.Limitations})
 			}
 			w := cmd.OutOrStdout()
 			for _, b := range views {
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", b.Kind, b.Name, b.Ref)
+				line := fmt.Sprintf("%s\t%s\t%s", b.Kind, b.Name, b.Ref)
+				if b.Catalog != "" {
+					line += "\tcatalog " + b.Catalog + "\t" + b.Trust
+				}
+				_, _ = fmt.Fprintln(w, line)
+			}
+			for _, l := range page.Limitations {
+				_, _ = fmt.Fprintf(w, "limitation: %s\n", l)
 			}
 			if page.Partial != "" {
 				_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
@@ -123,6 +148,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	f := cmd.Flags()
 	f.StringVar(&q.Registry, "registry", "", "the registry whose organization index is listed, as host/path")
 	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path)")
+	f.StringVar(&q.Source, "source", block.SourceIndex, "where to list from: "+block.SourceIndex+" (the organization index) or "+block.SourceCatalogs+" (the catalogs the installation reads)")
 	f.StringVar(&q.Cursor, "cursor", "", "the cursor the previous page printed")
 	f.IntVar(&q.Limit, "limit", 0, fmt.Sprintf("the most blocks on one page (at most %d)", block.MaxListPage))
 	f.BoolVar(&q.Touched, "touched", false, "list the objects Pacto touches instead of blocks")
