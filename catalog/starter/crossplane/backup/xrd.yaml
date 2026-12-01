@@ -30,6 +30,13 @@ spec:
                   default: "csiSnapshot"
                   x-kubernetes-validations:
                     - {rule: self == oldSelf, message: method is set once}
+                volumeSnapshotClass:
+                  type: object
+                  description: "The CSI VolumeSnapshotClass the csiSnapshot method snapshots with, and the CSI driver it belongs to. Unset, Velero picks the driver's class labelled velero.io/csi-volumesnapshot-class."
+                  required: [name, driver]
+                  properties:
+                    name: {type: string, pattern: "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", maxLength: 253}
+                    driver: {type: string, pattern: "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", maxLength: 63}
                 schedule:
                   type: "string"
                   description: "When a backup runs, as a five-field cron expression."

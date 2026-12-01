@@ -16,13 +16,15 @@ this catalog.
 | `class` | contract | `velero` |
 | `method` | contract | `csiSnapshot` (default), `fileCopy` or `databaseNative`, set once |
 | `storageLocation` | contract | the Velero backup storage location |
+| `volumeSnapshotClass` | tunable | `name` and CSI `driver` of the VolumeSnapshotClass `csiSnapshot` uses; unset, Velero's labelled default |
 | `schedule` | tunable | a five-field cron expression, default `0 2 * * *` |
 | `retentionDays` | tunable | 1 to 365, default 30 |
 
 ## Methods
 
-- `csiSnapshot` takes CSI volume snapshots through the cluster's
-  VolumeSnapshotClass.
+- `csiSnapshot` takes CSI volume snapshots with the VolumeSnapshotClass
+  the claim names in `volumeSnapshotClass`, or, unset, the class of each
+  driver labelled `velero.io/csi-volumesnapshot-class: "true"`.
 - `fileCopy` copies the files of each volume into the storage location.
 - `databaseNative` keeps the namespace's objects and leaves the data to
   the claimed database's own backup, such as the `postgresql` offering's

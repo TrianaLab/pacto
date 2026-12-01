@@ -29,6 +29,30 @@
       "default": "csiSnapshot",
       "x-pacto-tier": "contract"
     },
+    "volumeSnapshotClass": {
+      "type": "object",
+      "description": "The CSI VolumeSnapshotClass the csiSnapshot method snapshots with, and the CSI driver it belongs to. Unset, Velero picks the driver's class labelled velero.io/csi-volumesnapshot-class.",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "driver"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The VolumeSnapshotClass name.",
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 253
+        },
+        "driver": {
+          "type": "string",
+          "description": "The CSI driver of the class, such as ebs.csi.aws.com.",
+          "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+          "maxLength": 63
+        }
+      },
+      "x-pacto-tier": "tunable"
+    },
     "schedule": {
       "type": "string",
       "description": "When a backup runs, as a five-field cron expression.",

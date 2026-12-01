@@ -56,3 +56,27 @@ func TestRestoreComposesBesideTheRunningResource(t *testing.T) {
 		t.Fatalf("rds instances %v", instances)
 	}
 }
+
+// TestBackupMethodsAndSnapshotClass (27k): each of the backup offering's
+// three methods composes its own Velero Schedule, and a csiSnapshot claim
+// naming a VolumeSnapshotClass annotates the Schedule so Velero snapshots
+// that driver's volumes with it.
+func TestBackupMethodsAndSnapshotClass(t *testing.T) {
+	t.Parallel()
+	xr := func(extra string) string {
+		return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Backup\nmetadata: {name: b, namespace: team-a}\n" +
+			"spec: {schedule: \"0 2 * * *\", retentionDays: 30, storageLocation: backups, crossplane: {compositionRef: {name: velero}}, " + extra + "}"
+	}
+	for method, want := range map[string]string{"csiSnapshot": "snapshotVolumes", "fileCopy": "defaultVolumesToFsBackup", "databaseNative": "excludedResources"} {
+		s := render(t, renderCase{pkg: "backup", composition: "velero", xr: xr("method: " + method)}).composed["Schedule"]
+		if _, ok := s["spec"].(map[string]any)["template"].(map[string]any)[want]; !ok {
+			t.Fatalf("%s: schedule %v has no %s", method, s, want)
+		}
+	}
+	s := render(t, renderCase{pkg: "backup", composition: "velero",
+		xr: xr("method: csiSnapshot, volumeSnapshotClass: {name: fast-snaps, driver: ebs.csi.aws.com}")}).composed["Schedule"]
+	ann, _ := s["metadata"].(map[string]any)["annotations"].(map[string]any)
+	if ann["velero.io/csi-volumesnapshot-class_ebs.csi.aws.com"] != "fast-snaps" {
+		t.Fatalf("schedule annotations %v", ann)
+	}
+}

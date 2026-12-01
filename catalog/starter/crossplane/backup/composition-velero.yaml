@@ -1,6 +1,7 @@
 # Class velero of Backup: a Velero Schedule in the velero namespace that
 # backs up the XR's namespace into the claim's storage location, by CSI
-# snapshot, file copy or (databaseNative) the namespace's objects only,
+# snapshot (with the claim's VolumeSnapshotClass when it names one), file
+# copy or (databaseNative) the namespace's objects only,
 # keeping each backup for retentionDays. A governed restore (spec.restore)
 # composes a Velero Restore of the named backup, or the newest one of the
 # schedule, into the namespace it came from or the new one a person named.
@@ -44,6 +45,11 @@ spec:
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: schedule
                 gotemplating.fn.crossplane.io/ready: {{ if eq $phase "Enabled" }}"True"{{ else }}"False"{{ end }}
+                {{- with $spec.volumeSnapshotClass }}
+                {{- /* Velero copies the Schedule's annotations onto each Backup and reads
+                     this one to pick the snapshot class of the driver's volumes. */}}
+                {{ printf "velero.io/csi-volumesnapshot-class_%s" .driver }}: {{ .name | quote }}
+                {{- end }}
             spec:
               schedule: {{ $spec.schedule | quote }}
               useOwnerReferencesInBackup: false
