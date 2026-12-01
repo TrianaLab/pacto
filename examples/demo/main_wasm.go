@@ -134,6 +134,9 @@ func main() {
 	// Its Argo CD and Cluster API know three candidate clusters; the Argo CD
 	// group hands out the generated ApplicationSet.
 	opts.ClusterInstall = demoClusterInstall
+	// What makes its offerings (source_producers.go): two producers, one
+	// missing on eu-prod where postgresql's prod needs it.
+	opts.Producers = demoProducerList
 	if opts.InstallationConfig, err = demoInstallationConfig(); err != nil {
 		panic(err)
 	}

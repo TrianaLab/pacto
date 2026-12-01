@@ -692,6 +692,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/producers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what makes the offerings
+         * @description Every producer declaration with its state on each member it installs on, what installing it takes there and the cloud identity it runs under (a principal and the generated least-privilege policy, never a credential), and the producer each offering names per environment. A member whose inventory was not read is unread, never installed. Read only: installing is pacto block plan producer/<name>, and pacto block get <ref> --detail install --cluster <member> reads one member.
+         */
+        get: operations["get-fleet-producers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/providers": {
         parameters: {
             query?: never;
@@ -1470,6 +1490,25 @@ export interface components {
             name: string;
             path: string;
             summary?: string;
+        };
+        CloudIdentity: {
+            /** @description The command that compares the exported policy with the generated one */
+            check: string;
+            cli?: string;
+            /** @description aws, gcp or azure */
+            cloud: string;
+            /** @description The command that exports the policy the identity holds */
+            export?: string;
+            /** @description The generated least-privilege policy, as JSON; absent when a kind has no action row */
+            policy?: string;
+            principal?: string;
+            /** @description The ProviderConfig the provider reads this identity from, as YAML */
+            providerConfig: string;
+            /** @description IRSA, PodIdentity, InjectedIdentity, OIDCTokenFile or Secret */
+            source: string;
+            terraform?: string;
+            /** @description The kinds with no action row: no policy is generated and the check fails closed */
+            unknown?: string[] | null;
         };
         ComplianceInfo: {
             status: string;
@@ -3450,6 +3489,11 @@ export interface components {
              * @description Stages with a change waiting for a person, and in no state above
              */
             waiting: number;
+        };
+        EnvironmentProducer: {
+            environment: string;
+            /** @description The producer ref, pinned to its digest */
+            producer: string;
         };
         EnvironmentRow: {
             /** @description What the caller's class may ask for here: promote, unfreeze */
@@ -7879,6 +7923,15 @@ export interface components {
             /** @description The release version (MAJOR.MINOR.PATCH) the declared offering is published at */
             version?: string;
         };
+        OfferingProducers: {
+            offering: string;
+            producers: components["schemas"]["EnvironmentProducer"][] | null;
+            /**
+             * @description Where its claims render: the consumer's cluster or the hub
+             * @enum {string}
+             */
+            rendersOn: "workload" | "control-plane";
+        };
         OperationOutputBody: {
             /** @description What the caller may ask for: approve, reject, accept-unknown, cancel, rollback */
             actions: string[] | null;
@@ -7954,6 +8007,54 @@ export interface components {
             title?: string;
             values?: components["schemas"]["Schemax.Property"][] | null;
             valuesAreCurrent?: boolean;
+        };
+        ProducerCluster: {
+            /** @description ProducerNotInstalled when the member's inventory was read and lacks the producer */
+            code?: string;
+            /** @description The cloud identity the producer runs under on this member; absent when it names none */
+            identity?: components["schemas"]["CloudIdentity"];
+            member: string;
+            /** @description An offering available in an environment this member hosts names the producer */
+            needed?: boolean;
+            /** @description The command that reads this member's install detail, as pacto block get --detail install prints it */
+            next: string;
+            /** @description What an agent does to install the producer on this member */
+            prompt: string;
+            /**
+             * @description installed, missing, or unread when the member's inventory was not read
+             * @enum {string}
+             */
+            state: "installed" | "missing" | "unread";
+        };
+        ProducerList: {
+            asOf: string;
+            /** @description partial when a member's inventory was not read, so its state is unknown */
+            completeness: string;
+            /**
+             * @description What installing takes here: platform (the producer installer applies a published producer), govern (a person applies the manifests) or observe (an agent prompt only)
+             * @enum {string}
+             */
+            level: "platform" | "govern" | "observe";
+            /** @description The offerings that name producers, with the producer per environment */
+            offerings: components["schemas"]["OfferingProducers"][] | null;
+            /** @description Every producer declaration the registry holds, by name */
+            producers: components["schemas"]["ProducerView"][] | null;
+        };
+        ProducerView: {
+            /** @description One entry per member the producer installs on */
+            clusters: components["schemas"]["ProducerCluster"][] | null;
+            name: string;
+            /** @description The package or chart, pinned to its digest; absent for a hosted producer */
+            package?: string;
+            /** @description The producer declaration, pinned to its digest */
+            ref: string;
+            /** @description Who signed the declaration, when its signature verified */
+            signer?: string;
+            /** @description provider, function, configuration, chart or hosted */
+            type: string;
+            /** @description The offerings whose producers file names it */
+            usedBy: string[] | null;
+            version: string;
         };
         ProductAttentionItem: {
             /** @description The inferred service of an uncontracted caller, when Pacto sees its workload */
@@ -12797,6 +12898,44 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-fleet-producers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProducerList"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

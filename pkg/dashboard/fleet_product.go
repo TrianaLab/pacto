@@ -500,6 +500,7 @@ func (s *Server) stubProvidersForSchemaExport() {
 		return delivery.ClusterJoinList{}, errors.New("schema export only")
 	}
 	s.opts.ClusterInstall = func(context.Context, string) ([]byte, error) { return nil, errors.New("schema export only") }
+	s.opts.Producers = func(context.Context) (ProducerList, error) { return ProducerList{}, errors.New("schema export only") }
 	s.opts.Declare = schemaDeclarer{}
 	s.opts.CreateService = schemaCreator{}
 }

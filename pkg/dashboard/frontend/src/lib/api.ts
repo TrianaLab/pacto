@@ -91,6 +91,8 @@ export type ProvidersResult = JSON200<'fleet-providers'>;
 export type ProductMeta = ProductOverview['meta'];
 /** The member clusters of a hub: approved, pending and removed, with the counts a reader may not see. */
 export type ClusterJoinList = components['schemas']['Delivery.ClusterJoinList'];
+/** What makes the offerings: producers per cluster, their cloud identity and the producer per environment. */
+export type ProducerList = JSON200<'get-fleet-producers'>;
 export type ClusterJoinState = components['schemas']['Delivery.ClusterJoinState'];
 /** A cluster the hub's GitOps or cluster managers know, matched to a member only by a UID it states. */
 export type ClusterCandidate = components['schemas']['Delivery.ClusterCandidate'];
@@ -526,6 +528,15 @@ export const api = {
   fleetClusters: async (): Promise<ClusterJoinList | null> => {
     try {
       return await unwrap(client.GET('/api/fleet/clusters'));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  /** What makes the offerings; null when this host reads no producers (404). */
+  fleetProducers: async (): Promise<ProducerList | null> => {
+    try {
+      return await unwrap(client.GET('/api/fleet/producers'));
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) return null;
       throw e;

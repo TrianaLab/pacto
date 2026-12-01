@@ -294,6 +294,25 @@ describe('fleetClusters', () => {
   });
 });
 
+describe('fleetProducers', () => {
+  it('GET /api/fleet/producers resolves the producer list', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ producers: [], offerings: [], level: 'govern', asOf: '', completeness: 'complete' }));
+    const res = await api.fleetProducers();
+    expect(urlFor().pathname).toBe('/api/fleet/producers');
+    expect(res?.level).toBe('govern');
+  });
+
+  it('resolves null on a 404: this host reads no producers', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ status: 404, title: 'Not Found' }, 404));
+    await expect(api.fleetProducers()).resolves.toBeNull();
+  });
+
+  it('throws with the problem detail on a 502', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ status: 502, detail: 'the producers could not be read: 401' }, 502));
+    await expect(api.fleetProducers()).rejects.toThrow('the producers could not be read: 401');
+  });
+});
+
 describe('fleetClusterInstall', () => {
   it('GET /api/fleet/clusters/install resolves the YAML text', async () => {
     mockFetch.mockResolvedValue(new Response('registry: ghcr.io/acme\n', { status: 200, headers: { 'Content-Type': 'application/yaml' } }));
