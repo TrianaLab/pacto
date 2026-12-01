@@ -225,7 +225,8 @@ eventually 20 test -s "$WORK/sigstore.env" || fail "the private Sigstore did not
 . "$WORK/sigstore.env"
 jq -n --arg iss "$OIDC_ISSUER" --arg fulcio "$FULCIO_URL" --arg tsa "$TSA_URL" --rawfile root "$KEYS/trusted_root.json" \
   '{delivery: {publishers: {trustedRoot: $root}, identities: {signers: [{issuer: $iss, clientID: "sigstore", subjects: "carol@example\\.com",
-    fulcioURL: $fulcio, timestampURL: $tsa, trustedRoot: $root}]}}}' >"$WORK/sigstore-values.yaml"
+    fulcioURL: $fulcio, timestampURL: $tsa, trustedRoot: $root}]}},
+    declare: {defaultApprovers: {bootstrap: [{name: "carol", issuer: $iss, subject: "^carol@example\\.com$"}]}}}' >"$WORK/sigstore-values.yaml"
 helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values -f "$WORK/sigstore-values.yaml" \
   --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root and signer did not roll out"
 kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
@@ -236,9 +237,33 @@ inferred_from() {
   [ -n "$FROM" ]
 }
 eventually 40 inferred_from || fail "the inferred redis-cache names no reference to accept it from: $(inferred | jq -c '[.offerings[] | {label, from}], .limitations')"
-LOGIN=(--oidc-issuer-url "$OIDC_ISSUER" --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url= --trusted-root "$KEYS/trusted_root.json")
+# Setting the first owner of redis-cache takes a default approver under a
+# verified owner policy (docs/owner-setting.md). The chart's declare block
+# names carol one, the operator publishes it in its signed target snapshot
+# beside the registry, and the CLI verifies that snapshot with a trust config
+# holding the installation key the detected ConfigMap advertises, scoped to
+# this cluster.
+UID_K="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}')"
+snapshot_key() { SNAP_KEY="$(detected_json | jq -r '.installation.snapshotKey // empty')"; [ -n "$SNAP_KEY" ]; }
+eventually 30 snapshot_key || fail "the detected ConfigMap advertises no installation.snapshotKey: $(detected_json | jq -c .installation)"
+{
+  echo "keys:"
+  echo "  - name: installation-${UID_K:0:8}"
+  echo "    publicKey: |"
+  echo "      -----BEGIN PUBLIC KEY-----"
+  fold -w 64 <<<"$SNAP_KEY" | sed 's/^/      /'
+  echo "      -----END PUBLIC KEY-----"
+  echo "    streams: [\"$UID_K/pacto-targets/snapshot\"]"
+} >"$WORK/targets-trust.yaml"
+LOGIN=(--oidc-issuer-url "$OIDC_ISSUER" --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url= --trusted-root "$KEYS/trusted_root.json"
+  --delivery-trust "$WORK/targets-trust.yaml")
 DECL=(block plan offering/redis-cache --start "inferred:$FROM" --registry "$REG_HOST/acme/offerings" --version 1.0.0 --owner team-platform --detected "k8s:$NS/$DETECTED" "${LOGIN[@]}")
-plan="$(reg "$PACTO" "${DECL[@]}" -o json 2>/dev/null)" || fail "pacto block plan offering/redis-cache did not plan: $plan"
+# The plan reads the owner policy once the operator published a snapshot
+# carrying it after the upgrade.
+policy_read() {
+  plan="$(reg "$PACTO" "${DECL[@]}" -o json 2>/dev/null)" && ! jq -e '[.notes[]?] | any(contains("verified owner policy"))' <<<"$plan" >/dev/null
+}
+eventually 40 policy_read || fail "pacto block plan offering/redis-cache read no verified owner policy from the target snapshots: $plan"
 INTENT="$(jq -r '.intentDigest // empty' <<<"$plan")"
 if [[ "$INTENT" != sha256:* ]] || ! jq -e '.declarations | contains("offering: redis-cache")' <<<"$plan" >/dev/null; then
   fail "the acceptance plan does not declare offering redis-cache with an intent digest: $plan"
