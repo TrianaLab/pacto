@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/semver"
+	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
@@ -32,7 +33,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 // thin caller of the engine that planned the kind before the kernel.
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
-		block.KindAdoption: adoptionPlanner{}, block.KindSettings: documentPlanner{block.KindSettings}, block.KindPolicy: documentPlanner{block.KindPolicy},
+		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: documentPlanner{block.KindPolicy},
 		block.KindAgentAccess: documentPlanner{block.KindAgentAccess}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses}}
 }
 
@@ -50,9 +51,12 @@ type BlockCaller struct {
 	Delivery *Delivery
 	// Map is the installation's platform map the caller read, which an
 	// offering's values per environment and a ladder plan are checked
-	// against; nil when none was (the signed declaration lands in 511-S9
-	// P13b).
+	// against; nil when none was.
 	Map *block.PlatformMap
+	// Release is the operator Deployment of the installation as the caller
+	// read it (PactoRelease), whose managers tell whether a GitOps tool
+	// applies Pacto's release; nil when none was read.
+	Release *workloadmanager.Object
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
@@ -191,8 +195,12 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 // filtered by kind. A page reads at most q.Limit entries, matching or not,
 // so a kind filter answers a short page with Next rather than pulling the
 // whole index. An index read in part, or a listed bundle that cannot be
-// read, makes the page partial.
+// read, makes the page partial. The settings kind lists the settings
+// history instead (settingsHistory).
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	if q.Kind == block.KindSettings {
+		return g.s.settingsHistory(ctx, q)
+	}
 	rd := g.s.IndexEntries(ctx, indexCandidates("", q.Registry))
 	var page block.ListPage
 	if rd.status != impact.IndexRead {

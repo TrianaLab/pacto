@@ -70,6 +70,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/offeringpublish"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/scope"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/targetsnapshot"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
@@ -1358,6 +1359,9 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 	evidenceURL func() string, kc, loaderKC authn.Keychain,
 	rec *controller.PactoReconciler) (*detect.Installation, func() *detect.OfferingsAd, error) {
 	linked, err := addLinker(mgr, o, namespace, ident.ID, kc, loaderKC, rec)
+	if err == nil {
+		err = addSettings(mgr, o, namespace, os.Getenv("OPERATOR_DEPLOYMENT_NAME"), kc)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1375,6 +1379,27 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 		return nil, nil, err
 	}
 	return inst, offerings, addMember(mgr, o, ident, key)
+}
+
+// addSettings reconciles the signed settings declaration in <registry>/pacto-settings into the operator's
+// <deployment>-settings ConfigMap when --registry is set and the operator runs inside the chart (deployment is
+// OPERATOR_DEPLOYMENT_NAME). Each declaration verifies under the approver signers of --delivery-policy-configmap;
+// without it none does, so nothing is applied.
+func addSettings(mgr ctrl.Manager, o *options, namespace, deployment string, kc authn.Keychain) error {
+	if o.registry == "" || deployment == "" {
+		return nil
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(o.registry, oci.SettingsRepository),
+		ocireferrer.Options{Keychain: kc, Insecure: oci.EnvInsecureRegistries()})
+	if err != nil {
+		return fmt.Errorf("the settings repository: %w", err)
+	}
+	r := &settings.Reconciler{Reader: mgr.GetAPIReader(), Writer: mgr.GetClient(), Namespace: namespace,
+		Deployment: deployment, Newest: settings.Newest(repo)}
+	if ns, name, ok := strings.Cut(o.deliveryPolicyConfigMap, "/"); ok {
+		r.Policy = member.ClassPolicyFrom(mgr.GetAPIReader(), types.NamespacedName{Namespace: ns, Name: name})
+	}
+	return mgr.Add(r)
 }
 
 // allowedAd is the advertisement of the installation's lists: names only, nil when none was given.

@@ -546,6 +546,18 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: 511-S9 P14"
+  - name: settings owned by GitOps
+    kinds: [settings]
+    fixture: ""
+    input: "pacto block publish settings with replicaCount: 2 while an Argo CD Application applies Pacto's own release"
+    form: "pending: 511-S9 P15"
+    mcp: SourceOwnedByParent
+    check: n/a
+    plan: n/a
+    publish: SourceOwnedByParent
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 511-S9 P14"
   - name: gate declaration open
     kinds: [policy]
     fixture: ""

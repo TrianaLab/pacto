@@ -52,7 +52,8 @@
       "type": [
         "object",
         "null"
-      ]
+      ],
+      "x-pacto-restart": true
     },
     "affinity": {
       "additionalProperties": false,
@@ -977,7 +978,8 @@
           "uniqueItems": true
         }
       },
-      "type": "object"
+      "type": "object",
+      "x-pacto-restart": true
     },
     "crds": {
       "additionalProperties": false,
@@ -1644,7 +1646,8 @@
           "type": "object"
         }
       },
-      "type": "object"
+      "type": "object",
+      "x-pacto-restart": true
     },
     "declare": {
       "additionalProperties": false,
@@ -3838,7 +3841,8 @@
           "type": "object"
         }
       },
-      "type": "object"
+      "type": "object",
+      "x-pacto-restart": true
     },
     "dex": {
       "additionalProperties": false,
@@ -4143,7 +4147,8 @@
           "x-pacto-tier": "sensitive-person"
         }
       },
-      "type": "object"
+      "type": "object",
+      "x-pacto-restart": true
     },
     "fingerprints": {
       "additionalProperties": false,
@@ -4597,7 +4602,8 @@
           "type": "string"
         }
       },
-      "type": "object"
+      "type": "object",
+      "x-pacto-restart": true
     },
     "idp": {
       "additionalProperties": false,
@@ -4838,7 +4844,8 @@
           "type": "string"
         }
       },
-      "type": "object"
+      "type": "object",
+      "x-pacto-restart": true
     },
     "imagePullSecrets": {
       "items": {
@@ -4861,7 +4868,8 @@
         "minLength": 1,
         "type": "string"
       },
-      "type": "array"
+      "type": "array",
+      "x-pacto-restart": true
     },
     "leaderElection": {
       "additionalProperties": false,
@@ -4987,7 +4995,8 @@
           "description": "Resource requests and limits for the node agent container"
         }
       },
-      "type": "object"
+      "type": "object",
+      "x-pacto-restart": true
     },
     "nodeSelector": {
       "additionalProperties": {
@@ -5180,12 +5189,14 @@
           "uniqueItems": true
         }
       ],
+      "x-pacto-restart": true,
       "x-pacto-tier": "sensitive-person"
     },
     "registry": {
       "description": "The installation registry (host[/path], no scheme); the operator publishes the target snapshot to <registry>/pacto-targets.",
       "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
-      "type": "string"
+      "type": "string",
+      "x-pacto-restart": true
     },
     "registryPullSecret": {
       "description": "namespace/name of an existing Secret that authenticates to registry; the chart grants get on that Secret only.",
@@ -5249,7 +5260,8 @@
           "type": "object"
         }
       },
-      "type": "object"
+      "type": "object",
+      "x-pacto-restart": true
     },
     "securityContext": {
       "additionalProperties": false,

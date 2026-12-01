@@ -1,0 +1,235 @@
+/*
+Copyright 2026.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+// Package settings reconciles the installation's signed settings
+// declaration into the operator's own config: the newest declaration in
+// <registry>/pacto-settings that verifies, written to the <deployment>-settings
+// ConfigMap, with the operator Deployment rolled when a key the settings
+// schema marks x-pacto-restart changed. A declaration that does not verify,
+// changes a sensitive key no person signed, or targets a release a GitOps
+// tool applies is never applied: the last good one stays and the ConfigMap
+// says why.
+package settings
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/types"
+	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
+	"oras.land/oras-go/v2/registry/remote"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	core "github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
+)
+
+// The ConfigMap's keys and the Deployment's pod template annotation.
+const (
+	// ValuesKey holds the applied values document.
+	ValuesKey = "values.yaml"
+	// DigestAnnotation names the applied declaration on the ConfigMap, and
+	// on the pod template the declaration the pods last rolled for.
+	DigestAnnotation = "pacto.trianalab.io/settings-digest"
+	// StateAnnotation says what the newest declaration did: applied, or
+	// why it was not and which one stays.
+	StateAnnotation = "pacto.trianalab.io/settings-state"
+	// FieldManager owns the ConfigMap.
+	FieldManager = "pacto-settings"
+	interval     = time.Minute
+)
+
+// Reconciler applies the newest verified settings declaration. Reader must
+// be uncached: it adds no informer to the manager.
+type Reconciler struct {
+	Reader client.Reader
+	Writer client.Client
+	// Namespace and Deployment name the operator Deployment, which owns the
+	// <Deployment>-settings ConfigMap.
+	Namespace, Deployment string
+	// Newest reads the newest declaration: its bundle and manifest digest,
+	// "" when none is published.
+	Newest func(context.Context) ([]byte, string, error)
+	// Policy is the approver signers a declaration must verify under; nil
+	// verifies none.
+	Policy func(context.Context) (core.ClassPolicy, error)
+}
+
+// Start implements manager.Runnable. Runnables default to leader election,
+// so only the leader writes.
+func (r *Reconciler) Start(ctx context.Context) error {
+	return component.Run(ctx, "settings", true, interval, r.Sync)
+}
+
+// configMap is the name of the ConfigMap the settings are applied to.
+func (r *Reconciler) configMap() string { return r.Deployment + "-settings" }
+
+// Sync applies the newest declaration once. A read or write failure is a
+// state on the ConfigMap or a log line: settings never stop the operator.
+func (r *Reconciler) Sync(ctx context.Context) error {
+	log := logf.FromContext(ctx).WithName("settings")
+	cm := &corev1.ConfigMap{}
+	if err := r.Reader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: r.configMap()}, cm); err != nil && !apierrors.IsNotFound(err) {
+		log.Info("The settings wait to read what they applied before", "configMap", r.configMap(), "error", err.Error())
+		return nil
+	}
+	deploy := &appsv1.Deployment{}
+	if err := r.Reader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: r.Deployment}, deploy); err != nil {
+		log.Info("The settings wait for the operator Deployment", "deployment", r.Deployment, "error", err.Error())
+		return nil
+	}
+	applied := cm.Annotations[DigestAnnotation]
+	keep := "; keeping " + cmp.Or(applied, "the chart's values")
+	bundle, digest, err := r.Newest(ctx)
+	switch {
+	case err != nil:
+		r.write(ctx, deploy, cm, "unknown: the newest settings declaration could not be read ("+err.Error()+")"+keep)
+		return nil
+	case digest == "" || digest == applied:
+		return nil
+	}
+	var was map[string]any
+	_ = yaml.Unmarshal([]byte(cm.Data[ValuesKey]), &was) // only this reconciler writes it
+	values, changed, why := r.open(ctx, bundle, was)
+	if why == "" {
+		why = gitopsOwned(deploy)
+	}
+	if why != "" {
+		r.write(ctx, deploy, cm, "refused "+digest+": "+why+keep)
+		return nil
+	}
+	doc, _ := yaml.Marshal(values) // decoded values always marshal
+	cm.Data = map[string]string{ValuesKey: string(doc)}
+	cm.Annotations = map[string]string{DigestAnnotation: digest}
+	if !r.write(ctx, deploy, cm, "applied "+digest) {
+		return nil
+	}
+	if restart := block.Covered(block.RestartKeys(block.DocumentOf(block.KindSettings)), changed); len(restart) > 0 {
+		patch := fmt.Appendf(nil, `{"spec":{"template":{"metadata":{"annotations":{%q:%q}}}}}`, DigestAnnotation, digest)
+		if err := r.Writer.Patch(ctx, deploy, client.RawPatch(types.MergePatchType, patch)); err != nil {
+			log.Error(err, "Rolling the operator for its settings failed", "keys", restart)
+		}
+	}
+	return nil
+}
+
+// open verifies bundle under the approver signers, as an approver the
+// policy names, and decodes its values: the keys they change against was,
+// or why the declaration is not applied. An agent's declaration (signed by
+// the approver it acts for) never changes a sensitive key.
+func (r *Reconciler) open(ctx context.Context, bundle []byte, was map[string]any) (map[string]any, []string, string) {
+	var policy core.ClassPolicy
+	var err error
+	if r.Policy != nil {
+		policy, err = r.Policy(ctx)
+	}
+	if err == nil && len(policy.Signers) == 0 {
+		err = errors.New("no approver signer is configured")
+	}
+	if err != nil {
+		return nil, nil, "the approver signers could not be read: " + err.Error()
+	}
+	var who core.PublisherIdentity
+	d, err := core.OpenSettings(bundle, func(b []byte) error {
+		var errs []error
+		for _, s := range policy.Signers {
+			id, _, err := signing.VerifyPerson(b, s.Issuer, s.TrustedRoot)
+			if err == nil {
+				who = id
+				return nil
+			}
+			errs = append(errs, err)
+		}
+		return errors.Join(errs...)
+	})
+	var source core.ClassSource
+	if err == nil {
+		_, source, err = core.ApproverIdentity(who.Issuer, who.Subject, policy)
+	}
+	if err == nil && source != core.ClassByUser {
+		err = errors.New(who.Subject + " is no approver the policy names")
+	}
+	var values map[string]any
+	if err == nil {
+		err = yaml.Unmarshal([]byte(d.Values), &values)
+	}
+	if err != nil {
+		return nil, nil, "it does not verify: " + err.Error()
+	}
+	changed := block.ChangedKeys(was, values)
+	if needs := block.Covered(block.SensitiveKeys(block.DocumentOf(block.KindSettings)), changed); len(needs) > 0 && d.Agent {
+		return nil, nil, string(refusal.SettingNeedsPerson) + ": only a person changes " + strings.Join(needs, ", ") + ", and an agent published it on behalf of " + cmp.Or(d.OnBehalfOf, "nobody")
+	}
+	return values, changed, ""
+}
+
+// gitopsOwned is why a release Argo CD or Flux applies takes no settings
+// from Pacto, "" when neither does: the change is code to commit there.
+func gitopsOwned(deploy *appsv1.Deployment) string {
+	o := workloadmanager.Object{Group: "apps", Kind: "Deployment", Namespace: deploy.Namespace, Name: deploy.Name,
+		Labels: deploy.Labels, Annotations: deploy.Annotations}
+	switch m := workloadmanager.Detect(o); m.Name {
+	case workloadmanager.ArgoCD, workloadmanager.FluxHelmRelease, workloadmanager.FluxKustomization:
+		return string(refusal.SourceOwnedByParent) + ": " + m.Product + " applies Pacto's release: commit the change there"
+	}
+	return ""
+}
+
+// write applies cm's values and applied digest with state, owned by the
+// operator Deployment, and reports whether the ConfigMap says it. A failure
+// is logged.
+func (r *Reconciler) write(ctx context.Context, deploy *appsv1.Deployment, cm *corev1.ConfigMap, state string) bool {
+	if cm.Annotations[StateAnnotation] == state {
+		return true
+	}
+	ann := map[string]string{StateAnnotation: state}
+	if d := cm.Annotations[DigestAnnotation]; d != "" {
+		ann[DigestAnnotation] = d
+	}
+	owner := metav1ac.OwnerReference().WithAPIVersion("apps/v1").WithKind("Deployment").WithName(deploy.Name).WithUID(deploy.UID)
+	err := r.Writer.Apply(ctx, corev1ac.ConfigMap(r.configMap(), r.Namespace).
+		WithLabels(map[string]string{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/component": "settings", detect.ManagedByLabel: detect.ManagedBy}).
+		WithAnnotations(ann).WithOwnerReferences(owner).WithData(cm.Data),
+		client.FieldOwner(FieldManager), client.ForceOwnership)
+	if err != nil {
+		logf.FromContext(ctx).WithName("settings").Error(err, "Writing the settings failed", "configMap", r.configMap())
+	}
+	return err == nil
+}
+
+// Newest reads the newest settings-<n> declaration of repo: its bundle and
+// manifest digest, "" when the repository holds none.
+func Newest(repo *remote.Repository) func(context.Context) ([]byte, string, error) {
+	return func(ctx context.Context) ([]byte, string, error) {
+		tags, err := ocireferrer.Tags(ctx, repo, core.SettingsTagPrefix)
+		if ocireferrer.RepositoryNotFound(err) {
+			return nil, "", nil
+		}
+		tag, _ := core.NewestSettingsTag(tags)
+		if err != nil || tag == "" {
+			return nil, "", err
+		}
+		bundle, desc, err := ocireferrer.Fetch(ctx, repo, tag, core.SettingsArtifactType, 2*core.MaxSettingsBytes)
+		return bundle, desc.Digest.String(), err
+	}
+}

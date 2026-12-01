@@ -45,6 +45,7 @@ var conformanceFacts = map[string]block.Facts{
 var mcpElsewhere = map[string]string{
 	"unknown environment":              "internal/app TestEnvironmentNotDeclared",
 	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
+	"settings owned by GitOps":         "internal/app TestSettingsGitOpsOwnedReturnsCode",
 	// pacto_block_check and pacto_block_plan reach the kernel these tests
 	// drive: a coded rule over a consumer's values, the offering's own
 	// parameter schema (pacto_block_test runs the same suite) and its

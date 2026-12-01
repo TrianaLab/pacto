@@ -386,7 +386,7 @@ pacto block plan <kind>[/<name>] [flags]
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
@@ -479,7 +479,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
       --draft[=true|false]               write a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set
@@ -562,7 +562,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more

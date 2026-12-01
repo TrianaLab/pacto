@@ -32,17 +32,32 @@ var (
 // person makes (SettingNeedsPerson), the node and everything under it.
 const TierSensitivePerson = "sensitive-person"
 
+// RestartKeyword marks a node of the settings document whose change the
+// operator applies only by rolling its own Deployment, the node and
+// everything under it.
+const RestartKeyword = "x-pacto-restart"
+
 // SensitiveKeys are the dotted paths of the nodes of doc that carry
 // x-pacto-tier: sensitive-person, sorted; "" is the document itself. The
 // list is read from the schema only: no key needs a person unless its
 // schema says so.
 func SensitiveKeys(doc []byte) []string {
+	return marked(doc, schemax.TierKeyword, TierSensitivePerson)
+}
+
+// RestartKeys are the dotted paths of the nodes of doc that carry
+// x-pacto-restart: true, sorted, read from the schema only.
+func RestartKeys(doc []byte) []string { return marked(doc, RestartKeyword, true) }
+
+// marked are the dotted paths of the nodes of doc whose keyword is value,
+// sorted; "" is the document itself.
+func marked(doc []byte, keyword string, value any) []string {
 	var root map[string]any
 	_ = json.Unmarshal(doc, &root) // the embedded documents are JSON objects
 	var out []string
 	var walk func(node map[string]any, path string)
 	walk = func(node map[string]any, path string) {
-		if node[schemax.TierKeyword] == TierSensitivePerson {
+		if node[keyword] == value {
 			out = append(out, path)
 		}
 		props, _ := node["properties"].(map[string]any)
@@ -55,6 +70,16 @@ func SensitiveKeys(doc []byte) []string {
 	walk(root, "")
 	slices.Sort(out)
 	return out
+}
+
+// DocumentOf is the closed document of kind's row, nil for a kind with no
+// row.
+func DocumentOf(kind Kind) []byte {
+	i := slices.IndexFunc(Kinds(), func(s KindSpec) bool { return s.Kind == kind })
+	if i < 0 {
+		return nil
+	}
+	return Kinds()[i].Document
 }
 
 // ChangedKeys are the dotted paths of the leaves that differ between was
@@ -90,12 +115,13 @@ func leaves(m map[string]any, prefix string, out map[string]any) {
 	}
 }
 
-// NeedsPerson are the changed keys a sensitive key covers (the key itself,
-// a key under it, or a changed subtree holding it), sorted.
-func NeedsPerson(sensitive, changed []string) []string {
+// Covered are the changed keys one of marked covers (the key itself, a key
+// under it, or a changed subtree holding it), sorted: the keys that need a
+// person among the sensitive ones, or a restart among the restart ones.
+func Covered(marked, changed []string) []string {
 	var out []string
 	for _, c := range changed {
-		if slices.ContainsFunc(sensitive, func(s string) bool {
+		if slices.ContainsFunc(marked, func(s string) bool {
 			return s == "" || c == s || strings.HasPrefix(c, s+".") || strings.HasPrefix(s, c+".")
 		}) {
 			out = append(out, c)

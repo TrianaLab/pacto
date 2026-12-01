@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -104,7 +105,7 @@ func TestLadderPlanRefusesRemovingAnOfferingInUse(t *testing.T) {
 	uses := func(_ context.Context, _ block.Kind, r block.Ref) ([]block.Use, error) {
 		switch r.Repo {
 		case "reg.io/acme/postgresql":
-			return []block.Use{{Service: "orders"}, {Service: "billing", Environment: "production"}}, nil
+			return []block.Use{{Service: "orders"}, {Hidden: true}, {Service: "billing", Environment: "production"}}, nil
 		case "reg.io/acme/redis":
 			return []block.Use{{Service: "cache", Environment: "production"}}, nil
 		}
@@ -113,8 +114,12 @@ func TestLadderPlanRefusesRemovingAnOfferingInUse(t *testing.T) {
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &installed})
 	pl := ladderPlanner{documentPlanner{block.KindLadder}, uses}
 	p, err := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "acme", Registry: "reg.io/acme", Edit: &block.Edit{Values: next.Values()}})
-	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.OfferingInUse || p.Refusals[0].Path != "environments.dev.offerings.postgresql" {
+	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.OfferingInUse || p.Refusals[0].Path != "environments.dev.offerings.postgresql" ||
+		!strings.Contains(p.Refusals[0].Message, "1 you cannot see") {
 		t.Fatalf("%+v %v", p.Refusals, err)
+	}
+	if p, _ := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: map[string]any{"ladderz": 1}}}); len(p.Refusals) == 0 {
+		t.Errorf("a refused map is checked no further: %+v", p.Refusals)
 	}
 	if d := p.Detail.(DocumentPlan); !slices.Equal(d.Changed, []string{"environments"}) {
 		t.Errorf("diffed against the installed map: %+v", d)

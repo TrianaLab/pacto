@@ -14,6 +14,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -371,6 +372,21 @@ func TestBlockCaller(t *testing.T) {
 	tpl.Start.Inferred.Repo = "default/other"
 	if _, err = a.caller(cmd, svc, defaultDeps(), tpl); !isCode(err, refusal.TemplateNotFound) {
 		t.Fatal(err)
+	}
+	// A settings change reads the operator Deployment of the detection, whose managers tell who applies the release.
+	settings := block.Change{Kind: block.KindSettings, Edit: &block.Edit{Values: map[string]any{"replicaCount": 2}}}
+	a.req.Detected = "k8s:pacto-system/pacto-operator-detected"
+	if _, err = a.caller(cmd, svc, defaultDeps(), settings); err == nil || !strings.Contains(err.Error(), "operator Deployment") {
+		t.Fatal(err)
+	}
+	dep := &unstructured.Unstructured{}
+	dep.SetAPIVersion("apps/v1")
+	dep.SetKind("Deployment")
+	dep.SetNamespace("pacto-system")
+	dep.SetName("pacto-operator")
+	dyn = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), dep)
+	if bc, err = a.caller(cmd, svc, defaultDeps(), settings); err != nil || bc.Release == nil || bc.Release.Name != "pacto-operator" {
+		t.Fatal(err, bc.Release)
 	}
 }
 

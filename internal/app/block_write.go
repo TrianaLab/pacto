@@ -176,3 +176,30 @@ func (s *Service) draftAcceptance(ctx context.Context, res *AcceptResult, r deli
 func applyBundle(ctx context.Context, reg publish.Registry, tools publish.Tools, in publish.Input) (*publish.Result, error) {
 	return publish.Apply(ctx, reg, tools, in)
 }
+
+// writeSettings signs d with signer and pushes it to repo under the next
+// free settings-<n> tag, returning the tag and the manifest digest. A number
+// another publish took meanwhile is VersionConflict: the plan it diffed
+// against moved.
+func (s *Service) writeSettings(ctx context.Context, signer delivery.Signer, repo string, d delivery.SettingsDeclaration) (string, string, error) {
+	bundle, err := delivery.SignSettings(ctx, signer, d)
+	if err != nil {
+		return "", "", fmt.Errorf("signing the settings declaration: %w", err)
+	}
+	r, err := s.writeRepo(nil, repo)
+	var tags []string
+	if err == nil {
+		tags, err = settingsTags(ctx, r)
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("listing the settings declarations in %s: %w", repo, err)
+	}
+	_, n := delivery.NewestSettingsTag(tags)
+	tag := delivery.SettingsTagPrefix + strconv.Itoa(n+1)
+	art := ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil)
+	err = ocireferrer.PushWriteOnce(ctx, r, art, tag)
+	if errors.Is(err, ocireferrer.ErrTagTaken) {
+		return "", "", refusal.New(refusal.VersionConflict, repo, "another publish took "+tag+" in "+repo+": plan the change again")
+	}
+	return tag, art.ManifestDesc.Digest.String(), err
+}

@@ -23,6 +23,10 @@ const (
 	// write-once evidence records under each subject prefix. Only the Evidence
 	// Server writes it, so it is never part of the default scope below.
 	EvidenceRepository = "pacto-evidence"
+	// SettingsRepository holds the signed settings declarations, one
+	// settings-<n> tag each. A person (or an agent, for keys no person must
+	// decide) writes it through the block kernel; the operator only reads it.
+	SettingsRepository = "pacto-settings"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to

@@ -890,7 +890,8 @@
     "registry": {
       "type": "string",
       "description": "The installation registry (host[/path], no scheme); the operator publishes the target snapshot to <registry>/pacto-targets.",
-      "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$"
+      "pattern": "^([a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)*)?$",
+      "x-pacto-restart": true
     },
     "hub": {
       "type": "object",
@@ -905,7 +906,8 @@
           "type": "string",
           "description": "ConfigMap holding ca.crt, the CAs the hub's certificate may chain to."
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "clusterInventory": {
       "type": "object",
@@ -948,7 +950,8 @@
           }
         }
       ],
-      "x-pacto-tier": "sensitive-person"
+      "x-pacto-tier": "sensitive-person",
+      "x-pacto-restart": true
     },
     "idp": {
       "description": "Pieces profile idp installs with this release on a person's confirmation.",
@@ -1204,7 +1207,8 @@
       "minimum": 1
     },
     "image": {
-      "$ref": "#/$defs/image"
+      "$ref": "#/$defs/image",
+      "x-pacto-restart": true
     },
     "imagePullSecrets": {
       "$ref": "#/$defs/imagePullSecrets"
@@ -1229,7 +1233,8 @@
       "items": {
         "type": "string",
         "minLength": 1
-      }
+      },
+      "x-pacto-restart": true
     },
     "serviceAccount": {
       "$ref": "#/$defs/serviceAccount"
@@ -1247,7 +1252,8 @@
       "$ref": "#/$defs/securityContext"
     },
     "resources": {
-      "$ref": "#/$defs/resources"
+      "$ref": "#/$defs/resources",
+      "x-pacto-restart": true
     },
     "controller": {
       "type": "object",
@@ -1376,7 +1382,8 @@
             }
           }
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "leaderElection": {
       "type": "object",
@@ -1800,7 +1807,8 @@
           ],
           "description": "Resource requests and limits for the dashboard container"
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "evidence": {
       "type": "object",
@@ -1910,7 +1918,8 @@
             }
           }
         }
-      ]
+      ],
+      "x-pacto-restart": true
     },
     "nodeAgent": {
       "type": "object",
@@ -1947,7 +1956,8 @@
           ],
           "description": "Resource requests and limits for the node agent container"
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "fingerprints": {
       "type": "object",
@@ -2882,7 +2892,8 @@
         "podLabels": {
           "$ref": "#/$defs/stringMap"
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "declare": {
       "type": [
@@ -3031,7 +3042,8 @@
             }
           }
         }
-      }
+      },
+      "x-pacto-restart": true
     },
     "zot": {
       "description": "The bundled zot registry. Every key besides enabled passes through to the upstream chart.",

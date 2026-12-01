@@ -58,6 +58,10 @@ type KindSpec struct {
 const (
 	predicateSigned     = "https://sigstore.dev/cosign/sign/v1"
 	predicateAcceptance = "delivery.pacto.trianalab.io/acceptance/v1"
+	// predicateSettings is the signed settings declaration the operator
+	// applies to its settings ConfigMap, rolling its Deployment for a
+	// restart key.
+	predicateSettings = "delivery.pacto.trianalab.io/settings/v1"
 )
 
 // The reasons the kernel's rows record for fields their owners fill.
@@ -97,8 +101,8 @@ func Kinds() []KindSpec {
 			Schema: embedded(agentAccessDocument), NA: installationNA("revoked or replaced, never in use",
 				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
 		{Kind: KindSettings, Document: settingsDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
-			Schema: embedded(settingsDocument), NA: installationNA("revoked or replaced, never in use",
-				"the operator reconciles the declaration into its own Deployment and config (511-S9 P13b)")},
+			Schema: embedded(settingsDocument), Writes: []GVK{{Version: "v1", Kind: "ConfigMap"}, {"apps", "v1", "Deployment"}},
+			AuditPredicate: predicateSettings, NA: installationNA("revoked or replaced, never in use", "")},
 		{Kind: KindAdoption, Document: adoptionDocument, Adapter: "none", Person: destructive, SchemaSource: SchemaContract,
 			NA: map[string]string{"Schema": "the declaration is two annotation keys pkg/delivery spells; the document names the object and the step",
 				"Bindings": "an adoption plan takes no parameters", "Suite": noOwnSuite,
@@ -121,12 +125,12 @@ func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string
 
 // installationNA is the reasons a row of the installation's own kinds
 // (settings, gates, agent access, the platform map) records: its document
-// takes no parameters, it runs no checks beyond the block suite, publishing
-// lands with the signed declaration, plus who uses a block of it and what
-// it writes.
+// takes no parameters, it runs no checks beyond the block suite, only
+// settings publish a signed declaration yet, plus who uses a block of it
+// and what it writes.
 func installationNA(inUse, writes string) map[string]string {
 	return map[string]string{"Bindings": "the document is the change: it takes no parameters", "Suite": noOwnSuite, "InUse": inUse,
-		"Writes": writes, "RBAC": grantsNothing, "AuditPredicate": "publishing lands with the signed declaration (511-S9 P13b)"}
+		"Writes": writes, "RBAC": grantsNothing, "AuditPredicate": "planned and checked here; only settings publish a signed declaration yet"}
 }
 
 // adoptionDocument is the closed document of an adoption plan: which

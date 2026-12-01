@@ -138,6 +138,22 @@ func TestSettingsSensitiveKeysFromSchema(t *testing.T) {
 	}
 }
 
+// TestSettingsRestartKeysFromSchema: the keys whose change rolls the
+// operator are the ones the schema marks x-pacto-restart, and a changed key
+// under one is covered.
+func TestSettingsRestartKeysFromSchema(t *testing.T) {
+	keys := RestartKeys(settingsDocument)
+	if !slices.Contains(keys, "profile") || !slices.Contains(keys, "delivery") || slices.Contains(keys, "replicaCount") {
+		t.Fatalf("restart keys %v", keys)
+	}
+	if got := Covered(keys, []string{"delivery.enabled", "replicaCount"}); !slices.Equal(got, []string{"delivery.enabled"}) {
+		t.Fatalf("covered %v", got)
+	}
+	if DocumentOf(KindSettings) == nil || DocumentOf("nope") != nil {
+		t.Fatal("DocumentOf reads the row's document, nil without a row")
+	}
+}
+
 func TestChangedKeysAndNeedsPerson(t *testing.T) {
 	was := map[string]any{"replicaCount": 1.0, "delivery": map[string]any{"identities": map[string]any{"agentGroups": []any{"a"}}}, "gone": true}
 	now := map[string]any{"replicaCount": 2.0, "delivery": map[string]any{"identities": map[string]any{"agentGroups": []any{"a", "b"}}}, "profile": "observe"}
@@ -145,13 +161,13 @@ func TestChangedKeysAndNeedsPerson(t *testing.T) {
 	if !slices.Equal(changed, []string{"delivery.identities.agentGroups", "gone", "profile", "replicaCount"}) {
 		t.Fatalf("changed %v", changed)
 	}
-	if got := NeedsPerson([]string{"delivery.identities", "profile"}, changed); !slices.Equal(got, []string{"delivery.identities.agentGroups", "profile"}) {
+	if got := Covered([]string{"delivery.identities", "profile"}, changed); !slices.Equal(got, []string{"delivery.identities.agentGroups", "profile"}) {
 		t.Fatalf("needs person %v", got)
 	}
-	if got := NeedsPerson([]string{"delivery.identities"}, []string{"delivery"}); !slices.Equal(got, []string{"delivery"}) {
+	if got := Covered([]string{"delivery.identities"}, []string{"delivery"}); !slices.Equal(got, []string{"delivery"}) {
 		t.Fatalf("a changed subtree holding a sensitive key needs a person: %v", got)
 	}
-	if got := NeedsPerson([]string{""}, []string{"tools"}); !slices.Equal(got, []string{"tools"}) {
+	if got := Covered([]string{""}, []string{"tools"}); !slices.Equal(got, []string{"tools"}) {
 		t.Fatalf("a document sensitive as a whole: %v", got)
 	}
 }

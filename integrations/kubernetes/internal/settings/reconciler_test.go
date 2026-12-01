@@ -1,0 +1,310 @@
+/*
+Copyright 2026.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package settings
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/google/go-containerregistry/pkg/registry"
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	core "github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/signing"
+	"github.com/trianalab/pacto/v4/pkg/signing/testutil"
+)
+
+const issuer = "https://accounts.google.com"
+
+// apiServer starts an envtest API server for the test, or skips it when no
+// control plane is installed.
+func apiServer(t *testing.T) client.Client {
+	t.Helper()
+	env := &envtest.Environment{}
+	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
+		dirs, _ := filepath.Glob(filepath.Join("..", "..", "bin", "k8s", "*"))
+		if len(dirs) == 0 {
+			t.Skip("no envtest control plane: run make setup-envtest")
+		}
+		sort.Strings(dirs)
+		env.BinaryAssetsDirectory = dirs[len(dirs)-1]
+	}
+	cfg, err := env.Start()
+	if err != nil {
+		t.Fatalf("envtest: %v", err)
+	}
+	t.Cleanup(func() { _ = env.Stop() })
+	c, err := client.New(cfg, client.Options{Scheme: scheme.Scheme})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// operator is the operator Deployment the reconciler owns its ConfigMap by.
+func operator() *appsv1.Deployment {
+	labels := map[string]string{"app": "pacto"}
+	return &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: "pacto-operator", Namespace: "default"},
+		Spec: appsv1.DeploymentSpec{Selector: &metav1.LabelSelector{MatchLabels: labels},
+			Template: corev1.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels},
+				Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "manager", Image: "pacto"}}}}}}
+}
+
+// sigstore is a private Sigstore whose person signs declarations, and the
+// policy that names the person an approver.
+type sigstore struct {
+	ss     *testutil.Sigstore
+	policy core.ClassPolicy
+}
+
+func newSigstore(t *testing.T) *sigstore {
+	t.Helper()
+	ss := testutil.New(t)
+	return &sigstore{ss: ss, policy: core.ClassPolicy{Signers: []core.PersonSigner{{Issuer: issuer, Subjects: `.*@acme\.com`, TrustedRoot: string(ss.RootJSON)}}}}
+}
+
+// sign is d signed keyless as email.
+func (s *sigstore) sign(t *testing.T, email string, d core.SettingsDeclaration) []byte {
+	t.Helper()
+	tok := testutil.TokenWith(map[string]string{"sub": email, "email": email, "email_verified": "true", "iss": issuer})
+	signer, err := signing.Keyless(s.ss.Fulcio, s.ss.TSA, "", func(context.Context) (string, error) { return tok, nil }, s.ss.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := core.SignSettings(t.Context(), signer, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// newest serves one declaration at a time.
+type newest struct {
+	bundle []byte
+	digest string
+	err    error
+}
+
+func (n *newest) read(context.Context) ([]byte, string, error) { return n.bundle, n.digest, n.err }
+
+func (n *newest) set(b []byte, digest string) { n.bundle, n.digest, n.err = b, digest, nil }
+
+// settingsOf is the applied ConfigMap and the digest the operator's pods
+// last rolled for.
+func settingsOf(t *testing.T, c client.Client) (*corev1.ConfigMap, string) {
+	t.Helper()
+	cm := &corev1.ConfigMap{}
+	if err := c.Get(t.Context(), client.ObjectKey{Namespace: "default", Name: "pacto-operator-settings"}, cm); err != nil {
+		t.Fatal(err)
+	}
+	d := &appsv1.Deployment{}
+	if err := c.Get(t.Context(), client.ObjectKey{Namespace: "default", Name: "pacto-operator"}, d); err != nil {
+		t.Fatal(err)
+	}
+	return cm, d.Spec.Template.Annotations[DigestAnnotation]
+}
+
+// On a real API server: a person's declaration is applied to the settings
+// ConfigMap; a key the schema marks x-pacto-restart rolls the operator,
+// another key does not; an agent's sensitive change, a declaration no
+// approver signed, an unreadable registry and a release Argo CD applies
+// keep the last good declaration and say why.
+func TestSettingsReconcilerRollsOnRestartKey(t *testing.T) {
+	c := apiServer(t)
+	ctx := t.Context()
+	if err := c.Create(ctx, operator()); err != nil {
+		t.Fatal(err)
+	}
+	s := newSigstore(t)
+	n := &newest{}
+	r := &Reconciler{Reader: c, Writer: c, Namespace: "default", Deployment: "pacto-operator", Newest: n.read,
+		Policy: func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }}
+
+	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\n"}), "sha256:a")
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cm, rolled := settingsOf(t, c)
+	if cm.Data[ValuesKey] != "replicaCount: 2\n" || cm.Annotations[DigestAnnotation] != "sha256:a" || cm.Annotations[StateAnnotation] != "applied sha256:a" || rolled != "" {
+		t.Fatalf("first declaration: %v %v rolled %q", cm.Data, cm.Annotations, rolled)
+	}
+	if len(cm.OwnerReferences) != 1 || cm.OwnerReferences[0].Name != "pacto-operator" {
+		t.Fatalf("owner %v", cm.OwnerReferences)
+	}
+
+	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\nprofile: observe\n"}), "sha256:b")
+	_ = r.Sync(ctx)
+	if cm, rolled = settingsOf(t, c); cm.Annotations[DigestAnnotation] != "sha256:b" || rolled != "sha256:b" {
+		t.Fatalf("a restart key: %v rolled %q", cm.Annotations, rolled)
+	}
+	_ = r.Sync(ctx) // the same declaration again changes nothing
+
+	for _, tc := range []struct {
+		name, want string
+		bundle     []byte
+	}{
+		{"an agent's sensitive change", "SettingNeedsPerson", s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 2\nprofile: govern\n", Agent: true})},
+		{"no approver", "is no approver", s.sign(t, "eve@evil.io", core.SettingsDeclaration{Values: "replicaCount: 3\n"})},
+		{"another Sigstore", "does not verify", newSigstore(t).sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 3\n"})},
+	} {
+		n.set(tc.bundle, "sha256:c")
+		keptB(t, r, c, tc.name, tc.want)
+	}
+
+	n.err = errors.New("registry down")
+	_ = r.Sync(ctx) // the same state is not written again
+	keptB(t, r, c, "an unreadable registry", "unknown:")
+
+	d := &appsv1.Deployment{}
+	_ = c.Get(ctx, client.ObjectKey{Namespace: "default", Name: "pacto-operator"}, d)
+	d.Annotations = map[string]string{"argocd.argoproj.io/tracking-id": "pacto:apps/Deployment:default/pacto-operator"}
+	if err := c.Update(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "replicaCount: 4\n"}), "sha256:d")
+	keptB(t, r, c, "a release Argo CD applies", "SourceOwnedByParent")
+}
+
+// keptB syncs r and checks declaration sha256:b stays applied and rolled,
+// with a state that says want and that b stays.
+func keptB(t *testing.T, r *Reconciler, c client.Client, name, want string) {
+	t.Helper()
+	_ = r.Sync(t.Context())
+	cm, rolled := settingsOf(t, c)
+	state := cm.Annotations[StateAnnotation]
+	if cm.Annotations[DigestAnnotation] != "sha256:b" || !strings.Contains(state, want) || !strings.HasSuffix(state, "keeping sha256:b") ||
+		cm.Data[ValuesKey] != "profile: observe\nreplicaCount: 2\n" || rolled != "sha256:b" {
+		t.Fatalf("%s: %v %v rolled %q", name, cm.Data, cm.Annotations, rolled)
+	}
+}
+
+// TestSettingsReconcilerWaits: with no Deployment, an unreadable ConfigMap
+// or no approver signer, nothing is applied; a failed write is no
+// applied state and rolls nothing.
+func TestSettingsReconcilerWaits(t *testing.T) {
+	ctx := t.Context()
+	s := newSigstore(t)
+	n := &newest{}
+	n.set(s.sign(t, "ana@acme.com", core.SettingsDeclaration{Values: "profile: observe\n"}), "sha256:a")
+	none := fake.NewClientBuilder().Build()
+	r := &Reconciler{Reader: none, Writer: none, Namespace: "default", Deployment: "pacto-operator", Newest: n.read}
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	broken := fake.NewClientBuilder().WithInterceptorFuncs(interceptor.Funcs{Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+		return errors.New("forbidden")
+	}}).Build()
+	r.Reader = broken
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	refused := fake.NewClientBuilder().WithObjects(operator()).WithInterceptorFuncs(interceptor.Funcs{
+		Apply: func(context.Context, client.WithWatch, runtime.ApplyConfiguration, ...client.ApplyOption) error {
+			return errors.New("forbidden")
+		},
+		Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+			t.Fatal("rolled with no applied state")
+			return nil
+		}}).Build()
+	r.Reader, r.Writer = refused, refused
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.Policy = func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.Policy = func(context.Context) (core.ClassPolicy, error) { return core.ClassPolicy{}, errors.New("no policy") }
+	if _, _, why := r.open(ctx, n.bundle, nil); !strings.Contains(why, "no policy") {
+		t.Fatal(why)
+	}
+	r.Policy = nil
+	if _, _, why := r.open(ctx, n.bundle, nil); !strings.Contains(why, "no approver signer") {
+		t.Fatal(why)
+	}
+	rolls := fake.NewClientBuilder().WithObjects(operator()).WithInterceptorFuncs(interceptor.Funcs{
+		Patch: func(context.Context, client.WithWatch, client.Object, client.Patch, ...client.PatchOption) error {
+			return errors.New("forbidden")
+		}}).Build()
+	r.Reader, r.Writer, r.Policy = rolls, rolls, func(context.Context) (core.ClassPolicy, error) { return s.policy, nil }
+	if err := r.Sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestNewestReadsTheHighestSettingsTag: the newest declaration is the
+// highest settings-<n>; a repository with none, or a tag that names
+// nothing, has none; another artifact is an error.
+func TestNewestReadsTheHighestSettingsTag(t *testing.T) {
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	repo, _ := ocireferrer.Open(oci.InstallationRepository(strings.TrimPrefix(srv.URL, "http://"), oci.SettingsRepository), ocireferrer.Options{})
+	read := Newest(repo)
+	if b, d, err := read(t.Context()); b != nil || d != "" || err != nil {
+		t.Fatalf("an empty repository: %v %s %v", b, d, err)
+	}
+	for n, payload := range []string{"one", "two"} {
+		art := ocireferrer.Build(core.SettingsArtifactType, core.BundleMediaType, []byte(payload), nil, nil)
+		if err := ocireferrer.PushWriteOnce(t.Context(), repo, art, core.SettingsTagPrefix+string(rune('1'+n))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, d, err := read(t.Context()); string(b) != "two" || !strings.HasPrefix(d, "sha256:") || err != nil {
+		t.Fatalf("%s %s %v", b, d, err)
+	}
+	other := ocireferrer.Build("application/x-other", "application/x-other", []byte("x"), nil, nil)
+	if err := ocireferrer.PushWriteOnce(t.Context(), repo, other, core.SettingsTagPrefix+"3"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := read(t.Context()); err == nil {
+		t.Fatal("another artifact read as a declaration")
+	}
+	for status, code := range map[int]string{http.StatusNotFound: "NAME_UNKNOWN", http.StatusInternalServerError: "UNKNOWN"} {
+		want := status != http.StatusNotFound
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"errors":[{"code":"`+code+`","message":"no repo"}]}`)
+		}))
+		t.Cleanup(srv.Close)
+		r, _ := ocireferrer.Open(strings.TrimPrefix(srv.URL, "http://")+"/acme/pacto-settings", ocireferrer.Options{})
+		if b, _, err := Newest(r)(t.Context()); b != nil || (err != nil) != want {
+			t.Fatalf("listing answered %d: %v", status, err)
+		}
+	}
+}
+
+// TestStartSyncsUntilStopped: the runnable syncs once and stops with its
+// context.
+func TestStartSyncsUntilStopped(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	none := fake.NewClientBuilder().Build()
+	r := &Reconciler{Reader: none, Writer: none, Namespace: "default", Deployment: "pacto-operator", Newest: (&newest{}).read}
+	if err := r.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+}

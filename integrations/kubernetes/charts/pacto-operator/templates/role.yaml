@@ -80,6 +80,19 @@ rules:
   - apiGroups: [""]
     resources: [secrets]
     verbs: [create]
+  # The signed settings declaration in <registry>/pacto-settings is applied to
+  # {{ include "pacto-operator.fullname" . }}-settings (server-side apply, so
+  # patch; create is the unnamed rule above), and a change to a key the
+  # settings schema marks x-pacto-restart rolls the operator's own Deployment
+  # through its pod template annotation.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, patch]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}-settings]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [patch]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}]
   {{- end }}
   {{- if include "pacto-operator.dashboardEnabled" . }}
   # Dashboard lifecycle: its ServiceAccount, Service, merged OCI credentials

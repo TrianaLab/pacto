@@ -1,16 +1,28 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	"oras.land/oras-go/v2/errdef"
+	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
 )
 
 // documentPlanner plans a kind of the installation's own (settings, gate,
@@ -25,12 +37,19 @@ type documentPlanner struct{ kind block.Kind }
 type DocumentPlan struct {
 	Changed     []string `json:"changed"`
 	NeedsPerson []string `json:"needsPerson,omitempty"`
+	// Base is the digest of the newest settings declaration the change is
+	// diffed against, "" when none was published; RollbackOf the digest of
+	// the declaration a rollback publishes again; OwnedBy the GitOps tool
+	// that applies Pacto's own release, whose plan is the change as code.
+	Base       string `json:"base,omitempty"`
+	RollbackOf string `json:"rollbackOf,omitempty"`
+	OwnedBy    string `json:"ownedBy,omitempty"`
 }
 
-// Plan checks the document c's values carry and names who decides it.
-// ponytail: no installed document is read yet (the signed declaration
-// lands in 511-S9 P13b), so every key counts as changed and a sensitive key
-// always needs a person; diff against the newest declaration then.
+// Plan checks the document c's values carry and names who decides it. No
+// installed document is read, so every key counts as changed and a
+// sensitive key always needs a person; settingsPlanner diffs against the
+// newest signed declaration.
 func (p documentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
 	return p.plan(ctx, c, nil)
 }
@@ -42,10 +61,9 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 	if c.Start != nil || e == nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", "a "+string(p.kind)+" plan takes its whole document as values, nothing else")
 	}
-	i := slices.IndexFunc(block.Kinds(), func(s block.KindSpec) bool { return s.Kind == p.kind })
-	doc := block.Kinds()[i].Document
+	doc := block.DocumentOf(p.kind)
 	changed := block.ChangedKeys(was, e.Values)
-	who := block.NeedsPerson(block.SensitiveKeys(doc), changed)
+	who := block.Covered(block.SensitiveKeys(doc), changed)
 	decl, _ := yaml.Marshal(e.Values) // decoded values always marshal
 	out := block.Plan{Declarations: decl, IntentDigest: filesDigest(map[string][]byte{string(p.kind) + ".yaml": decl}),
 		Refusals: block.CheckDocument(ctx, doc, e.Values), Detail: DocumentPlan{Changed: changed, NeedsPerson: who}}
@@ -55,7 +73,8 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 	return out, nil
 }
 
-// Publish refuses until the signed declaration lands (511-S9 P13b).
+// Publish refuses: gates, agent access and the platform map are planned and
+// checked here; only settings publish a signed declaration (settingsPlanner).
 func (p documentPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "plan", "a "+string(p.kind)+" document is planned and checked here; this Pacto does not publish it yet")
 }
@@ -115,4 +134,257 @@ func (p ladderPlanner) offeringUsed(ctx context.Context, registry string, r bloc
 		return ""
 	}
 	return r.Offering + " is used in " + r.Environment + " by " + strings.Join(names, ", ") + ": move them first"
+}
+
+// settingsPlanner plans and publishes the installation's settings: the
+// document plan diffed against the newest signed declaration in
+// <registry>/pacto-settings, a revision:<digest> start that plans an
+// earlier declaration's values again (a rollback), the change as code when
+// a GitOps tool applies Pacto's own release, and a publish that signs the
+// declaration as the caller.
+type settingsPlanner struct {
+	documentPlanner
+	s *Service
+}
+
+// settingsRepo is the settings repository under registry, "" without one.
+func settingsRepo(registry string) string {
+	if registry == "" {
+		return ""
+	}
+	return oci.InstallationRepository(registry, oci.SettingsRepository)
+}
+
+// Plan is the document plan of the values c sets, or of the declaration
+// its revision start pins, diffed against the newest declaration.
+func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	repo := settingsRepo(c.Registry)
+	values, rollbackOf, err := p.values(ctx, repo, c)
+	if err != nil {
+		return block.Plan{}, err
+	}
+	var was map[string]any
+	base := ""
+	if repo != "" {
+		newest, digest, err := p.s.readSettings(ctx, repo, "")
+		if err != nil {
+			return block.Plan{}, refusal.New(refusal.RegistryUnreadable, repo, "reading the newest settings declaration in "+repo+": "+err.Error()+"; what the change changes is unknown")
+		}
+		was, base = newest, digest
+	}
+	if c.Start != nil {
+		c = block.Change{Kind: c.Kind, Edit: &block.Edit{Values: values}}
+	}
+	out, err := p.plan(ctx, c, was)
+	if err != nil || len(out.Refusals) > 0 {
+		return out, err
+	}
+	d := out.Detail.(DocumentPlan)
+	d.Base, d.RollbackOf = base, rollbackOf
+	if rel := BlockCallerOf(ctx).Release; rel != nil {
+		if m := workloadmanager.Detect(*rel); gitopsManagers[m.Name] {
+			d.OwnedBy = m.Product + " " + m.OwnerKind + " " + path.Join(m.OwnerNamespace, m.OwnerName)
+			out.Declarations = settingsAsCode(*rel, d, values)
+		}
+	}
+	out.Detail = d
+	out.IntentDigest = filesDigest(map[string][]byte{"settings.yaml": out.Declarations, "base": []byte(base), "rollbackOf": []byte(rollbackOf)})
+	return out, nil
+}
+
+// gitopsManagers are the managers that apply a release from Git: a change
+// to it is code to commit there, never applied by Pacto.
+var gitopsManagers = map[string]bool{workloadmanager.ArgoCD: true, workloadmanager.FluxHelmRelease: true, workloadmanager.FluxKustomization: true}
+
+// values are the values c sets, or those of the declaration its revision
+// start pins and that declaration's digest.
+func (p settingsPlanner) values(ctx context.Context, repo string, c block.Change) (map[string]any, string, error) {
+	switch {
+	case c.Start == nil && c.Edit != nil:
+		return c.Edit.Values, "", nil
+	case c.Start == nil:
+		return nil, "", nil
+	case c.Start.Revision == nil || c.Edit != nil:
+		return nil, "", refusal.New(refusal.ArgumentInvalid, "values", "a settings plan takes its whole document as values, or a revision:<digest> start to roll back to")
+	case repo == "":
+		return nil, "", refusal.New(refusal.ArgumentInvalid, "registry", "a rollback reads the declaration from <registry>/pacto-settings: pass --registry")
+	}
+	dgst := c.Start.Revision.Digest
+	values, _, err := p.s.readSettings(ctx, repo, dgst)
+	if err == nil && values == nil {
+		err = errors.New("no settings declaration has that digest")
+	}
+	if err != nil {
+		return nil, "", refusal.New(refusal.NotFound, "start", "reading "+repo+"@"+dgst+": "+err.Error())
+	}
+	return values, dgst, nil
+}
+
+// settingsAsCode is the change as code to commit where the GitOps tool
+// reads Pacto's release: the keys it changes, the whole values document
+// and the snippet for each tool that may apply it.
+func settingsAsCode(rel workloadmanager.Object, d DocumentPlan, values map[string]any) []byte {
+	release := cmp.Or(rel.Annotations["meta.helm.sh/release-name"], rel.Name)
+	ns := cmp.Or(rel.Annotations["meta.helm.sh/release-namespace"], rel.Namespace)
+	code, _ := yaml.Marshal(map[string]any{ // decoded values always marshal
+		"ownedBy": d.OwnedBy, "changed": d.Changed, "values": values,
+		"helm":   "helm upgrade " + release + " oci://ghcr.io/trianalab/charts/pacto-operator -n " + ns + " --reuse-values -f settings.yaml",
+		"flux":   map[string]any{"spec": map[string]any{"values": values}},
+		"argocd": map[string]any{"spec": map[string]any{"source": map[string]any{"helm": map[string]any{"valuesObject": values}}}},
+	})
+	return code
+}
+
+// Publish signs the settings the plan names as the caller and pushes them
+// as the next settings-<n>: planned again, so the plan publishes only while
+// nothing moved. A release a GitOps tool applies publishes nothing (the
+// plan is the code to commit there), a key that needs a person is
+// SettingNeedsPerson unless a person signs, and an unsigned declaration is
+// never written.
+func (p settingsPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	fresh, err := p.Plan(ctx, pl.Change)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	if len(fresh.Refusals) > 0 {
+		return block.Ref{}, &fresh.Refusals[0]
+	}
+	if fresh.IntentDigest != pl.IntentDigest {
+		return block.Ref{}, refusal.New(refusal.PlanStale, "plan", "the settings or the newest declaration moved since the plan: plan the change again and review the new plan")
+	}
+	d := fresh.Detail.(DocumentPlan)
+	repo := settingsRepo(pl.Change.Registry)
+	switch {
+	case d.OwnedBy != "":
+		return block.Ref{}, refusal.New(refusal.SourceOwnedByParent, "settings", d.OwnedBy+" applies Pacto's release: commit the plan's declarations there; Pacto published nothing")
+	case repo == "":
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "registry", "the settings declaration is published to <registry>/pacto-settings: pass --registry")
+	}
+	bc := BlockCallerOf(ctx)
+	o := bc.Declare.Signing
+	o.Login, o.Draft = bc.Declare.Login, bc.Declare.Draft || a.Agent
+	c, err := p.s.declareSigner(ctx, o, a.Agent)
+	switch {
+	case err != nil:
+		return block.Ref{}, err
+	case c.Source == signerNone:
+		return block.Ref{}, refusal.New(refusal.SignerUnavailable, "--sign-key", "a settings declaration is signed, and "+c.Why+": log in, or pass --sign-key for keys no person must decide")
+	case len(d.NeedsPerson) > 0 && (a.Agent || c.Class != delivery.ClassHuman):
+		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, d.NeedsPerson[0], "only a person changes "+strings.Join(d.NeedsPerson, ", ")+": hand the plan to a person, who publishes it")
+	}
+	values, _, _ := p.values(ctx, repo, pl.Change) // Plan read them a moment ago
+	doc, _ := yaml.Marshal(values)                 // decoded values always marshal
+	tag, dgst, err := p.s.writeSettings(ctx, c.Signer, repo, delivery.SettingsDeclaration{Values: string(doc), Agent: a.Agent,
+		OnBehalfOf: a.OnBehalfOf, RollbackOf: d.RollbackOf})
+	if err != nil {
+		return block.Ref{}, err
+	}
+	return block.Ref{Repo: repo, Version: tag, Digest: dgst}, nil
+}
+
+// readSettings reads the values of the settings declaration ref names in
+// repo (a digest; the newest settings-<n> when ""), and its digest: nil
+// values when the repository holds none.
+// ponytail: read unverified; the plan's diff is advisory, and the operator
+// verifies every declaration and refuses a sensitive change no person
+// signed whatever the plan said.
+func (s *Service) readSettings(ctx context.Context, repo, ref string) (map[string]any, string, error) {
+	r, err := s.writeRepo(nil, repo)
+	if err != nil {
+		return nil, "", err
+	}
+	if ref == "" {
+		tags, err := settingsTags(ctx, r)
+		if err != nil {
+			return nil, "", err
+		}
+		if ref, _ = delivery.NewestSettingsTag(tags); ref == "" {
+			return nil, "", nil
+		}
+	}
+	bundle, desc, err := ocireferrer.Fetch(ctx, r, ref, delivery.SettingsArtifactType, 2*delivery.MaxSettingsBytes)
+	if errors.Is(err, errdef.ErrNotFound) || ocireferrer.RepositoryNotFound(err) {
+		return nil, "", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	d, err := delivery.OpenSettings(bundle, func([]byte) error { return nil })
+	var values map[string]any
+	if err == nil {
+		err = yaml.Unmarshal([]byte(d.Values), &values)
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("%s@%s: %w", repo, desc.Digest, err)
+	}
+	return values, desc.Digest.String(), nil
+}
+
+// settingsTags are repo's settings-<n> tags: none in a repository the
+// registry does not hold.
+func settingsTags(ctx context.Context, r *remote.Repository) ([]string, error) {
+	tags, err := ocireferrer.Tags(ctx, r, delivery.SettingsTagPrefix)
+	if ocireferrer.RepositoryNotFound(err) {
+		return nil, nil
+	}
+	return tags, err
+}
+
+// settingsHistory is one page of the settings declarations of q's
+// registry, newest first: every published digest, which a rollback names.
+func (s *Service) settingsHistory(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	repo := settingsRepo(q.Registry)
+	if repo == "" {
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "registry", "the settings history is read from <registry>/pacto-settings: pass --registry")
+	}
+	r, err := s.writeRepo(nil, repo)
+	var tags []string
+	if err == nil {
+		tags, err = settingsTags(ctx, r)
+	}
+	if err != nil {
+		return block.ListPage{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error())
+	}
+	_, high := delivery.NewestSettingsTag(tags)
+	from, err := strconv.Atoi(cmp.Or(q.Cursor, strconv.Itoa(high)))
+	if err != nil || from < 0 || from > high {
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("cursor %q is no settings number of %s: pass the next a page answered", q.Cursor, repo))
+	}
+	var page block.ListPage
+	for n := from; n > 0; n-- {
+		if len(page.Blocks) == q.Limit {
+			page.Next = strconv.Itoa(n)
+			break
+		}
+		tag := delivery.SettingsTagPrefix + strconv.Itoa(n)
+		if !slices.Contains(tags, tag) {
+			continue
+		}
+		values, dgst, err := s.readSettings(ctx, repo, tag)
+		if err != nil {
+			page.Partial = "reading " + repo + ":" + tag + ": " + err.Error()
+			continue
+		}
+		doc, _ := yaml.Marshal(values) // decoded values always marshal
+		page.Blocks = append(page.Blocks, block.Block{Ref: block.Ref{Repo: repo, Version: tag, Digest: dgst}, Kind: block.KindSettings,
+			Name: oci.SettingsRepository, Version: tag, Files: map[string][]byte{"settings.yaml": doc}})
+	}
+	return page, nil
+}
+
+// PactoRelease is the metadata of the operator Deployment of the detection
+// detected names (k8s:<namespace>/<fullname>-detected), whose managers
+// tell who applies Pacto's release.
+func PactoRelease(ctx context.Context, dyn dynamic.Interface, detected string) (*workloadmanager.Object, error) {
+	ns, name, ok := strings.Cut(strings.TrimPrefix(detected, "k8s:"), "/")
+	if !ok || !strings.HasPrefix(detected, "k8s:") {
+		return nil, refusal.New(refusal.ArgumentInvalid, "--detected", "who applies Pacto's release is read from a detection k8s:<namespace>/<name>, not "+detected)
+	}
+	u, err := dyn.Resource(schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}).Namespace(ns).
+		Get(ctx, strings.TrimSuffix(name, "-detected"), metav1.GetOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("reading the operator Deployment of %s: %w", detected, err)
+	}
+	o := objectOf(u)
+	return &o, nil
 }
