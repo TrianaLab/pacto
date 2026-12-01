@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
-import { feedPage, hrefOf, scopeQuery, homeExtra, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage } from './home.ts';
+import { feedPage, hrefOf, scopeQuery, homeExtra, decisionAction, winsOf, problemsOf, drillItems, installPalette, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -59,6 +59,12 @@ describe('home data: sections', () => {
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
     expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null });
+  });
+
+  it('labels a decision by its operation type, never by how a change ended', () => {
+    expect(decisionAction('delivery.pacto.trianalab.io/promote')).toBe('Confirm placement');
+    expect(decisionAction('delivery.pacto.trianalab.io/trust')).toBe('Approve');
+    expect(decisionAction('delivery.pacto.trianalab.io/autonomy-ramp')).toBe('Approve');
   });
 
   it('counts only what the run records answer as wins', () => {

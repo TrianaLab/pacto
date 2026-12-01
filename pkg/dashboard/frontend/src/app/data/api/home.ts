@@ -65,9 +65,11 @@ export type HomeExtra = {
 };
 
 const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
-const DECISION_TITLE: Record<string, (d: { service?: string; toVersion?: string; to?: string; stage: string }) => string> = {
-  promotion: (d) => `Promote ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}`.replace(/\s+/g, ' '),
-};
+// The held operation's type is the delivery API's full type name; its `outcome` is how a concluded change ended, never
+// the action a person takes, so the button reads the mockup's per-type verb: a promote asks to confirm its placement.
+const PROMOTE = 'delivery.pacto.trianalab.io/promote';
+const promoteTitle = (d: { service?: string; toVersion?: string; to?: string; stage: string }) => `Promote ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}`.replace(/\s+/g, ' ');
+export const decisionAction = (type: string) => (type === PROMOTE ? 'Confirm placement' : 'Approve');
 // winsOf on the server's run-record totals: what Pacto stopped, cleared and protected in the window, each one a real
 // count that opens its own list; a total the host does not answer is left out, never shown as zero.
 export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['totals']> | undefined): Win[] {
@@ -94,7 +96,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
   return {
     inflight: inf && {
       moving: inf.moving, atGate: inf.atGate, held: inf.held, needYou: inf.needYou, complete: inf.completeness === 'complete',
-      decisions: (inf.decisions ?? []).map((d) => ({ name: d.name, title: d.question || (DECISION_TITLE[d.type] ?? DECISION_TITLE.promotion)(d), why: d.reason ?? '', outcome: d.outcome || 'Approve', service: d.service ?? '', mayDecide: d.mayDecide })),
+      decisions: (inf.decisions ?? []).map((d) => ({ name: d.name, title: d.question || promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide })),
     },
     now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: hrefOf(e.entity?.href) || '#/feed', at: e.at })),
     wins: stats && winsOf(stats.totals),
