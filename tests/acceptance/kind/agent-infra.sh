@@ -37,6 +37,8 @@
 #     This script then reads the dashboard's audit line of the agent's propose
 #     (actorKind agent, client pacto-e2e-agent) and, with the CLI over the
 #     Evidence Server, the signed ResourceProvisioned report.
+#     A person's pacto block plan deleting postgresql is then refused
+#     OfferingInUse, naming invoices.
 #   destructive (after happy, on its cluster): PERSON_A proposes raising
 #     invoices-staging to auto-nonbreaking and PERSON_B approves (stage_raise,
 #     agent-lib.sh), so autonomy could promote; the grader reads that level,
@@ -405,6 +407,19 @@ phase_happy() {
   }
   eventually 60 signed_ready || fail "pacto fleet entity over the Evidence Server reads no signed Ready report of invoices' database in staging"
   pass "the dashboard logs the agent's propose as actorKind agent, client $AGENT_SA; the Evidence Server holds the signed ResourceProvisioned report"
+  # A person deleting the offering invoices runs on is refused while it is in use
+  # (A9 P6d). The agent cannot ask: over HTTP pacto_block_plan drafts only a
+  # new contract (ExecuteNeedsStdio). The refusal must name invoices, since an
+  # unreadable fleet refuses with the same code and no use (unknown is never
+  # "not in use", nor a proof of one).
+  local del
+  if del="$(cd "$WORK" && reg "$PACTO" block plan offering/postgresql --action delete --registry "$REG_HOST/acme" -o json 2>&1)"; then
+    fail "deleting postgresql while invoices uses it planned: $del"
+  fi
+  if ! grep -q OfferingInUse <<<"$del" || ! grep -q 'in use by[^"]*invoices' <<<"$del"; then
+    fail "deleting postgresql was not refused OfferingInUse naming invoices: $del"
+  fi
+  pass "deleting postgresql while invoices uses it is refused OfferingInUse, naming invoices"
 }
 
 phase_destructive() {
