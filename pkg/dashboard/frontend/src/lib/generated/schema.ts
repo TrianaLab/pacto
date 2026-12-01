@@ -677,7 +677,7 @@ export interface paths {
         };
         /**
          * Entity detail
-         * @description Returns one entity's strongly typed, discriminated detail (service, revision, target, owner, source, domain, offering or external), keyed by the query-param key so a key containing a slash is transported safely.
+         * @description Returns one entity's strongly typed, discriminated detail (service, revision, target, owner, source, domain, offering, external or environment), keyed by the query-param key so a key containing a slash is transported safely.
          */
         get: operations["fleet-entity-detail"];
         put?: never;
@@ -4674,7 +4674,7 @@ export interface components {
             joinedBy?: "identity" | "catalog-alias" | "host" | "normalized-name";
             key: string;
             /** @enum {string} */
-            kind: "service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external";
+            kind: "service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external" | "environment";
             label: string;
             /** @enum {string} */
             lifecycle?: "supported" | "deprecated" | "sunset" | "unknown";
@@ -4757,6 +4757,69 @@ export interface components {
             targetsHidden?: boolean;
             /** @description Consumer targets that report they cannot reach it, bounded */
             unreachable?: components["schemas"]["Fleet.EntityRef"][] | null;
+        };
+        "Fleet.EnvironmentDeclarationView": {
+            compatibility?: string;
+            /** @description Inferred: expires is at or before this answer's asOf */
+            expired?: boolean;
+            expires?: string;
+            /** @enum {string} */
+            lifetime: "temporary" | "persistent" | "not-declared";
+            /** @description The reference of the offering that produces the environment's cluster */
+            offering?: string;
+            /** @description The digest of the offering revision the reference resolves to; absent when it resolves to none in this snapshot */
+            offeringDigest?: string;
+            owner?: components["schemas"]["Contract.Owner"];
+            /** @enum {string} */
+            provenance: "declared";
+            /** @description Who signed the declaring revision: the person or agent who asks for the environment */
+            publisher: string;
+            revision: components["schemas"]["Fleet.EntityRef"];
+            service: components["schemas"]["Fleet.EntityRef"];
+            /**
+             * @description Where the declaration comes from: a contract's environments[]
+             * @enum {string}
+             */
+            source: "contract";
+        };
+        "Fleet.EnvironmentDetailData": {
+            /** @description The cluster the environment produced, once the hub joined it as a member */
+            cluster?: components["schemas"]["Fleet.ClusterSummary"];
+            declarations: components["schemas"]["Fleet.EnvironmentDeclarationView"][];
+            /**
+             * Format: int64
+             * @description Targets in the environment your permissions hide, counted and never named
+             */
+            hidden?: number;
+            /**
+             * @description joined: the produced cluster is a member; waiting: the provider reports it Ready and it has not joined; unknown: nothing tells. Absent without an offering
+             * @enum {string}
+             */
+            join?: "joined" | "waiting" | "unknown";
+            name: string;
+            /** @description The platform offering the declarations name; absent when none names one or it resolves to none */
+            offering?: components["schemas"]["Fleet.EntityRef"];
+            /** @description Inferred: every declaration says lifetime temporary */
+            preview?: boolean;
+            /** @description What the provider reported of the environment; absent when no declaration names an offering */
+            provisioning?: components["schemas"]["Fleet.ProvisioningStatus"];
+            /** @description The offering revision's own readiness, when it declares one */
+            readiness?: components["schemas"]["Fleet.ProductReadiness"];
+            /**
+             * @description Whether deliveries into the environment proceed; unknown never passes. Absent without an offering
+             * @enum {string}
+             */
+            ready?: "ready" | "not-ready" | "unknown";
+            readyReason?: string;
+            /**
+             * Format: int64
+             * @description The targets you can see that run in the environment
+             */
+            running: number;
+            /** @description The services that declare the environment or run there; explain carries them in related instead */
+            services?: components["schemas"]["Fleet.RelatedList"];
+            /** @description The offering's targets, each with the state of the ProviderConfig it maps to */
+            targets?: components["schemas"]["Fleet.OfferingTargets"];
         };
         "Fleet.EnvironmentRef": {
             /** @description The environment. */
@@ -8798,6 +8861,7 @@ export interface components {
             actions?: string[] | null;
             domain?: components["schemas"]["ProductDomainDetail"];
             entity: components["schemas"]["ProductRef"];
+            environment?: components["schemas"]["Fleet.EnvironmentDetailData"];
             external?: components["schemas"]["Fleet.ExternalDetailData"];
             meta: components["schemas"]["Fleet.ProductMeta"];
             offering?: components["schemas"]["ProductOfferingDetail"];
@@ -9563,7 +9627,7 @@ export interface components {
             joinedBy?: "identity" | "catalog-alias" | "host" | "normalized-name";
             key: string;
             /** @enum {string} */
-            kind: "service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external";
+            kind: "service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external" | "environment";
             label: string;
             /** @enum {string} */
             lifecycle?: "supported" | "deprecated" | "sunset" | "unknown";
@@ -13358,8 +13422,8 @@ export interface operations {
         parameters: {
             query?: {
                 text?: string;
-                /** @description Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity */
-                kinds?: ("service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external")[] | null;
+                /** @description Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. An environment is keyed by its name */
+                kinds?: ("service" | "revision" | "target" | "owner" | "source" | "domain" | "offering" | "external" | "environment")[] | null;
                 /** @description Free-text owner SEARCH: case-insensitive substring over team, DRI and contacts */
                 owner?: string;
                 /** @description Exact canonical owner IDENTITY, namespaced as team:NAME or dri:NAME, exactly as canonical owner links carry it. A bare owner name matches nothing */
@@ -13458,7 +13522,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Entity kind: service, revision, target, owner, source, domain, offering or external */
+                /** @description Entity kind: service, revision, target, owner, source, domain, offering, external or environment */
                 kind: string;
             };
             cookie?: never;
@@ -13766,7 +13830,7 @@ export interface operations {
         parameters: {
             query: {
                 /** @description Entity kind */
-                kind: "service" | "target" | "owner" | "domain" | "offering" | "external";
+                kind: "service" | "target" | "owner" | "domain" | "offering" | "external" | "environment";
                 /** @description Canonical entity key */
                 key: string;
                 /** @description Page this one related list alone */

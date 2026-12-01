@@ -1435,6 +1435,8 @@ type ExplainResult struct {
 	Related *Related `json:"related,omitempty" doc:"The subject with everything related to it: owner, domain and the related lists, each problem with its drill in and drill out"`
 	// Readiness is set for a service.
 	Readiness *ExplainReadiness `json:"readiness,omitempty" doc:"The service's readiness: score, minScore, each claim with its evidence, what is missing and the production promotions it would refuse"`
+	// Environment is set for an environment, its services in Related.
+	Environment *EnvironmentDetailData `json:"environment,omitempty" doc:"The environment: its declarations, offering, provisioning, produced cluster, join and readiness for deliveries; its services are in related"`
 }
 
 // ReasonReplacesInferred is the reason a service gives for each inferred
@@ -1491,6 +1493,8 @@ func (q *Query) explainAs(subject string, kind EntityKind) (*ExplainResult, erro
 		return q.explainTarget(tv.Target), nil
 	case KindExternal:
 		return q.explainExternal(subject)
+	case KindEnvironment:
+		return q.explainEnvironment(subject)
 	}
 	return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "explain answers " + strings.Join(relatedKinds(), ", ")}
 }
@@ -1525,6 +1529,9 @@ func (q *Query) explainSubject(subject string) (*ExplainResult, error) {
 	}
 	if _, amb := serr.(*AmbiguousError); amb {
 		return nil, serr
+	}
+	if name, ok := strings.CutPrefix(subject, EnvironmentSubjectPrefix); ok {
+		return q.explainEnvironment(name)
 	}
 	tv, err := q.GetTarget(subject)
 	if err != nil {
@@ -1632,4 +1639,21 @@ func sortReasons(rs []Reason) {
 		}
 		return rs[i].Message < rs[j].Message
 	})
+}
+
+// EnvironmentSubjectPrefix starts the explain subject of an environment,
+// environment/<name>, when no service resolves the subject.
+const EnvironmentSubjectPrefix = "environment/"
+
+// explainEnvironment explains environment name with its detail: whether
+// deliveries into it proceed and why (the host adds the readiness code its
+// reason carries); its services come in Related.
+func (q *Query) explainEnvironment(name string) (*ExplainResult, error) {
+	d, err := q.environmentDetail(name)
+	if err != nil {
+		return nil, err
+	}
+	e := d.Environment
+	e.Services = nil
+	return &ExplainResult{Meta: q.meta(), Subject: name, Kind: string(KindEnvironment), Status: cmp.Or(e.Ready, StatusUnknown), Reasons: []Reason{}, Environment: e}, nil
 }

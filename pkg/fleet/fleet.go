@@ -1970,6 +1970,11 @@ type FleetSnapshot struct {
 	// platform offering (see [Query.Restrict]) and those with a target in a
 	// hidden namespace. What their targets run is not fully known.
 	targetsHidden map[ServiceKey]bool
+	// hiddenEnvironmentTargets and hiddenEnvironmentServices count, in a
+	// restricted snapshot, per environment, the targets the view dropped and
+	// the services it shows no target of there that run there.
+	hiddenEnvironmentTargets  map[string]int
+	hiddenEnvironmentServices map[string]int
 	// reportsPlaced is set in a restricted snapshot: each provisioning report
 	// carries the cluster the unrestricted snapshot attributes it to, since
 	// the view's own targets and clusters may have lost the ones that place it.

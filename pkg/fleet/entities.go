@@ -754,7 +754,7 @@ func validateFilterCombos(f EntityFilter) error {
 }
 
 // kindSet returns the set of requested kinds. An empty request means every kind
-// but KindDomain, KindOffering and KindExternal: they came later and are returned only when asked for, so a
+// but KindDomain, KindOffering, KindExternal and KindEnvironment: they came later and are returned only when asked for, so a
 // kind-less query keeps the answer it always had.
 func kindSet(kinds []EntityKind) map[EntityKind]bool {
 	if len(kinds) == 0 {
@@ -804,12 +804,22 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		rows, offerings = q.offeringListRefs()
 		refs = append(refs, rows...)
 	}
+	return append(refs, q.askedOnlyRefs(want)...), offerings
+}
+
+// askedOnlyRefs are the rows of the kinds listed only when asked for:
+// external systems and environments.
+func (q *Query) askedOnlyRefs(want map[EntityKind]bool) []EntityRef {
+	var refs []EntityRef
 	if want[KindExternal] {
 		for _, rec := range q.externals {
 			refs = append(refs, externalListRef(rec))
 		}
 	}
-	return refs, offerings
+	if want[KindEnvironment] {
+		refs = append(refs, q.environmentListRefs()...)
+	}
+	return refs
 }
 
 // serviceCandidates is one row per service; with inferredOfferings an

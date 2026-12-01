@@ -218,8 +218,8 @@ Every name is `pacto_`, an area, then an optional object and verb; the
 
 | Input | Holds |
 |---|---|
-| `subject` | A service name, a target key or name or `external:<identity>`; with `kind`, the entity's key |
-| `kind` | `service`, `target`, `owner`, `domain`, `offering` or `external`; absent resolves a service, then a target |
+| `subject` | A service name, a target key or name, `external:<identity>` or `environment/<name>`; with `kind`, the entity's key |
+| `kind` | `service`, `target`, `owner`, `domain`, `offering`, `external` or `environment`; absent resolves a service, then a target |
 | `detail` | `summary` (the default) or `full` |
 | `list` | One related list to page alone, with `cursor` and `page_size` |
 | `cursor`, `page_size` | The page of `list` |
@@ -231,6 +231,12 @@ Every name is `pacto_`, an area, then an optional object and verb; the
 - Each attention item and pending change carries `drill.in` and `drill.out`;
   `drill.out` names the `pacto_impact` call where this server serves it.
 - A summary carries 5 items per list, or 3 or 1 when 5 do not fit its cap.
+- For an environment, `environment` holds its declarations (each with the
+  publisher who asks for it), the offering and its targets, provisioning,
+  the produced cluster, `join` and `ready`. A reason `READINESS_UNKNOWN` or
+  `READINESS_BELOW_MINIMUM` says why deliveries into it are held. Its lists
+  are `services` and `attention`. `pacto_fleet_entities` lists environments
+  with `kind: environment`, and `pacto_fleet_entity` reads one.
 - See [Ask for an entity and everything related to it](mcp-agent-flows.md#ask-for-an-entity-and-everything-related-to-it).
 
 ## Resources, prompts and change notices
@@ -320,8 +326,8 @@ Over HTTP only `pacto_schema` is served from the contract-file tools.
 
 - `add_configuration_refs` adds references to published contracts whose configuration the service takes. Each entry's `configuration` picks one of the referenced contract's configurations and `values` holds the service's values for it. Either field raises `pactoVersion` to 2.4.
 - `remove_configuration_refs` removes references by name or ref, and removes their values from every environment file.
-- `add_environments` declares environments and creates each missing file holding `{}`. Each entry may set `lifetime` (`temporary` or `persistent`), `expires` (an RFC 3339 time, only with `temporary`) and `owner` (`{team, dri?, contacts?}`). It raises `pactoVersion` to 2.3, or to 2.4 when an entry sets `lifetime`, `expires` or `owner`; see [temporary environments](contract-reference/environments.md#temporary-environments).
-- `remove_environments` removes environments by name, such as `["pr-482"]`, and deletes each file no remaining environment names. Nothing in a cluster changes.
+- `add_environments` declares environments and creates each missing file holding `{}`. Each entry may set `lifetime` (`temporary` or `persistent`), `expires` (an RFC 3339 time, only with `temporary`) and `owner` (`{team, dri?, contacts?}`). It raises `pactoVersion` to 2.3, or to 2.4 when an entry sets `lifetime`, `expires` or `owner`; see [temporary environments](contract-reference/environments.md#temporary-environments). An entry may also set `offering` (`{ref, compatibility, values?}`), which raises `pactoVersion` to 2.6; Pacto then plans the environment through `pacto_block_plan` with kind `environment-offering`. See [environments built from an offering](contract-reference/environments.md#environments-built-from-an-offering).
+- `remove_environments` removes environments by name, such as `["pr-482"]`, and deletes each file no remaining environment names. For an environment with an offering, Pacto plans its retirement once the revision is published; otherwise nothing in a cluster changes.
 - `set_environment_values` merges values into environment files. Objects merge key by key and a `null` removes its key.
 - `lifecycle` sets `service.lifecycle` (`deprecated`, `sunset`, `successor`), and `{"clear": true}` removes it. Setting it raises `pactoVersion` to 2.4.
 - `template` sets [`service.template`](contract-reference/sections.md#golden-path-template), which makes the contract a golden path: `{"plugins": [...]}` replaces it, an empty `plugins` list writes `template: {}` and `{"clear": true}` removes it. Either raises `pactoVersion` to 2.4. No input sets `service.origin`: only creation from a golden path writes it.

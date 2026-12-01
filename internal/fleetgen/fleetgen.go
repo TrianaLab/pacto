@@ -34,6 +34,10 @@ var clusterNames = [...]string{"production", "eu-prod", "us-west", "us-east", "a
 
 const registry = "oci://registry.example/fleet/"
 
+// previewOffering is the environment offering every pr-* preview names; no
+// provider of it is generated, so it resolves to none.
+const previewOffering = "oci://registry.example/platform/preview-environment"
+
 var openapiDoc = []byte("openapi: 3.0.3\ninfo:\n  title: api\n  version: 1.0.0\npaths:\n  /status:\n    get:\n      responses:\n        \"200\":\n          description: ok\n")
 
 // Profile is the shape of one generated fleet. Every percentage holds at
@@ -125,6 +129,8 @@ type env struct {
 	expires time.Time
 	// cluster is the index of the cluster a persistent environment runs in.
 	cluster int
+	// offering marks a preview built from the environment offering.
+	offering bool
 }
 
 // gen holds one fleet while it is generated.
@@ -274,7 +280,9 @@ func (g *gen) place() {
 	for p := range g.p.Ephemeral {
 		// 37 is prime and previews < free/37, so no two collide.
 		i := g.hubs + fixtures + (p*37)%free
-		g.placed[i] = append(g.placed[i], g.temporary(fmt.Sprintf("pr-%d", p+1), p))
+		preview := g.temporary(fmt.Sprintf("pr-%d", p+1), p)
+		preview.offering = true
+		g.placed[i] = append(g.placed[i], preview)
 	}
 	spread := g.hubs + fxSpread
 	for e := range spreadEnvs - len(envs) {
@@ -411,8 +419,12 @@ func (g *gen) api(i, major int) []byte {
 func (g *gen) contractYAML(i int, version string, major int, deps []int) ([]byte, fstest.MapFS) {
 	files := fstest.MapFS{"interfaces/openapi.yaml": {Data: g.api(i, major)}}
 	var b strings.Builder
-	fmt.Fprintf(&b, "pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: Serves %s requests\n  owner:\n    team: %s\n",
-		g.name(i), version, g.domain(i), g.domain(i), g.team(i))
+	pv := "2.5"
+	if slices.ContainsFunc(g.placed[i], func(e env) bool { return e.offering }) {
+		pv = "2.6"
+	}
+	fmt.Fprintf(&b, "pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: %s\n  domain: %s\n  summary: Serves %s requests\n  owner:\n    team: %s\n",
+		pv, g.name(i), version, g.domain(i), g.domain(i), g.team(i))
 	g.ownerYAML(&b, i)
 	b.WriteString("interfaces:\n  - name: api\n    type: openapi\n    ref: interfaces/openapi.yaml\n")
 	b.WriteString("environments:\n")
@@ -420,6 +432,9 @@ func (g *gen) contractYAML(i int, version string, major int, deps []int) ([]byte
 		fmt.Fprintf(&b, "  - name: %s\n    file: environments/%s.yaml\n", e.name, e.name)
 		if !e.expires.IsZero() {
 			fmt.Fprintf(&b, "    lifetime: temporary\n    expires: \"%s\"\n    owner:\n      team: %s\n", e.expires.Format(time.RFC3339), e.owner)
+		}
+		if e.offering {
+			b.WriteString("    offering:\n      ref: " + previewOffering + "\n      compatibility: ^1.0.0\n")
 		}
 		files["environments/"+e.name+".yaml"] = &fstest.MapFile{Data: []byte("{}\n")}
 	}

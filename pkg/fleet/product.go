@@ -51,6 +51,10 @@ const (
 	// a managed cloud resource or a legacy host), keyed by its canonical
 	// identity. It is listed only when asked for.
 	KindExternal EntityKind = "external"
+	// KindEnvironment is an environment, keyed by its name: what declares it,
+	// the offering that produces its cluster, provisioning, join, readiness
+	// and the services placed there. It is listed only when asked for.
+	KindEnvironment EntityKind = "environment"
 )
 
 // ProductKinds are the kinds the entities listing answers by default:
@@ -100,14 +104,14 @@ func (f EntityFilter) externalOnly() bool { return f.Class != "" || f.OutsideCon
 func EntityKinds() []string {
 	return []string{
 		string(KindService), string(KindRevision), string(KindTarget), string(KindOwner),
-		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal),
+		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal), string(KindEnvironment),
 	}
 }
 
 // validEntityKind reports whether k is a known entity kind.
 func validEntityKind(k EntityKind) bool {
 	switch k {
-	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal:
+	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal, KindEnvironment:
 		return true
 	default:
 		return false
@@ -121,7 +125,7 @@ func validEntityKind(k EntityKind) bool {
 // product transport adds a canonical href from the canonical key (ADR-2). Human
 // labels are primary; the raw Key is secondary copyable metadata.
 type EntityRef struct {
-	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external"`
+	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,environment"`
 	Key       string     `json:"key"`
 	Label     string     `json:"label"`
 	Secondary string     `json:"secondary,omitempty"`

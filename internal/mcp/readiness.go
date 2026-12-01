@@ -21,8 +21,17 @@ const (
 // promote plan runs; a readiness Pacto cannot read is READINESS_UNKNOWN.
 // ponytail: production is the name rule of delivery.ProductionEnvironment
 // without the published policy's list or the Stage chain, which explain does
-// not read; a Stage-aware explain would pass them.
+// not read; a Stage-aware explain would pass them. An environment that is not
+// ready gets its reason as READINESS_BELOW_MINIMUM or READINESS_UNKNOWN, the
+// codes deliveries into it are held with.
 func ExplainReadinessCode(res *fleet.ExplainResult) {
+	if e := res.Environment; e != nil && e.ReadyReason != "" {
+		code := delivery.CodeReadinessUnknown
+		if e.Ready == fleet.EnvironmentNotReady {
+			code = delivery.CodeReadinessBelowMinimum
+		}
+		res.Reasons = append(res.Reasons, fleet.Reason{Code: code, Message: e.ReadyReason})
+	}
 	r := res.Readiness
 	if r == nil {
 		return

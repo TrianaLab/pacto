@@ -1958,7 +1958,7 @@ pacto fleet attention [flags]
       --cursor string             continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]         help for attention
       --key string                items about the entity with this exact key
-      --kind string               items about entities of this kind (service, revision, target, owner, source, domain, offering, external)
+      --kind string               items about entities of this kind (service, revision, target, owner, source, domain, offering, external, environment)
       --limit int                 maximum results (0 = 200, capped at 500)
       --offset int                result offset for paging
       --owner string              free-text owner search over team, DRI and contacts
@@ -1997,7 +1997,7 @@ pacto fleet entities [text] [flags]
       --group string                     inferred services the cluster groups under this key (rule/namespace/name: workload.group.key in pacto fleet entity --output-format json)
       --has-non-compliant[=true|false]   owners and domains with at least one non-compliant service only
   -h, --help[=true|false]                help for entities
-      --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external; empty lists services, owners, domains and offerings)
+      --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external, environment; empty lists services, owners, domains and offerings)
       --lifecycle string                 offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is deprecated or sunset
       --limit int                        maximum results (0 = 100, capped at 500)
       --offering string                  services that provide this platform offering, and the offering itself
@@ -2037,7 +2037,7 @@ pacto fleet entity <kind> <key> [flags]
 
 ### `pacto fleet explain`
 
-Explain the deterministic reasons for a service or target state, with everything related to it: owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it.
+Explain the deterministic reasons for a service or target state, with everything related to it: owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it, or environment/&lt;name&gt; for an environment: what declares it, its offering, provisioning, produced cluster, join and readiness for deliveries.
 
 ```
 pacto fleet explain <subject> [flags]
@@ -2049,7 +2049,7 @@ pacto fleet explain <subject> [flags]
       --cursor string       continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --detail string       summary (the default) prints 5 items a list; full prints a page of --page-size items a list
   -h, --help[=true|false]   help for explain
-      --kind string         resolve the subject as this kind: service, target, owner, domain, offering or external
+      --kind string         resolve the subject as this kind: service, target, owner, domain, offering, external or environment
       --list string         page this one related list alone, with --page-size and --cursor
       --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```

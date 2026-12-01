@@ -331,6 +331,7 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	out.providerConfigs = slices.DeleteFunc(slices.Clone(s.providerConfigs), func(o ProviderConfigObservation) bool { return clusterUnreadable(o.Cluster, readable, visible) })
 	out.providerConfigsHidden = len(out.providerConfigs) < len(s.providerConfigs)
 	out.targetsHidden = targetsHidden(&out, s.Services, offeringOnly)
+	out.hiddenEnvironmentTargets, out.hiddenEnvironmentServices = hiddenByEnvironment(&out, s)
 	out.hiddenProviders = hiddenProviders(&out, s.Services, hiddenSvc)
 	out.hiddenProviderMatch = hiddenProviderMatch(s, out.hiddenProviders, hiddenSvc)
 	restrictReports(&out, s)
@@ -632,6 +633,34 @@ func targetsHidden(out *FleetSnapshot, services map[ServiceKey]*ServiceRecord, o
 		}
 	}
 	return offeringOnly
+}
+
+// hiddenByEnvironment counts, per environment, the targets of s the view out
+// dropped and the services that run there with no target out shows there.
+func hiddenByEnvironment(out, s *FleetSnapshot) (targets, services map[string]int) {
+	targets, services = map[string]int{}, map[string]int{}
+	shown := map[string]map[ServiceKey]bool{}
+	for _, t := range out.Targets {
+		if shown[t.Environment] == nil {
+			shown[t.Environment] = map[ServiceKey]bool{}
+		}
+		shown[t.Environment][t.ServiceKey] = true
+	}
+	counted := map[string]map[ServiceKey]bool{}
+	for k, t := range s.Targets {
+		if t.Environment == "" || out.Targets[k] != nil {
+			continue
+		}
+		targets[t.Environment]++
+		if counted[t.Environment] == nil {
+			counted[t.Environment] = map[ServiceKey]bool{}
+		}
+		if !shown[t.Environment][t.ServiceKey] && !counted[t.Environment][t.ServiceKey] {
+			counted[t.Environment][t.ServiceKey] = true
+			services[t.Environment]++
+		}
+	}
+	return targets, services
 }
 
 // keepsEveryName reports whether a caller restricted or not may see every
