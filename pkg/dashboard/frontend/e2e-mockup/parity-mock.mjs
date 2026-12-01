@@ -42,7 +42,7 @@ const ctx = async () => { const c = await b.newContext({ viewport: map.viewport 
 for (const r of map.routes) {
   if (only && !only.includes(r.id)) continue;
   const c = await ctx(); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(BASE + r[HASH]); await p.waitForTimeout(1000);
+  await p.goto(BASE + r[HASH]); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(1000);
   const s = await p.evaluate(probe, map.viewport.width);
   const keys = [...new Set(s.hs.map((h) => h.key))];
   const want = r.landmarks.map((l) => l.mock);
