@@ -35,7 +35,8 @@ for (const org of ['', 'large']) for (const [w, h] of [[1440, 900], [390, 844]])
   await p.goto(BASE + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); if (w < 700) { const env = await p.evaluate((tok) => document.querySelector(`#lm-host [data-tok="${tok}"]`).closest('[data-env]').dataset.env, TOK); await p.goto(BASE + '#/delivery?focus=env:' + env); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); }
   await p.click(w < 700 ? `#lm-host .mt-card [data-tok="${TOK}"]` : `#lm-host [data-tok="${TOK}"]`); await p.waitForTimeout(300); const d = await p.textContent('#dlg-root');
   ok(FOLLOWS.test(d), `${tag} chip panel: ${d.match(/Follows the .+? ladder \([^)]*\)/)?.[0]}`); await p.keyboard.press('Escape');
-  await p.goto(BASE + '#/services/' + SVC); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(600); ok(FOLLOWS.test((await p.locator('.lad-line').first().textContent({ timeout: 8000 }).catch(() => '')) || ''), `${tag} service page says which ladder it follows`);
+  // REAL=1: the service page arrives with the entity pages port (M5), which draws Delivery's LadLine there (jobs.yaml arrives)
+  if (ENV.REAL) ENV.arrives('Service pages, with the entity pages port (M5)', `${tag} service page says which ladder it follows`); else { await p.goto(BASE + '#/services/' + SVC); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(600); ok(FOLLOWS.test((await p.locator('.lad-line').first().textContent({ timeout: 8000 }).catch(() => '')) || ''), `${tag} service page says which ladder it follows`); }
   // the live demo change follows its ladder's path, one step at a time
   await p.goto(BASE.replace('live=0', 'live=1') + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
   // the real build has no simulation: each live tick lands a new snapshot (__liveTick) and the changes are where the read puts them

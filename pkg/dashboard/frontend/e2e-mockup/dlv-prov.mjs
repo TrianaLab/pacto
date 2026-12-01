@@ -7,7 +7,30 @@ const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0&org=large';
 const b = await chromium.launch(); const pick = (p, sel, v) => p.evaluate(([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, v]); const fails = []; const ok = (c, w) => { console.log((c ? 'ok   ' : 'FAIL ') + w); if (!c) fails.push(w); };
-for (const [w, h] of [[1440, 900], [390, 844]]) {
+// REAL=1: provenance on the map the delivery read drew at org=large (lmModel from hooks.ts). The ladder editor, named ladders with
+// their published versions, per-member placement rules and gates that differ per ladder on one step are the ladder block of Build:
+// they print arrives-with (jobs.yaml arrives).
+const BUILD = 'Build, with the building-block API (510-S10)';
+if (ENV.REAL) for (const w of ['the map names the ladder block and how many times it was published (published 7 times)', 'ladders named standard, batch and partner', 'target reason: the placement rule integration-ap names member int-ap', 'a gate on a shared connection lists a different gate per ladder (batch: impact, readiness 70, waves)', 'the ladder editor: stepper, rename, refusals at the field, new environment and ladder with live previews, reorder, impact, publish and its Code']) ENV.arrives(BUILD, w);
+const X = (p) => p.evaluate(() => { const X = window.lmModel(); return X && { rungs: X.envs.map((r) => ({ id: r.id, name: r.name, envs: r.envs.map((e) => ({ name: e.name, place: e.place })) })), ladders: X.L.ladders.map((l) => ({ id: l.id, name: l.name, path: l.path, source: l.source, gates: l.gates })) }; });
+for (const [w, h] of ENV.REAL ? [[1440, 900], [390, 844]] : []) {
+  const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+  await p.goto(BASE + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); const M = await X(p);
+  const src = await p.textContent('.lm-src'); ok(src.includes(M.ladders[0].source) && !/sha256:/.test(src) && !/\bv\d+\b/.test(src + (await p.textContent('.lm-card'))), `${w} map names its source in plain words: ${src}`);
+  ok(!/\brung/i.test(await p.textContent('#app')), `${w} no "rung" on the page`);
+  await p.goto(BASE + '#/delivery?focus=env:integration'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); await p.click('#lm-host .mt-card .lm-why summary'); let d = await p.textContent('#lm-host .mt-card');
+  const on = M.ladders.filter((l) => l.path.includes('integration')).map((l) => l.name); ok(on.length === 3 && /Promotes from\s*build/.test(d) && d.includes('On ladders' + on.join(', ')) && /Edited in/.test(d), `${w} Why?: upstreams, ladders (${on.join(' | ')}), where it is edited`);
+  const T = M.rungs.find((r) => r.id === 'integration').envs.find((e) => e.place); await p.click(`#lm-host .mt-card [data-envwhy="integration|${T.name}"]`); await p.waitForTimeout(250); d = await p.textContent('#dlg-root');
+  ok(d.includes(`Why does integration run on ${T.name}?`) && d.includes(T.place.evidence || `${T.place.provenance}: ${T.place.source}`) && /Decided by/.test(d), `${w} target reason: the placement as read (${T.place.provenance}, ${T.place.source})`); await p.keyboard.press('Escape');
+  const rule = M.ladders.find((l) => l.gates['prod-canary>prod']).gates['prod-canary>prod'].find((g) => g.type === 'readiness').rule;
+  if (w < 700) { await p.goto(BASE + '#/delivery?focus=env:prod'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); await p.click('#lm-host .mt-card [data-gate^="prod|readiness"]'); } else {
+    await p.goto(BASE + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); await p.locator('#lm-host [data-gate^="prod|readiness|prod-canary"]').evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.click('#lm-host [data-gate^="prod|readiness|prod-canary"]'); }
+  await p.waitForTimeout(250); d = await p.textContent('#dlg-root'); ok(d.includes(rule) && /Set in\s*the \d+ Stages? into prod/.test(d), `${w} gate: its rule as read (${rule}) and where it is set`); await p.keyboard.press('Escape');
+  if (w > 700) { await p.locator('#lm-host [data-gate^="integration|check|build"]').evaluate((e) => e.scrollIntoView({ block: 'center' })); await p.click('#lm-host [data-gate^="integration|check|build"]'); await p.waitForTimeout(250); d = await p.textContent('#dlg-root');
+    ok(/Per ladder/.test(d) && on.every((n) => d.includes(n + ': check, impact')), `${w} gate on a shared connection lists each ladder's gates`); await p.keyboard.press('Escape'); }
+  ok(!errs.length, `${w} no page errors ${errs.join('|')}`);
+}
+for (const [w, h] of ENV.REAL ? [] : [[1440, 900], [390, 844]]) {
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(BASE + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900);
   ok(/published 7 times/.test(await p.textContent('.lm-src')) && !/globex-ladder|\bv7\b/.test(await p.textContent('.lm-card')), `${w} map names its source in plain words`);
