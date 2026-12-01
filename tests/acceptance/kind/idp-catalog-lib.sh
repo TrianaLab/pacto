@@ -525,9 +525,37 @@ artifact() {
 # each contract reference and deploy artifact digest; c and d read them.
 c() { local n="C_$1_${2//./_}"; echo "${!n}"; }
 d() { local n="D_$1_${2//./_}"; echo "${!n}"; }
+# break_glass — kubectl flags that keep the admin's own user and groups for
+# RBAC and add pacto:break-glass.
+break_glass() {
+  local who g
+  who="$(kubectl auth whoami -o json)"
+  echo "--as=$(jq -r .status.userInfo.username <<<"$who")"
+  echo "--as-group=pacto:break-glass"
+  for g in $(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$who"); do echo "--as-group=$g"; done
+}
 # flux NAME — the deployer account, the OCIRepository the Stage NAME-staging
 # moves and the Kustomization that applies it, in $APP_NS, and the Stage.
+# The apply-ref label makes the OCIRepository a delivery pointer, which
+# admission lets only the GitOps controller or break-glass create; the
+# harness stands in for the organization's GitOps repository under
+# break-glass.
 flux() {
+  local bg
+  mapfile -t bg < <(break_glass)
+  kubectl "${bg[@]}" apply -f - >/dev/null <<YAML || fail "creating the delivery pointer OCIRepository $1 under break-glass was refused"
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: $1
+  namespace: $APP_NS
+  labels: {delivery.pacto.trianalab.io/apply-ref: $1-staging}
+spec:
+  interval: 1m
+  url: oci://$REG_HOST/acme/apps/$1
+  insecure: true
+  ref: {tag: unreleased}
+YAML
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
@@ -548,18 +576,6 @@ kind: RoleBinding
 metadata: {name: $1-deployer, namespace: $APP_NS}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: $1-deployer}
 subjects: [{kind: ServiceAccount, name: $1-deployer}]
----
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: OCIRepository
-metadata:
-  name: $1
-  namespace: $APP_NS
-  labels: {delivery.pacto.trianalab.io/apply-ref: $1-staging}
-spec:
-  interval: 1m
-  url: oci://$REG_HOST/acme/apps/$1
-  insecure: true
-  ref: {tag: unreleased}
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
