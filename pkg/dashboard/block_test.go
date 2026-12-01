@@ -285,3 +285,13 @@ func TestBlockWriteSubject(t *testing.T) {
 func (*testBlocks) Head(context.Context, string) (string, error) { return "", nil }
 
 func (*testBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
+
+// TestPlanErrorCarriesRefusals: a refused plan answers every refusal it holds
+// on the API's refusal.
+func TestPlanErrorCarriesRefusals(t *testing.T) {
+	held := []refusal.Refusal{{Code: refusal.ParameterOutOfRange, Path: "values.storageGi"}}
+	var de *DeliveryError
+	if err := planError(refusal.StalePlan("intentDigest", "a", "b"), held); !errors.As(err, &de) || len(de.Refusals) != 1 {
+		t.Fatalf("planError = %v", err)
+	}
+}

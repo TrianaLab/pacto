@@ -24,6 +24,8 @@ spec:
         source: Inline
         inline:
           template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
             {{- $name := $xr.metadata.name }}
             {{- $ns := $xr.metadata.namespace }}
@@ -47,6 +49,7 @@ spec:
             kind: Secret
             metadata:
               name: {{ $auth }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: auth
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -63,6 +66,7 @@ spec:
             kind: ServiceAccount
             metadata:
               name: {{ $installer }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: installer
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -71,6 +75,7 @@ spec:
             kind: Role
             metadata:
               name: {{ $installer }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: installer-role
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -83,6 +88,7 @@ spec:
             kind: RoleBinding
             metadata:
               name: {{ $installer }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: installer-binding
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -94,6 +100,7 @@ spec:
             kind: OCIRepository
             metadata:
               name: {{ $name }}-valkey
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: source
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "source" | quote }}
@@ -108,6 +115,7 @@ spec:
             kind: HelmRelease
             metadata:
               name: {{ $name }}-valkey
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: release
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "release" | quote }}

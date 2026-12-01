@@ -176,7 +176,7 @@ mcp_mint="$(grep -oE "export PACTO_TOKEN=\\\$\(kubectl -n $NS create token pacto
 mcp_mint="${mcp_mint#export PACTO_TOKEN=\$(}"
 read -ra mcp_cmd <<<"${mcp_mint%)}"
 PACTO_TOKEN="$("${mcp_cmd[@]}")"
-hdr="$(curl -s -D - -o /dev/null -X POST "$MCP" | tr -d '\r')"
+hdr="$(curl -s --max-time 60 -D - -o /dev/null -X POST "$MCP" | tr -d '\r')"
 grep -q '^HTTP/[0-9.]* 401' <<<"$hdr" && grep -qi '^www-authenticate: Bearer .*resource_metadata=' <<<"$hdr" \
   || fail "an MCP call without a token is not a 401 that names its metadata: $hdr"
 curl -fsS http://127.0.0.1:3000/.well-known/oauth-protected-resource/mcp | jq -e --arg r "$MCP" '.resource == $r' >/dev/null \

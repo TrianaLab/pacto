@@ -13,7 +13,8 @@
 # second HelmRelease installs the Pacto operator chart inside the virtual
 # cluster through that kubeconfig, with profile idp, Flux, the gateway and
 # cert-manager (the member baseline). A Usage keeps the vcluster until the
-# member release is uninstalled. The volume is kept when the vcluster is
+# member release is uninstalled, and the installer's ServiceAccount, Role and
+# RoleBinding until the vcluster release is. The volume is kept when the vcluster is
 # deleted.
 #
 # The member chart is the host's: the composition reads chart, version and
@@ -164,6 +165,10 @@ spec:
                 rbac:
                   clusterRole: {enabled: false}
                 controlPlane:
+                  # The kubeconfig names <name>.<namespace>.svc, which the chart's
+                  # serving certificate does not cover by default.
+                  proxy:
+                    extraSANs: [{{ printf "%s.%s.svc" $name $ns | quote }}]
                   distro:
                     k8s:
                       enabled: true
@@ -172,7 +177,13 @@ spec:
                         repository: {{ $k8sRepo }}
                         tag: {{ trimPrefix (printf "%s:" $k8sRepo) $k8s | quote }}
                       apiServer:
-                        extraArgs: [{{ printf "--service-account-issuer=%s" $issuer | quote }}]
+                        # The issuer replaces the default one and, with it, the
+                        # default API audience. The syncer asks for the virtual
+                        # pods' tokens with the kubernetes.default audiences, so
+                        # the API server keeps accepting them.
+                        extraArgs:
+                          - {{ printf "--service-account-issuer=%s" $issuer | quote }}
+                          - {{ printf "--api-audiences=https://kubernetes.default.svc.cluster.local,https://kubernetes.default.svc,https://kubernetes.default,%s" $issuer | quote }}
                   statefulSet:
                     image:
                       registry: ""
@@ -263,6 +274,21 @@ spec:
               of: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-vcluster}}
               by: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-member}}
               replayDeletion: true
+            {{- /* helm-controller uninstalls the vcluster release as the installer: deleted first, the release is never uninstalled */}}
+            {{- range $part := list (list "ServiceAccount" "v1" "installer") (list "Role" "rbac.authorization.k8s.io/v1" "installer-role") (list "RoleBinding" "rbac.authorization.k8s.io/v1" "installer-binding") }}
+            ---
+            apiVersion: protection.crossplane.io/v1beta1
+            kind: Usage
+            metadata:
+              name: {{ $name }}-vcluster-uses-{{ index $part 2 }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: vcluster-uses-{{ index $part 2 }}
+                gotemplating.fn.crossplane.io/ready: "True"
+            spec:
+              of: {apiVersion: {{ index $part 1 }}, kind: {{ index $part 0 }}, resourceRef: {name: {{ $installer }}}}
+              by: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-vcluster}}
+            {{- end }}
             ---
             apiVersion: catalog.pacto.trianalab.io/v1
             kind: VCluster

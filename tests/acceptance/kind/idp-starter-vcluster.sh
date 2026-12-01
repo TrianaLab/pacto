@@ -82,7 +82,9 @@ section "push this build's operator chart to the in-cluster registry"
 install_registry
 REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
 TGZ="$(package_chart "$PACTO_CHART")"
-helm push "$TGZ" "oci://127.0.0.1:${LOCAL_REG_PORT}/charts" --plain-http >/dev/null || fail "helm push of the operator chart failed"
+pushed="$(helm push "$TGZ" "oci://127.0.0.1:${LOCAL_REG_PORT}/charts" --plain-http 2>&1)" || fail "helm push of the operator chart failed: $pushed"
+CHART_DIGEST="$(grep -oE 'sha256:[0-9a-f]{64}' <<<"$pushed" | head -1)"
+[ -n "$CHART_DIGEST" ] || fail "helm push named no digest: $pushed"
 # The vcluster chart the package pins by digest is mirrored byte for byte, so
 # the in-cluster copy has the same digest the release mirror serves.
 bash "$_PACTO_ROOT/release/mirror/push.sh" push "127.0.0.1:${LOCAL_REG_PORT}/mirror" >/dev/null || fail "mirroring the vcluster chart failed"
@@ -149,6 +151,7 @@ kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextens
 # The Compositions as published, their chart mirror read from the in-cluster
 # registry at the same digest.
 for c in small standard; do
+  echo "---" # the files start with comments, not a separator: one document each
   sed -e "s|url: oci://ghcr.io/trianalab/pacto/mirror/\(.*\)|url: oci://$REG_HOST/mirror/\1\n              insecure: true|" "$PKG/composition-vcluster-$c.yaml"
 done | kubectl apply -f - >/dev/null
 kubectl wait --for=condition=Healthy functions.pkg.crossplane.io --all --timeout=300s >/dev/null \
@@ -189,7 +192,10 @@ vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_
 operator_available() { [ "$(vc -n "$NS" get deploy pacto-operator -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)" = True ]; }
 eventually 200 operator_available || fail "the operator Deployment inside the virtual cluster never read Available"
 inner_ver="$(vc -n "$NS" get deploy pacto-operator -o jsonpath='{.metadata.labels.helm\.sh/chart}')"
-[ "$inner_ver" = "pacto-operator-$CHART_VER" ] || fail "the member operator runs chart $inner_ver, the host $CHART_VER"
+# Flux's helm-controller installs a chart from an OCIRepository as
+# VERSION+<the artifact digest's first 12 hex>, and Helm's label writes + as _.
+want_ver="pacto-operator-${CHART_VER}_$(cut -c8-19 <<<"$CHART_DIGEST")"
+[ "$inner_ver" = "$want_ver" ] || fail "the member operator runs chart $inner_ver, not the pushed $want_ver"
 hr_ready() { [ "$(vc -n "$NS" get helmreleases.helm.toolkit.fluxcd.io "$1" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
 for hr in pacto-operator-envoy-gateway pacto-operator-cert-manager; do
   eventually 300 hr_ready "$hr" || fail "the HelmRelease $hr inside the virtual cluster never read Ready: $(vc -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"

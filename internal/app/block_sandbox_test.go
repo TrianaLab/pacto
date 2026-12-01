@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -12,6 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 
@@ -106,6 +108,24 @@ func TestBlockSandboxProposesOperation(t *testing.T) {
 	}
 }
 
+// TestSandboxRequestIsAProvisionOfNoRevision: a sandbox goes only on a
+// provision, and names neither from nor to.
+func TestSandboxRequestIsAProvisionOfNoRevision(t *testing.T) {
+	d, _, _ := sandboxFixture(t)
+	sb := &delivery.SandboxParams{Offering: "postgresql"}
+	for _, c := range []struct {
+		req  delivery.Request
+		want string
+	}{
+		{delivery.Request{Namespace: "prod", Stage: "payments-staging", Type: delivery.TypePromote, Sandbox: sb}, "a sandbox is a"},
+		{delivery.Request{Namespace: "prod", Stage: "payments-staging", Type: delivery.TypeProvision, Sandbox: sb, To: "sha256:x"}, "no consumer revision"},
+	} {
+		if _, _, err := d.Plan(context.Background(), c.req); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.want, err)
+		}
+	}
+}
+
 // TestBlockSandboxNeedsOfferingAndStage: only a published offering has a
 // sandbox, and it lands only on a Stage the caller names.
 func TestBlockSandboxNeedsOfferingAndStage(t *testing.T) {
@@ -170,5 +190,43 @@ func TestBlockSandboxClass(t *testing.T) {
 	}
 	if got, err := sandboxClass(b, map[string]any{"class": "large"}, ""); err != nil || got["class"] != "large" {
 		t.Fatalf("a default class: %v %v", got, err)
+	}
+}
+
+// TestPlanSourcesNamespace: a restore's target namespace is read with the
+// caller's own client: a missing one is empty, an unreadable one or kind is
+// unknown with why, and a readable one lists its restore kinds.
+func TestPlanSourcesNamespace(t *testing.T) {
+	lists := map[schema.GroupVersionResource]string{gvrNamespaces: "NamespaceList"}
+	for _, k := range delivery.RestoreKinds {
+		lists[schema.GroupVersionResource{Group: k.Group, Version: k.Version, Resource: k.Resource}] = k.Kind + "List"
+	}
+	c := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), lists,
+		obj("v1", "Namespace", "", "restored", nil), obj("apps/v1", "Deployment", "restored", "api", nil))
+	src := planSources{&Delivery{Dynamic: c}}
+	if v := src.Namespace(t.Context(), "gone"); v.Exists || v.Why != "" || v.Objects != nil {
+		t.Errorf("missing: %+v", v)
+	}
+	if v := src.Namespace(t.Context(), "restored"); !v.Exists || v.Why != "" || !slices.Equal(v.Objects, []string{"Deployment/api"}) {
+		t.Errorf("readable: %+v", v)
+	}
+	c.PrependReactor("list", "statefulsets", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("forbidden") })
+	if v := src.Namespace(t.Context(), "restored"); !v.Exists || v.Why != "listing statefulsets: forbidden" || v.Objects != nil {
+		t.Errorf("unlisted kind: %+v", v)
+	}
+	c.PrependReactor("get", "namespaces", func(k8stesting.Action) (bool, runtime.Object, error) { return true, nil, errors.New("forbidden") })
+	if v := src.Namespace(t.Context(), "restored"); v.Exists || v.Why != "forbidden" {
+		t.Errorf("unreadable: %+v", v)
+	}
+}
+
+// TestRestoreParams: a restore carries what it brings back beside the
+// revision it restores.
+func TestRestoreParams(t *testing.T) {
+	d, _, _ := sandboxFixture(t)
+	r := &delivery.RestoreParams{}
+	p, err := d.params(t.Context(), delivery.Request{To: dlB, Restore: r}, &delivery.StageObject{}, delivery.OperationType{Facet: delivery.FacetRestore})
+	if err != nil || p.To != dlB || p.Restore != r {
+		t.Fatalf("%+v %v", p, err)
 	}
 }

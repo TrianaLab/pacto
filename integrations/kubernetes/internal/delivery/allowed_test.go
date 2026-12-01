@@ -30,9 +30,9 @@ func TestBindAllowed(t *testing.T) {
 	if l := parse(); l != nil {
 		t.Fatalf("no flag: %+v", l)
 	}
-	l := parse("--allowed-domains=apps.acme.io, ,internal.acme.io", "--allowed-identity-providers=corp")
+	l := parse("--allowed-domains=apps.acme.io, ,internal.acme.io", "--allowed-identity-providers=corp", "--allowed-models=small")
 	if l == nil || !slices.Equal(l.Domains, []string{"apps.acme.io", "internal.acme.io"}) || l.Issuers == nil || len(l.Issuers) != 0 ||
-		!slices.Equal(l.IdentityProviders, []string{"corp"}) {
+		!slices.Equal(l.IdentityProviders, []string{"corp"}) || !slices.Equal(l.Models, []string{"small"}) {
 		t.Fatalf("lists: %+v", l)
 	}
 	if l := parse("--allowed-issuers="); l == nil || l.Issuers == nil || len(l.Issuers) != 0 {

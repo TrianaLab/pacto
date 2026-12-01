@@ -135,7 +135,7 @@ if out="$(helm install pacto-hr "$CHART" -n "$HD" "${SETS[@]}" --set profile=har
   fail "helm install with profile=hardened and no controller.watchNamespaces succeeded"
 fi
 case "$out" in *"$HARDENED_WATCH"*) ;; *) echo "$out" >&2; fail "the refusal does not say: $HARDENED_WATCH" ;; esac
-[ -z "$(helm list -n "$HD" -q --all)" ] || fail "helm kept a record of the refused release: $(helm list -n "$HD" --all)"
+[ -z "$(kubectl get secret -n "$HD" -l owner=helm -o name)" ] || fail "helm kept a record of the refused release: $(kubectl get secret -n "$HD" -l owner=helm -o name)"
 [ -z "$(release_leftovers pacto-hr)" ] || fail "the refused release left objects: $(release_leftovers pacto-hr)"
 pass "helm install refuses: $HARDENED_WATCH, and nothing of pacto-hr exists"
 

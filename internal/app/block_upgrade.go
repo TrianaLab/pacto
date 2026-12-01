@@ -90,14 +90,13 @@ func (s *Service) planUpgradeOrigin(ctx context.Context, dir, name string, to bl
 		return nil, refusal.New(refusal.BlockSignatureUnverified, to.String(), fmt.Sprintf(heldPathText, to.String(), theirs.Signature.Detail)+"; "+whoSigns)
 	}
 	u := &originUpgrade{dir: abs, service: c.Service.Name, to: theirs.Ref}
-	baseFiles, err := skeletonFiles(base.FS, o.Skeleton)
-	if err != nil {
-		return nil, err
+	var trees [2]map[string][]byte // the base's files, then theirs
+	for i, fsys := range []fs.FS{base.FS, theirs.FS} {
+		if trees[i], err = skeletonFiles(fsys, o.Skeleton); err != nil {
+			return nil, err
+		}
 	}
-	theirFiles, err := skeletonFiles(theirs.FS, o.Skeleton)
-	if err != nil {
-		return nil, err
-	}
+	baseFiles, theirFiles := trees[0], trees[1]
 	u.files, u.notes = block.UpgradeFiles(baseFiles, theirFiles, ourFiles(abs, baseFiles, theirFiles))
 	var notes []block.Note
 	u.contract, notes, err = upgradeContract(raw, base.FS, theirs.FS, contract.Origin{Ref: theirs.Ref, Digest: theirs.Digest, Skeleton: o.Skeleton})

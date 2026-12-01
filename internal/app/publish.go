@@ -571,9 +571,11 @@ func signerTools(reg publish.Registry, s signing.Signer, p signing.Policy) execT
 // Build implements publish.Tools.
 func (t execTools) Build(ctx context.Context, a contract.PublishArtifact, out string, env []string) error {
 	if a.SBOM != "" {
-		// ponytail: second precision, as some file systems keep no finer
-		// mtime; a stale file written in the same second still passes.
-		t.built[t.abs(a.SBOM)] = time.Now().Truncate(time.Second)
+		// ponytail: second precision less one second, as some file systems
+		// keep no finer mtime and the kernel stamps files from a coarse clock
+		// that can trail time.Now across a second boundary; a stale file
+		// written in the second before the build still passes.
+		t.built[t.abs(a.SBOM)] = time.Now().Truncate(time.Second).Add(-time.Second)
 	}
 	if d := a.Build.Dockerfile; d != nil {
 		_, err := t.run(ctx, t.dir, env, "docker", buildxArgs(d, out, env, false)...)
