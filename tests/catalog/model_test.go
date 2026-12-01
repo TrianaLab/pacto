@@ -51,7 +51,25 @@ func TestModelQuotaKeyedByIdentity(t *testing.T) {
 			if c := r.condition("Ready"); c == nil || c["status"] == "True" {
 				t.Errorf("a model whose quota and caller identity the gateway has not accepted reads Ready: %v", c)
 			}
-			accepted := append(serving,
+			// Each policy gates readiness on its own: one accepted with the other
+			// observed but not yet accepted still reads not Ready.
+			policy := func(kind, suffix, resource string, accepted bool) string {
+				o := observedReady("gateway.envoyproxy.io/v1alpha1", kind, name+suffix, resource, true)
+				if !accepted {
+					o = strings.Replace(o, "status: 'True', reason: Accepted", "status: 'False', reason: Pending", 1)
+				}
+				return o
+			}
+			for _, half := range []struct{ caller, quota bool }{{true, false}, {false, true}} {
+				observed := append(append([]string{}, serving...),
+					policy("SecurityPolicy", "-caller", "caller-identity", half.caller),
+					policy("BackendTrafficPolicy", "-quota", "quota", half.quota))
+				r = render(t, renderCase{pkg: "model", composition: class, xr: modelXR(class), required: required, observed: strings.Join(observed, "\n---\n")})
+				if c := r.condition("Ready"); c == nil || c["status"] == "True" {
+					t.Errorf("caller identity accepted=%v, quota accepted=%v reads Ready: %v", half.caller, half.quota, c)
+				}
+			}
+			accepted := append(append([]string{}, serving...),
 				observedReady("gateway.envoyproxy.io/v1alpha1", "SecurityPolicy", name+"-caller", "caller-identity", true),
 				observedReady("gateway.envoyproxy.io/v1alpha1", "BackendTrafficPolicy", name+"-quota", "quota", true))
 			r = render(t, renderCase{pkg: "model", composition: class, xr: modelXR(class), required: required, observed: strings.Join(accepted, "\n---\n")})

@@ -615,7 +615,7 @@
   fix: 257924285
   tests:
     - tests/catalog.TestModelQuotaKeyedByIdentity
-  mutation: not run locally (Docker Desktop did not answer, so crossplane render cannot start the function); CI's ci-gates job runs the render. The verifier restores ready "True" on the quota resource of one class and shows its not-yet-accepted case go red there.
+  mutation: "Hard-code gotemplating.fn.crossplane.io/ready: \"True\" on the quota resource of one class (composition-gpt-oss-20b.yaml:145) and the class's caller-identity-accepted, quota-pending case goes red; hard-code it on caller-identity instead (composition-gpt-oss-20b.yaml:125) and the quota-accepted, caller-identity-pending case goes red. Not run locally: Docker Desktop did not answer, so crossplane render cannot start the function; CI's ci-gates job runs the render, and the closing pass reruns both mutations there."
   # Present: the quota keys on x-pacto-caller, which Envoy writes from the
   # verified ServiceAccount token's sub claim, overwriting any value the
   # caller sent (Envoy's claim_to_headers header is reserved for the claim),
