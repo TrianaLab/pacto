@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/controller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/dashboard"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/detection"
+	core "github.com/trianalab/pacto/v4/pkg/delivery"
 )
 
 // observeManager is a fakeManager whose API server answers 404 to every request, so detection and the
@@ -142,5 +143,45 @@ func TestObserveRegistersNoClusterWriter(t *testing.T) {
 	}
 	if len(writes) > 0 {
 		t.Fatalf("profile observe wrote outside %s: %v", ns, writes)
+	}
+}
+
+// TestFluxGateOnlyWhenOnAndWriting: the Flux gate patches declared Flux
+// objects, so it registers only with adoption.flux.gate and never under
+// profile observe; a selector it cannot parse fails start-up.
+func TestFluxGateOnlyWhenOnAndWriting(t *testing.T) {
+	for name, o := range map[string]*options{
+		"off":     {},
+		"observe": {adoptionFluxGate: true, profiles: []string{"observe"}},
+	} {
+		mgr := &fakeManager{}
+		if err := addFluxGate(mgr, o); err != nil || len(mgr.added) != 0 || o.fluxGateState() != nil {
+			t.Fatalf("%s: %v %v", name, err, mgr.added)
+		}
+	}
+	mgr := &fakeManager{c: fake.NewClientBuilder().Build()}
+	o := &options{adoptionFluxGate: true, adoptionFluxAllowUnverified: true,
+		adoptionGateSelector: "gated=true", adoptionGateNamespaceSelector: "platform"}
+	if err := addFluxGate(mgr, o); err != nil || len(mgr.added) != 1 || o.fluxGateState() == nil ||
+		!o.fluxGate.AllowUnverified || o.fluxGate.GateSelector == nil || o.fluxGate.GateNamespaceSelector == nil {
+		t.Fatalf("%v %+v", err, o.fluxGate)
+	}
+	for _, o := range []*options{
+		{adoptionFluxGate: true, adoptionGateSelector: "a in ("},
+		{adoptionFluxGate: true, adoptionGateNamespaceSelector: "a in ("},
+	} {
+		if err := addFluxGate(&fakeManager{}, o); err == nil {
+			t.Fatalf("%+v: a bad selector must fail", o)
+		}
+	}
+}
+
+// TestJudgeWithReadsThePactos: with no Pacto to read, a declared object's
+// impact never reads clear.
+func TestJudgeWithReadsThePactos(t *testing.T) {
+	v := judgeWith(fake.NewClientBuilder().Build())(context.Background())(context.Background(),
+		core.DeclaredObject{Kind: core.KindKustomization, Namespace: "prod", Name: "payments"})
+	if v != core.GateVerdictUnverified {
+		t.Fatal(v)
 	}
 }

@@ -184,6 +184,29 @@ func TestAdoptionsAllowUnverifiedNeverClear(t *testing.T) {
 	}
 }
 
+// TestAdoptionsReadTheFluxGate: a declared Flux object reads what the Flux
+// gate last did, its refusal included; with no gate, or one that did not
+// judge it, it reads unverified.
+func TestAdoptionsReadTheFluxGate(t *testing.T) {
+	e := newTargetsEnv(t, adoptionReader())
+	ks := *declared(core.KindKustomization, "payments", "payments", map[string]string{core.AnnotationGate: "impact"}, nil)
+	if a, _ := e.p.adoption(context.Background(), core.KindKustomization, ks, nil, "x"); a.Gate != core.GateVerdictUnverified {
+		t.Fatalf("no gate: %+v", a)
+	}
+	owned := refusal.New(refusal.SourceOwnedByParent, "spec.suspend", "kustomize-controller owns spec.suspend")
+	e.p.FluxGate = func(o core.DeclaredObject) (core.Adoption, bool) {
+		return core.Adoption{Gate: core.GateVerdictBlocked, GateReason: "blocked: GateFailed", Refusal: owned}, o.Name == "payments"
+	}
+	if a, _ := e.p.adoption(context.Background(), core.KindKustomization, ks, nil, "x"); a.Gate != core.GateVerdictBlocked ||
+		a.GateReason != "blocked: GateFailed" || a.Refusal != owned {
+		t.Fatalf("gate: %+v", a)
+	}
+	other := *declared(core.KindHelmRelease, "payments", "orders", map[string]string{core.AnnotationGate: "impact"}, nil)
+	if a, _ := e.p.adoption(context.Background(), core.KindHelmRelease, other, nil, "x"); a.Gate != core.GateVerdictUnverified {
+		t.Fatalf("not judged: %+v", a)
+	}
+}
+
 // pushedAdoptions reads the published adoptions statement back, strictly,
 // and returns it with its JSON payload.
 func (e *targetsEnv) pushedAdoptions(t *testing.T) (core.TargetAdoptions, string) {

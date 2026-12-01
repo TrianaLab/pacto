@@ -214,6 +214,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ControllerOutOfBounds` | Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change | `pacto delivery status, then read the logs of the promoter and the recorder` | `pacto_delivery_status` |
 | `AdoptionDeclarationInvalid` | Pacto checked the adoption annotations of an Argo CD Application, a Flux Kustomization or a Flux HelmRelease and one holds a value Pacto does not accept; Pacto gates the object and switches nothing | set pacto.trianalab.io/gate: impact or pacto.trianalab.io/delivery: oci in Git, or remove the annotation | `pacto_block_plan` |
 | `GateNotReachable` | Pacto checked how Argo CD renders a declared Application and it renders without the Pacto plugin, so the impact gate cannot run in the render | render the Application with the Pacto plugin, or add the PreSync impact Job from the GitOps guide | `pacto_impact` |
+| `SourceOwnedByParent` | Pacto checked who writes the field it would change on a declared Argo CD Application, Flux Kustomization or Flux HelmRelease and another manager, such as the object's parent in Git, owns it, so Pacto leaves it alone | commit the change in the parent that applies the object, in Git, or remove the field from the parent so Pacto may set it | `pacto_delivery_get` |
 
 ## Member clusters
 

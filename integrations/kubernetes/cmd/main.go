@@ -31,6 +31,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/tuf"
 	appsv1 "k8s.io/api/apps/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -204,11 +205,16 @@ type options struct {
 	// adoptionGateSelector and adoptionGateNamespaceSelector declare the
 	// impact gate by object label or namespace label (chart adoption.gate).
 	adoptionGateSelector, adoptionGateNamespaceSelector string
-	trustedRoot                                         string
-	publishersRegistry                                  string
-	publishersBranch                                    string
-	publishersPolicy                                    string
-	policySigners                                       string
+	// adoptionFluxGate and adoptionFluxAllowUnverified turn the Flux gate on
+	// and let it lift a hold on an unverified verdict (chart adoption.flux).
+	adoptionFluxGate, adoptionFluxAllowUnverified bool
+	// fluxGate is the Flux gate registerControllers added, nil when off.
+	fluxGate           *delivery.FluxGateReconciler
+	trustedRoot        string
+	publishersRegistry string
+	publishersBranch   string
+	publishersPolicy   string
+	policySigners      string
 
 	zap zap.Options
 }
@@ -592,6 +598,11 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.adoptionGateNamespaceSelector, "adoption-gate-namespace-selector", "",
 		"Namespace label selector: every Application, Kustomization and HelmRelease in a matching "+
 			"namespace declares the impact gate, whatever its annotations say. Empty declares none.")
+	fs.BoolVar(&o.adoptionFluxGate, "adoption-flux-gate", false,
+		"Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) "+
+			"while the impact of the Pactos it applies reads blocked, and lift only that hold. Off under profile observe.")
+	fs.BoolVar(&o.adoptionFluxAllowUnverified, "adoption-flux-allow-unverified", false,
+		"Let the Flux gate lift its hold when the impact reads unverified; only blocked then holds.")
 	fs.StringVar(&o.dashboardOwnerPolicy, "dashboard-owner-policy-configmap", "",
 		"Immutable ConfigMap in the operator namespace holding the owner policy (policy.json) the dashboard mounts.")
 	fs.StringVar(&o.trustedRoot, "trusted-root", "",
@@ -785,8 +796,64 @@ func registerControllers(mgr ctrl.Manager, o *options, namespace string, kc, loa
 		addStorageMigration(mgr, o.namespaces)
 	}
 	addIdpInstalls(mgr, o, namespace)
+	if err := addFluxGate(mgr, o); err != nil {
+		return err
+	}
 	// +kubebuilder:scaffold:builder
 	return addComponents(mgr, o, namespace, kc, loaderKC, rec)
+}
+
+// addFluxGate registers the Flux gate when adoption.flux.gate is on and the
+// profile writes: it patches declared Kustomizations and HelmReleases.
+func addFluxGate(mgr ctrl.Manager, o *options) error {
+	if !o.adoptionFluxGate || o.readOnly() {
+		return nil
+	}
+	gate, err := parseSelector("--adoption-gate-selector", o.adoptionGateSelector)
+	if err != nil {
+		return err
+	}
+	nsGate, err := parseSelector("--adoption-gate-namespace-selector", o.adoptionGateNamespaceSelector)
+	if err != nil {
+		return err
+	}
+	o.fluxGate = &delivery.FluxGateReconciler{Client: mgr.GetClient(), GateSelector: gate, GateNamespaceSelector: nsGate,
+		AllowUnverified: o.adoptionFluxAllowUnverified, Interval: fluxGateInterval, Now: time.Now,
+		Log: ctrl.Log.WithName("flux-gate")}
+	return mgr.Add(o.fluxGate)
+}
+
+// fluxGateInterval is how often the Flux gate judges the declared objects: a
+// hold lands within one interval of the verdict, so it is far shorter than
+// the target snapshot's. ponytail: fixed, a flag when someone needs another.
+const fluxGateInterval = 30 * time.Second
+
+// parseSelector is the label selector s of name, nil when s is empty.
+func parseSelector(name, s string) (labels.Selector, error) {
+	if s == "" {
+		return nil, nil
+	}
+	sel, err := labels.Parse(s)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	return sel, nil
+}
+
+// fluxGateState is what the Flux gate last did, nil when it is off.
+func (o *options) fluxGateState() func(core.DeclaredObject) (core.Adoption, bool) {
+	if o.fluxGate == nil {
+		return nil
+	}
+	return o.fluxGate.Last
+}
+
+// judgeWith is the operator's own impact read of the declared objects, built
+// once per publish from every Pacto r lists.
+func judgeWith(r client.Reader) func(context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict {
+	return func(ctx context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict {
+		return delivery.ReadJudge(ctx, r, time.Now()).Verdict
+	}
 }
 
 // newManager builds the controller manager: metrics server, leader election, health probes and the cache.
@@ -1463,7 +1530,8 @@ func addTargetSnapshot(mgr ctrl.Manager, o *options, namespace string, ident kub
 		OnPush:      func(r detect.PushResult) { recordPush(r); closeFirstPush() },
 		OwnerPolicy: readOwnerPolicy(o.ownerPolicy),
 		Linked:      linked, Requests: requests, RecorderKey: recorderKey, StreamsRepository: o.memberStreamsRepository,
-		GateSelector: o.adoptionGateSelector, GateNamespaceSelector: o.adoptionGateNamespaceSelector})
+		GateSelector: o.adoptionGateSelector, GateNamespaceSelector: o.adoptionGateNamespaceSelector,
+		Judge: judgeWith(mgr.GetAPIReader()), FluxGate: o.fluxGateState()})
 	if err != nil {
 		return nil, nil, err
 	}

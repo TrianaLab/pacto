@@ -187,6 +187,12 @@ Controller arguments derived from values
 {{- with dig "gate" "namespaceSelector" "" (.Values.adoption | default dict) }}
 - {{ printf "--adoption-gate-namespace-selector=%s" . | quote }}
 {{- end }}
+{{- if dig "flux" "gate" false (.Values.adoption | default dict) }}
+- --adoption-flux-gate
+{{- if dig "flux" "allowUnverified" false (.Values.adoption | default dict) }}
+- --adoption-flux-allow-unverified
+{{- end }}
+{{- end }}
 {{- with .Values.registryPullSecret }}
 {{- if not $.Values.registry }}
 {{- fail "registryPullSecret needs registry: the Secret is used only under the registry's push prefixes" }}
@@ -1305,6 +1311,7 @@ The schema refuses an unknown name first: that fail backs up
 {{- if dig "flux" "install" false (.Values.idp | default dict) }}{{ fail (printf $why "idp.flux.install") }}{{ end }}
 {{- if dig "crossplane" "install" false (.Values.idp | default dict) }}{{ fail (printf $why "idp.crossplane.install") }}{{ end }}
 {{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail (printf $why "dex.rbac.createClusterScoped") }}{{ end }}
+{{- if dig "flux" "gate" false (.Values.adoption | default dict) }}{{ fail (printf $why "adoption.flux.gate") }}{{ end }}
 {{- end }}
 {{- if include "pacto-operator.hardened" . }}
 {{- $dex := .Values.dex | default dict }}
@@ -1314,6 +1321,7 @@ The schema refuses an unknown name first: that fail backs up
 {{- if eq (toString (.Values.dashboard.auth | default dict).allowAnonymous) "true" }}{{ fail "profile hardened refuses dashboard.auth.allowAnonymous" }}{{ end }}
 {{- if (.Values.delivery | default dict).enabled }}{{ fail "profile hardened renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave profile hardened" }}{{ end }}
 {{- if dig "environments" "createNamespaces" false (.Values.delivery | default dict) }}{{ fail "profile hardened creates no namespace: leave delivery.environments.createNamespaces false" }}{{ end }}
+{{- if dig "flux" "gate" false (.Values.adoption | default dict) }}{{ fail "profile hardened renders no ClusterRole and the Flux gate patches declared objects cluster-wide: leave adoption.flux.gate false" }}{{ end }}
 {{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail "profile hardened renders no ClusterRole: set dex.rbac.createClusterScoped=false or dex.enabled=false" }}{{ end }}
 {{- end }}
 {{- if dig "flux" "install" false (.Values.idp | default dict) }}

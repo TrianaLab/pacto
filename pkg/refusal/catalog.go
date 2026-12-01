@@ -205,6 +205,7 @@ const (
 	// Adoption: what the operator reports about a declared application.
 	AdoptionDeclarationInvalid Code = "AdoptionDeclarationInvalid"
 	GateNotReachable           Code = "GateNotReachable"
+	SourceOwnedByParent        Code = "SourceOwnedByParent"
 
 	// Member family: what a member cluster refuses at intake and what the
 	// hub refuses a member plan or request with.
@@ -461,6 +462,7 @@ var catalog = []Entry{
 	{Code: ControllerOutOfBounds, Family: FamilyDelivery, Meaning: "Pacto checked what its own controllers write and the promoter or the recorder reached outside the objects and fields it may change", Next: "pacto delivery status, then read the logs of the promoter and the recorder", MCP: status},
 	{Code: AdoptionDeclarationInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the adoption annotations of an Argo CD Application, a Flux Kustomization or a Flux HelmRelease and one holds a value Pacto does not accept; Pacto gates the object and switches nothing", Next: "set pacto.trianalab.io/gate: impact or pacto.trianalab.io/delivery: oci in Git, or remove the annotation", MCP: "pacto_block_plan"},
 	{Code: GateNotReachable, Family: FamilyDelivery, Meaning: "Pacto checked how Argo CD renders a declared Application and it renders without the Pacto plugin, so the impact gate cannot run in the render", Next: "render the Application with the Pacto plugin, or add the PreSync impact Job from the GitOps guide", MCP: "pacto_impact"},
+	{Code: SourceOwnedByParent, Family: FamilyDelivery, Meaning: "Pacto checked who writes the field it would change on a declared Argo CD Application, Flux Kustomization or Flux HelmRelease and another manager, such as the object's parent in Git, owns it, so Pacto leaves it alone", Next: "commit the change in the parent that applies the object, in Git, or remove the field from the parent so Pacto may set it", MCP: readOnly},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

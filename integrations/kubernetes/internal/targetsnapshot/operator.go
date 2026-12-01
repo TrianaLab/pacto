@@ -80,6 +80,12 @@ type Config struct {
 	// (--adoption-gate-selector, --adoption-gate-namespace-selector); empty
 	// declares none.
 	GateSelector, GateNamespaceSelector string
+	// Judge builds the operator's own impact read of the declared objects
+	// once per cycle; nil reads none, so no declared Application reads clear.
+	Judge func(context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict
+	// FluxGate is what the Flux gate last did for a declared Flux object; nil
+	// when the gate is off.
+	FluxGate func(core.DeclaredObject) (core.Adoption, bool)
 }
 
 // ForOperator is the operator's snapshot publisher, or nil when no registry is
@@ -118,9 +124,7 @@ func ForOperator(cfg Config) (manager.Runnable, error) {
 		Namespaces: cfg.Watched, OnPush: cfg.OnPush, Mode: targetsMode(referrersProbe(repo, cfg.ClusterID)),
 		EvidenceURL: cfg.EvidenceURL, OwnerPolicy: cfg.OwnerPolicy, Linked: cfg.Linked, Requests: cfg.Requests,
 		RecorderKey: cfg.RecorderKey, StreamsRepository: cfg.StreamsRepository, HTTP: &http.Client{Timeout: 10 * time.Second},
-		// Verdict stays nil until the operator has its own impact read (see
-		// TargetPublisher.Verdict): no declared Application reads clear.
-		GateSelector: gate, GateNamespaceSelector: nsGate,
+		Judge: cfg.Judge, FluxGate: cfg.FluxGate, GateSelector: gate, GateNamespaceSelector: nsGate,
 		Now: time.Now, Interval: core.TargetSnapshotInterval, Log: log}, nil
 }
 

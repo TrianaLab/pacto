@@ -353,18 +353,24 @@ func TestPublisherReadsEvidenceURLPerPublish(t *testing.T) {
 	}
 }
 
-// TestForOperatorLeavesVerdictUnset: the operator has no impact read of its
-// own yet, so the production publisher sets no Verdict and a declared
-// Application the Pacto plugin rendered cleanly reads unverified, never clear.
-// The change that wires the operator's impact read replaces this test.
-func TestForOperatorLeavesVerdictUnset(t *testing.T) {
-	p := forOperator(t, operatorConfig(t, newTestRegistry(t), adoptionReader()))
-	if p.Verdict != nil {
-		t.Fatal("the production publisher sets a Verdict: replace this test with one that pins it")
+// TestForOperatorWiresTheImpactRead: the production publisher takes the
+// operator's impact read and the Flux gate from its config, and the read,
+// built once per cycle, decides whether a cleanly plugin-rendered declared
+// Application reads clear.
+func TestForOperatorWiresTheImpactRead(t *testing.T) {
+	cfg := operatorConfig(t, newTestRegistry(t), adoptionReader())
+	cfg.Judge = func(context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict {
+		return func(context.Context, core.DeclaredObject) core.GateVerdict { return core.GateVerdictClear }
+	}
+	cfg.FluxGate = func(core.DeclaredObject) (core.Adoption, bool) { return core.Adoption{}, false }
+	p := forOperator(t, cfg)
+	if p.Judge == nil || p.FluxGate == nil {
+		t.Fatal("the production publisher drops the impact read or the Flux gate")
 	}
 	p.listed = map[core.DeclaredObject]time.Time{payApp: at("09:30")}
+	p.adoptions(context.Background(), at("10:00"))
 	a, ok := p.adoption(context.Background(), core.KindApplication, gatedApp(pactoPlugin, "2026-11-17T09:45:00Z"), nil, "x")
-	if !ok || a.Gate != core.GateVerdictUnverified {
+	if !ok || a.Gate != core.GateVerdictClear {
 		t.Fatalf("%+v", a)
 	}
 }

@@ -229,6 +229,17 @@ rules:
     resources: [namespaces]
     verbs: [list]
   {{- end }}
+  {{- if and (dig "flux" "gate" false (.Values.adoption | default dict)) (not $readOnly) }}
+  # adoption.flux.gate: the Flux gate holds a declared Kustomization or
+  # HelmRelease; the adoption-flux-gate admission policy narrows patch to
+  # spec.suspend and the pacto.trianalab.io/held annotation.
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [helm.toolkit.fluxcd.io]
+    resources: [helmreleases]
+    verbs: [get, list, watch, patch]
+  {{- end }}
   {{- if and (dig "gate" "namespaceSelector" "" (.Values.adoption | default dict)) (not $dashboard) }}
   # adoption.gate.namespaceSelector: the target snapshot publisher lists the
   # namespaces to learn which ones the selector matches, names and labels only.

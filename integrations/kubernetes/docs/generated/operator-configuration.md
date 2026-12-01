@@ -18,6 +18,8 @@ Controller flags and their exact defaults are captured from the operator's real 
 
 | Flag | Type | Default | Via chart | Description |
 | --- | --- | --- | --- | --- |
+| `-adoption-flux-allow-unverified` | `bool` |  | chart value | Let the Flux gate lift its hold when the impact reads unverified; only blocked then holds. |
+| `-adoption-flux-gate` | `bool` |  | chart value | Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) while the impact of the Pactos it applies reads blocked, and lift only that hold. Off under profile observe. |
 | `-adoption-gate-namespace-selector` | `string` |  | chart value | Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate, whatever its annotations say. Empty declares none. |
 | `-adoption-gate-selector` | `string` |  | chart value | Label selector: every Argo CD Application, Flux Kustomization and Flux HelmRelease it matches declares the impact gate. Published in the adoptions statement beside the target snapshot; empty declares none. |
 | `-allowed-domains` | `value` |  | chart value | Comma-separated installation list of DNS names a host must equal or sit under (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all three out checks nothing. |

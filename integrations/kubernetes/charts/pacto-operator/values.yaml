@@ -1222,6 +1222,14 @@ adoption:
     # declares the impact gate whatever its annotations say, so an editor of the object cannot remove it.
     # Setting it grants the operator `list` on namespaces
     namespaceSelector: ""
+  flux:
+    # -- Hold a declared Flux Kustomization or HelmRelease while the impact of the Pactos it applies reads
+    # blocked: the operator sets `spec.suspend: true` and the `pacto.trianalab.io/held` annotation, lifts only
+    # that hold and never a person's suspend. Grants the operator `patch` on kustomizations and helmreleases,
+    # narrowed by an admission policy to those two fields. Refused under profile observe
+    gate: false
+    # -- Lift the Flux gate's hold when the impact reads unverified; only blocked then holds
+    allowUnverified: false
 
 # Optional bundled dependencies, all off by default. values-quickstart.yaml
 # turns zot and dex on for an evaluation install and wires them. Every other

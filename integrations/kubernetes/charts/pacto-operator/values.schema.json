@@ -1982,6 +1982,20 @@
               "description": "Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate, whatever its annotations say."
             }
           }
+        },
+        "flux": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "gate": {
+              "type": "boolean",
+              "description": "Hold a declared Flux Kustomization or HelmRelease (spec.suspend and the pacto.trianalab.io/held annotation) while its impact reads blocked."
+            },
+            "allowUnverified": {
+              "type": "boolean",
+              "description": "Lift the Flux gate's hold when the impact reads unverified."
+            }
+          }
         }
       }
     },

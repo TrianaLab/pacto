@@ -81,6 +81,9 @@ func (p *TargetPublisher) adoptions(ctx context.Context, now time.Time) core.Tar
 	asOf := now.Format(time.RFC3339)
 	sec := core.SnapshotSource{Kind: core.SourceKindKubernetesAdoptions, AsOf: asOf, Completeness: fleet.CompletenessComplete}
 	out := core.TargetAdoptions{Cluster: p.ClusterID, AsOf: asOf, Adoptions: []core.Adoption{}}
+	if p.Judge != nil {
+		p.Verdict = p.Judge(ctx)
+	}
 	selectedNS := p.selectedNamespaces(ctx, &sec)
 	for _, k := range adoptionKinds {
 		items, err := p.list(ctx, k.list)
@@ -134,7 +137,8 @@ func (p *TargetPublisher) selectedNamespaces(ctx context.Context, sec *core.Snap
 }
 
 // adoption is u's declaration and gate verdict; false when u declares no
-// step. A declared Flux object reads unverified: nothing gates it yet.
+// step. A declared Flux object reads what the Flux gate last read and did,
+// unverified when no gate judged it.
 func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructured.Unstructured, selectedNS map[string]time.Time, asOf string) (core.Adoption, bool) {
 	o := core.DeclaredObject{Kind: kind, Namespace: u.GetNamespace(), Name: u.GetName()}
 	selected := p.GateSelector != nil && p.GateSelector.Matches(labels.Set(u.GetLabels()))
@@ -146,6 +150,10 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 	a := core.Adoption{Object: o, Step: step, DeclaredBy: by, Refusal: r, AsOf: asOf,
 		Gate: core.GateVerdictUnverified, GateReason: string(core.GateVerdictUnverified)}
 	if kind != core.KindApplication {
+		if g, ok := p.fluxGate(o); ok {
+			a.Gate, a.GateReason = g.Gate, g.GateReason
+			a.Refusal = cmp.Or(a.Refusal, g.Refusal)
+		}
 		return a, true
 	}
 	declaredAt := nsAt
@@ -157,6 +165,14 @@ func (p *TargetPublisher) adoption(ctx context.Context, kind string, u unstructu
 	}
 	p.argoVerdict(ctx, &a, u, declaredAt)
 	return a, true
+}
+
+// fluxGate is what the Flux gate last did for o; false without a gate.
+func (p *TargetPublisher) fluxGate(o core.DeclaredObject) (core.Adoption, bool) {
+	if p.FluxGate == nil {
+		return core.Adoption{}, false
+	}
+	return p.FluxGate(o)
 }
 
 // argoVerdict sets a's verdict from Application u. Argo CD status alone

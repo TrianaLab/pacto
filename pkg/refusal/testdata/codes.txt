@@ -179,6 +179,7 @@ PointerGuarded
 ControllerOutOfBounds
 AdoptionDeclarationInvalid
 GateNotReachable
+SourceOwnedByParent
 NotForThisCluster
 RequestExpired
 AmbiguousStage

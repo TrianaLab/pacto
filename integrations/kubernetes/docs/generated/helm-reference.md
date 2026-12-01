@@ -14,6 +14,8 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `adoption.flux.allowUnverified` | `false` | Lift the Flux gate's hold when the impact reads unverified; only blocked then holds |
+| `adoption.flux.gate` | `false` | Hold a declared Flux Kustomization or HelmRelease while the impact of the Pactos it applies reads blocked: the operator sets `spec.suspend: true` and the `pacto.trianalab.io/held` annotation, lifts only that hold and never a person's suspend. Grants the operator `patch` on kustomizations and helmreleases, narrowed by an admission policy to those two fields. Refused under profile observe |
 | `adoption.gate.namespaceSelector` | `""` | Namespace label selector: every Application, Kustomization and HelmRelease in a matching namespace declares the impact gate whatever its annotations say, so an editor of the object cannot remove it. Setting it grants the operator `list` on namespaces |
 | `adoption.gate.selector` | `""` | Label selector, for example `pacto.trianalab.io/gated=true`: every Application, Kustomization and HelmRelease it matches declares the impact gate. Whoever edits the object can remove its labels |
 | `affinity` | `{}` | Affinity rules for the controller pod |

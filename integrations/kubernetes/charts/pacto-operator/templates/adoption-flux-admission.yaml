@@ -1,0 +1,81 @@
+{{- if dig "flux" "gate" false (.Values.adoption | default dict) }}
+{{- if include "pacto-operator.watchNamespaces" . | fromYamlArray }}{{ fail "adoption.flux.gate judges the Pactos of the whole cluster and holds Flux objects in any namespace: leave controller.watchNamespaces empty" }}{{ end }}
+{{- $fullname := include "pacto-operator.fullname" . }}
+{{- $operator := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "pacto-operator.serviceAccountName" .) }}
+{{- $held := "'pacto.trianalab.io/held'" }}
+{{- $applyRef := "'delivery.pacto.trianalab.io/apply-ref'" }}
+{{- $adoption := .Values.adoption | default dict }}
+{{- $selectors := or (dig "gate" "selector" "" $adoption) (dig "gate" "namespaceSelector" "" $adoption) }}
+{{- /* adoption.flux.gate: the operator holds a declared Kustomization or
+HelmRelease by spec.suspend and the pacto.trianalab.io/held annotation, and
+lifts only that hold. This policy keeps its account to exactly those two
+fields, and only on an object that declares the gate (or carries Pacto's hold,
+so removing the declaration lifts it) and is not adopted: on an object
+labelled delivery.pacto.trianalab.io/apply-ref suspend stays break-glass and
+the promoter holds it. The release namespace is left out, where the operator
+manages the Flux objects of profile idp itself.
+ponytail: a declaration made only by adoption.gate.selector or
+adoption.gate.namespaceSelector cannot be read in CEL, so with either set any
+unadopted object may carry the two fields; the operator still writes them only
+on what the selectors match. */}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-adoption-flux-gate
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [kustomize.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [kustomizations]
+      - apiGroups: [helm.toolkit.fluxcd.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [helmreleases]
+  matchConditions:
+    - name: operator
+      expression: "request.userInfo.username == '{{ $operator }}' && request.namespace != '{{ .Release.Namespace }}'"
+  variables:
+    - name: annotations
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+    - name: labels
+      expression: "has(object.metadata.labels) ? object.metadata.labels : {}"
+    - name: oldLabels
+      expression: "has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}"
+    - name: spec
+      expression: "has(object.spec) ? object.spec : {}"
+    - name: oldSpec
+      expression: "has(oldObject.spec) ? oldObject.spec : {}"
+  validations:
+    - expression: >-
+        variables.spec.all(k, k == 'suspend' || (k in variables.oldSpec && variables.spec[k] == variables.oldSpec[k])) &&
+        variables.oldSpec.all(k, k == 'suspend' || k in variables.spec) &&
+        variables.annotations.all(k, k == {{ $held }} || (k in variables.oldAnnotations && variables.annotations[k] == variables.oldAnnotations[k])) &&
+        variables.oldAnnotations.all(k, k == {{ $held }} || k in variables.annotations) &&
+        variables.labels == variables.oldLabels &&
+        (has(object.metadata.finalizers) ? object.metadata.finalizers : []) == (has(oldObject.metadata.finalizers) ? oldObject.metadata.finalizers : [])
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the Flux gate may change only spec.suspend and the pacto.trianalab.io/held annotation" | quote }}
+      reason: Forbidden
+    - expression: >-
+        !({{ $applyRef }} in variables.oldLabels) &&
+        ({{ if $selectors }}true || {{ end }}{{ $held }} in variables.oldAnnotations ||
+        'pacto.trianalab.io/gate' in variables.oldAnnotations || 'pacto.trianalab.io/delivery' in variables.oldAnnotations)
+      message: {{ include "pacto-operator.refusal.ControllerOutOfBounds" "the Flux gate holds only an object that declares the gate and is not adopted" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-adoption-flux-gate
+  labels:
+    {{- include "pacto-operator.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-adoption-flux-gate
+  validationActions: [Deny]
+{{- end }}

@@ -198,6 +198,14 @@ func setup() error {
 	if err := apply(ctx, out); err != nil {
 		return err
 	}
+	flux, err := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
+		"-n", "pacto-system", "-s", "templates/adoption-flux-admission.yaml", "--set", "adoption.flux.gate=true").Output()
+	if err != nil {
+		return fmt.Errorf("helm template adoption-flux-admission: %w", err)
+	}
+	if err := apply(ctx, flux); err != nil {
+		return err
+	}
 	// The policies reach the admission plugin through an informer: wait for
 	// one that denies, then give the rest the same moment.
 	for {

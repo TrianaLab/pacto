@@ -113,15 +113,14 @@ type TargetPublisher struct {
 	// Verdict is the operator's own impact read of a declared object; a
 	// declared Application reads clear only when it says clear. Nil reads
 	// none, so no gate reads clear.
-	//
-	// ponytail: deferred on purpose. ForOperator leaves it nil, so on a
-	// cluster a declared Application reads blocked or unverified, never
-	// clear (fail closed). The read it needs is `pacto impact --running`
-	// (internal/app.ImpactRunning in the CLI module, which this module cannot
-	// import); the Flux gate lifts that read into a shared package for the
-	// operator and sets Verdict for Argo CD and Flux together.
-	// TestForOperatorLeavesVerdictUnset pins the gap until then.
 	Verdict func(context.Context, core.DeclaredObject) core.GateVerdict
+	// Judge, when set, builds that read once per cycle (the Pactos listed
+	// and their snapshot built once) and replaces Verdict for the cycle.
+	Judge func(context.Context) func(context.Context, core.DeclaredObject) core.GateVerdict
+	// FluxGate, when set, is what the Flux gate last read and did for a
+	// declared Kustomization or HelmRelease; without it, or for an object it
+	// did not judge, a declared Flux object reads unverified.
+	FluxGate func(core.DeclaredObject) (core.Adoption, bool)
 	// listed is when a pushed adoptions statement first listed each object.
 	listed   map[core.DeclaredObject]time.Time
 	Now      func() time.Time
