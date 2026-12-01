@@ -197,6 +197,13 @@ func (r *EnvironmentReconciler) adoptOne(ctx context.Context, st *placementState
 	case len(st.gateOnly) > 0:
 		a.Refusal = refusal.New(refusal.PromotionOwned, path, gateOnlyWhy(st.gateOnly)).WithSubject(what)
 		return a
+	case t.e.row.Stage == "" && t.e.row.Placement != nil && t.e.row.Placement.Namespace != "" && o.Namespace != t.e.row.Placement.Namespace:
+		// No Stage is created beside an applier outside the workload's
+		// namespace, so the refusal says where the declared object belongs.
+		ns := t.e.row.Placement.Namespace
+		a.Refusal = refusal.New(refusal.ApplierOutsideStageNamespace, "metadata.namespace", o.Kind+" "+o.Name+" lives in "+o.Namespace+
+			", and its Stage lives in "+ns+", where the workload runs: move it there (Applications in any namespace for Argo CD)").WithClosest(ns).WithSubject(what)
+		return a
 	case t.e.row.Stage == "":
 		a.Refusal = refusal.New(refusal.NoStage, path, what+": "+cmp.Or(t.e.row.Reason, "environment "+t.e.row.Environment+" is not placed")).WithSubject(what)
 		return a

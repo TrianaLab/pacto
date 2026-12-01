@@ -283,6 +283,29 @@ func TestAdoptPassRefusesUnplacedEnvironment(t *testing.T) {
 	}
 }
 
+// TestAdoptPassRefusesAnApplicationOutsideTheStageNamespace: an Application
+// in Argo CD's control-plane namespace gets no Stage beside it, and its
+// adoption names where it belongs, never only "no Stage".
+func TestAdoptPassRefusesAnApplicationOutsideTheStageNamespace(t *testing.T) {
+	ae := newAdoptEnv(t, nil)
+	st := &placementState{adoptTargets: map[delivery.DeclaredObject]adoptTarget{}}
+	o := delivery.DeclaredObject{Kind: delivery.KindApplication, Namespace: "argocd", Name: "payments"}
+	st.adoptTargets[o] = adoptTarget{e: placedEnv{row: &delivery.PlacementRow{Environment: "staging",
+		Placement: &delivery.Placement{Namespace: "payments-staging"}, Reason: "applies payments from outside payments-staging"}}}
+	a := ae.r.adoptOne(t.Context(), st, o, nil)
+	if a.Refusal == nil || a.Refusal.Code != refusal.ApplierOutsideStageNamespace || a.Refusal.Closest != "payments-staging" ||
+		!strings.Contains(a.Refusal.Message, "lives in argocd, and its Stage lives in payments-staging") {
+		t.Fatalf("outside %+v", a.Refusal)
+	}
+	// Placed in the object's own namespace, a missing Stage stays NoStage.
+	o.Namespace = "payments-staging"
+	st.adoptTargets[o] = adoptTarget{e: placedEnv{row: &delivery.PlacementRow{Environment: "staging",
+		Placement: &delivery.Placement{Namespace: "payments-staging"}, Reason: "nothing applies payments"}}}
+	if a := ae.r.adoptOne(t.Context(), st, o, nil); a.Refusal == nil || a.Refusal.Code != refusal.NoStage {
+		t.Fatalf("inside %+v", a.Refusal)
+	}
+}
+
 func TestAdoptPassRecordsPlanRefusalOnStage(t *testing.T) {
 	ae := newAdoptEnv(t, func(app *unstructured.Unstructured) {
 		_ = unstructured.SetNestedField(app.Object, "https://user:secret@git.example/payments.git", "spec", "source", "repoURL")
