@@ -52,6 +52,9 @@ jobs:
               - 'go.work'
             dashboard:
               - 'pkg/dashboard/**'
+              # The frontend's uiCallsOnlyMappedOperations reads the agent-path
+              # map; a pull request that only edits it must run that check.
+              - 'internal/cli/testdata/agent-paths.yaml'
               # dashboard-e2e builds the WASM demo and now smokes its engine, so
               # the fixtures and the host that serve it are inputs to this leg. A
               # demo-only PR used to skip it entirely and land untested.
