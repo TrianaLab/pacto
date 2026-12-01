@@ -167,8 +167,8 @@ func runCI(cmd *cobra.Command, svc *app.Service, d deps, rec *runRecorder, opts 
 const ladderTimeout = 10 * time.Second
 
 // ciLadder reads the installation ladder from the ambient cluster with the
-// caller's own credentials; nil when there is no cluster config, the usual
-// case on a CI runner.
+// caller's own credentials, when no verified target snapshot carries one; nil
+// when there is no cluster config, the usual case on a CI runner.
 func ciLadder(d deps) func(context.Context) (delivery.EnvironmentsView, error) {
 	if !hasClusterConfig(d) {
 		return nil

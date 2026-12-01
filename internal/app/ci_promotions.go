@@ -3,8 +3,11 @@ package app
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/internal/ci"
@@ -15,7 +18,26 @@ import (
 
 // noLadder is why a plan with no ladder reader says nothing about what
 // merging triggers.
-const noLadder = "no cluster to read the installation ladder from"
+const noLadder = "no verified target snapshot or cluster to read the installation ladder from"
+
+// registryLadder reads the installation ladder from ladders, the ones the
+// verified target snapshots of the plan carry by cluster (the registry), and
+// from fallback (the ambient cluster) when none carries one. Clusters whose
+// ladders differ leave the ladder unread: no one of them is the ladder.
+func registryLadder(ladders map[string]delivery.EnvironmentsView, fallback func(context.Context) (delivery.EnvironmentsView, error)) func(context.Context) (delivery.EnvironmentsView, error) {
+	if len(ladders) == 0 {
+		return fallback
+	}
+	clusters := slices.Sorted(maps.Keys(ladders))
+	first := ladders[clusters[0]]
+	for _, c := range clusters[1:] {
+		if v := ladders[c]; !slices.Equal(v.Declared, first.Declared) || !slices.Equal(v.Confirmed, first.Confirmed) {
+			err := fmt.Errorf("the target snapshots of clusters %s carry different installation ladders", strings.Join(clusters, ", "))
+			return func(context.Context) (delivery.EnvironmentsView, error) { return delivery.EnvironmentsView{}, err }
+		}
+	}
+	return func(context.Context) (delivery.EnvironmentsView, error) { return first, nil }
+}
 
 // ciPromotions fills, for each changed row, the environments merging
 // promotes it into from the installation ladder ladder reads, in ladder

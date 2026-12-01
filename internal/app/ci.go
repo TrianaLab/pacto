@@ -66,8 +66,9 @@ type CIOptions struct {
 	Signers *delivery.ClassPolicy
 	// Policy is the range policy each row's BREAKING answer is held to.
 	Policy impact.Policy
-	// Ladder reads the installation ladder, so each changed row says what
-	// merging triggers; nil marks every promotion unknown.
+	// Ladder reads the installation ladder when no verified target snapshot
+	// carries one, so each changed row says what merging triggers; nil marks
+	// every promotion unknown then.
 	Ladder func(context.Context) (delivery.EnvironmentsView, error)
 }
 
@@ -119,6 +120,8 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 		}),
 		ownerPolicy: ownerPolicyOnce(ctx, s)}
 	pl.planAll(ctx, folders, opts)
+	ladders := map[string]delivery.EnvironmentsView{}
+	opts.Fleet.ladders = ladders
 	results, snap, err := s.ciImpacts(ctx, p, folders, opts, pl.allowed)
 	if err != nil {
 		return nil, nil, err
@@ -131,7 +134,7 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 		p.Rows = append(p.Rows, f.row)
 		contracts = append(contracts, folderContract(f))
 	}
-	ciPromotions(ctx, p, contracts, opts.Ladder, s.env().now())
+	ciPromotions(ctx, p, contracts, registryLadder(ladders, opts.Ladder), s.env().now())
 	s.ciGoldenPaths(ctx, p, folders, snap)
 	p.Ranges = ciRanges(folders, opts.Root)
 	p.Settle(opts.Root)

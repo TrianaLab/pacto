@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -128,5 +130,71 @@ func TestFolderContract(t *testing.T) {
 	c := &contract.Contract{}
 	if folderContract(&ciFolder{}) != nil || folderContract(&ciFolder{b: &contract.Bundle{Contract: c}}) != c {
 		t.Fatal("folder contract")
+	}
+}
+
+// TestRegistryLadder: the ladder the verified target snapshots carry wins
+// over the cluster read; none falls back to it; clusters whose ladders
+// differ leave the ladder unread.
+func TestRegistryLadder(t *testing.T) {
+	prod := delivery.EnvironmentsView{Declared: []delivery.LadderRung{{Name: "production", Upstream: "dev"}, {Name: "dev"}}}
+	qa := delivery.EnvironmentsView{Declared: prod.Declared, Confirmed: []delivery.LadderRung{{Name: "qa"}}}
+	cluster := ladderOf(qa, nil)
+	if registryLadder(nil, nil) != nil {
+		t.Fatal("no snapshot and no cluster read a ladder")
+	}
+	for name, c := range map[string]struct {
+		ladders map[string]delivery.EnvironmentsView
+		want    delivery.EnvironmentsView
+		err     string
+	}{
+		"fallback": {nil, qa, ""},
+		"one":      {map[string]delivery.EnvironmentsView{snapA: prod}, prod, ""},
+		"same":     {map[string]delivery.EnvironmentsView{snapA: prod, snapB: prod}, prod, ""},
+		"differ": {map[string]delivery.EnvironmentsView{snapA: prod, snapB: qa}, delivery.EnvironmentsView{},
+			"the target snapshots of clusters " + snapA + ", " + snapB + " carry different installation ladders"},
+	} {
+		v, err := registryLadder(c.ladders, cluster)(t.Context())
+		if !reflect.DeepEqual(v, c.want) || (err == nil) != (c.err == "") || (err != nil && err.Error() != c.err) {
+			t.Errorf("%s: %+v %v", name, v, err)
+		}
+	}
+}
+
+// TestTargetSnapshotCarriesTheLadder: only a fresh snapshot a key scoped to
+// its cluster verified hands its ladder to pacto ci; an unverified, unscoped
+// or stale one, and one with no ladder, hand none.
+func TestTargetSnapshotCarriesTheLadder(t *testing.T) {
+	t.Parallel()
+	view := delivery.EnvironmentsView{Declared: []delivery.LadderRung{{Name: "production", Upstream: "dev"}, {Name: "dev"}}}
+	e := newSnapEnv(t)
+	fresh := ledgerSnapshot(snapA, snapNow)
+	fresh.Ladder = &view
+	stale := ledgerSnapshot(snapB, snapNow.Add(-delivery.TargetSnapshotFreshness-time.Minute))
+	stale.Ladder = &view
+	e.push(t, e.key, snapA, fresh)
+	e.push(t, e.key, snapB, stale)
+	bare := filepath.Join(t.TempDir(), "recorder.pub.pem")
+	_ = os.WriteFile(bare, []byte(e.pub), 0o600)
+	for name, c := range map[string]struct {
+		trust string
+		want  map[string]delivery.EnvironmentsView
+	}{
+		"scoped":     {trustFile(t, e.scoped("rec", snapA, snapB)), map[string]delivery.EnvironmentsView{snapA: view}},
+		"unscoped":   {bare, map[string]delivery.EnvironmentsView{}},
+		"unverified": {"", map[string]delivery.EnvironmentsView{}},
+	} {
+		opts := snapOpts(c.trust, "oci://"+e.repo)
+		opts.ladders = map[string]delivery.EnvironmentsView{}
+		if _, err := (&Service{}).targetSnapshotSources(t.Context(), opts); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(opts.ladders, c.want) {
+			t.Errorf("%s: %+v", name, opts.ladders)
+		}
+	}
+	// No ladders map reads the snapshots as before.
+	if _, err := (&Service{}).targetSnapshotSources(t.Context(), snapOpts(trustFile(t, e.scoped("rec", snapA)), "oci://"+e.repo)); err != nil {
+		t.Fatal(err)
 	}
 }

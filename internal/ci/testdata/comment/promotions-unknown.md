@@ -28,7 +28,7 @@ flowchart LR
 
 ### What merging triggers
 
-? Pacto could not read the installation ladder: `no cluster to read the installation ladder from`
+? Pacto could not read the installation ladder: `no verified target snapshot or cluster to read the installation ladder from`
 
 **Readiness and compliance** · readiness 84 → 86 (minimum 70) · compliance compliant
 
@@ -37,7 +37,7 @@ flowchart LR
 
 ```text
 Connect to Pacto over MCP (https://pacto.acme.io/mcp) and, for service payments in services/payments:
-1. Pacto could not read the installation ladder (no cluster to read the installation ladder from): confirm with the platform team which environments merging promotes into.
+1. Pacto could not read the installation ladder (no verified target snapshot or cluster to read the installation ladder from): confirm with the platform team which environments merging promotes into.
 2. Run pacto_check until it passes, then push to this branch.
 ```
 

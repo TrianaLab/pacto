@@ -95,5 +95,5 @@
     "version": "5.0.0",
     "commit": "0123456789abcdef0123456789abcdef01234567"
   },
-  "promotionsUnknown": "no cluster to read the installation ladder from"
+  "promotionsUnknown": "no verified target snapshot or cluster to read the installation ladder from"
 }
