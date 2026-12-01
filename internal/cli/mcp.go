@@ -24,11 +24,13 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/catalog"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/graph"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/logging"
+	"github.com/trianalab/pacto/v4/pkg/openapi"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
@@ -590,12 +592,31 @@ func buildCatalog(cmd *cobra.Command, svc *app.Service, roots []string) (*catalo
 // APIs reach agents as curated tools, never generated ones.
 var selfComponents = []string{"pacto-dashboard"}
 
+// selfKernelRoute is the route only Pacto's own API serves: the block
+// kernel's publish. A copy of the dashboard bundle under another service
+// name still declares it.
+const selfKernelRoute = "/api/block/publish"
+
+// isSelfAPI says bundle is Pacto's own: by service name, or by an OpenAPI
+// interface that serves the kernel's publish route (a renamed copy).
+func isSelfAPI(bundle *contract.Bundle) bool {
+	if slices.Contains(selfComponents, bundle.Contract.Service.Name) {
+		return true
+	}
+	for _, it := range capability.ToolsForContract(bundle.Contract, bundle.FS, true) {
+		if it.Doc != nil && slices.ContainsFunc(it.Doc.Operations, func(op openapi.Operation) bool { return strings.HasSuffix(op.Path, selfKernelRoute) }) {
+			return true
+		}
+	}
+	return false
+}
+
 func buildBundleMode(cmd *cobra.Command, svc *app.Service, version, ref string) (*pactomcp.BundleMode, error) {
 	bundle, err := svc.ResolveBundle(cmd.Context(), ref)
 	if err != nil {
 		return nil, err
 	}
-	if self, _ := cmd.Flags().GetBool("allow-self-api"); !self && slices.Contains(selfComponents, bundle.Contract.Service.Name) {
+	if self, _ := cmd.Flags().GetBool("allow-self-api"); !self && isSelfAPI(bundle) {
 		return nil, refusal.New(refusal.ArgumentInvalid, "bundle-ref", "Pacto's own API is served as curated tools; use pacto mcp --fleet --delivery "+
 			"(--allow-self-api generates tools from "+bundle.Contract.Service.Name+"'s OpenAPI anyway, acting with this server's credential)")
 	}
