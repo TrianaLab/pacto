@@ -125,6 +125,11 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 	if u := r.byName("Usage", "preview-env-member-uses-vcluster"); u == nil {
 		t.Error("no Usage keeps the vcluster until the member release is gone")
 	}
+	for _, part := range []string{"installer", "installer-role", "installer-binding"} {
+		if u := r.byName("Usage", "preview-env-vcluster-uses-"+part); u == nil {
+			t.Errorf("no Usage keeps the %s until the vcluster release, which uninstalls as it, is gone", part)
+		}
+	}
 
 	digest := "sha256:" + strings.Repeat("a", 64)
 	r = render(t, renderCase{pkg: "vcluster", composition: c, xr: vclusterXR(c, ""), required: []string{member("  digest: " + digest + "\n")}})
