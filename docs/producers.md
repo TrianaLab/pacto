@@ -188,6 +188,14 @@ verified for that cluster, and no object Crossplane composes, or that a
 provider Pacto installed writes, may be an RBAC, admission, CRD, Namespace
 or ServiceAccount object.
 
+A single-cluster installation can name the hub itself in `install`. The hub
+advertises no environments, so that install waits for a person. The
+installer and the operator verify every producer against the chart's trusted
+root: `declare.trustedRoot`, else `delivery.publishers.trustedRoot`, else
+public-good Sigstore.
+
+## Read the install detail
+
 Read what installing a producer takes on each member, without a cluster
 credential:
 
@@ -196,7 +204,21 @@ pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256
   --detail install --cluster eu-prod -o yaml
 ```
 
-The answer lists, per member, whether it holds the producer
+The answer names the producer's version, its signer, the offerings that use
+it and the installation's level, read from your current cluster:
+
+- `platform`: the producer installer runs there, and publishing installs;
+- `govern`: the answer holds the manifests a person applies with the member's
+  own credentials;
+- `observe`: Pacto writes nothing, and the answer holds only a prompt an agent
+  follows.
+
+Per member it says whether the member holds the producer
 (`ProducerNotInstalled` when its inventory lists no package of that digest,
-`unread` when the inventory was not read), the manifests to apply, the cloud
-identity and a prompt an agent follows. It never holds a credential.
+`unread` when the inventory was not read), the cloud identity with the
+generated policy and the prompt. It never holds a credential, and it carries
+`asOf` and `completeness`.
+
+Agents read the same answer with `pacto_block_get` and `detail: install`, and
+the dashboard with `GET /api/block/get?detail=install`. `detail: schema`
+answers the field details of the exact producer version the same way.
