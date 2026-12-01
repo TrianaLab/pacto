@@ -60,6 +60,13 @@ export type Resolved =
 export function route(hash = location.hash): Resolved {
   if (!hash || hash === '#' || /^#\/?(undefined|null)$/.test(hash)) return { kind: 'redirect', to: '#/' };
   const path = pathOf(hash);
+  // the mockup's old ?scope= links land on the Showing filter: fleet is everything (show=all), me and team your team
+  const sq = queryOf(hash), sp = sq.get('scope');
+  if (sp === 'me' || sp === 'team' || sp === 'fleet') {
+    sq.delete('scope');
+    if (sp === 'fleet') sq.set('show', 'all'); else sq.delete('show');
+    return { kind: 'redirect', to: '#' + path + (sq.size ? '?' + sq : '') };
+  }
   for (const [re, to] of REDIRECTS) if (re.test(path)) return { kind: 'redirect', to: '#' + keepQuery(path.replace(re, to), queryOf(hash)) };
   const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
   const load = AREAS[r.seg[0] ?? ''] as (() => Promise<Area>) | undefined;

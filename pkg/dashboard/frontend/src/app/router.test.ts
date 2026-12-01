@@ -17,6 +17,13 @@ describe('the port router', () => {
     expect(route('#/vulnerabilities?show=x&q=1')).toEqual({ kind: 'redirect', to: '#/?show=all&lens=security&q=1' });
   });
 
+  it('lands the old ?scope= links on the Showing filter', () => {
+    expect(route('#/?group=team&only=1&scope=fleet')).toEqual({ kind: 'redirect', to: '#/?group=team&only=1&show=all' });
+    expect(route('#/?scope=me&show=all')).toEqual({ kind: 'redirect', to: '#/' });
+    expect(route('#/metrics?scope=team')).toEqual({ kind: 'redirect', to: '#/metrics' });
+    expect(route('#/?scope=other').kind).not.toBe('redirect');
+  });
+
   it('shows the not-yet state with the same place on the current dashboard for an unported area', () => {
     const r = route('#/services/payments-service?tab=x');
     expect(r.kind).toBe('notyet');
