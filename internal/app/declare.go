@@ -100,7 +100,8 @@ type DeclareRequest struct {
 	// Version, From and Detected are set only on an offering acceptance:
 	// the version the person publishes, the contribution ref the offering
 	// is accepted from, and the detection (k8s:<namespace>/<name>, or a
-	// file) whose installation key verifies From.
+	// file) whose installation key verifies From. An environment plan
+	// reads its ProviderConfigs from Detected to judge the targets.
 	Version, From, Detected string
 	// ContributionTrust is a contribution trust config (pacto.dev/evidence-trust/v1)
 	// whose grants verify From when no detection does.

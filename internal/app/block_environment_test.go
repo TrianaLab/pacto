@@ -261,8 +261,12 @@ func TestEnvironmentPlanReadsTargetsPolicyAndPerson(t *testing.T) {
 	if err != nil || what.Target == "" {
 		t.Fatalf("%+v %v", what, err)
 	}
-	if _, err := s.environmentFleet(t.Context(), "reg.example/acme"); err != nil && strings.Contains(err.Error(), "--registry") {
+	if _, err := s.environmentFleet(t.Context(), "reg.example/acme", ""); err != nil && strings.Contains(err.Error(), "--registry") {
 		t.Fatal(err)
+	}
+	// The detection judges the targets: a malformed one is refused, so it is read.
+	if _, err := s.environmentFleet(t.Context(), "reg.example/acme", "k8s:no-name"); err == nil {
+		t.Fatal("a malformed --detected was not read")
 	}
 }
 

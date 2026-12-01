@@ -73,7 +73,7 @@ func (pl environmentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 // floor options.
 func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*EnvironmentPlan, error) {
 	bc := BlockCallerOf(ctx)
-	snap, err := s.environmentFleet(ctx, cmp.Or(c.Registry, bc.Declare.Registry))
+	snap, err := s.environmentFleet(ctx, cmp.Or(c.Registry, bc.Declare.Registry), bc.Declare.Detected)
 	if err != nil {
 		return nil, err
 	}
@@ -117,15 +117,18 @@ func (s *Service) planEnvironment(ctx context.Context, c block.Change) (*Environ
 }
 
 // environmentFleet is the caller's fleet view: the declare request's
-// fleet, else the fleet the registry publishes.
-func (s *Service) environmentFleet(ctx context.Context, registry string) (*fleet.FleetSnapshot, error) {
+// fleet, else the fleet the registry publishes with the operator's
+// detection at detected (k8s:<namespace>/<name> or a file), whose
+// ProviderConfigs judge the targets; empty reads none, so a target with a
+// ProviderConfig reads unknown.
+func (s *Service) environmentFleet(ctx context.Context, registry, detected string) (*fleet.FleetSnapshot, error) {
 	if snap := BlockCallerOf(ctx).Declare.Fleet; snap != nil {
 		return snap, nil
 	}
 	if registry == "" {
 		return nil, refusal.New(refusal.NoRegistry, "registry", "planning an environment reads the accepted revisions of a registry: pass --registry")
 	}
-	return s.Fleet(ctx, FleetOptions{Discover: []string{registry}})
+	return s.Fleet(ctx, FleetOptions{Discover: []string{registry}, Detected: detected})
 }
 
 // environmentSpec is the operation an environment plan proposes.
