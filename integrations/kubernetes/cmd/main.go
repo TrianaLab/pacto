@@ -230,7 +230,8 @@ func bindDashboardDeclareFlags(fs *flag.FlagSet, o *options) {
 		"Timestamp authority the dashboard's signatures use (empty: public-good Sigstore).")
 	fs.StringVar(&o.dashboardDeclare.TrustedRootConfigMap, "dashboard-trusted-root-configmap", "",
 		"Immutable ConfigMap in the operator namespace whose trusted_root.json the dashboard verifies the registry "+
-			"signatures it shows and the declarations it signs with (a private Sigstore or an air-gapped install). Empty: public-good Sigstore.")
+			"signatures it shows and the declarations it signs with (a private Sigstore or an air-gapped install). "+
+			"Empty: public-good Sigstore.")
 	fs.StringVar(&o.dashboardDeclare.Registry, "dashboard-registry", "",
 		"The installation registry (<host>/<path>): the dashboard lists the golden paths and offerings published "+
 			"under it, and publishes declarations there; empty: the dashboard offers no Declare.")
