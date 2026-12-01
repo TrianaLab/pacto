@@ -65,7 +65,8 @@ func TestInstallerGateOnAppliesDeployment(t *testing.T) {
 	c := d.Spec.Template.Spec.Containers[0]
 	if d.Spec.Template.Spec.ServiceAccountName != "pacto-producer-installer" || !slices.Equal(c.Command, []string{"/producer-installer"}) ||
 		!slices.Contains(c.Args, "--accepted-configmap=pacto-producer-installer-accepted") ||
-		!slices.Contains(c.Args, "--publishers="+PublishersMountPath+"/"+PublishersFile) || len(c.Env) != 2 || len(d.OwnerReferences) != 1 {
+		!slices.Contains(c.Args, "--publishers="+PublishersMountPath+"/"+PublishersFile) ||
+		!slices.Contains(c.Args, "--trusted-root="+PublishersMountPath+"/"+TrustedRootFile) || len(c.Env) != 2 || len(d.OwnerReferences) != 1 {
 		t.Fatalf("deployment %+v", d.Spec.Template.Spec)
 	}
 	if d.Spec.Template.Spec.Volumes[0].ConfigMap.Name != i.PublishersConfigMap() {

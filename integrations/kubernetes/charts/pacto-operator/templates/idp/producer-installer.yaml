@@ -11,8 +11,10 @@ the chart renders what it runs as:
   No Secret, no RBAC, no ProviderConfig, no other group;
 - get by name on the accepted ConfigMap the operator writes; it never writes
   it;
-- the ConfigMap of the signers trusted for producer, which the Deployment
-  mounts and the operator reads by name.
+- the ConfigMap of the signers trusted for producer and the Sigstore trusted
+  root their signatures chain to (declare.trustedRoot, else
+  delivery.publishers.trustedRoot; empty uses public-good Sigstore), which
+  the Deployment mounts and the operator reads by name.
 The two ValidatingAdmissionPolicies in producer-installer-admission.yaml
 bound what those rights can write.
 */}}
@@ -62,4 +64,5 @@ metadata:
 data:
   publishers.yaml: |
     {{- dig "installer" "publishers" list (.Values.producers | default dict) | toYaml | nindent 4 }}
+  trusted_root.json: {{ include "pacto-operator.ownerPolicy.trustedRoot" . | quote }}
 {{- end }}

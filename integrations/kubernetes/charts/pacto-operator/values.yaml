@@ -189,6 +189,8 @@ producers:
     enabled: true
     # -- The signers trusted for the kind producer, each `{name, issuer, subject}`
     # with an anchored subject pattern. Empty trusts none, so nothing installs.
+    # Their signatures chain to declare.trustedRoot, else
+    # delivery.publishers.trustedRoot, else public-good Sigstore.
     publishers: []
     # -- Resource requests and limits for the installer container. Empty uses the
     # built-in defaults.

@@ -48,6 +48,11 @@ const (
 	// PublishersFile is that ConfigMap's key.
 	PublishersFile = "publishers.yaml"
 
+	// TrustedRootFile is the same ConfigMap's key holding the Sigstore
+	// trusted root producer signatures chain to; empty uses public-good
+	// Sigstore.
+	TrustedRootFile = "trusted_root.json"
+
 	volumePublishers = "producer-publishers"
 )
 
@@ -159,12 +164,13 @@ func defaultInstallerResources() corev1.ResourceRequirements {
 
 // deploymentAC is the installer Deployment: one replica, the delivery
 // image's /producer-installer under the installer's own ServiceAccount, the
-// trusted publishers at --publishers and, when set, the registry
-// credentials.
+// trusted publishers at --publishers, their trusted root at --trusted-root
+// and, when set, the registry credentials.
 func (i *Installer) deploymentAC() *appsv1ac.DeploymentApplyConfiguration {
 	cfg := i.Config
 	labels := component.Labels(InstallerComponent, i.Name())
 	args := []string{"--registry=" + i.Registry, "--publishers=" + PublishersMountPath + "/" + PublishersFile,
+		"--trusted-root=" + PublishersMountPath + "/" + TrustedRootFile,
 		"--accepted-configmap=" + i.AcceptedConfigMap(), "--namespace=" + cfg.Namespace}
 	mounts := []*corev1ac.VolumeMountApplyConfiguration{
 		corev1ac.VolumeMount().WithName(volumePublishers).WithMountPath(PublishersMountPath).WithReadOnly(true),

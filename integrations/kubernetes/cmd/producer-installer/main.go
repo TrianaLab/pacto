@@ -14,6 +14,7 @@ See LICENSE file in the project root for full license text.
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
@@ -53,7 +54,8 @@ func run(args []string) error {
 	publishers := fs.String("publishers", "",
 		"A YAML file listing the signers trusted for the kind producer ([{issuer, subject}]). Empty trusts none.")
 	trustedRoot := fs.String("trusted-root", "",
-		"A Sigstore trusted root (trusted_root.json) producer signatures chain to. Empty uses public-good Sigstore.")
+		"A Sigstore trusted root (trusted_root.json) producer signatures chain to. "+
+			"Empty, or an empty file, uses public-good Sigstore.")
 	accepted := fs.String("accepted-configmap", "",
 		"The ConfigMap the operator writes this cluster's installation identity to.")
 	namespace := fs.String("namespace", os.Getenv("POD_NAMESPACE"), "The namespace of the accepted ConfigMap.")
@@ -113,14 +115,18 @@ func readPublishers(file string) ([]delivery.SignerRule, error) {
 	return producerinstaller.ParsePublishers(raw)
 }
 
-// trusted is the Sigstore root producer signatures chain to.
+// trusted is the Sigstore root producer signatures chain to: public-good
+// Sigstore for no file or an empty one (the chart always mounts the key).
 func trusted(file string) (root.TrustedMaterial, error) {
-	if file == "" {
-		return signing.PublicGoodRootReadOnly(tuf.DefaultMirror)
+	var raw []byte
+	if file != "" {
+		var err error
+		if raw, err = os.ReadFile(file); err != nil {
+			return nil, err
+		}
 	}
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		return nil, err
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return signing.PublicGoodRootReadOnly(tuf.DefaultMirror)
 	}
 	tr, err := root.NewTrustedRootFromJSON(raw)
 	if err != nil {

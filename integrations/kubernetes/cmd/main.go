@@ -1060,14 +1060,11 @@ func addProducerInstaller(mgr ctrl.Manager, o *options, namespace string, cfg ev
 		return err
 	}
 	in.Key = key
-	tm, err := signing.PublicGoodRootReadOnly(tuf.DefaultMirror)
+	publicGood, err := signing.PublicGoodRootReadOnly(tuf.DefaultMirror)
 	if err != nil {
 		return err
 	}
 	runner := &producerinstaller.Runner{Log: ctrl.Log.WithName("producer-installer")}
-	if err := runner.UseRegistry(o.registry, authn.DefaultKeychain, oci.EnvInsecureRegistries(), tm); err != nil {
-		return err
-	}
 	in.Packages = func(ctx context.Context, id string) ([]string, error) {
 		cm := &corev1.ConfigMap{}
 		if err := mgr.GetAPIReader().Get(ctx, client.ObjectKey{Namespace: namespace, Name: p.publishers}, cm); err != nil {
@@ -1075,6 +1072,16 @@ func addProducerInstaller(mgr ctrl.Manager, o *options, namespace string, cfg ev
 		}
 		rules, err := producerinstaller.ParsePublishers([]byte(cm.Data[evidence.PublishersFile]))
 		if err != nil {
+			return nil, err
+		}
+		// The installer verifies with the same root: the chart's trusted root, else public-good Sigstore.
+		tm := publicGood
+		if raw := strings.TrimSpace(cm.Data[evidence.TrustedRootFile]); raw != "" {
+			if tm, err = root.NewTrustedRootFromJSON([]byte(raw)); err != nil {
+				return nil, fmt.Errorf("the producer trusted root: %w", err)
+			}
+		}
+		if err := runner.UseRegistry(o.registry, authn.DefaultKeychain, oci.EnvInsecureRegistries(), tm); err != nil {
 			return nil, err
 		}
 		runner.Publishers = rules
