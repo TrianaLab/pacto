@@ -253,9 +253,9 @@ jobs:
     routes: [build, golden-paths, offerings, sources]
     names: [go-http-postgres, invoices, kafka-topic]
     arrives:
-      story: 510-S10 the platform builder
-      restores: 'the build wizards publish through /api/block/*; the golden path, offering and source wizards return with M7 and M9'
-      routes: ['#/build/new?goal=offer&step=1', '#/build/new?goal=golden-path&step=1']
+      story: 511-S9 the declarative platform update
+      restores: 'the environment, gate and agent wizards publish through /api/block/*; the offer and golden path wizards plan and publish today (arrives.test.ts, M10b)'
+      routes: ['#/build/new?goal=environment&step=1', '#/build/new?goal=gate&step=1']
   - job: deadclick-test
     file: deadclick-test.mjs
     class: generic
@@ -277,9 +277,9 @@ jobs:
     globals: [goldenKids, gpRev]
     real: 'golden paths and their revisions read from /api/fleet answers'
     arrives:
-      story: 510-S10 the platform builder
-      restores: 'golden path federation reads blocks; the golden path and source checks return with M7 and M9'
-      routes: ['#/build']
+      story: 511-S9 the declarative platform update
+      restores: 'golden path federation and upgrades read the signed ladder and catalog history; Build draws the golden paths shelf from the M7 read today (M10b)'
+      routes: ['#/build/environments']
   - job: show-test
     file: show-test.mjs
     class: mock-only
@@ -299,9 +299,9 @@ jobs:
     routes: [build, delivery, graph, sources]
     names: [eu-prod, us-west]
     arrives:
-      story: 510-S10 the platform builder
-      restores: 'the full-screen map, Delivery and Data sources checks return with M4, M8 and M9'
-      routes: ['#/build']
+      story: 511-S9 the declarative platform update
+      restores: 'Build draws the shared metro today (M10b, parity build); the ladder editing it scripts arrives with the declarative platform update, and the full-screen, Showing and Data sources checks run in the functional suite (M12b)'
+      routes: ['#/build/environments']
   - job: audit-test
     file: audit-test.mjs
     class: mock-only
@@ -352,9 +352,9 @@ jobs:
     names: [eu-prod]
     globals: [cfDraft, cfItems]
     arrives:
-      story: 510-S10 the platform builder
-      restores: 'the item schema and completion come from /api/block/*; the settings schema returns with 511-S9'
-      routes: ['#/build/new?goal=environment&step=2', '#/build?mode=code']
+      story: 511-S9 the declarative platform update
+      restores: 'the environment item schema and completion come from /api/block/*; the settings schema returns with 511-S9'
+      routes: ['#/build/new?goal=environment&step=2']
   - job: prod-test
     file: prod-test.mjs
     class: data-bound
@@ -373,9 +373,9 @@ jobs:
     globals: [CF_GOALS, CFd, HP_CATALOG, SCRd, STARTER_SCHEMA, apText, cfDraft, cfFields, cfItems, cfYaml, hpParse, hpYaml, offConsumers]
     real: 'create-flow fields and YAML from the server (block plan); arrives-with until /api/block/*'
     arrives:
-      story: 510-S10 the platform builder
-      restores: 'create-flow fields and YAML come from the block plan'
-      routes: ['#/build/new?goal=offer&step=1', '#/build/new?goal=environment&step=2']
+      story: 511-S9 the declarative platform update
+      restores: 'environment, gate and agent fields and YAML come from the block plan; the offer and golden path YAML is the plan''s today'
+      routes: ['#/build/new?goal=environment&step=2']
   - job: cost-test
     file: cost-test.mjs
     class: source
@@ -396,9 +396,9 @@ jobs:
     globals: [CF_GOALS, CF_RUNNING, PROD_SCHEMA, PROD_XRD, STARTER_SCHEMA, cfItems]
     real: 'the item schema read from the server answer through the page'
     arrives:
-      story: 510-S10 the platform builder
-      restores: 'the item schema comes from /api/block/*; the offerings checks return with M7'
-      routes: ['#/build/new?goal=offer&step=2']
+      story: 511-S9 the declarative platform update
+      restores: 'the environment item schema comes from /api/block/*; an offering shows the parameters Pacto read (M10b)'
+      routes: ['#/build/new?goal=environment&step=2']
   - job: audit-src-test
     file: audit-src-test.mjs
     class: source
@@ -423,9 +423,9 @@ jobs:
     routes: [build]
     globals: [CF_GOALS]
     arrives:
-      story: 510-S10 the platform builder
-      restores: 'the create flow lists choices and writes through /api/block/*'
-      routes: ['#/build/new?goal=offer&step=1', '#/build/new?goal=environment&step=2', '#/build/new?goal=gate&step=3', '#/build/new?goal=golden-path&step=4', '#/build/new?goal=agent&step=1']
+      story: 511-S9 the declarative platform update
+      restores: 'the environment, gate and agent goals list choices and write through /api/block/*; offer and golden path write today'
+      routes: ['#/build/new?goal=environment&step=2', '#/build/new?goal=gate&step=3', '#/build/new?goal=agent&step=1']
   - job: create-flow-390
     file: create-flow.mjs
     class: data-bound
@@ -433,9 +433,9 @@ jobs:
     routes: [build]
     globals: [CF_GOALS]
     arrives:
-      story: 510-S10 the platform builder
-      restores: 'the create flow lists choices and writes through /api/block/*'
-      routes: ['#/build/new?goal=offer&step=1', '#/build/new?goal=environment&step=2', '#/build/new?goal=gate&step=3', '#/build/new?goal=golden-path&step=4', '#/build/new?goal=agent&step=1']
+      story: 511-S9 the declarative platform update
+      restores: 'the environment, gate and agent goals list choices and write through /api/block/*; offer and golden path write today'
+      routes: ['#/build/new?goal=environment&step=2', '#/build/new?goal=gate&step=3', '#/build/new?goal=agent&step=1']
   - job: zoom-in-viewport-1440
     file: zoom-in-viewport.mjs
     class: generic
