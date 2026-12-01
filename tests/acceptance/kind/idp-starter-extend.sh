@@ -229,13 +229,15 @@ jq -n --arg iss "$OIDC_ISSUER" --arg fulcio "$FULCIO_URL" --arg tsa "$TSA_URL" -
 helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values -f "$WORK/sigstore-values.yaml" \
   --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root and signer did not roll out"
 kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+# DIAG(inferred missing): how long one inferred read takes.
+_t=$SECONDS; _o="$(inferred)"; echo "  diag: one inferred read took $((SECONDS-_t))s: $(jq -c '[.offerings[]? | {label, from}], .limitations' <<<"$_o" 2>&1 | head -c 3000)"
 # The upgrade restarts the readers, so the inferred offering is read again.
 inferred_from() {
   FROM="$(inferred | jq -r '.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from' | head -1)"
   FROM="${FROM#oci://}"
   [ -n "$FROM" ]
 }
-eventually 40 inferred_from || fail "the inferred redis-cache names no reference to accept it from: $(inferred | jq -c '[.offerings[] | {label, from}]')"
+eventually 40 inferred_from || fail "the inferred redis-cache names no reference to accept it from: $(inferred | jq -c '[.offerings[] | {label, from}], .limitations, .meta'); without --detected: $(reg "$PACTO" fleet offerings --inferred --discover "$REG_HOST/acme" --local "" --output-format json 2>&1 | jq -c '[.offerings[]? | {label, from}], .limitations' 2>&1 | head -c 4000); stderr: $(reg "$PACTO" fleet offerings --inferred --discover "$REG_HOST/acme" --detected "k8s:$NS/$DETECTED" --local "" --output-format json 2>&1 >/dev/null | head -c 2000)"
 LOGIN=(--oidc-issuer-url "$OIDC_ISSUER" --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url= --trusted-root "$KEYS/trusted_root.json")
 DECL=(block plan offering/redis-cache --start "inferred:$FROM" --registry "$REG_HOST/acme/offerings" --version 1.0.0 --owner team-platform --detected "k8s:$NS/$DETECTED" "${LOGIN[@]}")
 plan="$(reg "$PACTO" "${DECL[@]}" -o json 2>/dev/null)" || fail "pacto block plan offering/redis-cache did not plan: $plan"
