@@ -138,6 +138,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: PublicRouteWithoutTLS
+  - name: UI exposed without login
+    kinds: [service, offering]
+    fixture: ui-without-login
+    input: "ui.expose: true with a route and no login slot, which the offering's coded rule for exposed web UIs refuses"
+    form: UIExposedWithoutLogin
+    mcp: UIExposedWithoutLogin
+    check: UIExposedWithoutLogin
+    plan: UIExposedWithoutLogin
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: offering schema open
     kinds: [offering]
     fixture: open-offering
@@ -362,7 +373,7 @@ rows:
   - name: bundled offering unavailable in a ladder environment
     kinds: [golden-path]
     fixture: ""
-    input: "a golden path bundling an offering one environment of its ladder does not offer (DM-09; the other layers land with 515-S8)"
+    input: "a golden path bundling postgresql while data-staging, an environment of its data ladder, does not offer it (DM-09, at environments.data-staging; the create from the path refuses it too)"
     form: n/a
     mcp: n/a
     check: n/a
@@ -397,12 +408,12 @@ rows:
   - name: golden path in use
     kinds: [golden-path]
     fixture: ""
-    input: "deleting a golden path a service was created from"
+    input: "deleting a golden path while orders' service.origin names a revision of it (Kernel.PlanChange, and again at Kernel.Publish); retiring it is always allowed"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S8"
-    publish: "pending: 515-S8"
+    plan: GoldenPathInUse
+    publish: GoldenPathInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -502,3 +513,58 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: golden path upgrade conflict
+    kinds: [golden-path]
+    fixture: ""
+    input: "a service created from a golden path at 1.0.0 whose team edited a line the path changes at 1.1.0, upgraded with --upgrade-origin"
+    form: "pending: #600"
+    mcp: OriginUpgradeConflict
+    check: n/a
+    plan: OriginUpgradeConflict
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: sensitive template file
+    kinds: [golden-path]
+    fixture: ""
+    input: "a golden path that ships .github/workflows/ci.yaml, created from with pacto init --from or a golden-path start"
+    form: "pending: #600"
+    mcp: TemplateFileSensitive
+    check: n/a
+    plan: TemplateFileSensitive
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: template variable out of range
+    kinds: [golden-path]
+    fixture: ""
+    input: "replicas: 9 against a golden path variable whose maximum is 5 (template/variables.schema.json), with pacto init --from --variables"
+    form: "pending: #600"
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: restore over a non-empty namespace
+    kinds: [offering]
+    fixture: ""
+    input: "pacto delivery plan --type restore of the database configuration into the namespace its backup came from, which holds the service's workloads"
+    form: "pending: #600"
+    mcp: DestructiveNeedsPerson
+    check: n/a
+    plan: DestructiveNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: DestructiveNeedsPerson
+  - name: restore into another namespace
+    kinds: [offering]
+    fixture: ""
+    input: "pacto delivery plan --type restore --target-namespace team-b, an existing namespace the backup did not come from"
+    form: "pending: #600"
+    mcp: RestoreNotAllowed
+    check: n/a
+    plan: RestoreNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: RestoreNotAllowed

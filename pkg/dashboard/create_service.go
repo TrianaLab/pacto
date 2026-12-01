@@ -55,6 +55,7 @@ type CreateServiceInput struct {
 	Cluster    string                  `json:"cluster,omitempty" maxLength:"253" doc:"The cluster the review runs in; empty for the only one"`
 	Repository string                  `json:"repository,omitempty" maxLength:"512" doc:"Where the first version goes: under the dashboard's registry and ending in the service name; defaults to <registry>/<name>"`
 	Revision   string                  `json:"revision,omitempty" maxLength:"128" doc:"The publish revision; defaults to pacto-create:<you>:<time>"`
+	Language   string                  `json:"language,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The skeleton the service starts from, one of the golden path's skeletons; empty picks its only one"`
 	Offerings  []CreateServiceOffering `json:"offerings,omitempty" maxItems:"16" doc:"The values set on each offering the service consumes; an offering the golden path does not request is added"`
 	FromDraft  *DraftRef               `json:"fromDraft,omitempty" doc:"Plan accepting this created draft instead: its inputs are read from it and checked again against your view"`
 	// IntentDigest names the plan a signing login was started for.

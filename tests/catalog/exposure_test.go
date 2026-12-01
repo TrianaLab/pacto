@@ -52,6 +52,40 @@ func TestRouteRuleRefusesPublicWithoutTLS(t *testing.T) {
 	}
 }
 
+// TestUIRuleRefusesExposedWithoutLogin: a web UI stays cluster-internal
+// by default; exposed, it needs its route, TLS and hostname slots, and with
+// no login slot it is refused with UIExposedWithoutLogin, the code check,
+// MCP, the form and the plan all answer.
+func TestUIRuleRefusesExposedWithoutLogin(t *testing.T) {
+	doc := offeringSchema(t, offering(t, "secrets-store"))
+	codes := func(ui map[string]any) []string {
+		values := map[string]any{"class": "openbao", "serviceAccountName": "orders", "entries": []any{}}
+		if ui != nil {
+			values["ui"] = ui
+		}
+		var out []string
+		for _, f := range validation.BlockFindings(doc, values, nil, nil, nil) {
+			if string(f.Code) != string(refusal.DependencyOfferingUnchecked) {
+				out = append(out, string(f.Code))
+			}
+		}
+		return out
+	}
+	slots := map[string]any{"expose": true, "route": "web", "tls": "web-cert", "hostname": "web-dns"}
+	if got := codes(slots); !slices.Equal(got, []string{string(refusal.UIExposedWithoutLogin)}) {
+		t.Errorf("an exposed UI with no login: %v", got)
+	}
+	for name, ui := range map[string]map[string]any{"no ui": nil, "ui off": {"expose": false}} {
+		if got := codes(ui); got != nil {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	slots["login"] = "web-login"
+	if got := codes(slots); got != nil {
+		t.Errorf("an exposed UI with every slot: %v", got)
+	}
+}
+
 // TestExposureOfferingsUseAllowedLists: each value the installation bounds
 // is closed against its list, each sibling configuration is named by
 // offering, and the route's identity fields are contract while its
@@ -240,9 +274,14 @@ func render(t *testing.T, c renderCase) rendered {
 }
 
 // lists is the ConfigMap the operator chart renders for the installation
-// lists; identity providers get the client Secret <name>-oidc and namespace
-// team-a.
+// lists, with no model allowed; identity providers get the client Secret
+// <name>-oidc and namespace team-a.
 func lists(domains, issuers, idps []string) string {
+	return listsWithModels(domains, issuers, idps, nil)
+}
+
+// listsWithModels is lists with the models list.
+func listsWithModels(domains, issuers, idps, models []string) string {
 	var p strings.Builder
 	for _, n := range idps {
 		p.WriteString("    - {name: " + n + ", issuer: 'https://idp.acme.io', clientID: pacto, clientSecretName: " + n + "-oidc, clientSecretKey: secret, namespaces: [team-a]}\n")
@@ -254,7 +293,13 @@ func lists(domains, issuers, idps []string) string {
 		return "    - " + strings.Join(vs, "\n    - ") + "\n"
 	}
 	return "apiVersion: v1\nkind: ConfigMap\nmetadata: {name: " + allowedName + ", namespace: " + allowedNS + "}\ndata:\n" +
-		"  domains: |\n" + list(domains) + "  issuers: |\n" + list(issuers) + "  identityProviders: |\n" + cmp.Or(p.String(), "    []\n")
+		"  domains: |\n" + list(domains) + "  issuers: |\n" + list(issuers) + "  identityProviders: |\n" + cmp.Or(p.String(), "    []\n") +
+		"  models: |\n" + list(models)
+}
+
+func modelXR(class string) string {
+	return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Model\nmetadata: {name: agent-model-staging, namespace: team-a}\n" +
+		"spec: {requestsPerMinute: 60, maxContextTokens: 8192, providerAuthRef: anthropic, crossplane: {compositionRef: {name: " + class + "}}}"
 }
 
 // clientSecret is identity provider name's client Secret.
@@ -337,6 +382,7 @@ func TestCompositionsEnforceAllowedLists(t *testing.T) {
 		{"host", "HostNotAllowed", renderCase{pkg: "http-route", composition: "gateway", xr: routeXR("invoices.example.com", "internal"), required: []string{acmeLists}}},
 		{"certificate host", "HostNotAllowed", renderCase{pkg: "certificate", composition: "issued", xr: certificateXR("invoices.example.com", "e2e-ca"), required: []string{acmeLists}}},
 		{"issuer", "IssuerNotAllowed", renderCase{pkg: "certificate", composition: "issued", xr: certificateXR("invoices.apps.acme.io", "self-signed"), required: []string{acmeLists}}},
+		{"model", "ClassNotOffered", renderCase{pkg: "model", composition: "claude-sonnet-4-5", xr: modelXR("claude-sonnet-4-5"), required: []string{acmeLists}}},
 		{"identity provider", "IdentityProviderNotAllowed", renderCase{pkg: "oidc-auth", composition: "oidc", xr: oidcXR("team-a", "github"), required: []string{acmeLists, clientSecret("corp"), securityPolicyAPI}}},
 		{"unread lists", "AllowedListsUnread", renderCase{pkg: "http-route", composition: "gateway", xr: routeXR("invoices.apps.acme.io", "internal")}},
 	}
@@ -423,7 +469,7 @@ func goAnswer(c allowedCase) string {
 		"properties": map[string]any{"f": map[string]any{"type": "string", "x-pacto-allowed": c.List}}}
 	var l *validation.AllowedLists
 	if c.Allowed != nil {
-		l = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}}
+		l = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
 		switch c.List {
 		case schemax.AllowedDomains:
 			l.Domains = *c.Allowed
@@ -431,6 +477,8 @@ func goAnswer(c allowedCase) string {
 			l.Issuers = *c.Allowed
 		case schemax.AllowedIdentityProviders:
 			l.IdentityProviders = *c.Allowed
+		case schemax.AllowedModels:
+			l.Models = *c.Allowed
 		}
 	}
 	var codes []string
@@ -451,10 +499,10 @@ func compositionCase(c allowedCase) (renderCase, string) {
 		if c.List == list {
 			return *c.Allowed
 		}
-		return map[string][]string{schemax.AllowedDomains: {"apps.acme.io"}, schemax.AllowedIssuers: {"e2e-ca"}, schemax.AllowedIdentityProviders: {"corp"}}[list]
+		return map[string][]string{schemax.AllowedDomains: {"apps.acme.io"}, schemax.AllowedIssuers: {"e2e-ca"}, schemax.AllowedIdentityProviders: {"corp"}, schemax.AllowedModels: {"granite-3-1-8b"}}[list]
 	}
 	if c.Allowed != nil {
-		required = append(required, lists(allowed(schemax.AllowedDomains), allowed(schemax.AllowedIssuers), allowed(schemax.AllowedIdentityProviders)))
+		required = append(required, listsWithModels(allowed(schemax.AllowedDomains), allowed(schemax.AllowedIssuers), allowed(schemax.AllowedIdentityProviders), allowed(schemax.AllowedModels)))
 	}
 	switch c.List {
 	case schemax.AllowedIssuers:
@@ -467,6 +515,9 @@ func compositionCase(c allowedCase) (renderCase, string) {
 			}
 		}
 		return renderCase{pkg: "oidc-auth", composition: "oidc", xr: oidcXR("team-a", c.Value), required: required}, "SecurityPolicy"
+	case schemax.AllowedModels:
+		// The value is the class, so the composition named after it.
+		return renderCase{pkg: "model", composition: c.Value, xr: modelXR(c.Value), required: required}, "AIGatewayRoute"
 	}
 	return renderCase{pkg: "http-route", composition: "gateway", xr: routeXR(c.Value, "internal"), required: required}, "HTTPRoute"
 }

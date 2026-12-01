@@ -223,11 +223,12 @@ func LoadClassPolicy(path, controllerUser string) (delivery.ClassPolicy, error) 
 	return p, nil
 }
 
-// BindAllowed registers --allowed-domains, --allowed-issuers and
-// --allowed-identity-providers on fs, each a comma-separated list of names
-// written into *lists. *lists stays nil until one is given: no list read,
-// which checks nothing and passes nothing. Given, an empty value allows
-// nothing (the chart passes all three under profile idp).
+// BindAllowed registers --allowed-domains, --allowed-issuers,
+// --allowed-identity-providers and --allowed-models on fs, each a
+// comma-separated list of names written into *lists. *lists stays nil until
+// one is given: no list read, which checks nothing and passes nothing.
+// Given, an empty value allows nothing (the chart passes all four under
+// profile idp).
 func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
 	for _, f := range []struct {
 		name, what string
@@ -239,12 +240,14 @@ func BindAllowed(fs *flag.FlagSet, lists **validation.AllowedLists) {
 			func(l *validation.AllowedLists) *[]string { return &l.Issuers }},
 		{"allowed-identity-providers", "identity provider names",
 			func(l *validation.AllowedLists) *[]string { return &l.IdentityProviders }},
+		{"allowed-models", "model classes",
+			func(l *validation.AllowedLists) *[]string { return &l.Models }},
 	} {
 		fs.Func(f.name, "Comma-separated installation list of "+f.what+" (idp.allowed): an offering field "+
-			"closed against it takes only these; empty allows nothing, and leaving all three out checks nothing.",
+			"closed against it takes only these; empty allows nothing, and leaving all four out checks nothing.",
 			func(v string) error {
 				if *lists == nil {
-					*lists = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}}
+					*lists = &validation.AllowedLists{Domains: []string{}, Issuers: []string{}, IdentityProviders: []string{}, Models: []string{}}
 				}
 				*f.field(*lists) = append([]string{}, SplitList(v)...)
 				return nil

@@ -329,6 +329,16 @@ installation's owner policy, read from the signed target snapshots in
 &lt;registry&gt;/pacto-targets and verified with --delivery-trust. Values are
 typed: a file or a JSON object, never key=value.
 
+upgrade-origin:&lt;ref&gt; (or --upgrade-origin, the newest revision) moves the
+service in --dir to a newer revision of the golden path its service.origin
+names: the path's change since the recorded revision is merged over the
+service's files and contract, and service.origin moves to the new digest. A
+file both changed in the same lines, a sensitive file (CI, code owners, a
+Dockerfile or a secret reference) and an offering the new revision drops
+that the service still claims are listed as OriginUpgradeConflict and left
+as they are. pacto block publish writes the change into the working tree;
+Pacto never pushes it.
+
 --explain &lt;path&gt; plans nothing: it explains the field at the path of the
 published block a golden-path:, catalog: or import: start pins, as pacto
 block get --detail schema --path does.
@@ -361,6 +371,9 @@ pacto block plan <kind>[/<name>] [flags]
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
 
+  # Plan moving the service in this folder to the newest revision of its golden path
+  pacto block plan golden-path --upgrade-origin --dir .
+
   # Plan copying a signed catalog into your registry
   pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust platform.pub -o json > plan.json
 
@@ -381,7 +394,7 @@ pacto block plan <kind>[/<name>] [flags]
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
-      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
+      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
       --explain string                   explain the field at this path of the block the start pins, planning nothing
       --folder string                    with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
@@ -391,6 +404,7 @@ pacto block plan <kind>[/<name>] [flags]
       --git-host string                  with --pr, the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)
   -h, --help[=true|false]                help for plan
       --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
+      --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
       --offering string                  with external:, the platform offering the external system joins
@@ -410,6 +424,7 @@ pacto block plan <kind>[/<name>] [flags]
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -470,7 +485,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
-      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
+      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
       --draft[=true|false]               write a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
       --folder string                    with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
@@ -481,6 +496,7 @@ pacto block publish [<kind>[/<name>]] [flags]
   -h, --help[=true|false]                help for publish
       --intent string                    the intent digest of the plan you reviewed: a different plan is refused
       --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
+      --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
       --offering string                  with external:, the platform offering the external system joins
@@ -502,6 +518,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -560,7 +577,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
-      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft
+      --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
       --folder string                    with workload:, the folder of the repository the contract lives in (default: the folder a source names, else the root)
       --from string                      with --break, the provider's checkout or oci:// ref to read an unpublished break from
@@ -570,6 +587,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
   -h, --help[=true|false]                help for test
       --intent string                    the intent digest of the plan you reviewed, to test its draft: a plan that moved is refused
       --issuer string                    with catalog:, the OIDC issuer of --signer (default: GitHub Actions)
+      --language string                  with golden-path:, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists
       --max-items int                    with workload:, the most items read per kind of object; a kind cut short reads as partial (default 10000)
   -n, --namespace string                 with workload:, the namespace of the workload (default: every namespace the name is found in)
       --offering string                  with external:, the platform offering the external system joins
@@ -592,6 +610,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
       --version string                   the version a person publishes (MAJOR.MINOR.PATCH, above the newest)
@@ -1302,19 +1321,23 @@ pacto delivery plan [flags]
 
 ```
       --cause-verdict pacto delivery explain --output-format json   a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
+      --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
       --environment string                                          member mode: the environment to promote it in
       --from string                                                 where the Stage is now: a digest, a level for delivery.pacto.trianalab.io/autonomy or a contract reference for delivery.pacto.trianalab.io/provision (defaults to its pointer, its current level or the revision the last provision handed off)
   -h, --help[=true|false]                                           help for plan
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
       --on-behalf-of string                                         the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
+      --point-in-time string                                        for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
       --reason string                                               why, for the record
       --record string                                               for delivery.pacto.trianalab.io/acknowledge: the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it
       --registry string                                             member mode: the registry the members publish to, or its pacto-targets repository
       --service string                                              member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
+      --snapshot string                                             for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
       --stage string                                                the Stage to change; or name --service and --environment to request a promote on the hub's members
+      --target-namespace string                                     for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
       --to string                                                   where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
-      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off (default "delivery.pacto.trianalab.io/promote")
+      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace) (default "delivery.pacto.trianalab.io/promote")
       --undoes string                                               for a rollback: the name of the operation it undoes
 ```
 
@@ -1330,6 +1353,7 @@ pacto delivery propose [flags]
 
 ```
       --cause-verdict pacto delivery explain --output-format json   a verdict (JSON, as pacto delivery explain --output-format json prints it) you cite as the cause; the promoter runs it again and refuses a cause that does not hold
+      --configuration string                                        for delivery.pacto.trianalab.io/restore: the configuration whose offering keeps the backup (backup or postgresql)
       --confirm[=true|false]                                        member mode: sign one request per member as you, after a fresh login in your browser
       --correlation-id string                                       an id that ties this change to an incident or another change, such as a ticket; kept with the change and its record, filtered by pacto delivery history --correlation-id
       --environment string                                          member mode: the environment to promote it in
@@ -1341,14 +1365,17 @@ pacto delivery propose [flags]
       --member stringArray                                          member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
       --name string                                                 the Operation name (generated when empty)
       --on-behalf-of string                                         the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
+      --point-in-time string                                        for delivery.pacto.trianalab.io/restore: the moment to restore to (RFC 3339), for an offering that keeps a continuous log
       --reason string                                               why, for the record
       --record string                                               for delivery.pacto.trianalab.io/acknowledge: the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it
       --registry string                                             member mode: the registry the members publish to, or its pacto-targets repository
       --service string                                              member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
+      --snapshot string                                             for delivery.pacto.trianalab.io/restore: the backup or snapshot to restore (default the newest)
       --stage string                                                the Stage to change; or name --service and --environment to request a promote on the hub's members
+      --target-namespace string                                     for delivery.pacto.trianalab.io/restore: where to restore; default the namespace the backup came from, or a new namespace a person names
       --timestamp-url string                                        member mode: timestamp authority to date the signature with, when the hub's signer names none
       --to string                                                   where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
-      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off (default "delivery.pacto.trianalab.io/promote")
+      --type string                                                 operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--configuration, --snapshot or --point-in-time, --target-namespace) (default "delivery.pacto.trianalab.io/promote")
       --undoes string                                               for a rollback: the name of the operation it undoes
 ```
 
@@ -2566,7 +2593,15 @@ created contract is validated with its references resolved before anything is
 written, and the Status block says what was checked and what Pacto cannot
 tell yet. Each plugin the path names is listed with the binary it resolves
 to; only the ones you name with --run-plugins run, never with --plan, and
-the files they return are added like the path's own. --delivery plans the
+the files they return are added like the path's own. --variables sets the
+path's template variables, checked against its template/variables.schema.json
+(a value outside a variable is ParameterOutOfRange) and rendered into the
+files each one names. --language picks the skeleton the service starts from
+among the ids the path's service.template.skeletons lists (go, python, java,
+node or dotnet in the starter catalog): its files are copied into the service
+and service.origin.skeleton records it. A file that changes CI, code owners, a Dockerfile or a
+secret reference is listed under Sensitive and written only once you confirm
+it at the prompt or pass --confirm-sensitive (TemplateFileSensitive). --delivery plans the
 Pacto resource from the created contract when the path publishes manifests
 under publish.deploy; otherwise the delivery step says why none was planned.
 
@@ -2591,6 +2626,7 @@ pacto init [dir...] [flags]
   pacto init services/checkout services/payments --plan
   pacto init --cluster --namespace shop --out drafts
   pacto init gift-cards --from oci://ghcr.io/acme/paths/http-service:1.0.0 --owner checkout --domain commerce
+  pacto init orders --from oci://ghcr.io/acme/paths/http-postgres:1.0.0 --language python --owner checkout
 ```
 
 **Flags:**
@@ -2598,6 +2634,7 @@ pacto init [dir...] [flags]
 ```
       --call-window duration               with --cluster: how far back a call counts as a dependency (at least 1m, default 24h)
       --cluster[=true|false]               draft a contract for every workload in the cluster that no Pacto describes, reading the current kubeconfig context
+      --confirm-sensitive[=true|false]     with --from: write the sensitive files the golden path gives (CI, code owners, a Dockerfile or a secret reference) without asking
       --continue string                    with --cluster: resume the read where a run --max-items stopped while listing workloads left off
       --delivery[=true|false]              also writes delivery/pacto.yaml, the Pacto resource that ships inside every version of a manifests deploy; Pacto creates each environment's Stage once delivery is on
       --describe-only[=true|false]         write a contract that only describes the service: its next steps say how to validate it, never how to publish it
@@ -2607,6 +2644,7 @@ pacto init [dir...] [flags]
       --from string                        a golden path to create the service from: an oci:// reference or a directory
   -h, --help[=true|false]                  help for init
       --insecure-registry[=true|false]     with --delivery: the registry speaks plain HTTP, so the next steps say how the Pacto resource reads its contract over plain HTTP (a local registry only)
+      --language string                    with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)
       --max-items int                      with --cluster: the most items read per kind of object; a kind cut short reads as partial (default 10000)
       --name string                        service name (default: the workload's name, then the folder's)
       --namespace strings                  with --cluster: a namespace to read; repeat it for more (default: every namespace)
@@ -2620,6 +2658,7 @@ pacto init [dir...] [flags]
       --set stringArray                    set a contract value (e.g. --set service.version=2.0.0)
       --trust string                       the trust config the golden path's signature is verified with: a PEM public key or a trust config file (default $PACTO_DELIVERY_TRUST)
   -f, --values stringArray                 values file to merge into the contract (can be repeated; last wins)
+      --variables string                   with --from: a YAML or JSON file of the golden path's template variables, checked against its template/variables.schema.json
 ```
 
 In an empty folder it scaffolds three files: a valid `pacto.yaml`, a placeholder OpenAPI spec at `interfaces/openapi.yaml` and a configuration JSON Schema at `configuration/schema.json`.

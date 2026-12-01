@@ -445,3 +445,21 @@ func TestRenderResolvesAnnotatedOffering(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderRestoreOntoTheClaim: a restore change renders spec.restore,
+// which the offering's Composition composes the restore from; every other
+// change renders none.
+func TestRenderRestoreOntoTheClaim(t *testing.T) {
+	c := change(delivery.ProvisionRestore)
+	c.Restore = &delivery.RestoreParams{Configuration: "database", PointInTime: "2026-11-30T10:00:00Z", TargetNamespace: "team-billing"}
+	obj := render(t, c, "staging", 3)
+	if str(t, obj, "spec", "restore", "pointInTime") != "2026-11-30T10:00:00Z" || str(t, obj, "spec", "restore", "targetNamespace") != "team-billing" {
+		t.Fatalf("spec.restore = %v", obj.Object["spec"])
+	}
+	if _, ok, _ := unstructured.NestedMap(obj.Object, "spec", "restore", "snapshot"); ok {
+		t.Fatal("a point-in-time restore renders a snapshot")
+	}
+	if _, ok, _ := unstructured.NestedMap(render(t, change(delivery.ProvisionUpdate), "staging", 4).Object, "spec", "restore"); ok {
+		t.Fatal("an update renders spec.restore")
+	}
+}

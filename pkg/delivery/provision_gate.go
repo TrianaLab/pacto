@@ -34,6 +34,17 @@ type OfferingRevision struct {
 // digest a provision operation's Params.PlanDigest carries so that every
 // approval covers the exact changes, offering digests included.
 func ProvisionPlanDigest(changes []ProvisionChange) string {
+	if slices.ContainsFunc(changes, func(c ProvisionChange) bool { return c.Action == ProvisionRestore }) {
+		// What a restore replaces is read with each reader's own view of the
+		// target namespace, so it is shown, never bound: a client and the
+		// promoter that see it differently still agree on the digest.
+		changes = slices.Clone(changes)
+		for i := range changes {
+			if changes[i].Action == ProvisionRestore {
+				changes[i].Replaces, changes[i].Destructive = nil, false
+			}
+		}
+	}
 	b, _ := json.Marshal(changes) // ponytail: strings, bools and string slices only, Marshal cannot fail
 	return sha256Hex(b)
 }

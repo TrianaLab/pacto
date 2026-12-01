@@ -69,7 +69,11 @@ func (e *echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error
 	if e.err != nil {
 		return block.Plan{}, e.err
 	}
-	return block.Plan{Declarations: []byte("start: " + c.Start.Name() + "\n"), Files: map[string][]byte{"a.json": []byte("{}")}, IntentDigest: "sha256:" + c.Name}, nil
+	decl := "start: " + c.Start.Name() + "\n"
+	if c.Start != nil && c.Start.Skeleton != "" {
+		decl += "language: " + c.Start.Skeleton + "\n"
+	}
+	return block.Plan{Declarations: []byte(decl), Files: map[string][]byte{"a.json": []byte("{}")}, IntentDigest: "sha256:" + c.Name}, nil
 }
 
 func (e *echoPlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
@@ -272,6 +276,20 @@ func TestBlockPlanStarts(t *testing.T) {
 	if res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "start": nil, "accept": []any{map[string]any{"field": "db"}}, "overlay": map[string]any{"a": 1}}); !res.IsError ||
 		structuredRefusal(t, res).Path != "overlay" {
 		t.Errorf("overlay: %s", contentText(res))
+	}
+}
+
+// TestBlockPlanLanguage: language reaches a golden-path start as the
+// skeleton the service starts from, and is refused with any other start.
+func TestBlockPlanLanguage(t *testing.T) {
+	s := blockServer(t, true, &echoPlanner{}, pgBlock(t))
+	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"golden_path": pgRef}, "language": "python"})
+	if res.IsError || blockAnswer(t, res)["declarations"] != "start: golden-path\nlanguage: python\n" {
+		t.Errorf("golden path: %s", contentText(res))
+	}
+	res = blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "start": map[string]any{"workload": "billing/invoices"}, "language": "python"})
+	if r := structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "language" {
+		t.Errorf("workload: %s", contentText(res))
 	}
 }
 

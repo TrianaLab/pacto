@@ -4,6 +4,7 @@
   "description": "The parameters of a PostgreSQL database for one service.",
   "type": "object",
   "additionalProperties": false,
+  "x-pacto-restore": ["pointInTime", "snapshot"],
   "required": ["class", "version"],
   "properties": {
     "class": {

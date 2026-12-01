@@ -165,6 +165,7 @@ type BlockChangeInput struct {
 	Version      string                    `json:"version,omitempty" maxLength:"64" doc:"The version published, MAJOR.MINOR.PATCH above the newest"`
 	Owner        string                    `json:"owner,omitempty" maxLength:"253" doc:"The team that owns the block"`
 	Start        map[string]any            `json:"start,omitempty" doc:"Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin or revision"`
+	Language     string                    `json:"language,omitempty" maxLength:"63" doc:"With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty"`
 	Block        string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
 	Values       map[string]any            `json:"values,omitempty" doc:"The values set once"`
 	Environments map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
@@ -177,7 +178,7 @@ type BlockChangeInput struct {
 // decodes its arguments.
 func (in BlockChangeInput) change() (block.Change, error) {
 	a := block.ChangeArgs{Kind: in.Kind, Name: in.Name, Action: in.Action, Registry: in.Registry, Version: in.Version, Owner: in.Owner,
-		Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay}
+		Language: in.Language, Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay}
 	if in.Start != nil {
 		a.Start, _ = json.Marshal(in.Start) // a decoded JSON object always marshals
 	}

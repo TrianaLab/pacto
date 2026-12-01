@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/ignore"
@@ -29,9 +31,15 @@ import (
 var dropped = []string{"service.summary", "service.lifecycle", "service.offering", "service.domain", "metadata.repo", "metadata.summary"}
 
 // notCopied are the path files a created service does not get: its contract is
-// created, its lock pins the path's references and a bundle never holds its
-// .pactoignore.
-var notCopied = []string{"pacto.yaml", "pacto.lock", ignore.IgnoreFileName}
+// created, its lock pins the path's references, a bundle never holds its
+// .pactoignore and its variables are rendered into the files they bind.
+var notCopied = []string{"pacto.yaml", "pacto.lock", ignore.IgnoreFileName, block.VariablesFile}
+
+// Copied reports whether a service created from a golden path gets the
+// path's file name.
+func Copied(name string) bool {
+	return !slices.ContainsFunc(notCopied, func(n string) bool { return strings.EqualFold(n, name) })
+}
 
 // TemplateOptions refuses what creating from a golden path cannot do, and
 // delivery options that do not go together.
@@ -70,10 +78,9 @@ func (p *planner) fromTemplate(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("reading the golden path %s: %w", t.Ref, err)
 	}
-	if path.Service.Template == nil {
-		return fmt.Errorf("%s is not a golden path: its contract declares no service.template; to copy a service use pacto pull", t.Ref)
+	if err := p.readPath(path); err != nil {
+		return err
 	}
-	p.found("golden path %s %s from %s", path.Service.Name, path.Service.Version, t.Ref)
 	var m map[string]any
 	_ = contract.DecodeYAML(raw, &m) // ponytail: Parse just read the same bytes
 	m["service"].(map[string]any)["version"] = "0.1.0"
@@ -164,7 +171,11 @@ func (p *planner) applyValues(m map[string]any) (map[string]any, error) {
 	if p.opts.Domain != "" {
 		svc["domain"] = p.opts.Domain
 	}
-	svc["origin"] = map[string]any{"ref": t.Ref, "digest": t.Digest}
+	origin := map[string]any{"ref": t.Ref, "digest": t.Digest}
+	if t.Skeleton != "" {
+		origin["skeleton"] = t.Skeleton
+	}
+	svc["origin"] = origin
 	if sign, ok := pathOf(m, "publish.sign").(map[string]any); ok && p.opts.NoTransparencyLog {
 		sign["transparencyLog"] = false
 	}
@@ -195,7 +206,7 @@ func (p *planner) dropEnvironmentExpiryAndOwner(m map[string]any) {
 func (p *planner) copyTemplate() error {
 	t := p.opts.Template
 	return fs.WalkDir(t.FS, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || slices.ContainsFunc(notCopied, func(n string) bool { return strings.EqualFold(n, name) }) {
+		if err != nil || d.IsDir() || !Copied(name) {
 			return err
 		}
 		data, err := fs.ReadFile(t.FS, name)
@@ -211,10 +222,15 @@ func (p *planner) copyTemplate() error {
 }
 
 // addFile plans a file a golden path or a plugin gives, add-only. A name
-// under .git is refused, since git runs the commands a .git/config names. With
+// that is not relative or climbs out is refused, and so is one under .git,
+// since git runs the commands a .git/config names. A sensitive file is
+// listed apart, for a person to confirm. With
 // --delivery a file under delivery/ is left out, so the Pacto resource and
 // Stages planned are the ones Pacto writes.
 func (p *planner) addFile(from, name string, data []byte) (string, error) {
+	if err := block.CheckTemplatePath(path.Clean(name)); err != nil {
+		return "", fmt.Errorf("%s gives a file the creation cannot write: %w", from, err)
+	}
 	if slices.ContainsFunc(strings.Split(name, "/"), func(c string) bool { return strings.EqualFold(c, ".git") }) {
 		return "", fmt.Errorf("%s gives %s, a file under .git: git runs the commands a .git folder names, so the creation is refused", from, name)
 	}
@@ -222,7 +238,11 @@ func (p *planner) addFile(from, name string, data []byte) (string, error) {
 		p.unknown("%s: %s gives this file, which was left out because --delivery writes the delivery files", name, from)
 		return Keep, nil
 	}
-	return p.file(name, string(data)), nil
+	action := p.file(name, string(data))
+	if action != Keep && block.SensitiveTemplateFile(name, data) {
+		p.r.Sensitive = append(p.r.Sensitive, name)
+	}
+	return action, nil
 }
 
 // validateTemplate validates the created contract over exactly what the
@@ -584,4 +604,59 @@ func ordered(m map[string]any, first ...string) *yaml.Node {
 		n.Content = append(n.Content, &key, &val)
 	}
 	return n
+}
+
+// readPath reads what the golden path path gives the created service: the
+// skeleton picked, the ladder it assigns and the offerings it bundles. A
+// contract that declares no service.template is no golden path.
+func (p *planner) readPath(path *contract.Contract) error {
+	t := p.opts.Template
+	if path.Service.Template == nil {
+		return fmt.Errorf("%s is not a golden path: its contract declares no service.template; to copy a service use pacto pull", t.Ref)
+	}
+	p.found("golden path %s %s from %s", path.Service.Name, path.Service.Version, t.Ref)
+	p.r.Ladder, p.r.Bundles = path.Service.Template.Ladder, bundlesOf(path)
+	return pickSkeleton(t, path.Service.Template.Skeletons)
+}
+
+// pickSkeleton picks the skeleton t.Skeleton names among offered and
+// copies its files to the service root in t.FS, leaving every skeleton
+// folder out. A path that offers none is copied as it is.
+func pickSkeleton(t *Template, offered []contract.TemplateSkeleton) error {
+	s, err := block.PickSkeleton(offered, t.Skeleton)
+	if err != nil || s == nil {
+		return err
+	}
+	files := map[string][]byte{}
+	_ = fs.WalkDir(t.FS, ".", func(name string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files[name], _ = fs.ReadFile(t.FS, name) // ponytail: a golden path is read into memory whole
+		}
+		return nil
+	})
+	out, err := block.ApplySkeleton(files, s)
+	if err != nil {
+		return err
+	}
+	fsys := fstest.MapFS{}
+	for name, data := range out {
+		fsys[name] = &fstest.MapFile{Data: data}
+	}
+	t.FS, t.Skeleton = fsys, s.ID
+	return nil
+}
+
+// bundlesOf is the offerings a golden path bundles: the name of each
+// registry repository its configurations reference, sorted.
+func bundlesOf(c *contract.Contract) []string {
+	var out []string
+	for _, cfg := range c.Configurations {
+		if !strings.HasPrefix(cfg.Ref, contract.OCIScheme) {
+			continue
+		}
+		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cfg.Ref))
+		out = append(out, path.Base(repo))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }

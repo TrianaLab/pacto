@@ -240,6 +240,9 @@
         {#if origin.goldenPath}
           <EntityLink ref={origin.goldenPath} showStatus={false} showKind={false} />
           {#if origin.revision}<EntityLink ref={origin.revision} showStatus={false} showKind={false} />{/if}
+          {#if origin.behind}
+            <span class="se-note" data-testid="service-origin-behind" title={`On ${origin.behind.version}, newest ${origin.behind.newest}. Plan the upgrade: ${origin.behind.upgrade}`}>Behind its golden path ({origin.behind.newest} available)</span>
+          {/if}
         {:else}
           <code class="se-code">{origin.ref}</code>
           {#if origin.reason}<span class="se-note">{origin.reason}</span>{/if}
@@ -329,7 +332,7 @@
       <GoldenPathFigure path={key} name={self} version={d.currentRevision?.version ?? ''} hidden={hiddenCreated} />
       <h3 class="t-subsection-title">Create a service from it</h3>
       <!-- Create service (515-S6): with createService false it shows only the commands, as always. -->
-      <CreateServicePanel pathKey={key} pathName={self} pathVersion={d.currentRevision?.version ?? ''} {requested} canCreate={createService && !!gp.instantiate?.ref?.includes('@sha256:')} {portalCreateURL} signed={createQuery.signed ?? ''}
+      <CreateServicePanel pathKey={key} pathName={self} skeletons={gp.skeletons ?? []} ladder={gp.ladder ?? ''} pathVersion={d.currentRevision?.version ?? ''} {requested} canCreate={createService && !!gp.instantiate?.ref?.includes('@sha256:')} {portalCreateURL} signed={createQuery.signed ?? ''}
         draftName={createQuery.name ?? ''} draftTag={createQuery.draft ?? ''} draftRepository={createQuery.repository ?? ''}>
         {#snippet commands()}
           <div class="se-create" data-testid="golden-path-create">
@@ -366,6 +369,12 @@
         {#if gpSig.value === 'verified' && gp.signature?.signer}<span class="se-sig-signer">Signer {gp.signature.signer}</span>{/if}
         {#if gp.signature && gp.signatureNote}<span class="se-note">{gp.signatureNote}</span>{/if}
       </div>
+      {#if gp.ladder || gp.skeletons?.length}
+        <div class="se-fact" data-testid="golden-path-ladder">
+          {#if gp.ladder}<span class="se-k">Ladder</span><span>{gp.ladder}</span>{/if}
+          {#if gp.skeletons?.length}<span class="se-k">Languages</span><span>{gp.skeletons.map((s) => s.name || s.id).join(', ')}</span>{/if}
+        </div>
+      {/if}
       {#if gp.noReadiness}<p class="t-meta se-noready" data-testid="golden-path-no-readiness">No readiness checks<ProvenanceMark label="No readiness checks" text="Services created from it start without readiness checks." /></p>{/if}
 
       <h3 class="t-subsection-title">Plugins</h3>
@@ -422,6 +431,9 @@
       </PreviewSection>
       <!-- Outside the section so the hidden count shows when every created service is
            hidden; the section links to the full list itself only when it is truncated. -->
+      {#if gp.byRevision?.length}
+        <p class="se-hidden t-body-2" data-testid="golden-path-by-revision">{gp.byRevision.map((u) => `${u.services} on ${u.version}`).join(', ')}</p>
+      {/if}
       {#if hiddenCreated || ((gp.createdServices?.count ?? 0) > 0 && !gp.createdServices?.truncated)}
         <p class="se-hidden t-body-2">
           {#if hiddenCreated}{hiddenCreated === 1 ? '1 service' : `${hiddenCreated} services`} you may not see.{/if}

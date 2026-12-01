@@ -22,6 +22,7 @@ Unresolved requirements:
   http-standards: this reference carries no resolved identity: it is not digest-pinned and pacto.lock records no unambiguous resolution for it, so the destination contract is unknown
 Created services:
   gift-cards
+  by revision: 1 on 1.0.0
 Create a service: pacto init <name> --from examples/demo/bundles/http-service/v1.0.0 --owner <team>
 Changes, version order (1 of 1, times not-read: ask with reached to read delivery records):
   http-service 1.0.0  owner team:platform declared since at least http-service 1.0.0  time not read

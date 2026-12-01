@@ -821,23 +821,38 @@ func printTemplateText(w io.Writer, summary string, t *fleet.TemplateDetail) {
 	if t.HiddenRequirements > 0 {
 		_, _ = fmt.Fprintf(w, "Hidden requirements: %d on services you may not see\n", t.HiddenRequirements)
 	}
-	if t.CreatedServices.Total > 0 || t.HiddenCreatedServices > 0 {
-		_, _ = fmt.Fprintln(w, "Created services:")
-		for _, c := range t.CreatedServices.Items {
-			_, _ = fmt.Fprintf(w, "  %s\n", c.Label)
-		}
-		if t.CreatedServices.Truncated {
-			_, _ = fmt.Fprintf(w, "  %d more\n", t.CreatedServices.Total-t.CreatedServices.Count)
-		}
-		if t.HiddenCreatedServices > 0 {
-			_, _ = fmt.Fprintf(w, "  %d created services you may not see\n", t.HiddenCreatedServices)
-		}
-	}
+	printCreatedServices(w, t)
 	if t.Instantiate != nil {
 		_, _ = fmt.Fprintf(w, "Create a service: %s\n", t.Instantiate.CLI)
 	} else {
 		_, _ = fmt.Fprintf(w, "Create a service: %s\n", t.InstantiateReason)
 	}
+}
+
+// printCreatedServices lists the services created from a golden path and
+// how many came from each revision.
+func printCreatedServices(w io.Writer, t *fleet.TemplateDetail) {
+	if t.CreatedServices.Total == 0 && t.HiddenCreatedServices == 0 {
+		return
+	}
+	_, _ = fmt.Fprintln(w, "Created services:")
+	for _, c := range t.CreatedServices.Items {
+		_, _ = fmt.Fprintf(w, "  %s\n", c.Label)
+	}
+	if t.CreatedServices.Truncated {
+		_, _ = fmt.Fprintf(w, "  %d more\n", t.CreatedServices.Total-t.CreatedServices.Count)
+	}
+	if t.HiddenCreatedServices > 0 {
+		_, _ = fmt.Fprintf(w, "  %d created services you may not see\n", t.HiddenCreatedServices)
+	}
+	var on []string
+	for _, u := range t.ByRevision {
+		on = append(on, fmt.Sprintf("%d on %s", u.Services, u.Version))
+	}
+	if len(on) > 0 {
+		_, _ = fmt.Fprintf(w, "  by revision: %s\n", strings.Join(on, ", "))
+	}
+
 }
 
 // signatureReason is what follows a signature status: the signer when it
@@ -865,6 +880,9 @@ func printOriginText(w io.Writer, o *fleet.OriginDetail, steps []fleet.CreationS
 			label = o.Revision.Label
 		}
 		_, _ = fmt.Fprintf(w, "  golden path: %s\n", label)
+		if b := o.Behind; b != nil {
+			_, _ = fmt.Fprintf(w, "  behind its golden path: on %s, newest %s (info); plan the upgrade: %s\n", b.Version, b.Newest, b.Upgrade)
+		}
 	} else {
 		_, _ = fmt.Fprintf(w, "  golden path: %s\n", orDash(o.Reason))
 	}

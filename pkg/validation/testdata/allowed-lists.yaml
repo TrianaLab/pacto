@@ -18,3 +18,7 @@ cases:
   - {name: allowed identity provider, list: identity-providers, allowed: [corp], value: corp, want: pass}
   - {name: identity provider outside the list, list: identity-providers, allowed: [corp], value: github, want: IdentityProviderNotAllowed}
   - {name: identity provider case differs, list: identity-providers, allowed: [corp], value: Corp, want: IdentityProviderNotAllowed}
+  - {name: allowed model, list: models, allowed: [granite-3-1-8b], value: granite-3-1-8b, want: pass}
+  - {name: model outside the list, list: models, allowed: [granite-3-1-8b], value: gpt-oss-20b, want: ClassNotOffered}
+  - {name: empty model list, list: models, allowed: [], value: granite-3-1-8b, want: ClassNotOffered}
+  - {name: unread model list, list: models, value: granite-3-1-8b, want: ALLOWED_LIST_UNCHECKED}

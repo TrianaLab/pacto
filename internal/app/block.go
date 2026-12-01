@@ -27,8 +27,24 @@ import (
 // its producer, the objects Pacto wrote and the sandbox instances a test
 // starts.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses,
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, Availability: s.availability,
 		Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}})
+}
+
+// errNoPlatformMap is why availability is unknown: the platform map, which
+// says what each environment of a ladder offers, is not a document this
+// Pacto reads yet.
+var errNoPlatformMap = errors.New("this Pacto reads no platform map of the offerings each environment of a ladder offers")
+
+// availability is the platform map's offerings per environment of each
+// ladder, unknown when the service reads none. ponytail: no host sets
+// Availability yet; the platform map's ladder documents fill it once they
+// are published.
+func (s *Service) availability(ctx context.Context) (block.Availability, error) {
+	if s.Availability == nil {
+		return nil, errNoPlatformMap
+	}
+	return s.Availability(ctx)
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a

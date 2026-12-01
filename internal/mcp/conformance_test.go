@@ -32,6 +32,7 @@ var conformancePaths = map[string][]string{
 	"offering not accepted":          {"offerings[postgresql]"},
 	"offering acceptance unknown":    {"offerings[postgresql]"},
 	"public route without TLS":       {"values.tls"},
+	"UI exposed without login":       {"values.ui.login"},
 	"offering schema open":           {"values"},
 	"default out of range":           {"values"},
 	"schema too large":               {"values"},
@@ -62,6 +63,13 @@ var mcpElsewhere = map[string]string{
 	"parameter wider than its field": "pkg/block TestConformancePlan",
 	"privileged field tunable":       "pkg/block TestConformancePlan",
 	"privileged field exposed":       "pkg/block TestConformancePlan",
+	// The golden-path planner answers these on pacto_block_plan with start
+	// upgrade_origin or golden_path, as notes that need a person.
+	"golden path upgrade conflict": "internal/app TestUpgradeOriginMergesAndReportsConflicts",
+	"sensitive template file":      "internal/app TestCreateHoldsSensitiveFilesForAPerson",
+	// pacto_delivery_operation_plan answers a restore.
+	"restore over a non-empty namespace": "internal/mcp TestMCPPlanRestore",
+	"restore into another namespace":     "internal/mcp TestMCPPlanRestore",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

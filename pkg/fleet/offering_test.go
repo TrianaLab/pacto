@@ -1060,3 +1060,82 @@ func TestVersionedRefWithoutVersion(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// TestConsumeSnippet_ExposeUI (26e): a provider whose configuration declares a
+// ui block gets "Expose the UI": each slot filled from the catalog with the
+// first readable provider of its offering that has something to configure
+// (a local one or one with no required configuration is passed over), the
+// URL the team gets, what each slot adds, its labels, and the composite as
+// one declaration that parses; a slot no provider fills asks for a ref.
+func TestConsumeSnippet_ExposeUI(t *testing.T) {
+	store := svc24("secrets-store", "1.0.0", "secrets-store")
+	store.Configurations = []contract.Configuration{{Name: "provisioning", Schema: "s.json", Required: true}}
+	schema := `{"required":["class"],"properties":{"class":{"type":"string","enum":["openbao"]},"ui":{"type":"object","properties":{
+		"expose":{"type":"boolean"},
+		"route":{"type":"string","description":"The route.","x-pacto-dependency":"http-route"},
+		"login":{"type":"string","description":"The login.","x-pacto-dependency":"oidc-auth"}}}}}`
+	route := svc24("http-route", "1.2.0", "http-route")
+	route.Service.Summary = "Routes through the Gateway API"
+	route.Configurations = []contract.Configuration{{Name: "provisioning", Schema: "r.json", Required: true}}
+	localLogin := svc24("a-oidc", "1.0.0", "oidc-auth")
+	localLogin.Configurations = route.Configurations
+	local := ociRev("ghcr.io/acme", localLogin, nil)
+	local.RequestedRef = "file:///src/a-oidc"
+	bare := svc24("b-oidc", "1.0.0", "oidc-auth")
+	q := buildDomainSnap(t, "oci", &Collection{Revisions: []RawRevision{
+		ociRev("ghcr.io/acme", store, fstest.MapFS{"s.json": {Data: []byte(schema)}}),
+		ociRev("ghcr.io/acme", route, fstest.MapFS{"r.json": {Data: []byte(`{"required":["host"],"properties":{"host":{"type":"string"}}}`)}}),
+		local, ociRev("ghcr.io/acme", bare, nil),
+	}})
+	x := offeringData(t, q, "secrets-store").Providers.Items[0].Consume.ExposeUI
+	if x == nil || x.Configuration != "secrets-store" || x.URL != "https://<host>" || len(x.Slots) != 2 {
+		t.Fatalf("expose = %+v", x)
+	}
+	routeRef := "oci://ghcr.io/acme/http-route:1.2.0@" + testDigest("ghcr.io/acme", "http-route", "1.2.0")
+	if !exposeUISlotsOK(x.Slots, routeRef) {
+		t.Errorf("slots = %+v", x.Slots)
+	}
+	for _, want := range []string{
+		"      ui: {expose: true, login: secrets-store-ui-login, route: secrets-store-ui-route}\n",
+		"  - name: secrets-store-ui-route\n    ref: " + routeRef + "\n    required: true\n    values:\n      host: \"\" # required string\n",
+		"  - name: secrets-store-ui-login\n    ref: <oidc-auth ref>\n    required: true\n    # no provider of oidc-auth in the fleet: name one in ref\n",
+	} {
+		if !strings.Contains(x.YAML, want) {
+			t.Errorf("composite lacks %q:\n%s", want, x.YAML)
+		}
+	}
+	if c := mustParse(t, "pactoVersion: \"2.4\"\nservice:\n  name: app\n  version: 1.0.0\n"+x.YAML); len(c.Configurations) != 3 {
+		t.Errorf("composite configurations = %+v", c.Configurations)
+	}
+}
+
+// exposeUISlotsOK checks the login slot no provider fills and the route slot
+// the catalog fills, in that order.
+func exposeUISlotsOK(slots []ConsumeUISlot, routeRef string) bool {
+	login, r := slots[0], slots[1]
+	return login.Slot == "login" && login.Ref == "" && login.Adds == "The login." && login.Configuration == "secrets-store-ui-login" &&
+		r.Slot == "route" && r.Ref == routeRef && r.Adds == "Routes through the Gateway API" && r.Labels["pacto.trianalab.io/block-version"] == "1.2.0" &&
+		r.Labels["pacto.trianalab.io/block"] == "http-route" && r.Labels["app.kubernetes.io/managed-by"] == "pacto"
+}
+
+// A schema with no ui block, or one with no expose switch, offers none.
+func TestConsumeSnippet_ExposeUIAbsent(t *testing.T) {
+	route := svc24("http-route", "1.2.0", "http-route")
+	route.Configurations = []contract.Configuration{{Name: "provisioning", Schema: "r.json", Required: true}}
+	if uiSlots([]byte(`{"properties":{"ui":{"properties":{"route":{"x-pacto-dependency":"http-route"}}}}}`), "s.json") != nil {
+		t.Error("ui with no expose has slots")
+	}
+	if sn := snippetFor(t, ociRev("ghcr.io/acme", route, fstest.MapFS{"r.json": {Data: []byte(`{"required":["host"]}`)}})); sn == nil || sn.ExposeUI != nil {
+		t.Errorf("no ui: %+v", sn)
+	}
+}
+
+// A ui entry whose schema requires nothing still gets a values block for ui.
+func TestConsumeSnippet_ExposeUIWithoutRequiredValues(t *testing.T) {
+	c := svc24("opensearch", "1.0.0", "opensearch")
+	c.Configurations = []contract.Configuration{{Name: "provisioning", Schema: "s.json", Required: true}}
+	sn := snippetFor(t, ociRev("ghcr.io/acme", c, fstest.MapFS{"s.json": {Data: []byte(`{"properties":{"ui":{"properties":{"expose":{},"tls":{"x-pacto-dependency":"certificate"}}}}}`)}}))
+	if sn == nil || sn.ExposeUI == nil || !strings.Contains(sn.ExposeUI.YAML, "    required: true\n    values:\n      ui: {expose: true, tls: opensearch-ui-tls}\n") {
+		t.Errorf("snippet = %+v", sn)
+	}
+}

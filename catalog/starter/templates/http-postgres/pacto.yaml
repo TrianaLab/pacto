@@ -1,0 +1,95 @@
+# The http-postgres golden path: an HTTP API with a PostgreSQL
+# database whose write-ahead log and daily backups go to a bucket, in Go,
+# Python, Java, Node or .NET (pacto init --from --language picks the
+# skeleton). Its new services follow the ladder named default: rename it
+# to your platform map's ladder in your copy. pacto block plan golden-path
+# copies it into a new service. The configuration
+# references name the offerings of the same catalog; the catalog builder
+# pins each to the digest it packs, and a catalog start repoints them to
+# the organization's copies.
+pactoVersion: "2.6"
+service:
+  name: http-postgres
+  version: 1.0.0
+  summary: An HTTP API with a PostgreSQL database and point-in-time recovery into a bucket
+  owner:
+    team: platform
+  template:
+    ladder: default
+    skeletons:
+      - {id: go, name: Go, ref: skeletons/go}
+      - {id: python, name: Python, ref: skeletons/python}
+      - {id: java, name: Java (Spring), ref: skeletons/java}
+      - {id: node, name: Node (TypeScript), ref: skeletons/node}
+      - {id: dotnet, name: .NET, ref: skeletons/dotnet}
+interfaces:
+  - name: api
+    type: openapi
+    ref: interfaces/openapi.yaml
+    visibility: internal
+dependencies:
+  - name: postgresql
+    required: true
+    compatibility: ^1.0.0
+configurations:
+  - name: database
+    ref: oci://ghcr.io/trianalab/pacto/catalog/postgresql:1.0.0
+    configuration: provisioning
+    required: true
+    values:
+      class: small
+      version: "17"
+      backupBucket: backups
+  - name: backups
+    ref: oci://ghcr.io/trianalab/pacto/catalog/bucket:1.0.0
+    configuration: provisioning
+    required: true
+    values:
+      class: seaweedfs
+environments:
+  - name: staging
+    file: environments/staging.yaml
+  - name: production
+    file: environments/production.yaml
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: low
+capabilities:
+  - type: health
+  - type: metrics
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: tls-certificate
+      type: other
+      category: security
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 30
+      description: The http-route certificate is Ready and not expiring
+    - id: backup-restore-test
+      type: report
+      category: backup-recovery
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 30
+      description: A point-in-time recovery of the database was rehearsed
+    - id: dashboard
+      type: url
+      category: observability
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 20
+      description: A dashboard of the API's request rate, errors and latency
+    - id: runbook
+      type: document
+      category: documentation
+      status: not-done
+      evidence: required by this golden path; add evidence
+      weight: 20
+      description: An on-call runbook for the API

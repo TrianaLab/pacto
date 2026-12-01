@@ -83,6 +83,9 @@ install_registry
 REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
 TGZ="$(package_chart "$PACTO_CHART")"
 helm push "$TGZ" "oci://127.0.0.1:${LOCAL_REG_PORT}/charts" --plain-http >/dev/null || fail "helm push of the operator chart failed"
+# The vcluster chart the package pins by digest is mirrored byte for byte, so
+# the in-cluster copy has the same digest the release mirror serves.
+bash "$_PACTO_ROOT/release/mirror/push.sh" push "127.0.0.1:${LOCAL_REG_PORT}/mirror" >/dev/null || fail "mirroring the vcluster chart failed"
 kill "$REG_PF_PID" 2>/dev/null || true
 MEMBER_CHART="oci://$REG_HOST/charts/pacto-operator"
 pass "pushed pacto-operator $CHART_VER to $MEMBER_CHART"
@@ -143,7 +146,11 @@ YAML
 eventually 60 kubectl apply -f "$PKG/xrd.yaml" >/dev/null || fail "the XRD $XRD was never accepted"
 kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextensions.crossplane.io/$XRD" --timeout=120s >/dev/null \
   || fail "the XRD $XRD never read Established"
-kubectl apply -f "$PKG/composition-vcluster-small.yaml" -f "$PKG/composition-vcluster-standard.yaml" >/dev/null
+# The Compositions as published, their chart mirror read from the in-cluster
+# registry at the same digest.
+for c in small standard; do
+  sed -e "s|url: oci://ghcr.io/trianalab/pacto/mirror/\(.*\)|url: oci://$REG_HOST/mirror/\1\n              insecure: true|" "$PKG/composition-vcluster-$c.yaml"
+done | kubectl apply -f - >/dev/null
 kubectl wait --for=condition=Healthy functions.pkg.crossplane.io --all --timeout=300s >/dev/null \
   || fail "the Function never read Healthy: $(kubectl get functions.pkg.crossplane.io -o wide)"
 pass "Crossplane serves $XRD with the Compositions vcluster-small and vcluster-standard"

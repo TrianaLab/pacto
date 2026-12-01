@@ -266,6 +266,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"version":      {Type: "string", Description: "The version a person publishes, MAJOR.MINOR.PATCH above the newest"},
 			"owner":        {Type: "string", Description: "The team that owns the block"},
 			"start":        {Type: "object", Description: "Where the draft starts, exactly one of " + block.StartKeys},
+			"language":     {Type: "string", Description: "With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (pacto_fleet_get answers them); default its only one"},
 			"block":        {Type: "string", Description: "The reference of the block the values fill, oci://repo:version@digest"},
 			"values":       {Type: "object", Description: "The values set once, as one JSON object"},
 			"environments": {Type: "object", Description: "Per environment, the values set there: {<environment>: {<key>: <value>}}"},

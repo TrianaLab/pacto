@@ -20,10 +20,17 @@ const maxPlaces = 10
 // removes says c deletes or retires its block.
 func removes(c Change) bool { return c.Action == ActionDelete || c.Action == ActionRetire }
 
+// keeps says c retires a block of a kind whose users keep running, so what
+// uses it is never read.
+func keeps(spec KindSpec, c Change) bool { return c.Action == ActionRetire && spec.RetireKeeps }
+
 // inUse refuses deleting or retiring the block c names with the kind's
 // in-use code when anything uses it, when the kind cannot tell yet and
 // when the uses could not be read: unknown is never "not in use".
 func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) *refusal.Refusal {
+	if keeps(spec, c) {
+		return nil
+	}
 	r := removedRef(c)
 	code := cmp.Or(spec.InUseCode, refusal.ArgumentInvalid)
 	if spec.InUse == nil {
@@ -127,7 +134,7 @@ func (k *Kernel) factsOf(ctx context.Context, spec KindSpec, c Change) (string, 
 		Uses  *[]Use `json:"uses,omitempty"`
 		Facts *Facts `json:"facts,omitempty"`
 	}
-	if removes(c) && spec.InUse != nil {
+	if removes(c) && !keeps(spec, c) && spec.InUse != nil {
 		uses, err := spec.InUse(ctx, k, removedRef(c))
 		if err != nil {
 			return "", unreadUses(cmp.Or(spec.InUseCode, refusal.ArgumentInvalid), removedRef(c), err)

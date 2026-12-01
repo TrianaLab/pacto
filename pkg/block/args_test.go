@@ -32,4 +32,12 @@ func TestChangeArgsChange(t *testing.T) {
 	if err != nil || c.Edit.Block.Repo != "r/pg" || c.Edit.Accept[0].Range != "^1" || string(c.Edit.Overlay) != `{"x":true}` {
 		t.Fatalf("%v %+v", err, c.Edit)
 	}
+	// language picks the golden path's skeleton, and goes with no other start.
+	c, err = ChangeArgs{Start: json.RawMessage(`{"golden_path":"oci://r/g:1@sha256:d"}`), Language: "go"}.Change()
+	if err != nil || c.Start.Skeleton != "go" {
+		t.Fatalf("%v %+v", err, c.Start)
+	}
+	if _, err := (ChangeArgs{Start: json.RawMessage(`{"workload":"w"}`), Language: "go"}).Change(); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
 }

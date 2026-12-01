@@ -69,11 +69,10 @@ func TestInUseUnreadIsRefused(t *testing.T) {
 // TestInUseNilKeepsRefusal: a kind whose row cannot tell what uses a block
 // refuses every delete with its own code.
 func TestInUseNilKeepsRefusal(t *testing.T) {
-	pl := &fakePlanner{}
-	k := NewKernel(Options{Planners: map[Kind]Planner{KindGoldenPath: pl}, Uses: (&usesPort{}).read})
-	_, err := k.PlanChange(t.Context(), Change{Kind: KindGoldenPath, Name: "http", Registry: "reg.io/acme", Action: ActionDelete})
-	if codeOf(err) != refusal.GoldenPathInUse || !strings.Contains(err.Error(), "cannot check what uses a golden-path block yet") || len(pl.changes) != 0 {
-		t.Fatal(err)
+	k := NewKernel(Options{Uses: (&usesPort{}).read})
+	r := k.inUse(t.Context(), KindSpec{Kind: KindLadder, InUseCode: refusal.LadderInUse}, Change{Kind: KindLadder, Name: "web", Registry: "reg.io/acme", Action: ActionDelete})
+	if r.Code != refusal.LadderInUse || !strings.Contains(r.Message, "cannot check what uses a ladder block yet") {
+		t.Fatal(r)
 	}
 	// A row with no in-use code answers ArgumentInvalid, never an empty code.
 	if r := k.inUse(t.Context(), KindSpec{Kind: KindSettings}, Change{}); r.Code != refusal.ArgumentInvalid {
@@ -277,5 +276,40 @@ func TestFactsUnreadIsRefused(t *testing.T) {
 		if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.OfferingInUse || len(pl.approvals) != 0 {
 			t.Fatal(err)
 		}
+	}
+}
+
+// TestGoldenPathDeleteInUseRetireAllowed (KB-S8-3): deleting a golden path
+// a service's service.origin names is GoldenPathInUse, at plan and again at
+// publish, and unknown uses refuse too; retiring it is always allowed and
+// never reads what uses it, since the services keep running.
+func TestGoldenPathDeleteInUseRetireAllowed(t *testing.T) {
+	uses := &usesPort{uses: []Use{{Service: "orders"}}}
+	pl := &fakePlanner{}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindGoldenPath: pl}, Uses: uses.read})
+	del := Change{Kind: KindGoldenPath, Name: "http-postgres", Registry: "reg.io/acme", Action: ActionDelete}
+	_, err := k.PlanChange(t.Context(), del)
+	if codeOf(err) != refusal.GoldenPathInUse || !strings.Contains(err.Error(), "in use by orders") || len(pl.changes) != 0 ||
+		uses.kinds[0] != KindGoldenPath || uses.refs[0].Repo != "reg.io/acme/http-postgres" {
+		t.Fatal(err, uses.kinds, uses.refs)
+	}
+	uses.uses, uses.err = nil, errors.New("fleet partial")
+	if _, err := k.PlanChange(t.Context(), del); codeOf(err) != refusal.GoldenPathInUse || !strings.Contains(err.Error(), "could not be read") {
+		t.Fatal(err)
+	}
+	uses.err, uses.kinds = nil, nil
+	p, err := k.PlanChange(t.Context(), del)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uses.uses = []Use{{Service: "billing"}}
+	if _, err := k.Publish(t.Context(), p, Approval{}); codeOf(err) != refusal.GoldenPathInUse || !strings.Contains(err.Error(), "billing") {
+		t.Fatal(err)
+	}
+	uses.kinds = nil
+	retire := del
+	retire.Action, retire.Version = ActionRetire, "1.0.0"
+	if _, err := k.PlanChange(t.Context(), retire); err != nil || len(uses.kinds) != 0 {
+		t.Fatal(err, uses.kinds)
 	}
 }

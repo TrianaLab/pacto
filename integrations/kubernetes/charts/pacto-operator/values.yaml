@@ -136,6 +136,10 @@ idp:
     # composition verifies ID tokens against when a route admits users by
     # claims. Only the names leave the release namespace.
     identityProviders: []
+    # -- Model classes an offering field closed with `x-pacto-allowed: models`
+    # may take (the model starter's `class`): the models this installation's
+    # environments may claim. Needs profile idp. Empty allows none.
+    models: []
   member:
     # -- The Pacto operator chart a member environment (the vcluster
     # composition) installs inside itself, at this chart's version, read from

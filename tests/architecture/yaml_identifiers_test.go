@@ -29,7 +29,12 @@ var upstreamValues = []string{
 	// DNS record types.
 	"A", "AAAA", "CNAME", "TXT",
 	// Composition names a class selects: Kubernetes object names (DNS-1123).
-	"vcluster-small", "vcluster-standard",
+	"vcluster-small", "vcluster-standard", "claude-sonnet-4-5", "gpt-oss-20b", "granite-3-1-8b", "otel-collector", "pacto-installation",
+	"aws-secrets-manager", "azure-key-vault", "gcp-secret-manager",
+	// Valkey's maxmemory-policy values.
+	"allkeys-lru", "allkeys-lfu", "volatile-lru", "volatile-ttl",
+	// A cron schedule, in cron's own syntax (the backup offering's default).
+	"0 2 * * *",
 	// The upstream project a starter offering names as its producer.
 	"external-dns",
 }
@@ -116,7 +121,7 @@ func nonIdentifiers(node any, allowed []string) []string {
 				}
 			}
 		}
-		if s, ok := n["default"].(string); ok && strings.ContainsAny(s, " \t\n") {
+		if s, ok := n["default"].(string); ok && strings.ContainsAny(s, " \t\n") && !slices.Contains(allowed, s) {
 			out = append(out, "default "+strconvQuote(s)+" holds a space: put the wording in a label")
 		}
 		for _, v := range n {

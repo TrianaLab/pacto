@@ -146,6 +146,9 @@ type Requirement struct {
 	// Cost is what a producer says its instances cost: CostNone, or "" when
 	// it says nothing, which is a cost.
 	Cost string
+	// Environments are the environments a producer makes the offering in
+	// (DM-11), none when it makes it in every one.
+	Environments []string
 }
 
 // The requirement kinds the kernel reads beyond slots.

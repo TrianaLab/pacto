@@ -90,16 +90,18 @@ func onlyRules(allOf any) bool {
 const AllowedKeyword = "x-pacto-allowed"
 
 // The installation lists AllowedKeyword names. A host is allowed when it is
-// an allowed domain or under one; issuers and identity providers match
-// exactly.
+// an allowed domain or under one; issuers, identity providers and models
+// match exactly. Models is the model classes an environment's installation
+// allows, so a model can be allowed in some environments only.
 const (
 	AllowedDomains           = "domains"
 	AllowedIssuers           = "issuers"
 	AllowedIdentityProviders = "identity-providers"
+	AllowedModels            = "models"
 )
 
 // AllowedListNames are the installation lists, append-only.
-var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders}
+var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders, AllowedModels}
 
 // DependencyKeyword names the offering (a slug) another configuration of
 // the same consumer must provide: the field's value is that
@@ -140,3 +142,32 @@ func Refusal(node map[string]any) (code refusal.Code, next string, ok bool) {
 
 // dnsLabel is an RFC 1123 label.
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// RestoreKeyword, at the root of an offering's configuration schema, lists
+// the restores its producer offers: RestoreSnapshot, a named backup,
+// RestorePointInTime, a moment within a continuous log, and
+// RestoreNamespace, into another namespace than the backup came from. An
+// offering without it keeps no backup a restore operation can bring back.
+// JSON Schema validation ignores it.
+const RestoreKeyword = "x-pacto-restore"
+
+// The restore sources RestoreKeyword lists.
+const (
+	RestoreSnapshot    = "snapshot"
+	RestorePointInTime = "pointInTime"
+	RestoreNamespace   = "namespace"
+)
+
+// Restores is the restores doc, an offering's configuration schema,
+// lists under RestoreKeyword.
+func Restores(doc any) []string {
+	m, _ := doc.(map[string]any)
+	list, _ := m[RestoreKeyword].([]any)
+	var out []string
+	for _, v := range list {
+		if s, ok := v.(string); ok && (s == RestoreSnapshot || s == RestorePointInTime || s == RestoreNamespace) {
+			out = append(out, s)
+		}
+	}
+	return out
+}

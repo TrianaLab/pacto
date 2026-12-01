@@ -102,6 +102,7 @@ Validates semantic references and consistency:
 | `service.lifecycle` dates are strict `YYYY-MM-DD` and `sunset` is not before `deprecated` | `INVALID_SERVICE_LIFECYCLE` |
 | `service.lifecycle.successor` is an absolute URL | `SERVICE_SUCCESSOR_INVALID` |
 | `service.template.plugins[].name` values are unique | `DUPLICATE_TEMPLATE_PLUGIN` |
+| `service.template.skeletons[].id` values are unique | `DUPLICATE_TEMPLATE_SKELETON` |
 | `service.origin.ref` is a valid `oci://` reference or a directory path | `INVALID_ORIGIN_REF` |
 | Configuration names are unique | `DUPLICATE_CONFIGURATION_NAME` |
 | Policy names are unique | `DUPLICATE_POLICY_NAME` |

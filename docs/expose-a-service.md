@@ -68,6 +68,12 @@ configurations that fit. The provider adapter renders each name as the object
 it created for that configuration in the same environment.
 
 A `public` route needs `tls`, or it is refused with `PublicRouteWithoutTLS`.
+An offering whose producer ships a web UI may declare a `ui` block that
+composes the same four offerings: `route`, `tls`, `hostname` (a
+`dns-record`) and `login` (an `oidc-auth`). The UI stays inside the cluster
+until `ui.expose` is on, and an exposed UI with no `login` slot is refused
+with `UIExposedWithoutLogin`. The offering page's "Expose the UI" switch fills the four
+slots from the catalog and shows the composite declaration.
 A public route lands on the `pacto` GatewayClass and an `internal` one on
 `pacto-internal`, so an internal route never reaches the public proxy.
 
@@ -82,6 +88,7 @@ across installations.
 | `x-pacto-allowed: domains` | The host equals an allowed domain or ends with `.` and one, ignoring case and a trailing dot; a host with `*` is refused | `HostNotAllowed` |
 | `x-pacto-allowed: issuers` | The issuer is in the list | `IssuerNotAllowed` |
 | `x-pacto-allowed: identity-providers` | The identity provider is in the list | `IdentityProviderNotAllowed` |
+| `x-pacto-allowed: models` | The model class is in the list (`idp.allowed.models`); the `model` starter closes its `class` with it | `ClassNotOffered` |
 
 An empty list allows nothing. Where no list was read, such as
 `pacto validate` offline or `pacto_check`, the field gets the note

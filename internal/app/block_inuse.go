@@ -19,8 +19,9 @@ import (
 // version, and every caller observed or inferred to call them, whose range
 // is unknown, so it counts for a delete and a retire. A consumer the view
 // hides is counted, never named, and so is a provider of the offering it
-// hides. A fleet read in part for any other reason, or one that holds no
-// such service, is an error: who uses the block is then unknown.
+// hides. For a golden path, the services whose service.origin names any
+// revision of it. A fleet read in part for any other reason, or one that
+// holds no such service, is an error: who uses the block is then unknown.
 func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
 	snap := BlockCallerOf(ctx).Declare.Fleet
 	if snap == nil {
@@ -34,6 +35,9 @@ func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) (
 	}
 	q, name := fleet.NewQuery(snap), path.Base(r.Repo)
 	providers, hidden := []fleet.ServiceKey{fleet.NewServiceKeyDomain(contract.OCIDomain(r.Repo), name)}, 0
+	if kind == block.KindGoldenPath {
+		return originUses(snap, providers[0], r.Repo), nil
+	}
 	if kind == block.KindService && snap.Services[providers[0]] == nil {
 		return nil, errors.New("the fleet holds no service " + string(providers[0]))
 	}
@@ -143,4 +147,32 @@ func onlyVersion(rng, version string, all []string) bool {
 		return false
 	}
 	return !slices.ContainsFunc(all, func(v string) bool { return v != version && fleet.CheckRange(rng, v) == fleet.RangeSatisfied })
+}
+
+// originUses is every service whose service.origin names a revision of
+// the golden path key (published at repo): one its origin resolves to, or
+// one whose origin reference names repo though no revision in the view
+// resolves it, sorted, then the services the caller cannot see counted.
+func originUses(snap *fleet.FleetSnapshot, key fleet.ServiceKey, repo string) []block.Use {
+	var names []string
+	for _, s := range snap.Services {
+		if s.Template || s.Inferred() || s.Origin == nil {
+			continue
+		}
+		at, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(s.Origin.Ref))
+		if s.Origin.GoldenPath == key || at == repo {
+			names = append(names, s.Name)
+		}
+	}
+	slices.Sort(names)
+	out := make([]block.Use, 0, len(names))
+	for _, n := range slices.Compact(names) {
+		out = append(out, block.Use{Service: n})
+	}
+	if path := snap.Services[key]; path != nil {
+		for range path.HiddenCreated {
+			out = append(out, block.Use{Hidden: true})
+		}
+	}
+	return out
 }

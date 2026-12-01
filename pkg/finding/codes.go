@@ -32,6 +32,7 @@ const (
 	CodeDuplicatePolicyName            Code = "DUPLICATE_POLICY_NAME"
 	CodeDuplicateDependencyName        Code = "DUPLICATE_DEPENDENCY_NAME"
 	CodeDuplicateTemplatePlugin        Code = "DUPLICATE_TEMPLATE_PLUGIN"
+	CodeDuplicateTemplateSkeleton      Code = "DUPLICATE_TEMPLATE_SKELETON"
 	CodeInvalidOriginRef               Code = "INVALID_ORIGIN_REF"
 	CodeEmptyCompatibility             Code = "EMPTY_COMPATIBILITY"
 	CodeDependencyNameRequired         Code = "DEPENDENCY_NAME_REQUIRED" // a dependency with neither a name nor a ref to derive one from
@@ -94,6 +95,7 @@ const (
 	CodeIssuerNotAllowed            Code = Code(refusal.IssuerNotAllowed)            // an issuer outside the installation's allowed issuers
 	CodeIdentityProviderNotAllowed  Code = Code(refusal.IdentityProviderNotAllowed)  // an identity provider outside the installation's list
 	CodePublicRouteWithoutTLS       Code = Code(refusal.PublicRouteWithoutTLS)       // a public route with no TLS
+	CodeUIExposedWithoutLogin       Code = Code(refusal.UIExposedWithoutLogin)       // a web UI exposed with no login slot
 	CodeAllowedListUnchecked        Code = Code(refusal.AllowedListUnchecked)        // no installation list was read for the field
 	CodeDependencyOfferingUnchecked Code = Code(refusal.DependencyOfferingUnchecked) // the configuration a field names did not resolve
 	CodeSecretValueUnchecked        Code = Code(refusal.SecretValueUnchecked)        // a field set from a Secret whose value is never checked
@@ -169,6 +171,7 @@ var registry = map[Code]codeMeta{
 	CodeDuplicatePolicyName:            {CategoryDuplicateName, SeverityError},
 	CodeDuplicateDependencyName:        {CategoryDuplicateName, SeverityError},
 	CodeDuplicateTemplatePlugin:        {CategoryDuplicateName, SeverityError},
+	CodeDuplicateTemplateSkeleton:      {CategoryDuplicateName, SeverityError},
 	CodeInvalidOriginRef:               {CategoryInvalidReference, SeverityError},
 	CodeEmptyCompatibility:             {CategoryInvalidDependency, SeverityError},
 	CodeDependencyNameRequired:         {CategoryInvalidDependency, SeverityError},
@@ -221,6 +224,7 @@ var registry = map[Code]codeMeta{
 	CodeIssuerNotAllowed:               {CategoryConfigurationViolation, SeverityError},
 	CodeIdentityProviderNotAllowed:     {CategoryConfigurationViolation, SeverityError},
 	CodePublicRouteWithoutTLS:          {CategoryConfigurationViolation, SeverityError},
+	CodeUIExposedWithoutLogin:          {CategoryConfigurationViolation, SeverityError},
 	CodeAllowedListUnchecked:           {CategoryInconclusive, SeverityInfo},
 	CodeDependencyOfferingUnchecked:    {CategoryInconclusive, SeverityInfo},
 	CodeSecretValueUnchecked:           {CategoryInconclusive, SeverityInfo},

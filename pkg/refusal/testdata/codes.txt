@@ -60,6 +60,8 @@ CatalogInUse
 BlockInUse
 NameInvalid
 NameTaken
+OriginUpgradeConflict
+TemplateFileSensitive
 VersionBumpRequired
 PublishSectionMissing
 SigningNeedsTransparencyLog
@@ -86,6 +88,7 @@ EnvironmentNotDeclared
 WrapWouldChangeWorkload
 NamespaceNotOwned
 SandboxInProduction
+RestoreNotAllowed
 ParameterNotDeclared
 ParameterOutOfRange
 ParameterSensitive
@@ -107,6 +110,7 @@ IdentityProviderNotAllowed
 PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned
+UIExposedWithoutLogin
 NoPrincipal
 SelfPrincipal
 NotAPerson
@@ -207,3 +211,4 @@ FeedbackRateLimited
 ALLOWED_LIST_UNCHECKED
 DEPENDENCY_OFFERING_UNCHECKED
 SECRET_VALUE_UNCHECKED
+AVAILABILITY_UNCHECKED

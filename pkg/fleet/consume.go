@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -53,10 +55,13 @@ func consumeSnippet(snap *FleetSnapshot, provider *ServiceRecord, newest *Contra
 		sn.Entries.Dependency = &contract.Dependency{Name: provider.Name, Ref: cmp.Or(pinned, sn.Ref), Required: true, Compatibility: sn.Compatibility}
 		writeDependency(&b, sn.Entries.Dependency)
 	}
+	head := b.String()
 	if sn.Configuration {
 		var skeletons []string
-		sn.Entries.Configurations, skeletons = configurationRefs(snap, provider, newest, cmp.Or(pinned, versionedRef(sn.Ref, newest.Version)))
+		var slots [][]uiSlot
+		sn.Entries.Configurations, skeletons, slots = configurationRefs(snap, provider, newest, cmp.Or(pinned, versionedRef(sn.Ref, newest.Version)))
 		writeConfigurationRefs(&b, sn.Entries.Configurations, skeletons, pinned != "")
+		sn.ExposeUI = uiExposure(snap, head, sn.Entries.Configurations, skeletons, slots, pinned != "")
 	}
 	if sn.Policy {
 		sn.Entries.Policy = &contract.Policy{Name: provider.Name, Ref: sn.Ref}
@@ -141,7 +146,8 @@ func writeDependency(b *strings.Builder, d *contract.Dependency) {
 // rev, each referencing ref, named after the provider (and the
 // configuration when there are several entries), with a selector when rev
 // declares more than one configuration, plus the values block YAML of each.
-func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *ContractRevision, ref string) ([]ConsumeConfiguration, []string) {
+// The ui slots of each entry's schema come third (see [uiSlots]).
+func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *ContractRevision, ref string) ([]ConsumeConfiguration, []string, [][]uiSlot) {
 	var required []contract.Configuration
 	for _, cfg := range rev.Contract.Configurations {
 		if cfg.Required {
@@ -150,6 +156,7 @@ func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *Contra
 	}
 	entries := make([]ConsumeConfiguration, len(required))
 	skeletons := make([]string, len(required))
+	slots := make([][]uiSlot, len(required))
 	for i, cfg := range required {
 		e := &entries[i]
 		e.Name, e.Ref, e.Required = provider.Name, ref, true
@@ -166,10 +173,11 @@ func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *Contra
 		if from != nil {
 			if data, reason := readBundleFile(from, path, maxSchemaBytes); reason == "" {
 				e.Values, e.MissingValues, skeletons[i] = valuesSkeleton(data, path)
+				slots[i] = uiSlots(data, path)
 			}
 		}
 	}
-	return entries, skeletons
+	return entries, skeletons, slots
 }
 
 // writeConfigurationRefs writes the configurations block of a consume snippet
@@ -332,4 +340,115 @@ func majorRange(version string) string {
 		}
 	}
 	return ""
+}
+
+// uiSlot is one slot of a web UI exposure: a property of the schema's ui
+// block that names another configuration of the consumer providing offering.
+type uiSlot struct{ name, offering, description string }
+
+// uiSlots are the slots of the ui block a provider's schema declares for its
+// web UI (26e): an object with an expose switch and properties typed by
+// x-pacto-dependency, sorted by name. It is nil when the schema has none.
+func uiSlots(schema []byte, path string) []uiSlot {
+	doc, _ := schemax.Parse(schema, path)
+	props, _ := doc["properties"].(map[string]any)
+	ui, _ := props["ui"].(map[string]any)
+	inner, _ := ui["properties"].(map[string]any)
+	if _, ok := inner["expose"]; !ok {
+		return nil
+	}
+	var out []uiSlot
+	for _, name := range slices.Sorted(maps.Keys(inner)) {
+		prop, _ := inner[name].(map[string]any)
+		if offering, _ := prop["x-pacto-dependency"].(string); offering != "" {
+			desc, _ := prop["description"].(string)
+			out = append(out, uiSlot{name, offering, desc})
+		}
+	}
+	return out
+}
+
+// ConsumeUIExposure is "Expose the UI" for a provider whose configuration
+// declares a ui block: each slot filled from the catalog with a provider of
+// its offering, the address the team gets, what each slot adds, and the
+// composite as one declaration.
+type ConsumeUIExposure struct {
+	Configuration string          `json:"configuration" doc:"The configuration entry whose ui block the slots fill"`
+	URL           string          `json:"url" doc:"The address the team gets: https on the host set on the route slot"`
+	Slots         []ConsumeUISlot `json:"slots"`
+	YAML          string          `json:"yaml" doc:"The consume snippet with ui.expose on and one configuration per slot, as one declaration"`
+}
+
+// ConsumeUISlot is one filled slot. Ref is empty when the fleet has no
+// readable provider of Offering, and the declaration asks for one.
+type ConsumeUISlot struct {
+	Slot          string            `json:"slot"`
+	Offering      string            `json:"offering"`
+	Configuration string            `json:"configuration" doc:"The configuration the slot names in the composite"`
+	Ref           string            `json:"ref,omitempty"`
+	Adds          string            `json:"adds" doc:"What the slot adds: its provider's summary, else the slot's description"`
+	Labels        map[string]string `json:"labels" doc:"The labelling contract on every object the slot adds, placeholders in angle brackets"`
+}
+
+// uiExposure is the first entry's UI exposure, nil when no entry's schema
+// declares a ui block. head is the snippet's YAML before its
+// configurations block.
+func uiExposure(snap *FleetSnapshot, head string, entries []ConsumeConfiguration, skeletons []string, slots [][]uiSlot, pinned bool) *ConsumeUIExposure {
+	i := slices.IndexFunc(slots, func(s []uiSlot) bool { return len(s) > 0 })
+	if i < 0 {
+		return nil
+	}
+	x := &ConsumeUIExposure{Configuration: entries[i].Name, URL: "https://<host>"}
+	all, skels := slices.Clone(entries), slices.Clone(skeletons)
+	ui := []string{"expose: true"}
+	for _, slot := range slots[i] {
+		e, skel, s := uiSlotEntry(snap, x.Configuration+"-ui-"+slot.name, slot)
+		x.Slots = append(x.Slots, s)
+		all, skels = append(all, e), append(skels, skel)
+		ui = append(ui, slot.name+": "+s.Configuration)
+	}
+	skel := strings.Replace(cmp.Or(skels[i], "    values:\n"), "    values: {}\n", "    values:\n", 1)
+	skels[i] = skel + "      ui: {" + strings.Join(ui, ", ") + "}\n"
+	var b strings.Builder
+	b.WriteString(head)
+	writeConfigurationRefs(&b, all, skels, pinned)
+	x.YAML = b.String()
+	return x
+}
+
+// uiSlotEntry fills slot with the first readable, declared provider of its
+// offering (by service key), as a configuration entry named name with its
+// values skeleton.
+func uiSlotEntry(snap *FleetSnapshot, name string, slot uiSlot) (ConsumeConfiguration, string, ConsumeUISlot) {
+	s := ConsumeUISlot{Slot: slot.name, Offering: slot.offering, Configuration: name, Adds: slot.description,
+		Labels: block.Labels(block.Block{Name: slot.offering, Version: "<version>"}, "<service>", "<environment>")}
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		p := snap.Services[key]
+		if p.Offering != slot.offering || p.Inferred() {
+			continue
+		}
+		var revs []*ContractRevision
+		for _, rk := range p.Revisions {
+			revs = append(revs, snap.Revisions[rk])
+		}
+		newest := newestReadable(slices.DeleteFunc(revs, func(r *ContractRevision) bool { return r == nil }))
+		repo := ""
+		if newest != nil {
+			repo = consumeRepo(snap, p, newest)
+		}
+		if repo == "" {
+			continue
+		}
+		ref := cmp.Or(consumePinned(repo, newest), versionedRef(contract.OCIScheme+repo, newest.Version))
+		entries, skels, _ := configurationRefs(snap, p, newest, ref)
+		if len(entries) == 0 {
+			continue
+		}
+		e := entries[0]
+		e.Name, s.Ref, s.Adds = name, ref, cmp.Or(p.Summary, s.Adds)
+		s.Labels[block.LabelBlockVersion] = newest.Version
+		return e, skels[0], s
+	}
+	e := ConsumeConfiguration{Configuration: contract.Configuration{Name: name, Ref: "<" + slot.offering + " ref>", Required: true}}
+	return e, "    # no provider of " + slot.offering + " in the fleet: name one in ref\n", s
 }

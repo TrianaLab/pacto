@@ -123,6 +123,28 @@ describe('CreateServicePanel', () => {
     expect(text(target)).not.toContain(KEY);
   });
 
+  it('picks the language among the path skeletons and shows its ladder read-only', async () => {
+    planFn.mockResolvedValue(answer());
+    render({ ladder: 'data', skeletons: [{ id: 'go', name: 'Go', ref: 'skeletons/go' }, { id: 'python', name: 'Python', ref: 'skeletons/python' }] });
+    expect(text(tid('create-ladder'))).toBe(', follows the data ladder');
+    const radios = Array.from(target.querySelectorAll('[data-testid="create-language"] input[type="radio"]')) as HTMLInputElement[];
+    expect(radios.map((r) => r.value)).toEqual(['go', 'python']);
+    expect(radios[0].checked).toBe(true);
+    radios[1].click();
+    flushSync();
+    await fillAndReview();
+    expect(planFn).toHaveBeenCalledWith(expect.objectContaining({ language: 'python' }));
+  });
+
+  it('draws no language choice for a path with one skeleton and still sends it', async () => {
+    planFn.mockResolvedValue(answer());
+    render({ skeletons: [{ id: 'go', name: 'Go', ref: 'skeletons/go' }] });
+    expect(tid('create-language')).toBeNull();
+    expect(tid('create-ladder')).toBeNull();
+    await fillAndReview();
+    expect(planFn).toHaveBeenCalledWith(expect.objectContaining({ language: 'go' }));
+  });
+
   it('plans on Review, moves focus to the plan and reads an unchecked path as signature Unknown', async () => {
     planFn.mockResolvedValue(answer());
     render();

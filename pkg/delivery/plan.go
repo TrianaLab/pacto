@@ -179,6 +179,9 @@ type PlanInput struct {
 	// From.
 	ProvisionBase    *Revision
 	ProvisionBaseWhy string
+	// RestoreTarget is a restore's target namespace as the reader sees it
+	// (PlanSources.Namespace); nil when it was not read.
+	RestoreTarget *NamespaceView
 	// Offerings are the signature checks of the offerings a provision's
 	// configuration references name (PlanSources.Offerings).
 	Offerings []OfferingRevision
@@ -250,6 +253,9 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		routeToServiceTeam(in, &p)
 	case TypeProvision:
 		planProvisionOp(in, &p)
+		routeToServiceTeam(in, &p)
+	case TypeRestore:
+		planRestoreOp(in, &p)
 		routeToServiceTeam(in, &p)
 	}
 	holdForRecords(in, &p)
@@ -365,6 +371,9 @@ func planRefusal(in PlanInput) string {
 	case in.Spec.Type == TypePromote && slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
 		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
 	}
+	if why := restoreRefusal(in.Spec); why != "" {
+		return why
+	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
 }
 
@@ -479,7 +488,7 @@ func predict(in PlanInput, p *Plan) Prediction {
 	// The promoter raises a provision only for a revision it can tell is
 	// running; one it cannot tell at admission (a Pacto re-evaluating, a
 	// pointer the Stage just moved) waits until it reads again.
-	unknownRunning := in.Spec.Type == TypeProvision && in.Spec.Params.Sandbox == nil && in.RunningWhy != ""
+	unknownRunning := HandsOffIntent(in.Spec.Type) && in.Spec.Params.Sandbox == nil && in.RunningWhy != ""
 	if unknownRunning {
 		p.Conflicts = append(p.Conflicts, "Pacto cannot tell the revision running in "+in.Stage.Environment+" yet: "+in.RunningWhy)
 	}

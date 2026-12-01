@@ -43,6 +43,22 @@ real field:
   to the composite field of the producer the offering's `producers.yaml`
   names, pinned to a digest.
 
+A producer in `producers.yaml` may name the environments it makes the
+offering in, so one claim shape has a producer per environment:
+
+```yaml
+producers:
+  - {name: cloudnative-pg, ref: <ref>@sha256:<digest>, environments: [dev, staging]}
+  - {name: rds, ref: <ref>@sha256:<digest>, environments: [production]}
+```
+
+An environment two producers name does not read. When every producer names
+its environments, an environment the platform map makes the offering
+available in and no producer names is `OfferingWithoutProducer` at
+`producers.<env>`; with no platform map read the plan notes
+`AVAILABILITY_UNCHECKED` and needs a person. A producer that names no
+environment makes the offering everywhere.
+
 Pacto checks each parameter against its bound field:
 
 | Finding | Code |

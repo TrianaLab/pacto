@@ -98,6 +98,19 @@ type Row struct {
 	// Advisories are the possible breaks on inferred interfaces the row's
 	// impact answer found; they never change its gate or exit code.
 	Advisories []impact.InferredAdvisory `json:"advisories,omitempty"`
+	// Behind is set when the golden path the service came from has a newer
+	// version: an info line that never changes the gate or exit code.
+	Behind *Behind `json:"behind,omitempty"`
+}
+
+// Behind says a service came from an older version of its golden path:
+// the golden path, the version service.origin names, the newest and the
+// command that plans the upgrade.
+type Behind struct {
+	GoldenPath string `json:"goldenPath"`
+	Version    string `json:"version"`
+	Newest     string `json:"newest"`
+	Upgrade    string `json:"upgrade"`
 }
 
 // Carried is one field a registry decision names for a row: the record key

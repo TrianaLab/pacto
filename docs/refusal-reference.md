@@ -70,6 +70,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `BlockInUse` | Pacto checked what uses the block and something still does | `pacto block get <ref>, then move or retire what uses it` | `pacto_block_get` |
 | `NameInvalid` | Pacto checked the name of the block, service or golden path and no contract can carry it | pick a lower-case name of letters, digits and dashes, at most 63 characters | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `NameTaken` | Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name | pick another name or plan a new version of the block that holds it: pacto block plan &lt;kind&gt;/&lt;name&gt; | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
+| `OriginUpgradeConflict` | Pacto checked the golden path revision the service moves to against the files the team changed, and a change of the path touches a file the team edited, a sensitive file or an offering the service still claims | merge the listed files by hand, then plan the upgrade again: pacto block plan golden-path --upgrade-origin | `pacto_block_plan` |
+| `TemplateFileSensitive` | Pacto checked the files a golden path writes and one changes CI, code owners, a Dockerfile or a secret reference, which only a person approves | review the listed files, then confirm: pacto init --from &lt;ref&gt; --confirm-sensitive | `pacto_block_get` |
 
 ## Publish
 
@@ -111,6 +113,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `WrapWouldChangeWorkload` | Pacto checked the wrapped workload's render against what runs and managing it would change the workload | align the wrap's values with what runs; the workload stays observe-only until then | `pacto_delivery_explain` |
 | `NamespaceNotOwned` | Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply | list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/&lt;name&gt; | `pacto_fleet_entities` |
 | `SandboxInProduction` | Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs | start the sandbox on a Stage of a development, staging or temporary environment: pacto block test &lt;ref&gt; --sandbox --stage &lt;namespace&gt;/&lt;name&gt; | `pacto_delivery_explain` |
+| `RestoreNotAllowed` | Pacto checked the restore and it targets an existing namespace other than the one the backup came from, names a configuration whose offering keeps no backup or asks a snapshot or point in time the offering does not offer | restore into the namespace the backup came from, or into a new namespace a person names: pacto delivery plan --type restore | `pacto_delivery_operation_plan` |
 
 ## Offering parameters
 
@@ -137,6 +140,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `PublicRouteWithoutTLS` | Pacto checked the route against the offering's rule for public routes and it is public without TLS | name a certificate configuration in tls.certificate, or make the route internal | `pacto_check` |
 | `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
 | `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
+| `UIExposedWithoutLogin` | Pacto checked the offering's rule for exposed web UIs and the UI is exposed outside the cluster with no login slot | name an oidc-auth configuration in ui.login, or leave ui.expose off | `pacto_check` |
 
 ## Delivery
 
@@ -264,3 +268,4 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `ALLOWED_LIST_UNCHECKED` | Pacto checked for the installation list a field names and read none: the plan checks the value against the list of the installation its environment targets | plan the change against its environment: the gate reads that installation's list | `pacto_check` |
 | `DEPENDENCY_OFFERING_UNCHECKED` | Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown | resolve the configuration's ref, then pacto validate --closure | `pacto_check` |
 | `SECRET_VALUE_UNCHECKED` | Pacto checked a field set from a Secret reference: it never reads the value behind it, so the field's constraints were not checked against that value | a person checks the Secret's value against the field's constraints | `pacto_check` |
+| `AVAILABILITY_UNCHECKED` | Pacto checked for the platform map that says which offerings each environment of a ladder offers and read none, so whether a golden path's bundled offerings, or an offering's producers per environment, cover every environment is unknown | publish the platform map's ladders and their offerings, then plan again | `pacto_block_get` |

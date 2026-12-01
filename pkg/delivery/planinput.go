@@ -50,6 +50,9 @@ type PlanSources interface {
 	// the hub's own Pactos, known the environments the hub's Stages declare
 	// (KnownEnvironments); Members{} with none.
 	Members(ctx context.Context, environment string, known map[string]bool) Members
+	// Namespace reads a restore's target namespace through the reader's
+	// own view: whether it exists and the objects of RestoreKinds in it.
+	Namespace(ctx context.Context, name string) NamespaceView
 }
 
 // AssemblePlanInput gathers everything PlanFor reads for spec on stage, raised
@@ -63,6 +66,9 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
 	if spec.Type == TypeProvision {
 		return assembleProvision(ctx, src, in, stage, now)
+	}
+	if spec.Type == TypeRestore {
+		return assembleRestore(ctx, src, in, stage), nil
 	}
 	if spec.Type == TypeAutonomy {
 		assembleAutonomy(ctx, src, stage, &in)

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -178,19 +179,22 @@ func TestBlockStartParity(t *testing.T) {
 	s := newBlockSurfaces(t)
 	wrap := writeFile(t, "wrap.yaml", "kind: helm\nname: pg\nchart: bitnami/postgresql\nchoices:\n  - {path: primary.persistence.size, tier: tunable}\n")
 	starts := map[string]struct {
-		cli  []string
-		args map[string]any
+		cli         []string
+		args, extra map[string]any
 	}{
-		"Scratch":       {[]string{"scratch:/tmp/orders"}, map[string]any{"scratch": map[string]any{"dir": "/tmp/orders"}}},
-		"Workload":      {[]string{"workload:billing/orders"}, map[string]any{"workload": "billing/orders"}},
-		"Inferred":      {[]string{"inferred:reg.io/acme/pacto-inferred/orders:g1"}, map[string]any{"inferred": "reg.io/acme/pacto-inferred/orders:g1"}},
-		"Wrap":          {[]string{"wrap:" + wrap}, map[string]any{"wrap": map[string]any{"kind": "helm", "name": "pg", "chart": "bitnami/postgresql", "choices": []any{map[string]any{"path": "primary.persistence.size", "tier": "tunable"}}}}},
-		"GoldenPath":    {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"}},
-		"Catalog":       {[]string{"catalog:reg.io/acme/catalog/pg:1.0.0@sha256:c"}, map[string]any{"catalog": "reg.io/acme/catalog/pg:1.0.0@sha256:c"}},
-		"Import":        {[]string{"import:reg.io/other/pg:1.0.0@sha256:i"}, map[string]any{"import": "reg.io/other/pg:1.0.0@sha256:i"}},
-		"External":      {[]string{"external:stripe", "--offering", "payments"}, map[string]any{"external": map[string]any{"identity": "stripe", "offering": "payments"}}},
-		"UpgradeOrigin": {[]string{"upgrade-origin:reg.io/acme/paths/http:2.0.0@sha256:q"}, map[string]any{"upgrade_origin": map[string]any{"to": "reg.io/acme/paths/http:2.0.0@sha256:q"}}},
-		"Revision":      {[]string{"revision:sha256:r"}, map[string]any{"revision": map[string]any{"digest": "sha256:r"}}},
+		"Scratch":       {[]string{"scratch:/tmp/orders"}, map[string]any{"scratch": map[string]any{"dir": "/tmp/orders"}}, nil},
+		"Workload":      {[]string{"workload:billing/orders"}, map[string]any{"workload": "billing/orders"}, nil},
+		"Inferred":      {[]string{"inferred:reg.io/acme/pacto-inferred/orders:g1"}, map[string]any{"inferred": "reg.io/acme/pacto-inferred/orders:g1"}, nil},
+		"Wrap":          {[]string{"wrap:" + wrap}, map[string]any{"wrap": map[string]any{"kind": "helm", "name": "pg", "chart": "bitnami/postgresql", "choices": []any{map[string]any{"path": "primary.persistence.size", "tier": "tunable"}}}}, nil},
+		"GoldenPath":    {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"}, nil},
+		"Catalog":       {[]string{"catalog:reg.io/acme/catalog/pg:1.0.0@sha256:c"}, map[string]any{"catalog": "reg.io/acme/catalog/pg:1.0.0@sha256:c"}, nil},
+		"Import":        {[]string{"import:reg.io/other/pg:1.0.0@sha256:i"}, map[string]any{"import": "reg.io/other/pg:1.0.0@sha256:i"}, nil},
+		"External":      {[]string{"external:stripe", "--offering", "payments"}, map[string]any{"external": map[string]any{"identity": "stripe", "offering": "payments"}}, nil},
+		"UpgradeOrigin": {[]string{"upgrade-origin:reg.io/acme/paths/http:2.0.0@sha256:q"}, map[string]any{"upgrade_origin": map[string]any{"to": "reg.io/acme/paths/http:2.0.0@sha256:q"}}, nil},
+		"Revision":      {[]string{"revision:sha256:r"}, map[string]any{"revision": map[string]any{"digest": "sha256:r"}}, nil},
+		// Skeleton is no start of its own: language picks it on a golden-path start.
+		"Skeleton": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--language", "go"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"},
+			map[string]any{"language": "go"}},
 	}
 	for f := range reflect.TypeFor[block.Start]().Fields() {
 		if _, ok := starts[f.Name]; !ok {
@@ -200,6 +204,7 @@ func TestBlockStartParity(t *testing.T) {
 	for name, st := range starts {
 		cli := s.cli(t, append([]string{"service/orders", "--registry", "reg.io/acme", "--owner", "team-a", "--version", "1.2.0", "--start"}, st.cli...)...)
 		args := map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme", "owner": "team-a", "version": "1.2.0", "start": st.args}
+		maps.Copy(args, st.extra)
 		same(t, name, cli, s.mcp(t, args), s.route(t, args))
 		if cli.IntentDigest == "" {
 			t.Errorf("%s: no intent digest: %+v", name, cli)

@@ -73,6 +73,7 @@ const (
 	whyMemberModePerson = "only a person signs a member request, through the CLI: the MCP propose tool refuses it with MemberRequestNeedsPerson and the command, and the dashboard hands off that command"
 	whyMemberSigning    = "the CLI reads the hub's members from the registry and signs member requests keyless with the person's fresh login; the dashboard hands off that command"
 	whyNamespace        = "every delivery command takes the namespace from the delivery group's -n (delivery --namespace)"
+	whyRestoreObject    = "the dashboard body carries a restore as one object, body.restore, which the --configuration row names"
 	whyDashboardPage    = "browser only: paging and narrowing of a dashboard table; the CLI and MCP answer the whole list"
 	whyNoEdit           = "the CLI has no edit command: people edit pacto.yaml and run pacto validate"
 	whyNoCreateFlag     = "pacto init reads it from the service folder (Dockerfile, manifests, workload labels) instead of a flag"
@@ -280,6 +281,7 @@ func deliveryRows() []surfaceRow {
 			{"delivery --namespace", "", "", "each delivery tool and route takes namespace as an argument; its row follows the tool"},
 			{"delivery --delivery-namespace", "", "", whyAtServerStart},
 			{"delivery --trust", "", "", whyAtServerStart},
+			{"delivery --trusted-root", "", "", whyAtServerStart},
 			{"delivery --detected", "", "", whyAtServerStart + "; plans read the hub's approved members from the detection the server reads"},
 			{"delivery status --why", "pacto_delivery_status.why", "GET /api/delivery/progress", "the dashboard's progress page plans the candidates of one Stage"},
 			{"", "", "GET /api/delivery/progress?stage", "covered by pacto_delivery_status: pacto delivery status --why and pacto_delivery_status with why plan every Stage of a service"},
@@ -330,6 +332,14 @@ func deliveryWriteRows() []surfaceRow {
 			{"delivery propose --correlation-id", "pacto_delivery_operation_propose.correlation_id", propose + " body.correlationID", ""},
 			{"delivery plan --cause-verdict", "pacto_delivery_operation_plan.cause_verdict", plan + " body.cause", ""},
 			{"delivery propose --cause-verdict", "pacto_delivery_operation_propose.cause_verdict", propose + " body.cause", ""},
+			{"delivery plan --configuration", "pacto_delivery_operation_plan.restore_configuration", plan + " body.restore", ""},
+			{"delivery propose --configuration", "pacto_delivery_operation_propose.restore_configuration", propose + " body.restore", ""},
+			{"delivery plan --snapshot", "pacto_delivery_operation_plan.restore_snapshot", "", whyRestoreObject},
+			{"delivery propose --snapshot", "pacto_delivery_operation_propose.restore_snapshot", "", whyRestoreObject},
+			{"delivery plan --point-in-time", "pacto_delivery_operation_plan.restore_point_in_time", "", whyRestoreObject},
+			{"delivery propose --point-in-time", "pacto_delivery_operation_propose.restore_point_in_time", "", whyRestoreObject},
+			{"delivery plan --target-namespace", "pacto_delivery_operation_plan.restore_target_namespace", "", whyRestoreObject},
+			{"delivery propose --target-namespace", "pacto_delivery_operation_propose.restore_target_namespace", "", whyRestoreObject},
 			{"delivery plan --record", "", plan + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
 			{"delivery propose --record", "", propose + " body.record", "person only: acknowledge operations take a record id, which agents never propose"},
 			{"", "pacto_delivery_operation_plan.namespace", plan + " body.namespace", whyNamespace},
@@ -417,7 +427,8 @@ func deliveryClusterRows() []surfaceRow {
 func authoringRows() []surfaceRow {
 	return slices.Concat(
 		alike("init", "", "", whyCreateOnly, "call-window", "cluster", "continue", "delivery", "describe-only", "domain", "from", "insecure-registry", "max-items", "name",
-			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values"),
+			"no-transparency-log", "owner", "registry", "registry-secret", "run-plugins", "set", "values", "variables", "language"),
+		[]surfaceRow{{"init --confirm-sensitive", "", "", "a person confirms the sensitive files a golden path writes; an agent never does, so pacto_block_plan holds them for a person (TemplateFileSensitive)"}},
 		[]surfaceRow{
 			{"init [dir...]", "", "", whyCreateOnly},
 			{"init --env", "", "", "deprecated, ignored: Pacto creates environments from the installation ladder"},
@@ -634,6 +645,12 @@ func blockRows() []surfaceRow {
 		alike("block list", "", "", "the CLI filters the listing by state, source and consumable; MCP and the dashboard list published blocks by kind", "state", "source", "consumable"),
 		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "class", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "issuer", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "signer", "stage", "start", "timestamp-url", "trust", "trusted-root", "values", "values-json", "version"),
 		alike("block publish", "", "", why, "signer", "issuer", "trust"),
+		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
+		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why}},
+		[]surfaceRow{{"block publish --language", "", pub + " body.language", whyPub}},
+		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language"),
+		alike("block publish", "", "", why+"; pacto_block_publish writes an upgrade's working tree only from the CLI", "upgrade-origin"),
+		alike("block test", "", "", why+"; an upgrade writes a working tree, never a block to test", "upgrade-origin"),
 	)
 }
 
@@ -667,7 +684,7 @@ func createServiceRows() []surfaceRow {
 	const whyCluster = "covered by pacto_block_plan: MCP reviews the caller in the cluster it signed them in against; the dashboard names the cluster of the namespace"
 	const whyDraft = "person only: MCP callers are agents and never accept a draft; a person signs a created draft in the dashboard"
 	const plan, accept = "POST /api/fleet/services", "POST /api/fleet/services/accept"
-	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "offerings"}
+	inputs := []string{"path", "name", "owner", "namespace", "repository", "revision", "language", "offerings"}
 	return slices.Concat(
 		body("", "", plan, "covered by pacto_block_plan: "+why, inputs...),
 		body("", "", accept, whyAccept, inputs...),

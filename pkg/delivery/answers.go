@@ -232,6 +232,10 @@ func UndoOf(op *OperationObject, gone bool, st *StageObject) (*Undo, *Request) {
 	ns, name := op.Metadata.Namespace, op.Metadata.Name
 	u := &Undo{Operation: ns + "/" + name, Kind: "none"}
 	ptr := op.Status.Pointer
+	if op.Spec.Type == TypeRestore {
+		u.Note = "a restore replaced data and moved no pointer: undo it by restoring the backup taken before it (pacto delivery plan --type restore --snapshot <backup>)"
+		return u, nil
+	}
 	if ptr.After == "" {
 		u.Note = "it moved nothing, so there is nothing to undo"
 		return u, nil

@@ -717,11 +717,12 @@ func (w *writer) applyRefusal(ctx context.Context, op *dv1.Operation, rec *store
 	return nil
 }
 
-// provision writes what a concluded provision owes after its record rec:
-// the signed intent of a succeeded one, the only thing the provider's
-// adapter acts on, or the signed refusal of one its gates rejected.
+// provision writes what a concluded provision or restore owes after its
+// record rec: the signed intent of a succeeded one, the only thing the
+// provider's adapter acts on, or the signed refusal of a provision its gates
+// rejected. A restore's intent is its one restore change.
 func (w *writer) provision(ctx context.Context, op *dv1.Operation, rec *stored) error {
-	if op.Spec.Type != delivery.TypeProvision {
+	if !delivery.HandsOffIntent(op.Spec.Type) {
 		return nil
 	}
 	obj := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: op.Name, Namespace: op.Namespace, UID: string(op.UID)},

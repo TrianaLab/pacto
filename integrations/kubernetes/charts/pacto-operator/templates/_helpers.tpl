@@ -1087,7 +1087,7 @@ Whether the profile holds hardened, or idp. hardened wins where they disagree.
 
 {{/*
 The installation's lists (idp.allowed) as the --allowed-* flags the operator
-and the promoter take: all three under profile idp, an empty one allowing
+and the promoter take: all four under profile idp, an empty one allowing
 nothing; none elsewhere, so nothing is checked against a list nobody set.
 */}}
 {{- define "pacto-operator.allowedArgs" -}}
@@ -1096,6 +1096,7 @@ nothing; none elsewhere, so nothing is checked against a list nobody set.
 - --allowed-domains={{ join "," ($a.domains | default list) }}
 - --allowed-issuers={{ join "," ($a.issuers | default list) }}
 - --allowed-identity-providers={{ $names := list }}{{ range ($a.identityProviders | default list) }}{{ $names = append $names .name }}{{ end }}{{ join "," $names }}
+- --allowed-models={{ join "," ($a.models | default list) }}
 {{- end }}
 {{- end }}
 
@@ -1294,7 +1295,7 @@ The schema refuses an unknown name first: that fail backs up
 {{- if include "pacto-operator.fluxForeign" . }}{{ fail "Flux is already installed: leave idp.flux.install false" }}{{ end }}
 {{- end }}
 {{- $allowed := dig "allowed" dict (.Values.idp | default dict) }}
-{{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
+{{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders $allowed.models) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
 {{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" "externalDNS" "external-dns" }}
 {{- if dig $key "install" false ($.Values.idp | default dict) }}
 {{- if include "pacto-operator.hardened" $ }}{{ fail (printf "profile hardened renders no ClusterRole: leave idp.%s.install false" $key) }}{{ end }}

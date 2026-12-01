@@ -12,6 +12,8 @@ import (
 	"context"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -193,6 +195,34 @@ func (p planSources) Members(ctx context.Context, environment string, known map[
 		return delivery.Members{}
 	}
 	return p.c.Members(ctx, environment, known)
+}
+
+// Namespace reads a restore's target namespace live, with the promoter's
+// own permissions: a read it may not make is unknown, so a person decides.
+// ponytail: the chart grants the promoter no list on these kinds, so its
+// own plan asks a person for every restore into an existing namespace; the
+// client plan the person reviewed names the objects.
+func (p planSources) Namespace(ctx context.Context, name string) delivery.NamespaceView {
+	ns := &unstructured.Unstructured{}
+	ns.SetGroupVersionKind(schema.GroupVersionKind{Version: "v1", Kind: "Namespace"})
+	if err := p.c.Client.Get(ctx, client.ObjectKey{Name: name}, ns); err != nil {
+		if apierrors.IsNotFound(err) {
+			return delivery.NamespaceView{}
+		}
+		return delivery.NamespaceView{Why: err.Error()}
+	}
+	v := delivery.NamespaceView{Exists: true}
+	for _, k := range delivery.RestoreKinds {
+		l := &unstructured.UnstructuredList{}
+		l.SetGroupVersionKind(schema.GroupVersionKind{Group: k.Group, Version: k.Version, Kind: k.Kind + "List"})
+		if err := p.c.Client.List(ctx, l, client.InNamespace(name)); err != nil {
+			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + err.Error()}
+		}
+		for _, o := range l.Items {
+			v.Objects = append(v.Objects, k.Kind+"/"+o.GetName())
+		}
+	}
+	return v
 }
 
 func (p planSources) Describe(ctx context.Context, stage delivery.StageObject, digest string) delivery.Revision {
