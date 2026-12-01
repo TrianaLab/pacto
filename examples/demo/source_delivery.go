@@ -1415,6 +1415,9 @@ func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 }
 
 func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, digest string) delivery.Revision {
+	if r, ok := orgRevision(st.Spec.Service.Name, digest); ok { // the organization's (source_delivery_org.go)
+		return r
+	}
 	r, err := story.Revision(st.Spec.Service.Name, versionOf(st.Spec.Service.Name, digest))
 	if err != nil || r.Digest == "" {
 		return delivery.Revision{Digest: digest, Err: "not a version in this demo"}

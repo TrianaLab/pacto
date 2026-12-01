@@ -150,6 +150,13 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		byRef[c.ResolvedRef] = c.Bundle
 	}
 	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
+	// The organization's registry: the teams around the narrative (source_org.go).
+	orgRevs, orgRefs, err := orgRevisions(demoDigest(src, "http-service", "1.0.0"))
+	if err != nil {
+		return nil, nil, err
+	}
+	maps.Copy(byRef, orgRefs)
+	orgSource := fleet.NewMemorySource("teams-registry", "oci", &fleet.Collection{Revisions: orgRevs})
 
 	// One more registry, the payments story's own domain: the contracts the
 	// simulated delivery's Stages run (source_story_fleet.go), so each Stage row
@@ -191,7 +198,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// The hub cluster, named from its kubeconfig context; with its members every
 	// key is cluster-qualified, and a published 3-part href still names one target.
 	takeover, takenOver := demoTakeover(demoNow())
-	targets, inferred := append(demoTargets(src), takeover), append(demoInferredServices(), handedOver)
+	targets, inferred := append(append(demoTargets(src), takeover), orgTargets()...), append(demoInferredServices(), handedOver)
 	// The operator's linker linked two growth workloads to published
 	// contracts with no Pacto: they count as workloads the cluster runs.
 	linkedTargets, linkedWorkloads := demoLinked(src, demoNow())
@@ -298,7 +305,7 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 	// The hub's approved members (source_clusters.go), each one cluster of its own,
 	// their link facts and the count of the clusters that are not members yet
 	// (the pending ap-dev), which holds a BREAKING change and is listed nowhere.
-	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, evidence},
+	sources := append([]fleet.Source{fleet.NewMemorySource("local", "local", col), partnerRegistrySource, storySource, orgSource, cluster, workloads, telemetry, mirror, unavailable, detection, linked, demoMeshSource(prodCluster, demoNow()), catalogSource, evidence},
 		append(traceSources, append(demoMemberSources(), demoMemberLinks(), delivery.UnreadClusters(demoClusterJoins()))...)...)
 	snap, err := fleet.Build(context.Background(),
 		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
