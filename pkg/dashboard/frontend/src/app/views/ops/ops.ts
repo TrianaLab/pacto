@@ -126,12 +126,7 @@ export function sourceCode(s: SourceState) {
   const text = yamlOf(s);
   return { title: `source ${s.id}`, ref: `read-only fleet source ${s.id}`, cmd: 'pacto fleet status --output-format json', mcp: 'pacto_fleet_status', files: [{ name: `${s.id}.yaml`, kind: 'fleet source, read-only', text }] };
 }
-// The Code view of a cluster: what the snapshot reports about it and its member join, as the server answered them,
-// read-only.
-export function clusterCode(name: string, summary: object | null, join: object | null) {
-  const files = [...(summary ? [{ name: `${name}.yaml`, kind: 'fleet cluster, read-only', text: yamlOf(summary) }] : []), ...(join ? [{ name: `${name}-member.yaml`, kind: 'member join, read-only', text: yamlOf(join) }] : [])];
-  return { title: `cluster ${name}`, ref: `read-only fleet cluster ${name}`, cmd: 'pacto fleet status --output-format json', mcp: 'pacto_fleet_status', files };
-}
+
 
 // ── Connect a data source ──
 // The mockup's SRC_FORM: one typed field set per kind, [field, label, example, what it sets]. Examples are placeholders,
