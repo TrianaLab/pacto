@@ -12,10 +12,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -114,8 +117,21 @@ func (p *identityProvider) authorize(w http.ResponseWriter, r *http.Request) {
 	back := redirect.Query()
 	back.Set("code", code)
 	back.Set("state", q.Get("state"))
-	redirect.RawQuery = back.Encode()
-	http.Redirect(w, r, redirect.String(), http.StatusFound)
+	// The redirect goes back to a fixed loopback host on the client's port,
+	// so no part of the request picks where the browser lands.
+	port, err := strconv.Atoi(redirect.Port())
+	if err != nil {
+		http.Error(w, "the loopback redirect names no port", http.StatusBadRequest)
+		return
+	}
+	host := "127.0.0.1"
+	switch redirect.Hostname() {
+	case "localhost":
+		host = "localhost"
+	case "::1":
+		host = "[::1]"
+	}
+	http.Redirect(w, r, fmt.Sprintf("http://%s:%d/%s?%s", host, port, strings.TrimPrefix(redirect.EscapedPath(), "/"), back.Encode()), http.StatusFound)
 }
 
 // token exchanges a code, once, for the person's ID token.
