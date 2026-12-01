@@ -1,0 +1,44 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// TestDemoEnvironmentFixture: pr-482 is an environment entity declared by
+// checkout-web on environment-vcluster, Ready as reported, joined as the
+// member it produced, with two services running there; environment-cloud's
+// prod-eu target is unavailable and dev-eu available.
+func TestDemoEnvironmentFixture(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	d, err := q.EntityDetail(fleet.KindEnvironment, demoPreviewEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := d.Environment
+	if len(e.Declarations) != 1 || e.Declarations[0].Service.Label != "checkout-web" || e.Declarations[0].OfferingDigest == "" || !e.Preview {
+		t.Errorf("declarations = %+v preview %v", e.Declarations, e.Preview)
+	}
+	if e.Offering == nil || e.Offering.Key != "environment-vcluster" {
+		t.Errorf("offering = %+v", e.Offering)
+	}
+	if e.Provisioning == nil || e.Provisioning.Phase != "Ready" || e.Join != fleet.JoinJoined || e.Cluster == nil || e.Cluster.ID != demoPreviewClusterUID {
+		t.Errorf("provisioning %+v join %q cluster %+v", e.Provisioning, e.Join, e.Cluster)
+	}
+	if e.Running != 2 || e.Services == nil || e.Services.Total != 2 {
+		t.Errorf("running %d services %+v", e.Running, e.Services)
+	}
+	o, err := q.EntityDetail(fleet.KindOffering, "environment-cloud")
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := map[string]fleet.EnvironmentTarget{}
+	for _, it := range o.Offering.Targets.Items {
+		states[it.Name] = it
+	}
+	if states["prod-eu"].State != fleet.TargetUnavailable || states["prod-eu"].Code != string(refusal.ProviderConfigMissing) || states["dev-eu"].State != fleet.TargetAvailable {
+		t.Errorf("targets = %+v", states)
+	}
+}
