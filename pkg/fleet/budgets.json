@@ -109,6 +109,14 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_block_list touched",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "with touched: the first and the last page of an inventory of 2000 objects; the cluster read is bounded by the API server's own paging"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_block_get",
       "bytes": 8192,
       "ms3000": 100,
