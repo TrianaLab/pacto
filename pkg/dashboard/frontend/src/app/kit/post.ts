@@ -160,9 +160,19 @@ export function decorateAP(root: ParentNode = document) {
 
 // Run the post-processors whenever the page's DOM changes (the mockup ran them after every render), plus the popups'
 // and the scrollers' page-wide handlers. Returns the uninstaller.
+// Side-by-side catalog cards: the action rows sit at the bottom and share the tallest row's height, so they line up
+// (the mockup's eqActions, run after every render and on resize)
+export function eqActions(root: ParentNode = document) {
+  for (const g of root.querySelectorAll('#app .offcards, #app .gpcards, #app .cards')) {
+    const A = [...g.querySelectorAll<HTMLElement>(':scope > .dcard > .actions')]; A.forEach((a) => (a.style.minBlockSize = ''));
+    const rows = new Map<number, HTMLElement[]>(); A.forEach((a) => { const k = Math.round(a.parentElement!.getBoundingClientRect().top); (rows.get(k) || rows.set(k, []).get(k)!).push(a); });
+    for (const R of rows.values()) { const m = Math.max(...R.map((a) => a.offsetHeight)); R.forEach((a) => (a.style.minBlockSize = m + 'px')); }
+  }
+}
+
 export function installPost() {
   let queued = 0;
-  const run = () => { queued = 0; markProblems(); decorateAP(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => markScrollers()); };
+  const run = () => { queued = 0; markProblems(); decorateAP(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
   const mo = new MutationObserver(() => { if (!queued) queued = requestAnimationFrame(run); });
   mo.observe(document.body, { childList: true, subtree: true });
   run();
@@ -170,7 +180,7 @@ export function installPost() {
   const onhash = () => setTimeout(() => document.querySelectorAll('body > .dd-lb').forEach((lb) => { if (!document.querySelector(`[aria-controls="${CSS.escape(lb.id)}"]`)) lb.remove(); }), 0);
   const ondown = (e: PointerEvent) => { if (DD_OPEN && !(e.target as Element).closest('.dd, .dd-lb')) DD_OPEN(false); };
   let truncT: ReturnType<typeof setTimeout> | undefined;
-  const onresize = () => { DD_OPEN?.(false); clearTimeout(truncT); truncT = setTimeout(() => { titleTruncated(); markScrollers(); }, 200); };
+  const onresize = () => { DD_OPEN?.(false); clearTimeout(truncT); truncT = setTimeout(() => { titleTruncated(); markScrollers(); eqActions(); }, 200); };
   // the popup follows its field while the page scrolls; a sideways scroller updates its fades
   const onscroll = (e: Event) => { const t = e.target as Element; if (DD_OPEN && !t.closest?.('.dd-lb')) DD_PLACE?.(); if (t.matches?.(SCROLLERS)) markScrollers(); };
   addEventListener('hashchange', onhash); document.addEventListener('pointerdown', ondown, true); addEventListener('resize', onresize); document.addEventListener('scroll', onscroll, true);

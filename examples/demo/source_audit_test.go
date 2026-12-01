@@ -46,3 +46,19 @@ func TestDemoAuditCarriesEveryState(t *testing.T) {
 		t.Fatal("an unreachable registry is an error, never absent")
 	}
 }
+
+// TestDemoAuditKeepsEachCatalogObject: every offering and the golden path of
+// the demo history keep their own events (one repository each, so one
+// object's versions never replace another's).
+func TestDemoAuditKeepsEachCatalogObject(t *testing.T) {
+	rd, _ := demoAudit(time.Now(), auditServices(fleet.NewQuery(demoFleet(t))))
+	for _, o := range []string{"postgresql", "bucket", "queue", "http-service"} {
+		p, err := rd.Read(auditlog.Filter{Objects: []string{o}, Limit: auditlog.MaxLimit}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Total < 6 {
+			t.Errorf("%s: %d events, want its own history", o, p.Total)
+		}
+	}
+}

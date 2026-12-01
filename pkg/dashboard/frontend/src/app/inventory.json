@@ -2271,61 +2271,62 @@
   "name": "catPublished",
   "line": 4074,
   "section": "Offerings: a catalog of figures, each showing its contract and what a consumer may tune",
-  "kind": "logic",
-  "phase": "M7",
+  "kind": "retired",
+  "phase": "retired",
   "area": "offerings",
-  "target": "src/app/views/offerings/offerings.ts",
+  "target": null,
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "retired"
  },
  {
   "name": "tuneOf",
   "line": 4075,
   "section": "Offerings: a catalog of figures, each showing its contract and what a consumer may tune",
-  "kind": "logic",
-  "phase": "M7",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "offerings",
-  "target": "src/app/views/offerings/offerings.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "replaced",
+  "by": "shapeOf in src/app/data/api/offerings.ts, from the providers' closed parameters"
  },
  {
   "name": "catDraft",
   "line": 4076,
   "section": "Offerings: a catalog of figures, each showing its contract and what a consumer may tune",
-  "kind": "logic",
-  "phase": "M7",
+  "kind": "retired",
+  "phase": "retired",
   "area": "offerings",
-  "target": "src/app/views/offerings/offerings.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "retired"
  },
  {
   "name": "catUser",
   "line": 4077,
   "section": "Offerings: a catalog of figures, each showing its contract and what a consumer may tune",
-  "kind": "logic",
-  "phase": "M7",
+  "kind": "retired",
+  "phase": "retired",
   "area": "offerings",
-  "target": "src/app/views/offerings/offerings.ts",
+  "target": null,
   "seed": false,
   "uses": 3,
-  "status": "pending"
+  "status": "retired"
  },
  {
   "name": "catalogSync",
   "line": 4078,
   "section": "Offerings: a catalog of figures, each showing its contract and what a consumer may tune",
-  "kind": "logic",
-  "phase": "M7",
+  "kind": "retired",
+  "phase": "retired",
   "area": "offerings",
-  "target": "src/app/views/offerings/offerings.ts",
+  "target": null,
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "retired"
  },
  {
   "name": "pubChip",
@@ -2337,7 +2338,7 @@
   "target": "src/app/views/offerings/PubChip.svelte",
   "seed": false,
   "uses": 4,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "shape",
@@ -2349,19 +2350,20 @@
   "target": "src/app/views/offerings/Shape.svelte",
   "seed": false,
   "uses": 5,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "offTabs",
   "line": 4089,
   "section": "Offerings: a catalog of figures, each showing its contract and what a consumer may tune",
-  "kind": "logic",
-  "phase": "M7",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "offerings",
-  "target": "src/app/views/offerings/offerings.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "the kit's Tabs in ViewOfferings.svelte"
  },
  {
   "name": "viewOfferings",
@@ -2373,7 +2375,7 @@
   "target": "src/app/views/offerings/ViewOfferings.svelte",
   "seed": true,
   "uses": 3,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewOffering",
@@ -2398,7 +2400,7 @@
   "target": "src/app/views/offerings/ViewCreateInfra.svelte",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewCreateService",
@@ -2410,7 +2412,7 @@
   "target": "src/app/views/offerings/ViewCreateService.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "sankey",
@@ -3121,24 +3123,24 @@
   "line": 4768,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
   "kind": "builder",
-  "phase": "M5",
-  "area": "entity",
-  "target": "src/app/views/entity/ViewOffering.svelte",
+  "phase": "M7",
+  "area": "offerings",
+  "target": "src/app/views/offerings/ViewOffering.svelte",
   "seed": false,
   "uses": 10,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewGoldenPath",
   "line": 4780,
   "section": "Detail pages: one strong diagram of the entity in context, essentials visible, the rest folded",
   "kind": "builder",
-  "phase": "M5",
-  "area": "entity",
-  "target": "src/app/views/entity/ViewGoldenPath.svelte",
+  "phase": "M7",
+  "area": "offerings",
+  "target": "src/app/views/offerings/ViewGoldenPath.svelte",
   "seed": true,
   "uses": 7,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "viewExternal",
@@ -4232,13 +4234,14 @@
   "name": "offChoices",
   "line": 5721,
   "section": "Create infrastructure (design preview): locked steps, any service, a review before apply",
-  "kind": "logic",
-  "phase": "M7",
+  "kind": "replaced",
+  "phase": "retired",
   "area": "offerings",
-  "target": "src/app/views/offerings/offerings.ts",
+  "target": null,
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "replaced",
+  "by": "OffPicker.svelte's choices, grouped by what the catalog read knows"
  },
  {
   "name": "offPicker",
@@ -4250,7 +4253,7 @@
   "target": "src/app/views/offerings/OffPicker.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "claimBacked",
@@ -10748,12 +10751,12 @@
   "line": 9311,
   "section": "Producers Pacto installs (Crossplane providers and functions, Helm and OCI chart sources) and the cloud identity",
   "kind": "logic",
-  "phase": "M10",
-  "area": "arrives",
-  "target": "src/app/views/arrives/arrives.ts",
+  "phase": "M7",
+  "area": "kit",
+  "target": "src/app/kit/post.ts",
   "seed": false,
   "uses": 2,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "createMenu",

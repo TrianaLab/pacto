@@ -160,7 +160,12 @@ jobs:
     routes: [build, offerings, services]
     names: [invoices, kafka-topic, us-west]
     globals: [F, mGet]
-    real: 'offerings and golden paths read from /api/fleet answers through the page'
+    real: 'offerings and golden paths read from /api/fleet answers through the page (M7: the Offerings cards, the Use an offering picker and its search); a drafted or published block joining the catalog, and the starter offerings a demo cannot have, are arrives-with expectations until 510-S10 /api/block/*'
+    # with REAL=1 cat-test asserts these: no starter is in Offerings or the picker, no card is a browser draft, and New
+    # offering opens the builder; 510-S10 deletes the block when imported catalogs and builder drafts land
+    starters:
+      story: 510-S10 the platform builder
+      names: [http-route, certificate, dns-record, oidc-auth, vcluster, bucket, queue]
   - job: cv-test
     file: cv-test.mjs
     class: mock-only
@@ -189,7 +194,12 @@ jobs:
     routes: [golden-paths, metrics, offerings, services]
     names: [go-http-postgres, invoices]
     globals: [ladderOf, mGet, orgLadder]
-    real: 'claims read from the fleet entity answers'
+    real: 'claims read from the fleet entity answers; the request steps after Choices (contract change, impact, publish, applied, evidence) are arrives-with expectations until 510-S10 /api/block/plan, and ladderOf/orgLadder figures until 515-S13 environments'
+    # with REAL=1 claim-test asserts these steps show the arrives-with state of their story ([data-arrives]); a check on a
+    # route this build does not port yet (data-port=pending, another area) prints a skip line, never a pass
+    arrivesSteps:
+      - { story: 510-S10, steps: [2, 3, 4] }
+      - { story: 515-S13, note: 'Environments arrive with the platform map' }
   - job: src-test
     file: src-test.mjs
     class: data-bound

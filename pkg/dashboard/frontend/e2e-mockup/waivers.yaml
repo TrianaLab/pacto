@@ -128,3 +128,27 @@ waivers:
     expires: 2027-03-31
     landmarks: [publish-whom]
     actions: [Previous page, Next page, Turn badges off]
+  # The consumers table pages at 50 rows (the kit Table, verbatim): the mockup's postgresql has more consumers, the
+  # demo's fewer, so the demo draws one page and no pager. offerings.test.ts proves the pager on a 120-consumer answer.
+  - route: offering
+    owner: 600-M11 the demo profile at scale gives an offering more than 50 consumers
+    added: 2026-11-30
+    expires: 2026-12-31
+    actions: [Previous page, Next page]
+  # An inferred offering runs nowhere until a person accepts it: the real figure draws the one record Pacto read it from,
+  # where the mockup draws three resource places for kafka-topic, and the demo's xbucket has one tunable to the mockup's
+  # two. The header, figure and folds above match the mockup's markup, so the Audit log sits higher by that data alone.
+  - route: offering-accept
+    owner: 600-M7 an inferred offering shows its source, never resources it does not have
+    added: 2026-11-30
+    expires: 2026-12-31
+    landmarks:
+      - {id: audit-log, anyFold: true}
+  # The mockup's go-http-postgres created seven services, the demo's http-service one, so the figure is shorter and How a
+  # developer uses it rises above the fold. The header and every block above it match the mockup's markup.
+  - route: golden-path
+    owner: 600-M11 the demo profile at scale gives a golden path more created services
+    added: 2026-11-30
+    expires: 2026-12-31
+    landmarks:
+      - {id: developer-uses, anyFold: true}
