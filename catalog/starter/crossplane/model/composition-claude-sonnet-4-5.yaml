@@ -29,6 +29,12 @@ spec:
             {{- range (dig "resource" "status" "conditions" list $r) }}
             {{- if and (eq .type "Ready") (eq .status "True") }}{{ $ok = "True" }}{{ end }}
             {{- end }}
+            {{- /* An Envoy Gateway policy is ready once its Gateway accepted it: until then the gateway enforces no caller identity or quota. */}}
+            {{- range (dig "resource" "status" "ancestors" list $r) }}
+            {{- range (default (list) .conditions) }}
+            {{- if and (eq .type "Accepted") (eq .status "True") }}{{ $ok = "True" }}{{ end }}
+            {{- end }}
+            {{- end }}
             {{- $_ := set $ready $k $ok }}
             {{- end }}
             {{- $model := "claude-sonnet-4-5" }}
@@ -120,7 +126,7 @@ spec:
               name: {{ $name }}-caller
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: caller-identity
-                gotemplating.fn.crossplane.io/ready: "True"
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "caller-identity" | default "False" | quote }}
             spec:
               targetRefs: [{group: aigateway.envoyproxy.io, kind: AIGatewayRoute, name: {{ $name }}}]
               # The caller is the workload's service account token, verified against
@@ -140,7 +146,7 @@ spec:
               name: {{ $name }}-quota
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: quota
-                gotemplating.fn.crossplane.io/ready: "True"
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "quota" | default "False" | quote }}
             spec:
               targetRefs: [{group: aigateway.envoyproxy.io, kind: AIGatewayRoute, name: {{ $name }}}]
               rateLimit:
