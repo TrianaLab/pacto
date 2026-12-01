@@ -217,6 +217,19 @@ explains the three outcomes.
 
 ## Run it on a cluster { #run-it-on-a-cluster }
 
+Keep Argo CD or Flux: Pacto stops them shipping a breaking change and moves
+delivery to signed artifacts when you are ready. You turn on three rungs, one
+at a time:
+
+- **See:** the chart's `default` [profile](integrations/kubernetes/installation.md#pick-a-profile)
+  watches the cluster and reports each contract's verdict, with delivery off.
+- **Gate:** a health check holds an Argo CD Application or a Flux Kustomization
+  while its Pacto is `NonCompliant`
+  ([GitOps promotion gates](integrations/kubernetes/delivery-operations.md#gate-every-argo-cd-sync)).
+- **Deliver:** `delivery.enabled=true` lets Stages move a signed digest onto
+  your Flux or Argo CD source ([Deliver a change](integrations/kubernetes/delivery-operations.md)).
+  `delivery.enabled=false` leaves it and changes nothing that runs.
+
 For an evaluation cluster, the operator chart's quickstart profile installs
 an in-cluster registry, sign-in through Dex and [delivery](glossary.md#delivery):
 

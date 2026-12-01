@@ -647,12 +647,13 @@
   canonical_for: []
   pinned_by:
   - tests/architecture/collector_docs_test.go:73
-  claims_moved_to: 'P5j: rewritten into docs/quickstart.md#run-it-on-a-cluster (only what a reader needs; drawers hold the depth). Reference
-    detail stays in the reference pages; what was cut is listed in the P5j report.'
+  claims_moved_to: 'P7: docs/quickstart.md#run-it-on-a-cluster opens with the U8 message and the See, Gate, Deliver rungs over what the
+    branch ships (profile default, the GitOps promotion gates, delivery.enabled). profile observe, the gate and delivery annotations,
+    the adoption block and the first-value journey wait for 511-S9 (R-12) and 510-S8 (R-13).'
   anatomy: false
   max_words: 600
   llms_full: false
-  phase: P5j
+  phase: P7
   done: true
   pending: 511-S9, 510-S8
 - path: integrations/kubernetes/docs/detection.md
