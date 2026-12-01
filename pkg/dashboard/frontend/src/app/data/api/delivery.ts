@@ -5,7 +5,7 @@
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress, type AuditPage } from '../../../lib/api.ts';
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
-import { toast, openDialog } from '../../ui.svelte.ts';
+import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { cached, forget } from '../core.ts';
 import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
@@ -153,13 +153,24 @@ export function tempOf(env: Env): Temp[] {
   return (env.temporary ?? []).map((t) => ({ name: t.name, service: t.service, expires: t.expires ?? '', expired: !!t.expired, st: (t.expired ? 'expired' : 'running') as Temp['st'] })).sort((a, b) => a.expires.localeCompare(b.expires));
 }
 
+// The installation ladder's proposal (the mockup's ladder-perf row): one signed confirmation adds the inferred environments.
+// Offered only to a person the apiserver allows to confirm it; the confirmation is signed by whoever runs its command.
+export function ladderNeed(l: DeliveryInbox['ladder'] | undefined): NeedsYou | null {
+  if (!l?.canConfirm || !l.proposal?.length || l.unread) return null;
+  const names = l.proposal.map((r) => r.name).join(', ');
+  return { key: `ladder:${l.proposalDigest}`, title: `${names}: confirm the new environment`, ev: `Proposed from ${l.proposal.map((r) => r.source).join('; ')}. One signed confirmation adds it.`, acts: [[`ladder:${l.proposalDigest}`, `Confirm ${names}`]], href: '#/delivery', held: false };
+}
+let ladderProposal: DeliveryInbox['ladder'] | undefined;
+
 export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null } = {}): DlvModel {
   const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level).map((s) => [`${s.namespace}/${s.stage}`, s.proposal!.level!])) : undefined;
   const fl = more.inflight;
   const { rungs, ladders } = graphOf(env);
   for (const m of env.moving ?? []) { envAt.set(opKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
-  const needs = needsOf(inbox?.held ?? []);
-  const mine = new Set(needs.map((n) => n.key));
+  const mine = new Set(needsOf(inbox?.held ?? []).map((n) => n.key));
+  ladderProposal = inbox?.ladder ?? undefined;
+  const lad = ladderNeed(inbox?.ladder);
+  const needs = [...needsOf(inbox?.held ?? []), ...(lad ? [lad] : [])];
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
     toks: toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), movingTotal: env.movingTotal ?? 0, needs,
@@ -369,6 +380,10 @@ export type Promo = { _muted?: boolean; ver: string; outcome: 'verified' | 'refu
 export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
   from: { label: string; sub: string; href?: string } | null; targets: StageTarget[]; hist: Promo[]; promote: string; found: boolean;
+  // the Code view: each Stage of the service in the environment as the environments read answers it
+  code: CodeSpec | null;
+  // the values file the applier selects (status.applier.values) and the artifact the Stage runs; empty when not read
+  values: string; pointer: string;
   // the running artifact's lifecycle on this Stage (delivery-lifecycle): arrived, verified, re-checked, offered; empty when unread
   life: string;
   // why the Stage does not move to its newest candidate (delivery-progress); empty when it would or when unread
@@ -409,6 +424,11 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found: rows.length > 0,
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
     tone: !rows.length ? 'unknown' : bad?.tone ?? 'ok', from, targets, hist, promote: offer ? `promote:${offer.namespace}/${offer.stage}` : '',
+    values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
+    code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => {
+      const { namespace, stage, service: _s, environment, offers: _o, ...status } = r;
+      return { name: `${stage}.yaml`, kind: 'Stage', text: toYaml({ apiVersion: 'delivery.pacto.trianalab.io/v1alpha1', kind: 'Stage', metadata: { name: stage, namespace }, spec: { service: { name: svc }, environment }, status }).trimStart(), nodiff: true };
+    }) } : null,
     headline: !rows.length ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running || 'a version Pacto cannot name'}, verified in every placed target`,
   };
 }
@@ -536,7 +556,20 @@ export function confirmOf(id: string, w: Writes = WRITES): Done {
   } };
 }
 
+// Confirm the installation ladder's proposal: the dashboard signs nothing here, so confirming copies the command that signs
+// exactly this proposal as the person who runs it.
+export function ladderPlan(id: string): ActionPlan | null {
+  const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) return null;
+  const names = (l.proposal ?? []).map((r) => r.name).join(', ');
+  return { title: `Confirm ${names}: add it to the installation ladder`, plan: [`Run ${l.command}: it signs one confirmation of exactly this proposal as you`, `${names} becomes an environment Stages can promote to`], impact: 'No service moves until a Stage in it promotes.', why: 'You may confirm the installation ladder; the apiserver checks the record when it is applied.', signed: false, done: 'Copied the command', facts: (l.proposal ?? []).map((r) => [r.name, r.source] as [string, string]) };
+}
+async function ladderConfirm(id: string): Promise<Done> {
+  const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) throw new Error('the proposal changed: read it again');
+  await navigator.clipboard?.writeText(l.command).catch(() => {});
+  return { receipt: `Run ${l.command} to sign the confirmation.` };
+}
+
 // The kit's data-act hook: delivery answers its own ids and passes every other id on.
 const prevPlan = actions.plan, prevConfirm = actions.confirm;
-actions.plan = async (id) => (id.startsWith('undo:') ? undoPlan(id) : parse(id) ? decisionPlan(id) : parseP(id) ? promotePlan(id) : prevPlan(id));
-actions.confirm = async (id) => (parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id));
+actions.plan = async (id) => (id.startsWith('ladder:') ? ladderPlan(id) : id.startsWith('undo:') ? undoPlan(id) : parse(id) ? decisionPlan(id) : parseP(id) ? promotePlan(id) : prevPlan(id));
+actions.confirm = async (id) => (id.startsWith('ladder:') ? ladderConfirm(id) : parse(id) ? confirmOf(id) : parseP(id) ? promoteConfirm(id) : prevConfirm(id));

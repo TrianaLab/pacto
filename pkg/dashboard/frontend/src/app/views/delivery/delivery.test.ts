@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
@@ -71,6 +71,15 @@ describe('the Delivery data layer', () => {
     modelOf(ENV, INBOX); // the environments read places the change: its title names prod, never the digest it moves to
     expect(needsOf(INBOX.held!)[0].title).toBe('payments-service 1.5.0 → prod: approve the promotion');
     expect(needsOf(INBOX.held!)).toEqual([expect.objectContaining({ key: 'pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve'], ['hold:pay/payments-promote-2', 'Hold']] })]);
+  });
+
+  it('offers the installation ladder proposal to a person who may confirm it, and plans the command that signs it', () => {
+    const l = { proposal: [{ name: 'perf', source: 'namespaces *-perf, 3 found' }], proposalDigest: 'sha256:p', canConfirm: true, command: 'pacto delivery ladder confirm --proposal sha256:p' } as never;
+    expect(ladderNeed({ ...(l as object), canConfirm: false } as never)).toBeNull();
+    expect(ladderNeed(l)).toMatchObject({ title: 'perf: confirm the new environment', acts: [['ladder:sha256:p', 'Confirm perf']] });
+    modelOf(ENV, { ...INBOX, ladder: l } as never);
+    expect(ladderPlan('ladder:sha256:p')).toMatchObject({ title: 'Confirm perf: add it to the installation ladder', signed: false });
+    expect(ladderPlan('ladder:sha256:other')).toBeNull();
   });
 
   it('reads how far a service goes on its own from its Stages levels, stopping at an environment it cannot read', () => {
