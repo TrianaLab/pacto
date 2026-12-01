@@ -80,20 +80,37 @@ func scrubRender(b Block, objs []Object) []Object {
 		}
 	}
 	for _, o := range out {
-		if o["kind"] == "Secret" {
+		scrubSecrets(o)
+		for _, segs := range secret {
+			redact(o, segs)
+		}
+	}
+	return out
+}
+
+// scrubSecrets redacts the data and stringData of every Secret in v, at any
+// depth: a Secret inside a provider-kubernetes Object's manifest or a List's
+// items is a Secret too.
+func scrubSecrets(v any) {
+	switch x := v.(type) {
+	case map[string]any:
+		if x["kind"] == "Secret" {
 			for _, field := range []string{"data", "stringData"} {
-				if m, ok := o[field].(map[string]any); ok {
+				if m, ok := x[field].(map[string]any); ok {
 					for key := range m {
 						m[key] = redacted
 					}
 				}
 			}
 		}
-		for _, segs := range secret {
-			redact(o, segs)
+		for _, child := range x {
+			scrubSecrets(child)
+		}
+	case []any:
+		for _, child := range x {
+			scrubSecrets(child)
 		}
 	}
-	return out
 }
 
 // redact replaces the value at segs in node, when node holds one.
