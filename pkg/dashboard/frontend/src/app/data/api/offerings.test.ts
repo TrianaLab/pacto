@@ -19,12 +19,16 @@ describe('the catalog read', () => {
   beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
 
   it('turns closed parameters into what a consumer may set, never into fixed parts', () => {
-    expect(shapeOf([
+    const ps = [
       param({ path: 'size', type: 'string', enum: ['small', 'large'], default: 'small' }),
       param({ path: 'ha', type: 'boolean', tier: 'tunable' }),
       param({ path: 'storageGi', type: 'integer', minimum: 10, maximum: 1000 }),
       param({ path: 'note', type: 'string' }),
-    ] as never)).toEqual({ fixed: [], tune: [
+    ];
+    const sh = shapeOf(ps as never);
+    // each parameter keeps its schema field: the request form checks values against it
+    expect(sh.tune.map((t) => t.p)).toEqual(ps);
+    expect({ ...sh, tune: sh.tune.map(({ p: _p, ...t }) => t) }).toEqual({ fixed: [], tune: [
       { k: 'size', kind: 'enum', vals: ['small', 'large'], def: 'small' },
       { k: 'ha', kind: 'enum', vals: ['true', 'false'], def: undefined },
       { k: 'storageGi', kind: 'range', range: [10, 1000], def: undefined },

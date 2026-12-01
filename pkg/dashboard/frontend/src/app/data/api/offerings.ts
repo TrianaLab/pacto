@@ -8,12 +8,13 @@ import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 
 type Param = components['schemas']['Fleet.OfferingParameter'];
-export type Tune = { k: string; kind: 'enum' | 'range' | 'any'; vals?: string[]; range?: [number, number]; def?: string; type?: string };
+// p is the schema field the parameter comes from (bounds, pattern, tier, sensitive); an inferred offering's classes have none
+export type Tune = { k: string; kind: 'enum' | 'range' | 'any'; vals?: string[]; range?: [number, number]; def?: string; type?: string; p?: Param };
 export type Off = {
   n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; src: string; xrd: boolean;
   fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
   // what a service adds to its contract to consume it, as the server writes it
-  snippet?: { yaml: string; ref: string; digest: string };
+  snippet?: { yaml: string; ref: string; digest: string; entries?: components['schemas']['Fleet.ConsumeEntries'] };
   _muted?: boolean;
 };
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; url?: string; acceptable?: boolean; _muted?: boolean };
@@ -34,12 +35,81 @@ export function shapeOf(ps: readonly Param[] | null | undefined): { fixed: strin
   for (const p of ps ?? []) {
     const def = p.default == null ? undefined : String(p.default);
     const lo = p.minimum ?? p.exclusiveMinimum, hi = p.maximum ?? p.exclusiveMaximum;
-    if (p.enum?.length) tune.push({ k: p.path, kind: 'enum', vals: [...new Set(p.enum.map(String))], def });
-    else if (p.type === 'boolean') tune.push({ k: p.path, kind: 'enum', vals: ['true', 'false'], def });
-    else if (lo != null && hi != null && hi > lo) tune.push({ k: p.path, kind: 'range', range: [lo, hi], def });
-    else tune.push({ k: p.path, kind: 'any', type: p.type || 'any value', def });
+    if (p.enum?.length) tune.push({ k: p.path, kind: 'enum', vals: [...new Set(p.enum.map(String))], def, p });
+    else if (p.type === 'boolean') tune.push({ k: p.path, kind: 'enum', vals: ['true', 'false'], def, p });
+    else if (lo != null && hi != null && hi > lo) tune.push({ k: p.path, kind: 'range', range: [lo, hi], def, p });
+    else tune.push({ k: p.path, kind: 'any', type: p.type || 'any value', def, p });
   }
   return { fixed: [], tune };
+}
+
+// A parameter a team may not set from the request form, and why: a sensitive (writeOnly) field's value comes from a
+// secret the platform supplies, so the form never sets or shows it.
+export const lockedWhy = (t: Tune) => (t.p?.sensitive ? 'sensitive: its value comes from a secret the platform supplies, never from the request' : '');
+
+// A value checked against the parameter's schema field, as the server's refusal: its code and what is allowed. null when
+// the schema accepts it (an empty optional value is no value).
+export type Refusal = { code: 'ParameterOutOfRange' | 'ParameterRequired'; msg: string };
+export function refusalOf(t: Tune, raw: string): Refusal | null {
+  const v = raw.trim(), p = t.p;
+  if (!v) return p?.required ? { code: 'ParameterRequired', msg: `${t.k} needs a value.` } : null;
+  const out = (msg: string): Refusal => ({ code: 'ParameterOutOfRange', msg });
+  if (t.kind === 'enum') return t.vals?.includes(v) ? null : out(`${t.k} is one of ${(t.vals ?? []).join(', ')}.`);
+  const num = t.kind === 'range' || p?.type === 'integer' || p?.type === 'number';
+  if (num) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return out(`${t.k} is a number.`);
+    if (p?.type === 'integer' && !Number.isInteger(n)) return out(`${t.k} is a whole number.`);
+    const lo = p?.minimum ?? p?.exclusiveMinimum ?? t.range?.[0], hi = p?.maximum ?? p?.exclusiveMaximum ?? t.range?.[1];
+    const below = lo != null && (p?.minimum == null && p?.exclusiveMinimum != null ? n <= lo : n < lo);
+    const above = hi != null && (p?.maximum == null && p?.exclusiveMaximum != null ? n >= hi : n > hi);
+    if (below || above) return out(lo != null && hi != null ? `${t.k} goes from ${lo} to ${hi}.` : lo != null ? `${t.k} is at least ${lo}.` : `${t.k} is at most ${hi}.`);
+    return null;
+  }
+  if (p?.minLength != null && v.length < p.minLength) return out(`${t.k} has at least ${p.minLength} characters.`);
+  if (p?.maxLength != null && v.length > p.maxLength) return out(`${t.k} has at most ${p.maxLength} characters.`);
+  if (p?.pattern) { let re: RegExp | null = null; try { re = new RegExp(p.pattern, 'u'); } catch { re = null; } if (re && !re.test(v)) return out(`${t.k} must match ${p.pattern}.`); }
+  return null;
+}
+
+// The contract change a request makes, previewed from the server's snippet: its text up to the configurations block, then
+// each configuration entry with the server's values skeleton and the chosen values set at their paths. Pacto writes
+// nothing from it; the block plan (510-S10) is what checks and publishes a request.
+// ponytail: scalar values only (the request form sets scalars); a list or object parameter keeps the server's skeleton.
+export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<string, string>): string {
+  const sn = o.snippet; if (!sn) return '';
+  const cfgs = sn.entries?.configurations ?? [];
+  const at = sn.yaml.search(/^(# values and configuration.*\n)?configurations:/m);
+  const head = at < 0 ? sn.yaml : sn.yaml.slice(0, at);
+  if (!cfgs.length) return head;
+  const scalar = (t: Tune, v: string): unknown => (t.p?.type === 'boolean' ? v === 'true' : t.p?.type === 'integer' || t.p?.type === 'number' || t.kind === 'range' ? Number(v) : v);
+  const lines = [...head.trimEnd().split('\n').filter(Boolean), '# values and configuration need pactoVersion "2.4"; run pacto lock to pin the reference', 'configurations:'];
+  for (const c of cfgs) {
+    const values: Record<string, unknown> = JSON.parse(JSON.stringify(c.values ?? {})); // a copy (the page hands in a state proxy, which structuredClone refuses)
+    for (const t of o.tune) {
+      if (lockedWhy(t) || (cfgs.length > 1 && t.p?.configuration && t.p.configuration !== c.configuration)) continue;
+      const v = (vals[t.k] ?? t.def ?? '').trim(); if (!v || refusalOf(t, v)) continue;
+      const ks = t.k.split('.'); let m = values;
+      for (const k of ks.slice(0, -1)) m = (m[k] && typeof m[k] === 'object' ? m[k] : (m[k] = {})) as Record<string, unknown>;
+      m[ks.at(-1)!] = scalar(t, v);
+    }
+    lines.push(`  - name: ${c.name}`, ...(c.ref ? [`    ref: ${c.ref}`] : []), ...(c.configuration ? [`    configuration: ${c.configuration}`] : []), `    required: ${c.required}`);
+    const emit = (m: Record<string, unknown>, ind: string) => { for (const [k, v] of Object.entries(m)) { if (v && typeof v === 'object' && !Array.isArray(v)) { lines.push(`${ind}${k}:`); emit(v as Record<string, unknown>, ind + '  '); } else lines.push(`${ind}${k}: ${JSON.stringify(v)}`); } };
+    if (Object.keys(values).length) { lines.push('    values:'); emit(values, '      '); }
+  }
+  return lines.join('\n') + '\n';
+}
+
+// The services a person may request an offering for, as they type: their own teams' first, then any other declared
+// service they may change, prefix matches before the rest. A failed read of their own is only a shorter list.
+export type SvcChoice = { n: string; team: string; mine: boolean };
+export async function serviceChoices(text: string): Promise<SvcChoice[]> {
+  const q = { kinds: ['service' as const], declaration: 'declared' as const, template: 'exclude' as const, text: text.trim() || undefined, limit: 20 };
+  const [me, all] = await Promise.all([api.fleetEntities({ ...q, viewScope: 'me' }).catch(() => null), api.fleetEntities({ ...q, viewScope: 'fleet' })]);
+  const t = text.trim().toLowerCase(), seen = new Set<string>(), out: SvcChoice[] = [];
+  for (const [l, mine] of [[me, true], [all, false]] as const) for (const r of l?.entities ?? []) if (!seen.has(r.label)) { seen.add(r.label); out.push({ n: r.label, team: r.owner ?? '', mine }); }
+  const rank = (c: SvcChoice) => (c.mine ? 0 : 2) + (c.n.toLowerCase().startsWith(t) ? 0 : 1);
+  return out.sort((a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n));
 }
 
 // The signature of a golden path in the mockup's words: only a verified one is signed; anything else is not fine.
@@ -53,7 +123,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || r.owner || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
-    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined,
+    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest, entries: p.snippet.entries } : undefined,
   };
 }
 

@@ -20,6 +20,8 @@ if (ENV.REAL) {
     ok(/Use postgresql in a service/.test(await p.textContent('#app h1')) && /pinned by digest/.test(await p.textContent('#app .purpose')), `${w} the request page explains a claim in one line`);
     ok(await p.isVisible('#app input[name="svc"]'), `${w} step: pick the service, then closed parameters`);
     const env = A.find((x) => x.note); ok((await p.textContent('#app .ci-body')).includes(env.note), `${w} environments arrive with ${env.story}: "${env.note}"`);
+    // Review the change previews the contract change from the server's snippet, with the values in the address
+    await at(p, `#/offerings/postgresql/create?step=2&svc=${svc}&p.size=large`, '#app .ci-body'); { const t = (await p.locator('#app [data-plan]').textContent().catch(() => '')) || ''; ok(t.includes(`# pacto.yaml of ${svc}`) && /configurations:[\s\S]*ref: oci:[\s\S]*values:[\s\S]*size: "large"/.test(t), `${w} step 3 previews the contract change with the chosen values`); }
     for (const st of A.find((x) => x.steps).steps) { await at(p, `#/offerings/postgresql/create?step=${st}&svc=${svc}`, '#app .ci-body'); ok(await p.locator(`#app .ci-body [data-arrives="${A.find((x) => x.steps).story}"]`).isVisible(), `${w} step ${st + 1} arrives with ${A.find((x) => x.steps).story}`); }
     await at(p, `#/golden-paths/${gp}`, '#app .ph h1'); ok(await p.locator('#app .ph a.btn.primary', { hasText: 'Use in a service' }).isVisible(), `${w} golden path: primary "Use in a service"`);
     if (await at(p, `#/services/${svc}`, '#app .ph h1')) {

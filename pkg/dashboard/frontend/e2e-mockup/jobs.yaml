@@ -220,11 +220,11 @@ jobs:
     routes: [golden-paths, metrics, offerings, services]
     names: [go-http-postgres, invoices]
     globals: [ladderOf, mGet, orgLadder]
-    real: 'claims read from the fleet entity answers; the request steps after Choices (contract change, impact, publish, applied, evidence) are arrives-with expectations until 510-S10 /api/block/plan, and ladderOf/orgLadder figures until 515-S13 environments'
+    real: 'claims read from the fleet entity answers; the contract change previews from the snippet the server writes with the chosen values; the steps after it (impact, publish, applied, evidence) are arrives-with expectations until 510-S10 /api/block/plan, and ladderOf/orgLadder figures until 515-S13 environments'
     # with REAL=1 claim-test asserts these steps show the arrives-with state of their story ([data-arrives]); a check on a
     # route this build does not port yet (data-port=pending, another area) prints a skip line, never a pass
     arrivesSteps:
-      - { story: 510-S10, steps: [2, 3, 4] }
+      - { story: 510-S10, steps: [3, 4] }
       - { story: 515-S13, note: 'Environments arrive with the platform map' }
   - job: src-test
     file: src-test.mjs

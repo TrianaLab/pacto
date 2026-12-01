@@ -5,11 +5,13 @@ const plan = vi.fn();
 const accept = vi.fn();
 const declare = vi.fn();
 const declareAccept = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b) } }));
+const entities = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b) } }));
 const { ui } = await import('../../ui.svelte.ts');
 const { default: Area } = await import('./Area.svelte');
 const { route } = await import('../../router.ts');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
+const { shapeOf, refusalOf, planPreview } = await import('../../data/api/offerings.ts');
 
 const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const off = (o: Partial<Off>): Off => ({ n: 'postgresql', key: 'postgresql', v: '17.0.0', prov: 'declared', pub: 'ci@acme', src: 'provided by postgresql', xrd: false, fixed: [], tune: [{ k: 'size', kind: 'enum', vals: ['small', 'large'], def: 'small' }], life: 'supported', consumers: 8, hidden: 0, requestable: true, ...o });
@@ -23,7 +25,7 @@ const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', 
 
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept]) f.mockReset(); });
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities]) f.mockReset(); });
   const show = (hash: string, props: Record<string, unknown>) => {
     location.hash = hash;
     const r = route(hash);
@@ -54,7 +56,8 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.gpcards .tkids')?.textContent).toBe('no services yet');
   });
 
-  it('picks an offering for a service, renders its choices read-only and says the change arrives with the platform builder', () => {
+  it('picks an offering for a service, renders its choices as controls and says the later steps arrive with the platform builder', () => {
+    entities.mockResolvedValue({ entities: [] });
     show('#/offerings/postgresql/create?step=0&svc=gifts', { catalog: cat, off: cat.offerings[0] });
     expect(document.querySelector('h1')?.textContent).toBe('Use an offering in gifts');
     expect(document.querySelector('a.pk-i')?.getAttribute('href')).toBe('#/offerings/postgresql/create?step=1&svc=gifts');
@@ -62,15 +65,88 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined;
     show('#/offerings/postgresql/create?step=1', { catalog: cat, off: cat.offerings[0] });
     expect(document.querySelector('h1')?.textContent).toBe('Use postgresql in a service');
-    expect([...document.querySelectorAll('.ci-envv select, .ci-envv input')].every((x) => (x as HTMLInputElement).disabled)).toBe(true);
+    expect([...document.querySelectorAll('.ci-envv select, .ci-envv input')].some((x) => (x as HTMLInputElement).disabled)).toBe(false);
     expect(document.querySelector('[data-cinext]')?.textContent).toBe('See the contract change');
     expect(document.querySelectorAll('.pipe .locked').length).toBe(5);
     unmount(app!); app = undefined;
-    show('#/offerings/postgresql/create?step=2', { catalog: cat, off: cat.offerings[0] });
+    show('#/offerings/postgresql/create?step=3', { catalog: cat, off: cat.offerings[0] });
     expect(document.querySelector('[data-arrives]')?.textContent).toContain("arrives with the platform builder's plan");
     unmount(app!); app = undefined;
     show('#/offerings/nope/create?step=1', { catalog: cat, off: null });
     expect(document.querySelector('.empty b')?.textContent).toBe('No offering named nope');
+  });
+
+  // the demo's postgresql: an enum, a range, a boolean, a nested integer and a sensitive field, with the server's snippet
+  const pg = off({
+    tune: shapeOf([
+      { path: 'size', configuration: 'default', tier: 'tunable', required: true, sensitive: false, type: 'string', enum: ['small', 'medium', 'large'], default: 'small' },
+      { path: 'storageGi', configuration: 'default', tier: 'tunable', required: true, sensitive: false, type: 'integer', minimum: 10, maximum: 1000 },
+      { path: 'highAvailability', configuration: 'default', tier: 'contract', required: false, sensitive: false, type: 'boolean', default: false },
+      { path: 'backups.retentionDays', configuration: 'default', tier: 'tunable', required: false, sensitive: false, type: 'integer', minimum: 1, maximum: 35, default: 7 },
+      { path: 'adminPassword', configuration: 'default', tier: 'contract', required: false, sensitive: true, type: 'string' },
+    ]).tune,
+    snippet: { ref: 'oci://r/postgresql', digest: 'sha256:d', yaml: 'dependencies:\n  - name: postgresql\n    ref: oci://r/postgresql\n# values and configuration need pactoVersion "2.4"; run pacto lock to pin the reference\nconfigurations:\n  - name: postgresql\n', entries: { configurations: [{ name: 'postgresql', ref: 'oci://r/postgresql:17.0.1', required: true, values: { size: 'small', storageGi: 10 } }] } },
+  });
+  const field = (k: string) => document.querySelector<HTMLInputElement & HTMLSelectElement>(`[name="p.${k}"]`)!;
+  const set = (k: string, v: string, ev: 'input' | 'change' = 'change') => { const el = field(k); el.value = v; el.dispatchEvent(new Event(ev, { bubbles: true })); flushSync(); };
+
+  it('suggests the services a person may request for as they type, their own first', async () => {
+    entities.mockImplementation(async (q: { text?: string; viewScope?: string }) => {
+      const all = [{ label: 'payments-service', owner: 'payments-team' }, { label: 'orders-service', owner: 'orders-team' }, { label: 'pay-agent', owner: 'payments-team' }];
+      const mine = q.viewScope === 'me' ? all.filter((r) => r.owner === 'payments-team') : all;
+      return { entities: mine.filter((r) => !q.text || r.label.includes(q.text)) };
+    });
+    show('#/offerings/postgresql/create?step=1', { catalog: cat, off: pg });
+    const inp = document.querySelector<HTMLInputElement>('input[name="svc"]')!;
+    expect(inp.getAttribute('list')).toBe('ci-svcs');
+    inp.value = 'pay'; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    expect(entities).toHaveBeenCalledWith(expect.objectContaining({ kinds: ['service'], declaration: 'declared', template: 'exclude', text: 'pay', viewScope: 'me' }));
+    expect([...document.querySelectorAll('#ci-svcs option')].map((o) => [(o as HTMLOptionElement).value, o.textContent])).toEqual([['pay-agent', 'payments-team'], ['payments-service', 'payments-team']]);
+  });
+
+  it('makes every tunable parameter a control within its schema, locks a sensitive one and previews the change with the values', async () => {
+    entities.mockResolvedValue({ entities: [] });
+    show('#/offerings/postgresql/create?step=1&svc=gifts', { catalog: cat, off: pg });
+    expect([field('size').tagName, field('storageGi').type, field('storageGi').min, field('storageGi').max, field('highAvailability').tagName, field('backups.retentionDays').value]).toEqual(['SELECT', 'number', '10', '1000', 'SELECT', '7']);
+    expect([...field('highAvailability').options].map((o) => o.value)).toEqual(['true', 'false']);
+    expect(field('adminPassword').disabled).toBe(true);
+    expect(field('adminPassword').closest('label')?.textContent).toContain('Locked: sensitive');
+    set('size', 'large');
+    expect(location.hash).toContain('p.size=large');
+    set('storageGi', '200');
+    expect(location.hash).toContain('p.storageGi=200');
+    set('highAvailability', 'true');
+    set('storageGi', '5000', 'input');
+    expect(document.querySelector('.ferr[data-err="storageGi"]')?.textContent).toBe('ParameterOutOfRange storageGi goes from 10 to 1000.');
+    expect(field('storageGi').getAttribute('aria-invalid')).toBe('true');
+    set('storageGi', '5000');
+    expect(location.hash).toContain('p.storageGi=200');
+    set('storageGi', '300');
+    expect(document.querySelector('.ferr')).toBeNull();
+    // Review the change, on the same mounted page: the server's snippet with the chosen values, and nothing written
+    unmount(app!); app = undefined;
+    show(location.hash.replace('step=1', 'step=2'), { catalog: cat, off: pg });
+    const yaml = document.querySelector('[data-plan]')?.textContent ?? '';
+    expect(yaml).toContain('# pacto.yaml of gifts\ndependencies:');
+    expect(yaml).toContain('    values:\n      size: "large"\n      storageGi: 300\n      highAvailability: true\n      backups:\n        retentionDays: 7\n');
+    expect(yaml).not.toContain('adminPassword');
+  });
+
+  it('refuses a value the schema does not allow with the server code', () => {
+    const [size, gi, , days] = pg.tune;
+    expect(refusalOf(gi, '9')?.code).toBe('ParameterOutOfRange');
+    expect(refusalOf(gi, '10.5')?.msg).toBe('storageGi is a whole number.');
+    expect(refusalOf(gi, '')?.code).toBe('ParameterRequired');
+    expect(refusalOf(days, '')).toBeNull();
+    expect(refusalOf(size, 'huge')?.msg).toBe('size is one of small, medium, large.');
+    expect(refusalOf(size, 'medium')).toBeNull();
+  });
+
+  it('previews from the values the page holds as state (a proxy), never failing to copy them', () => {
+    const c = pg.snippet!.entries!.configurations![0];
+    const held = { ...pg, snippet: { ...pg.snippet!, entries: { configurations: [{ ...c, values: new Proxy({ ...c.values }, {}) }] } } };
+    expect(planPreview(held, { size: 'medium' })).toContain('      size: "medium"\n');
   });
 
   it('publishes a new service: the plan, then a draft when the host has no signing login', async () => {
