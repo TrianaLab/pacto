@@ -207,6 +207,14 @@ billing export. A cost source Pacto could not read is listed with its
 status and the answer is `partial`, so a missing figure means unknown. The
 MCP tool `pacto_fleet_cost` and `GET /api/fleet/cost` answer the same.
 
+`pacto dashboard` takes the same `--opencost` flag, also as
+`PACTO_DASHBOARD_OPENCOST`. A fleet command that reads a registry with
+`--discover`, and a dashboard with `--registry`, also reads the cost data
+sources published under it with `pacto block publish source/<name>`. Each
+data source of that registry is listed as one row of `pacto fleet status`.
+Two delivery appliers that claim the same cluster and namespace show
+`ApplierOverlap` on both rows.
+
 ## One question, three surfaces
 
 A person and an agent ask the same question in the same words. Each row names
