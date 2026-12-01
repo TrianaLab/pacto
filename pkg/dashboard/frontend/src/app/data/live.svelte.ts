@@ -58,6 +58,9 @@ export function setPaused(p: boolean) {
 }
 
 export function startLive() {
+  // A host whose state moves outside the page (the browser demo's promoter after each step, or a switch of person)
+  // dispatches pacto:refresh: the page reads again now, as a new snapshot would, not at the next poll.
+  window.addEventListener('pacto:refresh', () => { forceTick(true); void loadInbox(); });
   void liveTick();
 }
 
