@@ -41,7 +41,6 @@ crawler:
   - { defect: D-33.1, match: '^(contract|revision)@\d+ text:a$', got: 'no suggestions' }
   - { defect: D-33.2, match: '^(contract|revision)@\d+ text:b$', got: 'no suggestions' }
   - { defect: D-33.3, match: '^changes@\d+ text:Service or', got: 'no suggestions' }
-  - { defect: D-36, match: '^(home(-[a-z]+)?|me)@\d+ canvas:Fleet map', got: 'nothing happened' }
   - { defect: D-38.1, match: '^(contract|revision|compare)@\d+ select:Signed by$' }
   - { defect: D-38.2, match: '^(contract|revision|compare)@\d+ slider:Start of the range$' }
   - { defect: D-38.3, match: '^(contract|revision|compare)@\d+ text:j$' }

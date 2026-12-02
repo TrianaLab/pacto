@@ -100,6 +100,22 @@ const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET
 const results = []; // { route, vp, key, nth, kind, label, sel, eff, editable, suggest, err, parent }
 const linkTargets = new Map(); // href -> first {route, vp, sel, label}
 
+// A canvas is clicked on something it draws: a node sits wherever its layout and the camera put it, so the probe walks a
+// sunflower out from the centre and takes the first point where the map shows a pointer cursor (the mockup and the
+// real map both set it over anything a click acts on); the centre when nothing under the probe does. The scroll and
+// the probe's hover happen before the effect is armed, so only the click itself counts.
+// ponytail: 8 px probe spacing out to 240 px; widen if a map ever draws its nodes sparser than that around the centre
+async function canvasTarget(p, el, bb) {
+  const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
+  for (let i = 0; i < 900; i++) {
+    const r = 8 * Math.sqrt(i), th = i * 2.39996, x = cx + r * Math.cos(th), y = cy + r * Math.sin(th);
+    if (x < Math.max(bb.x, 0) || x > Math.min(bb.x + bb.width, p.viewportSize().width) || y < Math.max(bb.y, 0) || y > Math.min(bb.y + bb.height, p.viewportSize().height)) continue;
+    await p.mouse.move(x, y);
+    if ((await el.evaluate((c) => c.style.cursor)) === 'pointer') return { x, y };
+  }
+  return { x: cx, y: cy };
+}
+
 async function crawlRoute(ctx, r, vp) {
   const p = await ctx.newPage(); p.setDefaultTimeout(3000);
   const perr = []; p.on('pageerror', (e) => perr.push(e.message.slice(0, 140)));
@@ -144,7 +160,7 @@ async function crawlRoute(ctx, r, vp) {
         rec.editable = v1 !== v0; rec.eff = rec.editable ? 'value' : 'none'; dirty = true;
       } else {
         // a click control (button, chip, tab, in-dialog link, canvas)
-        if (c.kind === 'canvas') { const bb = await el.boundingBox(); if (bb) await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2); } else { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); await el.click({ timeout: 2000 }); }
+        if (c.kind === 'canvas') { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); const bb = await el.boundingBox(); if (bb) { const at = await canvasTarget(p, el, bb); await p.evaluate(() => window.__ctl.arm()); await p.mouse.click(at.x, at.y); } } else { await el.evaluate((x) => x.scrollIntoView({ block: 'center', inline: 'center' })); await el.click({ timeout: 2000 }); }
         dirty = true; await p.waitForTimeout(450);
         const fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         const got = [fx.nav && 'nav', fx.dom && 'dom', fx.scroll && 'scroll', fx.focus && 'focus', api && 'api', dl && 'download', pop && 'popup'].filter(Boolean);

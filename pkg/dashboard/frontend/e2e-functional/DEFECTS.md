@@ -105,7 +105,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-33.1 | contracts | The revision picker `input[name=a]` suggests only for a version prefix (`1.` works); for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
 | D-33.2 | contracts | The revision picker `input[name=b]` suggests only for a version prefix; for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
 | D-33.3 | changes | "Service or service@version" on Changes suggests nothing. | crawl; gaps |
-| D-36 | home | A click on the centre of the fleet map canvas selects nothing. On the mockup the same click selects the node under it, which suggests the map draws less than the mockup. | crawl (canvas) |
 | D-37 | build | On Build > Environments, a pointer click on "Move <env> earlier" never lands (Playwright's actionability wait never settles). | crawl build-envs |
 | D-38.1 | contracts | Version history has no "Signed by" filter (contract, revision, compare). | crawl; gaps UC-VERSION-HISTORY |
 | D-38.2 | contracts | Version history has no range slider ("Start of the range"). | crawl; gaps UC-VERSION-HISTORY |
