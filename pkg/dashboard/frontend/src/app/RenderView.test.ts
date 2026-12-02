@@ -54,4 +54,20 @@ describe('RenderView', () => {
     await settle();
     expect(page.hasAttribute('aria-busy')).toBe(false);
   });
+
+  it('runs live ticks that land while the page reads as one read after it, never one read each', async () => {
+    let calls = 0; const pending: (() => void)[] = [];
+    AREAS.metrics = async () => ({ default: Probe, load: () => { calls++; return new Promise((r) => pending.push(() => r({ n: calls }))); } });
+    app = mount(RenderView, { target: document.body, props: { res: route('#/metrics') } });
+    await settle();
+    for (let i = 0; i < 5; i++) { live.tick++; await settle(); }
+    expect(calls).toBe(1);
+    pending.shift()!();
+    await settle();
+    expect(calls).toBe(2);
+    pending.shift()!();
+    await settle();
+    expect(calls).toBe(2);
+    expect(document.querySelector('h1.probe')?.textContent).toBe('2');
+  });
 });

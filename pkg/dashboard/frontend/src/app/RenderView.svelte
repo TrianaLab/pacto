@@ -18,7 +18,15 @@
   // the page region says it is busy while its data reads (assistive technology and the suite's settle wait on it)
   const busy = (on: boolean) => { const a = document.getElementById('app'); if (on) a?.setAttribute('aria-busy', 'true'); else a?.removeAttribute('aria-busy'); };
 
+  // A re-read of the page already reading waits for it and runs once after it: live moves can land faster than a slow
+  // engine answers a page (WebKit with the browser demo's search-indexer, one move every 1.5 s), and stacking a read per
+  // move grows the engine's queue until the page stops answering.
+  let running = '';
+  let queued: Extract<Resolved, { kind: 'area' }> | null = null;
   async function read(r: Extract<Resolved, { kind: 'area' }>) {
+    if (running === r.key) { queued = r; return; }
+    running = r.key;
+    queued = null;
     const my = ++seq;
     busy(true);
     try {
@@ -34,7 +42,13 @@
       error = (e as Error).message || 'Pacto did not answer';
       shown = r.key;
     } finally {
-      if (my === seq) busy(false);
+      if (my === seq) {
+        busy(false);
+        running = '';
+        const q = queued;
+        queued = null;
+        if (q) void read(q);
+      }
     }
   }
 
@@ -44,7 +58,7 @@
     if (res.kind === 'area') {
       const r = res;
       untrack(() => read(r));
-    } else seq++;
+    } else { seq++; running = ''; queued = null; }
   });
 
   // a new page starts at the top, titled by its heading; the same page under a new query keeps the reader's place
