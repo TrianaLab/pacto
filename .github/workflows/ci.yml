@@ -761,7 +761,7 @@ jobs:
     if: needs.changes.outputs.delivery == 'true' || needs.changes.outputs.delivery_ui == 'true' || startsWith(github.head_ref, 'changeset-release/') || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
-      issues: write
+      issues: write # the called workflow opens the nightly failure issue
     uses: ./.github/workflows/delivery-demo.yml
     with:
       images-artifact: delivery-images

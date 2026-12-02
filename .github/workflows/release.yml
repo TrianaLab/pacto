@@ -42,8 +42,8 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      pull-requests: write
+      contents: write # pushes the Version PR branch
+      pull-requests: write # opens and updates the Version PR
     steps:
       # changesets runs push-only, opens the Version PR, and publishes nothing —
       # it is not a release publisher and not part of recovery, so it uses the
@@ -182,7 +182,7 @@ jobs:
     if: needs.detect.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # pushes the core release tag
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: contains(fromJSON(needs.detect.outputs.units_json), 'core')
@@ -216,9 +216,11 @@ jobs:
       - name: Verify core is ready for the Kubernetes line
         env:
           CORE_TAG: v${{ needs.detect.outputs.core_version }}
+          CORE_CHANGED: ${{ contains(fromJSON(needs.detect.outputs.units_json), 'core') }}
+          CORE_TAG_RESULT: ${{ needs.core-tag.result }}
         run: |
-          if ${{ contains(fromJSON(needs.detect.outputs.units_json), 'core') }}; then
-            [ "${{ needs.core-tag.result }}" = "success" ] \
+          if [ "$CORE_CHANGED" = true ]; then
+            [ "$CORE_TAG_RESULT" = "success" ] \
               || { echo "::error::core changed but core-tag did not succeed"; exit 1; }
             echo "core changed -> core-tag succeeded ($CORE_TAG)"
           else
@@ -240,7 +242,7 @@ jobs:
     if: needs.detect.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
-      packages: write
+      packages: write # creates the release ledger in GHCR
     env:
       PACTO_LEDGER_REPO: ghcr.io/trianalab/pacto-release-ledger
       PACTO_ALLOW_PROD: '1'
@@ -288,7 +290,7 @@ jobs:
     needs: [detect, ledger-init]
     if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'dashboard-image')
     permissions:
-      packages: write
+      packages: write # pushes the per-arch image by digest
     strategy:
       fail-fast: false
       matrix:
@@ -323,9 +325,12 @@ jobs:
           fi
       - name: Build + push by digest (native ${{ matrix.arch }})
         env:
+          CACHE_FLAGS: ${{ steps.cache.outputs.flags }}
           VER: ${{ needs.detect.outputs.core_version }}
           SRC: ${{ needs.detect.outputs.source_sha }}
         run: |
+          # The cache step writes zero or more whole buildx flags.
+          read -ra cache_flags <<< "$CACHE_FLAGS"
           # One provenance per image: the merge job attests the index, signed; BuildKit's
           # unsigned per-child statement would be a second, unverifiable one.
           # It also keeps containerimage.digest the platform manifest the merge probe
@@ -336,7 +341,7 @@ jobs:
             --label "org.opencontainers.image.version=$VER" \
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=$SRC" \
-            ${{ steps.cache.outputs.flags }} \
+            "${cache_flags[@]}" \
             --provenance=false \
             --output type=image,name=ghcr.io/trianalab/pacto/dashboard,push-by-digest=true,push=true \
             --metadata-file /tmp/meta.json .
@@ -356,7 +361,7 @@ jobs:
     if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'dashboard-image')
     runs-on: ubuntu-latest
     permissions:
-      packages: write
+      packages: write # pushes the image index and its SBOM
       # id-token and attestations sign and store the SLSA build provenance of the index.
       id-token: write
       attestations: write
@@ -472,7 +477,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      packages: write # pushes the contract bundle and the ledger record
     env:
       PACTO_LEDGER_REPO: ghcr.io/trianalab/pacto-release-ledger
       PACTO_RELEASE_TXN: ${{ needs.detect.outputs.transaction_id }}
@@ -506,9 +511,11 @@ jobs:
       # adapter staging uses — verify / absent-push / identical-skip / conflict-fail
       # / record — instead of inline state transitions.
       - name: Build + validate the dashboard contract bundle
+        env:
+          VER: ${{ needs.detect.outputs.core_version }}
         run: |
           make gen-bundle
-          go run ./cmd/pacto validate ./pactos/pacto-dashboard --set service.version=${{ needs.detect.outputs.core_version }}
+          go run ./cmd/pacto validate ./pactos/pacto-dashboard --set service.version="$VER"
       - name: Publish the contract bundle (shared adapter)
         env:
           REF: ghcr.io/trianalab/pacto/dashboard-contract:${{ needs.detect.outputs.core_version }}
@@ -532,7 +539,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      packages: write # pushes the catalog and the ledger record
       # id-token signs the catalog keyless (externalcatalog.DefaultSigner).
       id-token: write
     env:
@@ -593,7 +600,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      packages: write # pushes the starter pack and the ledger record
       # id-token signs the pack and every entry keyless.
       id-token: write
     env:
@@ -662,7 +669,7 @@ jobs:
     if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'demo-bundles')
     runs-on: ubuntu-latest
     permissions:
-      packages: write
+      packages: write # pushes the demo bundles and the ledger record
     env:
       PACTO_LEDGER_REPO: ghcr.io/trianalab/pacto-release-ledger
       PACTO_RELEASE_TXN: ${{ needs.detect.outputs.transaction_id }}
@@ -710,7 +717,9 @@ jobs:
         run: release/scripts/publish-demo-bundles.sh --push
       - name: Record in the ledger
         if: steps.v.outputs.state == 'absent'
-        run: bash release/orchestrator/ledger.sh record "$PACTO_RELEASE_TXN" demo-bundles "ghcr.io/trianalab/pacto" "${{ needs.detect.outputs.core_version }}" "n/a" complete
+        env:
+          VER: ${{ needs.detect.outputs.core_version }}
+        run: bash release/orchestrator/ledger.sh record "$PACTO_RELEASE_TXN" demo-bundles "ghcr.io/trianalab/pacto" "$VER" "n/a" complete
 
   # pacto-publishes: demo-compose
   # The clone-free Compose demo: the canonical acceptance scenario (tests/acceptance/
@@ -740,7 +749,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      packages: write # pushes the Compose demo and the ledger record
     env:
       PACTO_LEDGER_REPO: ghcr.io/trianalab/pacto-release-ledger
       PACTO_RELEASE_TXN: ${{ needs.detect.outputs.transaction_id }}
@@ -800,10 +809,11 @@ jobs:
         id: project
         env:
           VER: ${{ needs.detect.outputs.core_version }}
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
         run: |
           go run ./tests/acceptance/scenario/project demo \
             -out "$RUNNER_TEMP/compose.yaml" \
-            -pacto-image "ghcr.io/trianalab/pacto/dashboard@${{ steps.image.outputs.digest }}" \
+            -pacto-image "ghcr.io/trianalab/pacto/dashboard@$IMAGE_DIGEST" \
             -version "$VER"
           # The content identity, computed before anything is uploaded: this is the
           # blob `docker compose publish` puts in the artifact's one layer, so it is
@@ -826,7 +836,7 @@ jobs:
     if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'k8s-module')
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # pushes the Kubernetes module tag
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -861,7 +871,7 @@ jobs:
     needs: [detect, core-ready, ledger-init]
     if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'operator-image')
     permissions:
-      packages: write
+      packages: write # pushes the per-arch image by digest
     strategy: &k8s-image-arches
       fail-fast: false
       matrix:
@@ -904,9 +914,12 @@ jobs:
           fi
       - name: Build + push by digest (native ${{ matrix.arch }})
         env:
+          CACHE_FLAGS: ${{ steps.cache.outputs.flags }}
           VER: ${{ needs.detect.outputs.k8s_version }}
           SRC: ${{ needs.detect.outputs.source_sha }}
         run: |
+          # The cache step writes zero or more whole buildx flags.
+          read -ra cache_flags <<< "$CACHE_FLAGS"
           # BUILD_ARGS is word-split on purpose: it holds whole flags with no spaces
           # inside a value (the delivery target and CMD, the operator's dashboard image).
           # One provenance per image: the merge job attests the index, signed; BuildKit's
@@ -923,7 +936,7 @@ jobs:
             --label "org.opencontainers.image.version=$VER" \
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=$SRC" \
-            ${{ steps.cache.outputs.flags }} \
+            "${cache_flags[@]}" \
             --provenance=false \
             --output "type=image,name=$IMAGE_REPO,push-by-digest=true,push=true" \
             --metadata-file /tmp/meta.json .
@@ -947,7 +960,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      packages: write
+      packages: write # pushes the image index and its SBOM
       # id-token and attestations sign and store the SLSA build provenance of the index.
       id-token: write
       attestations: write
@@ -1063,7 +1076,7 @@ jobs:
     needs: [detect, core-ready, ledger-init]
     if: needs.detect.outputs.release == 'true' && contains(fromJSON(needs.detect.outputs.units_json), 'delivery-image')
     permissions:
-      packages: write
+      packages: write # pushes the per-arch image by digest
     strategy: *k8s-image-arches
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -1081,7 +1094,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      packages: write
+      packages: write # pushes the image index and its SBOM
       # id-token and attestations sign and store the SLSA build provenance of the index.
       id-token: write
       attestations: write
@@ -1114,8 +1127,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      packages: write
-      id-token: write
+      packages: write # pushes the chart, its signature and the ledger record
+      id-token: write # signs the chart keyless
     defaults:
       run:
         working-directory: integrations/kubernetes
@@ -1140,7 +1153,10 @@ jobs:
       - name: Install crane
         uses: ./.github/actions/setup-crane
       - name: Log in to GHCR (Helm)
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username ${{ github.actor }} --password-stdin
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io --username "$GHCR_USER" --password-stdin
       - name: Log in to GHCR (Cosign/ORAS)
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -1150,6 +1166,9 @@ jobs:
       - name: Verify against the ledger (fail-closed on a conflicting digest)
         id: v
         working-directory: .
+        env:
+          VERSION: ${{ needs.detect.outputs.k8s_version }}
+          SOURCE_SHA: ${{ needs.detect.outputs.source_sha }}
         run: |
           want="$(bash release/orchestrator/ledger.sh digest "$PACTO_RELEASE_TXN" "$UNIT")"
           # Pass the source revision + version so a push-before-record crash is
@@ -1157,8 +1176,8 @@ jobs:
           # chart's manifest provenance (org.opencontainers.image.revision/version)
           # matches this transaction, instead of failing closed on the un-recorded tag.
           state="$(bash release/orchestrator/verify-oci.sh \
-            "$CHART_REPO:${{ needs.detect.outputs.k8s_version }}" \
-            "$want" "${{ needs.detect.outputs.source_sha }}" "${{ needs.detect.outputs.k8s_version }}")"
+            "$CHART_REPO:$VERSION" \
+            "$want" "$SOURCE_SHA" "$VERSION")"
           echo "state=$state" >> "$GITHUB_OUTPUT"
       # Item 8: the IMMUTABLE chart and the MUTABLE Artifact Hub alias are separate
       # publication results. Package + push + RECORD the chart digest immediately
@@ -1230,7 +1249,7 @@ jobs:
       !contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # pushes the versioned site to gh-pages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1294,7 +1313,7 @@ jobs:
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # creates the GitHub Release and moves the major tag
       # id-token and attestations sign and store the SLSA build provenance of the binaries.
       id-token: write
       attestations: write

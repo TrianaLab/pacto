@@ -15,9 +15,12 @@ import (
 // a branch name, a workflow_dispatch input) becomes shell code. Such values reach
 // a script only through env:, where the shell reads them as data. This gate
 // reads every workflow and action in the repository and fails on an
-// ${{ inputs.* }} or ${{ github.event.* }} inside a run: block.
+// ${{ inputs.* }}, ${{ github.event.* }}, ${{ github.head_ref }}, actor name,
+// step or job output, secret or env value inside a run: block or a
+// github-script script: (outputs carry what an earlier step read, secrets
+// would be pasted into the script's text).
 
-var untrustedInRun = regexp.MustCompile(`\$\{\{[^}]*\b(inputs|github\.event)\.`)
+var untrustedInRun = regexp.MustCompile(`\$\{\{[^}]*\b(inputs\.|github\.event\.|github\.head_ref|github\.(triggering_)?actor|steps\.[^}]*\.outputs|needs\.[^}]*\.outputs|secrets\.|env\.)`)
 
 // runInjections returns "path: run block" for every run: value in doc that
 // expands an untrusted expression.
@@ -32,7 +35,7 @@ func runInjections(name string, doc []byte) ([]string, error) {
 		switch v := n.(type) {
 		case map[string]any:
 			for k, c := range v {
-				if s, ok := c.(string); ok && k == "run" && untrustedInRun.MatchString(s) {
+				if s, ok := c.(string); ok && (k == "run" || k == "script") && untrustedInRun.MatchString(s) {
 					hits = append(hits, name+at+": "+strings.TrimSpace(s))
 				}
 				walk(c, at+"."+k)
@@ -76,11 +79,17 @@ func TestNoUntrustedExpressionInRunBlocks(t *testing.T) {
 // The gate's own cases: what it must catch and what it must leave alone.
 func TestRunInjectionsCases(t *testing.T) {
 	for doc, want := range map[string]int{
-		"jobs:\n  a:\n    steps:\n      - run: echo ${{ github.event.pull_request.title }}\n":                       1,
-		"runs:\n  steps:\n    - run: make ${{ inputs.target }}\n":                                                   1,
-		"jobs:\n  a:\n    steps:\n      - run: echo ${{github.event.inputs.source_sha}}\n":                          1,
-		"jobs:\n  a:\n    steps:\n      - env:\n          X: ${{ inputs.x }}\n        run: echo \"$X\"\n":           0,
-		"jobs:\n  a:\n    steps:\n      - name: ${{ inputs.target }}\n        run: echo ${{ needs.d.outputs.v }}\n": 0,
+		"jobs:\n  a:\n    steps:\n      - run: echo ${{ github.event.pull_request.title }}\n":                                    1,
+		"runs:\n  steps:\n    - run: make ${{ inputs.target }}\n":                                                                1,
+		"jobs:\n  a:\n    steps:\n      - run: echo ${{github.event.inputs.source_sha}}\n":                                       1,
+		"jobs:\n  a:\n    steps:\n      - env:\n          X: ${{ inputs.x }}\n        run: echo \"$X\"\n":                        0,
+		"jobs:\n  a:\n    steps:\n      - name: ${{ inputs.target }}\n        run: echo ${{ needs.d.result }} ${{ matrix.x }}\n": 0,
+		"jobs:\n  a:\n    steps:\n      - run: echo ${{ needs.d.outputs.v }}\n":                                                  1,
+		"jobs:\n  a:\n    steps:\n      - run: docker build ${{ steps.cache.outputs.flags }} .\n":                                1,
+		"jobs:\n  a:\n    steps:\n      - run: git push origin ${{ github.head_ref }}\n":                                         1,
+		"jobs:\n  a:\n    steps:\n      - run: echo ${{ secrets.GITHUB_TOKEN }} | helm registry login\n":                         1,
+		"jobs:\n  a:\n    steps:\n      - run: login --username ${{ github.actor }}\n":                                           1,
+		"jobs:\n  a:\n    steps:\n      - with:\n          script: core.info('${{ github.event.issue.title }}')\n":               1,
 	} {
 		hits, err := runInjections("w", []byte(doc))
 		if err != nil || len(hits) != want {

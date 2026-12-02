@@ -423,7 +423,7 @@ func TestTheProvenanceGateBites(t *testing.T) {
 		{"drop --provenance=false from the shared build", "operator-image-build", replace("--provenance=false \\\n", "")},
 		{"drop push-to-registry", "operator-image", replace("          push-to-registry: true\n", "")},
 		{"drop attestations: write from dashboard-image", "dashboard-image", replace("      attestations: write\n", "")},
-		{"add attestations: write to operator-image-build", "operator-image-build", replace("      packages: write\n", "      packages: write\n      attestations: write\n")},
+		{"add attestations: write to operator-image-build", "operator-image-build", replace("      packages: write # pushes the per-arch image by digest\n", "      packages: write # pushes the per-arch image by digest\n      attestations: write\n")},
 		{"remove id: publish", "dashboard-image", replace("        id: publish\n", "")},
 		{"swap the dashboard subject-name literal", "dashboard-image", replace("subject-name: ghcr.io/trianalab/pacto/dashboard", "subject-name: ${{ env.IMAGE_REPO }}")},
 		{"drop IMAGE_REPO from delivery-image", "delivery-image", replace("      IMAGE_REPO: ghcr.io/trianalab/pacto/delivery\n", "")},
