@@ -367,7 +367,7 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 	}
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
 	switch {
-	case i < 0 || rows[i].Placement == nil:
+	case unsettled(rows, i):
 		return errors.New("the placement of Stage " + stage.Name + " is not known: nothing it applies through is unsuspended")
 	case rows[i].Placement.Confirm && (by == "" || !strings.HasPrefix(op.Spec.Reason, delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement))):
 		// Only an approval of a promote that asked this very placement
@@ -469,8 +469,21 @@ func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage) 
 		return "", nil
 	}
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
+	if unsettled(rows, i) && len(s.fluxObjects(stage.Namespace, stage.Name)) > 0 {
+		// A pass that could not read every source reads the placement
+		// unknown for a while: a question raised then would lack the
+		// sentence a later pass asks for, and its approval would confirm
+		// nothing. The reconcile fails and is retried.
+		return "", errors.New("the placement of Stage " + stage.Name + " is not known yet, so no question is raised without it")
+	}
 	if i < 0 || rows[i].Placement == nil || !rows[i].Placement.Confirm {
 		return "", nil
 	}
 	return delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement), nil
+}
+
+// unsettled reports whether row i of rows places nothing yet: no row, no
+// placement or one that reads unknown.
+func unsettled(rows []delivery.PlacementRow, i int) bool {
+	return i < 0 || rows[i].Placement == nil || rows[i].Placement.Provenance == delivery.PlacementUnknown
 }

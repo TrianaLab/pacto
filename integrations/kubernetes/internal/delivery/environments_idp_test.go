@@ -602,7 +602,11 @@ func TestConfirmPlacementRefusals(t *testing.T) {
 	if err := pe.c.Update(t.Context(), cm); err != nil {
 		t.Fatal(err)
 	}
-	if err := pe.r.confirmPlacement(t.Context(), ok, s); err == nil || !strings.Contains(err.Error(), "is not known") || q1(t, pe.r, s) != "" {
+	// Nor is a question raised without the sentence a later row may ask.
+	if _, qerr := pe.r.question(t.Context(), s); qerr == nil || !strings.Contains(qerr.Error(), "is not known yet") {
+		t.Fatalf("question with no row: %v", qerr)
+	}
+	if err := pe.r.confirmPlacement(t.Context(), ok, s); err == nil || !strings.Contains(err.Error(), "is not known") {
 		t.Fatalf("err %v", err)
 	}
 	cm.Data["rows.json"] = "{"
@@ -816,5 +820,19 @@ func TestQuestionWaitsForAReadableState(t *testing.T) {
 	w.p.listings = nil
 	if err := w.e.reconcileStage("payments-prod"); err == nil || len(w.trustOps()) != 0 {
 		t.Fatalf("trust question raised on an unread state: %v %+v", err, w.trustOps())
+	}
+}
+
+// TestUnknownPlacementRaisesNoQuestion: while a pass reads the placement of a
+// managed Stage it holds suspended unknown, no promote is raised (it would
+// lack the sentence a later pass asks for) and no approval unsuspends it.
+func TestUnknownPlacementRaisesNoQuestion(t *testing.T) {
+	e := managedStageWorld(t, true, delivery.Placement{Provenance: delivery.PlacementUnknown, Evidence: "the GitOps sources could not be read"})
+	if err := e.reconcileStage("payments-prod"); err == nil || len(e.ops()) != 0 {
+		t.Fatalf("promote raised on an unknown placement: %v %d", err, len(e.ops()))
+	}
+	op := approved(ns, "payments-prod", "alice")
+	if err := e.op.Environments.confirmPlacement(t.Context(), op, e.getStage()); err == nil || !strings.Contains(err.Error(), "is not known") {
+		t.Fatalf("confirmPlacement on an unknown placement: %v", err)
 	}
 }
