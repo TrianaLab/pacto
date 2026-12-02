@@ -1474,3 +1474,143 @@
   # a caller of TrianaLab/pacto-actions/.github/workflows/ci.yml@<sha> reads
   # old (never current) on the dashboard, CLI and MCP; mutation: treat
   # pacto-actions as current, the case goes red.
+- id: SEC-C-062
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: The logger every CLI process builds (dashboard, pacto mcp, evidence host, agent) wrote messages, strings and errors as they came, so a URL with userinfo or a token query, or an attribute or header named Authorization, Cookie, Set-Cookie, token, secret or password, reached the log in clear -> a credential readable by anyone with the pod's or the terminal's logs.
+  owner: '#600'
+  files: [pkg/logging/logging.go, internal/ci/redact.go]
+  status: fixed
+  fix: 65ab9fda7
+  tests:
+    - pkg/logging.TestLoggerRedactsCredentials
+    - pkg/logging.TestRedactURLs
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+  mutation: ReplaceAttr dropped from logging.New; TestLoggerRedactsCredentials and the "logs at debug level" row of TestNoSurfaceLeaksTheCanary went red (the canary in the URL, the error and the Authorization attribute).
+  # The URL redaction moved from internal/ci to pkg/logging so the plan and
+  # the logs share one function. The operator, the promoter and the
+  # crossplane adapter log through controller-runtime zap, not this logger:
+  # their errors carry Secret names, never Secret data (grep of every
+  # log.Error/Info call in integrations/kubernetes). P10 repeats the canary
+  # sweep on their live logs at debug level in the kind scenario; a hit
+  # there is a new finding against the component that logged it.
+- id: SEC-C-063
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: An Evidence Server URL (pacto fleet, pacto mcp, the dashboard and pacto ci --evidence-url, and pacto agent and pacto evidence send) skipped the URL rules Mira and Backstage URLs pass, so a user, a password or a token query in it was sent as Basic auth or in the query, over plain http too, and repeated in the transport error text the agent printed -> a credential sent where no setting asked for one and copied into output.
+  owner: 515-S14
+  files: [internal/app/fleet.go, internal/app/evidence.go]
+  status: fixed
+  fix: 34d38716f
+  tests:
+    - internal/app.TestEvidenceURLWithCredentialsRefused
+    - internal/app.TestSendEvidenceRefusesCredentialsInURL
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+  mutation: the CheckSourceURL("evidence", ...) call removed from httpSources; TestEvidenceURLWithCredentialsRefused and the "refusal and error texts" row of TestNoSurfaceLeaksTheCanary went red (evidence fleet source accepted credentials in its URL).
+- id: SEC-C-064
+  source: threat-model:A7
+  severity: low
+  actor: A7
+  scenario: The cluster inventory listed Secret metadata in the granted namespaces and kept every annotation, kubectl.kubernetes.io/last-applied-configuration included, which holds a kubectl-applied Secret's data -> Secret values held in the operator's inventory although INV-5 says the operator never requests Secret data.
+  owner: 515-S14
+  files: [integrations/kubernetes/internal/detection/inventory.go, integrations/kubernetes/internal/observer/configurations.go]
+  status: fixed
+  fix: 61d93a92a
+  tests:
+    - integrations/kubernetes/internal/detection.TestInventoryKeepsNoSecretAnnotationButTheUID
+  mutation: listMeta made to keep o.Annotations again; TestInventoryKeepsNoSecretAnnotationButTheUID went red (the last-applied annotation with the canary kept).
+  # Nothing the inventory writes carried the annotation (the clusters key
+  # copies labels and the cluster UID only), so this closes a memory
+  # exposure, not an output one. The observer's metadata GET drops its
+  # object unread; its INV-5 comment now says so.
+- id: SEC-C-065
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The plan's choke point redacted notes, reasons and errors but not the index line (a registry error text), the refusal, the consumer and snapshot source names or a row's impact sources and blocking lines, which only some callers redacted upstream -> a source-shaped credential reaching the public step summary, the check run or the PR comment.
+  owner: 515-S13
+  files: [internal/ci/plan.go]
+  status: fixed
+  fix: 12643610f
+  tests:
+    - internal/ci.TestPlanRedactsSourceShapedFields
+    - tests/integration.TestNoSurfaceLeaksTheCanary
+  mutation: p.Index and p.Refused dropped from redact(); TestPlanRedactsSourceShapedFields went red (not redacted); p.redact() commented out in SettlePublish turns the "PR comment, check-run annotations and plan JSON" row red.
+- id: SEC-C-066
+  source: security-review
+  severity: low
+  actor: A3
+  scenario: A pull request pipeline refused by pacto ci publish with no pacto.yaml under the root rendered its comment through cmp.Or(p.Refused, refusedReason(p)), which reads a refused row it does not have -> the comment renderer panicked (index -1) instead of naming the refusal.
+  owner: 515-S13
+  files: [internal/ci/comment.go]
+  status: fixed
+  fix: 12643610f
+  tests:
+    - internal/ci.TestRefusedRunWithNoRowRenders
+  mutation: the heading put back to mdCode(cmp.Or(p.Refused, refusedReason(p))); TestRefusedRunWithNoRowRenders panicked (index out of range [-1]).
+- id: SEC-C-067
+  source: threat-model:A6
+  severity: medium
+  actor: A6
+  scenario: An OpenCost auth Secret or a federation credential reached source status, a fleet answer, the Data sources payload or an ociindex checkpoint -> a credential readable by every fleet reader.
+  owner: 515-S14
+  files: [internal/fleetsrc, pkg/ociindex]
+  status: open
+  # Absent on the branch: no OpenCost source, no pacto-installation
+  # federation source and no pkg/ociindex. Re-check after 515-S14 merges:
+  # both credentials are secretKeyRef only (a literal in values or flags is
+  # refused); add one row per new entry point to
+  # tests/integration.TestNoSurfaceLeaksTheCanary (OpenCost token sent to a
+  # local OpenCost stub, federation credential sent to a child stub; read
+  # the snapshot, every MCP answer and the checkpoint bytes) and rerun
+  # go test -tags integration ./tests/integration -run TestNoSurfaceLeaksTheCanary;
+  # mutation: copy the token into SourceState.Error, the row goes red.
+- id: SEC-C-068
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: A gate provider credential (secretKeyRef in delivery.gates.providers) or a settings declaration value reached the promoter's logs, a verdict message, a refusal text or the published settings artifact -> a provider's credential readable by every Stage reader or registry puller.
+  owner: 511-S9
+  files: [pkg/delivery/gate.go]
+  status: open
+  # Present on the branch: a provider URL with a user or password is
+  # refused and every message names it by where() (scheme, host and path),
+  # pinned by the "refusal and error texts" row of
+  # TestNoSurfaceLeaksTheCanary. Absent: provider credentials by
+  # secretKeyRef and settings declaration (511-S9; S-06 and S-26 hold the
+  # settings and rotate-secret legs). Re-check after 511-S9 merges: add a
+  # canary row that sets a provider secretKeyRef, runs a check against a
+  # stub that echoes the header back in its answer and in a 500 body, and
+  # reads the verdict, the Stage status and the promoter log; mutation:
+  # put the header value in the verdict message, the row goes red.
+- id: SEC-C-069
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: An offering accepted a static cloud key, or generated a cloud policy wider than its allowlist, for a workload-identity binding -> a long-lived cloud credential in a Secret any reader of the namespace holds, or more cloud access than the offering declares.
+  owner: 515-S5
+  files: [pkg/wrapgen]
+  status: open
+  # Present: IRSA and workload-identity annotations are privileged fields
+  # (S-02, TestPrivilegedPaths). Absent: StaticCredentialsRefused and the
+  # generated cloud policy (KB-S5-5). Re-check after 515-S5b merges: write
+  # TestGeneratedCloudPolicyMatchesAllowlist and a static-key case that
+  # reads StaticCredentialsRefused unless a person overrides; add a canary
+  # row with the static key to TestNoSurfaceLeaksTheCanary; mutation: widen
+  # the policy by one action, the first test goes red.
+- id: SEC-C-070
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: The Audit log export (pacto audit export and its dashboard route, NDJSON and CSV) carried a secret value an audited operation held (a rotate-secret value, a provider credential) -> a credential in every exported audit file.
+  owner: '#600'
+  files: [pkg/dashboard]
+  status: open
+  # Absent on the branch: no pacto audit export and no Audit log route
+  # (ci.AuditLogServed reads a capability no dashboard here sets). Re-check
+  # after the story that ships the Audit log export merges: add NDJSON and
+  # CSV rows to TestNoSurfaceLeaksTheCanary over an audit trail holding the
+  # canary in a rotate-secret operation and a refused provider call;
+  # mutation: export the operation's parameters verbatim, the rows go red.
