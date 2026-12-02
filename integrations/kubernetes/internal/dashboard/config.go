@@ -211,6 +211,9 @@ type AuthConfig struct {
 	// AllowAnonymous serves the dashboard without sign-in; everyone who
 	// reaches it reads what its ServiceAccount reads. Ignored with sign-in.
 	AllowAnonymous bool
+	// AllowedHosts are the comma-separated names an anonymous dashboard is
+	// reached on beyond loopback, IP addresses and cluster-internal names.
+	AllowedHosts string
 	// SignClientID is a second client at IssuerURL whose audience Fulcio
 	// trusts and the API server does not: a signed-in person logs in again
 	// with it to sign a declaration as themselves. Empty: the dashboard saves

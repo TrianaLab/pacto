@@ -60,19 +60,17 @@ func TestLocalLaunch(t *testing.T) {
 	expect(t, c.HttpOnly && c.SameSite == http.SameSiteStrictMode, "launch cookie %+v", c)
 	// Secure everywhere but plain HTTP on loopback.
 	for url, secure := range map[string]bool{
-		"http://127.0.0.1:3000/":         false,
-		"http://localhost:3000/":         false,
-		"https://127.0.0.1:3000/":        true,
-		"http://dashboard.example:3000/": true,
-		"https://dashboard.example/":     true,
+		"http://127.0.0.1:3000/":  false,
+		"http://localhost:3000/":  false,
+		"https://127.0.0.1:3000/": true,
 	} {
 		c := cookieNamed(t, serve(h, httptest.NewRequest(http.MethodGet, url+"?token="+d.launch, nil)), launchCookie)
 		expect(t, c.Secure == secure, "launch cookie from %s: Secure=%v, want %v", url, c.Secure, secure)
 	}
 	rec = serve(h, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:3000/?token=wrong", nil))
 	expect(t, rec.Code == http.StatusForbidden, "a wrong launch token is refused")
-	// Reads outside delivery pass without the cookie.
-	rec = serve(h, httptest.NewRequest(http.MethodGet, "http://evil.example/api/fleet/snapshot", nil))
+	// Reads outside delivery pass without the cookie, on loopback only.
+	rec = serve(h, httptest.NewRequest(http.MethodGet, "http://localhost:3000/api/fleet/snapshot", nil))
 	expect(t, rec.Code == http.StatusTeapot && !got.SignedIn, "fleet reads are unchanged")
 	expect(t, serve(d.Routes(), httptest.NewRequest(http.MethodGet, "/auth/login", nil)).Code == http.StatusNotFound, "local mode has no login")
 }
@@ -173,8 +171,44 @@ func TestSharedMode(t *testing.T) {
 	}
 }
 
+// TestDashboardRefusesARebindingHost: a page whose public name an attacker
+// rebinds to the dashboard's address sends that name as Host, with a
+// same-origin Origin. A local dashboard answers it nothing (its fleet reads
+// need no launch token) and an open one answers only on names a page cannot
+// own: loopback, an IP address, a single-label or cluster-internal name or one
+// it was told it serves on.
+func TestDashboardRefusesARebindingHost(t *testing.T) {
+	open := NewOpen("dash.example").Middleware(echo(&State{}))
+	local := NewLocal().Middleware(echo(&State{}))
+	for _, c := range []struct {
+		h    http.Handler
+		url  string
+		want int
+	}{
+		{local, "http://evil.example:3000/api/fleet/snapshot", http.StatusForbidden},
+		{local, "http://evil.example:3000/", http.StatusForbidden},
+		{local, "http://[::1]:3000/api/fleet/snapshot", http.StatusTeapot},
+		{open, "http://evil.example/api/fleet/snapshot", http.StatusForbidden},
+		{open, "http://evil.example.:3000/api/refresh", http.StatusForbidden},
+		{open, "http://dash.example.evil/api/fleet/snapshot", http.StatusForbidden},
+		{open, "http://DASH.example./api/fleet/snapshot", http.StatusTeapot},
+		{open, "http://localhost:3000/api/fleet/snapshot", http.StatusTeapot},
+		{open, "http://10.0.0.7:3000/api/fleet/snapshot", http.StatusTeapot},
+		{open, "http://[fd00::7]:3000/api/fleet/snapshot", http.StatusTeapot},
+		{open, "http://pacto-dashboard:3000/api/fleet/snapshot", http.StatusTeapot},
+		{open, "http://pacto-dashboard.pacto-system.svc:3000/health", http.StatusTeapot},
+		{open, "http://pacto-dashboard.pacto-system.svc.cluster.local/health", http.StatusTeapot},
+	} {
+		r := httptest.NewRequest(http.MethodGet, c.url, nil)
+		r.Header.Set("Origin", "http://"+r.Host)
+		if got := serve(c.h, r).Code; got != c.want {
+			t.Errorf("%s: %d, want %d", c.url, got, c.want)
+		}
+	}
+}
+
 func TestOpenMode(t *testing.T) {
-	d := NewOpen()
+	d := NewOpen("dash.example")
 	var got State
 	rec := serve(d.Middleware(echo(&got)), httptest.NewRequest(http.MethodPost, "http://dash.example/api/delivery/plan", nil))
 	if d.Local() || d.Login() || rec.Code != http.StatusTeapot || got.SignedIn {

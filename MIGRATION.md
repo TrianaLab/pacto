@@ -647,6 +647,16 @@ delivery:
       - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: true}
 ```
 
+### Dashboards without sign-in answer only on their own names
+
+A dashboard served with `--allow-anonymous` (`dashboard.auth.allowAnonymous`)
+answers only on loopback, IP addresses, single-label and cluster-internal
+names (`.svc`, `.cluster.local`) and the names it is told it serves on, and
+refuses any other `Host` with a `403`. The chart passes its Ingress hosts and
+HTTPRoute hostnames. Behind any other name, such as a proxy or a load balancer
+you run, list that name with `--allowed-hosts` (`PACTO_DASHBOARD_ALLOWED_HOSTS`).
+A local dashboard answers only on a loopback address.
+
 ## Raising pactoVersion with pacto migrate
 
 Within 2.x, `pacto migrate` raises every `pacto.yaml` in a repository to the

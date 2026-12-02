@@ -445,6 +445,9 @@ Controller arguments derived from values
 {{- end }}
 {{- if include "pacto-operator.dashboardAnonymous" . }}
 - --dashboard-allow-anonymous
+{{- with include "pacto-operator.dashboardHosts" . }}
+- {{ printf "--dashboard-allowed-hosts=%s" . | quote }}
+{{- end }}
 {{- end }}
 {{- $mcpValues := .Values.dashboard.mcp | default dict }}
 {{- if and $mcpValues.exchangeAudience (ne (toString $mcpValues.enabled) "false") }}
@@ -1013,6 +1016,22 @@ ignored: a reused release holds it as false.
 */}}
 {{- define "pacto-operator.dashboardTokenSignIn" -}}
 {{- if ne (toString (((.Values.dashboard.auth | default dict).tokenSignIn | default dict).enabled)) "false" }}true{{ end }}
+{{- end }}
+
+{{/*
+The names the dashboard is reached on through the chart's Ingress hosts and
+HTTPRoute hostnames, comma-separated: an anonymous dashboard answers only on
+those, loopback, IP addresses and cluster-internal names, so a page that
+rebinds its own name to the dashboard reads nothing.
+*/}}
+{{- define "pacto-operator.dashboardHosts" -}}
+{{- $d := .Values.dashboard }}
+{{- $ingress := $d.ingress | default dict }}
+{{- $route := $d.httpRoute | default dict }}
+{{- $hosts := list }}
+{{- if $ingress.enabled }}{{ range $ingress.hosts }}{{ with .host }}{{ $hosts = append $hosts . }}{{ end }}{{ end }}{{ end }}
+{{- if $route.enabled }}{{ range $route.hostnames }}{{ $hosts = append $hosts . }}{{ end }}{{ end }}
+{{- join "," (uniq $hosts) }}
 {{- end }}
 
 {{/*
