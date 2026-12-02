@@ -8,7 +8,7 @@
   import AsOf from './AsOf.svelte';
   import AudMini from './AudMini.svelte';
   import { plural, fmt, asOfText } from '../../kit/kit.ts';
-  import type { ClusterModel } from '../../data/api/entity.ts';
+  import { evidenceOf, type ClusterModel } from '../../data/api/entity.ts';
   let { m }: { m: ClusterModel } = $props();
   const state = $derived(m.state === 'pending' ? 'unknown' : m.status === 'available' ? 'ok' : m.status === 'partial' ? 'warn' : 'unknown');
   const word = $derived(m.state === 'pending' ? 'Pending approval' : m.status === 'available' ? 'Available' : m.status === 'partial' ? 'Partial' : 'Unreachable');
@@ -26,5 +26,5 @@
 <Crumb parts={[['Data sources', '#/sources'], ['Clusters', '#/sources'], [m.name]]} />
 <div class="ph"><h1>{m.name}</h1><St s={state} label={word} /><span class="asof">{m.role}<AsOf asOf={m.meta.asOf || m.asOf} /></span><span class="ph-actions"><CodeBtn code={m.code} /></span></div>
 <div data-live="cluster-lead"><Fig question="What does Pacto see in {m.name}?" answer="{plural(m.servicesTotal, 'service')} run here.{m.environments.length ? ` Environments: ${m.environments.join(', ')}.` : ''}"><Focus {spec} /></Fig></div>
-<div class="folds"><details class="fold"><summary><b>Coverage by kind of evidence</b><span class="more">{m.srcs == null ? 'unknown' : m.srcs.length ? [...new Set(m.srcs.map((x) => x.kind))].join(', ') : 'no source reports it'}</span></summary><div class="fold-b"><div data-live="coverage">{#if m.srcs?.length}<ul class="rows">{#each m.srcs as x (x.id)}<li><span class="t1"><a href={'#/sources/' + encodeURIComponent(x.id)}>{x.id}</a></span><span class="s">{x.kind} · <St s={srcTone(x.status)} label={x.status} /> · last successful sync {x.lastSuccessfulSync ? asOfText(x.lastSuccessfulSync) : 'never'}</span></li>{/each}</ul>{:else}<p class="more">{m.srcs == null ? `Pacto could not read which sources report ${m.name}: unknown, not none.` : `No source reports ${m.name} yet, so what runs there is unknown.`}</p>{/if}</div></div></details></div>
+<div class="folds"><details class="fold"><summary><b>Coverage by kind of evidence</b><span class="more">{m.srcs == null ? 'unknown' : m.srcs.length ? evidenceOf(m.srcs.map((x) => x.kind)).join(', ') : 'no source reports it'}</span></summary><div class="fold-b"><div data-live="coverage">{#if m.srcs?.length}<ul class="rows">{#each m.srcs as x (x.id)}<li><span class="t1"><a href={'#/sources/' + encodeURIComponent(x.id)}>{x.id}</a></span><span class="s">{x.kind} · <St s={srcTone(x.status)} label={x.status} /> · last successful sync {x.lastSuccessfulSync ? asOfText(x.lastSuccessfulSync) : 'never'}</span></li>{/each}</ul>{:else}<p class="more">{m.srcs == null ? `Pacto could not read which sources report ${m.name}: unknown, not none.` : `No source reports ${m.name} yet, so what runs there is unknown.`}</p>{/if}</div></div></details></div>
 <AudMini aud={m.aud} ref="cluster/{m.name}" />

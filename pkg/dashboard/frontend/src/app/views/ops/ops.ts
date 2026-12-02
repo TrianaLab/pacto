@@ -48,6 +48,20 @@ export function audObjHref(e: Ev): string {
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   return `#/services/${o}`;
 }
+// The mockup's chain objects: per registry repository and object, its revisions (events with no subject) oldest first and
+// its referrers, newest object first. The Audit log's Chain view draws them all; an entity's Audit log draws the first.
+export type ChainObj = { k: string; name: string; reg: string; kind: string; subj: Ev[]; refs: Ev[]; last: string };
+export function chainObjs(events: Ev[]): ChainObj[] {
+  const by = new Map<string, ChainObj>();
+  for (const e of [...events].sort((a, b) => a.time.localeCompare(b.time))) {
+    const k = `${e.registry}/${e.repository}|${e.object || ''}`;
+    const o = by.get(k) ?? by.set(k, { k, name: e.object || e.repository, reg: `${e.registry}/${e.repository}`, kind: '', subj: [], refs: [], last: '' }).get(k)!;
+    (e.subject ? o.refs : o.subj).push(e);
+    if (!e.subject && !o.kind) o.kind = kindWord(e.kind);
+    o.last = e.time;
+  }
+  return [...by.values()].sort((a, b) => b.last.localeCompare(a.last));
+}
 // The status word of an event's signature, as the mockup's audSig().
 export function audSigOf(e: Ev): [tone: string, word: string] {
   if (e.dangling) return ['err', 'dangling: the subject is not in its repository'];

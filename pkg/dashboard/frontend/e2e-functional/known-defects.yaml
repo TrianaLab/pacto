@@ -61,7 +61,10 @@ asymmetry:
   - { spec: UC-METRICS, match: '^stage copy button:History# ' }
   - { spec: UC-RUNTIME, match: '^target copy button:Conformance findings' }
   - { spec: UC-AUDIT, match: '^audit(-chain)? copy button:(Time|Service or block): ' }
-  - { spec: UC-AUDIT, match: '^audit-chain (extra button:Action: Everything|extra link:Remove service or block|missing link:Remove action)' }
+  # the demo's referrers carry their subject's digest in the ghost; the approved filter draws more chains than one page
+  - { spec: UC-AUDIT, match: '^audit-chain (copy|extra) button:(subject hidden by the filters|Next page|Previous page)' }
+  # an entity's Audit log chain blocks open their record (nav) and fold with the page's other data rows
+  - { spec: UC-AUDIT, match: '^(service|owner) effect button:<data rows> \(mockup dom(\+scroll)?(\+focus)?, real nav\+dom\+focus\)' }
   - { spec: UC-WELCOME, match: '^welcome copy button:(Move your Argo CD|Who would a real change break)' }
   - { spec: UC-SHARE-CATALOG, match: '^build-registry (copy link:Records and evidence|missing link:Offering postgresql)' }
   - { spec: UC-OFFER-AUTHOR, match: '^build-goal-offer (copy button:Publish with defaults|extra button:<data rows>)' }
@@ -113,9 +116,9 @@ asymmetry:
   - { defect: D-58, match: '^(contract|revision|compare) (extra link:(domain|owner|runtime)|missing link:workload)$' }
   - { defect: D-30.3, match: '^(compare|revision) (missing button:\*: pick \* for \*|effect button:Compare \()' }
   - { defect: D-59, match: '^compare extra button:(<agent prompts>|Deprecate service|Retire version)|^compare missing button:More actions' }
-  - { defect: D-64, match: '^cluster (copy|extra|missing) button:Coverage by kind of' }
-  - { defect: D-65, match: '^(cluster|golden-path|golden-paths|offering|offerings|repository|settings|metrics-runs|source) missing (button|link):<data rows>' }
-  - { defect: D-66, match: '^(cluster|audit-chain) missing button:subject hidden by the filters' }
+  - { defect: D-64, match: '^cluster copy button:Coverage by kind of evidence' }
+  - { defect: D-65, match: '^(repository|settings|metrics-runs) missing (button|link):<data rows>' }
+  - { defect: D-66, match: '^cluster missing button:subject hidden by the filters' }
   - { defect: D-67, match: '^owner (extra button:(Offerings it uses|Repositoriesunknown)|missing button:Repositories# repositories)' }
   - { defect: D-68, match: '^owner missing button:(Approve: |Confirm placement: )' }
   # the demo's payments-team fits one page; UC-OWNERS pages a team whose services do not (pagesIfLong)

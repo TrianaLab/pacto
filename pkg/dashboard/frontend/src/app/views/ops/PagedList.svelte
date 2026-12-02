@@ -4,11 +4,13 @@
   // while the entity worktree ports its own; M12's dead-code sweep keeps one.
   import type { Snippet } from 'svelte';
   import { fmt, q, withQ, pathOf } from '../../kit/kit.ts';
+  import { nav } from '../../ui.svelte.ts';
   type Props = { items: T[]; row: Snippet<[T]>; key: string; per?: number; label?: string; cls?: string; tag?: 'ul' | 'ol' | 'div'; total?: number };
   let { items, row, key, per = 50, label = 'items', cls = 'plist', tag = 'ul', total }: Props = $props();
   const n = $derived(total ?? items.length);
   const pages = $derived(Math.max(1, Math.ceil(n / per)));
-  const p = $derived(Math.min(pages, Math.max(1, +(q().get(key) || 1) || 1)));
+  // the page follows the address (nav.hash): the Chain view keeps the same items when only the page changes
+  const p = $derived((void nav.hash, Math.min(pages, Math.max(1, +(q().get(key) || 1) || 1))));
   const sl = $derived(total != null ? items : items.slice((p - 1) * per, p * per));
   const go = (i: number) => (location.hash = withQ(pathOf(), { [key]: i }));
 </script>

@@ -2,7 +2,7 @@
 // UC-ENVIRONMENTS, UC-SHARE-CATALOG, UC-WELCOME, UC-ADD-CLUSTER, UC-CONNECT-SOURCE, UC-AUDIT, UC-SETTINGS, UC-INSTALL,
 // UC-METRICS, UC-BACKSTAGE).
 import { test, expect, type Page } from '@playwright/test';
-import { open, view, title, api, known, draws, pages, unknownEntity } from './lib';
+import { open, view, title, api, known, draws, pages, click, unknownEntity } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -96,6 +96,16 @@ test.describe('UC-AUDIT', () => {
     await expect(view(page)).toContainText('chain');
     const v = await api(page, 'POST', '/api/audit/verify', { registry: 'ghcr.io', repository: 'nobody/forged', digest: 'sha256:' + '0'.repeat(64), verdict: 'pass' });
     expect(v.status >= 400 || /fail|not found|unverified|refus|mismatch|false/i.test(JSON.stringify(v.body)), JSON.stringify(v.body).slice(0, 200)).toBe(true);
+    // an action filter hides the subjects: each referrer hangs off a ghost that says its subject exists; the chains page
+    await open(page, '#/audit?act=approved&view=chain');
+    const ghost = view(page).locator('.ch-ghost').first();
+    await expect(ghost).toContainText('subject hidden by the filters');
+    await expect(ghost).toContainText('it exists; clear a filter to see it');
+    await pages(page);
+    // an entity's Audit log draws its newest object's chain; a block opens its record in the Audit log
+    await open(page, '#/services/payments-service');
+    await click(view(page).locator('.aud-mchain .ch-blk').first());
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#\/audit\?.*focus=sha256/);
     await open(page, '#/audit');
     await pages(page);
   });

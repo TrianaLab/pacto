@@ -76,6 +76,9 @@ export async function readAuditPage(query: AuditQuery, page: number): Promise<{ 
 // The chain view and a zoomed event's referrers read one wide page of the filtered log (the API's largest); when the log
 // holds more, the page says the oldest events are not in the view.
 export const AUD_WIDE = 1000;
+// An entity's Audit log section shows its newest five events and draws its newest object's chain from this many.
+// ponytail: one window for the chain; a section whose object has more events says the chain's oldest are outside the view
+export const AUD_CHAIN = 50;
 export const readAuditWide = (query: AuditQuery) => readAudit(query, undefined, AUD_WIDE);
 export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.registry, repository: e.repository, digest: e.digest, verdict: e.verdict });
 export const exportAudit = (query: AuditQuery, format: 'ndjson' | 'csv') => api.auditExport(query, format);

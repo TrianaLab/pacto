@@ -6,6 +6,7 @@
 // Mockup addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
+import { AUD_CHAIN } from './ops.ts';
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -105,7 +106,7 @@ export const arrivesCode = (title: string, cmd: string): CodeSpec => ({ title, r
 export type Aud = { page: AuditPage | null; objs: string[]; label: string; match?: string };
 export async function audAbout(objs: string[], label: string, match?: string): Promise<Aud> {
   const o = [...new Set(objs)].filter(Boolean).slice(0, 50);
-  const page = await cached(`aud:${o.join(',')}:${match ?? ''}`, () => api.audit({ object: o.length ? o : [label], ...(match ? { match } : {}), limit: 5 })).catch(() => null);
+  const page = await cached(`aud:${o.join(',')}:${match ?? ''}`, () => api.audit({ object: o.length ? o : [label], ...(match ? { match } : {}), limit: AUD_CHAIN })).catch(() => null);
   return { page, objs: o.length ? o : [label], label, match };
 }
 
@@ -446,6 +447,10 @@ export async function loadDomain(name: string) {
   return { model: domainModel(d, await audAbout((d.domain.services?.items ?? []).map(refName), d.entity.label)) };
 }
 
+// The mockup's "Coverage by kind of evidence": what a cluster's sources report, in the words of the evidence (workloads,
+// edges, traces, egress, evidence, catalog) rather than the source kinds; a kind Pacto has no word for keeps its name.
+const EVIDENCE: [string, string[]][] = [['workloads', ['kubernetes-workloads', 'kubernetes-linked']], ['edges', ['mesh']], ['traces', ['traces', 'otlp-receiver', 'mira']], ['egress', ['observation']], ['evidence', ['evidence-http', 'target-snapshot', 'target-state']], ['catalog', ['backstage-catalog']], ['targets', ['kubernetes']], ['detected tools', ['detection']]];
+export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([, k]) => k.some((x) => kinds.includes(x))).map(([w]) => w), ...new Set(kinds.filter((x) => !EVIDENCE.some(([, k]) => k.includes(x))))];
 // srcs are the data sources that report the cluster (fleet-providers' meta), null when Pacto could not read them.
 export type ClusterSrc = { id: string; kind: string; status: string; lastSuccessfulSync: string };
 export type ClusterModel = { kind: 'cluster'; name: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec; aud: Aud; srcs: ClusterSrc[] | null };
