@@ -47,6 +47,12 @@ var releasedValues = []string{
 	"at-least-once", "at-most-once", "per-key",
 }
 
+// blockKinds are pkg/block's kind names, the chart's blocks.publishers[].kinds
+// enum lists them as every surface spells a kind (pacto block plan
+// golden-path/<name>).
+// ponytail: kept until the block kinds are renamed on every surface at once.
+var blockKinds = []string{"golden-path", "environment-offering", "agent-access", "cluster-member"}
+
 // identifierRoots are the files that hold values a user writes in YAML or
 // JSON: every block kind's contract schema, the chart's values schema and
 // the starter catalog (offering parameter spaces, XRDs, catalog.yaml).
@@ -58,7 +64,7 @@ var identifierRoots = []string{"pkg/validation/schema", "catalog/starter", "inte
 // human wording lives in a display label, never in the value.
 func TestYAMLValuesAreIdentifiers(t *testing.T) {
 	root := repoRoot(t)
-	allowed := slices.Concat(upstreamValues, releasedValues)
+	allowed := slices.Concat(upstreamValues, releasedValues, blockKinds)
 	checked := 0
 	for _, r := range identifierRoots {
 		err := filepath.WalkDir(filepath.Join(root, r), func(p string, d fs.DirEntry, err error) error {
