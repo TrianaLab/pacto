@@ -346,7 +346,10 @@ drop acme/queue
 drop acme/crossplane/queue
 eventually 120 xrd_gone "queues.$GROUP" || fail "the queue XRD outlived its Configuration"
 queue_gone() { ! declared_has queue && ! inferred_has queue; }
-eventually 180 queue_gone || fail "queue is still listed: declared $(declared_has queue && echo yes || echo no), inferred $(inferred_has queue && echo yes || echo no)"
+# Each round reads the registry twice (seconds each): 180 rounds outlived the
+# job's 50 minutes and said nothing, so a stuck listing fails here, naming
+# which list still holds queue.
+eventually 40 queue_gone || fail "queue is still listed: declared $(declared_has queue && echo yes || echo no), inferred $(inferred_has queue && echo yes || echo no): $(inferred | jq -c '[.offerings[] | select(.inferredOffering.offering == "queue") | {label, from, declaration}]' 2>/dev/null)"
 pass "queue left the declared and the inferred offerings"
 
 section "STEP 6 (swap): invoices on Envoy Gateway, then on NGINX Gateway Fabric with the same contract"
