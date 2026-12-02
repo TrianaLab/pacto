@@ -42,6 +42,12 @@
     - pkg/netguard.TestTransportRefusesAResolvedInternalAddress
     - chart:tests/delivery_promoter_test.yaml#passes allowPrivate through for a provider inside the cluster
   mutation: providerClient made to return the unguarded client for every provider; TestGatesRefuseInternalAddresses went red (a provider on an internal address got a request).
+  # P10 live cases not written yet: they need a Stage whose verify phase runs
+  # and the hostile provider/sink binary (tests/acceptance/kind/hostile),
+  # which belongs with these gate cases. P12 writes them before closing.
+  live:
+    - kind:security-attacks#external_check_private_ip_refused
+    - kind:security-attacks#external_check_rebinding_refused
 - id: SEC-C-002
   source: threat-model:A7
   severity: high
@@ -146,6 +152,8 @@
   # table case in TestPrivilegedTunableIsTierNotTunable binds a field only
   # that list names (TierNotTunable plus ParameterPrivileged); mutation: pass
   # nil again, the case goes red. Then close as fixed.
+  live:
+    - kind:security-attacks#privileged_field_exposed
 - id: S-03
   source: kind-baseline
   severity: critical
@@ -191,6 +199,8 @@
   # composes nothing", the admission helm-unittest and a function
   # extra-resource case refusing Secret; mutation: skip the inner-manifest
   # evaluation, the render test goes red.
+  live:
+    - kind:security-attacks#object_with_clusterrole_composes_nothing
 - id: S-10
   source: kind-baseline
   severity: high
@@ -212,6 +222,8 @@
   # producer package is judged only by blocks.publishers entries listing
   # producer (TestCatalogImportRefusesUntrustedPublisherPerKind); mutation:
   # set the flag false in the renderer, the first test goes red.
+  live:
+    - kind:security-attacks#producer_unsigned_refused
 - id: S-13
   source: kind-baseline
   severity: medium
@@ -348,6 +360,8 @@
     - integrations/kubernetes/internal/delivery.TestAdmissionRefusesAgentWithoutPrincipal
     - integrations/kubernetes/internal/controller.TestNoRenderGrantsImpersonate
     - chart:tests/delivery_environments_test.yaml#under idp the promoter binds the deployer ClusterRole alone, which holds namespaced workload kinds only
+    - kind:delivery-identity#author_cannot_approve
+    - kind:delivery-identity#agent_cannot_act_for_itself
   mutation: the AskedBy and samePerson cases disabled in askerMay and AdmitPrincipal turn TestAdmitPrincipal, TestApprovalOwnChangeBeforeAccess and TestNamedPersonMayNotApproveUnderAnotherSpelling red; resourceNames dropped from the bind rule in delivery/rbac.yaml turns the delivery_environments, no_impersonate and rbac_inventory helm cases red.
   # Present on the branch: the requester and an agent acting for the
   # requester cannot approve (OwnChange, SelfPrincipal, under any spelling);
@@ -1276,6 +1290,10 @@
   # deleted after it) and TestRegistryWebhookIsOnlyAHint (payload content
   # never enters the index without a registry read); mutation per test:
   # skip the check, the test goes red.
+  # P10 live case: delete the signature referrer of a promoted digest and
+  # the next promotion of it holds.
+  live:
+    - kind:security-attacks#referrer_deleted_holds
 - id: SEC-C-048
   source: threat-model:A4
   severity: high
@@ -1647,11 +1665,16 @@
 # dashboard_anonymous_write_refused, spec_verify_edit_refused, no_canary_in_logs.
 # Groups another scenario already runs live (Decision 5, not duplicated):
 # forged operation actors, the digest pointer and an agent's squat in
-# delivery.sh; agents and forged groups approving in delivery-identity.sh;
+# delivery.sh; agents and forged groups approving, the author approving their
+# own change (case author_cannot_approve) and an agent acting for itself
+# (case agent_cannot_act_for_itself) in delivery-identity.sh;
 # the promoter's spec.verify writes in delivery-environments.sh; the MCP 401 in
 # dashboard-modes.sh. Groups whose story is not on this branch are named in the
 # re-check rows below (SEC-C-072 to SEC-C-076): their cases join
-# security-attacks.sh when the story merges, before P12.
+# security-attacks.sh when the story merges, before P12. Groups on this
+# branch with no live case yet are `live:` entries on their rows (SEC-C-001,
+# S-02, S-04, S-10, SEC-C-047, SEC-C-078, SEC-C-079), which fail the ledger
+# gate under SEC_C_FINAL until P12 writes them.
 # Re-check rows: the stories below were not on this branch when P9 ran.
 # Each names the scans P12 reruns over its diff after the wave-8 sync; a
 # finding there becomes its own row and this row closes on the rerun.
@@ -1733,3 +1756,32 @@
   # open CodeQL alerts on refs/pull/641/merge are 0 (read each SARIF code
   # flow, fix, never dismiss); security-required green; Trivy image
   # fixable HIGH/CRITICAL 0; dependency review lists no new dependency.
+- id: SEC-C-078
+  source: threat-model:A2
+  severity: medium
+  actor: A2
+  scenario: P10 has no live case for a wrap of a running Deployment whose render differs from what runs (515-S5 wrap, WrapWouldChangeWorkload) -> the observe-only guard is checked by unit tests only, never against a live Crossplane composition.
+  owner: 515-S5
+  files: [integrations/kubernetes/internal/crossplaneadapter/wrap.go, tests/acceptance/kind/security-attacks.sh]
+  status: open
+  # The guard is on the branch (mayManage, observeWrap); the case needs the
+  # Crossplane flow of crossplane-provisioning.sh. P12 writes it: wrap a
+  # running Deployment whose render differs, ask to manage it, assert
+  # WrapWouldChangeWorkload in the adapter log and pod UIDs and restartCount
+  # unchanged; then close this row with the case as its test.
+  live:
+    - kind:security-attacks#wrap_would_change_workload
+- id: SEC-C-079
+  source: threat-model:A7
+  severity: medium
+  actor: A7
+  scenario: P10 has no live case for a cluster member's identity writing on the hub outside its own status -> the member RBAC the hub renders is checked by templates only, never by the API server of a second cluster.
+  owner: 515-S14
+  files: [tests/acceptance/kind/security-attacks.sh, tests/acceptance/kind/cluster-join.sh]
+  status: open
+  # Needs two clusters (cluster-join.sh's hub and member). P12 writes it:
+  # with the member's hub identity, kubectl create of an object outside its
+  # status is Forbidden and nothing is created; then close this row with the
+  # case as its test.
+  live:
+    - kind:security-attacks#member_cannot_write_hub

@@ -32,7 +32,8 @@
 #
 # The other attack groups of the P10 list either run in the scenario that owns
 # their flow (forged actors and approvals in delivery.sh and
-# delivery-identity.sh, the promoter's spec.verify writes in
+# delivery-identity.sh, which also runs case_author_cannot_approve and
+# case_agent_cannot_act_for_itself with people signed in, the promoter's spec.verify writes in
 # delivery-environments.sh, the MCP 401 in dashboard-modes.sh) or need a story
 # that is not on this branch yet; release/security/release-c-findings.yaml
 # names each.
