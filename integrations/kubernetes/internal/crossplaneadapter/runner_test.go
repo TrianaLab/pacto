@@ -1049,3 +1049,31 @@ func TestRunnerWritesEveryChangeBeforeWaiting(t *testing.T) {
 		t.Fatalf("reports %+v", r)
 	}
 }
+
+// TestRunnerReportsAnAppliedObjectAgainWhenItChanges: a certificate reissued
+// with another expiry is reported again on the next tick; an unchanged one
+// is not, until wrapReportEvery passed.
+func TestRunnerReportsAnAppliedObjectAgainWhenItChanges(t *testing.T) {
+	e := newAdapterEnv(t)
+	clock := time.Now().Add(-2 * wrapReportEvery) // reports stay in the past, where they verify
+	e.runner.Now = func() time.Time { return clock }
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	e.tick()
+	if n := len(e.reports()); n != 1 {
+		t.Fatalf("an unchanged object was reported again: %d reports", n)
+	}
+	u := e.object()
+	_ = unstructured.SetNestedField(u.Object, "2026-12-04T10:00:00Z", "status", "expiresAt")
+	must(t, e.dyn.Tracker().Update(xrGVR, u, "team-billing"))
+	e.tick()
+	r := e.reports()
+	if len(r) != 2 || !provisioned(t, r[1]).ExpiresAt.Equal(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)) {
+		t.Fatalf("reports %+v", r)
+	}
+	clock = clock.Add(wrapReportEvery)
+	e.tick()
+	if n := len(e.reports()); n != 3 {
+		t.Fatalf("an unchanged object past wrapReportEvery: %d reports", n)
+	}
+}
