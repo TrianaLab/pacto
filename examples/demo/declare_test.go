@@ -562,3 +562,22 @@ func TestDemoSeededDrafts(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// TestDemoDeclareProposesCatalogFields: the Backstage catalog's owner and
+// domain for legacy-billing are proposed and stay out of pacto.yaml until
+// accepted.
+func TestDemoDeclareProposesCatalogFields(t *testing.T) {
+	who := "ana@acme.io"
+	h := declareDemo(t, &who)
+	a := plan(t, h, dashboard.DeclareInput{})
+	want := []dashboard.DeclareField{{Field: "service.owner", Value: "team:billing-ops", Source: "backstage-catalog component:default/legacy-billing"},
+		{Field: "service.domain", Value: "billing", Source: "backstage-catalog component:default/legacy-billing"}}
+	if a.Plan == nil || !reflect.DeepEqual(a.Plan.Fields, want) || strings.Contains(a.Plan.Contract.Text, "owner") {
+		t.Fatalf("%+v", a.Plan)
+	}
+	a = plan(t, h, dashboard.DeclareInput{Accept: []string{"service.owner", "service.domain"}})
+	if code(a.Refusal) != "" || !a.Plan.Fields[0].Accepted || !strings.Contains(a.Plan.Contract.Text, "  owner:\n    team: billing-ops\n") ||
+		!strings.Contains(a.Plan.Contract.Text, "  domain: billing\n") || !strings.Contains(a.Command, "--accept service.owner") {
+		t.Fatalf("%+v %s", a.Refusal, a.Plan.Contract.Text)
+	}
+}
