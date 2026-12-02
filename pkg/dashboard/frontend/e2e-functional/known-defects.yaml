@@ -1,0 +1,216 @@
+# Known-open product defects the M12b checks find on feat/600-dashboard (#600). Each entry points at a row of
+# DEFECTS.md by id. A crawler failure that matches an entry prints XFAIL and does not fail the run; when the defect is
+# fixed the run prints FIXED? and the entry is deleted. Journey specs reference the same ids through known() in
+# journeys/lib.ts, which turns green by itself when the fix lands.
+#   crawler[]    defect: a DEFECTS.md row, or spec: the use case whose journeys assert the control when the crawler cannot
+#                (the mockup and the demo name the same field differently); match: a regex over "<route>@<width> <control key>"; got: optional regex over what the crawler saw.
+#                One entry per missing control or behaviour (a coarse finding is split into its D-nn.k rows).
+#   asymmetry[]  match: a regex over an asym.mjs line "<route> <missing|copy|effect|extra> <key>"; defect: a DEFECTS.md
+#                row, or spec: the use case whose journeys assert that control. asym.mjs fails on an asymmetry neither covers.
+crawler:
+  # the demo names its parameter fields p.<param>.<env> where the mockup names them sz.<env> and backupRetentionDays.<env>;
+  # UC-OFFER-REQUEST asserts the parameters are editable
+  - { spec: UC-OFFER-REQUEST, match: '^offering-create@\d+ text:(sz|backupRetentionDays)\.\*$' }
+  - { defect: D-08.5, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > text:Replicas' }
+  - { defect: D-08.6, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > select:Reverts after' }
+  - { defect: D-08.7, match: '^(service|service-inferred|service-declare)@\d+ button:Scale > text:Reason' }
+  - { defect: D-08.8, match: '^(service|service-inferred|service-declare)@\d+ button:Rotate secret > toggle:Restart the' }
+  - { defect: D-08.10, match: '^(service|service-inferred|service-declare)@\d+ button:Restore > select:Snapshot' }
+  - { defect: D-08.13, match: '^(service|service-inferred|service-declare)@\d+ button:\* > select:For$' }
+  - { defect: D-08.14, match: '^(service|service-inferred|service-declare)@\d+ button:\* > text:Reason$' }
+  - { defect: D-37, match: '^build-envs@\d+ button:Move \S+ earlier$', got: 'Timeout' }
+  - { defect: D-16.4, match: '^build-envs@\d+ select:Add an environment to ' }
+  - { defect: D-16.6, match: '^build-envs@\d+ text:Runs on$' }
+  - { defect: D-16.7, match: '^build-envs@\d+ select:Services that follow it$' }
+  - { defect: D-16.8, match: '^build-envs@\d+ text:Value$' }
+  - { defect: D-16.9, match: '^build-envs@\d+ select:Group targets by the cluster label$' }
+  - { defect: D-16.13, match: '^build-envs@\d+ button:[^>]+ > text:Find a target or environment in ' }
+  - { defect: D-20.1, match: '^settings@\d+ text:Find a setting$' }
+  - { defect: D-20.3, match: '^settings@\d+ select:Level$' }
+  - { defect: D-20.4, match: '^settings@\d+ select:Scope$' }
+  - { defect: D-20.12, match: '^settings@\d+ select:Agent identity$' }
+  - { defect: D-20.13, match: '^settings@\d+ select:For$' }
+  - { defect: D-20.14, match: '^settings@\d+ text:Reason$' }
+  - { defect: D-24.5, match: '^service-declare@\d+ toggle:Accept service\.\*$' }
+  - { defect: D-24.6, match: '^service-declare@\d+ toggle:Accept \*\.\*$' }
+  - { defect: D-31.2, match: '^contract@\d+ button:[▲?✕] ', got: 'nothing happened' }
+  - { defect: D-31.3, match: '^revision@\d+ button:[▲?✕] ', got: 'nothing happened' }
+  - { defect: D-31.4, match: '^compare@\d+ button:[▲?✕] ', got: 'nothing happened' }
+  - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
+  - { defect: D-31.9, match: '^owner@\d+ button:[▲?✕] ', got: 'nothing happened' }
+  - { defect: D-32.1, match: '^(home(-[a-z]+)?|me|graph)@\d+ text:Search$', got: 'no suggestions' }
+  - { defect: D-33.1, match: '^(contract|revision)@\d+ text:a$', got: 'no suggestions' }
+  - { defect: D-33.2, match: '^(contract|revision)@\d+ text:b$', got: 'no suggestions' }
+  - { defect: D-33.3, match: '^changes@\d+ text:Service or', got: 'no suggestions' }
+  - { defect: D-34, match: ' route:pageerror$', got: 'each_key_duplicate' }
+  - { defect: D-35, match: '^home-drill@\d+ ', got: 'cannot click: covered by' }
+  - { defect: D-36, match: '^(home(-[a-z]+)?|me)@\d+ canvas:Fleet map', got: 'nothing happened' }
+  - { defect: D-38.1, match: '^(contract|revision|compare)@\d+ select:Signed by$' }
+  - { defect: D-38.2, match: '^(contract|revision|compare)@\d+ slider:Start of the range$' }
+  - { defect: D-38.3, match: '^(contract|revision|compare)@\d+ text:j$' }
+  - { defect: D-38.4, match: '^(contract|revision|compare)@\d+ toggle:Only breaking' }
+  - { defect: D-39, match: '^golden-path-create@\d+ select:Language' }
+  - { defect: D-40, match: '^domain@\d+ link-target:#/domains/Domain%20unknown' }
+  - { defect: D-41, match: '^source@\d+ link-target:#/services/k8s-production-mesh' }
+  - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
+asymmetry:
+  - { defect: D-99, match: '^(sources|sources-connect) (extra button:OpenCost\?arrives with|missing button:OpenCost · on)' }
+  - { spec: UC-MAP, match: '^(graph|home-security) copy button:installation › ' }
+  - { spec: UC-HOME, match: '^(home|home-externals|me) copy button:⌕Listfine ' }
+  - { spec: UC-HOME, match: '^home-cluster copy button:Showing: ' }
+  - { spec: UC-GLOSSARY, match: '^glossary effect link:Read more in the docs' }
+  - { spec: UC-PROMOTE, match: '^(delivery|delivery-stages|delivery-autonomy) copy button:<env># change · # target' }
+  - { spec: UC-PROMOTE, match: '^(delivery|delivery-stages|delivery-autonomy) extra link:receipts → ' }
+  - { spec: UC-APPROVE, match: '^delivery-decision extra button:(Approve|Why\?)' }
+  - { spec: UC-METRICS, match: '^stage copy button:History# ' }
+  - { spec: UC-RUNTIME, match: '^target copy button:Conformance findings' }
+  - { spec: UC-AUDIT, match: '^audit(-chain)? copy button:(Time|Service or block): ' }
+  - { spec: UC-AUDIT, match: '^audit-chain (extra button:Action: Everything|extra link:Remove service or block|missing link:Remove action)' }
+  - { spec: UC-WELCOME, match: '^welcome copy button:(Move your Argo CD|Who would a real change break)' }
+  - { spec: UC-SHARE-CATALOG, match: '^build-registry (copy link:Records and evidence|missing link:Offering postgresql)' }
+  - { spec: UC-OFFER-AUTHOR, match: '^build-goal-offer (copy button:Publish with defaults|extra button:<data rows>)' }
+  - { spec: UC-GP-CREATE, match: '^golden-path(-create)? (copy button:Every service it created|effect button:<data rows>)' }
+  - { spec: UC-GP-ACCEPT, match: '^golden-paths (extra link|missing button):Accept as golden path' }
+  - { spec: UC-OFFER-ACCEPT, match: '^offering-accept (copy button:What a consumer may set|effect link:<data rows>)' }
+  - { spec: UC-ASK-OWNER, match: '^owner extra link:(Message owner|stripe)' }
+  - { spec: UC-CONNECT-SOURCE, match: '^(sources|sources-connect) (copy|extra|missing) button:(Backstage|CI|Registry|Terraform|Argo CD|Flux|Cloud inventory|Kubernetes cluster|Traces|Pacto installation|Crossplane|Grafana|\* · no live|\*\?Unknown)' }
+  - { spec: UC-ADD-CLUSTER, match: '^(sources|sources-connect) extra link:(Touched by Pacto|What Pacto found at install)' }
+  - { spec: UC-CONNECT-SOURCE, match: '^source copy button:(State|What Pacto cannot see)' }
+  - { spec: UC-SERVICE, match: '^service extra link:postgresqlCompliant' }
+  - { spec: UC-SETTINGS, match: '^settings extra button:Agentsagent access' }
+  - { spec: UC-SEARCH-SUGGEST, match: '^offering-create extra (select:highAvailability|text:p\.\*)' }
+  - { defect: D-31.1, match: '^service effect button:<problem marks>' }
+  - { defect: D-31.2, match: '^contract effect button:<problem marks>' }
+  - { defect: D-31.3, match: '^revision effect button:<problem marks>' }
+  - { defect: D-31.4, match: '^compare effect button:<problem marks>' }
+  - { defect: D-31.5, match: '^cluster effect button:<problem marks>' }
+  - { defect: D-31.6, match: '^external effect button:<problem marks>' }
+  - { defect: D-31.7, match: '^golden-path effect button:<problem marks>' }
+  - { defect: D-31.8, match: '^offering effect button:<problem marks>' }
+  - { defect: D-31.9, match: '^owner effect button:<problem marks>' }
+  - { defect: D-31.10, match: '^domain missing button:<problem marks>' }
+  - { defect: D-31.11, match: '^person missing button:<problem marks>' }
+  - { defect: D-31.12, match: '^target missing button:<problem marks>' }
+  - { defect: D-31.13, match: '^repository missing button:<problem marks>' }
+  - { defect: D-31.14, match: '^service-(inferred|declare) missing button:<problem marks>' }
+  - { defect: D-31.15, match: '^(delivery|delivery-stages|delivery-autonomy) missing button:<problem marks>' }
+  - { defect: D-63, match: '^(stage|source) extra button:<problem marks>' }
+  - { defect: D-32.1, match: '^(home|home-team|home-cluster|home-externals|home-security|me) effect text:Search \(mockup suggests|^graph effect text:Search \(mockup suggests' }
+  - { defect: D-33.1, match: '^(contract|revision) effect text:a \(mockup suggests' }
+  - { defect: D-33.2, match: '^(contract|revision) effect text:b \(mockup suggests' }
+  - { defect: D-33.3, match: '^changes effect text:Service or' }
+  - { defect: D-44, match: '^(home|home-team|home-cluster|home-externals|home-security|me|home-drill) (extra button:Repositoriesarrive with|missing button:Repositories# publish contracts|missing link:Connect them so every push)' }
+  - { defect: D-45, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing button:Done today' }
+  - { defect: D-46, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing button:(Whole fleet|\* the whole fleet)' }
+  - { defect: D-47, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing (button|link):Approve$' }
+  - { defect: D-48, match: '^(home|home-team|home-cluster|home-externals|home-security|me|graph) (missing canvas:Fleet map grouped by|extra canvas:Fleet map\. Plus and minus)' }
+  - { defect: D-49, match: '^(home|home-team|home-cluster|home-externals|home-security|me) effect button:(Names|Services|Groups) \(' }
+  - { defect: D-50, match: '^(home|home-team|home-cluster|home-externals|home-security|me) extra link:Open the findings for this operational target' }
+  - { defect: D-51, match: '^home-drill extra ' }
+  - { defect: D-52, match: '^home-drill missing (button:<problem marks>|link:[A-Z_]+ in)' }
+  - { defect: D-53, match: '^home-security (missing (button|link):(Create▾|More details|Compare revisions|Open Inbox|Review|Show everything|What if it changes\?)|extra link:(Open|Open Offerings|See what Pacto found in your clusters|· clear)$|effect button:What contracts declare and what runs)' }
+  - { defect: D-54, match: '^home-externals missing button:⌕Search / \* view' }
+  - { defect: D-55, match: '^(contract|revision|compare) (copy button:(Accepted ranges and breaks|Configuration and policies|Provenance, signature|Validation and checks)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness))' }
+  - { defect: D-56, match: '^(contract|revision|compare) missing button:(What Pacto cannot see|Workload, state and capabilities)' }
+  - { defect: D-57, match: '^(contract|revision|compare) missing button:Copy (https|not published)' }
+  - { defect: D-38.1, match: '^(contract|revision|compare) missing select:Signed by' }
+  - { defect: D-38.2, match: '^(contract|revision|compare) missing slider:Start of the range' }
+  - { defect: D-38.3, match: '^(contract|revision|compare) missing text:j$' }
+  - { defect: D-38.4, match: '^(contract|revision|compare) missing toggle:Only breaking' }
+  - { defect: D-38.5, match: '^(contract|revision|compare) missing link:(First version|Last breaking|Running now|Since my last visit)$' }
+  - { defect: D-38.6, match: '^(contract|revision|compare) missing text:(From|to)$' }
+  - { defect: D-38.7, match: '^(contract|revision|compare) missing slider:End of the range' }
+  - { defect: D-58, match: '^(contract|revision|compare) (extra link:(domain|owner|runtime)|missing link:workload)$' }
+  - { defect: D-30.3, match: '^(compare|revision) (missing button:\*: pick \* for \*|effect button:Compare \()' }
+  - { defect: D-59, match: '^compare extra button:(<agent prompts>|Deprecate service|Retire version)|^compare missing button:More actions' }
+  - { defect: D-64, match: '^cluster (copy|extra|missing) button:Coverage by kind of' }
+  - { defect: D-65, match: '^(cluster|golden-path|golden-paths|offering|offerings|repository|settings|metrics-runs|source) missing (button|link):<data rows>' }
+  - { defect: D-66, match: '^(cluster|audit-chain) missing button:subject hidden by the filters' }
+  - { defect: D-67, match: '^owner (copy button:Delivery# |extra button:(Offerings it uses|Repositoriesunknown)|missing button:Repositories# repositories)' }
+  - { defect: D-68, match: '^owner missing button:(Approve: |Confirm placement: )' }
+  - { defect: D-69, match: '^owner missing button:(Next|Previous) page' }
+  - { defect: D-70, match: '^owner missing link:(Details|Docs)$' }
+  - { defect: D-71, match: '^service missing button:Observed runtime' }
+  - { defect: D-72, match: '^service missing button:Recent runs' }
+  - { defect: D-73, match: '^service (extra button:SecurityUnknown|missing button:SecuritySBOM)' }
+  - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
+  - { defect: D-75, match: '^(service|offering) missing link:Cloud costs' }
+  - { defect: D-76, match: '^service missing link:(Production Stage history|Runtime details live|Staging)' }
+  - { spec: UC-DECLARE, match: '^service-(inferred|declare) (extra button:Drafts# waiting|missing button:Drafts# waiting)' }
+  - { defect: D-77, match: '^service-declare extra button:the demo has no' }
+  - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstagesystem|Workload→ observed)' }
+  - { defect: D-79, match: '^target (copy button:Observed runtime|extra button:\{ \} Code)' }
+  - { defect: D-80, match: '^stage (extra button:(Request promotion|Valuesno values)|missing button:\*, same artifact)' }
+  - { defect: D-08.5, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Replicas' }
+  - { defect: D-08.6, match: '^(service|service-inferred|service-declare) missing button:Scale > select:Reverts after' }
+  - { defect: D-08.7, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Reason' }
+  - { defect: D-08.8, match: '^(service|service-inferred|service-declare) missing button:Rotate secret > toggle:' }
+  - { defect: D-08.9, match: '^(service|service-inferred|service-declare) missing button:Restore > toggle:rsfrom' }
+  - { defect: D-08.10, match: '^(service|service-inferred|service-declare) missing button:Restore > select:Snapshot' }
+  - { defect: D-08.11, match: '^(service|service-inferred|service-declare) missing button:Restore > text:Point in time' }
+  - { defect: D-08.13, match: '^(service|service-inferred|service-declare) missing button:\* > select:For' }
+  - { defect: D-08.14, match: '^(service|service-inferred|service-declare) missing button:\* > text:Reason' }
+  - { defect: D-24.5, match: '^service-declare missing toggle:Accept service\.' }
+  - { defect: D-24.6, match: '^service-declare missing toggle:Accept \*\.\*' }
+  - { defect: D-81, match: '^(delivery|delivery-stages|delivery-autonomy|metrics) (missing button:(Showing: |\* itself, on hub)|extra button:\* itself · # Stages)' }
+  - { defect: D-82, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing button:Gate into <env>: (readiness #|soak|vulnerabilities|waves)|copy button:Gate into <env>: budget)' }
+  - { defect: D-83, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-decision) missing button:Confirm placement' }
+  - { defect: D-84, match: '^(delivery|delivery-stages|delivery-autonomy) missing link:Who breaks' }
+  - { defect: D-85, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-history) missing (link:<env>$|button:<env># changes · # targets)' }
+  - { defect: D-86, match: '^delivery-(history|published) missing button:(Copy oci|Next page|Previous page)' }
+  - { defect: D-87, match: '^metrics-runs missing button:Copy https' }
+  - { defect: D-88.1, match: '^build (copy|missing|extra) button:(\*|<env>)# (offerings|target)' }
+  - { defect: D-88.2, match: '^build missing button:\+ New ladder' }
+  - { defect: D-88.3, match: '^build(-code|-envs)? missing button:Create▾|^home-security missing button:Create▾' }
+  - { defect: D-88.4, match: '^build missing button:More for <env>' }
+  - { defect: D-88.5, match: '^build missing button:[a-z]+: .* · would hold|^build missing button:regulated: ' }
+  - { defect: D-88.6, match: '^build(-code)? extra button:(check|person|readiness|impact|messaging|redis|provided by .*|\* → prod: .*|test → .*|\*# target.*|<env># target.*)$' }
+  - { defect: D-88.7, match: '^build effect button:<data rows>' }
+  - { defect: D-88.8, match: '^build(-code)? copy button:a (database and an optional cache|route with TLS)' }
+  - { defect: D-89, match: '^build (copy link:New (golden path|ladder|offering)|extra link:New(environment|gate))' }
+  - { defect: D-90, match: '^build(-code)? extra (link:everything Pacto found|button:Check the draft)' }
+  - { defect: D-16.4, match: '^build-envs effect select:Add an environment to' }
+  - { defect: D-16.6, match: '^build-envs missing text:Runs on' }
+  - { defect: D-16.7, match: '^build-envs missing select:Services that follow it' }
+  - { defect: D-16.8, match: '^build-envs missing text:Value' }
+  - { defect: D-16.9, match: '^build-envs (missing select:Group targets by the cluster label|extra select:Group targets on Delivery by)' }
+  - { defect: D-16.13, match: '^build-envs missing button:[^ ]+( <env>\?)? > text:Find a target' }
+  - { defect: D-16.15, match: '^build-envs missing link:perf: proposed' }
+  - { defect: D-16.16, match: '^build-envs effect button:\{ \} Code' }
+  - { defect: D-91, match: '^build-goal-offer missing button:' }
+  - { defect: D-17.1, match: '^build-registry missing button:Remove imported catalog' }
+  - { defect: D-92, match: '^build-registry extra link:every one, in the Audit log' }
+  - { defect: D-39, match: '^golden-path-create missing select:Language' }
+  - { defect: D-93, match: '^golden-path-create extra text:(Namespace|Owner)' }
+  - { spec: UC-OFFER-REQUEST, match: '^offering-create missing text:sz\.' }
+  - { spec: UC-OFFER-REQUEST, match: '^offering-create missing text:backupRetentionDays\.' }
+  - { defect: D-94, match: '^offering-create missing button:Environments: ' }
+  - { defect: D-95, match: '^welcome missing button:Why\?' }
+  - { defect: D-96, match: '^audit extra button:Copy digest' }
+  - { defect: D-20.1, match: '^settings missing text:Find a setting' }
+  - { defect: D-20.2, match: '^settings missing button:(Advanced|Agents and MCP|Delivery|Identity and trust|Integrations|Level|Owner policy and badges|Registries and OCI|Security)[A-Z]' }
+  - { defect: D-20.3, match: '^settings missing select:Level' }
+  - { defect: D-20.4, match: '^settings missing select:Scope' }
+  - { defect: D-20.5, match: '^settings missing button:(Code|Form|Schema)$' }
+  - { defect: D-20.6, match: '^settings missing button:History' }
+  - { defect: D-20.7, match: '^settings missing button:Reset overrides' }
+  - { defect: D-20.8, match: '^settings missing button:Expose the dashboard' }
+  - { defect: D-20.9, match: '^settings missing button:Download the chart' }
+  - { defect: D-20.10, match: '^settings missing button:Revoke ' }
+  - { defect: D-20.12, match: '^settings missing select:Agent identity' }
+  - { defect: D-20.13, match: '^settings missing select:For' }
+  - { defect: D-20.14, match: '^settings missing text:Reason' }
+  - { defect: D-20.17, match: '^settings missing link:Open in Audit log' }
+  - { defect: D-20.18, match: '^settings missing link:(Reference|See the page as a reader|With Argo CD)' }
+  - { defect: D-20.19, match: '^settings missing button:\{ \} Code' }
+  - { defect: D-20.20, match: '^settings missing toggle:xp-to' }
+  - { defect: D-14.1, match: '^repository missing button:Why\?' }
+  - { defect: D-14.2, match: '^repository missing button:jobs: pacto' }
+  - { defect: D-14.3, match: '^repository missing button:(Publish and CI runs|Next page|Previous page)' }
+  - { defect: D-14.4, match: '^repository missing button:Badges' }
+  - { defect: D-14.5, match: '^repository missing button:Copy https' }
+  - { defect: D-15.3, match: '^vulnerability missing (button:(Why\?|\{ \} Code|<problem marks>)|link:(Open in Audit log|Severity threshold|Where the gate sits))' }
+  - { defect: D-15.5, match: '^vulnerability missing link:Plan the upgrade' }
+  - { defect: D-15.6, match: '^vulnerability missing link:Record a VEX' }
+  - { defect: D-15.8, match: '^vulnerability missing button:Notify' }
+  - { defect: D-15.10, match: '^vulnerability missing button:⌕Search / table view' }
