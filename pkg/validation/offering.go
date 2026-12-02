@@ -461,10 +461,12 @@ func secretRefAt(doc, values any, at []string) bool {
 }
 
 // The names a Secret and its keys take in Kubernetes: a placeholder such
-// as the consume snippet's <secret> is neither.
+// as the consume snippet's <secret> is neither. Both are at most 253 bytes,
+// checked in code: a {1,253} repeat overflows a WebKit worker's call stack at
+// package init and stops the WASM demo loading.
 var (
-	secretName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$`)
-	secretKey  = regexp.MustCompile(`^[-._a-zA-Z0-9]{1,253}$`)
+	secretName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+	secretKey  = regexp.MustCompile(`^[-._a-zA-Z0-9]+$`)
 )
 
 // isSecretRef reports whether v is {secretKeyRef: {name, key}} and nothing
@@ -474,7 +476,7 @@ func isSecretRef(v any) bool {
 	ref, _ := m["secretKeyRef"].(map[string]any)
 	name, _ := ref["name"].(string)
 	key, _ := ref["key"].(string)
-	return len(m) == 1 && len(ref) == 2 && secretName.MatchString(name) && secretKey.MatchString(key)
+	return len(m) == 1 && len(ref) == 2 && len(name) <= 253 && len(key) <= 253 && secretName.MatchString(name) && secretKey.MatchString(key)
 }
 
 // valueAt is the value at path in v, nil when none.

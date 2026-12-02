@@ -91,9 +91,10 @@ var (
 	hubURLPattern   = regexp.MustCompile(`^(https|wss)://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$`)
 	chartVerPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
 	digestPattern   = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	// dataKey is a Secret or ConfigMap data key.
-	dataKey          = regexp.MustCompile(`^[-._a-zA-Z0-9]{1,253}$`)
-	subdomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$`)
+	// dataKey is a Secret or ConfigMap data key, of at most 253 bytes, and subdomainPattern a DNS subdomain; both
+	// lengths are checked in code: a {1,253} repeat overflows a WebKit worker's call stack at package init.
+	dataKey          = regexp.MustCompile(`^[-._a-zA-Z0-9]+$`)
+	subdomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 )
 
 // MemberInstall generates the files that install the Pacto chart on every
@@ -366,7 +367,7 @@ func checkKubeConfigRef(r detect.KubeConfigRef) error {
 	if (r.Kind != "Secret" && r.Kind != "ConfigMap") || !dnsLabel(r.Namespace) || !subdomainPattern.MatchString(r.Name) || len(r.Name) > 63-len("pacto-") {
 		return fmt.Errorf("the Flux kubeconfig %s %q in namespace %q: a Secret or ConfigMap with a DNS name of at most 57 characters", r.Kind, r.Name, r.Namespace)
 	}
-	if r.Key != "" && !dataKey.MatchString(r.Key) {
+	if r.Key != "" && (len(r.Key) > 253 || !dataKey.MatchString(r.Key)) {
 		return fmt.Errorf("the Flux kubeconfig %s/%s names key %q, which is not a data key", r.Namespace, r.Name, r.Key)
 	}
 	return nil
