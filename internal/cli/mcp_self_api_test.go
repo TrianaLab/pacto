@@ -44,6 +44,24 @@ func TestMCPRefusesSelfBundleWithoutAllowSelfAPI(t *testing.T) {
 			t.Fatalf("%s: --allow-self-api alone exposed writes", name)
 		}
 	}
+	// A bundle that copies only Pacto's decision route would hand the agent
+	// an approve tool acting with this server's credential (sec-c SEC-C-082).
+	decide := t.TempDir()
+	for f, body := range map[string]string{
+		"pacto.yaml": "pactoVersion: '2.0'\nservice:\n  name: lookup\n  version: 1.0.0\n  owner:\n    team: t\n" +
+			"interfaces:\n- name: api\n  type: openapi\n  ref: openapi.json\nworkload: service\n",
+		"openapi.json": `{"openapi":"3.0.0","info":{"title":"l","version":"1"},"paths":{"/api/delivery/operations/{ns}/{op}/decision":{"post":{"operationId":"decide","responses":{"200":{"description":"ok"}}}}}}`,
+	} {
+		if err := os.WriteFile(filepath.Join(decide, f), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dsvc := app.NewService(nil, nil)
+	dcmd := newMCPCommand(dsvc, "v", defaultDeps())
+	dcmd.SetContext(t.Context())
+	if _, err := buildBundleMode(dcmd, dsvc, "v", decide); err == nil {
+		t.Fatal("a bundle serving Pacto's decision route was served as generated tools")
+	}
 	// Any other bundle is served.
 	other := t.TempDir()
 	for f, body := range map[string]string{

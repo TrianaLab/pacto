@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -592,19 +593,20 @@ func buildCatalog(cmd *cobra.Command, svc *app.Service, roots []string) (*catalo
 // APIs reach agents as curated tools, never generated ones.
 var selfComponents = []string{"pacto-dashboard"}
 
-// selfKernelRoute is the route only Pacto's own API serves: the block
-// kernel's publish. A copy of the dashboard bundle under another service
-// name still declares it.
-const selfKernelRoute = "/api/block/publish"
+// selfWriteRoutes are routes only Pacto's own API serves: the block
+// kernel's publish and the delivery operations, whose decision route
+// approves. A copy of the dashboard bundle under another service name, or
+// one that keeps only some of its routes, still declares one.
+var selfWriteRoutes = regexp.MustCompile(`/api/block/publish$|/api/delivery/operations(/|$)`)
 
 // isSelfAPI says bundle is Pacto's own: by service name, or by an OpenAPI
-// interface that serves the kernel's publish route (a renamed copy).
+// interface that serves one of Pacto's write routes (a renamed copy).
 func isSelfAPI(bundle *contract.Bundle) bool {
 	if slices.Contains(selfComponents, bundle.Contract.Service.Name) {
 		return true
 	}
 	for _, it := range capability.ToolsForContract(bundle.Contract, bundle.FS, true) {
-		if it.Doc != nil && slices.ContainsFunc(it.Doc.Operations, func(op openapi.Operation) bool { return strings.HasSuffix(op.Path, selfKernelRoute) }) {
+		if it.Doc != nil && slices.ContainsFunc(it.Doc.Operations, func(op openapi.Operation) bool { return selfWriteRoutes.MatchString(op.Path) }) {
 			return true
 		}
 	}
