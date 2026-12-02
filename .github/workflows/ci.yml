@@ -275,6 +275,7 @@ jobs:
               # delivery-demo.sh publishes the organization export-fleet writes.
               - 'examples/demo/main_host.go'
               - 'examples/demo/source_org.go'
+              - 'examples/demo/orgfleet/**'
               # delivery-demo.sh sources lib.sh, delivery-identity.sh and
               # delivery-lib.sh, and delivery-demo.yml runs it through kind-run.sh.
               - 'tests/acceptance/kind/lib.sh'

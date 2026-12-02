@@ -6,13 +6,15 @@ import { test, expect, type Page } from '@playwright/test';
 // itself calls, from inside the page (the WebAssembly demo answers there),
 // and opens Home to see the counts drawn.
 //
+//   PW_RICH           set to run this check: the suite's other callers run
+//                     every spec here against fixtures that hold no organization
 //   PW_BASE_URL       the runtime's documented URL
 //   PW_RICH_PAGE      the dashboard page under it (default next.html)
 //   PW_RICH_LOGIN     a Dex user to sign in as first (the Kubernetes demo)
 //   PW_RICH_SKIP      counts the runtime cannot produce, comma-separated, each
 //                     reported on the test rather than quietly absent
 //
-// Run: PW_BASE_URL=http://127.0.0.1:4601/ npx playwright test --config playwright.live.config.ts e2e-live/rich-fleet.spec.ts
+// Run: PW_RICH=1 PW_BASE_URL=http://127.0.0.1:4601/ npx playwright test --config playwright.live.config.ts e2e-live/rich-fleet.spec.ts
 
 const PAGE = process.env.PW_RICH_PAGE ?? 'next.html';
 const LOGIN = process.env.PW_RICH_LOGIN ?? '';
@@ -52,6 +54,8 @@ async function read(page: Page, path: string): Promise<{ status: number; body: a
     return { status: r.status, body: r.ok ? await r.json() : await r.text() };
   }, path);
 }
+
+test.skip(!process.env.PW_RICH, 'set PW_RICH to check a runtime\'s demo fleet');
 
 test('the demo fleet is as full as the mockup: services, domains, moving changes, decisions, feed pages and audit events', async ({ page }) => {
   test.setTimeout(240_000);

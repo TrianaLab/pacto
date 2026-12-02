@@ -220,4 +220,33 @@ if [ -n "${PACTO_DEMO_STATS:-}" ]; then
 	fi
 fi
 
+if [ -n "${PACTO_DEMO_ORG:-}" ]; then
+	echo "== publish the organization the browser demo shows =="
+	# One document holds every file: a "=== <service>/<version> <path>" line
+	# names a file and the lines up to the next one are its content. awk
+	# writes them under $WORK/org and lists each revision once, in order.
+	awk -v root="$WORK/org" '
+		$1 == "===" {
+			if (f != "") close(f)
+			f = root "/" $2 "/" $3
+			d = f
+			sub(/\/[^\/]*$/, "", d)
+			if (system("mkdir -p \"" d "\"") != 0) exit 1
+			if (!seen[$2]++) print $2 >(root ".list")
+			next
+		}
+		f == "" { exit 1 }
+		{ print >f }
+	' "$PACTO_DEMO_ORG" || fail "$PACTO_DEMO_ORG is not a file archive"
+	n=0
+	while IFS= read -r rev; do
+		out=$(pacto push "oci://$PACTO_DEMO_PUBLISH_TO/${rev%/*}" -p "$WORK/org/$rev" 2>&1) || {
+			printf '%s\n' "$out" >&2
+			fail "could not publish the organization's $rev"
+		}
+		n=$((n + 1))
+	done <"$WORK/org.list"
+	echo "  published or found the organization's $n revisions"
+fi
+
 echo "== the demo's fleet is published =="

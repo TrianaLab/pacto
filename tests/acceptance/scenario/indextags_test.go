@@ -11,7 +11,7 @@ import (
 
 // Every `pacto push` of a version writes one entry to the demo's organization
 // index, so the index holds one tag per distinct service and version the seed
-// pushes. compose-demo.sh asserts that count against the live registry, and this
+// pushes, the fixture's and the organization's (ComposeOrgFile). compose-demo.sh asserts that count against the live registry, and this
 // test keeps its constant equal to the plan Compose projects: the bash harness
 // never parses the plan.
 func TestDemoIndexTagsMatchPlan(t *testing.T) {
@@ -36,7 +36,8 @@ func TestDemoIndexTagsMatchPlan(t *testing.T) {
 	if m == nil {
 		t.Fatal("compose-demo.sh declares no EXPECTED_INDEX_TAGS")
 	}
-	if got := string(m[1]); got != strconv.Itoa(len(pairs)) {
-		t.Errorf("compose-demo.sh expects %s index tags, the plan pushes %d service versions", got, len(pairs))
+	want := len(pairs) + ComposeOrgRevisions()
+	if got := string(m[1]); got != strconv.Itoa(want) {
+		t.Errorf("compose-demo.sh expects %s index tags, the plan and the organization push %d service versions", got, want)
 	}
 }

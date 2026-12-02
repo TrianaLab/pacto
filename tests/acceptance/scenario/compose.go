@@ -328,6 +328,8 @@ func (s Scenario) Compose(opts ComposeOptions) ([]byte, error) {
 				"PACTO_DEMO_CONTRIBUTION":       ComposeContributionDir,
 				"PACTO_DEMO_CONTRIBUTOR":        ComposeContributor,
 				"PACTO_DEMO_CONTRIBUTION_STAMP": composeContributionStamp,
+				// The WebAssembly demo's organization, published beside the fixture.
+				"PACTO_DEMO_ORG": ComposeOrgFile,
 			},
 			DependsOn: map[string]composeDep{
 				// The registry needs no healthcheck of its own: the seed's first push
@@ -425,8 +427,13 @@ func (s Scenario) composeInputs() (seed, dashboard []composeInput, subjects []st
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
+	org, err := composeOrg()
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	seedFiles := map[string]string{"plan.tsv": string(plan), "seed.sh": seedScript,
-		"stats/records.jsonl": records, "stats/times.tsv": times, "detected.json": composeDetected}
+		"stats/records.jsonl": records, "stats/times.tsv": times, "detected.json": composeDetected,
+		strings.TrimPrefix(ComposeOrgFile, ComposeArtifactMount+"/"): org}
 	for rel, body := range files {
 		seedFiles[rel] = body
 	}
@@ -573,6 +580,9 @@ func (s Scenario) composeDashboardArgs() ([]string, error) {
 	// The Metrics page reads the run records the seed published (CI records
 	// only: the Compose demo runs no delivery).
 	args = append(args, "--stats-registry", ComposeStatsRepo)
+	// Every push indexes its revision, so the index lists the organization the
+	// seed published (ComposeOrgFile) beside the fixture's own services.
+	args = append(args, "--index", ComposeDomain+"/pacto-index")
 	args = append(args, "--host", "0.0.0.0", "--port", strconv.Itoa(composeDashboardPort), "--allow-anonymous")
 	for _, a := range args {
 		if err := checkComposeValue(a); err != nil {

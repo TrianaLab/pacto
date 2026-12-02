@@ -1136,7 +1136,7 @@ metrics_beat() { echo; echo "== in Chromium: Metrics totals the run records a si
 rich_fleet_beat() {
   echo; echo "== in Chromium: the dashboard shows the organization the browser demo shows"
   browser_ready
-  ( cd "$ROOT/pkg/dashboard/frontend" && PW_BASE_URL="$DASH_URL/" PW_RICH_LOGIN=alice PW_RICH_SKIP=moving,feed,audit,fix \
+  ( cd "$ROOT/pkg/dashboard/frontend" && PW_RICH=1 PW_BASE_URL="$DASH_URL/" PW_RICH_LOGIN=alice PW_RICH_SKIP=moving,feed,audit,fix \
     timeout 600 npx playwright test --config playwright.live.config.ts e2e-live/rich-fleet.spec.ts ) \
     || fail "the dashboard does not show the organization's fleet"
   pass "the dashboard shows the organization's services and domains, and the decisions waiting"
