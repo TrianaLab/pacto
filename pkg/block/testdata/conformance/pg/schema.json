@@ -5,6 +5,7 @@
   "properties": {
     "class": {"type": "string", "enum": ["small", "large"], "x-pacto-tier": "tunable"},
     "storageGi": {"type": "integer", "minimum": 10, "maximum": 500, "x-pacto-tier": "tunable"},
+    "walGi": {"type": "integer", "minimum": 1, "x-pacto-tier": "tunable", "x-pacto-below": "storageGi"},
     "engine": {"type": "string", "enum": ["postgres"]},
     "region": {"type": "string", "x-pacto-tier": "tunable"},
     "password": {"type": "string", "writeOnly": true},

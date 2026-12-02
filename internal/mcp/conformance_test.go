@@ -23,20 +23,21 @@ const conformanceDir = "../../pkg/block/testdata"
 
 // conformancePaths are the fields each row's refusals sit at, sorted.
 var conformancePaths = map[string][]string{
-	"out of range":                   {"environments[production].values.storageGi", "values.storageGi"},
-	"unknown key":                    {"values.storegeGi"},
-	"class not offered":              {"values.class"},
-	"contract field per environment": {"environments[production].values.engine"},
-	"sensitive value inline":         {"values.password"},
-	"required parameter missing":     {"values.region"},
-	"offering not accepted":          {"offerings[postgresql]"},
-	"offering acceptance unknown":    {"offerings[postgresql]"},
-	"public route without TLS":       {"values.tls"},
-	"UI exposed without login":       {"values.ui.login"},
-	"offering schema open":           {"values"},
-	"default out of range":           {"values"},
-	"schema too large":               {"values"},
-	"offering reference not pinned":  {"reg.example/offerings/postgresql:16.1.0"},
+	"out of range":                    {"environments[production].values.storageGi", "values.storageGi"},
+	"parameter not below its sibling": {"values.walGi"},
+	"unknown key":                     {"values.storegeGi"},
+	"class not offered":               {"values.class"},
+	"contract field per environment":  {"environments[production].values.engine"},
+	"sensitive value inline":          {"values.password"},
+	"required parameter missing":      {"values.region"},
+	"offering not accepted":           {"offerings[postgresql]"},
+	"offering acceptance unknown":     {"offerings[postgresql]"},
+	"public route without TLS":        {"values.tls"},
+	"UI exposed without login":        {"values.ui.login"},
+	"offering schema open":            {"values"},
+	"default out of range":            {"values"},
+	"schema too large":                {"values"},
+	"offering reference not pinned":   {"reg.example/offerings/postgresql:16.1.0"},
 }
 
 // conformanceRefs are the refs of the rows whose mistake is the ref itself.

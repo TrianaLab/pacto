@@ -28,6 +28,17 @@ rows:
     admission: n/a
     after_apply: ParameterOutOfRange
     kind: ParameterOutOfRange
+  - name: parameter not below its sibling
+    kinds: [service, offering]
+    fixture: not-below
+    input: "walGi: 20 with storageGi: 20; the offering keeps walGi below storageGi (x-pacto-below)"
+    form: ParameterNotBelow
+    mcp: ParameterNotBelow
+    check: ParameterNotBelow
+    plan: ParameterNotBelow
+    admission: n/a
+    after_apply: ParameterNotBelow
+    kind: ParameterNotBelow
   - name: unknown key
     kinds: [service, offering]
     fixture: unknown-key
