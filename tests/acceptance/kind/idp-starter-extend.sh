@@ -424,7 +424,9 @@ served() { local s; s="$(https_via "$LOCAL_NGF_PORT")"; [ -n "$s" ] && [ "${s%% 
 eventually 100 served || fail "https://$HOST/ is not served with the run's CA on NGINX Gateway Fabric: $(https_via "$LOCAL_NGF_PORT")"
 pass "on NGINX Gateway Fabric https://$HOST/ answers $(https_via "$LOCAL_NGF_PORT" | cut -c1-60) with the e2e CA's certificate; oidc-auth reads SecurityPolicyNotServed"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
-REFS=()
+# invoices' own revision too: a provisioning report names it, and the fleet
+# drops a report whose revision it never read.
+REFS=(--oci "$(c invoices 0.1.0)")
 for e in http-route certificate oidc-auth; do REFS+=(--oci "$(ref "$e")"); done
 fleet() { (cd "$WORK" && reg "$PACTO" fleet "$@" --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" "${REFS[@]}" 2>&1); }
 login_attention() {
