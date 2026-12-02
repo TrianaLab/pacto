@@ -214,7 +214,7 @@ const conditionFalse = "False"
 // behind).
 type condition struct {
 	status, reason, message string
-	current         bool
+	current                 bool
 }
 
 // conditions are observed's status conditions by type.

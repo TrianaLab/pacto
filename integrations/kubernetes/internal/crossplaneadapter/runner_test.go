@@ -1007,7 +1007,9 @@ func TestReportNamesComposedReason(t *testing.T) {
 		}, evidence.PhaseProvisioning, ""},
 	} {
 		e := newAdapterEnv(t)
-		e.statusOnGet(func(o *unstructured.Unstructured) { _ = unstructured.SetNestedSlice(o.Object, tc.conds, "status", "conditions") })
+		e.statusOnGet(func(o *unstructured.Unstructured) {
+			_ = unstructured.SetNestedSlice(o.Object, tc.conds, "status", "conditions")
+		})
 		e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
 		e.tick()
 		if p := provisioned(t, e.reports()[0]); p.Phase != tc.phase || p.Reason != tc.want {
