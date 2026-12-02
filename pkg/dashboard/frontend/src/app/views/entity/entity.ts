@@ -3,7 +3,7 @@
 // state until that phase lands.
 import type { Route } from '../../router.ts';
 import { legacyHref } from '../../router.ts';
-import { compareOf } from '../../data/api/changes.ts';
+import { compareOf, loadHistory } from '../../data/api/changes.ts';
 import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, loadOwners, loadDomains } from '../../data/api/entity.ts';
 export { default } from './EntityPage.svelte';
 
@@ -24,8 +24,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
       if (sub !== 'contract' && !(sub === 'v' && ver)) return { ...base, ...(sub ? notyet : await loadService(name)) };
       // the mockup's diffFor: ?compare=a..b opens What changed from a to b at the top of the contract page
       const [a, b] = (r.query.get('compare') ?? '').split('..');
-      const [c, cmp] = await Promise.all([loadContract(name, sub === 'v' ? ver : undefined), a && b ? compareOf(name, a, b).catch(() => null) : null]);
-      return { ...base, ...('model' in c && cmp ? { ...c, model: { ...c.model, cmp } } : c) };
+      // the mockup's historySection: the whole history read for the address (window, filters, jump), beside the contract
+      const [c, cmp, hread] = await Promise.all([loadContract(name, sub === 'v' ? ver : undefined), a && b ? compareOf(name, a, b).catch(() => null) : null, loadHistory(name, r.query).catch(() => null)]);
+      return { ...base, ...('model' in c ? { ...c, model: { ...c.model, ...(cmp ? { cmp } : {}), hread } } : c) };
     }
     case 'targets': return { ...base, name: r.seg.slice(1).join('/'), ...(await loadTarget(r.seg.slice(1))) };
     case 'externals': return { ...base, ...(sub ? notyet : await loadExternal(name)) };

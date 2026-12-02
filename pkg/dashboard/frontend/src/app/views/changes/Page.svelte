@@ -6,4 +6,4 @@
   let p: any = $props();
 </script>
 
-{#if p.kind === 'svc'}<ViewChanges {...p} />{:else if p.kind === 'ext'}<ViewExtChanges {...p} />{:else}<ViewCheckChange miss={p.miss} several={p.several} list={p.list} />{/if}
+{#if p.kind === 'svc'}<ViewChanges {...p} />{:else if p.kind === 'ext'}<ViewExtChanges {...p} />{:else}<ViewCheckChange miss={p.miss} several={p.several} list={p.list} pool={p.pool} />{/if}

@@ -33,22 +33,13 @@ crawler:
   - { defect: D-20.14, match: '^settings@\d+ text:Reason$' }
   - { defect: D-24.5, match: '^service-declare@\d+ toggle:Accept service\.\*$' }
   - { defect: D-24.6, match: '^service-declare@\d+ toggle:Accept \*\.\*$' }
-  - { defect: D-31.2, match: '^contract@\d+ button:[▲?✕] ', got: 'nothing happened' }
-  - { defect: D-31.3, match: '^revision@\d+ button:[▲?✕] ', got: 'nothing happened' }
-  - { defect: D-31.4, match: '^compare@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-31.9, match: '^owner@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-32.1, match: '^(home(-[a-z]+)?|me|graph)@\d+ text:Search$', got: 'no suggestions' }
-  - { defect: D-33.1, match: '^(contract|revision)@\d+ text:a$', got: 'no suggestions' }
-  - { defect: D-33.2, match: '^(contract|revision)@\d+ text:b$', got: 'no suggestions' }
-  - { defect: D-33.3, match: '^changes@\d+ text:Service or', got: 'no suggestions' }
   - { defect: D-34, match: ' route:pageerror$', got: 'each_key_duplicate' }
   - { defect: D-35, match: '^home-drill@\d+ ', got: 'cannot click: covered by' }
   - { defect: D-36, match: '^(home(-[a-z]+)?|me)@\d+ canvas:Fleet map', got: 'nothing happened' }
-  - { defect: D-38.1, match: '^(contract|revision|compare)@\d+ select:Signed by$' }
   - { defect: D-38.2, match: '^(contract|revision|compare)@\d+ slider:Start of the range$' }
-  - { defect: D-38.3, match: '^(contract|revision|compare)@\d+ text:j$' }
-  - { defect: D-38.4, match: '^(contract|revision|compare)@\d+ toggle:Only breaking' }
   - { defect: D-39, match: '^golden-path-create@\d+ select:Language' }
   - { defect: D-40, match: '^domain@\d+ link-target:#/domains/Domain%20unknown' }
   - { defect: D-41, match: '^source@\d+ link-target:#/services/k8s-production-mesh' }
@@ -80,9 +71,6 @@ asymmetry:
   - { spec: UC-SETTINGS, match: '^settings extra button:Agentsagent access' }
   - { spec: UC-SEARCH-SUGGEST, match: '^offering-create extra (select:highAvailability|text:p\.\*)' }
   - { defect: D-31.1, match: '^service effect button:<problem marks>' }
-  - { defect: D-31.2, match: '^contract effect button:<problem marks>' }
-  - { defect: D-31.3, match: '^revision effect button:<problem marks>' }
-  - { defect: D-31.4, match: '^compare effect button:<problem marks>' }
   - { defect: D-31.5, match: '^cluster effect button:<problem marks>' }
   - { defect: D-31.6, match: '^external effect button:<problem marks>' }
   - { defect: D-31.7, match: '^golden-path effect button:<problem marks>' }
@@ -96,9 +84,6 @@ asymmetry:
   - { defect: D-31.15, match: '^(delivery|delivery-stages|delivery-autonomy) missing button:<problem marks>' }
   - { defect: D-63, match: '^(stage|source) extra button:<problem marks>' }
   - { defect: D-32.1, match: '^(home|home-team|home-cluster|home-externals|home-security|me) effect text:Search \(mockup suggests|^graph effect text:Search \(mockup suggests' }
-  - { defect: D-33.1, match: '^(contract|revision) effect text:a \(mockup suggests' }
-  - { defect: D-33.2, match: '^(contract|revision) effect text:b \(mockup suggests' }
-  - { defect: D-33.3, match: '^changes effect text:Service or' }
   - { defect: D-44, match: '^(home|home-team|home-cluster|home-externals|home-security|me|home-drill) (extra button:Repositoriesarrive with|missing button:Repositories# publish contracts|missing link:Connect them so every push)' }
   - { defect: D-45, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing button:Done today' }
   - { defect: D-46, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing button:(Whole fleet|\* the whole fleet)' }
@@ -110,19 +95,21 @@ asymmetry:
   - { defect: D-52, match: '^home-drill missing (button:<problem marks>|link:[A-Z_]+ in)' }
   - { defect: D-53, match: '^home-security (missing (button|link):(Create▾|More details|Compare revisions|Open Inbox|Review|Show everything|What if it changes\?)|extra link:(Open|Open Offerings|See what Pacto found in your clusters|· clear)$|effect button:What contracts declare and what runs)' }
   - { defect: D-54, match: '^home-externals missing button:⌕Search / \* view' }
-  - { defect: D-55, match: '^(contract|revision|compare) (copy button:(Accepted ranges and breaks|Configuration and policies|Provenance, signature|Validation and checks)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness))' }
-  - { defect: D-56, match: '^(contract|revision|compare) missing button:(What Pacto cannot see|Workload, state and capabilities)' }
+  - { defect: D-55, match: '^(contract|revision|compare) copy button:Accepted ranges and breaks' }
+  # the contract page draws the mockup's sections and summaries from the revision answer; where the demo's data differs
+  # (no signature, no field provenance for an earlier revision, a readiness score, the crawler's own word folding)
+  # UC-CONTRACT asserts each summary and that every completeness row links to its fold
+  - { spec: UC-CONTRACT, match: '^(contract|revision|compare) (copy button:(Provenance, signature|Workload, state and capabilities)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness)|extra link:(domain|owner)$)' }
+  # what runs, the last breaking and the first version are the history's chips; a service that runs nowhere has no Running now
+  # the crawler folds the word compare on the mockup's revision page only; UC-VERSION-HISTORY presses the A/B buttons
+  - { spec: UC-VERSION-HISTORY, match: '^(contract extra link:Running in \S+ vs latest|(revision|compare) missing link:Running now|revision copy button:\*: pick \* for \*.*)$' }
+  # the mockup's delMenu: two lifecycle actions are buttons with one row prompt, three or more fold under More actions
+  - { spec: UC-SERVICE-LIFECYCLE, match: '^compare extra button:(<agent prompts>|Deprecate service|Retire version)|^compare missing button:More actions' }
   - { defect: D-57, match: '^(contract|revision|compare) missing button:Copy (https|not published)' }
-  - { defect: D-38.1, match: '^(contract|revision|compare) missing select:Signed by' }
+  - { defect: D-38.1, match: '^(contract|revision|compare) (missing|effect) select:Signed by' }
   - { defect: D-38.2, match: '^(contract|revision|compare) missing slider:Start of the range' }
-  - { defect: D-38.3, match: '^(contract|revision|compare) missing text:j$' }
-  - { defect: D-38.4, match: '^(contract|revision|compare) missing toggle:Only breaking' }
-  - { defect: D-38.5, match: '^(contract|revision|compare) missing link:(First version|Last breaking|Running now|Since my last visit)$' }
-  - { defect: D-38.6, match: '^(contract|revision|compare) missing text:(From|to)$' }
+  - { defect: D-38.5, match: '^(contract|revision|compare) missing link:Since my last visit$' }
   - { defect: D-38.7, match: '^(contract|revision|compare) missing slider:End of the range' }
-  - { defect: D-58, match: '^(contract|revision|compare) (extra link:(domain|owner|runtime)|missing link:workload)$' }
-  - { defect: D-30.3, match: '^(compare|revision) (missing button:\*: pick \* for \*|effect button:Compare \()' }
-  - { defect: D-59, match: '^compare extra button:(<agent prompts>|Deprecate service|Retire version)|^compare missing button:More actions' }
   - { defect: D-64, match: '^cluster (copy|extra|missing) button:Coverage by kind of' }
   - { defect: D-65, match: '^(cluster|golden-path|golden-paths|offering|offerings|repository|settings|metrics-runs|source) missing (button|link):<data rows>' }
   - { defect: D-66, match: '^(cluster|audit-chain) missing button:subject hidden by the filters' }

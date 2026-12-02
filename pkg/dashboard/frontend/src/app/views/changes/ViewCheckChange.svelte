@@ -6,10 +6,10 @@
   import Cli from '../../kit/Cli.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import { withQ } from '../../kit/kit.ts';
-  import { suggest, remember, type Suggestion } from '../../data/api/changes.ts';
+  import { suggest, suggestNow, remember, type Suggestion, type Svc } from '../../data/api/changes.ts';
   import { chgHref } from './changes.ts';
 
-  let { miss = '', several = false, list = [] }: { miss?: string; several?: boolean; list?: Suggestion[] } = $props();
+  let { miss = '', several = false, list = [], pool = [] }: { miss?: string; several?: boolean; list?: Suggestion[]; pool?: Svc[] } = $props();
   // svelte-ignore state_referenced_locally
   let L = $state(list);
   let sel = $state(0);
@@ -18,7 +18,9 @@
 
   async function onInput() {
     const my = ++seq;
-    const next = await suggest(input.value).catch(() => []);
+    const now = suggestNow(pool, input.value);
+    if (now) { L = now; sel = 0; }
+    const next = await suggest(input.value).catch(() => now ?? []);
     if (my !== seq) return;
     L = next;
     sel = 0;

@@ -12,7 +12,7 @@ import AggDiff from './AggDiff.svelte';
 import HistorySection from './HistorySection.svelte';
 import { canonAll } from '../../kit/canon.ts';
 import { api, type ProductImpact, type HistoryWindow, type RevisionCompare } from '../../../lib/api.ts';
-import { resolve, pairOf, tallyOf, verdictOf, compareToken, loadHistory, type Consumer } from '../../data/api/changes.ts';
+import { resolve, pairOf, tallyOf, verdictOf, compareToken, loadHistory, suggestNow, type Consumer } from '../../data/api/changes.ts';
 import { forget } from '../../data/core.ts';
 
 let app: ReturnType<typeof mount> | undefined;
@@ -118,6 +118,12 @@ describe('an external system\'s Changes', () => {
 });
 
 describe('the changes data', () => {
+  it('lists a typed name at once from the services read with the page, prefix matches first; a version waits for the server', () => {
+    const pool = [{ key: 'k1', name: 'shipping-payments', version: '1.0.0', owner: 'ops' }, { key: 'k2', name: 'payments', version: '2.0.0', owner: 'pay' }, { key: 'k3', name: 'orders', version: '', owner: '' }];
+    expect(suggestNow(pool, 'Pay')!.map((x) => [x.name, x.why])).toEqual([['payments', '2.0.0 · pay'], ['shipping-payments', '1.0.0 · ops']]);
+    expect(suggestNow(pool, 'payments@1')).toBeNull();
+    expect(suggestNow(pool, '  ')).toBeNull();
+  });
   it('counts may-degrade and attention as unknown and nothing as compatible in an event answer', () => {
     const ev = impact({ event: { kind: 'unavailable', service: 'billing' }, consumers: { ...impact().consumers, byOutcome: [{ key: 'breaks', count: 2 }, { key: 'may-degrade', count: 1 }, { key: 'unknown', count: 1 }] } });
     expect(tallyOf(ev)).toEqual({ inc: 2, unk: 2, ok: 0 });
@@ -178,6 +184,17 @@ describe('the history section', () => {
     const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 } });
     (body.querySelector('.pick[data-pick="2.0.0"]') as HTMLButtonElement).click();
     expect(location.hash).toContain('ca=2.0.0');
+  });
+
+  it('opens the groups of the page\'s revision and the compared pair until the address picks groups', () => {
+    history.replaceState(null, '', '#/services/billing/contract?compare=1.0.0..2.0.1');
+    let body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 } });
+    expect([...body.querySelectorAll('.vg.open .vgt')].map((e) => e.textContent)).toEqual(['2.x › 2.0', '1.x › 1.0']);
+    expect(body.querySelector('.vg.open .vgh')!.getAttribute('href')).toBe('#/services/billing/contract?compare=1.0.0..2.0.1&gx=1.0');
+    unmount(app!); document.body.innerHTML = '';
+    history.replaceState(null, '', '#/services/billing/v/3.0.0?gx=none');
+    body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 }, curVer: '3.0.0', focus: ['3.0.0'] });
+    expect(body.querySelectorAll('.vg.open').length).toBe(0);
   });
 
   it('reads the brushed window as a span of the whole history\'s bins', async () => {

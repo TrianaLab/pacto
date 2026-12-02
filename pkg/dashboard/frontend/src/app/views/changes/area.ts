@@ -30,7 +30,9 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     const svc = r.query.get('svc'), ext = r.query.get('external');
     if (svc) location.replace(chgHref(svc));
     else if (ext) location.replace(`#/externals/${encodeURIComponent(ext)}/changes`);
-    return { kind: 'pick', list: svc || ext ? [] : await D.suggest('') };
+    if (svc || ext) return { kind: 'pick', list: [] };
+    const [list, pool] = await Promise.all([D.suggest(''), D.suggestPool().catch(() => [])]);
+    return { kind: 'pick', list, pool };
   }
   const name = r.seg[1] ?? '';
   if (r.seg[0] === 'externals') {
@@ -39,7 +41,7 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
     return { kind: 'ext', name, ext, imp: await D.impactExternal(ext, offset), page };
   }
   const svc = await D.resolve('service', name);
-  if (!svc || svc === 'ambiguous') return { kind: 'pick', miss: name, several: svc === 'ambiguous', list: await D.suggest(name).catch(() => []) };
+  if (!svc || svc === 'ambiguous') return { kind: 'pick', miss: name, several: svc === 'ambiguous', list: await D.suggest(name).catch(() => []), pool: await D.suggestPool().catch(() => []) };
   const ev = r.query.get('event') === 'unavailable';
   const revs = await D.revisionsOf(svc);
   const pair = ev ? null : D.pairOf(revs, svc, r.query.get('compare'));
