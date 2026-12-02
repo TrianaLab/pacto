@@ -214,6 +214,7 @@ describe('the catalog pages', () => {
       'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days · from OpenCost · as of Nov/), 'Fields the next provider version drops', 'Audit log 12 events about postgresql, newest 5', 'History and what Pacto writes offering/postgresql']);
     expect(document.querySelector('.cost-sec')?.getAttribute('data-arrives')).toBe('515-S14');
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
+    expect(document.querySelector<HTMLAnchorElement>('.cost-sec a[href="#/settings"]')?.textContent).toBe('Cloud costs');
     expect(document.querySelector('.off-gone')?.getAttribute('data-arrives')).toBe('510-S10');
     expect(document.querySelectorAll('.aud-mrows li').length).toBe(5);
     expect(document.querySelector('.aud-mini')?.textContent).toContain('harbor.labs.acme.io did not answer');

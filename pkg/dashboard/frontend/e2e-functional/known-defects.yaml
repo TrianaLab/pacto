@@ -127,7 +127,6 @@ asymmetry:
   - { defect: D-72, match: '^service missing button:Recent runs' }
   - { defect: D-73, match: '^service (extra button:SecurityUnknown|missing button:SecuritySBOM)' }
   - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
-  - { defect: D-75, match: '^offering missing link:Cloud costs' }
   - { defect: D-76, match: '^service missing link:(Production Stage history|Runtime details live|Staging)' }
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) (extra button:Drafts# waiting|missing button:Drafts# waiting)' }
   # the mockup offers Declare it only inside the folded Security section; the port also puts it in the header
