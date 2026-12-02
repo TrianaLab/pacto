@@ -183,7 +183,7 @@ func mcpSweep(t *testing.T, svc *app.Service, snap *fleet.FleetSnapshot, kernel 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer session.Close()
+	defer func() { _ = session.Close() }()
 	tools, err := session.ListTools(ctx, nil)
 	if err != nil || len(tools.Tools) < 10 {
 		t.Fatalf("tools = %v, err = %v", tools, err)
