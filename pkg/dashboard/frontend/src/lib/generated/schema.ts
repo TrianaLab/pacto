@@ -1585,9 +1585,19 @@ export interface components {
             /** @description The range accepted; the proposed one when empty */
             range?: string;
         };
+        BlockAcceptVulnerability: {
+            /** @description The vulnerability, such as CVE-2026-0001 */
+            id: string;
+            /** @description Why the vulnerability is accepted */
+            reason: string;
+            /** @description The last day the exception covers, YYYY-MM-DD, after today and at most 90 days ahead */
+            until: string;
+        };
         BlockChangeInput: {
             /** @description The dependency ranges accepted */
             accept?: components["schemas"]["BlockAccept"][] | null;
+            /** @description On a service with no start, the exception its owner accepts for one vulnerability in the newest published version */
+            acceptVulnerability?: components["schemas"]["BlockAcceptVulnerability"];
             /**
              * @description What the change does to the block; edit when empty
              * @enum {string}
@@ -1734,6 +1744,8 @@ export interface components {
         BlockPublishInput: {
             /** @description The dependency ranges accepted */
             accept?: components["schemas"]["BlockAccept"][] | null;
+            /** @description On a service with no start, the exception its owner accepts for one vulnerability in the newest published version */
+            acceptVulnerability?: components["schemas"]["BlockAcceptVulnerability"];
             /**
              * @description What the change does to the block; edit when empty
              * @enum {string}

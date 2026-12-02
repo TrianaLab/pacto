@@ -655,8 +655,16 @@ func blockRows() []surfaceRow {
 		alike("block test", "", "", why+"; a test checks a block, it creates no service", "language", "variables"),
 		alike("block publish", "", "", why+"; pacto_block_publish writes an upgrade's working tree only from the CLI", "upgrade-origin"),
 		alike("block test", "", "", why+"; an upgrade writes a working tree, never a block to test", "upgrade-origin"),
+		[]surfaceRow{{"block plan --accept-vulnerability", "pacto_block_plan.accept_vulnerability", plan + " body.acceptVulnerability", whyException},
+			{"block publish --accept-vulnerability", "", pub + " body.acceptVulnerability", whyPub}},
+		alike("block plan", "", "", whyException, "until", "reason"),
+		alike("block publish", "", "", whyException, "until", "reason"),
+		alike("block test", "", "", whyTestPlan, "accept-vulnerability", "until", "reason"),
 	)
 }
+
+// whyException is why a vulnerability exception reads as three CLI flags.
+const whyException = "the CLI spells the exception as --accept-vulnerability, --until and --reason; MCP and the dashboard take one object {id, until, reason}"
 
 // acceptRows map the dashboard accept routes and the accept edit of pacto
 // block plan and publish (no start): pacto_block_plan.accept, an empty

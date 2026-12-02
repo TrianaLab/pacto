@@ -34,6 +34,8 @@ type ChangeArgs struct {
 	Accept       []AcceptArg               `json:"accept"`
 	Overlay      map[string]any            `json:"overlay"`
 	OnBehalfOf   string                    `json:"on_behalf_of"`
+	// AcceptVulnerability is the vulnerability a service owner accepts.
+	AcceptVulnerability *AcceptVulnerability `json:"accept_vulnerability"`
 }
 
 // startArgs is a change's start: exactly one key, each the
@@ -137,10 +139,10 @@ func (a ChangeArgs) Change() (Change, error) {
 	if start != nil && start.Revision != nil {
 		start.Revision.Repo = path.Join(a.Registry, a.Name) // a revision pins a digest of the subject's repository, as pacto block plan names it
 	}
-	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" {
+	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" && a.AcceptVulnerability == nil {
 		return c, nil
 	}
-	e := &Edit{Values: a.Values, Environments: a.Environments}
+	e := &Edit{Values: a.Values, Environments: a.Environments, Vulnerability: a.AcceptVulnerability}
 	for _, r := range a.Accept {
 		e.Accept = append(e.Accept, AcceptRange(r))
 	}

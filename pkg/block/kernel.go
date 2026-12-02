@@ -97,15 +97,27 @@ const (
 // differs from the proposed one.
 type AcceptRange struct{ Field, Range string }
 
+// AcceptVulnerability is one vulnerability a service owner accepts for
+// the service's newest published version: its id, the last day it is
+// accepted (YYYY-MM-DD) and why.
+type AcceptVulnerability struct {
+	ID     string `json:"id"`
+	Until  string `json:"until"`
+	Reason string `json:"reason"`
+}
+
 // Edit is a change to a block's values: once and per environment, against
 // the parameters of Block (the block they fill, such as the offering a
-// service consumes), the ranges it accepts and an overlay.
+// service consumes), the ranges or the vulnerability it accepts and an
+// overlay.
 type Edit struct {
 	Values       map[string]any
 	Environments map[string]map[string]any
 	Accept       []AcceptRange
 	Overlay      []byte
 	Block        *Ref
+	// Vulnerability is an accept edit's exception for one vulnerability.
+	Vulnerability *AcceptVulnerability
 }
 
 // Change is one change to a block: its kind and name, the registry it is

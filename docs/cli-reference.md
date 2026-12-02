@@ -320,8 +320,9 @@ With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed every range its
 newest published version proposes, --accept a field as &lt;key&gt; or
 &lt;key&gt;=&lt;range&gt;, --break &lt;provider&gt;@&lt;version&gt; a break the provider announces
-(read from --from before it is published) and --from-draft an acceptance
-draft an agent wrote.
+(read from --from before it is published), --accept-vulnerability &lt;id&gt; with
+--until and --reason an exception the vulnerability gate reads and
+--from-draft an acceptance draft an agent wrote.
 
 Setting, changing or removing service.owner takes a person who belongs to the
 current owner, declared or attested, or a default approver of the
@@ -362,6 +363,9 @@ pacto block plan <kind>[/<name>] [flags]
   # Plan accepting the break ledger 3.0.0 announces, before it is published
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
 
+  # Plan accepting CVE-2026-0001 in the newest version of reports until a date
+  pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until 2026-12-31 --reason 'not reachable'
+
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
@@ -385,6 +389,7 @@ pacto block plan <kind>[/<name>] [flags]
 
 ```
       --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept-vulnerability string      with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
       --action string                    what the change does to the block: edit (the default), delete or retire
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
@@ -414,6 +419,7 @@ pacto block plan <kind>[/<name>] [flags]
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
+      --reason string                    with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
@@ -424,6 +430,7 @@ pacto block plan <kind>[/<name>] [flags]
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -445,7 +452,8 @@ opens a pull request with your own Git token after the bundle is written.
 With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed accepts every range
 the newest published version proposes, --accept one field, --break a break a
-provider announces, and --from-draft an acceptance draft an agent wrote.
+provider announces, --accept-vulnerability an exception for one vulnerability
+until --until and --from-draft an acceptance draft an agent wrote.
 
 ```
 pacto block publish [<kind>[/<name>]] [flags]
@@ -477,6 +485,7 @@ pacto block publish [<kind>[/<name>]] [flags]
 
 ```
       --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept-vulnerability string      with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
       --action string                    what the change does to the block: edit (the default), delete or retire
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
@@ -509,6 +518,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --plan string                      the plan pacto block plan -o json printed
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
+      --reason string                    with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
@@ -519,6 +529,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -569,6 +580,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 
 ```
       --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept-vulnerability string      with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
       --action string                    what the change does to the block: edit (the default), delete or retire
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
@@ -600,6 +612,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --plan string                      the plan pacto block plan -o json printed, to test its draft
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
+      --reason string                    with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
@@ -612,6 +625,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --timestamp-url string             timestamp authority to date the signature with
       --trust string                     with catalog:, a PEM public key or trust config the catalog must be signed with, in place of --signer; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object

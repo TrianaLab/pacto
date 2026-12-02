@@ -230,7 +230,8 @@ func TestBlockWriteRoutes(t *testing.T) {
 	k := block.NewKernel(block.Options{})
 	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: k, BlockWrites: w})
 	in := BlockChangeInput{Kind: "service", Name: "pay", Start: map[string]any{"workload": "pay"}, Block: "oci://r/pg:1@sha256:d",
-		Values: map[string]any{"a": 1}, Accept: []BlockAccept{{Field: "f"}}}
+		Values: map[string]any{"a": 1}, Accept: []BlockAccept{{Field: "f"}},
+		AcceptVulnerability: &BlockAcceptVulnerability{ID: "CVE-2026-0001", Until: "2026-12-31", Reason: "r"}}
 	var p BlockPlan
 	postJSON(t, base+"/api/block/plan", in, http.StatusOK, &p)
 	if p.Declarations != "start: workload\n" || p.IntentDigest != "sha256:i" || p.SignTicket != "ticket" || p.Files["a.json"] != "{}" || p.NeedsPerson[0] != string(refusal.NotAllowed) {
@@ -238,7 +239,8 @@ func TestBlockWriteRoutes(t *testing.T) {
 	}
 	var pub BlockPublished
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusOK, &pub)
-	if pub.Ref != "oci://reg.io/acme/pay:draft-1" || !pub.Draft || w.got[0].IntentDigest != "sha256:i" || w.got[0].Change.Edit.Accept[0].Field != "f" {
+	if pub.Ref != "oci://reg.io/acme/pay:draft-1" || !pub.Draft || w.got[0].IntentDigest != "sha256:i" || w.got[0].Change.Edit.Accept[0].Field != "f" ||
+		w.got[0].Change.Edit.Vulnerability.Until != "2026-12-31" {
 		t.Fatalf("published = %+v, %+v", pub, w.got)
 	}
 	postJSON(t, base+"/api/block/plan", BlockChangeInput{Kind: "service", Start: map[string]any{"nope": 1}}, http.StatusUnprocessableEntity, nil)

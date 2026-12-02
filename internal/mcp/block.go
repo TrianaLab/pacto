@@ -274,6 +274,8 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"accept":       {Type: "array", Items: "object", Description: "The dependency ranges accepted: [{field, range}]; an empty field accepts every proposed range"},
 			"overlay":      {Type: "object", Description: "An overlay on the block's document"},
 			"on_behalf_of": {Type: "string", Description: "The person you act for (asserted, never verified)"},
+			"accept_vulnerability": {Type: "object", Description: "On a service with no start, the exception its owner accepts for one vulnerability in the newest published version: " +
+				"{id, until, reason}, until a YYYY-MM-DD date after today and at most 90 days ahead, reason 1 to 500 characters. pacto.vulnerabilities reads it once a person who owns the service signs it; your publish writes a draft"},
 		}, []string{"kind"}),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a block.ChangeArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockPlan(ctx, req, b, plans, a)

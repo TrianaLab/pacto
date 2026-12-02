@@ -321,3 +321,24 @@ func (parityRegistry) Head(context.Context, string) (string, error) { return "",
 func (parityRegistry) Previous(context.Context, block.Ref) (block.Ref, error) {
 	return block.Ref{}, nil
 }
+
+// TestExceptionParity: accepting a vulnerability until a date gives the same
+// change, so the same intent digest, from pacto block plan,
+// pacto_block_plan and POST /api/block/plan.
+func TestExceptionParity(t *testing.T) {
+	s := newBlockSurfaces(t)
+	v := map[string]any{"id": "CVE-2026-0001", "until": "2026-12-31", "reason": "not reachable"}
+	cli := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--until", "2026-12-31", "--reason", "not reachable")
+	args := map[string]any{"kind": "service", "name": "reg.io/acme/reports", "registry": "reg.io/acme"}
+	route := map[string]any{"kind": "service", "name": "reg.io/acme/reports", "registry": "reg.io/acme", "acceptVulnerability": v}
+	args["accept_vulnerability"] = v
+	same(t, "exception", cli, s.mcp(t, args), s.route(t, route))
+	if cli.IntentDigest == "" || !strings.Contains(cli.Declarations, `"until":"2026-12-31"`) {
+		t.Fatalf("%+v", cli)
+	}
+	// With ranges too, the CLI sends both, and the accept engine refuses the pair.
+	both := s.cli(t, "service/reg.io/acme/reports", "--registry", "reg.io/acme", "--accept-vulnerability", "CVE-2026-0001", "--proposed")
+	if !strings.Contains(both.Declarations, `"Accept":[{`) || !strings.Contains(both.Declarations, `"id":"CVE-2026-0001"`) {
+		t.Fatalf("%+v", both)
+	}
+}
