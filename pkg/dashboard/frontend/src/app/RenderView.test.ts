@@ -55,6 +55,13 @@ describe('RenderView', () => {
     expect(page.hasAttribute('aria-busy')).toBe(false);
   });
 
+  it('renders Home, whose page key is the empty string', async () => {
+    AREAS[''] = async () => ({ default: Probe, load: async () => ({ n: 7 }) });
+    app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
+    await settle();
+    expect(document.querySelector('h1.probe')?.textContent).toBe('7');
+  });
+
   it('runs live ticks that land while the page reads as one read after it, never one read each', async () => {
     let calls = 0; const pending: (() => void)[] = [];
     AREAS.metrics = async () => ({ default: Probe, load: () => { calls++; return new Promise((r) => pending.push(() => r({ n: calls }))); } });

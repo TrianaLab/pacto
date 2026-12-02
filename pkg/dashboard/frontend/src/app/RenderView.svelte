@@ -21,7 +21,7 @@
   // A re-read of the page already reading waits for it and runs once after it: live moves can land faster than a slow
   // engine answers a page (WebKit with the browser demo's search-indexer, one move every 1.5 s), and stacking a read per
   // move grows the engine's queue until the page stops answering.
-  let running = '';
+  let running: string | null = null;
   let queued: Extract<Resolved, { kind: 'area' }> | null = null;
   async function read(r: Extract<Resolved, { kind: 'area' }>) {
     if (running === r.key) { queued = r; return; }
@@ -44,7 +44,7 @@
     } finally {
       if (my === seq) {
         busy(false);
-        running = '';
+        running = null;
         const q = queued;
         queued = null;
         if (q) void read(q);
@@ -58,7 +58,7 @@
     if (res.kind === 'area') {
       const r = res;
       untrack(() => read(r));
-    } else { seq++; running = ''; queued = null; }
+    } else { seq++; running = null; queued = null; }
   });
 
   // a new page starts at the top, titled by its heading; the same page under a new query keeps the reader's place
