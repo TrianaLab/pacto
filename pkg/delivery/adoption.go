@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
@@ -107,15 +108,18 @@ var adoptionAPI = map[string]string{
 
 // DeclarationPatch is the YAML merge patch a person commits next to o to
 // declare step: it changes metadata.annotations only, and observe removes
-// both keys.
+// both keys. The OCI step moves ownership of the source to Pacto, so it also
+// marks the object relation=adopted (block.AnnotationRelation), which the
+// inventory lists it under; every other step drops the mark.
 func DeclarationPatch(o DeclaredObject, step AdoptionStep) string {
-	annotations := map[string]any{AnnotationGate: nil, AnnotationDelivery: nil}
+	annotations := map[string]any{AnnotationGate: nil, AnnotationDelivery: nil, block.AnnotationRelation: nil}
 	switch step {
 	case AdoptionGate:
 		annotations[AnnotationGate] = DeclaredGateImpact
 	case AdoptionOCI:
 		delete(annotations, AnnotationGate)
 		annotations[AnnotationDelivery] = DeliveryOCI
+		annotations[block.AnnotationRelation] = string(block.RelationAdopted)
 	}
 	return objectYAML(o, map[string]any{"annotations": annotations}, nil)
 }

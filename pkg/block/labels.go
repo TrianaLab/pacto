@@ -19,6 +19,10 @@ const (
 	// AnnotationSource is the block an object was written from, as
 	// <repo>@<digest>.
 	AnnotationSource = "pacto.trianalab.io/source"
+	// AnnotationRelation says an object's ownership moved to Pacto: adopted
+	// or wrapped. The planner or adapter that moves it writes it; an object
+	// Pacto only observes never carries it, nor any other Pacto label.
+	AnnotationRelation = "pacto.trianalab.io/relation"
 	// ManagedBy is the managed-by value of every object Pacto writes.
 	ManagedBy = "pacto"
 )

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -220,13 +221,16 @@ func TestDeclarationPatchRoundTrips(t *testing.T) {
 				t.Fatalf("%s %s: %+v", o.Kind, step, patch)
 			}
 			// Applied as a merge patch over both keys set to other values.
-			anns := map[string]string{delivery.AnnotationGate: "x", delivery.AnnotationDelivery: "y", "keep": "me"}
+			anns := map[string]string{delivery.AnnotationGate: "x", delivery.AnnotationDelivery: "y", block.AnnotationRelation: "z", "keep": "me"}
 			for k, v := range patch.Metadata.Annotations {
 				if v == nil {
 					delete(anns, k)
 				} else {
 					anns[k] = *v
 				}
+			}
+			if adopted := anns[block.AnnotationRelation] == string(block.RelationAdopted); adopted != (step == delivery.AdoptionOCI) {
+				t.Fatalf("%s %s: relation=adopted is %v", o.Kind, step, adopted)
 			}
 			if got, _, r := delivery.ParseDeclaration(o, anns, false, false); got != step || r != nil || anns["keep"] != "me" {
 				t.Fatalf("%s %s: %v %v %v", o.Kind, step, got, r, anns)
