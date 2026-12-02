@@ -1,0 +1,112 @@
+// Asymmetry report (#600 M12b). For each parity route the crawler checked, it diffs the approved mockup's controls
+// (mock-controls.json) with the real build's (the crawler's .out/crawl-real-*.json) and lists:
+//   missing  a control the mockup has that the real build lacks
+//   copy     a missing control paired with a real control of the same kind whose label differs (different copy)
+//   effect   a control both have whose effect differs: navigates vs acts in place, downloads, disabled, does nothing,
+//            a field the mockup edits or that suggests there and does not on the real build
+//   extra    a control the real build has that the mockup does not
+// Widths are folded: an item is "<route> <type> <key>" with the widths it was seen at. Every item must be covered by
+// an entry of known-defects.yaml `asymmetry:`, a regex over that line naming either a DEFECTS.md row (defect: D-nn)
+// or a use case whose journeys assert the control (spec: UC-...). An item with neither fails the run.
+// Usage (from pkg/dashboard/frontend, after crawl.mjs): node e2e-functional/asym.mjs
+// Output: e2e-functional/.out/asymmetry.txt (every item and what covers it) and a summary per route.
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import yaml from 'js-yaml';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const OUTD = path.join(HERE, '.out');
+const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, 'mock-controls.json'), 'utf8'));
+const KD = yaml.load(fs.readFileSync(path.join(HERE, 'known-defects.yaml'), 'utf8')) || {};
+const COVER = KD.asymmetry || [];
+const DEF = new Set([...fs.readFileSync(path.join(HERE, 'DEFECTS.md'), 'utf8').matchAll(/^\| (D-[\d.]+[a-z]?) \|/gm)].map((m) => m[1]));
+const UCS = new Set(yaml.load(fs.readFileSync(path.join(HERE, 'use-cases.yaml'), 'utf8')).usecases.map((u) => u.id));
+const files = fs.existsSync(OUTD) ? fs.readdirSync(OUTD).filter((f) => /^crawl-real-.*\.json$/.test(f)) : [];
+if (!files.length) { console.log('asym: no real crawl output in e2e-functional/.out (run crawl.mjs first)'); process.exit(1); }
+const REAL = {};
+for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD, f), 'utf8')).results || []) {
+  if (/^(route|link-target)$/.test(x.kind)) continue;
+  ((REAL[`${x.route}@${x.vp}`] ||= {})[x.key] = { kind: x.kind, eff: x.err ? 'error' : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0 });
+}
+// Controls whose label is the fleet's data cannot be matched one by one between the mockup's fleet and the demo's, so
+// each route folds them into one class per kind, compared by presence (the mockup has some, the real build none):
+//   <data rows>       links labelled by entity names, versions or counts (a row of a list, a node of a figure), and
+//                     buttons labelled by a digest or a bare name
+//   <agent prompts>   every "Agent prompt: …" button and its editable prompt text (the prompt names the fleet's data)
+//   <problem marks>   the ▲ ? ✕ ✓ marks and their explanation text
+// ponytail: presence-only for these classes; compare counts if a route ever loses half its rows silently
+//   environment and ladder names, in the ladder controls ("Gate into edge: waves", "Move dev later", "Open the web
+//                     ladder", a bare "staging" chip), become <env>: the mockup's ladders are not the demo's
+const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|everything else|prod-[a-z]+|eu-prod|us-west)\b/g;
+const LADDER = /^(Gate into|Move|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
+const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
+const fold = (key0) => {
+  const key = key0.split(' > ').map(envs).join(' > ');
+  const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
+  if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
+  if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
+  if (/^(button|link)$/.test(k) && /^[→⧗⏸●○◆]/.test(l)) return k + ':<data rows>';
+  if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]/.test(l)) return k + ':<data rows>';
+  if (key.includes(' > ')) return key;
+  const words = l.replace(/[*#]/g, ' ').replace(/\b[0-9a-f]{6,}\b/g, ' ').match(/[A-Za-z]{3,}/g) || [];
+  if (k === 'link' && /[*#]/.test(l)) return 'link:<data rows>';
+  if (k === 'button' && /[*#]/.test(l) && words.length < 2) return 'button:<data rows>';
+  return key;
+};
+const RANK = ['none', 'disabled', 'current', 'acts', 'value', 'nav', 'external', 'download'];
+const merge = (d) => { const o = {}; for (const [k, v] of Object.entries(d)) { const f = fold(k); if (f === k) { o[k] = v; continue; } const c = o[f]; if (!c || RANK.indexOf(cls(v.eff)) > RANK.indexOf(cls(c.eff))) o[f] = { ...v, editable: undefined, suggest: undefined }; } return o; };
+
+// what a control does, in classes that differ in kind rather than in detail
+const cls = (e) => /^disabled$/.test(e) ? 'disabled' : /^(current|self)$/.test(e) ? 'current' : /^(none|error)$/.test(e) ? 'none' : /download/.test(e) ? 'download' : /popup|external/.test(e) ? 'external' : /nav/.test(e) ? 'nav' : e === 'value' ? 'value' : 'acts';
+const sim = (a, b) => { const g = (s) => { const o = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2).toLowerCase(); o.set(k, (o.get(k) || 0) + 1); } return o; }; const A = g(a), B = g(b); let n = 0; for (const [k, v] of A) n += Math.min(v, B.get(k) || 0); return (2 * n) / Math.max(1, a.length - 1 + b.length - 1); };
+const label = (k) => k.split(' > ').pop().replace(/^[a-z-]+:/, '');
+const kindOf = (k) => k.split(' > ').pop().split(':')[0];
+
+const items = new Map(); // line -> Set(widths)
+const add = (route, type, key, w, why) => { const line = `${route} ${type} ${key}${why ? ` (${why})` : ''}`; (items.get(line) || items.set(line, new Set()).get(line)).add(w); };
+const routes = [...new Set(Object.keys(REAL).map((k) => k.split('@')[0]))].sort();
+for (const rk of Object.keys(REAL).sort()) {
+  const [route, w] = rk.split('@'); const m = merge(MOCK[rk] || {}), r = merge(REAL[rk]);
+  const missing = Object.keys(m).filter((k) => !(k in r)), extra = Object.keys(r).filter((k) => !(k in m));
+  // pair a missing control with the most similar extra one of the same kind: the same control with different copy
+  const used = new Set();
+  for (const k of missing) {
+    let best = null, bs = 0.6;
+    for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }
+    if (best) { used.add(best); add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
+  }
+  for (const e of extra) if (!used.has(e)) add(route, 'extra', e, w);
+  for (const k of Object.keys(m)) {
+    if (!(k in r)) continue;
+    const a = m[k], b = r[k], ca = cls(a.eff), cb = cls(b.eff);
+    if (ca !== 'none' && ca !== cb) add(route, 'effect', k, w, `mockup ${a.eff}, real ${b.eff}`);
+    else if (a.editable && b.editable === false && ca === cb) add(route, 'effect', k, w, 'mockup edits, real does not');
+    if (a.suggest && !b.suggest && b.editable) add(route, 'effect', k, w, 'mockup suggests, real does not');
+  }
+}
+
+// coverage
+const bad = []; const hit = new Set(); const rows = [];
+for (const k of COVER) {
+  if (k.defect && !DEF.has(k.defect)) bad.push(`known-defects.yaml asymmetry entry names ${k.defect}, which has no DEFECTS.md row`);
+  if (k.spec && !UCS.has(k.spec)) bad.push(`known-defects.yaml asymmetry entry names ${k.spec}, which is not a use case`);
+  if (!k.defect && !k.spec) bad.push(`known-defects.yaml asymmetry entry ${k.match} names neither a defect nor a spec`);
+}
+const by = {};
+for (const [line, ws] of items) {
+  const route = line.split(' ')[0], type = line.split(' ')[1];
+  const c = COVER.find((k) => new RegExp(k.match).test(line)); if (c) hit.add(c);
+  const s = (by[route] ||= { missing: 0, copy: 0, effect: 0, extra: 0, uncovered: 0 }); s[type]++;
+  if (!c) { s.uncovered++; bad.push(`uncovered asymmetry: ${line} @${[...ws].join(',')}`); }
+  rows.push(`${line} @${[...ws].sort().join(',')}  <- ${c ? c.defect || c.spec : 'UNCOVERED'}`);
+}
+fs.mkdirSync(OUTD, { recursive: true });
+fs.writeFileSync(path.join(OUTD, 'asymmetry.txt'), rows.sort().join('\n') + '\n');
+for (const b of bad) console.log('FAIL ' + b);
+const all = routes.length === new Set(Object.keys(MOCK).map((k) => k.split('@')[0])).size; // a slice cannot tell a stale entry
+for (const k of COVER) if (all && !hit.has(k)) console.log(`STALE? asymmetry entry ${k.defect || k.spec} (${k.match}) matched nothing: delete it`);
+for (const r of routes) { const s = by[r] || { missing: 0, copy: 0, effect: 0, extra: 0, uncovered: 0 }; console.log(`asym ${r}: missing ${s.missing}, copy ${s.copy}, effect ${s.effect}, extra ${s.extra}${s.uncovered ? `, UNCOVERED ${s.uncovered}` : ''}`); }
+const tot = Object.values(by).reduce((a, s) => ({ missing: a.missing + s.missing, copy: a.copy + s.copy, effect: a.effect + s.effect, extra: a.extra + s.extra }), { missing: 0, copy: 0, effect: 0, extra: 0 });
+console.log(`asym: ${bad.length ? 'FAILS ' + bad.length : 'ALL COVERED'} (${items.size} asymmetries on ${routes.length} routes: missing ${tot.missing}, copy ${tot.copy}, effect ${tot.effect}, extra ${tot.extra}; list in e2e-functional/.out/asymmetry.txt)`);
+process.exit(bad.length ? 1 : 0);
