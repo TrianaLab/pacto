@@ -224,8 +224,8 @@ at a time:
 - **See:** the chart's `default` [profile](integrations/kubernetes/installation.md#pick-a-profile)
   watches the cluster and reports each contract's verdict, with delivery off.
   Installed with no value set, it lists the workloads already running as
-  inferred services within one fleet refresh, before any team writes a
-  contract.
+  inferred services within one fleet refresh, on the dashboard and to an
+  agent over MCP, before any team writes a contract.
 - **Gate:** a health check holds an Argo CD Application or a Flux Kustomization
   while its Pacto is `NonCompliant`
   ([GitOps promotion gates](integrations/kubernetes/delivery-operations.md#gate-every-argo-cd-sync)).

@@ -309,7 +309,7 @@
   - pkg/dashboard/frontend/e2e-docs-site/keyboard.spec.ts:13
   - tests/architecture/collector_docs_test.go:75
   claims_moved_to: 'P4: the publish round trip (push, explain, pull) left for the CI guide (docs/ci.md, P6) and docs/publishing.md;
-    pacto init scaffolding is in docs/pactify.md and the CLI reference; the What''s next table became one Next link to docs/developers.md.'
+    pacto init scaffolding is in docs/pactify.md and the CLI reference; the What''s next table became one Next link to docs/developers.md. P14b (R-13, 510-S8): the See rung states the day-one first value from tests/acceptance/kind/day-one.sh step 5 (no chart value, inferred services within one fleet refresh, on the dashboard and over MCP). R-12 (profile observe, the gate and delivery annotations, GitOps to OCIOps) waits for 511-S9.'
   anatomy: true
   max_words: 600
   llms_full: true
