@@ -12,6 +12,14 @@ the contract only points at them (`publish.deploy`). The contract says what
 the service is. Provisioning runs in your platform's tools; Pacto validates the
 request and shows the result.
 
+Already running Argo CD or Flux? Keep it. Install Pacto with
+`--set profile=observe` to see your fleet and its first risks with no
+contract written, then gate and move one application at a time to signed
+artifacts with annotations you commit: see
+[From GitOps to OCIOps](gitops-to-ociops.md),
+[Pacto with Argo CD](pacto-with-argo-cd.md) and
+[Pacto with Flux](pacto-with-flux.md).
+
 ---
 
 ## Your workflow

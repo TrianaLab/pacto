@@ -1,0 +1,56 @@
+---
+"@pacto/core": minor
+"@pacto/k8s-module": minor
+---
+
+A platform team that runs Argo CD or Flux adopts Pacto one application at a
+time, with declarations it commits next to the application and that removing
+reverts. The chart profile `observe` installs Pacto read-only: get, list and
+watch plus the reviews that persist nothing, the managed dashboard's
+ClusterRole rendered by the chart, no delivery, node agent or created
+namespace, and no reconcile of Pacto objects. It refuses `idp` and every value
+that writes outside the release namespace. `pacto fleet overview`,
+`pacto_fleet_overview` and a first-value card on My work name the first risks
+(undeclared calls, dependencies outside their range, services with no owner)
+with up to three real services each, or unknown with the reason.
+
+`pacto.trianalab.io/gate: impact` on an Application, Kustomization or
+HelmRelease, or the chart values `adoption.gate.selector` and
+`adoption.gate.namespaceSelector`, declare the impact gate. The operator
+publishes the declared objects and their verdicts in a signed adoptions
+statement on `cluster-<uid>-adoptions`, beside the target snapshot, whose body
+is unchanged. `pacto impact --gate-of` and the Argo CD plugin's
+`PACTO_GATE_SCOPE=declared` judge only declared Applications, and judge as
+before whenever the statement cannot be verified as complete and fresh. A
+plugin image from core 4.6 or earlier ignores `PACTO_GATE_SCOPE` and keeps
+gating every Application; `declared` needs this release's plugin image. On
+Flux, `adoption.flux.gate` holds a declared object with `spec.suspend` and the
+`pacto.trianalab.io/held` annotation while its impact reads blocked.
+
+`pacto.trianalab.io/delivery: oci` raises an `adopt` Operation that switches
+the application's source to its signed deploy bundle after one person
+approves, with Argo CD or Flux still applying; removing it raises a `release`
+that restores the recorded Git source the same way. Both operation types are
+raised only by the promoter, need a person whatever the Stage's autonomy, and
+bind the source switch in the intent digest. Every promote, rollback, adopt
+and release plan carries an objects diff. The delivery admission policies gain
+narrow promoter exceptions for exactly these writes: on Argo CD only the
+source fields and the `apply-ref` label of a declared Application, on Flux
+only `sourceRef`, `chartRef`, the path and the pointer OCIRepository; a person
+or agent adding `apply-ref` with an `oci://` source is still refused. The
+delivery RBAC gains `patch` on Kustomizations and HelmReleases and `create`
+and `delete` on OCIRepositories whenever Flux delivery is on. Thirteen refusal
+codes join the catalog for adoption, among them `SourceOwnedByParent` (with the patch to
+commit in the parent), `ApplierOutsideStageNamespace`, `NoSignedBundle`,
+`SourceURLHasCredentials` and `SourceNotAllowedByProject`, and
+`SettingNeedsPerson` for settings.
+
+`pacto block plan adoption/<app>` and `pacto_block_plan` with
+`kind: adoption` preview the declaration and the plan it produces and change
+nothing; `pacto block plan settings` and `pacto block publish settings` plan
+and sign Pacto's own settings, which the operator applies and, when Argo CD
+or Flux applies Pacto's release, return as code instead. The `pacto adopt`
+and `pacto settings` commands and the `pacto_adopt_plan` and
+`pacto_settings_*` tools were never released and are replaced by the block
+family. New guides: From GitOps to OCIOps, Pacto with Argo CD, Pacto with Flux
+and Change Pacto's settings.

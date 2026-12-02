@@ -100,6 +100,16 @@ for a person, and any other starts at `observe`. Pacto never touches a
 hand-written Stage, whatever its labels say: it acts only on the objects its
 private state records it created.
 
+## Adopted applications
+
+An Argo CD Application, a Flux Kustomization or a Flux HelmRelease that
+declares `pacto.trianalab.io/delivery: oci` gets the same managed Stage once
+the ladder places its service. The Stage's `Adopted` condition says where
+the switch stands, with a refusal code as its reason when Pacto cannot plan
+it. Pacto raises one adopt Operation on that Stage and records the source to
+return to in its private state, never on the Stage. See
+[From GitOps to OCIOps](../../gitops-to-ociops.md).
+
 ## The service-wide raise
 
 Once every Stage of a service has earned it, the promoter opens one

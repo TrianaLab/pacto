@@ -1,8 +1,8 @@
 # Choose an installation profile
 
 The chart value `profile` selects how much the operator may do in your
-cluster. It takes `default`, `hardened` or `idp`, or a list of `hardened` and
-`idp`. `default` is what the chart rendered before the value existed.
+cluster. It takes `default`, `hardened`, `idp` or `observe`, or a list of
+them; `default` stands alone and `observe` refuses `idp`.
 
 ## default
 
@@ -30,6 +30,31 @@ Pacto delivery. Without `controller.watchNamespaces` the install fails with
 `profile hardened needs controller.watchNamespaces`, and a value that adds
 cluster-wide privilege fails it with its own message. The table below lists
 every control.
+
+## observe
+
+A first look with no contract: Pacto writes nothing outside its release
+namespace.
+
+```bash
+helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --namespace pacto-operator-system --create-namespace \
+  --set profile=observe
+```
+
+My work shows the inferred services, owners and first risks.
+
+| Control | Under observe |
+|---|---|
+| Cluster-wide RBAC | `get`, `list` and `watch`, plus `create` on the reviews that persist nothing (SubjectAccessReviews, TokenReviews). Writes stay in release-namespace Roles |
+| Managed dashboard | Runs; the chart renders its ClusterRole, and the operator applies none |
+| Pacto objects in the cluster | Read, never reconciled: no status, PactoRevisions or Events. Their verdict reads `unknown` with the limitation `OBSERVE_PROFILE` |
+| Pacto delivery, node agent, the Flux gate | Refused: `profile observe writes nothing outside its namespace: set delivery.enabled=false`, and likewise for `nodeAgent.enabled`, `adoption.flux.gate`, `delivery.environments.createNamespaces`, `idp.flux.install`, `idp.crossplane.install` and `dex.rbac.createClusterScoped` |
+| `idp` beside it | Refused: `profile observe is read-only and idp turns delivery on: choose one` |
+| Namespaces the chart creates | None |
+| Adoption declarations | Read and listed; the block plan of an OCI step refuses with `ReadOnlyProfile` |
+| Combined with hardened | `--set 'profile={observe,hardened}'` reads only the watched namespaces |
+| Next step | `helm upgrade` with another profile; see [From GitOps to OCIOps](../../gitops-to-ociops.md) |
 
 ## idp
 
@@ -99,9 +124,8 @@ pinned in `files/flux/VERSION`, and changes only Pacto's labels,
 
 The privilege is upstream's: the Flux ClusterRoles and the cluster-admin
 binding of kustomize-controller and helm-controller, listed in the chart
-README. Each Pacto chart version pins one Flux version: to keep it, stay on
-that chart version; `helm upgrade` to a newer chart upgrades Flux when the
-release notes name a newer one.
+README. Each Pacto chart version pins one Flux version, named in its release
+notes.
 
 The chart refuses the value under `default` (`idp.flux.install needs profile
 idp`) and with hardened (`profile hardened renders no ClusterRole: leave

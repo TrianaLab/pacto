@@ -213,6 +213,9 @@ nav:
   - Guides:
       - For developers: developers.md
       - For platform engineers: platform-engineers.md
+      - From GitOps to OCIOps: gitops-to-ociops.md
+      - Pacto with Argo CD: pacto-with-argo-cd.md
+      - Pacto with Flux: pacto-with-flux.md
       - Ask questions about your organization: ask-your-organization.md
       - Investigate a problem with Mira: investigate-a-problem.md
       - Provision infrastructure through contracts: provision-infrastructure.md
@@ -322,6 +325,7 @@ nav:
           - Install the operator: integrations/kubernetes/installation.md
           - Run with least privilege: integrations/kubernetes/least-privilege.md
           - Choose an installation profile: integrations/kubernetes/profiles.md
+          - Change Pacto's settings: integrations/kubernetes/settings.md
           - Owner policy: integrations/kubernetes/owner-policy.md
           - What Pacto detects: integrations/kubernetes/detection.md
           - Quickstart profile: integrations/kubernetes/quickstart.md
