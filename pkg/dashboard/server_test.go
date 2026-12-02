@@ -263,6 +263,10 @@ func TestOpenDashboardRefusesCrossOriginStateChanges(t *testing.T) {
 	}
 	h := NewServer(Options{}).corsMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }))
 	param := regexp.MustCompile(`\{[^}]+\}`)
+	// The routes outside the document go through the same check: /mcp and
+	// the member link.
+	doc.Paths["/mcp"] = map[string]json.RawMessage{"post": nil, "delete": nil}
+	doc.Paths["/api/members/connect"] = map[string]json.RawMessage{"post": nil}
 	var mutating int
 	for path, ops := range doc.Paths {
 		for method := range ops {
