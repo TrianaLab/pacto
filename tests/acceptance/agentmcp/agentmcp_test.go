@@ -340,3 +340,76 @@ func TestLoadBudgetsDefaultsARowWithoutBytes(t *testing.T) {
 		t.Fatal("a broken table loaded")
 	}
 }
+
+// memServer is a server with instructions and one described tool, reached
+// over in-memory transports through Connect; it records the client name.
+func memServer(t *testing.T) (*Session, *string) {
+	t.Helper()
+	client := new(string)
+	s := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "mem", Version: "1"}, &mcpsdk.ServerOptions{Instructions: "use the fleet tools"})
+	schema := map[string]any{"type": "object", "properties": map[string]any{"q": map[string]any{"type": "string"}}}
+	s.AddTool(&mcpsdk.Tool{Name: "search", Description: "find entities", InputSchema: schema},
+		func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+			*client = req.Session.InitializeParams().ClientInfo.Name
+			return &mcpsdk.CallToolResult{IsError: true, Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "refused"}},
+				StructuredContent: map[string]any{"refusal": map[string]any{"code": "X"}}}, nil
+		})
+	ct, st := mcpsdk.NewInMemoryTransports()
+	if _, err := s.Connect(t.Context(), st, nil); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := Connect(t.Context(), ct, "mem-client", Budgets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sess.Close() })
+	return sess, client
+}
+
+func TestConnectOverInMemoryTransport(t *testing.T) {
+	s, client := memServer(t)
+	names, err := s.Tools(t.Context())
+	if err != nil || !slices.Equal(names, []string{"search"}) {
+		t.Fatalf("%v %v", names, err)
+	}
+	if _, err := s.Call(t.Context(), "search", nil); err != nil {
+		t.Fatal(err)
+	}
+	if *client != "mem-client" {
+		t.Fatalf("client name %q", *client)
+	}
+}
+
+func TestToolDefsCarryDescriptionAndSchema(t *testing.T) {
+	s, _ := memServer(t)
+	defs, err := s.ToolDefs(t.Context())
+	if err != nil || len(defs) != 1 {
+		t.Fatalf("%v %v", defs, err)
+	}
+	raw, _ := json.Marshal(defs[0].InputSchema)
+	if defs[0].Description != "find entities" || !strings.Contains(string(raw), `"q"`) {
+		t.Fatalf("%+v %s", defs[0], raw)
+	}
+}
+
+func TestInstructionsFromInitialize(t *testing.T) {
+	s, _ := memServer(t)
+	if got := s.Instructions(); got != "use the fleet tools" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestCallRawKeepsTextStructuredAndIsError(t *testing.T) {
+	s, _ := memServer(t)
+	res, err := s.CallRaw(t.Context(), "search", map[string]any{"q": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, _ := json.Marshal(res.StructuredContent)
+	if !res.IsError || len(res.Content) != 1 || res.Content[0].(*mcpsdk.TextContent).Text != "refused" || !strings.Contains(string(sc), `"X"`) {
+		t.Fatalf("%+v %s", res, sc)
+	}
+	if len(s.Calls) != 1 || s.Calls[0].Tool != "search" || s.Calls[0].Bytes == 0 || s.Calls[0].Budget != 0 {
+		t.Fatalf("%+v", s.Calls)
+	}
+}
