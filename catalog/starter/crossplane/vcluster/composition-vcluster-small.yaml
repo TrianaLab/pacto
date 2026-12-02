@@ -397,6 +397,7 @@ spec:
             kind: Secret
             metadata:
               name: {{ $kubeconfig }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: kubeconfig
                 gotemplating.fn.crossplane.io/ready: "True"

@@ -1,0 +1,168 @@
+package catalogsrc
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+)
+
+// RenderRunner runs the crossplane CLI with args and answers its standard
+// output.
+type RenderRunner func(ctx context.Context, args ...string) ([]byte, error)
+
+// CrossplaneCLI runs the crossplane CLI found on PATH; the render runs the
+// composition functions in Docker.
+func CrossplaneCLI(ctx context.Context, args ...string) ([]byte, error) {
+	if _, err := exec.LookPath("crossplane"); err != nil {
+		return nil, errors.New("the crossplane CLI is not on PATH, so nothing was rendered")
+	}
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "crossplane", args...)
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("crossplane %s: %v\n%s", args[0], err, stderr.Bytes())
+	}
+	return out, nil
+}
+
+// GoldenDir is where an offering's golden renders live in the tree:
+// render/<offering>/<composition file>, outside the package root, which
+// crossplane xpkg build packs whole.
+const GoldenDir = "render"
+
+// Render is suite check 9 for the tree's offerings: each Composition of the
+// offering's package (crossplane/<offering>/composition-*.yaml) renders an
+// XR of the fixture values with the crossplane CLI (run), compared with its
+// golden under GoldenDir. With update it writes the goldens instead. An
+// offering with no package or no golden, or a render that does not run,
+// leaves the check not run: a golden is committed by running
+// gencatalogpack check --update-golden where Docker runs.
+func (s *Source) Render(run RenderRunner, update bool) block.RenderFunc {
+	return func(ctx context.Context, b block.Block, fixtures map[string]any) (string, error) {
+		pkg := filepath.Join(s.Dir, "crossplane", b.Name)
+		comps, _ := filepath.Glob(filepath.Join(pkg, "composition-*.yaml"))
+		if len(comps) == 0 {
+			return "", fmt.Errorf("%s holds no Composition of %s", pkg, b.Name)
+		}
+		var diffs []string
+		for _, comp := range comps {
+			d, err := renderOne(ctx, run, pkg, comp, filepath.Join(s.Dir, GoldenDir, b.Name, filepath.Base(comp)), fixtures, update)
+			if err != nil {
+				return "", err
+			}
+			if d != "" {
+				diffs = append(diffs, d)
+			}
+		}
+		return strings.Join(diffs, "; "), nil
+	}
+}
+
+// renderOne renders comp for fixtures and compares it with golden.
+func renderOne(ctx context.Context, run RenderRunner, pkg, comp, golden string, fixtures map[string]any, update bool) (string, error) {
+	want, err := os.ReadFile(golden)
+	if err != nil && !update {
+		// Read before rendering: a missing golden costs no render.
+		return "", fmt.Errorf("no golden render is committed at %s: run gencatalogpack check --update-golden where Docker runs", golden)
+	}
+	dir, err := os.MkdirTemp("", "gencatalogpack-render-")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	xr, fns, err := renderInputs(pkg, comp, fixtures)
+	if err != nil {
+		return "", err
+	}
+	xrFile, fnFile := filepath.Join(dir, "xr.yaml"), filepath.Join(dir, "functions.yaml")
+	if err := errors.Join(os.WriteFile(xrFile, xr, 0o600), os.WriteFile(fnFile, fns, 0o600)); err != nil {
+		return "", err
+	}
+	got, err := run(ctx, "render", xrFile, comp, fnFile)
+	if err != nil {
+		return "", err
+	}
+	if update {
+		return "", errors.Join(os.MkdirAll(filepath.Dir(golden), 0o755), os.WriteFile(golden, got, 0o644))
+	}
+	return firstDiff(filepath.Base(comp), want, got), nil
+}
+
+// renderInputs are the XR comp composes for fixtures, named fixture in the
+// namespace fixture, and the functions the package depends on.
+func renderInputs(pkg, comp string, fixtures map[string]any) ([]byte, []byte, error) {
+	var c struct {
+		Metadata struct{ Name string }
+		Spec     struct {
+			CompositeTypeRef struct {
+				APIVersion string `yaml:"apiVersion"`
+				Kind       string
+			} `yaml:"compositeTypeRef"`
+		}
+	}
+	var meta struct {
+		Spec struct {
+			DependsOn []struct{ Function, Version string } `yaml:"dependsOn"`
+		}
+	}
+	if err := errors.Join(readYAML(comp, &c), readYAML(filepath.Join(pkg, "crossplane.yaml"), &meta)); err != nil {
+		return nil, nil, err
+	}
+	spec := map[string]any{"crossplane": map[string]any{"compositionRef": map[string]any{"name": c.Metadata.Name}}}
+	for k, v := range fixtures {
+		spec[k] = v
+	}
+	xr, _ := yaml.Marshal(map[string]any{"apiVersion": c.Spec.CompositeTypeRef.APIVersion, "kind": c.Spec.CompositeTypeRef.Kind,
+		"metadata": map[string]any{"name": "fixture", "namespace": "fixture"}, "spec": spec}) // plain data
+	var fns bytes.Buffer
+	for _, d := range meta.Spec.DependsOn {
+		parts := strings.Split(d.Function, "/")
+		name := strings.Join(parts[max(len(parts)-2, 0):], "-") // as Crossplane names a dependency
+		fmt.Fprintf(&fns, "---\napiVersion: pkg.crossplane.io/v1\nkind: Function\nmetadata: {name: %s}\nspec: {package: %s@%s}\n", name, d.Function, d.Version)
+	}
+	return xr, fns.Bytes(), nil
+}
+
+// readYAML decodes the YAML file at path into v.
+func readYAML(path string, v any) error {
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		err = yaml.Unmarshal(raw, v)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// firstDiff names the first line where got differs from want, "" when
+// they are the same.
+// ponytail: the first differing line, not a full diff; the golden and a
+// fresh render side by side show the rest.
+func firstDiff(name string, want, got []byte) string {
+	if bytes.Equal(want, got) {
+		return ""
+	}
+	w, g := strings.Split(string(want), "\n"), strings.Split(string(got), "\n")
+	i := 0
+	for i < len(w) && i < len(g) && w[i] == g[i] {
+		i++
+	}
+	line := func(lines []string) string {
+		if i < len(lines) {
+			return lines[i]
+		}
+		return "<end>"
+	}
+	return fmt.Sprintf("%s line %d: golden %q, render %q", name, i+1, line(w), line(g))
+}

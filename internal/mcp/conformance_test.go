@@ -23,22 +23,25 @@ const conformanceDir = "../../pkg/block/testdata"
 
 // conformancePaths are the fields each row's refusals sit at, sorted.
 var conformancePaths = map[string][]string{
-	"out of range":                    {"environments[production].values.storageGi", "values.storageGi"},
-	"parameter not below its sibling": {"values.walGi"},
-	"unknown key":                     {"values.storegeGi"},
-	"class not offered":               {"values.class"},
-	"target not allowed":              {"values.target"},
-	"contract field per environment":  {"environments[production].values.engine"},
-	"sensitive value inline":          {"values.password"},
-	"required parameter missing":      {"values.region"},
-	"offering not accepted":           {"offerings[postgresql]"},
-	"offering acceptance unknown":     {"offerings[postgresql]"},
-	"public route without TLS":        {"values.tls"},
-	"UI exposed without login":        {"values.ui.login"},
-	"offering schema open":            {"values"},
-	"default out of range":            {"values"},
-	"schema too large":                {"values"},
-	"offering reference not pinned":   {"reg.example/offerings/postgresql:16.1.0"},
+	"out of range":                                             {"environments[production].values.storageGi", "values.storageGi"},
+	"parameter not below its sibling":                          {"values.walGi"},
+	"unknown key":                                              {"values.storegeGi"},
+	"class not offered":                                        {"values.class"},
+	"target not allowed":                                       {"values.target"},
+	"contract field per environment":                           {"environments[production].values.engine"},
+	"sensitive value inline":                                   {"values.password"},
+	"required parameter missing":                               {"values.region"},
+	"offering not accepted":                                    {"offerings[postgresql]"},
+	"offering acceptance unknown":                              {"offerings[postgresql]"},
+	"public route without TLS":                                 {"values.tls"},
+	"UI exposed without login":                                 {"values.ui.login"},
+	"offering schema open":                                     {"values"},
+	"default out of range":                                     {"values"},
+	"schema too large":                                         {"values"},
+	"offering reference not pinned":                            {"reg.example/offerings/postgresql:16.1.0"},
+	"overlay adds a property":                                  {"overlay.properties.backups"},
+	"overlay loosens a tier":                                   {"overlay.properties.engine.x-pacto-tier"},
+	"value inside the publisher range and outside the overlay": {"values.storageGi"},
 }
 
 // conformanceRefs are the refs of the rows whose mistake is the ref itself.
@@ -86,13 +89,19 @@ var mcpElsewhere = map[string]string{
 	// fixture, which TestConformanceCheck drives.
 	"environment offering before 2.6":          "internal/app TestConformanceCheck",
 	"environment offering produces no cluster": "internal/app TestConformanceCheck",
+	"untrusted publisher":                      "internal/app TestImportHeldUntrustedPublisher",
+	"applier overlap":                          "internal/app TestSourcePlanApplierOverlap",
+	"source in use":                            "internal/app TestSourceDeleteInUse",
+	// A federated read answers in pacto_fleet_status, never a block plan.
+	"federation cycle":    "internal/mcp TestStatusFederationRefusals",
+	"federation too deep": "internal/mcp TestStatusFederationRefusals",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"
 
 // conformanceBlock is the block the kernel resolves for fixture: the
 // offering's own schema when the fixture carries one (the mistake is in
-// it), else the pg fixture.
+// it), else the pg fixture, narrowed by the fixture's overlay if any.
 func conformanceBlock(t *testing.T, fixture string) block.Block {
 	t.Helper()
 	path := filepath.Join(conformanceDir, "conformance", fixture, "schema.json")
@@ -107,7 +116,15 @@ func conformanceBlock(t *testing.T, fixture string) block.Block {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	return block.Block{Ref: block.ParseRef(conformanceRef), Kind: block.KindOffering, Name: "postgresql", Params: doc}
+	b := block.Block{Ref: block.ParseRef(conformanceRef), Kind: block.KindOffering, Name: "postgresql", Params: doc}
+	// A fixture's overlay.json is the consumer's narrowing, as the import's
+	// acceptance carries it.
+	if raw, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", fixture, "overlay.json")); fixture != "" && err == nil {
+		if err := json.Unmarshal(raw, &b.Overlay); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return b
 }
 
 // conformanceArgs are the values a fixture sets, as the block tools take

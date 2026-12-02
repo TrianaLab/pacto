@@ -125,6 +125,10 @@ type Block struct {
 	Provenance   Provenance
 	// Files are the block's bundle files by path, as published.
 	Files map[string][]byte
+	// Overlay, when set, is the consumer's narrowing of Params, a JSON
+	// Schema signed with the import's acceptance: values are checked
+	// against both, so it can only refuse more (see [Check]).
+	Overlay schemax.Doc
 }
 
 // Output is one thing a block produces: an interface, a capability or a
@@ -157,15 +161,40 @@ const (
 	RequirementProducer = "producer"
 )
 
-// Trust is whose signatures the installation accepts on a block.
-type Trust struct{ Signers []string }
+// Trust is whose signatures the installation accepts on a block: Signers
+// for check 1, and the publishers and catalogs its settings list
+// (blocks.publishers, blocks.catalogs), read by [ParseTrust]. Empty
+// Publishers trusts no publisher: every import waits for a person.
+type Trust struct {
+	Signers    []string    `json:"-" yaml:"-"`
+	Publishers []Publisher `json:"publishers,omitempty" yaml:"publishers,omitempty"`
+	Catalogs   []Catalog   `json:"catalogs,omitempty" yaml:"catalogs,omitempty"`
+	// Sources is the installation's data source settings (the chart's
+	// sources values), read with the trust list from the same file.
+	Sources SourceSettings `json:"sources,omitzero" yaml:"sources,omitempty"`
+}
 
 // Provenance is who published a block and where it came from. Signer is
 // set only when the block's signature verified.
+//
+// A catalog listing also sets Catalog, the catalog an entry is listed in;
+// Trust, how the installation judges the entry's publisher (TrustTrusted,
+// or the code that would hold its import); and Verdict, the publisher's own
+// suite verdict, shown beside the local one and never used for it.
+// Verdicts, read with the block, are the newest verdict of each signer the
+// installation trusts.
 type Provenance struct {
 	Origin            Origin
 	Signer, Publisher string
+	Catalog           string
+	Trust             string
+	Verdict           string
+	Verdicts          []Verdict `json:",omitempty"`
 }
+
+// Verdict is one signer's suite verdict on a block, from the newest
+// block-test referrer it signed (At, RFC 3339): shown, never used.
+type Verdict struct{ Signer, Verdict, At string }
 
 // Facts are the installation facts a check reads, given explicitly so the
 // same input gives the same answer on every surface.

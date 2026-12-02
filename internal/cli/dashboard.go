@@ -108,6 +108,10 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			if err := checkSourceURLs(miraURLs, backstageURL, backstageToken); err != nil {
 				return err
 			}
+			openCost, err := parseOpenCost(v.GetStringSlice("dashboard.opencost"))
+			if err != nil {
+				return err
+			}
 			externalCatalog := v.GetString("dashboard.external-catalog")
 			svc.OwnerPolicyPath = v.GetString("dashboard.owner-policy")
 			// Named contexts outside a pod replace the ambient one, as a source
@@ -146,6 +150,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 				miraURLs:        miraURLs,
 				backstageURL:    backstageURL,
 				backstageToken:  backstageToken,
+				openCost:        withOpenCostToken(openCost),
 				externalCatalog: externalCatalog,
 				detected:        v.GetString("dashboard.detected"),
 				fingerprints:    v.GetString("dashboard.fingerprints"),
@@ -259,6 +264,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().StringArray("mira-source", nil, "base URL of a Mira node whose service map supplies observed calls between services (repeatable; also PACTO_DASHBOARD_MIRA_SOURCES)")
 	cmd.Flags().String("backstage-url", "", "base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from "+
 		backstageTokenEnv+" (also PACTO_DASHBOARD_BACKSTAGE_URL)")
+	cmd.Flags().StringArray("opencost", nil, "an OpenCost API whose actual spend the cost answers read, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from "+
+		openCostTokenEnv+"; the cost data sources published under --registry join without this flag (repeatable; also PACTO_DASHBOARD_OPENCOST)")
 	cmd.Flags().String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_DASHBOARD_EXTERNAL_CATALOG)")
 	cmd.Flags().String("owner-policy", "", "the mounted owner policy (the chart's declare block as policy.json) that decides who may set a service owner (also PACTO_DASHBOARD_OWNER_POLICY)")
 	cmd.Flags().String("oidc-issuer-url", "", "OpenID Connect issuer people sign in with before the dashboard shows anything; every view then shows what the signed-in person's Kubernetes RBAC lets them read, and every action runs as them (also PACTO_DASHBOARD_OIDC_ISSUER_URL; the client secret comes from PACTO_DASHBOARD_OIDC_CLIENT_SECRET)")
@@ -308,6 +315,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.trace-sources", cmd.Flags().Lookup("trace-source"))
 	_ = v.BindPFlag("dashboard.mira-sources", cmd.Flags().Lookup("mira-source"))
 	_ = v.BindPFlag("dashboard.backstage-url", cmd.Flags().Lookup("backstage-url"))
+	_ = v.BindPFlag("dashboard.opencost", cmd.Flags().Lookup("opencost"))
 	_ = v.BindPFlag("dashboard.external-catalog", cmd.Flags().Lookup("external-catalog"))
 	_ = v.BindPFlag("dashboard.owner-policy", cmd.Flags().Lookup("owner-policy"))
 	_ = v.BindPFlag("dashboard.registry", cmd.Flags().Lookup("registry"))
@@ -463,6 +471,9 @@ type dashboardSources struct {
 	// PACTO_DASHBOARD_BACKSTAGE_URL) and backstageToken its reader token
 	// (PACTO_BACKSTAGE_TOKEN), already checked by fleetsrc.CheckBackstageConfig.
 	backstageURL, backstageToken string
+	// openCost are the OpenCost cost sources (--opencost,
+	// PACTO_DASHBOARD_OPENCOST), already checked, each with its token.
+	openCost []fleetsrc.OpenCostSpec
 	// externalCatalog is the organization external catalog (--external-catalog,
 	// PACTO_DASHBOARD_EXTERNAL_CATALOG), already checked by
 	// app.CheckExternalCatalogRef.
@@ -935,6 +946,7 @@ func dashboardFleetOptions(dir string, repos []string, namespaces []string, obse
 	}
 	fopts.MiraURLs = det.miraURLs
 	fopts.BackstageURL, fopts.BackstageToken = det.backstageURL, det.backstageToken
+	fopts.OpenCost = det.openCost
 	fopts.ExternalCatalogRef = det.externalCatalog
 	fopts.Detected = det.detected
 	fopts.Fingerprints = det.fingerprints

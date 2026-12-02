@@ -85,6 +85,8 @@ type deps struct {
 	blockSchema func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (block.SchemaDetail, error)
 	// producerInstall reads what installing a producer takes per member: `pacto block get --detail install`.
 	producerInstall func(svc *app.Service, ctx context.Context, ref, cluster string) (block.InstallDetail, error)
+	// attachBlockTest signs a test report and attaches it to the block's digest: `pacto block test --attach`.
+	attachBlockTest func(svc *app.Service, ctx context.Context, rep block.Report) (string, error)
 	// publishRunRecord writes one unsigned run record to a stats repository and returns "<repo>@<digest>".
 	publishRunRecord func(ctx context.Context, repo string, r runrecord.Record) (string, error)
 	// selfProc is this process's own /proc, read for its network namespace.
@@ -128,6 +130,7 @@ func defaultDeps() deps {
 		blockKernel:         (*app.Service).BlockKernel,
 		blockSchema:         blockSchemaDetail,
 		producerInstall:     producerInstallDetail,
+		attachBlockTest:     (*app.Service).AttachBlockTest,
 		publishRunRecord:    defaultPublishRunRecord,
 		selfProc:            runtimewatch.OSProcFS{Root: "/proc"},
 		attachTimeout:       10 * time.Second,

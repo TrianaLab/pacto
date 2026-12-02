@@ -1304,6 +1304,9 @@ type StatusQuery struct {
 	Limit              int
 	// Offset is where the page starts in the ordered list.
 	Offset int
+	// ProvidersLimit, when positive, pages the provider rows at the same
+	// Offset, ProvidersLimit at a time, instead of the first MaxProviders.
+	ProvidersLimit int
 }
 
 // StatusItem is one attention-worthy finding.
@@ -1329,6 +1332,9 @@ type StatusResult struct {
 	// ContractCompleteness is the contract completeness of every visible
 	// service that is no golden path and no inferred service.
 	ContractCompleteness FleetCompleteness `json:"contractCompleteness"`
+	// Installations are the child installations this one reads, each with
+	// its asOf and completeness; an unread child is listed, never left out.
+	Installations []InstallationGroup `json:"installations,omitempty" doc:"The child installations this installation reads, each with its asOf and completeness; an unread child is listed with its error"`
 }
 
 // Status reports the entities needing attention in the selected categories. It is
@@ -1410,8 +1416,12 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 	end := min(max(sq.Offset, 0)+limit, total)
 	items = items[min(max(sq.Offset, 0), end):end]
 	providers, providersTruncated := boundProviders(q.snap.Providers)
+	if sq.ProvidersLimit > 0 {
+		providers, providersTruncated = pageProviders(q.snap.Providers, sq.Offset, sq.ProvidersLimit)
+	}
+	children, _ := q.Installations(InstallationQuery{}) // no filter: never refused
 	return &StatusResult{Meta: q.meta(), Total: total, Truncated: end < total, Items: items, Providers: providers, ProvidersTruncated: providersTruncated,
-		ContractCompleteness: q.fleetCompleteness()}
+		ContractCompleteness: q.fleetCompleteness(), Installations: children.Items}
 }
 
 // AssertionRef identifies the declared assertion a reason is about.

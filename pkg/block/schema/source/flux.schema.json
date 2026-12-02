@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pacto.trianalab.io/schema/source/flux.schema.json",
+  "title": "source flux",
+  "description": "a Flux applier: the namespace of a cluster member it reconciles",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "cluster",
+    "namespace"
+  ],
+  "properties": {
+    "type": {
+      "const": "flux"
+    },
+    "cluster": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+      "description": "a cluster member of this installation, by name (an inventory ref, never an endpoint)"
+    },
+    "namespace": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^(\\*|[a-z0-9]([-a-z0-9]*[a-z0-9])?)$",
+      "description": "a namespace, or * for every namespace of the cluster"
+    }
+  }
+}

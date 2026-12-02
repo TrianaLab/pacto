@@ -1,0 +1,5 @@
+{
+  "initialWalk": "30s",
+  "delta": "5s",
+  "firstPage": "50ms"
+}

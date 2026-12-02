@@ -62,6 +62,7 @@ var corePackages = []string{
 	"github.com/trianalab/pacto/v4/pkg/managedres/...",
 	"github.com/trianalab/pacto/v4/pkg/memberlink/...",
 	"github.com/trianalab/pacto/v4/pkg/oci/...",
+	"github.com/trianalab/pacto/v4/pkg/ociindex", // exact: its registry adapter subpackage needs oras
 	"github.com/trianalab/pacto/v4/pkg/orgindex/...",
 	"github.com/trianalab/pacto/v4/pkg/refusal/...",
 	"github.com/trianalab/pacto/v4/pkg/otelobserver/...",

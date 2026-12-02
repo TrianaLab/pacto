@@ -1,0 +1,188 @@
+package fleet
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// TestCheckFederation (26g, KB-S14-4): an installation already on the path
+// is FederationCycle, by identity; a path at the depth bound is
+// FederationDepthExceeded; an unknown identity checks the depth only.
+func TestCheckFederation(t *testing.T) {
+	for _, c := range []struct {
+		path []string
+		self string
+		want refusal.Code
+	}{
+		{nil, "root", ""}, {[]string{"root"}, "child", ""}, {[]string{"root", "child"}, "root", refusal.FederationCycle},
+		{[]string{"a", "b", "c", "d"}, "e", refusal.FederationDepthExceeded}, {[]string{"a", "b", "c", "d"}, "", refusal.FederationDepthExceeded},
+		{[]string{"a"}, "", ""},
+	} {
+		r := CheckFederation(c.path, c.self)
+		if got := refusal.Code(""); r != nil {
+			got = r.Code
+			if got != c.want {
+				t.Errorf("%v %s: %s", c.path, c.self, got)
+			}
+		} else if c.want != "" {
+			t.Errorf("%v %s: no refusal, want %s", c.path, c.self, c.want)
+		}
+	}
+	if r := CheckFederation([]string{"root", "child"}, "root"); !strings.Contains(r.Message, "root > child") {
+		t.Fatalf("the cycle names the path: %s", r.Message)
+	}
+}
+
+// TestFederationPath reads the header's identities, trimmed and bounded.
+func TestFederationPath(t *testing.T) {
+	if got := FederationPath(" a, ,b ,c"); strings.Join(got, "|") != "a|b|c" {
+		t.Fatalf("%v", got)
+	}
+	if got := FederationPath(strings.Repeat("x,", 50)); len(got) != MaxFederationDepth+1 {
+		t.Fatalf("a long path is cut one past the bound: %d", len(got))
+	}
+}
+
+func childSnapshot() *FleetSnapshot {
+	return &FleetSnapshot{Completeness: CompletenessComplete, Services: map[ServiceKey]*ServiceRecord{
+		"pay/api": {Key: "pay/api", Domain: "pay", Name: "api", Status: "Compliant"},
+		"orders":  {Key: "orders", Name: "orders", Status: "Unknown"},
+		"pay/db":  {Key: "pay/db", Domain: "pay", Name: "db"},
+	}}
+}
+
+// TestFederationAnswer: a child answers every service by domain and name.
+func TestFederationAnswer(t *testing.T) {
+	a := NewQuery(childSnapshot()).Federation("key-1", "5.0.0", nil)
+	if a.Installation != "key-1" || a.Version != "5.0.0" || a.Total != 3 || a.Truncated || a.Completeness != CompletenessComplete ||
+		a.Services[0].Name != "orders" || a.Services[1] != (FederatedService{Domain: "pay", Name: "api", Status: "Compliant"}) {
+		t.Fatalf("%+v", a)
+	}
+}
+
+// federated is a parent snapshot over child sources: eu answers, us is
+// unreachable.
+func federated(t *testing.T, answer *FederationAnswer) *Query {
+	t.Helper()
+	us := NewMemorySource("pacto-installation:us", SourceKindInstallation, &Collection{State: &SourceState{Status: SourceUnavailable,
+		Error: &SourceError{Code: InstallationUnread, Message: "us did not answer"}}})
+	return NewQuery(buildProviders(t, NewMemorySource("pacto-installation:eu", SourceKindInstallation, &Collection{Installation: answer}), us))
+}
+
+// TestInstallationsGroupsChildren (26g, A5): the parent lists each child
+// with its asOf and completeness, the one asked for by domain and paged; an
+// unreachable child is partial and named, never left out.
+func TestInstallationsGroupsChildren(t *testing.T) {
+	q := federated(t, NewQuery(childSnapshot()).Federation("key-eu", "5.0.0", nil))
+	all, err := q.Installations(InstallationQuery{})
+	if err != nil || len(all.Items) != 2 || all.Completeness != CompletenessPartial || q.meta().Completeness != CompletenessPartial {
+		t.Fatalf("%+v %v", all, err)
+	}
+	eu, us := all.Items[0], all.Items[1]
+	if eu.Name != "eu" || eu.Identity != "key-eu" || eu.Completeness != CompletenessComplete || eu.Total != 3 || eu.AsOf == nil || eu.Domains != nil {
+		t.Fatalf("eu %+v", eu)
+	}
+	if us.Name != "us" || us.Completeness != CompletenessPartial || us.Error.Code != InstallationUnread || us.Total != 0 {
+		t.Fatalf("an unreachable child is partial and named: %+v", us)
+	}
+}
+
+// TestInstallationsPagesOneChild: one child's services page by domain, and
+// an unknown child is refused.
+func TestInstallationsPagesOneChild(t *testing.T) {
+	q := federated(t, NewQuery(childSnapshot()).Federation("key-eu", "5.0.0", nil))
+	one, _ := q.Installations(InstallationQuery{Installation: "eu", Limit: 2})
+	if len(one.Items) != 1 || len(one.Items[0].Domains) != 2 || one.Items[0].Domains[1].Domain != "pay" || !one.More {
+		t.Fatalf("eu by domain %+v", one.Items[0].Domains)
+	}
+	last, _ := q.Installations(InstallationQuery{Installation: "eu", Offset: 2, Limit: 2})
+	if last.More || last.Items[0].Domains[0].Services[0].Name != "db" {
+		t.Fatalf("last page %+v", last)
+	}
+	if _, err := q.Installations(InstallationQuery{Installation: "nope"}); !errors.As(err, new(*InvalidQueryError)) {
+		t.Fatalf("an unknown child is refused: %v", err)
+	}
+}
+
+// TestInstallationsRestrictedIsHidden: a restricted view reads no child's
+// services, so each child reads hidden and partial, never empty.
+func TestInstallationsRestrictedIsHidden(t *testing.T) {
+	q := federated(t, NewQuery(childSnapshot()).Federation("", "5.0.0", nil))
+	v := q.Restrict(func(string, string) bool { return false }, nil)
+	res, _ := v.Installations(InstallationQuery{})
+	if res.Items[0].Error == nil || res.Items[0].Error.Code != InstallationHidden || res.Items[0].Completeness != CompletenessPartial {
+		t.Fatalf("%+v", res.Items[0])
+	}
+}
+
+// TestInstallationsNone: with no child the answer is empty, and a child
+// cut past MaxFederatedServices is truncated.
+func TestInstallationsNone(t *testing.T) {
+	res, _ := NewQuery(buildProviders(t)).Installations(InstallationQuery{})
+	if res.Completeness != CompletenessEmpty || len(res.Items) != 0 {
+		t.Fatalf("%+v", res)
+	}
+	big := &FederationAnswer{Completeness: CompletenessComplete, Total: MaxFederatedServices + 1}
+	for i := range MaxFederatedServices + 1 {
+		big.Services = append(big.Services, FederatedService{Name: "s" + strconv.Itoa(i)})
+	}
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, NewMemorySource("pacto-installation:big", SourceKindInstallation, &Collection{Installation: big}))
+	if err != nil || len(snap.Installations[0].Services) != MaxFederatedServices || !snap.Installations[0].Truncated {
+		t.Fatalf("%v", err)
+	}
+	if worse(CompletenessPartial, CompletenessComplete) != CompletenessPartial {
+		t.Fatal("partial is worse")
+	}
+}
+
+// TestStatusListsInstallations (A5): the status answer lists every child.
+func TestStatusListsInstallations(t *testing.T) {
+	res := federated(t, NewQuery(childSnapshot()).Federation("", "5.0.0", nil)).Status(StatusQuery{})
+	if len(res.Installations) != 2 || res.Installations[1].Error.Code != InstallationUnread || res.Meta.Completeness != CompletenessPartial {
+		t.Fatalf("%+v", res.Installations)
+	}
+}
+
+// TestFederationPrunesDescendants (26g, KB-S14-4): a child's answer carries
+// its own children's; a descendant already on the path is a FederationCycle
+// stub, one past the depth bound a FederationDepthExceeded stub, by identity,
+// and either makes the answer partial. The parent shows them without services.
+func TestFederationPrunesDescendants(t *testing.T) {
+	leaf := FederationAnswer{Installation: "key-leaf", Completeness: CompletenessComplete, Services: []FederatedService{{Name: "x"}}}
+	mid := FederationAnswer{Installation: "key-mid", Completeness: CompletenessComplete, Services: []FederatedService{{Name: "y"}},
+		Children: []FederationAnswer{leaf, {Installation: "key-root"}}}
+	q := NewQuery(buildProviders(t, NewMemorySource("pacto-installation:mid", SourceKindInstallation, &Collection{Installation: &mid})))
+	a := q.Federation("key-child", "5.0.0", []string{"key-root"})
+	if a.Completeness != CompletenessPartial || len(a.Children) != 1 || a.Children[0].Installation != "key-mid" {
+		t.Fatalf("%+v", a)
+	}
+	got := a.Children[0].Children
+	if len(got) != 2 || got[0].Installation != "key-leaf" || got[0].Refused != "" || got[1].Refused != refusal.FederationCycle || got[1].Services != nil {
+		t.Fatalf("a descendant on the path is a cycle stub: %+v", got)
+	}
+	deep := q.Federation("key-child", "5.0.0", []string{"a", "b"})
+	if leafs := deep.Children[0].Children; leafs[0].Refused != refusal.FederationDepthExceeded || leafs[0].Services != nil {
+		t.Fatalf("past the depth bound: %+v", leafs)
+	}
+}
+
+// TestFederationParentViewOfGrandchildren: with no path nothing is a cycle,
+// and the parent shows grandchildren without services.
+func TestFederationParentViewOfGrandchildren(t *testing.T) {
+	leaf := FederationAnswer{Installation: "key-leaf", Completeness: CompletenessComplete, Services: []FederatedService{{Name: "x"}}}
+	mid := FederationAnswer{Installation: "key-mid", Completeness: CompletenessComplete, Services: []FederatedService{{Name: "y"}},
+		Children: []FederationAnswer{leaf, {Installation: "key-root"}}}
+	q := NewQuery(buildProviders(t, NewMemorySource("pacto-installation:mid", SourceKindInstallation, &Collection{Installation: &mid})))
+	if clean := q.Federation("key-child", "5.0.0", nil); clean.Completeness == CompletenessPartial || clean.Children[0].Children[1].Refused != "" {
+		t.Fatalf("no path, no cycle: %+v", clean)
+	}
+	res, _ := q.Installations(InstallationQuery{})
+	if kids := res.Items[0].Children; len(kids) != 2 || kids[0].Services != nil || kids[0].Installation != "key-leaf" {
+		t.Fatalf("the parent shows grandchildren without services: %+v", kids)
+	}
+}

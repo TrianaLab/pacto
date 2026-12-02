@@ -313,3 +313,36 @@ func TestProviderConfigFlags(t *testing.T) {
 		}
 	}
 }
+
+// TestBlocksFileFlag: --blocks-file reads the trust list the chart mounts,
+// refuses one that is missing or does not validate, and without it the
+// list is empty: no publisher is trusted.
+func TestBlocksFileFlag(t *testing.T) {
+	dir := t.TempDir()
+	good, bad := filepath.Join(dir, "blocks.yaml"), filepath.Join(dir, "bad.yaml")
+	list := "publishers:\n  - {identity: ana@acme.com, issuer: https://accounts.google.com}\n"
+	if err := os.WriteFile(good, []byte(list), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bad, []byte("publishers:\n  - {issuer: x}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	parse := func(args ...string) (*options, error) {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		o := &options{}
+		bindFlags(fs, o)
+		return o, fs.Parse(args)
+	}
+	if o, err := parse(); err != nil || len(o.blocks.Publishers) != 0 {
+		t.Fatalf("no flag: %+v %v", o.blocks, err)
+	}
+	if o, err := parse("--blocks-file=" + good); err != nil || o.blocks.Publishers[0].Identity != "ana@acme.com" {
+		t.Fatalf("good: %+v %v", o.blocks, err)
+	}
+	for _, p := range []string{bad, filepath.Join(dir, "missing.yaml")} {
+		if _, err := parse("--blocks-file=" + p); err == nil {
+			t.Fatalf("%s accepted", p)
+		}
+	}
+}

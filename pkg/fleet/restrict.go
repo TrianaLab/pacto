@@ -272,7 +272,7 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible)
 	hideClusterContributions(s, visible, hiddenSvc, offeringOnly)
 	if len(hiddenNS)+len(hiddenSvc)+len(offeringOnly)+len(hiddenTargets)+len(linkedNames)+len(s.extensionRecords)-len(extensionRecords) == 0 && keepsEveryName(s, restricted, workloadHidden(hiddenNS, workloadVisible)) &&
-		!offeringSourceHidden(s, visible) && !hidesResources(s, visible) && !providerConfigsUnreadable(s, readable, visible) {
+		!hidesSourceRows(s, visible, restricted) && !providerConfigsUnreadable(s, readable, visible) {
 		if !providersNarrowed(s, visible, workloadVisible, clusters) {
 			return q
 		}
@@ -495,6 +495,12 @@ func restrictReports(out, s *FleetSnapshot) {
 	out.Usage = slices.DeleteFunc(slices.Clone(s.Usage), func(rec UsageRecord) bool {
 		return out.Services[rec.ServiceKey] == nil || hiddenUse[provisioningKey{rec.ServiceKey, rec.Digest, rec.Kind, rec.Name}]
 	})
+	// A restricted reader sees the spend of the services it may see only:
+	// unattributed and idle spend may be a hidden namespace's.
+	out.Spend = slices.DeleteFunc(slices.Clone(s.Spend), func(rec SpendRecord) bool { return out.Services[rec.ServiceKey] == nil })
+	// A child's services are the child's, read with its credential, never
+	// this view's: a restricted reader sees each child as hidden.
+	out.Installations = nil
 }
 
 // hiddenUseKeys is every entry a visible consumer's report may name on a
@@ -1609,6 +1615,12 @@ func offeringFromHidden(s *FleetSnapshot, from string, hiddenSvc map[ServiceKey]
 // one the caller may not read the scope of.
 func headHidden(head *ContractRevision, visible func(cluster, namespace string) bool) bool {
 	return head.contributor.Cluster != "" && !visible(head.contributor.Cluster, "")
+}
+
+// hidesSourceRows reports whether the view hides an offering source, a
+// managed resource or, for a restricted reader, a child installation.
+func hidesSourceRows(s *FleetSnapshot, visible func(cluster, namespace string) bool, restricted bool) bool {
+	return offeringSourceHidden(s, visible) || hidesResources(s, visible) || restricted && len(s.Installations) > 0
 }
 
 // offeringSourceHidden reports whether some declared offering of s was

@@ -1,0 +1,118 @@
+suite: blocks trust list
+templates:
+  - templates/blocks-configmap.yaml
+  - templates/deployment.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+tests:
+  - it: renders nothing and passes no flag when both lists are empty
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/blocks-configmap.yaml
+      - notContains: {path: 'spec.template.spec.containers[0].args', content: '--blocks-file=/etc/pacto/blocks/blocks.yaml'}
+        template: templates/deployment.yaml
+      - notExists: {path: 'spec.template.metadata.annotations["checksum/blocks"]'}
+        template: templates/deployment.yaml
+  - it: blocks values render the ConfigMap the operator mounts and reads
+    set:
+      blocks.publishers:
+        - {identity: ana@acme.com, issuer: 'https://accounts.google.com'}
+        - {key: "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA\n-----END PUBLIC KEY-----\n"}
+      blocks.catalogs:
+        - {name: platform, ref: 'oci://ghcr.io/acme/catalogs/platform:1.0.0', identity: ana@acme.com, issuer: 'https://accounts.google.com'}
+    asserts:
+      - equal: {path: metadata.name, value: pacto-operator-blocks}
+        template: templates/blocks-configmap.yaml
+      - matchRegex: {path: 'data["blocks.yaml"]', pattern: 'publishers:\n- identity: ana@acme.com\n  issuer: https://accounts.google.com\n- key: \|'}
+        template: templates/blocks-configmap.yaml
+      - matchRegex: {path: 'data["blocks.yaml"]', pattern: 'catalogs:\n- identity: ana@acme.com\n  issuer: https://accounts.google.com\n  name: platform\n  ref: oci://ghcr.io/acme/catalogs/platform:1.0.0'}
+        template: templates/blocks-configmap.yaml
+      - contains: {path: 'spec.template.spec.containers[0].args', content: '--blocks-file=/etc/pacto/blocks/blocks.yaml'}
+        template: templates/deployment.yaml
+      - contains: {path: 'spec.template.spec.containers[0].volumeMounts', content: {name: blocks, mountPath: /etc/pacto/blocks, readOnly: true}}
+        template: templates/deployment.yaml
+      - contains: {path: spec.template.spec.volumes, content: {name: blocks, configMap: {name: pacto-operator-blocks}}}
+        template: templates/deployment.yaml
+      - exists: {path: 'spec.template.metadata.annotations["checksum/blocks"]'}
+        template: templates/deployment.yaml
+  - it: a catalog alone renders the ConfigMap
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.catalogs:
+        - {name: platform, ref: 'ghcr.io/acme/catalogs/platform:1.0.0', identity: ana@acme.com, issuer: 'https://accounts.google.com'}
+    asserts:
+      - notMatchRegex: {path: 'data["blocks.yaml"]', pattern: publishers}
+  - it: blocks schema is closed
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.signers: [ana@acme.com]
+    asserts:
+      - failedTemplate: {errorPattern: "signers"}
+  - it: the schema refuses an unknown publisher key
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.publishers:
+        - {identity: ana@acme.com, issuer: 'https://accounts.google.com', kind: offering}
+    asserts:
+      - failedTemplate: {errorPattern: "publishers"}
+  - it: a publisher's kinds render beside it
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.publishers:
+        - {identity: ana@acme.com, issuer: 'https://accounts.google.com', kinds: [producer, offering]}
+    asserts:
+      - matchRegex: {path: 'data["blocks.yaml"]', pattern: 'kinds:\n  - producer\n  - offering'}
+  - it: the schema refuses a kind that is no block kind
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.publishers:
+        - {identity: ana@acme.com, issuer: 'https://accounts.google.com', kinds: [cluster]}
+    asserts:
+      - failedTemplate: {errorPattern: "publishers"}
+  - it: the schema refuses a publisher with no key and no identity
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.publishers:
+        - {issuer: 'https://accounts.google.com'}
+    asserts:
+      - failedTemplate: {errorPattern: "publishers"}
+  - it: the schema refuses a publisher with both a key and an identity
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.publishers:
+        - {identity: ana@acme.com, issuer: 'https://accounts.google.com', key: "-----BEGIN PUBLIC KEY-----\nx\n-----END PUBLIC KEY-----\n"}
+    asserts:
+      - failedTemplate: {errorPattern: "publishers"}
+  - it: the schema refuses a catalog name that is not a DNS label
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.catalogs:
+        - {name: Platform_1, ref: 'ghcr.io/acme/c:1', identity: ana@acme.com, issuer: 'https://accounts.google.com'}
+    asserts:
+      - failedTemplate: {errorPattern: "catalogs"}
+  - it: the schema refuses a catalog ref that is not an OCI reference
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.catalogs:
+        - {name: platform, ref: 'not a ref', identity: ana@acme.com, issuer: 'https://accounts.google.com'}
+    asserts:
+      - failedTemplate: {errorPattern: "catalogs"}
+  - it: the schema refuses a catalog without its issuer
+    template: templates/blocks-configmap.yaml
+    set:
+      blocks.catalogs:
+        - {name: platform, ref: 'ghcr.io/acme/c:1', identity: ana@acme.com}
+    asserts:
+      - failedTemplate: {errorPattern: "catalogs"}
+  - it: sources.allowedHosts alone renders the ConfigMap the operator reads
+    template: templates/blocks-configmap.yaml
+    set:
+      sources.allowedHosts: ['*.acme.io', 'opencost.tools.net:9003']
+    asserts:
+      - matchRegex: {path: 'data["blocks.yaml"]', pattern: "sources:\n  allowedHosts:\n  - '\\*.acme.io'\n  - opencost.tools.net:9003"}
+  - it: sources is closed and allowedHosts holds hosts only
+    set:
+      sources.allowedHosts: ['https://acme.io']
+    asserts:
+      - failedTemplate: {}

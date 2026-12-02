@@ -180,6 +180,16 @@ type Plan struct {
 	plannerIntent string
 }
 
+// Grade is how p's declarations grade against the head of the block's
+// repository (BREAKING, POTENTIAL_BREAKING or NON_BREAKING), "" when the
+// planner graded nothing.
+func (p Plan) Grade() string {
+	if len(p.Diff.Changes) == 0 {
+		return ""
+	}
+	return p.Diff.Classification.String()
+}
+
 // Approval is who publishes a plan: a person signs, an agent writes a
 // draft on behalf of OnBehalfOf that a person accepts.
 type Approval struct {
@@ -226,6 +236,9 @@ type Options struct {
 	Availability func(context.Context) (Availability, error)
 	Renderer     Renderer
 	Applier      Applier
+	// Render renders a block's fixtures against its committed golden for
+	// suite check 9; nil leaves the check not run (see [RenderFunc]).
+	Render RenderFunc
 	// Sandbox starts a test's sandbox instance; internal/app proposes it as
 	// a provision operation carrying the sandbox (512-S7c).
 	Sandbox Sandbox
@@ -241,23 +254,31 @@ type Options struct {
 	// Only the install detail reads it, so no plan's intent depends on live
 	// cluster state.
 	Installation func(context.Context) Facts
+	// Catalogs reads the catalogs the installation lists (blocks.catalogs);
+	// nil reads none, so a catalog listing is partial.
+	Catalogs Catalogs
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
-// when empty), in State and from Source (any when empty), only the
-// offerings the caller may consume when Consumable, from Cursor, at most
-// Limit. Touched asks instead for the objects Pacto touches
-// (Kernel.Touched), only those of Relation when set.
+// when empty), in State and from Source, only the offerings the caller may
+// consume when Consumable, from Cursor, at most Limit. Source is where the
+// blocks are listed from: this installation's organization index ("" or
+// SourceInstallation) or the catalogs the installation reads
+// (SourceCatalogs). Touched asks instead for the objects Pacto touches
+// (Kernel.Touched), only those of Relation when set. Visible, when set, is
+// whether the caller's view holds a catalog's repository: a catalog it
+// hides is named in the page's limitations, never listed.
 type ListQuery struct {
 	Kind       Kind
 	Registry   string
 	State      State
-	Source     Source
+	Source     ListSource
 	Consumable bool
 	Cursor     string
 	Limit      int
 	Touched    bool
 	Relation   Relation
+	Visible    func(repo string) bool
 	// Q keeps the blocks, or touched objects, whose name holds it, ignoring
 	// case.
 	Q string
@@ -297,25 +318,25 @@ const (
 // States are the states in the order surfaces list them.
 var States = []State{StateBuilt, StateDraft, StateInferred}
 
-// Source is where a listed block comes from: this installation's registry
-// or the catalogs it imports from.
-type Source string
+// ListSource is where a listed block comes from: this installation's
+// registry or the catalogs it imports from.
+type ListSource string
 
 const (
-	SourceInstallation Source = "installation"
-	SourceCatalogs     Source = "catalogs"
+	SourceInstallation ListSource = "installation"
+	SourceCatalogs     ListSource = "catalogs"
 )
-
-// noCatalogs is why listing the catalogs' blocks lists nothing: no catalog
-// source is configured, which is unknown, never an empty catalog.
-const noCatalogs = "no catalog source is configured, so the catalogs' blocks were not read"
 
 // ListPage is one page of blocks, the cursor of the next ("" at the end)
 // and why the page may miss blocks ("" when the listing was read whole).
+// A catalog listing also says when it was read (RFC 3339) and, per
+// catalog, what it left out and why.
 type ListPage struct {
-	Blocks  []Block
-	Next    string
-	Partial string
+	Blocks      []Block
+	Next        string
+	Partial     string
+	AsOf        string
+	Limitations []string
 }
 
 // SetupIndex names the providers a block has setup steps for
@@ -375,7 +396,8 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 // block NameTaken; an offering names what produces it.
 // Deleting or retiring is refused with the kind's in-use code while
 // anything uses the block, or while nothing can tell (in use unknown is
-// never "not in use"); an overlay is refused, since nothing reads it yet.
+// never "not in use"); an overlay is refused unless the change imports a
+// block, the only block an overlay narrows.
 // The plan binds the head of the block's repository into its intent
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
@@ -389,8 +411,8 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		if r := k.inUse(ctx, spec, c); r != nil {
 			p.Refusals = []refusal.Refusal{*r}
 		}
-	case c.Edit != nil && len(c.Edit.Overlay) > 0:
-		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay is not accepted yet: narrow the values instead")}
+	case strayOverlay(c):
+		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
 	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
 	default:
@@ -426,6 +448,11 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	return planned, k.seal(ctx, spec, &planned)
+}
+
+// strayOverlay says c carries an overlay without importing a block.
+func strayOverlay(c Change) bool {
+	return c.Edit != nil && len(c.Edit.Overlay) > 0 && (c.Start == nil || c.Start.Import == nil)
 }
 
 // nameTaken refuses a new block whose repository already holds a block of
@@ -467,10 +494,10 @@ func (k *Kernel) producerRules(ctx context.Context, p *Plan) []refusal.Refusal {
 }
 
 // draftsOffering reports whether c drafts one offering, whose producer
-// producersOf checks: a catalog start copies signed blocks whose producers
-// were checked where they were published.
+// producersOf checks: a catalog or import start copies signed blocks whose
+// producers were checked where they were published.
 func draftsOffering(c Change) bool {
-	return c.Kind == KindOffering && (c.Start == nil || c.Start.Catalog == nil)
+	return c.Kind == KindOffering && (c.Start == nil || c.Start.Catalog == nil && c.Start.Import == nil)
 }
 
 // producersOf checks what produces the offering plan p drafts, through
@@ -673,36 +700,6 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 		return &refused[0]
 	}
 	return nil
-}
-
-// List is one page of the registry's blocks, at most MaxListPage. A
-// consumable listing lists offerings only; the catalogs' blocks are not
-// read yet, which answers a partial empty page.
-func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
-	if r := touchedOnly(q); r != nil {
-		return ListPage{}, r
-	}
-	switch {
-	case q.State != "" && !slices.Contains(States, q.State):
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "state", "no state "+string(q.State)+": use built, draft or inferred")
-	case q.Source != "" && q.Source != SourceInstallation && q.Source != SourceCatalogs:
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "source", "no source "+string(q.Source)+": use installation or catalogs")
-	case q.Consumable && q.Kind != "" && q.Kind != KindOffering:
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "consumable", "only offerings are consumed: list --kind offering --consumable")
-	case q.Source == SourceCatalogs:
-		return ListPage{Partial: noCatalogs}, nil
-	case k.o.Registry == nil:
-		return ListPage{}, noRegistry()
-	}
-	if q.Consumable {
-		q.Kind = KindOffering
-	}
-	if q.Limit <= 0 || q.Limit > MaxListPage {
-		q.Limit = MaxListPage
-	}
-	page, err := k.o.Registry.List(ctx, q)
-	page.Blocks = slices.DeleteFunc(page.Blocks, func(b Block) bool { return !q.named(b.Name) })
-	return page, err
 }
 
 // Get is the block r pins and the providers it has setup steps for.

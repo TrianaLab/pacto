@@ -184,6 +184,8 @@ export function installScaleFixture(): void {
         if (i % 2) { r.hiddenConsumers = 1234; r.hiddenProviders = 12; r.targetsUnknown = true; r.targets = 0; }
         // 515-S8: three long publishers and more than the row lists.
         r.publishers = [longName('publisher-a'), longName('publisher-b'), longName('publisher-c')]; r.publishersMore = 7;
+        // 515-S14: three long catalogs its providers were imported from.
+        r.importedFrom = [longName('catalog-a'), longName('catalog-b'), longName('catalog-c')];
       });
       const ag = doc.aggregate as Record<string, unknown> | undefined;
       // Only the bare failed list is the figure's: a failed list narrowed further keeps the engine's answer.
@@ -715,6 +717,9 @@ export function installScaleFixture(): void {
       if (prov && prov.items.length) {
         const base = prov.items[0];
         const svc = base.service as Record<string, unknown>;
+        // 515-S14: every provider is an imported block with a long catalog and source.
+        base.import = { catalog: longName('acme-platform-catalog'), source: `registry.acme-platform.example/${longName('blocks')}@sha256:${'4c1e5a'.repeat(11)}`,
+          publisherVerdict: 'passed', localVerdict: 'incomplete', asOf: '2026-11-25T09:00:00Z' };
         prov.items = Array.from({ length: Math.min(10, 25) }, (_, i) => i === 0 ? base : ({
           ...base, service: { ...svc, key: `${svc.key}-p${i}`, label: `${svc.label}-provider-${i}`, href: `${svc.href}-p${i}` },
         }));
@@ -3797,6 +3802,23 @@ export const ROUTES: Route[] = [
       await input.fill('^16.0.0');
       await expect(page.locator('[data-testid="versions-successor"]').first()).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => window.scrollTo(0, 0)); // the fill scrolled the input into view; the gate reads from the top
+    },
+  },
+  {
+    // 515-S14: an imported block's publisher tip carries its import lines; it is checked to stay inside the viewport,
+    // then closed before the matrix measures (an open tip overlays the page by design).
+    name: 'offerings imported tooltip',
+    open: async (page) => {
+      await page.goto('/#/fleet/offerings/postgresql');
+      // The scale fixture makes every provider an imported block with long values.
+      const line = page.getByTestId('offering-provider').first().getByTestId('provider-publisher');
+      await line.getByRole('button').focus();
+      const tip = line.locator('.help-body');
+      await expect(tip).toContainText('Tested here: incomplete', { timeout: 30_000 });
+      expect(await tip.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= document.documentElement.clientWidth; })).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(tip).toBeHidden();
+      await page.evaluate(() => window.scrollTo(0, 0));
     },
   },
   { name: 'externals', list: true, hash: '#/fleet/externals' },

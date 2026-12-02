@@ -15,6 +15,8 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 | Key | Default | Description |
 | --- | --- | --- |
 | `affinity` | `{}` | Affinity rules for the controller pod |
+| `blocks.catalogs` | `[]` | Catalogs this installation reads blocks from: `{name, ref, identity, issuer}`, a DNS-label name, the catalog's OCI reference and the keyless identity and issuer its signature must carry. A catalog lists blocks; each one is still judged by `blocks.publishers`. At most 16. |
+| `blocks.publishers` | `[]` | Publishers whose building blocks this installation accepts on import: `{identity, issuer}` for a keyless signer (the certificate identity and its OIDC issuer) or `{key}` for a PEM public key, each with optional `kinds`, the block kinds it is trusted for (empty: every kind but `producer`, which a publisher of producer packages lists). Empty trusts no publisher: every import waits for a person. Rendered into the ConfigMap `<fullname>-blocks` the operator advertises. At most 32. |
 | `clusterInventory.enabled` | `false` | List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher know on this hub: Data sources and `pacto cluster list` show them with their labels and source. Adds `list` on each inventory API the cluster serves (metadata only); nothing joins on its own. |
 | `clusterInventory.secretNamespaces` | `[]` | Namespaces where the operator may list Secrets (metadata only), for Argo CD cluster Secrets and Flux kubeconfig Secrets. This grants the operator's ServiceAccount Secret list there; no Secret is read cluster-wide. |
 | `controller.cloudInventory` | `off` | The cloud whose inventory the operator reads managed resources from: aws (Resource Explorer), gcp (Cloud Asset Inventory), azure (Resource Graph) or "off" (quoted: a bare off is YAML false). Read only through the workload identity of that cloud on serviceAccount.annotations, never a node identity. The identity often serves registry access too, so it is never used for the inventory until you name the cloud here; bind it a read-only role. |
@@ -303,5 +305,6 @@ Values are generated from `charts/pacto-operator/values.yaml`. Descriptions come
 | `serviceAccount.automount` | `true` | Automount API credentials |
 | `serviceAccount.create` | `true` | Create a ServiceAccount for the controller |
 | `serviceAccount.name` | `""` | Name override (defaults to fullname) |
+| `sources.allowedHosts` | `[]` | Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage, a Terraform state backend, a child Pacto installation): a host or `*.<domain>`, with an optional `:port`. Empty allows no URL source. Read with the building-block trust list from the ConfigMap `<fullname>-blocks`. At most 64. |
 | `tolerations` | `[]` | Tolerations for the controller pod |
 | `zot.enabled` | `false` | Install [zot](https://zotregistry.dev) from its official chart as an in-cluster OCI registry with native referrers. Its values are the upstream chart's |

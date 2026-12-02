@@ -134,11 +134,11 @@ func TestEnvironmentCallerCarriesDelivery(t *testing.T) {
 	t.Cleanup(func() { initDynamic = old })
 	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
 	svc := app.NewService(nil, nil)
-	bc, err := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: "reg.example"}, block.Change{Kind: block.KindEnvironmentOffering, Name: "pr-482"}, app.CatalogSource{}, io.Discard)
+	bc, err := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: "reg.example"}, block.Change{Kind: block.KindEnvironmentOffering, Name: "pr-482"}, app.RunTrust{}, io.Discard)
 	if err != nil || bc.Delivery == nil || bc.Delivery.PolicyNamespace != delivery.PolicyNamespace {
 		t.Fatalf("%+v %v", bc, err)
 	}
-	if bc, _ := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: "reg.example"}, block.Change{Kind: block.KindService}, app.CatalogSource{}, io.Discard); bc.Delivery != nil {
+	if bc, _ := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: "reg.example"}, block.Change{Kind: block.KindService}, app.RunTrust{}, io.Discard); bc.Delivery != nil {
 		t.Fatal("a service caller carries delivery")
 	}
 }

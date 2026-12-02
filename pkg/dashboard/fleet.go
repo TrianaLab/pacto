@@ -216,6 +216,37 @@ func (s *Server) registerFleetOperations(api huma.API) {
 	}, s.fleetStatus)
 
 	huma.Register(api, huma.Operation{
+		OperationID: "fleet-cost",
+		Method:      http.MethodGet,
+		Path:        "/api/fleet/cost",
+		Summary:     "Actual spend",
+		Description: "Actual spend by service, owner, offering or environment as the cost sources read it, as pacto fleet cost and " +
+			"pacto_fleet_cost answer. Each amount carries its currency and is never added to another currency's. Read-only.",
+		Tags: []string{"Fleet"},
+	}, s.fleetCost)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "fleet-federation",
+		Method:      http.MethodGet,
+		Path:        "/api/fleet/federation",
+		Summary:     "This installation's answer to a parent",
+		Description: "What a parent installation reads with this installation's fleet-read credential: its identity, version, asOf, " +
+			"completeness and services by domain, bounded. The " + fleet.FederationPathHeader + " header names the installations the read " +
+			"went through: one that already holds this installation is FederationCycle, one at the depth bound FederationDepthExceeded. Read-only.",
+		Tags: []string{"Fleet"},
+	}, s.fleetFederation)
+
+	huma.Register(api, huma.Operation{
+		OperationID: "fleet-installations",
+		Method:      http.MethodGet,
+		Path:        "/api/fleet/installations",
+		Summary:     "Child installations",
+		Description: "The child installations this one reads, installation > domain > service, as pacto_fleet_status answers them: " +
+			"each with its asOf and completeness, an unread child listed with its error; one child's services paged. Read-only.",
+		Tags: []string{"Fleet"},
+	}, s.fleetInstallations)
+
+	huma.Register(api, huma.Operation{
 		OperationID: "fleet-providers",
 		Method:      http.MethodGet,
 		Path:        "/api/fleet/providers",
@@ -396,6 +427,74 @@ func (s *Server) fleetStatus(ctx context.Context, _ *struct{}) (*fleetStatusOutp
 
 type fleetProvidersOutput struct {
 	Body *fleet.ProvidersResult
+}
+
+type fleetCostInput struct {
+	By     string `query:"by" enum:"service,owner,offering,environment" doc:"Group by (default service)"`
+	Limit  int    `query:"limit"`
+	Offset int    `query:"offset"`
+}
+
+type fleetCostOutput struct {
+	Body *fleet.CostResult
+}
+
+func (s *Server) fleetCost(ctx context.Context, in *fleetCostInput) (*fleetCostOutput, error) {
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, _ := q.Cost(fleet.CostQuery{By: in.By, Limit: in.Limit, Offset: in.Offset}) // huma checked the enum
+	return &fleetCostOutput{Body: res}, nil
+}
+
+type fleetFederationInput struct {
+	Path string `header:"X-Pacto-Federation-Path" doc:"The installation identities the read went through, root first, comma-separated"`
+}
+
+type fleetFederationOutput struct {
+	Body *fleet.FederationAnswer
+}
+
+// fleetFederation answers a parent within the caller's view, refusing a read
+// that comes back to this installation or past the depth bound.
+func (s *Server) fleetFederation(ctx context.Context, in *fleetFederationInput) (*fleetFederationOutput, error) {
+	var self string
+	if cfg := s.opts.InstallationConfig; cfg != nil {
+		if d, _ := cfg(ctx); d != nil {
+			self = d.Identity
+		}
+	}
+	if r := fleet.CheckFederation(fleet.FederationPath(in.Path), self); r != nil {
+		return nil, FromRefusal(http.StatusConflict, r)
+	}
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &fleetFederationOutput{Body: q.Federation(self, s.opts.Version, fleet.FederationPath(in.Path))}, nil
+}
+
+type fleetInstallationsInput struct {
+	Installation string `query:"installation" doc:"One child installation: its services by domain, paged"`
+	Limit        int    `query:"limit"`
+	Offset       int    `query:"offset"`
+}
+
+type fleetInstallationsOutput struct {
+	Body *fleet.InstallationsResult
+}
+
+func (s *Server) fleetInstallations(ctx context.Context, in *fleetInstallationsInput) (*fleetInstallationsOutput, error) {
+	q, err := s.fleetQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := q.Installations(fleet.InstallationQuery{Installation: in.Installation, Limit: in.Limit, Offset: in.Offset})
+	if err != nil {
+		return nil, huma.Error404NotFound(err.Error())
+	}
+	return &fleetInstallationsOutput{Body: res}, nil
 }
 
 func (s *Server) fleetProviders(ctx context.Context, _ *struct{}) (*fleetProvidersOutput, error) {

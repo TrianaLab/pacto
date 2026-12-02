@@ -1,0 +1,18 @@
+{{- /*
+The publishers and catalogs this installation trusts for building blocks
+(blocks.publishers, blocks.catalogs). The operator reads blocks.yaml with
+--blocks-file and advertises it; nothing is rendered when both lists are
+empty, which trusts no publisher.
+*/}}
+{{- with include "pacto-operator.blocks" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pacto-operator.fullname" $ }}-blocks
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "pacto-operator.labels" $ | nindent 4 }}
+data:
+  blocks.yaml: |
+    {{- . | nindent 4 }}
+{{- end }}

@@ -51,6 +51,10 @@ type Service struct {
 	// --owner-policy). Empty reads the policy from the signed target
 	// snapshots beside the registry.
 	OwnerPolicyPath string
+	// BlockRender renders a block's fixtures against its committed golden
+	// for suite check 9 (gencatalogpack's crossplane render); nil leaves
+	// the check not run.
+	BlockRender block.RenderFunc
 
 	// sys holds the side effects the methods reach for; read it through env.
 	sys sysDeps

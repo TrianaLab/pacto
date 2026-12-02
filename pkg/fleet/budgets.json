@@ -79,6 +79,22 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_fleet_cost",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "the generated fleet has no cost source: one page of spend rows"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_fleet_status installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: the child list, then one page of one child's services by domain"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_fleet_versions",
       "bytes": 8192,
       "ms3000": 100,
@@ -114,6 +130,14 @@
       "ms3000": 100,
       "ms10000": 100,
       "note": "with touched: the first and the last page of an inventory of 2000 objects; the cluster read is bounded by the API server's own paging"
+    },
+    {
+      "surface": "mcp",
+      "read": "pacto_block_list source=catalogs",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 100,
+      "note": "16 catalogs of 64 entries each, whatever the fleet holds"
     },
     {
       "surface": "mcp",

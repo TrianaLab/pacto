@@ -120,7 +120,7 @@ func (b dashboardBlocks) caller(r *http.Request, c block.Change, a block.Approva
 	req := d.base
 	req.Registry, req.Version, req.Owner, req.Draft, req.OnBehalfOf = c.Registry, c.Version, c.Owner, a.Agent, a.OnBehalfOf
 	ctx := dashboardActor(r)
-	bc, err := blockCallerFor(ctx, d.svc, req, c, app.CatalogSource{}, os.Stderr)
+	bc, err := blockCallerFor(ctx, d.svc, req, c, app.RunTrust{}, os.Stderr)
 	bc.Accept = app.AcceptOptions{Trust: d.trust, Signing: d.base.Signing, Getenv: os.Getenv, Agent: a.Agent}
 	return app.WithBlockCaller(ctx, bc), c, err
 }

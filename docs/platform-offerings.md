@@ -3,9 +3,11 @@
 This page covers how [the operational graph](operational-graph.md) groups
 services by offering.
 [Offering availability and lifecycle](offering-availability.md) covers
-availability, deprecated providers, observed callers and impact, and the
+availability, deprecated providers, observed callers and impact; the
 [operational graph reference](operational-graph-reference.md)
-covers sources and queries.
+covers sources and queries;
+[Share building blocks between installations](share-building-blocks.md)
+covers imported offerings.
 
 ## Providers
 
@@ -15,12 +17,12 @@ A service's platform offering and summary are the
 revision, by the rule business domains use. With no such revision the service
 takes the offering the operator read from each target's contract
 (`status.contract.offering` and `status.contract.summary`). When
-those operators report different offerings, the service has none and the graph
+they report different offerings, the service has none and the graph
 raises an `OFFERING_CONFLICT` limitation. Different summaries leave the summary
 empty with no limitation.
 
-Each distinct offering is an `offering` entity, returned only by a query for
-the `offering` kind. The `offering` filter keeps the services that provide it.
+Each distinct offering is an `offering` entity, returned only by an
+`offering` kind query. The `offering` filter keeps the services that provide it.
 
 An offering's detail lists its providers and its consumers:
 
@@ -247,7 +249,7 @@ Adapters are `observed`, from visible consumers' reports only.
 ## Offerings under a restricted view
 
 A restricted view counts the providers and consumers the viewer cannot see
-and never names them; see
+and never names them:
 [Under a restricted view](offering-availability.md#under-a-restricted-view).
 
 ## Environment values

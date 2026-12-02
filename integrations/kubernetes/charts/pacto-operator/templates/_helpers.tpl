@@ -145,6 +145,21 @@ so the dashboard reads a signature as pacto fleet --trusted-root does.
 {{- end }}
 
 {{/*
+The building-block trust list as YAML (blocks.publishers, blocks.catalogs)
+with the data source settings (sources.allowedHosts), empty when every list
+is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
+--blocks-file.
+*/}}
+{{- define "pacto-operator.blocks" -}}
+{{- $b := .Values.blocks | default dict }}
+{{- $out := dict }}
+{{- with $b.publishers }}{{ $_ := set $out "publishers" . }}{{ end }}
+{{- with $b.catalogs }}{{ $_ := set $out "catalogs" . }}{{ end }}
+{{- with (.Values.sources | default dict).allowedHosts }}{{ $_ := set $out "sources" (dict "allowedHosts" .) }}{{ end }}
+{{- with $out }}{{ toYaml . }}{{ end }}
+{{- end }}
+
+{{/*
 Whether the manager mounts the owner policy ConfigMap: it holds the owner
 policy, the delivery policy's signers or the dashboard's trusted root.
 */}}
@@ -259,6 +274,9 @@ Controller arguments derived from values
 {{- if include "pacto-operator.ownerPolicy.signers" . }}
 - --publishers-policy={{ .Values.delivery.publishers.policy }}
 - --publishers-policy-signers=/etc/pacto/owner-policy/policy-signers.yaml
+{{- end }}
+{{- if include "pacto-operator.blocks" . }}
+- --blocks-file=/etc/pacto/blocks/blocks.yaml
 {{- end }}
 {{- if .Values.controller.stabilizationWindow }}
 - --stabilization-window={{ .Values.controller.stabilizationWindow }}

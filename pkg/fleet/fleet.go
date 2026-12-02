@@ -1915,6 +1915,12 @@ type FleetSnapshot struct {
 	// Each carries whether it was signed and whether it is stale; a reader
 	// shows its figures as trusted only through [ResourceConsumption].
 	Usage []UsageRecord `json:"usage,omitempty"`
+	// Spend are the actual-spend figures the cost sources read, each in the
+	// currency its source declares (see [Query.Cost]).
+	Spend []SpendRecord `json:"spend,omitempty"`
+	// Installations are the answers of the child installations the
+	// pacto-installation sources read (see [Query.Installations]).
+	Installations []InstallationRecord `json:"installations,omitempty"`
 	// Externals are the external systems the fleet's contracts name, one
 	// record per canonical identity.
 	Externals map[ExternalKey]*ExternalRecord `json:"externals,omitempty"`

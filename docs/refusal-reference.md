@@ -105,6 +105,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `RawInfraInArtifact` | Pacto checked the artifact for raw infrastructure objects and found some | move the infrastructure into an offering and consume it from the contract | `pacto_delivery_explain` |
 | `OtherEnvironmentValues` | Pacto checked the values the applier renders and they belong to another environment | publish the version with values for this environment | `pacto_delivery_explain` |
 | `ObjectNotLabeled` | Pacto checked the labels of an object it writes and one of the labels that tie it to its block, service and environment is missing | add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto | `pacto_delivery_explain` |
+| `RenderDiffers` | Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ | fix the render, or commit the new golden render when the change is meant | `pacto_block_test` |
 
 ## Provision
 
@@ -157,6 +158,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ParameterNotBelow` | Pacto checked a parameter the offering keeps below another, such as a certificate's renewBeforeDays below its durationDays, and with the values and defaults it is not below it | set the parameter below the one the message names, or raise that one | `pacto_check` |
 | `ENVIRONMENT_OFFERING_NOT_CLUSTER` | Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster) | name an offering that produces a cluster: pacto fleet offerings --consumable lists them | `pacto_fleet_entities` |
 | `TargetNotAllowed` | Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them | pick a target the offering lists: pacto block get &lt;offering&gt; --detail schema shows them | `pacto_block_check` |
+| `OverlayWidens` | Pacto checked that an import overlay only narrows the publisher's parameter space | remove the widening part of the overlay and plan the import again | `pacto_block_plan` |
+| `ApplierOverlap` | Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them | give each applier its own namespaces, or remove the other source first | `pacto_block_plan` |
 
 ## Delivery
 
@@ -276,6 +279,8 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `CursorExpired` | The snapshot the cursor was issued against is gone, so its next page cannot be read | run the command again without --cursor | the same tool without cursor |
 | `CursorInvalid` | The cursor does not decode or was issued for other arguments | pass the nextCursor value unchanged with the same filters | the same tool with the nextCursor value and the same arguments |
 | `FeedbackRateLimited` | Pacto counted this caller's feedback reports in the last hour and the limit is reached | report again after the time the message names | `pacto_feedback after the time the message names` |
+| `FederationCycle` | Pacto checked the installations a federated read went through and this installation is already on its path | remove the pacto-installation source that points back up the federation | `pacto_fleet_status` |
+| `FederationDepthExceeded` | Pacto checked how many installations a federated read went through and it reached the most a read may | read the deeper installation from a parent closer to it | `pacto_fleet_status` |
 
 ## Notes Pacto reports
 

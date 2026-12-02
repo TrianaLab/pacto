@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pacto.trianalab.io/schema/source/cost.schema.json",
+  "title": "source cost",
+  "description": "an OpenCost cost source and the cluster members it covers",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "url",
+    "clusters"
+  ],
+  "properties": {
+    "type": {
+      "const": "cost"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 2048,
+      "description": "the OpenCost API inside the cluster, an https URL whose host sources.allowedHosts lists"
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$",
+      "description": "the ISO 4217 code the amounts are in; default the one the OpenCost API reports"
+    },
+    "clusters": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 253,
+        "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+        "description": "a cluster member of this installation, by name (an inventory ref, never an endpoint)"
+      }
+    },
+    "token": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secretKeyRef"
+      ],
+      "description": "a static token, read from a Secret; a token value is never written here",
+      "properties": {
+        "secretKeyRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "key"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[-._a-zA-Z0-9]+$"
+            }
+          }
+        }
+      }
+    }
+  }
+}
