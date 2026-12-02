@@ -15,6 +15,10 @@ import (
 // installGroups are the Crossplane groups whose writes install a producer.
 var installGroups = []string{"pkg.crossplane.io", "apiextensions.crossplane.io", "*"}
 
+// configResources are Crossplane kinds that hold data and install nothing:
+// the operator writes the member baseline EnvironmentConfig.
+var configResources = []string{"environmentconfigs"}
+
 // installerRole is the one Pacto role that may write them (KB-S5-2).
 const installerRole = "pacto-operator-producer-installer"
 
@@ -66,7 +70,8 @@ func TestCoreHoldsNoInstallRBAC(t *testing.T) {
 			}
 			for _, rule := range r.Rules {
 				if !slices.ContainsFunc(rule.APIGroups, func(g string) bool { return slices.Contains(installGroups, g) }) ||
-					!slices.ContainsFunc(rule.Verbs, func(v string) bool { return v != "get" && v != "list" && v != "watch" }) {
+					!slices.ContainsFunc(rule.Verbs, func(v string) bool { return v != "get" && v != "list" && v != "watch" }) ||
+					len(rule.Resources) > 0 && !slices.ContainsFunc(rule.Resources, func(r string) bool { return !slices.Contains(configResources, r) }) {
 					continue
 				}
 				if r.Metadata.Name == installerRole && r.Kind == "ClusterRole" {
