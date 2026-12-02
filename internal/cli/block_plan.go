@@ -191,11 +191,11 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	return c, err
 }
 
-// valuesFillHere says the values of e fill something here: no values, a
-// block --block names, a golden-path start, a producer, an environment
+// valuesFillHere says the values of e fill something here: no values (an
+// import's overlay alone sets none), a block --block names, a golden-path start, a producer, an environment
 // or a source, whose values are its own document.
 func valuesFillHere(e *block.Edit, start *block.Start, k block.Kind) bool {
-	return e == nil || e.Block != nil || start.Name() == "golden-path" || k == block.KindProducer || k == block.KindEnvironmentOffering || k == block.KindSource
+	return e == nil || e.Values == nil && e.Environments == nil || e.Block != nil || start.Name() == "golden-path" || k == block.KindProducer || k == block.KindEnvironmentOffering || k == block.KindSource
 }
 
 // goldenPathOptions sets the skeleton (--language) and the template
