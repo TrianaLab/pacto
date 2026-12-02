@@ -19,6 +19,8 @@ test.describe('UC-DECLARE', () => {
     await expect(ctl(page, 'Withdraw draft'), 'saved drafts can be withdrawn').toBeVisible();
     await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible();
     await expect(view(page).locator('input[type=checkbox][aria-label^="Accept "]').first(), 'each proposed field has its own Accept toggle').toBeVisible();
+    // the catalog's owner and domain are proposed beside the ranges, each with its own Accept
+    for (const f of ['owner.team', 'service.domain']) await expect(view(page).getByRole('checkbox', { name: `Accept ${f}`, exact: true }), `Accept ${f}`).toBeVisible();
   });
   test('[UC-DECLARE] edge: declaring an unknown workload or accepting without the planned intent is refused', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
@@ -26,6 +28,19 @@ test.describe('UC-DECLARE', () => {
     expect(a.status >= 400 || /refus|not found|unknown/i.test(JSON.stringify(a.body)), JSON.stringify(a.body).slice(0, 200)).toBe(true);
     const b = await api(page, 'POST', '/api/fleet/declare/accept', { serviceKey: 'k8s:no-such-e2e', intentDigest: 'sha256:00', mode: 'sign' });
     expect(b.status).toBeGreaterThanOrEqual(400);
+  });
+  test('[UC-DECLARE] edge: an accepted catalog domain is declared, a field nobody proposes is refused', async ({ page }) => {
+    await open(page, '#/services/legacy-billing?declare=1');
+    const found = await api(page, 'GET', '/api/fleet/entities?text=legacy-billing&kinds=service');
+    const serviceKey = (found.body?.entities ?? []).find((e: { label?: string; key: string }) => e.label?.endsWith('/legacy-billing'))?.key;
+    expect(serviceKey, JSON.stringify(found.body).slice(0, 300)).toBeTruthy();
+    const none = await api(page, 'POST', '/api/fleet/declare', { serviceKey, accept: ['service.summary'] });
+    expect(JSON.stringify(none.body), 'a field nobody proposes is refused').toMatch(/RangeNotProposed/);
+    const plan = await api(page, 'POST', '/api/fleet/declare', { serviceKey, accept: ['service.domain'] });
+    const body = plan.body as { plan?: { contract?: { text?: string }; fields?: { field: string; accepted?: boolean }[] }; refusal?: unknown };
+    expect(body.refusal, JSON.stringify(body.refusal)).toBeUndefined();
+    expect(body.plan?.contract?.text).toContain('domain: billing');
+    expect(body.plan?.fields?.find((f) => f.field === 'service.domain')?.accepted).toBe(true);
   });
 });
 

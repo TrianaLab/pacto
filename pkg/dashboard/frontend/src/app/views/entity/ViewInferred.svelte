@@ -36,7 +36,7 @@
   // Declare signs as the person (their fresh login) or saves a draft; the server refuses what it cannot do and says why.
   async function declare(mode: 'sign' | 'draft', fromDraft?: { tag: string; digest: string }) {
     if (!plan) return;
-    const accept = m.fields.filter(on).map((f) => f.path.replace(/^dependencies\./, ''));
+    const accept = m.fields.filter(on).map((f) => f.accept);
     try {
       // a draft is accepted by its own plan, read again with the ranges the person keeps
       let intentDigest = plan.intentDigest;
@@ -72,4 +72,4 @@
 <SecSection name={m.name} sbom={null} inferred />
 <AudMini aud={m.aud} ref="service/{m.name}" />
 <Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp="pacto_fleet_explain" />
-<OpsGroup svc={m.name} />
+<OpsGroup svc={m.name} consumers={m.consumers} />
