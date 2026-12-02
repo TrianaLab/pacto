@@ -4,9 +4,10 @@ Connect your AI agent, such as Claude, Cursor or Copilot, and it writes and
 checks contracts, answers who owns a service and what runs where and names
 the consumers a change breaks.
 
-Your agent runs Pacto beside it on your machine, or reaches an installed Pacto
-over HTTP. Either way it gets the same answers and the same limits as a person,
-and every tool is listed in the [MCP reference](mcp-reference.md).
+This page connects your agent, then shows what it receives and how it changes
+your platform. Your agent gets the same answers and the same limits as a
+person, so it can See what runs, Gate a change on the consumers it affects and
+propose a delivery that a person approves.
 
 Your agent reaches Pacto in one of two ways:
 
@@ -20,11 +21,6 @@ flowchart LR
   local --> tools{"What it may do"}:::gate
   installed --> tools
 ```
-
-- Over stdio, your agent starts `pacto mcp` itself on your machine.
-- An installed Pacto serves MCP at `/mcp`, and every request carries a token.
-- The agent's first call can be `pacto_capabilities`, which lists what the server serves and who the caller is.
-- An agent never approves a change: no server has an approve tool.
 
 <div class="pd-details" markdown>
 <section data-for="agent" data-kicker="Your agent" markdown>
@@ -240,9 +236,156 @@ a tool the cluster does not allow.
 </section>
 </div>
 
+- Over stdio, your agent starts `pacto mcp` itself on your machine.
+- An installed Pacto serves MCP at `/mcp`, and every request carries a token.
+- The agent's first call can be `pacto_capabilities`, which lists what the server serves and who the caller is.
+- An agent never approves a change: no server has an approve tool.
+
+Once connected, every change your agent makes takes the same path:
+
+```mermaid
+flowchart LR
+  %% caption: Your agent reads context, plans and checks the impact; a person decides and the outcome comes back as a notice.
+  accTitle: How an agent changes your platform
+  accDescr: A prompt starts the agent, it reads context, plans the change and names who it affects, a person decides, the change applies and a notice tells the agent the outcome.
+  prompt(["Prompt"]):::actor --> context("Read context"):::core
+  context --> plan("Plan"):::core
+  plan --> impact{{"Who it affects"}}:::gate
+  impact --> decide(["A person decides"]):::actor
+  decide --> applies[["Change applies"]]:::stage
+  applies -->|"notice"| context
+```
+
+<div class="pd-details" markdown>
+<section data-for="prompt" data-kicker="Start" markdown>
+
+## Start from a prompt
+
+Three MCP prompts lead your agent through a common flow over Pacto's own
+tools. A prompt calls nothing itself; a step this server cannot serve says
+where it runs.
+
+- `pacto_investigate` starts at the attention list, drills in to the change
+  or evidence that raised an item and out to the consumers it affects.
+- `pacto_promote` reads a service's readiness, plans the promote, names the
+  consumers it affects, proposes it and follows the outcome.
+- `pacto_create_infrastructure` finds an offering, adds it to the contract
+  with tunable parameters only, plans the provision and goes on only when its
+  gates pass.
+
+Three more hand your agent one problem (`fix_problem`), every problem in an
+owner, domain or service (`fix_all_in_scope`) or a decision only a person
+takes (`prepare_decision`). They carry the task alone, never a server or a
+token. `--agent-prompt` on `pacto fleet status` and `pacto fleet explain` and
+the dashboard's `/api/agent-prompt` give the same text, so you can paste an
+ask into any agent.
+
+</section>
+<section data-for="context" data-kicker="See" markdown>
+
+## Read context { #what-your-agent-receives }
+
+Your agent reads what a person sees: who owns each service, which services it
+calls and the version range it accepts from each, the offerings and golden
+paths it may build from (`pacto_block_list`), its environments and what runs
+where. Every fact says whether it was declared in a contract, observed
+running or inferred, and an inferred fact never clears a gate. Every answer
+carries `asOf` and `completeness`: when completeness is `partial`, a missing
+result means unknown.
+
+One `pacto_fleet_explain` call answers an entity with its owner, its domain
+and one list per relation. Each attention item names what raised it and the
+`pacto_impact` call that lists the consumers it reaches.
+
+Answers come summary first within 8192 bytes; `detail: full` raises the cap
+to 65536 bytes. Every list pages with `cursor` and `page_size`.
+
+The resource `pacto://agent-context` and `pacto skills` give your agent the
+model, the rules every answer follows, its tools and the refusal codes. The
+docs site hosts the same text as [agent-context.txt](agent-context.txt), an
+index of these docs as [llms.txt](llms.txt) and the pages an agent needs in
+one file as [llms-full.txt](llms-full.txt).
+
+</section>
+<section data-for="plan" data-kicker="Plan" markdown>
+
+## Plan the change
+
+Your agent plans before it writes: `pacto_block_plan` for a contract, an
+offering or any other block and `pacto_delivery_operation_plan` for a promote,
+a rollback or a scale override. A plan says what happens, which gates pass
+and whether a person decides. For a local `pacto.yaml`, `pacto_edit`,
+`pacto_check` and `pacto_schema` change and check it in place.
+
+Infrastructure comes only through offerings: your agent asks for a database
+by adding an offering to the contract, with the parameters the offering lets
+it tune, and never writes cloud resources itself. See
+[Create infrastructure](provision-infrastructure.md).
+
+When Pacto refuses, the answer carries a code, the input it is about, the
+next step and the tool to call next. Your agent acts on that step and never
+retries the same call unchanged. Every code is in the
+[refusal reference](refusal-reference.md).
+
+</section>
+<section data-for="impact" data-kicker="Gate" markdown>
+
+## Who it affects
+
+`pacto_impact` names every consumer a change reaches, with a verdict for
+each from the version range it accepts. A consumer Pacto cannot judge is
+Unknown, never counted as fine. Your agent shows this list to the person who
+decides.
+
+</section>
+<section data-for="decide" data-kicker="Decide" markdown>
+
+## Agents propose, people decide
+
+Your agent proposes and a person decides. It proposes an operation with
+`pacto_delivery_operation_propose` and a `correlation_id` it keeps, or
+publishes a draft with `pacto_block_publish` and the plan's intent digest.
+A person signs every draft an agent publishes and approves production and
+destructive provisioning. No server has an approve tool.
+
+</section>
+<section data-for="applies" data-kicker="Deliver" markdown>
+
+## The change applies
+
+A cleared change moves through your Stages and is recorded with who asked for
+it. Pacto labels each tool call with an actor kind: `agent` when the MCP
+client names itself or the request carries `User-Agent: agent-<name>`, and
+`unknown` otherwise. On the command line, set `PACTO_AGENT` to your agent's
+name, such as `claude-code`, and its run records carry `actorClass: agent`.
+The label grants and narrows nothing; an unlabelled run counts as `unknown`,
+never as a person.
+
+</section>
+<section data-for="applies-to-context" data-kicker="Arrow" markdown>
+
+## A notice instead of polling
+
+A server with a live source, such as the dashboard's `/mcp`, lets your agent
+subscribe to four topics instead of polling: `pacto://changes/fleet`,
+`pacto://changes/attention`, `pacto://changes/delivery` and
+`pacto://changes/clusters`. A notice carries identities and `asOf`, and only
+for what your agent may read. The delivery notice of an operation carries its
+`correlation_id`. After a reconnect, your agent reads
+`pacto://changes/<topic>?since=<asOf>`.
+
+</section>
+</div>
+
+- Your agent reads owners, dependencies and what runs where, each marked declared, observed or inferred.
+- Every write is planned and checked against the consumers it affects first.
+- A refusal names the next step, so your agent recovers without guessing.
+- A person approves; your agent proposes and follows the outcome.
+
 ## Try it
 
-Add Pacto to your project's `.mcp.json` for Claude Code, then ask your agent to check a contract:
+Add Pacto to your project's `.mcp.json` for Claude Code, then ask your agent
+to check the contract in your project:
 
 ```json
 {

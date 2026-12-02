@@ -1682,13 +1682,18 @@
   - pkg/dashboard/frontend/src/components/ConnectAgent.svelte.test.ts -> mcp-integration/
   - pkg/dashboard/frontend/src/components/ConnectAgent.svelte.test.ts -> mcp-integration/#connect-to-an-installed-pacto
   - tests/architecture/collector_docs_test.go:76
-  claims_moved_to: what the agent receives, safety and tool families to docs/agents.md (P12, page created by P12)
+  claims_moved_to: 'P12: the planned docs/agents.md ("Pacto for agents") was merged here instead, because the 2026-11-30 IA has
+    one agent entry (Connect an agent) and no page beyond the 27 nav entries. Its prompts, context, one-call explain, subscriptions,
+    small answers, the write pattern, refusals, agent identity, the offering-only path and "agents propose, people decide" are the
+    drawers of the second diagram; the limits stay in docs/mcp-reference.md#mcp-agent-flows. The measured agent success rate (R-16)
+    is left out: no agent-eval workflow or run exists on the branch or on main.'
+  reason: max_words 1200, the one start page allowed the full budget (plan P12) because it is the whole agent journey
   anatomy: true
-  max_words: 600
+  max_words: 1200
   llms_full: true
-  phase: P5j
+  phase: P12
   done: true
-  pending: '510-S10, #600'
+  pending: '#600, 515-S12 (the core 5 migration anchor and the agent-eval measurement)'
   interactive: true
 - path: docs/mcp-reference.md
   type: reference
@@ -1703,6 +1708,7 @@
   - mcp
   pinned_by:
   - tests/architecture/collector_docs_test.go:76
+  - internal/mcp/prompts_test.go TestMCPReferenceNamesEveryTool (names every registered tool, prompt and resource)
   claims_moved_to: null
   anatomy: false
   max_words: null
@@ -2853,7 +2859,9 @@
   to: docs/mcp-reference.md#mcp-agent-flows
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/mcp-reference.md#mcp-agent-flows as one H2 section; phase P12 condenses it and links it from the narrative pages.'
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/mcp-reference.md#mcp-agent-flows
+    as one H2 section. P12 condensed it to the limits (topics, log size, caps, cursors, first reads) and moved the walk-through to
+    docs/mcp-integration.md#what-your-agent-receives, which links back to it.'
   anatomy: false
   max_words: 1200
   llms_full: false

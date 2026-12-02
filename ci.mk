@@ -446,13 +446,15 @@ gen-demo-transcripts:
 # Regenerate every generated doc across the workspace. Core CLI reference first,
 # then the demo transcripts, then every discovered integration's own generator
 # (via its integration.yaml documentation.generateCommand) so a future
-# integration is picked up with no change here.
+# integration is picked up with no change here, then llms.txt and llms-full.txt.
 docs-generate: gen-cli-docs gen-agent-context gen-demo-transcripts
 	@for m in integrations/*/integration.yaml; do \
 		[ -f "$$m" ] || continue; \
 		cmd=$$(python3 -c "import yaml,sys; d=yaml.safe_load(open('$$m')) or {}; print((d.get('documentation') or {}).get('generateCommand',''))"); \
 		[ -n "$$cmd" ] && { echo "==> $$cmd"; eval "$$cmd"; }; \
 	done
+	@# Last: llms.txt and llms-full.txt read the agent context and the generated pages.
+	python3 release/scripts/gen_llms.py
 
 # Preview the assembled site locally (the hook assembles integration docs at build time).
 # Every mkdocs/mike entry point in this repository carries $(MERMAID_RUNTIME): the
@@ -652,7 +654,8 @@ ci-docs:
 	@$(MAKE) gen-cli-docs
 	@git diff --exit-code docs/cli-reference.md docs/refusal-reference.md integrations/kubernetes/charts/pacto-operator/templates/delivery/_refusal-messages.tpl || (echo "CLI docs are out of date. Run 'make gen-cli-docs' and commit." && exit 1)
 	@$(MAKE) gen-agent-context
-	@git diff --exit-code docs/llms.txt || (echo "docs/llms.txt is out of date. Run 'make gen-agent-context' and commit." && exit 1)
+	@$(MAKE) gen-llms
+	@git diff --exit-code docs/agent-context.txt docs/llms.txt docs/llms-full.txt || (echo "The agent context or llms.txt is out of date. Run 'make gen-llms' and commit." && exit 1)
 
 # Rebuild the committed dashboard UI from frontend source. Single source of truth
 # for the build incantation — reused by ci-ui-drift and the ui-rebuild workflow.

@@ -30,11 +30,11 @@ func TestSkillsCommandPrintsContext(t *testing.T) {
 	expect(t, err != nil, "a closed output is an error")
 }
 
-// TestLLMSTxtIsCurrent: docs/llms.txt is the output of pacto skills; run
-// make gen-agent-context after changing the agent context.
-func TestLLMSTxtIsCurrent(t *testing.T) {
-	want, err := os.ReadFile(filepath.Join("..", "..", "docs", "llms.txt"))
-	expect(t, err == nil, "read docs/llms.txt: %v (run make gen-agent-context)", err)
+// TestAgentContextFileIsCurrent: docs/agent-context.txt is the output of
+// pacto skills; run make gen-llms after changing the agent context.
+func TestAgentContextFileIsCurrent(t *testing.T) {
+	want, err := os.ReadFile(filepath.Join("..", "..", "docs", "agent-context.txt"))
+	expect(t, err == nil, "read docs/agent-context.txt: %v (run make gen-llms)", err)
 	out, _, err := runRoot(t, defaultDeps(), nil, "skills")
-	expect(t, err == nil && out == string(want), "docs/llms.txt is out of date: run make gen-agent-context")
+	expect(t, err == nil && out == string(want), "docs/agent-context.txt is out of date: run make gen-llms")
 }

@@ -223,7 +223,7 @@ func agentFlowRows() []surfaceRow {
 		{"fleet attention", "resource pacto://flows/attention", "GET /api/fleet/attention", "the first page of the attention list, where pacto_investigate starts"},
 		{"delivery environments", "resource pacto://flows/stages", "GET /api/delivery/environments", "the first page of the Stages, where pacto_promote starts"},
 		{"fleet entities", "resource pacto://flows/offerings", "GET /api/fleet/entities", "the first page of the consumable offerings, where pacto_create_infrastructure starts"},
-		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as llms.txt; the resource serves the variant for its own server"},
+		{"skills --for", "resource pacto://agent-context", "", "the docs site hosts the same text as agent-context.txt; the resource serves the variant for its own server"},
 		{"fleet status --agent-prompt", "prompt fix_problem", "GET /api/agent-prompt?name", "the shared agent prompts: one per attention item the command reports"},
 		{"fleet explain --agent-prompt", "prompt fix_all_in_scope", "", "the shared agent prompts: every problem of a service, owner or domain, else one per coded reason"},
 		{"", "prompt prepare_decision", "", "a code only a person clears: fix_problem and the route give the same text for it"},

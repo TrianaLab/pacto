@@ -70,7 +70,7 @@ func ServedOver(transport string) (func(string) bool, error) {
 // AgentContext is the one text that tells an agent how to work with Pacto:
 // the model, the rules every answer follows, the tools, prompts and
 // resources s serves, small answers, the write pattern and the refusal
-// codes. pacto skills prints it, docs/llms.txt is its committed output and
+// codes. pacto skills prints it, docs/agent-context.txt is its committed output and
 // pacto://agent-context serves it for the server's own tools.
 func AgentContext(s func(string) bool) string {
 	var b strings.Builder

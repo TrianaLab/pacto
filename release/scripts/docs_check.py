@@ -97,6 +97,9 @@ def generated_paths() -> list[str]:
     # claims it prints -- FENCE_RE executes yaml and nothing else.
     paths = [os.path.join("docs", "cli-reference.md"),
              os.path.join("docs", "refusal-reference.md"),
+             os.path.join("docs", "agent-context.txt"),
+             os.path.join("docs", "llms.txt"),
+             os.path.join("docs", "llms-full.txt"),
              os.path.join("examples", "demo", "generated")]
     for d in integration_docs_dirs():
         rel = os.path.relpath(os.path.join(d, "generated"), REPO_ROOT)

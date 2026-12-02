@@ -3243,7 +3243,7 @@ pacto run --contract <dir|oci ref> [flags] -- command [args...]
 
 ## `pacto skills`
 
-Prints the agent context: the model, the rules every answer follows, the MCP tools, prompts and resources, small answers, the write pattern and the refusal codes. The docs site hosts the same text as llms.txt, and an MCP server serves it for its own tools as the resource pacto://agent-context.
+Prints the agent context: the model, the rules every answer follows, the MCP tools, prompts and resources, small answers, the write pattern and the refusal codes. The docs site hosts the same text as agent-context.txt, and an MCP server serves it for its own tools as the resource pacto://agent-context.
 
 ```
 pacto skills [flags]
