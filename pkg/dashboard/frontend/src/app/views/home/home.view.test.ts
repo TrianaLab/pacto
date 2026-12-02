@@ -97,6 +97,31 @@ describe('Home', () => {
     expect(document.querySelector('.drill .dq')?.textContent).toBe('Pacto cannot read this drill');
   });
 
+  it('makes the page behind an open drill inert and frees it when the drill closes', async () => {
+    const { ui } = await import('../../ui.svelte.ts');
+    show(mapAnswer(), attention(), '#/?drill=nonsense', full);
+    expect(ui.drill).toBe(true);
+    expect(document.querySelector('#drill-root')?.parentElement).toBe(document.body);
+    unmount(app!); app = undefined;
+    expect(ui.drill).toBe(false);
+  });
+
+  it('suggests two teams that share a label without a duplicate-key error, and says when nothing matches', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { vi } = await import('vitest');
+    const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 2, entities: [{ key: 'owner:team:partner', kind: 'owner', label: 'partner', href: '' }, { key: 'owner:partner', kind: 'owner', label: 'partner', href: '' }] } as never);
+    show(mapAnswer(), attention(), '#/', full);
+    const q = document.querySelector('#q') as HTMLInputElement;
+    q.value = 'pa'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 250)); flushSync();
+    expect(document.querySelectorAll('#q-list [role=option]').length).toBe(2);
+    spy.mockResolvedValue({ total: 0, entities: [] } as never);
+    q.value = 'zzzq'; q.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 250)); flushSync();
+    expect(document.querySelector('#q-list')?.textContent).toMatch(/^No match/);
+    vi.restoreAllMocks();
+  });
+
   it('suggests services, teams and domains from the server as you type in Find', async () => {
     const { api } = await import('../../../lib/api.ts');
     const { vi } = await import('vitest');

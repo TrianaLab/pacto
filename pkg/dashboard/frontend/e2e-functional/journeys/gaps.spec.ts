@@ -168,6 +168,10 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
   }
   test('[UC-EXPLAIN-CAUSE] edge: a drill opened on Home names its cause and can be closed', async ({ page }) => {
     await draws(page, '#/?drill=checks%3Aorders-service%3Aruntime');
+    // the runtime drill lists the failing checks of the service's own targets, "<CODE> in <env>", each a way in
+    await expect(page.locator('.drill a.fn-drill').filter({ hasText: /^[A-Z_]+ in / }).first(), 'the drill names a failing check').toBeVisible({ timeout: 10000 });
+    // the page behind the drill is inert: out of the tab order and the accessibility tree
+    expect(await page.evaluate(() => (document.getElementById('shell-wrap') as HTMLElement & { inert: boolean }).inert)).toBe(true);
   });
 });
 
@@ -175,7 +179,7 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'mock-controls.json'), 'utf8')) as Record<string, Record<string, { kind: string; suggest?: boolean }>>;
 const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team', 'home-cluster': '#/?group=cluster', 'home-security': '#/?show=all&lens=security', 'home-externals': '#/?fold=externals', me: '#/me', graph: '#/graph', changes: '#/changes', contract: `#/services/${SVC}/contract`, revision: '#/services/shipping-rates/v/2.0.0', 'offering-create': '#/offerings/postgresql/create?step=1' };
-const SUGGEST_DEFECT: Record<string, string> = { 'text:Search': 'D-32.1', 'text:Service or *': 'D-33.3' };
+const SUGGEST_DEFECT: Record<string, string> = { 'text:Service or *': 'D-33.3' };
 const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
 const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : view(page).getByPlaceholder(new RegExp('^' + l.replace('*', '.*'))).or(view(page).getByLabel(new RegExp('^' + l.replace('*', '.*')))).first(); };
 test.describe('UC-SEARCH-SUGGEST', () => {
@@ -192,7 +196,7 @@ test.describe('UC-SEARCH-SUGGEST', () => {
   }
   test('[UC-SEARCH-SUGGEST] edge: a prefix that matches nothing says so instead of an empty list', async ({ page }) => {
     await open(page, '#/');
-    await known('D-32.2', async () => { const s = await suggest(page, page.locator('#q'), 'zzzq'); expect(s.join(' ') || (await page.locator('[role=listbox]:visible').innerText().catch(() => '')), 'no match is said').toMatch(/no (match|result)|nothing/i); });
+    const s = await suggest(page, page.locator('#q'), 'zzzq'); expect(s.join(' ') || (await page.locator('[role=listbox]:visible').innerText().catch(() => '')), 'no match is said').toMatch(/no (match|result)|nothing/i);
   });
 });
 

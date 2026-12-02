@@ -149,7 +149,7 @@
 
   <p class="summary" id="summary"><b>{fmt(T?.services ?? 0)}</b> services · <b>{fmt(T?.externals ?? 0)}</b> external · <b>{groups}</b> {({ domain: 'domains', team: 'teams', cluster: 'clusters', env: 'environments' } as Record<string, string>)[group]}<span class="visually-hidden">, {({ both: 'expected and observed', expected: 'expected (declared in contracts)', observed: 'observed and inferred' })[lens]}</span></p>
 
-  <FleetMap {store} {groupBy} scope={sq} {lens} problems={only} {fs} {items}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} />{/if}{/snippet}</FleetMap>
+  <FleetMap {store} {groupBy} scope={sq} {lens} problems={only} {fs} {items}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} />{/if}{/snippet}</FleetMap>
 
   <div class="legend" id="legend">
     <span><i style="--bg:var(--c-ok)"></i>Compliant</span>

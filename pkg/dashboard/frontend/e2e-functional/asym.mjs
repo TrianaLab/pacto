@@ -71,7 +71,12 @@ for (const rk of Object.keys(REAL).sort()) {
   const missing = Object.keys(m).filter((k) => !(k in r)), extra = Object.keys(r).filter((k) => !(k in m));
   // pair a missing control with the most similar extra one of the same kind: the same control with different copy
   const used = new Set();
+  // a * in a key is a word the crawler took for the fleet's data (a name some link on the page carries): the same copy
+  // with a real word there is the same control, not a copy asymmetry
+  // (a label cut at 48 characters is compared without its last few, which the longer word pushed out)
+  const wild = (k, cut) => new RegExp('^' + (cut ? k.slice(0, -8) : k).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + (cut ? '' : '$'));
   for (const k of missing) {
+    if (k.includes('*')) { const re = wild(k, label(k).length >= 48); const same = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && re.test(e)); if (same) { used.add(same); continue; } }
     let best = null, bs = 0.6;
     for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }
     if (best) { used.add(best); add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);

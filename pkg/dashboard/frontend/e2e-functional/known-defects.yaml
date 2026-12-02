@@ -38,12 +38,10 @@ crawler:
   - { defect: D-31.4, match: '^compare@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-31.9, match: '^owner@\d+ button:[▲?✕] ', got: 'nothing happened' }
-  - { defect: D-32.1, match: '^(home(-[a-z]+)?|me|graph)@\d+ text:Search$', got: 'no suggestions' }
   - { defect: D-33.1, match: '^(contract|revision)@\d+ text:a$', got: 'no suggestions' }
   - { defect: D-33.2, match: '^(contract|revision)@\d+ text:b$', got: 'no suggestions' }
   - { defect: D-33.3, match: '^changes@\d+ text:Service or', got: 'no suggestions' }
   - { defect: D-34, match: ' route:pageerror$', got: 'each_key_duplicate' }
-  - { defect: D-35, match: '^home-drill@\d+ ', got: 'cannot click: covered by' }
   - { defect: D-36, match: '^(home(-[a-z]+)?|me)@\d+ canvas:Fleet map', got: 'nothing happened' }
   - { defect: D-38.1, match: '^(contract|revision|compare)@\d+ select:Signed by$' }
   - { defect: D-38.2, match: '^(contract|revision|compare)@\d+ slider:Start of the range$' }
@@ -95,19 +93,17 @@ asymmetry:
   - { defect: D-31.14, match: '^service-(inferred|declare) missing button:<problem marks>' }
   - { defect: D-31.15, match: '^(delivery|delivery-stages|delivery-autonomy) missing button:<problem marks>' }
   - { defect: D-63, match: '^(stage|source) extra button:<problem marks>' }
-  - { defect: D-32.1, match: '^(home|home-team|home-cluster|home-externals|home-security|me) effect text:Search \(mockup suggests|^graph effect text:Search \(mockup suggests' }
   - { defect: D-33.1, match: '^(contract|revision) effect text:a \(mockup suggests' }
   - { defect: D-33.2, match: '^(contract|revision) effect text:b \(mockup suggests' }
   - { defect: D-33.3, match: '^changes effect text:Service or' }
   - { defect: D-44, match: '^(home|home-team|home-cluster|home-externals|home-security|me|home-drill) (extra button:Repositoriesarrive with|missing button:Repositories# publish contracts|missing link:Connect them so every push)' }
   - { defect: D-45, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing button:Done today' }
-  - { defect: D-46, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing button:(Whole fleet|\* the whole fleet)' }
+  - { defect: D-46, match: '^home-cluster missing button:Whole fleet$' }
   - { defect: D-47, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing (button|link):Approve$' }
-  - { defect: D-48, match: '^(home|home-team|home-cluster|home-externals|home-security|me|graph) (missing canvas:Fleet map grouped by|extra canvas:Fleet map\. Plus and minus)' }
   - { defect: D-49, match: '^(home|home-team|home-cluster|home-externals|home-security|me) effect button:(Names|Services|Groups) \(' }
-  - { defect: D-50, match: '^(home|home-team|home-cluster|home-externals|home-security|me) extra link:Open the findings for this operational target' }
-  - { defect: D-51, match: '^home-drill extra ' }
-  - { defect: D-52, match: '^home-drill missing (button:<problem marks>|link:[A-Z_]+ in)' }
+  - { defect: D-52, match: '^home-drill missing button:<problem marks>' }
+  # the drill lists the demo's own findings ("<CODE> in <env>"), never the mockup's codes; UC-EXPLAIN-CAUSE asserts them
+  - { spec: UC-EXPLAIN-CAUSE, match: '^home-drill (extra|missing) link:[A-Z_]+ in ?[a-z]' }
   - { defect: D-53, match: '^home-security (missing (button|link):(Create▾|More details|Compare revisions|Open Inbox|Review|Show everything|What if it changes\?)|extra link:(Open|Open Offerings|See what Pacto found in your clusters|· clear)$|effect button:What contracts declare and what runs)' }
   - { defect: D-54, match: '^home-externals missing button:⌕Search / \* view' }
   - { defect: D-55, match: '^(contract|revision|compare) (copy button:(Accepted ranges and breaks|Configuration and policies|Provenance, signature|Validation and checks)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness))' }
@@ -154,8 +150,6 @@ asymmetry:
   - { defect: D-24.6, match: '^service-declare missing toggle:Accept \*\.\*' }
   - { defect: D-81, match: '^(delivery|delivery-stages|delivery-autonomy|metrics) (missing button:(Showing: |\* itself, on hub)|extra button:\* itself · # Stages)' }
   - { defect: D-82, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing button:Gate into <env>: (readiness #|soak|vulnerabilities|waves)|copy button:Gate into <env>: budget)' }
-  - { defect: D-83, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-decision) missing button:Confirm placement' }
-  - { defect: D-84, match: '^(delivery|delivery-stages|delivery-autonomy) missing link:Who breaks' }
   - { defect: D-85, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-history) missing (link:<env>$|button:<env># changes · # targets)' }
   - { defect: D-86, match: '^delivery-(history|published) missing button:(Copy oci|Next page|Previous page)' }
   - { defect: D-87, match: '^metrics-runs missing button:Copy https' }

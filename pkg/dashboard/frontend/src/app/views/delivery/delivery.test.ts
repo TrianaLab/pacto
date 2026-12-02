@@ -223,7 +223,7 @@ describe('a decision and a Stage', () => {
     expect(D.where.map((s) => [s.name, s.state])).toEqual([['dev', 'ok'], ['staging', 'ok'], ['prod', 'unknown']]);
     expect(D.facts).toContainEqual(['readiness gate', '? unknown']);
     expect(D.facts).toContainEqual(['Proposed by', 'bob']);
-    expect(D.acts.map((a) => a[1])).toEqual(['Approve', 'Hold']);
+    expect(D.acts.map((a) => a[1])).toEqual(['Confirm placement', 'Hold']);
     expect(D.withdraw).toBe('withdraw:pay/payments-promote-2');
     // the server offers no decision: no button, and the refusal says why
     const own = decisionOf({ ...OP, actions: ['cancel'], decisionRefusal: 'OwnChange' } as DeliveryOperation, modelOf(ENV, INBOX), ENV, null);
@@ -337,7 +337,7 @@ describe('Delivery pages', () => {
     app = mount(DlvDecision, { target: document.body, props: { D: decisionOf(OP, modelOf(ENV, INBOX), ENV, null), id: 'payments-promote-2' } });
     await settle();
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Where is it now?', 'What happens when you act']);
-    expect([...document.querySelectorAll('.actions [data-act]')].map((b) => b.textContent)).toEqual(['Approve', 'Hold']);
+    expect([...document.querySelectorAll('.actions [data-act]')].map((b) => b.textContent)).toEqual(['Confirm placement', 'Hold']);
     // Withdraw opens the delete-lifecycle dialog: impact, the change as Code, a prompt and the withdraw behind the kit's confirm
     const del = document.querySelector<HTMLButtonElement>('.ph-actions .ph-del[data-del]')!;
     expect(del.textContent).toBe('Withdraw request');

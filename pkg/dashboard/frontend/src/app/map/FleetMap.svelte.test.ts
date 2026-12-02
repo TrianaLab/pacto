@@ -126,7 +126,8 @@ describe('FleetMap click', () => {
 
   it('zooms into the group under a click on the Groups level, and opens nothing', async () => {
     // a wide fleet fits on the Groups level, where the services are not drawn
-    const { cv, target, at } = await mountMap({ bounds: { minX: -40, minY: -40, maxX: 2000, maxY: 40 } });
+    const base = mapAnswer();
+    const { cv, target, at } = await mountMap({ bounds: { minX: -40, minY: -40, maxX: 2000, maxY: 40 }, groups: [base.groups![0], { ...base.groups![1], x: 1970 }] });
     expect(current(target)).toBe('Groups');
     const [x, y] = at(0, 0);
     cv.dispatchEvent(new MouseEvent('pointermove', { clientX: x, clientY: y, bubbles: true }));

@@ -5,6 +5,7 @@ import { actions } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { cached } from '../core.ts';
+import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, showParam, ownerKey } from '../../kit/scope.ts';
 import { fmt, plural, withQ } from '../../kit/kit.ts';
 
@@ -62,6 +63,8 @@ export type HomeExtra = {
   externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[]; total: number } | null;
   teams: string[];
   clusters: { hub: string; members: number } | null;
+  // what the signed-in person did today, from the Audit log by actor (the mockup's Done today); no person, no list
+  done?: { t: string; at: string }[] | null;
 };
 
 const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
@@ -85,7 +88,9 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
   const sq = scopeQuery();
   const k = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
   const since = new Date(new Date(asOf || Date.now()).getTime() - 864e5).toISOString();
-  const [inf, stats, feed, ext, owners, cl] = await Promise.all([
+  const who = frame.user?.email;
+  const day = (asOf || new Date().toISOString()).slice(0, 10) + 'T00:00:00Z';
+  const [inf, stats, feed, ext, owners, cl, aud] = await Promise.all([
     // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
     soft(api.deliveryInflight()),
     soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
@@ -93,6 +98,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))),
     soft(cached('home:clusters', () => api.fleetClusters())),
+    who ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
   ]);
   return {
     inflight: inf && {
@@ -104,6 +110,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: hrefOf(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
     teams: (owners?.entities ?? []).map((o) => o.label).filter(Boolean),
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length } : null,
+    done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
   };
 }
 
@@ -148,6 +155,16 @@ export const DIM: Record<string, [dim: string, label: string]> = {
 const svcOf = (it: AttItem) => it.service || it.entity?.label || it.label;
 export const itemPk = (it: AttItem) => (it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
 const SEV: Record<string, string> = { error: 'err', warning: 'warn', info: 'unknown' };
+// payoffText: why fixing it pays, in the mockup's payoffOf words for the service, then the server's next step
+const PAYOFF: Record<string, (n: string) => string> = {
+  runtime: (n) => `Fix this so what runs matches what ${n} agreed with its callers`,
+  contract: (n) => `Fix this so ${n} can publish again and its callers get checked on every change`,
+  health: (n) => `Fix this to restore the health evidence the callers of ${n} rely on`,
+};
+export function payoffText(name: string, dim: string, pk: string, next?: string): string {
+  const why = pk.startsWith('range:') ? `Fix this so the next publish of ${name} clears the gate` : PAYOFF[dim]?.(name) ?? '';
+  return [why, next ?? ''].filter(Boolean).join('. ');
+}
 // problemsOf: one row per service and dimension, worst first, as the mockup's probRows reads them; the payoff (the
 // mockup's payoffOf) is the server's next step and the source that found it
 export function problemsOf(items: AttItem[]): Problem[] {
@@ -157,7 +174,8 @@ export function problemsOf(items: AttItem[]): Problem[] {
     const pk = itemPk(it);
     if (seen.has(pk)) continue;
     const name = svcOf(it);
-    seen.set(pk, { v: { name, team: it.entity?.owner }, pk, text: `${name} ${it.summary}`, sev: SEV[it.severity], dim: (DIM[it.category] ?? [it.category])[0], payoff: { text: it.nextStep ?? '', origin: it.source ?? '', score: it.severity === 'error' ? 2 : 1 } });
+    const dim = (DIM[it.category] ?? [it.category])[0];
+    seen.set(pk, { v: { name, team: it.entity?.owner }, pk, text: `${name} ${it.summary}`, sev: SEV[it.severity], dim, payoff: { text: payoffText(name, dim, pk, it.nextStep), origin: it.source ?? '', score: it.severity === 'error' ? 2 : 1 } });
   }
   return [...seen.values()];
 }
@@ -171,6 +189,20 @@ export function drillItems(key: string, items: AttItem[]): { svc: string; dim: s
   const hit = items.filter((it) => svcOf(it) === svc && (!dim || (DIM[it.category] ?? [it.category])[0] === dim) && (type !== 'range' || it.category === 'out-of-range'));
   const lbl = Object.values(DIM).find(([d]) => d === dim)?.[1] ?? dim ?? 'its checks';
   return { svc, dim: dim ?? '', label: lbl, items: hit };
+}
+// The drill reads its own service's attention, not the page's: a drill opened from a link can name a service outside the
+// page's scope. A runtime drill lists each non-compliant target's findings ("<code> in <env>"), as the mockup's checks
+// drill does; a target Pacto cannot read adds none.
+export const drillAttention = (svc: string) => cached(`drill:att:${svc}`, () => api.fleetAttention({ service: svc, limit: 100 }));
+export type DrillFinding = { code: string; env: string; path: string; message: string; severity: string };
+export async function drillFindings(items: AttItem[]): Promise<DrillFinding[]> {
+  const ts = items.filter((it) => it.category === 'non-compliant' && it.entity?.kind === 'target' && it.entity.key).slice(0, 6);
+  const ds = await Promise.all(ts.map((it) => cached(`det:target:${it.entity!.key}`, () => api.fleetEntityDetail('target', it.entity!.key)).catch(() => null)));
+  return ds.flatMap((d, i) => {
+    const t = (d as { target?: { scope?: string; findings?: { items?: { severity?: string; code?: string; contractPath?: string; message?: string }[] | null } } } | null)?.target;
+    const env = ts[i].entity?.environment || t?.scope || ts[i].entity!.key.split('/')[1] || '';
+    return (t?.findings?.items ?? []).slice(0, 2).map((f) => ({ code: f.code ?? '', env, path: f.contractPath ?? '', message: f.message ?? '', severity: f.severity ?? 'warning' }));
+  }).slice(0, 6);
 }
 export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
 

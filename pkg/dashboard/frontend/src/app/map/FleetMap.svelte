@@ -129,7 +129,9 @@
     }
     pedges = edges;
     render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, mode: problems ? { kind: 'problems' } as never : undefined });
-    const g = inView.length === 1 ? inView[0] : null;
+    // the mockup's centreGroup: the group under the middle of the canvas once services are drawn
+    const [mx, my] = toWorld(cam.view, vp.w / 2, vp.h / 2);
+    const g = inView.length === 1 ? inView[0] : lv >= 1 ? circleAt(a.groups ?? [], mx, my) : null;
     const c = g ? g.label || g.key : '';
     if (c !== (crumbs[0] ?? '')) crumbs = c ? [c] : []; // a new array every frame re-rendered the breadcrumb on every frame
     const mctx = mini?.getContext('2d');
@@ -143,9 +145,17 @@
     vp = { w: Math.max(1, r.width), h: Math.max(1, r.height) };
     cv.width = Math.round(vp.w * dpr);
     cv.height = Math.round(vp.h * dpr);
-    if (store.answer?.bounds) fitk = fitK(store.answer.bounds, vp);
+    const b = drawnBounds(); if (b) fitk = fitK(b, vp);
   }
-  function fit() { if (focus.L) cam.go(focusView(focus.L, vp)); else if (store.answer?.bounds) cam.go(fitView(store.answer.bounds, vp)); request(); }
+  // the fleet the map frames: the groups that draw something under the lens (an empty group, such as no external system
+  // in a team's scope, would put the centre of the fitted view on nothing)
+  function drawnBounds() {
+    const a = store.answer; if (!a?.bounds) return null;
+    const gs = (a.groups ?? []).filter((g) => groupCount(g, lens) > 0);
+    if (!gs.length) return a.bounds;
+    return { minX: Math.min(...gs.map((g) => g.x - g.r)), minY: Math.min(...gs.map((g) => g.y - g.r)), maxX: Math.max(...gs.map((g) => g.x + g.r)), maxY: Math.max(...gs.map((g) => g.y + g.r)) };
+  }
+  function fit() { const b = drawnBounds(); if (focus.L) cam.go(focusView(focus.L, vp)); else if (b) cam.go(fitView(b, vp)); request(); }
   // the buttons and keys glide; the wheel jumps (animate false), as the mockup's zoomAt does: an animated move restarted
   // by every wheel event from where the last one had got to kept only a sliver of each step, so a burst barely zoomed
   function zoomBy(f: number, sx = vp.w / 2, sy = vp.h / 2, animate = true) { cam.go(zoomAt(cam.view, sx, sy, f, focus.L ? 0.4 : fitk), animate); request(); }
@@ -267,9 +277,9 @@
   {@render queue?.()}
   <div class="graph">
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-    <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map. Plus and minus zoom, arrow keys pan, 0 fits the fleet, slash focuses Find, Enter opens the selected service, Escape returns." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => { tip = null; etip = null; if (hoverGroup) { hoverGroup = null; request(); } }} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
+    <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map grouped by {groupBy}. The section under the map lists the same groups worst first. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => { tip = null; etip = null; if (hoverGroup) { hoverGroup = null; request(); } }} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
     <div class="hud">
-      <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if FL}<button type="button" onclick={() => exitFocus()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><button type="button" onclick={() => exitFocus()}>{FL.group}</button><span class="sep" aria-hidden="true">›</span><bdi>{focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${nameOf(FL.focus)}` : nameOf(FL.focus)}</bdi>{:else if crumbs.length}<button type="button" onclick={fit}>{groupBy === 'team' ? 'All teams' : groupBy === 'cluster' ? 'All clusters' : groupBy === 'environment' ? 'All environments' : 'All domains'}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><span aria-current="location">{c}</span>{/each}{/if}</nav>
+      <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if FL}<button type="button" onclick={() => exitFocus()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><button type="button" onclick={() => exitFocus()}>{FL.group}</button><span class="sep" aria-hidden="true">›</span><bdi>{focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${nameOf(FL.focus)}` : nameOf(FL.focus)}</bdi>{:else if crumbs.length}<button type="button" onclick={fit}>Whole fleet</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>Whole fleet</bdi>{/if}</nav>
       <div class="ladder" role="group" aria-label="Level of detail" id="ladder" hidden={!!FL}>
         {#each LEVEL_NAMES as n, i (n)}<button type="button" data-l={i} aria-current={lv === i ? 'step' : undefined} onclick={() => ladder(i)}>{n}</button>{/each}
       </div>

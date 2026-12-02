@@ -34,7 +34,9 @@ export type Tok = {
   reach: number; step: { id: string; label: string } | null;
 };
 export type Temp = { name: string; service: string; expires: string; expired: boolean; st: 'running' | 'expired' };
-export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean };
+export type NeedsYou = { key: string; title: string; ev: string; acts: [string, string][]; href: string; held: boolean; svc?: string };
+// a promote asks to confirm where the change lands (the mockup's per-type verb); every other held change asks to approve
+const approveVerb = (type?: string) => (type === 'delivery.pacto.trianalab.io/promote' ? 'Confirm placement' : 'Approve');
 export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
   movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
@@ -150,8 +152,8 @@ export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h) => ({
     key: opKey(h.namespace, h.name),
     title: `${h.service}${h.toVersion ? ' ' + h.toVersion : ''} → ${envOfHeld(h)}: ${h.question || 'waits for your decision'}`,
-    ev: h.reason || '', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`,
-    acts: [[`approve:${opKey(h.namespace, h.name)}`, 'Approve'], [`hold:${opKey(h.namespace, h.name)}`, 'Hold']],
+    ev: h.reason || '', held: false, href: `#/delivery/decisions/${encodeURIComponent(h.name)}`, svc: h.service,
+    acts: [[`approve:${opKey(h.namespace, h.name)}`, approveVerb(h.type)], [`hold:${opKey(h.namespace, h.name)}`, 'Hold']],
   }));
 }
 
@@ -336,7 +338,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const key = `${ns}/${name}`;
   if (waiting) remember({ namespace: ns, name, service: svc, stage: op.spec.stage, toVersion: ver, to: where0, question: s.question || plan?.question, reason: s.reason, consumers: plan?.floor?.consumers, owners: plan?.floor?.owners });
   const acts: [string, string][] = [];
-  if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
+  if (waiting && may.has('approve')) acts.push([`approve:${key}`, approveVerb(op.spec.type)]);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
   if (waiting && may.has('reject')) acts.push([`hold:${key}`, 'Hold']);
   // a change that is done can be undone: the server plans the rollback (delivery-undo), proposed after the window

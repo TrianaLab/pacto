@@ -102,13 +102,10 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-31.13 | detail pages | The problem marks (▲ ? ✕ "explain cause") on repository are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.14 | detail pages | The problem marks (▲ ? ✕ "explain cause") on an inferred service are missing or open neither the drill nor the explanation. | crawl; gaps UC-EXPLAIN-CAUSE |
 | D-31.15 | delivery | The Delivery map (Delivery, Stages, Autonomy) draws no problem marks on its environments. | asym delivery* |
-| D-32.1 | search | The top search box (`#q`) suggests nothing for a prefix (Home, every Home variant, Me, the Fleet map). | crawl; gaps UC-SEARCH-SUGGEST |
-| D-32.2 | search | The top search box does not say when a prefix matches nothing. | gaps UC-SEARCH-SUGGEST edge |
 | D-33.1 | contracts | The revision picker `input[name=a]` suggests only for a version prefix (`1.` works); for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
 | D-33.2 | contracts | The revision picker `input[name=b]` suggests only for a version prefix; for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
 | D-33.3 | changes | "Service or service@version" on Changes suggests nothing. | crawl; gaps |
 | D-34 | home | Svelte `each_key_duplicate` page error on Home, its variants (team, cluster, security, externals, drill), Me and the Fleet map. | crawl (route:pageerror) |
-| D-35 | home | With a drill open (`#/?drill=...`), the Home controls (Showing, group and lens toggles, Only problems, the map's Groups/Services/Names/Details, the Waiting-for-you actions) sit under the fixed top bar and cannot be clicked, even scrolled to the centre. The same controls are clickable on the mockup with its drill open. | crawl home-drill |
 | D-36 | home | A click on the centre of the fleet map canvas selects nothing. On the mockup the same click selects the node under it, which suggests the map draws less than the mockup. | crawl (canvas) |
 | D-37 | lists | On Audit log and Run records, a pointer click on the pager's "Next page" never lands (Playwright's actionability wait never settles). The page responds to a dispatched click. | UC-AUDIT edge, UC-METRICS edge (annotation) |
 | D-38.1 | contracts | Version history has no "Signed by" filter (contract, revision, compare). | crawl; gaps UC-VERSION-HISTORY |
@@ -131,13 +128,10 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-43.7 | build | Create a gate (`goal=gate`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-44 | home | The Repositories fold on Home, every Home variant and Me is an "arrive with 508-S9" stub; the mockup's "Repositories N publish contracts; CI status" and its "Connect them so every push is checked before it merges" link are missing. | asym home* |
 | D-45 | home | Home has no "Done today N" fold. | asym home* |
-| D-46 | home | Home has no scope buttons "Whole fleet" and "<team> the whole fleet". | asym home* |
+| D-46 | home | Grouped by cluster, the map's place line has no "Whole fleet" button: the fitted view centres between clusters, so no group is under the middle. | asym home-cluster |
 | D-47 | home | Waiting for you has no inline "Approve" (button on Home and its variants, link on the security lens). | asym home* |
-| D-48 | map | The fleet map canvas is named "Fleet map. Plus and minus zoom, arrow keys pan…" instead of the mockup's "Fleet map grouped by <group>. The section under the map…": it does not say how it is grouped (Home, variants, Me, Fleet map). | asym home*, graph |
 | D-49 | map | The map's detail level starts on a different choice: the mockup starts on Names (Groups on the externals fold), the demo on Services. | asym home* |
-| D-50 | home | Home has an extra "Open the findings for this operational target" link that the mockup does not have. | asym home* (extra) |
-| D-51 | home | With a drill open (`#/?drill=...`) the page behind stays in the accessibility tree and tab order: every Home control is listed behind the drill. The mockup makes it inert. | asym home-drill (extra) |
-| D-52 | home | The drill lists no finding links ("CONFIG_KEY_UNKNOWN in staging", "IMAGE_DIGEST_MISMATCH in production") and no problem marks. | asym home-drill |
+| D-52 | home | The drill draws no problem mark on its failing checks (its finding links are there; a mark needs the problem-mark click the D-31 rows wire). | asym home-drill |
 | D-53 | home | The security lens's lists differ from the mockup: missing Create▾, More details, Approve, Compare revisions, Open Inbox, Review, Show everything, What if it changes?; extra Open, Open Offerings, See what Pacto found in your clusters, "· clear"; and "What contracts declare and what runs" is the pressed choice where the mockup navigates. | asym home-security |
 | D-54 | home | The externals fold (`#/?fold=externals`) has no "Search / table view". | asym home-externals |
 | D-55 | contracts | The contract section summaries are thinner than the mockup's: "Accepted ranges and breaks" has no breaks count, "Configuration and policies" no keys count, "Validation and checks" no checks count, "Provenance, signature and software inventory" says unknown where the mockup says verified, and "Field provenance" says "unknown for this revision" (contract, revision, compare). | asym contract, revision, compare |
@@ -165,8 +159,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-80 | stages | The Stage page has extra "Request promotion" and "Values: no values file read" controls and lacks "<x>, same artifact verified". | asym stage |
 | D-81 | delivery | Delivery (and its tabs) and Metrics have no "Showing: <team> (your team) ▾" scope; the Delivery scope reads "<x> itself · N Stages" without the hub and production. | asym delivery*, metrics |
 | D-82 | delivery | The ladders carry fewer gate types than the mockup: no readiness minimum, soak, vulnerabilities, waves or budget markers on Delivery or Build > Environments (demo data or gate support). | asym delivery*, build-envs |
-| D-83 | delivery | Delivery and the decision page have no "Confirm placement" action. | asym delivery*, delivery-decision |
-| D-84 | delivery | Delivery has no "Who breaks" link. | asym delivery* |
 | D-85 | delivery | Delivery's environment chips are not links, and the narrow layout has no "<env> N changes · N targets" rows (Delivery, History). | asym delivery*, delivery-history |
 | D-86 | delivery | History and Published have no "Copy oci://…" and no pager. | asym delivery-history, delivery-published |
 | D-87 | metrics | The run records have no "Copy https://…" evidence links. | asym metrics-runs |
