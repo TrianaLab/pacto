@@ -15,7 +15,12 @@ func TestSensitiveTemplateFile(t *testing.T) {
 	for name, want := range map[string]bool{
 		".github/workflows/ci.yaml": true, ".GitHub/Actions/x/action.yml": true, ".gitlab-ci.yml": true, "CODEOWNERS": true,
 		".github/CODEOWNERS": true, "Dockerfile": true, "build/Dockerfile.prod": true, "app.dockerfile": true, "Containerfile": true,
-		"Jenkinsfile": true, ".circleci/config.yml": true, "README.md": false, "deploy/values.yaml": false, "sub/.gitlab-ci.yml": false,
+		"Jenkinsfile": true, ".circleci/config.yml": true, "README.md": false,
+		// Files a tool runs on clone, open or commit: a dev container (its
+		// commands get the repository's codespace secrets), editor tasks,
+		// git hooks, direnv, pre-commit, submodule URLs, package registries.
+		".devcontainer/devcontainer.json": true, ".devcontainer.json": true, ".vscode/tasks.json": true, ".husky/pre-commit": true,
+		".envrc": true, ".pre-commit-config.yaml": true, ".gitmodules": true, ".npmrc": true, ".yarnrc.yml": true, "docs/.envrc": true, "deploy/values.yaml": false, "sub/.gitlab-ci.yml": false,
 	} {
 		if got := SensitiveTemplateFile(name, nil); got != want {
 			t.Errorf("%s: %v", name, got)

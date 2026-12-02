@@ -29,27 +29,34 @@ const VariablesFile = "template/variables.schema.json"
 // each <file>#<JSON pointer> of a YAML or JSON file of the golden path.
 const RendersKeyword = "x-pacto-renders"
 
-// ciFiles are the CI configurations a repository root holds, lower case.
+// ciFiles are the CI configurations a repository root holds, and the files
+// a tool runs or fetches from on clone, open or commit (a dev container,
+// pre-commit, submodule URLs, package registries), lower case.
 var ciFiles = []string{".gitlab-ci.yml", ".gitlab-ci.yaml", "azure-pipelines.yml", "azure-pipelines.yaml", "bitbucket-pipelines.yml",
-	".drone.yml", ".travis.yml", ".woodpecker.yml", "cloudbuild.yaml", "cloudbuild.yml", "buildspec.yml", "codefresh.yml"}
+	".drone.yml", ".travis.yml", ".woodpecker.yml", "cloudbuild.yaml", "cloudbuild.yml", "buildspec.yml", "codefresh.yml",
+	".devcontainer.json", ".pre-commit-config.yaml", ".gitmodules", ".npmrc", ".yarnrc", ".yarnrc.yml"}
 
-// ciDirs are the folders whose files CI runs, lower case.
-var ciDirs = []string{".github/workflows/", ".github/actions/", ".gitlab/", ".circleci/", ".buildkite/", ".woodpecker/", ".tekton/"}
+// ciDirs are the folders whose files CI, a dev container (its commands get
+// the repository's codespace secrets), the editor or git hooks run, lower
+// case.
+var ciDirs = []string{".github/workflows/", ".github/actions/", ".gitlab/", ".circleci/", ".buildkite/", ".woodpecker/", ".tekton/",
+	".devcontainer/", ".vscode/", ".husky/"}
 
 // secretReference matches a file that names a secret: a CI secret
 // expression or a Kubernetes Secret reference.
 var secretReference = regexp.MustCompile(`\$\{\{\s*secrets\.|secretKeyRef|secretRef:`)
 
 // SensitiveTemplateFile reports whether a golden path's file at name, with
-// data, is one only a person approves: a CI workflow or configuration,
-// code owners, a Dockerfile, or a file that names a secret.
+// data, is one only a person approves: a CI workflow or configuration, a
+// file a tool runs on clone, open or commit, code owners, a Dockerfile, or a
+// file that names a secret.
 func SensitiveTemplateFile(name string, data []byte) bool {
 	lower := strings.ToLower(path.Clean(name))
 	base := path.Base(lower)
 	switch {
 	case slices.ContainsFunc(ciDirs, func(d string) bool { return strings.HasPrefix(lower, d) }),
 		slices.Contains(ciFiles, lower), base == "jenkinsfile", base == "codeowners",
-		base == "dockerfile", base == "containerfile", strings.HasPrefix(base, "dockerfile."), strings.HasSuffix(base, ".dockerfile"):
+		base == "dockerfile", base == "containerfile", base == ".envrc", strings.HasPrefix(base, "dockerfile."), strings.HasSuffix(base, ".dockerfile"):
 		return true
 	}
 	return secretReference.Match(data)

@@ -79,8 +79,10 @@ read.
 ## Sensitive files
 
 A file that changes CI (`.github/workflows/`, `.gitlab-ci.yml` and other CI
-configuration), `CODEOWNERS`, a `Dockerfile` or a secret reference is
-sensitive. `pacto init --from` lists them under Sensitive and writes them only
+configuration), a file a tool runs on clone, open or commit (`.devcontainer/`,
+`.vscode/`, `.husky/`, `.envrc`, `.pre-commit-config.yaml`, `.gitmodules`,
+`.npmrc` and `.yarnrc.yml`), `CODEOWNERS`, a `Dockerfile` or a secret reference
+is sensitive. `pacto init --from` lists them under Sensitive and writes them only
 once you confirm at the prompt or pass `--confirm-sensitive`; without it the
 creation is refused with `TemplateFileSensitive` and nothing is written. An
 agent's `pacto_create` never confirms one, and a golden-path plan holds them
