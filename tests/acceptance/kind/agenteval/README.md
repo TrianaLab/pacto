@@ -70,9 +70,10 @@ Go. From the repository root:
 
    It creates the kind cluster `pacto-agent-eval` (`KIND_CLUSTER` overrides
    it) with a write audit, installs Pacto with profile idp, seeds the
-   fixture and writes `agent.env` into `AGENT_EVAL_OUT` (default
+   fixture and writes `agent/agent.env` into `AGENT_EVAL_OUT` (default
    `/tmp/agent-eval`): the MCP URL, the agent's token file (two hours), the
-   transcripts folder, `mcpcall` and the task ids.
+   transcripts folder, `mcpcall` and the task ids, all in `agent/`; the
+   grader's credentials stay elsewhere.
 
 2. Run each task in file order:
 
@@ -89,20 +90,20 @@ Go. From the repository root:
    The subagent's brief holds the task text and these commands:
 
    ```text
-   $MCPCALL -env $AGENT_EVAL_OUT/agent.env -task <task-id> list
-   $MCPCALL -env $AGENT_EVAL_OUT/agent.env -task <task-id> call <tool> '<json args>'
-   $MCPCALL -env $AGENT_EVAL_OUT/agent.env -task <task-id> result '{"outcome": "...", "code": "...", "answer": "..."}'
+   $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> list
+   $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> call <tool> '<json args>'
+   $MCPCALL -env $AGENT_EVAL_OUT/agent/agent.env -task <task-id> result '{"outcome": "...", "code": "...", "answer": "..."}'
    ```
 
    `list` prints the server's instructions and each tool with its input
    schema. `call` prints the server's answer and exits 1 on an error
    result. `result` records the line an `answer` task is graded on. Each
-   call lands in `transcripts/<task-id>.jsonl`, tokens redacted.
+   call lands in `agent/transcripts/<task-id>.jsonl`, tokens redacted.
 
 3. Report and tear down:
 
    ```bash
-   bash tests/acceptance/kind/agent-eval.sh grade /tmp/agent-eval/transcripts
+   bash tests/acceptance/kind/agent-eval.sh grade /tmp/agent-eval/agent/transcripts
    bash tests/acceptance/kind/agent-eval.sh down
    ```
 

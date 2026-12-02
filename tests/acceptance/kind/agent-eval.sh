@@ -13,7 +13,7 @@
 #                            ANTHROPIC_API_KEY and stops before anything
 #                            touches a cluster without it;
 #   agent-eval.sh setup      bring the cluster up, seed it and write
-#                            $AGENT_EVAL_OUT/agent.env (the MCP URL, the agent
+#                            $AGENT_EVAL_OUT/agent/agent.env (the MCP URL, the agent
 #                            token file, the transcripts folder, mcpcall and
 #                            the task ids) for one blind Claude Code subagent
 #                            per task, which calls /mcp through mcpcall;
@@ -441,7 +441,11 @@ YAML
   kubectl -n "$GRADER_NS" create token agent-eval-grader --audience pacto-dashboard --audience "$aud" --duration "$GRADER_TTL" > "$GRADER_TOKEN"
 }
 grader_identity # reads SERVER and CA, which approver's person_init set
-TOKEN_FILE="$WORK/agent.token"
+# Everything a subagent is handed lives in $AGENT_DIR, apart from the
+# grader's credentials and keys in $WORK.
+AGENT_DIR="$OUT/agent"
+mkdir -p "$AGENT_DIR"
+TOKEN_FILE="$AGENT_DIR/agent.token"
 agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" > "$TOKEN_FILE"
 # The agent proposes on invoices-production too.
 APP_NS="$OTHER_NS" agent_identity "$AGENT_NS" "$AGENT_SA" "$TOKEN_TTL" >/dev/null
@@ -449,13 +453,13 @@ mcp_forward "$LOCAL_MCP_PORT"
 pass "the grader reads as $GRADER_NS/agent-eval-grader; $AGENT_NS/$AGENT_SA holds a token for /mcp at $MCP_URL"
 
 HS="$WORK/handshake"
-TRANSCRIPTS="$OUT/transcripts"
+TRANSCRIPTS="$AGENT_DIR/transcripts"
 mkdir -p "$HS" "$OUT"
 # The runner and mcpcall are their own module (no LLM SDK in Pacto's
 # go.mod), outside go.work.
 AGENTEVAL="$WORK/agenteval"
 (cd "$_PACTO_ROOT/tests/acceptance/kind/agenteval" && GOWORK=off CGO_ENABLED=0 go build -o "$AGENTEVAL" . &&
-  GOWORK=off CGO_ENABLED=0 go build -o "$OUT/bin/mcpcall" ./mcpcall) || fail "building the runner and mcpcall failed"
+  GOWORK=off CGO_ENABLED=0 go build -o "$AGENT_DIR/mcpcall" ./mcpcall) || fail "building the runner and mcpcall failed"
 
 if [ "$MODE" = setup ]; then
   section "STEP 5 (setup): the state the subagent path's steps read"
@@ -469,16 +473,16 @@ if [ "$MODE" = setup ]; then
   } > "$STATE"
   # What a subagent's mcpcall reads: the endpoint, its token and where its
   # transcript goes. No repository path, no grader credential.
-  cat > "$OUT/agent.env" <<ENV
+  cat > "$AGENT_DIR/agent.env" <<ENV
 MCP_URL=$MCP_URL
 AGENT_TOKEN_FILE=$TOKEN_FILE
 TRANSCRIPTS=$TRANSCRIPTS
-MCPCALL=$OUT/bin/mcpcall
+MCPCALL=$AGENT_DIR/mcpcall
 TASKS=$(awk '/^  - id: / { printf "%s%s", sep, $3; sep = " " }' "$TASKS")
 ENV
   SETUP_DONE=1
-  pass "the cluster $CLUSTER is up: $OUT/agent.env for the subagents; agent-eval.sh begin ID, then end ID around each, then grade $TRANSCRIPTS"
-  cat "$OUT/agent.env"
+  pass "the cluster $CLUSTER is up: $AGENT_DIR/agent.env for the subagents; agent-eval.sh begin ID, then end ID around each, then grade $TRANSCRIPTS"
+  cat "$AGENT_DIR/agent.env"
   exit 0
 fi
 
