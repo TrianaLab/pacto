@@ -70,6 +70,10 @@ const (
 	ExportNeedsPerson          Code = "ExportNeedsPerson"
 	ExportClusterUnreachable   Code = "ExportClusterUnreachable"
 	SettingNeedsPerson         Code = "SettingNeedsPerson"
+	LadderCycle                Code = "LadderCycle"
+	LadderNotLinear            Code = "LadderNotLinear"
+	EnvironmentSelfUpstream    Code = "EnvironmentSelfUpstream"
+	GateAlreadyOnStep          Code = "GateAlreadyOnStep"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -355,6 +359,10 @@ var catalog = []Entry{
 	{Code: ExportNeedsPerson, Family: FamilyWrite, Meaning: "Pacto checked, with SelfSubjectAccessReviews, that the caller may list and get each kind Pacto writes, a cluster-scoped kind cluster-wide and a namespaced one in every namespace where Pacto's objects live, and some it may not, so the chart would leave them out", Next: "a person whose Roles cover those namespaces exports, naming them: pacto export helm --pacto-namespace <namespace>; for cluster-scoped kinds they may not list, pass --allow-partial to list them in the chart's NOTES.txt", MCP: "pacto_export", Person: true},
 	{Code: ExportClusterUnreachable, Family: FamilyWrite, Meaning: "Pacto checked that it could read every cluster it exports, the hub's approved members included, and could not read one, so the chart would be partial", Next: "fix or add the context that reaches it, or pass --allow-partial to list the cluster in the chart's NOTES.txt", MCP: `pacto_export {"allow_partial":true}`},
 	{Code: SettingNeedsPerson, Family: FamilyWrite, Meaning: "Pacto checked the keys the change sets against the kind's schema, and one is marked x-pacto-tier: sensitive-person (who is trusted, who approves, break-glass, which agents, the write scale), which only a person changes", Next: "hand the plan to a person, who publishes it: pacto block publish <kind>/<name> --intent <digest>", MCP: "pacto_block_get", Person: true},
+	{Code: LadderCycle, Family: FamilyWrite, Meaning: "Pacto checked the upstreams of the platform map's environments and the paths of its ladders, and an environment takes its versions from itself through the others", Next: "remove one step of the cycle the path names: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
+	{Code: LadderNotLinear, Family: FamilyWrite, Meaning: "Pacto checked that each step of a ladder's path takes its versions from the step before, and one names an environment the map does not hold or one whose upstreams leave the step before out", Next: "add the environment, or the step before to its upstreams: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
+	{Code: EnvironmentSelfUpstream, Family: FamilyWrite, Meaning: "Pacto checked the upstreams of each environment and one names the environment itself", Next: "remove the environment from its own upstreams: pacto block plan ladder/<name>", MCP: "pacto_block_plan"},
+	{Code: GateAlreadyOnStep, Family: FamilyWrite, Meaning: "Pacto checked the gates on the promotion step and a gate of the same type is already there: a step holds one gate of each type", Next: "edit the gate already on the step: pacto block plan policy/<gate>", MCP: "pacto_block_plan"},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -37,12 +38,17 @@ type MapLadder struct {
 	Gates map[string][]string `json:"gates,omitempty"`
 }
 
-// MapAssignment is which services follow a ladder.
+// MapAssignment is one rule of which services follow a ladder: it names
+// the ladder and one rule kind, the golden path a service was created
+// from (Origin), its domain, its team, a label key=value it carries, or
+// Default for every other service.
 type MapAssignment struct {
-	Ladder string `json:"ladder"`
-	Domain string `json:"domain,omitempty"`
-	Team   string `json:"team,omitempty"`
-	Label  string `json:"label,omitempty"`
+	Ladder  string `json:"ladder"`
+	Origin  string `json:"origin,omitempty"`
+	Domain  string `json:"domain,omitempty"`
+	Team    string `json:"team,omitempty"`
+	Label   string `json:"label,omitempty"`
+	Default bool   `json:"default,omitempty"`
 }
 
 // ParsePlatformMap reads a ladder document's values.
@@ -193,4 +199,109 @@ func cmpNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// Check is what the platform map's shape cannot say: an environment
+// upstream of itself (EnvironmentSelfUpstream), a ladder step that names
+// no environment of the map, follows a step its upstreams leave out or
+// gates a segment the ladder does not take (LadderNotLinear), environments
+// that take their versions from each other (LadderCycle), and an
+// assignment to a ladder the map does not hold (NotFound).
+func (m PlatformMap) Check() []refusal.Refusal {
+	var out []refusal.Refusal
+	add := func(code refusal.Code, path, msg string) { out = append(out, *refusal.New(code, path, msg)) }
+	for _, e := range m.Environments {
+		if slices.Contains(e.Upstreams, e.Name) {
+			add(refusal.EnvironmentSelfUpstream, "environments."+e.Name+".upstreams", e.Name+" lists itself as an upstream: an environment takes its versions from another one")
+		}
+	}
+	for _, l := range m.Ladders {
+		out = append(out, m.checkLadder(l)...)
+	}
+	if c := m.cycle(); c != nil {
+		add(refusal.LadderCycle, "environments."+c[0], "the environments take their versions from each other: "+strings.Join(c, " > "))
+	}
+	for i, a := range m.Assignments {
+		if !slices.ContainsFunc(m.Ladders, func(l MapLadder) bool { return l.Name == a.Ladder }) {
+			add(refusal.NotFound, "assignments."+strconv.Itoa(i)+".ladder", "the platform map holds no ladder "+a.Ladder)
+		}
+	}
+	return out
+}
+
+// checkLadder is LadderNotLinear for each step of l that names no
+// environment or follows one its upstreams leave out, and each gated
+// segment l does not take. Upstreams left empty are derived from the
+// paths, so they leave nothing out.
+func (m PlatformMap) checkLadder(l MapLadder) []refusal.Refusal {
+	var out []refusal.Refusal
+	at := "ladders." + l.Name
+	for i, step := range l.Path {
+		e := m.environment(step)
+		switch {
+		case e == nil:
+			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" steps through "+step+", which the platform map holds no environment for"))
+		case i > 0 && len(e.Upstreams) > 0 && !slices.Contains(e.Upstreams, l.Path[i-1]):
+			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" goes from "+l.Path[i-1]+" to "+step+
+				", whose upstreams are "+listed(e.Upstreams)+": add "+l.Path[i-1]+" to them or reorder the path"))
+		}
+	}
+	for _, seg := range slices.Sorted(maps.Keys(l.Gates)) {
+		from, to, _ := strings.Cut(seg, ">")
+		if i := slices.Index(l.Path, from); i < 0 || i+1 >= len(l.Path) || l.Path[i+1] != to {
+			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".gates."+seg, "ladder "+l.Name+" takes no step from "+from+" to "+to+", so no gate sits there"))
+		}
+	}
+	return out
+}
+
+// cycle is the first chain of environments that take their versions from
+// each other, through declared upstreams or ladder steps, starting and
+// ending at the same one; nil when there is none. An environment upstream
+// of itself is EnvironmentSelfUpstream, never counted here.
+func (m PlatformMap) cycle() []string {
+	next := map[string][]string{}
+	link := func(from, to string) {
+		if from != to && !slices.Contains(next[from], to) {
+			next[from] = append(next[from], to)
+		}
+	}
+	for _, e := range m.Environments {
+		for _, u := range e.Upstreams {
+			link(u, e.Name)
+		}
+	}
+	for _, l := range m.Ladders {
+		for i := 1; i < len(l.Path); i++ {
+			link(l.Path[i-1], l.Path[i])
+		}
+	}
+	state := map[string]int{} // 1 on the stack, 2 done
+	var stack []string
+	var visit func(string) []string
+	visit = func(n string) []string {
+		state[n] = 1
+		stack = append(stack, n)
+		for _, to := range next[n] {
+			switch state[to] {
+			case 1:
+				return append(slices.Clone(stack[slices.Index(stack, to):]), to)
+			case 0:
+				if c := visit(to); c != nil {
+					return c
+				}
+			}
+		}
+		stack = stack[:len(stack)-1]
+		state[n] = 2
+		return nil
+	}
+	for _, n := range slices.Sorted(maps.Keys(next)) {
+		if state[n] == 0 {
+			if c := visit(n); c != nil {
+				return c
+			}
+		}
+	}
+	return nil
 }

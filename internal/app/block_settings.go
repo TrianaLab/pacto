@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -80,32 +81,100 @@ func (p documentPlanner) Publish(context.Context, block.Plan, block.Approval) (b
 }
 
 // ladderPlanner plans the platform map: the document plan diffed against
-// the installed map the caller read, and OfferingInUse at
-// environments.<env>.offerings.<offering> for each offering an environment
-// stops listing while a service there still uses it (uses reads who uses
-// an offering; an unreadable answer is never "not in use").
+// the installed map the caller read, the map's own checks (block
+// PlatformMap.Check), one gate of each type per step (GateAlreadyOnStep,
+// by the gate types the caller read), and, against the installed map,
+// OfferingInUse at environments.<env>.offerings.<offering> for each
+// offering an environment stops listing while a service there still uses
+// it and EnvironmentInUse for an environment the map drops while something
+// there still does (uses reads who uses an offering; an unreadable answer
+// is never "not in use").
 type ladderPlanner struct {
 	documentPlanner
 	uses func(context.Context, block.Kind, block.Ref) ([]block.Use, error)
 }
 
-// Plan is the document plan of c, with the offerings it removes checked.
+// Plan is the document plan of c, with the map checked and the offerings
+// and environments it removes checked against what uses them.
 func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	installed := BlockCallerOf(ctx).Map
-	if installed == nil {
-		return p.documentPlanner.Plan(ctx, c)
+	bc := BlockCallerOf(ctx)
+	var was map[string]any
+	if bc.Map != nil {
+		was = bc.Map.Values()
 	}
-	out, err := p.plan(ctx, c, installed.Values())
+	out, err := p.plan(ctx, c, was)
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
 	}
 	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
-	for _, r := range block.RemovedOfferings(*installed, next) {
+	out.Refusals = append(next.Check(), stepGates(next, bc.Gates)...)
+	if bc.Map == nil {
+		return out, nil
+	}
+	for _, r := range block.RemovedOfferings(*bc.Map, next) {
 		if why := p.offeringUsed(ctx, c.Registry, r); why != "" {
 			out.Refusals = append(out.Refusals, *refusal.New(refusal.OfferingInUse, "environments."+r.Environment+".offerings."+r.Offering, why))
 		}
 	}
+	p.environmentsUsed(ctx, c.Registry, *bc.Map, next, &out)
 	return out, nil
+}
+
+// environmentsUsed appends EnvironmentInUse for each environment of was
+// that next drops while an offering it listed is still used there.
+func (p ladderPlanner) environmentsUsed(ctx context.Context, registry string, was, next block.PlatformMap, out *block.Plan) {
+	for _, e := range was.Environments {
+		if slices.ContainsFunc(next.Environments, func(n block.MapEnvironment) bool { return n.Name == e.Name }) {
+			continue
+		}
+		var why []string
+		for _, o := range e.Offerings {
+			if w := p.offeringUsed(ctx, registry, block.RemovedOffering{Environment: e.Name, Offering: o}); w != "" {
+				why = append(why, w)
+			}
+		}
+		if len(why) > 0 {
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.EnvironmentInUse, "environments."+e.Name, strings.Join(why, "; ")))
+		}
+	}
+}
+
+// policyPlanner plans a gate: the document plan, and GateAlreadyOnStep for
+// each segment of the installed map that lists the gate beside another of
+// the type it now has (by the gate types the caller read).
+type policyPlanner struct{ documentPlanner }
+
+// Plan is the document plan of c, with the steps the gate sits on checked.
+func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	out, err := p.documentPlanner.Plan(ctx, c)
+	bc := BlockCallerOf(ctx)
+	if err != nil || len(out.Refusals) > 0 || bc.Map == nil {
+		return out, err
+	}
+	types := map[string]string{}
+	maps.Copy(types, bc.Gates)
+	types[c.Name], _ = c.Edit.Values["type"].(string) // CheckDocument accepted its shape: every gate has a type
+	out.Refusals = stepGates(*bc.Map, types)
+	return out, nil
+}
+
+// stepGates is GateAlreadyOnStep for each ladder segment of m that holds
+// two gates of one type, by types (gate name to its type, as the caller
+// read the gate blocks); a gate whose type was not read counts for none.
+func stepGates(m block.PlatformMap, types map[string]string) []refusal.Refusal {
+	var out []refusal.Refusal
+	for _, l := range m.Ladders {
+		for _, seg := range slices.Sorted(maps.Keys(l.Gates)) {
+			gates := make([]delivery.StepGate, 0, len(l.Gates[seg]))
+			for _, g := range l.Gates[seg] {
+				gates = append(gates, delivery.StepGate{Name: g, Type: types[g]})
+			}
+			if r := delivery.GateOncePerStep("ladders."+l.Name+".gates."+seg, gates); r != nil {
+				out = append(out, *r)
+			}
+		}
+	}
+	return out
 }
 
 // offeringUsed is why r's offering is still used in r's environment, ""

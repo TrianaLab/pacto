@@ -81,17 +81,21 @@ type blockSurfaces struct {
 
 func newBlockSurfaces(t *testing.T) *blockSurfaces {
 	t.Helper()
-	old := initDynamic
-	t.Cleanup(func() { initDynamic = old })
-	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
 	planners := map[block.Kind]block.Planner{}
 	for _, s := range block.Kinds() {
 		planners[s.Kind] = parityPlanner{}
 	}
-	k := block.NewKernel(block.Options{Planners: planners, Registry: parityRegistry{}})
+	return newBlockSurfacesOver(t, app.NewService(nil, nil), block.NewKernel(block.Options{Planners: planners, Registry: parityRegistry{}}))
+}
+
+// newBlockSurfacesOver is the three surfaces over kernel k of svc.
+func newBlockSurfacesOver(t *testing.T, svc *app.Service, k *block.Kernel) *blockSurfaces {
+	t.Helper()
+	old := initDynamic
+	t.Cleanup(func() { initDynamic = old })
+	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
 	d := defaultDeps()
 	d.blockKernel = func(*app.Service) *block.Kernel { return k }
-	svc := app.NewService(nil, nil)
 
 	cmd := newMCPCommand(svc, "v", d)
 	cmd.SetContext(t.Context())
@@ -309,4 +313,32 @@ func conformanceKinds(t *testing.T) []string {
 		kinds = append(kinds, r.Kinds...)
 	}
 	return kinds
+}
+
+// TestLadderRefusalParity: the platform map's own codes reach pacto block
+// plan, pacto_block_plan and POST /api/block/plan from the service's own
+// ladder planner as the same refusals.
+// ponytail: GateAlreadyOnStep needs the gate types a surface reads into
+// BlockCaller.Gates; no surface reads gate blocks until they have a store,
+// so its parity is the planner's (TestGateTypeOncePerStepOnLadderAndPolicyPlans).
+func TestLadderRefusalParity(t *testing.T) {
+	svc := app.NewService(nil, nil)
+	s := newBlockSurfacesOver(t, svc, svc.BlockKernel())
+	for name, m := range map[string]string{
+		"EnvironmentSelfUpstream": `{"environments":[{"name":"dev","upstreams":["dev"]}],"ladders":[{"name":"web","path":["dev"]}]}`,
+		"LadderNotLinear":         `{"environments":[{"name":"dev"}],"ladders":[{"name":"web","path":["dev","qa"]}]}`,
+		"LadderCycle":             `{"environments":[{"name":"dev"},{"name":"prod"}],"ladders":[{"name":"a","path":["dev","prod"]},{"name":"b","path":["prod","dev"]}]}`,
+	} {
+		var values map[string]any
+		_ = json.Unmarshal([]byte(m), &values)
+		args := map[string]any{"kind": "ladder", "name": "acme", "registry": "reg.io/acme", "values": values}
+		cli := s.cli(t, "ladder/acme", "--registry", "reg.io/acme", "--values-json", m)
+		// A refused plan over HTTP answers its refusals alone (422).
+		if mcp, route := s.mcp(t, args), s.route(t, args); !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
+			t.Errorf("%s:\n cli   %+v\n mcp   %+v\n route %+v", name, cli, mcp, route)
+		}
+		if len(cli.Refusals) != 1 || string(cli.Refusals[0].Code) != name {
+			t.Errorf("%s: %+v", name, cli.Refusals)
+		}
+	}
 }

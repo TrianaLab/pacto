@@ -82,3 +82,42 @@ func TestPlatformMapFocus(t *testing.T) {
 		t.Errorf("an offering took a focus: %v", r)
 	}
 }
+
+// TestPlatformMapCheckCodes: each shape the schema cannot refuse has its
+// code at the path that says where: an environment upstream of itself, a
+// ladder step outside the map or after a step its upstreams leave out, a
+// gate on a segment the ladder does not take, environments upstream of each
+// other across two ladders, and an assignment to a missing ladder. Two
+// ladders sharing dev and production are fine.
+func TestPlatformMapCheckCodes(t *testing.T) {
+	two := PlatformMap{Environments: []MapEnvironment{{Name: "dev"}, {Name: "staging"}, {Name: "audit"}, {Name: "production"}},
+		Ladders: []MapLadder{{Name: "web", Path: []string{"dev", "staging", "production"}}, {Name: "regulated", Path: []string{"dev", "audit", "production"},
+			Gates: map[string][]string{"audit>production": {"vulns"}}}},
+		Assignments: []MapAssignment{{Ladder: "regulated", Domain: "payments"}, {Ladder: "web", Default: true}}}
+	if r := two.Check(); len(r) != 0 || len(platformMap.Check()) != 0 {
+		t.Fatalf("valid maps refused: %+v %+v", r, platformMap.Check())
+	}
+	for name, tc := range map[string]struct {
+		m    PlatformMap
+		code refusal.Code
+		path string
+	}{
+		"self upstream": {PlatformMap{Environments: []MapEnvironment{{Name: "dev", Upstreams: []string{"dev"}}}, Ladders: []MapLadder{{Name: "a", Path: []string{"dev"}}}},
+			refusal.EnvironmentSelfUpstream, "environments.dev.upstreams"},
+		"unknown step": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}}, Ladders: []MapLadder{{Name: "a", Path: []string{"dev", "qa"}}}},
+			refusal.LadderNotLinear, "ladders.a.path"},
+		"step out of upstreams": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}, {Name: "qa"}, {Name: "production", Upstreams: []string{"qa"}}},
+			Ladders: []MapLadder{{Name: "a", Path: []string{"dev", "production"}}}}, refusal.LadderNotLinear, "ladders.a.path"},
+		"gate off the path": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}, {Name: "production"}},
+			Ladders: []MapLadder{{Name: "a", Path: []string{"dev", "production"}, Gates: map[string][]string{"production>dev": {"g"}}}}}, refusal.LadderNotLinear, "ladders.a.gates.production>dev"},
+		"cycle": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}, {Name: "production"}},
+			Ladders: []MapLadder{{Name: "a", Path: []string{"dev", "production"}}, {Name: "b", Path: []string{"production", "dev"}}}}, refusal.LadderCycle, "environments.dev"},
+		"missing ladder": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}}, Ladders: []MapLadder{{Name: "a", Path: []string{"dev"}}},
+			Assignments: []MapAssignment{{Ladder: "b", Team: "x"}}}, refusal.NotFound, "assignments.0.ladder"},
+	} {
+		r := tc.m.Check()
+		if len(r) != 1 || r[0].Code != tc.code || r[0].Path != tc.path {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+}

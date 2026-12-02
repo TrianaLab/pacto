@@ -33,7 +33,7 @@ func (s *Service) BlockKernel() *block.Kernel {
 // thin caller of the engine that planned the kind before the kernel.
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
-		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: documentPlanner{block.KindPolicy},
+		block.KindAdoption: adoptionPlanner{}, block.KindSettings: settingsPlanner{documentPlanner{block.KindSettings}, s}, block.KindPolicy: policyPlanner{documentPlanner{block.KindPolicy}},
 		block.KindAgentAccess: documentPlanner{block.KindAgentAccess}, block.KindLadder: ladderPlanner{documentPlanner{block.KindLadder}, s.blockUses}}
 }
 
@@ -53,6 +53,10 @@ type BlockCaller struct {
 	// offering's values per environment and a ladder plan are checked
 	// against; nil when none was.
 	Map *block.PlatformMap
+	// Gates is the type of each gate block the caller read, by name, which
+	// one gate of each type per ladder step is checked against; a gate it
+	// does not name counts for no type.
+	Gates map[string]string
 	// Release is the operator Deployment of the installation as the caller
 	// read it (PactoRelease), whose managers tell whether a GitOps tool
 	// applies Pacto's release; nil when none was read.

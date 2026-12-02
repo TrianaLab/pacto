@@ -17,8 +17,11 @@
         "additionalProperties": {"type": "array", "maxItems": 10, "uniqueItems": true, "items": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"}},
         "description": "The gate blocks on each segment, keyed <from>><to>."}
     }}},
-    "assignments": {"type": "array", "maxItems": 200, "items": {"type": "object", "additionalProperties": false, "required": ["ladder"], "properties": {
+    "assignments": {"type": "array", "maxItems": 200, "description": "Which services follow which ladder: each rule names a ladder and one rule kind; the first match wins in the order origin, domain, team, label, default.",
+      "items": {"type": "object", "additionalProperties": false, "required": ["ladder"], "minProperties": 2, "maxProperties": 2, "properties": {
       "ladder": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"},
+      "origin": {"type": "string", "maxLength": 63, "description": "The golden path the service was created from."},
+      "default": {"const": true, "description": "Every service no other rule matches."},
       "domain": {"type": "string", "maxLength": 63},
       "team": {"type": "string", "maxLength": 63},
       "label": {"type": "string", "maxLength": 317}

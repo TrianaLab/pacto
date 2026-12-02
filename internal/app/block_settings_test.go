@@ -129,3 +129,57 @@ func TestLadderPlanRefusesRemovingAnOfferingInUse(t *testing.T) {
 		t.Errorf("unreadable uses: %+v", p.Refusals)
 	}
 }
+
+// TestLadderPlanChecksTheMap: a ladder plan answers the map's own codes
+// with no installed map read, and EnvironmentInUse for an environment the
+// map drops while an offering it listed is still used there.
+func TestLadderPlanChecksTheMap(t *testing.T) {
+	pl := ladderPlanner{documentPlanner{block.KindLadder}, func(context.Context, block.Kind, block.Ref) ([]block.Use, error) {
+		return []block.Use{{Service: "orders"}}, nil
+	}}
+	self := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev", Upstreams: []string{"dev"}}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev"}}}}
+	p, err := pl.Plan(t.Context(), block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: self.Values()}})
+	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.EnvironmentSelfUpstream {
+		t.Fatalf("%+v %v", p.Refusals, err)
+	}
+	installed := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}, {Name: "qa", Offerings: []string{"postgresql"}}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev", "qa"}}}}
+	next := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev"}}}}
+	p, _ = pl.Plan(WithBlockCaller(t.Context(), BlockCaller{Map: &installed}), block.Change{Kind: block.KindLadder, Registry: "reg.io/acme", Edit: &block.Edit{Values: next.Values()}})
+	if len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.EnvironmentInUse || p.Refusals[0].Path != "environments.qa" || !strings.Contains(p.Refusals[0].Message, "orders") {
+		t.Fatalf("dropped environment in use: %+v", p.Refusals)
+	}
+}
+
+// TestGateTypeOncePerStepOnLadderAndPolicyPlans: a ladder step listing two
+// gates of one type, and a gate planned to take the type of another gate on
+// its step, are GateAlreadyOnStep at the step; a gate whose type was not
+// read counts for none.
+func TestGateTypeOncePerStepOnLadderAndPolicyPlans(t *testing.T) {
+	m := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}, {Name: "production"}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging", "production"}, Gates: map[string][]string{"staging>production": {"two-approvers", "freeze", "managers"}}}}}
+	gates := map[string]string{"two-approvers": "approval", "freeze": "window", "managers": "approval"}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Gates: gates})
+	lp := ladderPlanner{documentPlanner{block.KindLadder}, nil}
+	p, err := lp.Plan(ctx, block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: m.Values()}})
+	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.GateAlreadyOnStep || p.Refusals[0].Path != "ladders.web.gates.staging>production" {
+		t.Fatalf("ladder: %+v %v", p.Refusals, err)
+	}
+	if p, _ = lp.Plan(t.Context(), block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: m.Values()}}); len(p.Refusals) != 0 {
+		t.Fatalf("unread gate types refused: %+v", p.Refusals)
+	}
+	delete(gates, "managers")
+	ctx = WithBlockCaller(t.Context(), BlockCaller{Map: &m, Gates: gates})
+	pp := policyPlanner{documentPlanner{block.KindPolicy}}
+	p, err = pp.Plan(ctx, block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "approval", "approvers": []any{"team:release"}}}})
+	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.GateAlreadyOnStep || !strings.Contains(p.Refusals[0].Message, "two-approvers") {
+		t.Fatalf("policy: %+v %v", p.Refusals, err)
+	}
+	p, _ = pp.Plan(ctx, block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "readiness", "minScore": 80}}})
+	if len(p.Refusals) != 0 {
+		t.Fatalf("a type the step lacks: %+v", p.Refusals)
+	}
+	if p, _ = pp.Plan(t.Context(), block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "readiness", "minScore": 80}}}); len(p.Refusals) != 0 {
+		t.Fatalf("no map read: %+v", p.Refusals)
+	}
+}
