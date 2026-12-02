@@ -272,7 +272,7 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	hiddenSvc, offeringOnly := hiddenServices(s, hiddenNS, hiddenTargets, restricted, workloadVisible)
 	hideClusterContributions(s, visible, hiddenSvc, offeringOnly)
 	if len(hiddenNS)+len(hiddenSvc)+len(offeringOnly)+len(hiddenTargets)+len(linkedNames)+len(s.extensionRecords)-len(extensionRecords) == 0 && keepsEveryName(s, restricted, workloadHidden(hiddenNS, workloadVisible)) &&
-		!offeringSourceHidden(s, visible) && !hidesResources(s, visible) && (!restricted || len(s.Installations) == 0) {
+		!hidesSourceRows(s, visible, restricted) {
 		if !providersNarrowed(s, visible, workloadVisible, clusters) {
 			return q
 		}
@@ -1582,6 +1582,12 @@ func headHidden(head *ContractRevision, visible func(cluster, namespace string) 
 // offeringSourceHidden reports whether some declared offering of s was
 // accepted from records, or a producer observation, a cluster the caller may
 // not read advertised.
+// hidesSourceRows reports whether the view hides an offering source, a
+// managed resource or, for a restricted reader, a child installation.
+func hidesSourceRows(s *FleetSnapshot, visible func(cluster, namespace string) bool, restricted bool) bool {
+	return offeringSourceHidden(s, visible) || hidesResources(s, visible) || restricted && len(s.Installations) > 0
+}
+
 func offeringSourceHidden(s *FleetSnapshot, visible func(cluster, namespace string) bool) bool {
 	for _, svc := range s.Services {
 		if svc.offeringFrom != "" && offeringFromHidden(s, svc.offeringFrom, nil, visible) {
