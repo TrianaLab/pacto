@@ -104,15 +104,17 @@ test('the main pages work by touch on a tablet in landscape', async ({ page }, i
   await walk(page, info);
 });
 
-// Delivery by touch. In WebKit the page stops answering a few seconds after it draws (the main thread never returns
-// to a page.evaluate), while Chromium holds it; fixed in the #600 M11 follow-up, which turns this back on.
+// Delivery by touch, with Live on: the browser demo's search-indexer moves every 1.5 s, and each move re-reads the
+// page. A re-read that lands while one runs waits for it (RenderView), so WebKit's slower engine never stacks reads.
 test('Delivery works by touch', async ({ page }, info) => {
-  test.fixme(true, 'WebKit: Delivery stops answering a few seconds after it draws (#600 M11 follow-up)');
   test.setTimeout(300_000);
   const errors = await watch(page);
   await page.goto('/next.html#/delivery');
   await expect(page.locator('.view.on h1').first()).toContainText('Delivery', { timeout: T });
   await fits(page, `${info.project.name} Delivery`);
+  // the page still answers after the indexer has moved several times (it stopped about 8 s in before the fix)
+  await page.waitForTimeout(12_000); // eight indexer moves, not a guess at an end
+  expect(await page.evaluate(() => document.querySelector('.view.on h1')?.textContent ?? '')).toContain('Delivery');
   expect(engineFailures(errors)).toEqual([]);
 });
 
