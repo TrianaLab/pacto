@@ -166,8 +166,9 @@ export function drillItems(key: string, items: AttItem[]): { svc: string; dim: s
   const [type, s0, d0] = key.split(':');
   // the mockup's short alias: a bare range opens the first service with a dependency outside its range
   const svc = s0 || (type === 'range' ? items.find((it) => it.category === 'out-of-range') : undefined)?.service;
-  if (!['checks', 'range'].includes(type) || !svc) return null;
-  const dim = type === 'range' ? 'deps' : d0;
+  if (!['checks', 'range', 'gap'].includes(type) || !svc) return null;
+  // a completeness gap (gap:<service>) is the service's contract-complete findings
+  const dim = type === 'range' ? 'deps' : type === 'gap' ? 'knowledge' : d0;
   const hit = items.filter((it) => svcOf(it) === svc && (!dim || (DIM[it.category] ?? [it.category])[0] === dim) && (type !== 'range' || it.category === 'out-of-range'));
   const lbl = Object.values(DIM).find(([d]) => d === dim)?.[1] ?? dim ?? 'its checks';
   return { svc, dim: dim ?? '', label: lbl, items: hit };
