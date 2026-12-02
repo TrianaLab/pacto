@@ -192,10 +192,14 @@ func TestRecorderRetriesAnUnreadProvisionRevision(t *testing.T) {
 func TestRecorderRetriesAnUnreadSandboxOffering(t *testing.T) {
 	re := provisionRecEnv(t)
 	sb := sandboxParams(re.now)
+	offering := planSources{re.rec.Cluster}.Contract(context.Background(), stageObject(re.getStage()), sb.Ref())
+	plan := delivery.PlanProvision(delivery.ProvisionInput{Environment: "staging", Namespace: ns, Service: delivery.ServiceRef{Name: "payments"},
+		To: delivery.SandboxRevision(context.Background(), sb, offering)})
 	sb.OfferingDigest = "sha256:" + strings.Repeat("9", 64)
 	s1 := re.concluded("s1", 1, delivery.Succeeded, func(o *dv1.Operation) {
 		o.Spec.Type, o.Spec.Facet, o.Spec.Params = delivery.TypeProvision, delivery.FacetProvision, delivery.Params{Sandbox: sb}
 	})
+	s1.Status.Plan = &delivery.Plan{Provision: &plan} // the plan approved before the registry stopped answering
 	w := &writer{Recorder: re.rec, stage: re.getStage()}
 	if err := w.provision(context.Background(), s1, &stored{ID: "rec"}); err == nil || !strings.Contains(err.Error(), "for the intent of s1") || len(re.intents()) != 0 {
 		t.Fatalf("an unread offering was no error: %v", err)
