@@ -45,6 +45,14 @@ func TestLadderAndGatesPublishSignedAndReadBack(t *testing.T) {
 	if err != nil || len(gates) != 2 || gates["release"] != "approval" || gates["score"] != "readiness" {
 		t.Fatalf("%v %v", gates, err)
 	}
+	removed := e.person
+	removed.Map = &block.PlatformMap{} // no step references score
+	if r, err := publish(removed, block.Change{Kind: block.KindPolicy, Name: "score", Action: block.ActionDelete}); err != nil || r.Version != "score-2" {
+		t.Fatalf("deleting a gate no step uses: %+v %v", r, err)
+	}
+	if after, err := e.svc.InstalledGates(t.Context(), e.registry); err != nil || len(after) != 1 || after["release"] != "approval" {
+		t.Fatalf("after the delete: %v %v", after, err)
+	}
 	ladderPublished(t, e, publish, gates)
 }
 

@@ -183,7 +183,12 @@ type policyPlanner struct {
 }
 
 // Plan is the document plan of c, with the steps the gate sits on checked.
+// A delete or retire, which the kernel only lets through when no ladder
+// step references the gate, plans the empty declaration that removes it.
 func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	if c.Action == block.ActionDelete || c.Action == block.ActionRetire {
+		return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}, nil
+	}
 	out, err := p.documentPlanner.Plan(ctx, c)
 	bc := BlockCallerOf(ctx)
 	if err != nil || len(out.Refusals) > 0 || bc.Map == nil {
@@ -271,7 +276,11 @@ func (p policyPlanner) Publish(ctx context.Context, pl block.Plan, a block.Appro
 		}
 		fresh.Detail = d
 	}
-	return p.s.publishDeclaration(ctx, st, pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
+	var values map[string]any // a removal publishes the empty declaration
+	if pl.Change.Edit != nil {
+		values = pl.Change.Edit.Values
+	}
+	return p.s.publishDeclaration(ctx, st, values, fresh.Detail.(DocumentPlan), a)
 }
 
 // stepGates is GateAlreadyOnStep for each ladder segment of m that holds

@@ -135,7 +135,9 @@ func (s *Service) InstalledGates(ctx context.Context, registry string) (map[stri
 		if err != nil {
 			return nil, refusal.New(refusal.RegistryUnreadable, repo, "reading the gate "+name+" in "+repo+": "+err.Error())
 		}
-		out[name], _ = values["type"].(string)
+		if len(values) > 0 { // the empty declaration removed the gate
+			out[name], _ = values["type"].(string)
+		}
 	}
 	return out, nil
 }
