@@ -470,7 +470,7 @@ func fleetStatusTool() *mcpsdk.Tool {
 			"version is outside the declared range (DEPENDENCY_RANGE_UNSATISFIED), services that use a deprecated or past-sunset provider " +
 			"(DEPENDENCY_SERVICE_DEPRECATED, DEPENDENCY_SERVICE_SUNSET, SUCCESSOR_OUT_OF_RANGE), services and external systems with no owner (UNOWNED_EXTERNAL; pacto_fleet_attention ranks it by how many services use it), " +
 			"undeclared runtime dependencies, running services that declare service.template (GOLDEN_PATH_DEPLOYED) and " +
-			"resources that failed to provision, report stale or expire (category provisioning: PROVISIONING_FAILED, PROVISIONING_STALE, PROVISIONING_EXPIRING; " +
+			"resources that failed to provision, report stale, expire or are not ready with a reason (category provisioning: PROVISIONING_FAILED, PROVISIONING_STALE, PROVISIONING_EXPIRING, PROVISIONING_NOT_READY; " +
 			"needs_attention includes them). 'total' and 'truncated' say whether the limit cut the list. With no category " +
 			"selected, including empty input, it reports every category. The answer's 'providers' lists what Pacto detected in each " +
 			"source (evidence, usedFor, status, limitations). providers includes what the operator detected (registry, cloud, " +
@@ -1006,7 +1006,7 @@ func fleetAttentionTool() *mcpsdk.Tool {
 			"'categories' tallied over every match. category=undeclared lists runtime calls no contract " +
 			"declares and callers with no contract. category=provisioning lists resources a provider reports " +
 			"Failed (PROVISIONING_FAILED), whose last report about the current revision is stale (PROVISIONING_STALE) or that the provider says " +
-			"expires within 14 days, a warning, or expired, an error (PROVISIONING_EXPIRING). " +
+			"expires within 14 days, a warning, or expired, an error (PROVISIONING_EXPIRING), and resources a current report says are Requested or Provisioning with the provider's reason, such as a composition's Composed False reason (PROVISIONING_NOT_READY, naming it). " +
 			"Items are ordered by severity, category, rank, label, kind, key, code and reason; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"category":        {Type: "string", Description: "Attention category", Enum: fleet.AttentionCategoriesList()},

@@ -15,6 +15,7 @@ const (
 	codeProvisioningStale         = "PROVISIONING_STALE"
 	codeProvisioningNonconformant = "PROVISIONING_NONCONFORMANT"
 	codeProvisioningExpiring      = "PROVISIONING_EXPIRING"
+	codeProvisioningNotReady      = "PROVISIONING_NOT_READY"
 )
 
 // expiringWindow is how long before its expiry a resource raises
@@ -33,7 +34,9 @@ type provisioningUseKey struct {
 // provisioningAttention reports each resource whose effective phase is Failed,
 // each whose current signed report lists mismatches, each whose last report
 // is stale and about the use's current consumer revision and each whose
-// provider says it expires within expiringWindow or expired. A never-reported resource raises nothing: Unknown is every use's
+// provider says it expires within expiringWindow or expired, and each that a
+// current report says is Requested or Provisioning with the provider's reason,
+// such as a composition's Composed False reason. A never-reported resource raises nothing: Unknown is every use's
 // default. It reads the (possibly restricted) view: a hidden consumer's
 // reports are gone, and a visible consumer's report about a provider the
 // viewer may not see still raises its item, with the provider, adapter and
@@ -102,6 +105,13 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 		it.Severity, it.Code, it.Summary, state = severityError, codeProvisioningExpiring, "Resource expired", " expired "+st.ExpiresAt.UTC().Format(time.RFC3339)
 	case st.ExpiresAt != nil && st.ExpiresAt.Sub(q.snap.GeneratedAt) <= expiringWindow:
 		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningExpiring, "Resource expires soon", " expires "+st.ExpiresAt.UTC().Format(time.RFC3339)
+	case (st.Phase == "Requested" || st.Phase == "Provisioning") && st.Reason != "":
+		// The effective phase is the reported one only for a current report,
+		// so Reason is the provider's own words here, never Pacto's.
+		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningNotReady, "Resource is not ready", " is not ready"
+		if !k.hidden {
+			state += ": " + st.Reason
+		}
 	default:
 		return AttentionItem{}, false
 	}

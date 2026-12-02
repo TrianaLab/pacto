@@ -986,6 +986,36 @@ func TestReportCarriesCompositionReason(t *testing.T) {
 	}
 }
 
+// TestReportNamesComposedReason: a composition that reads Composed False
+// with a reason reports "<reason>: <message>", the words the fleet raises as
+// PROVISIONING_NOT_READY; a resource Crossplane is only creating (Ready
+// False, Synced True) reports no reason.
+func TestReportNamesComposedReason(t *testing.T) {
+	for _, tc := range []struct {
+		conds []any
+		phase evidence.ProvisionPhase
+		want  string
+	}{
+		{[]any{
+			map[string]any{"type": "Synced", "status": "True"},
+			map[string]any{"type": "Composed", "status": "False", "reason": "SecurityPolicyNotServed", "message": "Envoy Gateway SecurityPolicy API not served"},
+			map[string]any{"type": "Ready", "status": "False", "message": "Unready resources: policy"},
+		}, evidence.PhaseProvisioning, "SecurityPolicyNotServed: Envoy Gateway SecurityPolicy API not served"},
+		{[]any{
+			map[string]any{"type": "Synced", "status": "True"},
+			map[string]any{"type": "Ready", "status": "False", "reason": "Creating", "message": "Unready resources: certificate"},
+		}, evidence.PhaseProvisioning, ""},
+	} {
+		e := newAdapterEnv(t)
+		e.statusOnGet(func(o *unstructured.Unstructured) { _ = unstructured.SetNestedSlice(o.Object, tc.conds, "status", "conditions") })
+		e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+		e.tick()
+		if p := provisioned(t, e.reports()[0]); p.Phase != tc.phase || p.Reason != tc.want {
+			t.Errorf("report %+v, want %s %q", p, tc.phase, tc.want)
+		}
+	}
+}
+
 // TestOfferingReadsAnOCISchemeRepository pulls the bare reference when the plan
 // names the offering repository oci://host/path, as the delivery planner does.
 func TestOfferingReadsAnOCISchemeRepository(t *testing.T) {

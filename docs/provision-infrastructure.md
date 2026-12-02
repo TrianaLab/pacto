@@ -260,11 +260,11 @@ untrusted report's figures sit under `reported`, disagreeing producers under
 [Mira](investigate-a-problem.md) once configured.
 
 A resource's phase is its lifecycle, never the service's health: a Failed
-resource leaves the service's compliance unchanged. It raises an item in the
-`provisioning` attention category instead: `PROVISIONING_FAILED`,
-`PROVISIONING_STALE` (the last report on the current revision is past the
-freshness window) or `PROVISIONING_EXPIRING` (it expires within 14
-days). A resource no provider reported on stays Unknown and raises nothing.
+resource leaves compliance unchanged and raises a `provisioning` attention
+item instead: `PROVISIONING_FAILED`, `PROVISIONING_STALE` (a stale last
+report), `PROVISIONING_EXPIRING` (it expires within 14 days) or
+`PROVISIONING_NOT_READY` (the provider says why it is not ready). A resource
+no provider reported on stays Unknown and raises nothing.
 
 A restricted viewer never sees a provider it may not read. The service's
 `hiddenProviders` says at least that many resources come from such providers,
