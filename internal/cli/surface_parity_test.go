@@ -331,7 +331,7 @@ func deliveryRows() []surfaceRow {
 
 func deliveryWriteRows() []surfaceRow {
 	const plan, propose = "POST /api/delivery/plan", "POST /api/delivery/operations"
-	const whySandbox = "person only: a sandbox is started by pacto block test --sandbox --stage, which proposes it through this request; pacto_block_test runs the suite on a pinned block and starts none"
+	const whySandbox = "person only: a sandbox is started by pacto block test --sandbox --stage or pacto_block_test with sandbox on a stdio server, which propose it through this request"
 	return slices.Concat(
 		body("delivery plan", "pacto_delivery_operation_plan", plan, "", "from", "on-behalf-of", "reason", "stage", "to", "type", "undoes"),
 		body("delivery propose", "pacto_delivery_operation_propose", propose, "", "from", "intent-digest", "name", "on-behalf-of", "reason", "stage", "to", "type", "undoes"),
@@ -601,7 +601,9 @@ func blockRows() []surfaceRow {
 	const whyCheckDoc = "pacto block check checks a block's document as pacto validate does; pacto_block_check and POST /api/block/check check a consumer's values against a published block"
 	const list, get = "GET /api/block/list", "GET /api/block/get"
 	const whySchema = "the CLI explains a block's fields with --detail schema, paged; pacto_block_get.detail answers one view per call"
-	const whyTestPlan = "pacto block test also tests a reviewed plan's draft and starts a sandbox from the CLI; pacto_block_test runs the suite on a pinned block"
+	const whyTestPlan = "pacto block test names the draft by the plan's own arguments or --plan; pacto_block_test names it by the intent digest of the plan it keeps, and POST /api/block/test by the change and its intent digest"
+	const whySandboxHere = "the dashboard starts no sandbox: pacto block test --sandbox and a stdio pacto_block_test propose it with your own cluster credentials"
+	const whyEdit = "the CLI spells edit's paths --set <path>=<value> and its reset --reset <key>"
 	return slices.Concat(
 		[]surfaceRow{
 			{"block list", "pacto_block_list", list, ""},
@@ -613,7 +615,21 @@ func blockRows() []surfaceRow {
 			{"block test <oci://repo:version@digest>", "pacto_block_test.ref", "POST /api/block/test body.ref", ""},
 			{"block list --cursor", "pacto_block_list.cursor", list + "?cursor", whyCLIPage},
 			{"block list --limit", "pacto_block_list.page_size", list + "?pageSize", "the CLI spells the page size --limit"},
-			{"", "pacto_block_get.detail", get + "?detail", whyDetail},
+			{"block get --path", "pacto_block_get.path", get + "?path", ""},
+			{"block get --cursor", "pacto_block_get.cursor", get + "?cursor", whyCLIPage},
+			{"block get --limit", "pacto_block_get.page_size", get + "?pageSize", "the CLI spells the page size --limit"},
+			{"block get --detail", "pacto_block_get.detail", get + "?detail", whyDetail},
+			{"block plan --set", "pacto_block_plan.edit", plan + " body.edit", whyEdit},
+			{"block plan --reset", "", "", whyEdit},
+			{"block publish --set", "", pub + " body.edit", whyPub},
+			{"block publish --reset", "", "", whyPub},
+			{"block test --set", "", "", whyTestPlan},
+			{"block test --reset", "", "", whyTestPlan},
+			{"block test --intent", "pacto_block_test.intent_digest", "POST /api/block/test body.intentDigest", whyTestPlan},
+			{"", "", "POST /api/block/test body.change", "covered by pacto_block_test: MCP keeps the plans it made, so intent_digest alone names the draft"},
+			{"block test --sandbox", "pacto_block_test.sandbox", "", whySandboxHere},
+			{"block test --stage", "pacto_block_test.stage", "", whySandboxHere},
+			{"block test --class", "pacto_block_test.class", "", whySandboxHere},
 			{"", "pacto_block_get.provider", get + "?provider", whyDetail},
 			{"block check --values", "pacto_block_check.values", "POST /api/block/check body.values", whyCheckDoc},
 			{"", "pacto_block_check.environments", "POST /api/block/check body.environments", whyCheckDoc},
@@ -644,14 +660,13 @@ func blockRows() []surfaceRow {
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
 		alike("block plan", "", "", why, "signer", "issuer", "trust"),
-		alike("block get", "", "", whySchema, "detail", "path", "cursor", "limit"),
 		alike("block get", "", "", "pacto_block_get.provider and GET /api/block/get?provider answer the same setup steps", "setup"),
 		alike("block get", "", "", "a kind/name is looked up in the registry's organization index from the CLI; MCP and the dashboard take a pinned ref", "registry"),
-		alike("block list", "", "", "the objects Pacto touches (Kernel.Touched) are listed from the CLI", "touched", "relation"),
+		alike("block list", "pacto_block_list", "GET /api/block/list", "", "touched", "relation", "q", "environment", "installation"),
 		alike("block plan", "", "", whySchema+"; on the block the start pins", "explain"),
 		alike("block check", "", "", whyProfile, "profile"),
 		alike("block list", "", "", "the CLI filters the listing by state, source and consumable; MCP and the dashboard list published blocks by kind", "state", "source", "consumable"),
-		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "class", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "issuer", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "signer", "stage", "start", "timestamp-url", "trust", "trusted-root", "values", "values-json", "version"),
+		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "issuer", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sign-key", "signer", "start", "timestamp-url", "trust", "trusted-root", "values", "values-json", "version"),
 		alike("block publish", "", "", why, "signer", "issuer", "trust"),
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},

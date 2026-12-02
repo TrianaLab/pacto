@@ -55,6 +55,9 @@ type Start struct {
 	External      *ExternalRef
 	UpgradeOrigin *Ref
 	Revision      *Ref
+	// AdoptLive starts the draft from the running values of what the kind
+	// declares (its live settings), for a kind whose row says Live.
+	AdoptLive bool
 	// Skeleton is the language a golden-path start creates the service
 	// in, among the path's skeletons; empty picks the only one.
 	Skeleton string
@@ -74,7 +77,7 @@ func (s *Start) Name() string {
 		set  bool
 	}{{"scratch", s.Scratch != nil}, {"workload", s.Workload != nil}, {"inferred", s.Inferred != nil}, {"wrap", s.Wrap != nil},
 		{"golden-path", s.GoldenPath != nil}, {"catalog", s.Catalog != nil}, {"import", s.Import != nil}, {"external", s.External != nil},
-		{"upgrade-origin", s.UpgradeOrigin != nil}, {"revision", s.Revision != nil}} {
+		{"upgrade-origin", s.UpgradeOrigin != nil}, {"revision", s.Revision != nil}, {"adopt-live", s.AdoptLive}} {
 		if n.set {
 			return n.name
 		}
@@ -106,6 +109,12 @@ type Edit struct {
 	Accept       []AcceptRange
 	Overlay      []byte
 	Block        *Ref
+	// Set sets fields of the kind's document by dotted path (a ladder's
+	// environments.<env>.offerings), each path one the kind's row lists in
+	// EditPaths; Reset drops the keys back to their defaults, for a kind
+	// whose row says Live.
+	Set   map[string]any
+	Reset []string
 }
 
 // Change is one change to a block: its kind and name, the registry it is
@@ -239,6 +248,30 @@ type ListQuery struct {
 	Limit      int
 	Touched    bool
 	Relation   Relation
+	// Q keeps the blocks, or touched objects, whose name holds it, ignoring
+	// case.
+	Q string
+	// Environment and Installation narrow the touched objects to one
+	// environment (its environment label) and one installation.
+	Environment, Installation string
+}
+
+// touchedOnly refuses a block listing that names an environment or an
+// installation: those narrow the objects Pacto touches.
+func touchedOnly(q ListQuery) *refusal.Refusal {
+	const why = "environment and installation narrow the objects Pacto touches: list them with touched"
+	switch {
+	case q.Environment != "":
+		return refusal.New(refusal.ArgumentInvalid, "environment", why)
+	case q.Installation != "":
+		return refusal.New(refusal.ArgumentInvalid, "installation", why)
+	}
+	return nil
+}
+
+// named is whether name holds q's text, ignoring case.
+func (q ListQuery) named(name string) bool {
+	return strings.Contains(strings.ToLower(name), strings.ToLower(q.Q))
 }
 
 // State is how far a listed block got: built (a published version), draft
@@ -311,6 +344,18 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 	return nil, KindSpec{}, refusal.New(refusal.ArgumentInvalid, "kind", "no planner is registered for kind "+string(kind)+"; registered: "+strings.Join(names, ", "))
 }
 
+// plannerFor is the planner and row of c's kind, refusing a change whose
+// shape the row does not take (shapeOf).
+func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
+	pl, spec, err := k.planner(c.Kind)
+	if err == nil {
+		if r := shapeOf(spec, c); r != nil {
+			return pl, spec, r
+		}
+	}
+	return pl, spec, err
+}
+
 // PlanChange plans c: the kind's person rule names the codes that need a
 // person, the edit's values are checked against the block they fill, then
 // the kind's planner drafts the declarations and the intent. A refused
@@ -324,7 +369,7 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 // The plan binds the head of the block's repository into its intent
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
-	pl, spec, err := k.planner(c.Kind)
+	pl, spec, err := k.plannerFor(c)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -552,6 +597,9 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 // consumable listing lists offerings only; the catalogs' blocks are not
 // read yet, which answers a partial empty page.
 func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
+	if r := touchedOnly(q); r != nil {
+		return ListPage{}, r
+	}
 	switch {
 	case q.State != "" && !slices.Contains(States, q.State):
 		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "state", "no state "+string(q.State)+": use built, draft or inferred")
@@ -570,7 +618,9 @@ func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
 	if q.Limit <= 0 || q.Limit > MaxListPage {
 		q.Limit = MaxListPage
 	}
-	return k.o.Registry.List(ctx, q)
+	page, err := k.o.Registry.List(ctx, q)
+	page.Blocks = slices.DeleteFunc(page.Blocks, func(b Block) bool { return !q.named(b.Name) })
+	return page, err
 }
 
 // Get is the block r pins and the providers it has setup steps for.

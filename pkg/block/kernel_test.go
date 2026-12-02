@@ -267,7 +267,7 @@ func (l *listQueries) List(ctx context.Context, q ListQuery) (ListPage, error) {
 func TestKernelListFilters(t *testing.T) {
 	reg := &listQueries{}
 	k := NewKernel(Options{Registry: reg})
-	for _, q := range []ListQuery{{State: "gone"}, {Source: "elsewhere"}, {Kind: KindService, Consumable: true}} {
+	for _, q := range []ListQuery{{State: "gone"}, {Source: "elsewhere"}, {Kind: KindService, Consumable: true}, {Environment: "prod"}, {Installation: "eu"}} {
 		if _, err := k.List(t.Context(), q); codeOf(err) != refusal.ArgumentInvalid {
 			t.Fatalf("%+v: %v", q, err)
 		}
@@ -278,6 +278,19 @@ func TestKernelListFilters(t *testing.T) {
 	if _, err := k.List(t.Context(), ListQuery{Consumable: true, State: StateBuilt, Source: SourceInstallation}); err != nil || len(reg.got) != 1 ||
 		reg.got[0].Kind != KindOffering || !reg.got[0].Consumable || reg.got[0].Limit != MaxListPage {
 		t.Fatalf("%+v %v", reg.got, err)
+	}
+}
+
+// TestKernelListNarrowedByText: q keeps the blocks whose name holds it,
+// ignoring case (A38).
+func TestKernelListNarrowedByText(t *testing.T) {
+	reg := &fakeRegistry{}
+	for _, name := range []string{"orders", "billing", "Orders-Cache"} {
+		reg.add(Block{Name: name, Ref: pinned("reg.io/acme/" + name)})
+	}
+	page, err := NewKernel(Options{Registry: reg}).List(t.Context(), ListQuery{Q: "order"})
+	if err != nil || len(page.Blocks) != 2 || page.Blocks[0].Name != "orders" || page.Blocks[1].Name != "Orders-Cache" {
+		t.Fatalf("%+v %v", page, err)
 	}
 }
 

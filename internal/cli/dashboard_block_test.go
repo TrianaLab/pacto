@@ -68,6 +68,11 @@ func TestDashboardBlocks(t *testing.T) {
 	expect(t, err != nil, "a sibling registry is refused")
 	_, _, err = w.Plan(r, nil, block.Change{Kind: block.KindService, Start: &block.Start{Workload: new(string)}})
 	expect(t, err != nil && !errors.Is(err, context.Canceled), "a workload with no cluster fails: %v", err)
+	// The draft of a plan is tested as it is planned (A37).
+	rep, err := w.Test(r, nil, block.Plan{Kind: block.KindService, Name: "pay", Change: block.Change{Kind: block.KindService, Name: "pay"}, IntentDigest: "sha256:old"})
+	expect(t, err == nil && rep.Verdict == block.VerdictFailed, "a moved plan fails its first check: %v %+v", err, rep)
+	_, err = w.Test(r, nil, block.Plan{Kind: block.KindService, Change: block.Change{Kind: block.KindService, Registry: "evil.io/x"}, IntentDigest: "sha256:i"})
+	expect(t, refusalCode(err) == refusal.NotAllowed, "another registry is refused: %v", err)
 }
 
 // sharedBlocks is the block writer of a shared host that writes, with a
@@ -125,6 +130,10 @@ func TestDashboardBlocksSharedRefusals(t *testing.T) {
 	subject := wl
 	_, _, err := w.Plan(h.req(), nil, invoicesChange())
 	expect(t, refusalCode(err) == refusal.ArgumentInvalid, "no subject %v", err)
+	_, err = w.Test(h.req(), nil, block.Plan{Kind: block.KindService, Change: invoicesChange(), IntentDigest: "sha256:i"})
+	expect(t, refusalCode(err) == refusal.ArgumentInvalid, "a draft with no subject %v", err)
+	rep, err := w.Test(h.req(), &subject, block.Plan{Kind: block.KindService, Name: wl.Name, Change: invoicesChange(), IntentDigest: "sha256:old"})
+	expect(t, err == nil && rep.Verdict == block.VerdictFailed, "a shared draft that moved fails its first check: %v %+v", err, rep)
 	other := "orders"
 	_, _, err = w.Plan(h.req(), &subject, block.Change{Kind: block.KindService, Start: &block.Start{Workload: &other}})
 	expect(t, refusalCode(err) == refusal.ArgumentInvalid, "another workload %v", err)

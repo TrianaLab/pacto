@@ -160,15 +160,21 @@ func TestAgentBudgetBlocks(t *testing.T) {
 			b.Ref.Repo = "reg.io/acme/" + b.Name
 			reg.blocks = append(reg.blocks, b)
 		}
-		k := block.NewKernel(block.Options{Registry: reg})
+		k := block.NewKernel(block.Options{Registry: reg, Inventory: touchedInventory(2000)})
 		session := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
 		last := fleet.EncodeCursor(strconv.Itoa(n-2), 0, fleet.QueryDigest(blockListArgs{}))
-		calls := []budgetCall{{"pacto_block_list", map[string]any{}}, {"pacto_block_list", map[string]any{"cursor": last}}, {"pacto_block_get", map[string]any{"ref": pgRef}}}
+		lastTouched := fleet.EncodeCursor("1990", 0, fleet.QueryDigest(blockListArgs{Touched: true}))
+		calls := []budgetCall{{"pacto_block_list", map[string]any{}}, {"pacto_block_list", map[string]any{"cursor": last}}, {"pacto_block_get", map[string]any{"ref": pgRef}},
+			{"pacto_block_list", map[string]any{"touched": true}}, {"pacto_block_list", map[string]any{"touched": true, "cursor": lastTouched}}}
 		for _, d := range blockGetDetails {
 			calls = append(calls, budgetCall{"pacto_block_get", map[string]any{"ref": pgRef, "detail": d}})
 		}
 		for _, c := range calls {
-			row := budgetRow(t, "mcp", c.tool)
+			read := c.tool
+			if c.args["touched"] == true {
+				read += " touched"
+			}
+			row := budgetRow(t, "mcp", read)
 			var size int
 			took := medianOf(func() {
 				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: c.tool, Arguments: c.args})
@@ -183,6 +189,17 @@ func TestAgentBudgetBlocks(t *testing.T) {
 			}
 		}
 	}
+}
+
+// touchedInventory is an inventory of n managed objects with long names,
+// paged as the app's is.
+func touchedInventory(n int) pagedInventory {
+	inv := make(pagedInventory, n)
+	for i := range inv {
+		inv[i] = block.TouchedObject{GVK: block.GVK{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Kind: "Kustomization"}, Namespace: "team-" + strconv.Itoa(i%40),
+			Name: "service-" + strconv.Itoa(i) + "-delivery", Relation: block.RelationManaged, Block: "service-" + strconv.Itoa(i), Service: "service-" + strconv.Itoa(i), Environment: "production"}
+	}
+	return inv
 }
 
 // TestAgentBudgetStatsRecords: pacto_stats with metric answers within its

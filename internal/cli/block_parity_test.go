@@ -192,6 +192,8 @@ func TestBlockStartParity(t *testing.T) {
 		"External":      {[]string{"external:stripe", "--offering", "payments"}, map[string]any{"external": map[string]any{"identity": "stripe", "offering": "payments"}}, nil},
 		"UpgradeOrigin": {[]string{"upgrade-origin:reg.io/acme/paths/http:2.0.0@sha256:q"}, map[string]any{"upgrade_origin": map[string]any{"to": "reg.io/acme/paths/http:2.0.0@sha256:q"}}, nil},
 		"Revision":      {[]string{"revision:sha256:r"}, map[string]any{"revision": map[string]any{"digest": "sha256:r"}}, nil},
+		// No kind reads what runs yet, so every surface refuses adopt-live alike: TestAdoptLiveRefusalParity.
+		"AdoptLive": {},
 		// Variables are no start of their own: they set a golden-path start's template variables.
 		"Variables": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--variables", writeFile(t, "variables.yaml", "replicas: 3\n")},
 			map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"}, map[string]any{"variables": map[string]any{"replicas": 3}}},
@@ -204,6 +206,7 @@ func TestBlockStartParity(t *testing.T) {
 			t.Errorf("start %s has no parity row", f.Name)
 		}
 	}
+	delete(starts, "AdoptLive")
 	for name, st := range starts {
 		cli := s.cli(t, append([]string{"service/orders", "--registry", "reg.io/acme", "--owner", "team-a", "--version", "1.2.0", "--start"}, st.cli...)...)
 		args := map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme", "owner": "team-a", "version": "1.2.0", "start": st.args}
@@ -212,6 +215,43 @@ func TestBlockStartParity(t *testing.T) {
 		if cli.IntentDigest == "" {
 			t.Errorf("%s: no intent digest: %+v", name, cli)
 		}
+	}
+}
+
+// TestAdoptLiveRefusalParity: an adopt-live start on a kind that reads
+// nothing running is refused with one code, path and message by pacto
+// block plan, pacto_block_plan and POST /api/block/plan.
+func TestAdoptLiveRefusalParity(t *testing.T) {
+	s := newBlockSurfaces(t)
+	type refused struct {
+		Refusal refusal.Refusal `json:"refusal"`
+	}
+	var cli, mcp refused
+	out, _, _ := runRoot(t, s.d, nil, "block", "plan", "service/orders", "--registry", "reg.io/acme", "--owner", "team-a", "--version", "1.2.0", "--start", "adopt-live", "-o", "json")
+	if err := json.Unmarshal([]byte(out), &cli); err != nil {
+		t.Fatal(err, out)
+	}
+	args := map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme", "owner": "team-a", "version": "1.2.0", "start": map[string]any{"adopt_live": true}}
+	res, err := s.session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: args})
+	if err != nil || !res.IsError {
+		t.Fatal(err, res)
+	}
+	data, _ := json.Marshal(res.StructuredContent)
+	_ = json.Unmarshal(data, &mcp)
+	body, _ := json.Marshal(args)
+	r := httptest.NewRequest(http.MethodPost, "/api/block/plan", bytes.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.http.ServeHTTP(w, r)
+	var route refusal.Refusal
+	_ = json.Unmarshal(w.Body.Bytes(), &route)
+	for what, got := range map[string]refusal.Refusal{"cli": cli.Refusal, "mcp": mcp.Refusal, "route": route} {
+		if got.Code != refusal.ArgumentInvalid || got.Path != "start.adopt_live" || got.Message != cli.Refusal.Message || got.Message == "" {
+			t.Errorf("%s: %+v", what, got)
+		}
+	}
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("route status %d", w.Code)
 	}
 }
 

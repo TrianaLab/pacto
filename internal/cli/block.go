@@ -80,7 +80,10 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
   pacto block list --kind offering --consumable
 
   # The objects Pacto manages, before an operator upgrade relabels them
-  pacto block list --touched --relation managed -o json`,
+  pacto block list --touched --relation managed -o json
+
+  # The objects Pacto touches in production whose name holds orders
+  pacto block list --touched --environment production --q orders`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			q.Kind, q.Relation, q.State, q.Source = block.Kind(kind), block.Relation(relation), block.State(state), block.Source(source)
@@ -128,6 +131,9 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	f.IntVar(&q.Limit, "limit", 0, fmt.Sprintf("the most blocks on one page (at most %d)", block.MaxListPage))
 	f.BoolVar(&q.Touched, "touched", false, "list the objects Pacto touches instead of blocks")
 	f.StringVar(&relation, "relation", "", "with --touched, list only this relation: managed, adopted, wrapped or observed")
+	f.StringVar(&q.Q, "q", "", "keep only the blocks or objects whose name holds this text, ignoring case")
+	f.StringVar(&q.Environment, "environment", "", "with --touched, keep only the objects of this environment")
+	f.StringVar(&q.Installation, "installation", "", "with --touched, list the objects of this installation; another installation's objects are not read yet, which the page says as partial")
 	f.StringVarP(&output, "output", "o", "text", "output: text or json")
 	return cmd
 }

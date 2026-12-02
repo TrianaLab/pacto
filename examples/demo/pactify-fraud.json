@@ -26,6 +26,11 @@
       "path": "pacto.yaml",
       "action": "add",
       "content": "# Written by pacto init from Dockerfile, k8s/deployment.yaml, k8s/service.yaml.\n# Check it, then see what publishing would do: pacto ci\npactoVersion: \"2.6\"\nservice:\n  name: fraud\n  owner:\n    team: risk\nworkload: service\n"
+    },
+    {
+      "path": "AGENTS.md",
+      "action": "add",
+      "content": "\u003c!-- pacto:agents --\u003e\n## Pacto\n\npacto.yaml describes this service. Work with it through Pacto: `pacto mcp` serves its\ntools to an agent and `pacto skills` prints what an agent needs to know.\n\n- Check a change with pacto_check and plan it with pacto_block_plan or\n  pacto_delivery_operation_plan before it applies.\n- Operate through Pacto; use the cluster directly only for break-glass.\n"
     }
   ],
   "inferred": {

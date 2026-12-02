@@ -53,7 +53,7 @@ export interface paths {
         };
         /**
          * Read one building block
-         * @description Reads one pinned block: its kind, outputs, requirements and setup providers, or with detail one view (schema, input_schema, setup, code, graph or suite).
+         * @description Reads one pinned block: its kind, outputs, requirements and setup providers, or with detail one view (schema, input_schema, setup, code, graph or suite). Detail schema answers one page of the block's fields, narrowed by path.
          */
         get: operations["block-get"];
         put?: never;
@@ -73,7 +73,7 @@ export interface paths {
         };
         /**
          * List building blocks
-         * @description Lists the building blocks a registry's organization index holds, one page at a time, in the index's order. A shared dashboard lists only the blocks your view of the fleet holds and counts the rest as hidden.
+         * @description Lists the building blocks a registry's organization index holds, one page at a time, in the index's order. A shared dashboard lists only the blocks your view of the fleet holds and counts the rest as hidden. With touched, a local dashboard lists the objects Pacto touches instead.
          */
         get: operations["block-list"];
         put?: never;
@@ -135,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Run a block's conformance suite
-         * @description Runs the conformance suite on a pinned block. A check that does not run keeps the verdict incomplete, never passed.
+         * @description Runs the conformance suite on a pinned block, or with change and intentDigest on the draft of a change you planned (a dashboard that writes only). A check that does not run keeps the verdict incomplete, never passed.
          */
         post: operations["block-test"];
         delete?: never;
@@ -1559,11 +1559,41 @@ export interface components {
                 [key: string]: string;
             };
         };
+        "Block.FieldDetail": {
+            binding?: string;
+            default?: unknown;
+            deprecated?: boolean;
+            description?: string;
+            enum?: unknown[] | null;
+            /** Format: double */
+            maximum?: number;
+            /** Format: double */
+            minimum?: number;
+            path: string;
+            reference: string;
+            required?: boolean;
+            type?: string;
+        };
+        "Block.GVK": {
+            group?: string;
+            kind: string;
+            version: string;
+        };
         "Block.Note": {
             code: string;
             message: string;
             next?: string;
             path?: string;
+        };
+        "Block.TouchedObject": {
+            block?: string;
+            environment?: string;
+            gvk: components["schemas"]["Block.GVK"];
+            legacy?: boolean;
+            name: string;
+            namespace?: string;
+            relation: string;
+            service?: string;
         };
         BlockAccept: {
             /** @description The dependency; empty accepts every proposed range */
@@ -1581,6 +1611,10 @@ export interface components {
             action?: "edit" | "delete" | "retire";
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
+            /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
+            edit?: {
+                [key: string]: unknown;
+            };
             /** @description Per environment, the values set there */
             environments?: {
                 [key: string]: {
@@ -1603,7 +1637,7 @@ export interface components {
             registry?: string;
             /** @description The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one */
             serviceKey?: string;
-            /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin or revision */
+            /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live */
             start?: {
                 [key: string]: unknown;
             };
@@ -1642,6 +1676,8 @@ export interface components {
         BlockDetail: {
             /** @description With detail code: the block's declarations as published */
             declarations?: string;
+            /** @description With detail schema: one page of the block's fields, each with its type, bounds, default, deprecation, the field it binds to and its reference page */
+            fields?: components["schemas"]["Block.FieldDetail"][] | null;
             /** @description With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference */
             inputSchema?: {
                 [key: string]: unknown;
@@ -1650,8 +1686,12 @@ export interface components {
             kind: string;
             /** @description The name consumers know the block by */
             name: string;
+            /** @description With detail schema: the cursor of the next page of fields; absent on the last */
+            nextCursor?: string;
             /** @description Where the block's draft came from: authored, inferred, wrapped, catalog or imported */
             origin?: string;
+            /** @description With detail schema: why the page may miss fields; absent when the schema was read whole */
+            partial?: string;
             /** @description What the block produces */
             produces?: components["schemas"]["BlockOutput"][] | null;
             /** @description With detail setup and a provider: the provider */
@@ -1660,10 +1700,8 @@ export interface components {
             ref: string;
             /** @description What the block needs from elsewhere */
             requires?: components["schemas"]["BlockNeed"][] | null;
-            /** @description With detail schema: the block's closed parameters, tiers included */
-            schema?: {
-                [key: string]: unknown;
-            };
+            /** @description With detail schema: the version of the kind's schema the fields were read from */
+            schemaVersion?: string;
             /** @description The providers the block has setup steps for */
             setup?: string[] | null;
             /** @description Who signed the block, set only when its signature verified */
@@ -1683,6 +1721,8 @@ export interface components {
             hidden: number;
             /** @description The cursor of the next page; absent on the last */
             nextCursor?: string;
+            /** @description With touched: the objects Pacto touches on this page, each with its relation */
+            objects?: components["schemas"]["Block.TouchedObject"][] | null;
             /** @description Why the page may miss blocks; absent when the index was read whole */
             partial?: string;
             /** @description Always false: the index is read live, so a page can shift when it changes */
@@ -1716,6 +1756,10 @@ export interface components {
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
             refusals?: components["schemas"]["Refusal.Refusal"][] | null;
+            /** @description The objects the draft writes at its defaults, every secret value scrubbed */
+            render?: {
+                [key: string]: unknown;
+            }[] | null;
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
         };
@@ -1729,6 +1773,10 @@ export interface components {
             action?: "edit" | "delete" | "retire";
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
+            /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
+            edit?: {
+                [key: string]: unknown;
+            };
             /** @description Per environment, the values set there */
             environments?: {
                 [key: string]: {
@@ -1753,7 +1801,7 @@ export interface components {
             registry?: string;
             /** @description The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one */
             serviceKey?: string;
-            /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin or revision */
+            /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live */
             start?: {
                 [key: string]: unknown;
             };
@@ -1792,8 +1840,12 @@ export interface components {
             verdict: "passed" | "failed" | "not run";
         };
         BlockTestInput: {
-            /** @description The block's reference, oci://repo:version@digest */
-            ref: string;
+            /** @description With intentDigest: the change you planned with POST /api/block/plan, whose draft is tested */
+            change?: components["schemas"]["BlockChangeInput"];
+            /** @description The intentDigest of the plan you reviewed: a plan that moved since fails the first check */
+            intentDigest?: string;
+            /** @description The block's reference, oci://repo:version@digest; or change and intentDigest */
+            ref?: string;
         };
         BlockView: {
             /** @description The block's kind, such as service, offering or golden-path */
@@ -11568,6 +11620,12 @@ export interface operations {
                 detail?: "schema" | "input_schema" | "setup" | "code" | "graph" | "suite";
                 /** @description With detail setup: the provider whose setup steps to answer */
                 provider?: string;
+                /** @description With detail schema: the field to explain and the fields under it */
+                path?: string;
+                /** @description With detail schema: nextCursor of the previous page, with the same ref and path */
+                cursor?: string;
+                /** @description With detail schema: fields per page (0 = 50; one page holds at most 50) */
+                pageSize?: number;
             };
             header?: never;
             path?: never;
@@ -11602,7 +11660,17 @@ export interface operations {
                 kind?: string;
                 /** @description The registry whose organization index is listed, as host/path; the dashboard's when empty */
                 registry?: string;
-                /** @description nextCursor of the previous page, with the same kind and registry */
+                /** @description List the objects Pacto touches instead of blocks; a local dashboard only, since they are read with its own cluster credentials */
+                touched?: boolean;
+                /** @description With touched, list only objects of this relation */
+                relation?: "managed" | "adopted" | "wrapped" | "observed";
+                /** @description Keep only the blocks or objects whose name holds this text, ignoring case */
+                q?: string;
+                /** @description With touched, keep only the objects of this environment */
+                environment?: string;
+                /** @description With touched, list the objects of this installation; another installation's objects are not read yet, which partial says */
+                installation?: string;
+                /** @description nextCursor of the previous page, with the same arguments */
                 cursor?: string;
                 /** @description Blocks per page (0 = 50; one page holds at most 50) */
                 pageSize?: number;

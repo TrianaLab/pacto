@@ -61,7 +61,7 @@ func TestEveryReadHasABudgetRow(t *testing.T) {
 	d := fleet.Budgets().Defaults
 	for _, r := range fleet.Budgets().Reads {
 		rows[r.Surface+" "+r.Read] = r
-		if r.Surface == "mcp" && tools[r.Read] == nil {
+		if r.Surface == "mcp" && tools[strings.Fields(r.Read)[0]] == nil { // a row may name one view of a tool: "pacto_block_list touched"
 			t.Errorf("row for %s, which no server registers", r.Read)
 		}
 		if r.MS3000 > 300 || r.MS10000 > 1000 || r.MS3000 < 100 || (r.Bytes > d.AnswerBytes && r.Note == "") {

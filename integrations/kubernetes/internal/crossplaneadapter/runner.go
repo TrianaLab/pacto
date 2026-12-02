@@ -33,6 +33,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -399,6 +400,9 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 			return why, err
 		}
 		ann[AnnotationWrapPhase] = WrapManaged
+	}
+	if ann[AnnotationWrapPhase] == WrapManaged {
+		ann[block.AnnotationRelation] = string(block.RelationWrapped)
 	}
 	obj.SetAnnotations(ann)
 	if r, ok, _ := unstructured.NestedMap(existingObject(existing), "spec", restoreKey); ok && c.Restore == nil {

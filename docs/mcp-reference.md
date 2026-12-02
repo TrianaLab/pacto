@@ -99,6 +99,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_fleet_overview` | 8192 | 300 | 500 |  |
 | mcp | `pacto_fleet_revision_document` | 8192 | 100 | 100 | the generated fleet publishes no document: one document a revision lists, as published |
 | mcp | `pacto_block_list` | 8192 | 100 | 100 |  |
+| mcp | `pacto_block_list touched` | 8192 | 100 | 100 | with touched: the first and the last page of an inventory of 2000 objects; the cluster read is bounded by the API server's own paging |
 | mcp | `pacto_block_get` | 8192 | 100 | 100 |  |
 | mcp | `pacto_stats` | 8192 | 100 | 100 | with metric: one page of the records behind a number; the registry read is bounded apart |
 | cli | `fleet search` | 53248 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
@@ -353,6 +354,12 @@ path or any other kind the installation registers.
 
 - `pacto_block_list`, `pacto_block_get`, `pacto_block_check` and
   `pacto_block_test` read, check and test published blocks.
+  `pacto_block_list` with `touched` lists the objects Pacto touches, narrowed
+  by `relation`, `q`, `environment` and `installation`, from a stdio server
+  only. `pacto_block_get` with `detail: schema` answers one page of fields,
+  narrowed by `path`. `pacto_block_test` tests the draft of a plan by its
+  `intent_digest`, and with `sandbox` and `stage` a stdio server starts a
+  test instance of an offering whose producers declare no cost.
 - `pacto_block_plan` plans one change and writes nothing. It returns the
   exact `declarations` it would publish, the `files` of a new draft, the codes
   that need a person and the `intentDigest`. `start` says where a new draft
@@ -362,7 +369,11 @@ path or any other kind the installation registers.
   `external` (a claim of an external system), `inferred` (an inferred
   offering or golden path) or `golden_path` (a service created from a golden
   path, with its offering values under `values` and `environments`).
-  `accept` takes the ranges a service accepts.
+  `accept` takes the ranges a service accepts. `edit` sets fields of a
+  document kind by dotted path, such as a ladder's
+  `environments.<env>.offerings` or `ladders.<ladder>.gates.<segment>`.
+  The answer's `render` lists the objects the draft writes at its defaults,
+  with every secret value scrubbed.
 - `pacto_block_publish` writes the plan the agent reviewed, by its
   `intent_digest`. Every MCP caller is an agent, so it writes a write-once
   draft that names the person in `on_behalf_of` (asserted, never verified);

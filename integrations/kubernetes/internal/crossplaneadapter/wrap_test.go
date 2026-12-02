@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
@@ -175,7 +176,7 @@ func TestWrapStaysObserveUntilRenderMatches(t *testing.T) {
 	obj, err := e.dyn.Resource(objectGVR).Namespace("team-billing").Get(t.Context(), "web-deployment", metav1.GetOptions{})
 	must(t, err)
 	if p, _, _ := unstructured.NestedStringSlice(obj.Object, "spec", "managementPolicies"); !slices.Equal(p, []string{"Observe"}) ||
-		e.object().GetAnnotations()[AnnotationWrapPhase] != "" {
+		e.object().GetAnnotations()[AnnotationWrapPhase] != "" || e.object().GetAnnotations()[block.AnnotationRelation] != "" {
 		t.Fatalf("switched: %v %v", p, e.object().GetAnnotations())
 	}
 	// The same state is reported again once wrapReportEvery passed.
@@ -295,8 +296,8 @@ func TestWrapSwitchNeverAddsDelete(t *testing.T) {
 	e.dyn.ClearActions()
 	e.push(e.key, manage(2))
 	e.tick()
-	if e.object().GetAnnotations()[AnnotationWrapPhase] != WrapManaged {
-		t.Fatalf("not switched: %v", e.object().GetAnnotations())
+	if a := e.object().GetAnnotations(); a[AnnotationWrapPhase] != WrapManaged || a[block.AnnotationRelation] != string(block.RelationWrapped) {
+		t.Fatalf("not switched, or no wrapped relation: %v", a)
 	}
 	// The adapter writes the composite alone: the composition moves each
 	// composed resource to managed, and its managed policies list no Delete.
@@ -311,8 +312,8 @@ func TestWrapSwitchNeverAddsDelete(t *testing.T) {
 	// A later update keeps the switch.
 	e.push(e.key, intent(3, delivery.ProvisionUpdate, values(30)))
 	e.tick()
-	if e.object().GetAnnotations()[AnnotationWrapPhase] != WrapManaged {
-		t.Fatalf("a later update dropped the switch: %v", e.object().GetAnnotations())
+	if a := e.object().GetAnnotations(); a[AnnotationWrapPhase] != WrapManaged || a[block.AnnotationRelation] != string(block.RelationWrapped) {
+		t.Fatalf("a later update dropped the switch or the relation: %v", a)
 	}
 	// Managed already: the same switch again changes nothing.
 	obj, err := e.dyn.Resource(objectGVR).Namespace("team-billing").Get(t.Context(), "web-deployment", metav1.GetOptions{})
