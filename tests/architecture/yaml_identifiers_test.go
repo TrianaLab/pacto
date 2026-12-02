@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"gopkg.in/yaml.v3"
 )
 
@@ -38,6 +39,8 @@ var upstreamValues = []string{
 	"0 2 * * *",
 	// The upstream project a starter offering names as its producer.
 	"external-dns",
+	// Crossplane provider API groups the chart refuses as a member grant.
+	"secrets.crossplane.io", "kubernetes.crossplane.io", "kubernetes.m.crossplane.io",
 }
 
 // releasedValues shipped in a released pactoVersion (2.4 or older) before
@@ -62,6 +65,10 @@ var identifierRoots = []string{"pkg/validation/schema", "pkg/block/schema", "cat
 func TestYAMLValuesAreIdentifiers(t *testing.T) {
 	root := repoRoot(t)
 	allowed := slices.Concat(upstreamValues, releasedValues)
+	// Block kind names are the CLI's own tokens (pacto block plan golden-path).
+	for _, k := range block.Kinds() {
+		allowed = append(allowed, string(k.Kind))
+	}
 	checked := 0
 	for _, r := range identifierRoots {
 		err := filepath.WalkDir(filepath.Join(root, r), func(p string, d fs.DirEntry, err error) error {
