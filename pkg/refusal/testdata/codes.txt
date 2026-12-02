@@ -115,6 +115,7 @@ PublicRouteWithoutTLS
 SchemaTooLarge
 OfferingRefNotPinned
 UIExposedWithoutLogin
+ParameterNotBelow
 NoPrincipal
 SelfPrincipal
 NotAPerson

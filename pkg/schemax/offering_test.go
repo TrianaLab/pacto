@@ -85,13 +85,15 @@ func TestOpenPathsUnknownKeywordValues(t *testing.T) {
 "zone":{"type":"string","x-pacto-allowed":"zones"},
 "cert":{"type":"string","x-pacto-dependency":"certificate"},
 "bad":{"type":"string","x-pacto-dependency":"Not A Label"},
+"renew":{"type":"integer","x-pacto-below":"duration"},
+"lower":{"type":"integer","x-pacto-below":"no such-name"},
 "x-pacto-allowed":{"type":"string","default":{"x-pacto-allowed":"nope"}},
 "tls":{"type":"object","additionalProperties":false,"properties":{"certificate":{"type":"string"}}}},
 "allOf":[{"if":{"required":["host"]},"then":{"required":["tls"],"x-pacto-refusal":"PublicRouteWithoutTLS","description":"d"}},
 {"if":{"required":["zone"]},"then":{"required":["tls"],"x-pacto-refusal":"MadeUpCode"}},
 {"then":{"x-pacto-refusal":"ALLOWED_LIST_UNCHECKED"}}]}`)
 	want := []string{"schema.allOf[1].then.x-pacto-refusal", "schema.allOf[2].then.x-pacto-refusal",
-		"schema.properties.bad.x-pacto-dependency", "schema.properties.zone.x-pacto-allowed"}
+		"schema.properties.bad.x-pacto-dependency", "schema.properties.lower.x-pacto-below", "schema.properties.zone.x-pacto-allowed"}
 	if got := OpenPaths(doc); !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
 	}

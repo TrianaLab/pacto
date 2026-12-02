@@ -870,7 +870,7 @@ func TestFleetToolsDescribeInferredEdgesAndReplacements(t *testing.T) {
 // The attention and status tools name the provisioning category and its codes.
 func TestFleetAttentionToolDescribesProvisioning(t *testing.T) {
 	for _, d := range []string{fleetAttentionTool().Description, fleetStatusTool().Description} {
-		for _, want := range []string{"provisioning", "PROVISIONING_FAILED", "PROVISIONING_STALE", "PROVISIONING_EXPIRING"} {
+		for _, want := range []string{"provisioning", "PROVISIONING_FAILED", "PROVISIONING_STALE", "PROVISIONING_EXPIRING", "PROVISIONING_NOT_READY"} {
 			if !strings.Contains(d, want) {
 				t.Errorf("description lacks %s:\n%s", want, d)
 			}

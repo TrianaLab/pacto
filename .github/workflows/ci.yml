@@ -933,6 +933,11 @@ jobs:
       # composition functions in Docker. Under CI a missing CLI fails them.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
+      # Every render runs crossplane:stable in Docker with a 60-second pull
+      # deadline; dozens of parallel renders racing for the first pull time
+      # out, so it is pulled once before them.
+      - name: Pull the image crossplane render runs
+        run: for i in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
       - run: make ci-gates
 
   artifact-drift:

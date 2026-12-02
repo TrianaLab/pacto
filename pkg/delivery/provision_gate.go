@@ -339,7 +339,7 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 	unread := map[fleet.ServiceKey]bool{}
 	for _, rep := range holderReports(in, r) {
 		held, ok := holderValues(in, rep)
-		if !ok {
+		if !ok || hidesHost(hosts, held) {
 			unread[rep.ServiceKey] = true
 			continue
 		}
@@ -369,7 +369,21 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 // service's configuration of r's offering in the Stage's environment.
 func holderReports(in PlanInput, r validation.ResolvedConfigRef) []fleet.ProvisioningRecord {
 	repo, _, _ := contract.SplitOCIRef(r.Ref)
-	return slices.DeleteFunc(observedReports(in.Snapshot, ""), func(rep fleet.ProvisioningRecord) bool {
+	reps := observedReports(in.Snapshot, "")
+	// The snapshot keeps only reports of the revisions it holds; a resource
+	// an earlier revision provisioned, and no later provision changed, is
+	// reported under that earlier revision and still holds its host.
+	for _, raw := range in.Provisioned {
+		rep := fleet.ProvisioningRecord{ServiceKey: fleet.NewServiceKeyDomain(raw.Domain, raw.Service), Service: raw.Service, Domain: raw.Domain,
+			Digest: raw.Digest, Kind: raw.Kind, Name: raw.Name, Environment: raw.Environment, Provider: raw.Provider,
+			ExternalRef: raw.ExternalRef, Outcome: raw.Outcome, ObservedAt: raw.ObservedAt, Verified: raw.Verified}
+		if rep.Verified && rep.Outcome == string(evidence.Observed) && !slices.ContainsFunc(reps, func(o fleet.ProvisioningRecord) bool {
+			return o.ServiceKey == rep.ServiceKey && o.Digest == rep.Digest && o.Kind == rep.Kind && o.Name == rep.Name && o.Environment == rep.Environment
+		}) {
+			reps = append(reps, rep)
+		}
+	}
+	return slices.DeleteFunc(reps, func(rep fleet.ProvisioningRecord) bool {
 		return rep.Environment != in.Stage.Environment || rep.Kind != "configuration" || ownReport(in, rep) ||
 			rep.Provider != path.Base(repo) && rep.Provider != r.Offering.Service.Offering
 	})
@@ -408,8 +422,38 @@ func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, b
 	if vals, ok := in.StatusValues[rep.Digest][rep.Name]; ok {
 		return vals, true
 	}
+	if vals, ok := revisionValues(in, rep, rep.Digest); ok {
+		return vals, true
+	}
+	// A report of a revision the snapshot does not hold is of a resource no
+	// later provision changed: the service's revision here sets its values.
 	for _, rev := range in.Snapshot.Revisions {
-		if rev.ServiceKey != rep.ServiceKey || rev.Digest != rep.Digest || rev.Contract == nil {
+		if rev.ServiceKey == rep.ServiceKey && rev.Digest != rep.Digest {
+			if vals, ok := in.StatusValues[rev.Digest][rep.Name]; ok {
+				return vals, true
+			}
+			if vals, ok := revisionValues(in, rep, rev.Digest); ok {
+				return vals, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// hidesHost reports whether held omits an object one of hosts lies in: the
+// host the holder sets there is unknown.
+func hidesHost(hosts []validation.AllowedValue, held map[string]any) bool {
+	return slices.ContainsFunc(hosts, func(h validation.AllowedValue) bool {
+		_, hidden := held[h.Path[0]].(omittedObject)
+		return len(h.Path) > 1 && hidden
+	})
+}
+
+// revisionValues is the values rep's configuration sets in the snapshot's
+// revision digest of rep's service; false when the snapshot holds none.
+func revisionValues(in PlanInput, rep fleet.ProvisioningRecord, digest string) (map[string]any, bool) {
+	for _, rev := range in.Snapshot.Revisions {
+		if rev.ServiceKey != rep.ServiceKey || rev.Digest != digest || rev.Contract == nil {
 			continue
 		}
 		for _, c := range rev.Contract.Configurations {

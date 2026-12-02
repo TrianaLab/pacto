@@ -158,9 +158,9 @@ To use another Gateway API implementation:
 
 Routes and certificates keep serving HTTPS with the same contracts. The
 reference `oidc-auth` composition composes an Envoy Gateway `SecurityPolicy`,
-so with another implementation it reads `Ready` False with its reason, raised
-as a `provisioning` attention item. Replace it with an `oidc-auth`
-composition for your implementation: publish it as your own `oidc-auth`
-package, as
+so with another implementation it reads `Composed` False with the reason
+`SecurityPolicyNotServed`, raised as `PROVISIONING_NOT_READY` naming it.
+Replace it with an `oidc-auth` composition for your implementation: publish
+it as your own `oidc-auth` package, as
 [Replace or remove an entry](starter-catalog.md#replace-or-remove-an-entry)
 describes. Contracts do not change.

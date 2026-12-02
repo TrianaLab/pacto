@@ -213,8 +213,9 @@ test-acceptance-kind-idp-starter:
 # offerings (an inferred XRD it accepts, one it pushes) are listed and
 # consumed like the copied starter ones; a starter offering is replaced and
 # another removed with registry and cluster operations, a second copy keeps
-# the replacement; NGINX Gateway Fabric replaces Envoy Gateway with the same
-# contract. The operator image and the chart keep their digests throughout.
+# the replacement; one contract consumes the organization's own offering
+# beside the starter exposure offerings on Envoy Gateway and serves HTTPS.
+# The operator image and the chart keep their digests throughout.
 test-acceptance-kind-idp-starter-extend:
 	bash tests/acceptance/kind/idp-starter-extend.sh
 

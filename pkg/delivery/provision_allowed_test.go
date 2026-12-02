@@ -125,6 +125,28 @@ func TestGateRefusesHostHeldByAnotherService(t *testing.T) {
 	}
 }
 
+// TestGateHeldHostReportedUnderAnEarlierRevision: billing moved to a new
+// revision whose provision left its route alone, so the route's report names
+// the earlier revision, which the snapshot does not hold (it drops the
+// report); the host is still held, with the values the running revision sets.
+func TestGateHeldHostReportedUnderAnEarlierRevision(t *testing.T) {
+	in := exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+	holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
+	rep := in.Snapshot.Provisioning[0]
+	in.Snapshot.Provisioning = nil
+	in.Provisioned = []fleet.RawProvisioning{{Service: rep.Service, Digest: c3, Kind: rep.Kind, Name: rep.Name, Environment: rep.Environment,
+		Provider: rep.Provider, ExternalRef: rep.ExternalRef, Outcome: rep.Outcome, ObservedAt: rep.ObservedAt, Verified: true}}
+	v := parametersOf(t, in)
+	if v.Result != Fail || v.Citation["code"] != string(refusal.HostNotAllowed) || !strings.Contains(v.Message, "is held by billing in staging") {
+		t.Fatalf("got %+v", v)
+	}
+	// An unverified report holds nothing.
+	in.Provisioned[0].Verified = false
+	if v := parametersOf(t, in); v.Result != Pass {
+		t.Fatalf("unverified: %+v", v)
+	}
+}
+
 // TestGateHeldHostNeverNamesAHiddenHolder: a holder outside the caller's
 // view or the Stage's namespace refuses unnamed, one whose values cannot be
 // read or whose report is stale is Unknown, and unread evidence is Unknown.
@@ -213,7 +235,7 @@ func TestGateReadsHolderFromPactoStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	vals := StatusValues([]PactoView{p, {}})
-	if len(vals[c1]) != 1 || vals[c1]["route"]["host"] != "invoices.apps.acme.io" {
+	if len(vals[c1]) != 2 || vals[c1]["route"]["host"] != "invoices.apps.acme.io" || vals[c1]["nested"]["tls"] != (omittedObject{}) {
 		t.Fatalf("status values = %+v", vals)
 	}
 	in := exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
@@ -221,5 +243,14 @@ func TestGateReadsHolderFromPactoStatus(t *testing.T) {
 	in.Snapshot.Revisions, in.StatusValues = nil, vals
 	if v := parametersOf(t, in); v.Result != Fail || !strings.Contains(v.Message, "is held by billing in staging") {
 		t.Fatalf("got %+v", v)
+	}
+	// An object beside the host (the route's tls) leaves the host readable.
+	vals[c1]["route"]["tls"] = omittedObject{}
+	if v := parametersOf(t, in); v.Result != Fail || !strings.Contains(v.Message, "is held by billing in staging") {
+		t.Fatalf("beside an object: %+v", v)
+	}
+	// A host inside an object the status omits is unknown, never free.
+	if !hidesHost([]validation.AllowedValue{{Path: []string{"tls", "host"}, Value: "x"}}, vals[c1]["nested"]) {
+		t.Fatal("a host inside an omitted object reads as known")
 	}
 }

@@ -823,7 +823,9 @@ func (q *Query) serviceCandidates(inferredOfferings bool) []EntityRef {
 	refs := make([]EntityRef, 0, len(q.snap.Services))
 	for _, s := range q.snap.Services {
 		if inferredOfferings && s.inferredOffering != nil {
-			refs = append(refs, q.inferredOfferingRef(s, accepted))
+			if !q.snap.unobservedOffering(s) {
+				refs = append(refs, q.inferredOfferingRef(s, accepted))
+			}
 			continue
 		}
 		refs = append(refs, q.serviceListRef(s, created[s.Key]))
@@ -836,7 +838,7 @@ func (q *Query) inferredOfferingRefs() []EntityRef {
 	accepted := q.acceptedOfferings()
 	var refs []EntityRef
 	for _, s := range q.snap.Services {
-		if s.inferredOffering != nil {
+		if s.inferredOffering != nil && !q.snap.unobservedOffering(s) {
 			refs = append(refs, q.inferredOfferingRef(s, accepted))
 		}
 	}

@@ -1,6 +1,7 @@
 # Class issued of TLSCertificate: a cert-manager Certificate for the host
-# from the named ClusterIssuer, its key pair in the Secret <name>-tls. The
-# XR status copies the certificate's notAfter into expiresAt, so an
+# from the named ClusterIssuer, valid durationDays and renewed
+# renewBeforeDays before it expires, its key pair in the Secret
+# <name>-tls. The XR status copies the certificate's notAfter into expiresAt, so an
 # expiring certificate reaches the fleet; a certificate that is not issued
 # sets condition Issued to False with cert-manager's message.
 #
@@ -8,9 +9,10 @@
 # operator chart's ConfigMap pacto-operator-idp-allowed in
 # pacto-operator-system (the chart installed as release pacto-operator in
 # that namespace) and composes nothing for a host outside the allowed
-# domains, an issuer outside the allowed issuers or when the lists cannot
-# be read. It sets condition Composed to False with the reason, and the XR
-# reads Ready False.
+# domains, an issuer outside the allowed issuers, a renewBeforeDays not
+# below durationDays (cert-manager refuses such a Certificate) or when the
+# lists cannot be read. It sets condition Composed to False with the
+# reason, and the XR reads Ready False.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -61,6 +63,9 @@ spec:
             {{- else if not (has $spec.issuer (default (list) $issuers)) }}
             {{- $reason = "IssuerNotAllowed" }}
             {{- $message = printf "issuer %s is outside the installation's allowed issuers" $spec.issuer }}
+            {{- else if ge (int (default 30 $spec.renewBeforeDays)) (int (default 90 $spec.durationDays)) }}
+            {{- $reason = "ParameterNotBelow" }}
+            {{- $message = printf "renewBeforeDays %d is not below durationDays %d" (int (default 30 $spec.renewBeforeDays)) (int (default 90 $spec.durationDays)) }}
             {{- end }}
             {{- end }}
             ---
@@ -107,6 +112,7 @@ spec:
               secretName: {{ $name }}-tls
               dnsNames: [{{ $host }}]
               issuerRef: {group: cert-manager.io, kind: ClusterIssuer, name: {{ $spec.issuer }}}
+              duration: {{ printf "%dh" (mul (default 90 $spec.durationDays) 24) }}
               renewBefore: {{ printf "%dh" (mul (default 30 $spec.renewBeforeDays) 24) }}
             ---
             apiVersion: catalog.pacto.trianalab.io/v1

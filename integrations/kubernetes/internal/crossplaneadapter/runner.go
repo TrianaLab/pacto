@@ -106,6 +106,9 @@ type Runner struct {
 	pending   []evidenceenvelope.Envelope
 	seq       uint64
 	wraps     map[string]*wrapTrack
+	// applied is what the adapter last reported of each object it applied,
+	// by namespace/name: its phase, reason and expiry, and when.
+	applied map[string]appliedTrack
 	// failedSeq is the intent the last ticks failed on, failedTries how
 	// many in a row.
 	failedSeq   int64
@@ -156,6 +159,7 @@ func (r *Runner) Tick(ctx context.Context) error {
 		return err
 	}
 	r.observeWraps(ctx)
+	r.observeApplied(ctx)
 	r.flush(ctx)
 	return nil
 }
@@ -286,7 +290,76 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	if o.phase == evidence.PhaseReady {
 		o.mismatches = Mismatches(c.Values, obj, sch.sensitive)
 	}
+	r.track(c.Namespace+"/"+c.Name, o)
 	return o, nil
+}
+
+// appliedTrack is the state the adapter last reported of an applied object,
+// and when.
+type appliedTrack struct {
+	sig string
+	at  time.Time
+}
+
+// track records o as what was last reported of the object at key.
+func (r *Runner) track(key string, o outcome) {
+	if r.applied == nil {
+		r.applied = map[string]appliedTrack{}
+	}
+	r.applied[key] = appliedTrack{sig: appliedSig(o), at: r.now()}
+}
+
+// appliedSig is the part of a report that, when it changes, is reported
+// again: the phase, the reason and the expiry.
+func appliedSig(o outcome) string {
+	exp := ""
+	if o.expiresAt != nil {
+		exp = o.expiresAt.UTC().Format(time.RFC3339)
+	}
+	return string(o.phase) + "|" + o.reason + "|" + exp
+}
+
+// observeApplied reports again every object the adapter applied whose phase,
+// reason or expiry changed since its last report (a certificate reissued, a
+// route a new gateway no longer serves), and every one unchanged for
+// wrapReportEvery so its report never goes stale. An observe-only wrap is
+// observeWraps'. A failed read is logged and read again on the next tick.
+//
+// ponytail: every object the adapter labelled is read on every tick, as in
+// observeWraps; watch them if a cluster holds more than a few hundred.
+func (r *Runner) observeApplied(ctx context.Context) {
+	xrds, err := r.xrds(ctx)
+	if err != nil {
+		r.Log.Error(err, "applied objects not observed; retrying on the next tick")
+		return
+	}
+	for i := range xrds {
+		f, err := formOfXRD(&xrds[i])
+		if err != nil {
+			continue
+		}
+		list, err := r.Dynamic.Resource(f.gvr).List(ctx, metav1.ListOptions{LabelSelector: LabelService})
+		if err != nil {
+			r.Log.Error(err, "applied objects not observed; retrying on the next tick", "kind", f.kind)
+			continue
+		}
+		for j := range list.Items {
+			obj := &list.Items[j]
+			key := obj.GetNamespace() + "/" + obj.GetName()
+			if obj.GetAnnotations()[AnnotationRevision] == "" || r.wraps[key] != nil {
+				continue
+			}
+			expires, unread := statusExpiry(obj)
+			o := outcome{phase: Phase(obj), ref: fleet.ManagedObjectRef(f.kind, obj.GetNamespace(), obj.GetName()),
+				expiresAt: expires, reason: reportReason(obj, unread)}
+			if t, ok := r.applied[key]; ok && t.sig == appliedSig(o) && r.now().Sub(t.at) < wrapReportEvery {
+				continue
+			}
+			r.track(key, o)
+			p, c := wrapContext(obj)
+			r.report(p, c, o)
+		}
+	}
 }
 
 // renderedBy names the object each configuration of p's consumer renders

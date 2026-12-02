@@ -23,11 +23,13 @@ chart renders when installed as release `pacto-operator` in that namespace.
 | `class` | contract | `issued` |
 | `host` | contract | a host under one of the allowed domains |
 | `issuer` | contract | one of the allowed issuers |
-| `renewBeforeDays` | tunable | 1 to 60, default 30 |
+| `durationDays` | tunable | 2 to 397, default 90 |
+| `renewBeforeDays` | tunable | 1 to 60, default 30, below `durationDays` |
 
-A host outside the allowed domains is refused with `HostNotAllowed` and an
-issuer outside the allowed issuers with `IssuerNotAllowed`, before anything
-is applied.
+A host outside the allowed domains is refused with `HostNotAllowed`, an
+issuer outside the allowed issuers with `IssuerNotAllowed` and a
+`renewBeforeDays` that is not below `durationDays` with `ParameterNotBelow`,
+before anything is applied.
 
 ## What the service reads
 

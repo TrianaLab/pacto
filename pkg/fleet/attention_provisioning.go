@@ -15,6 +15,7 @@ const (
 	codeProvisioningStale         = "PROVISIONING_STALE"
 	codeProvisioningNonconformant = "PROVISIONING_NONCONFORMANT"
 	codeProvisioningExpiring      = "PROVISIONING_EXPIRING"
+	codeProvisioningNotReady      = "PROVISIONING_NOT_READY"
 )
 
 // expiringWindow is how long before its expiry a resource raises
@@ -33,7 +34,9 @@ type provisioningUseKey struct {
 // provisioningAttention reports each resource whose effective phase is Failed,
 // each whose current signed report lists mismatches, each whose last report
 // is stale and about the use's current consumer revision and each whose
-// provider says it expires within expiringWindow or expired. A never-reported resource raises nothing: Unknown is every use's
+// provider says it expires within expiringWindow or expired, and each that a
+// current report says is Requested or Provisioning with the provider's reason,
+// such as a composition's Composed False reason. A never-reported resource raises nothing: Unknown is every use's
 // default. It reads the (possibly restricted) view: a hidden consumer's
 // reports are gone, and a visible consumer's report about a provider the
 // viewer may not see still raises its item, with the provider, adapter and
@@ -87,22 +90,8 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	consumer := q.snap.Services[k.from]
 	it := AttentionItem{Entity: serviceEntityRef(consumer), Service: string(k.from), Category: categoryProvisioning, Source: st.Source}
 	var state string
-	switch {
-	case st.Phase == "Failed":
-		it.Severity, it.Code, it.Summary, state = severityError, codeProvisioningFailed, "Resource failed to provision", " is Failed"
-	case st.Conformance == conformanceMismatch && st.Wrap != "":
-		it.Severity, it.Code, it.Summary, state = severityWarning, string(finding.CodeWrapWouldChangeWorkload), "Wrapped workload would change",
-			" stays observe-only: managing it would change "+strings.Join(st.Mismatches, ", ")
-	case st.Conformance == conformanceMismatch:
-		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
-			" differs from its request at "+strings.Join(st.Mismatches, ", ")
-	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
-		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
-	case st.ExpiresAt != nil && !st.ExpiresAt.After(q.snap.GeneratedAt):
-		it.Severity, it.Code, it.Summary, state = severityError, codeProvisioningExpiring, "Resource expired", " expired "+st.ExpiresAt.UTC().Format(time.RFC3339)
-	case st.ExpiresAt != nil && st.ExpiresAt.Sub(q.snap.GeneratedAt) <= expiringWindow:
-		it.Severity, it.Code, it.Summary, state = severityWarning, codeProvisioningExpiring, "Resource expires soon", " expires "+st.ExpiresAt.UTC().Format(time.RFC3339)
-	default:
+	it.Severity, it.Code, it.Summary, state = provisioningItemKind(st, current, q.snap.GeneratedAt)
+	if it.Code == "" {
 		return AttentionItem{}, false
 	}
 	where := " in " + cmp.Or(st.Environment, "default")
@@ -116,6 +105,35 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	it.Label = consumer.Name + ": " + providerName + where + state
 	it.Reason, it.NextStep = provisioningAttentionReason(st, k.hidden, where), provisioningNextStep(st, k.hidden)
 	return it, true
+}
+
+// provisioningItemKind is the severity, code, summary and label state of the
+// attention item st needs; an empty code when it needs none.
+func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, now time.Time) (severity, code, summary, state string) {
+	switch {
+	case st.Phase == "Failed":
+		return severityError, codeProvisioningFailed, "Resource failed to provision", " is Failed"
+	case st.Conformance == conformanceMismatch:
+		if st.Wrap != "" {
+			return severityWarning, string(finding.CodeWrapWouldChangeWorkload), "Wrapped workload would change",
+				" stays observe-only: managing it would change " + strings.Join(st.Mismatches, ", ")
+		}
+		return severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
+			" differs from its request at " + strings.Join(st.Mismatches, ", ")
+	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
+		return severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
+	case st.ExpiresAt != nil && !st.ExpiresAt.After(now):
+		return severityError, codeProvisioningExpiring, "Resource expired", " expired " + st.ExpiresAt.UTC().Format(time.RFC3339)
+	case st.ExpiresAt != nil && st.ExpiresAt.Sub(now) <= expiringWindow:
+		return severityWarning, codeProvisioningExpiring, "Resource expires soon", " expires " + st.ExpiresAt.UTC().Format(time.RFC3339)
+	case (st.Phase == "Requested" || st.Phase == "Provisioning") && st.Reason != "":
+		// The effective phase is the reported one only for a current report,
+		// so Reason is the provider's own words here, never Pacto's.
+		// A hidden provider's reason is dropped by Restrict, so this never
+		// names it.
+		return severityWarning, codeProvisioningNotReady, "Resource is not ready", " is not ready: " + st.Reason
+	}
+	return "", "", "", ""
 }
 
 // provisioningAttentionReason names who reported what, signed or unsigned, and when.

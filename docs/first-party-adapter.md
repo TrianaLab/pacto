@@ -100,9 +100,13 @@ reports no usage.
 
 A composition can say more through two status conventions the adapter reads
 into its report: `status.expiresAt` (RFC 3339) says when the resource stops
-being usable unless renewed, such as a certificate's end of validity, and the
-message of a `Ready` condition that is `False` says why. An expiry within 14
-days raises `PROVISIONING_EXPIRING`.
+being usable unless renewed, such as a certificate's end of validity, and a
+condition of the composition's own that is `False` beside a `False` `Ready`
+says why, reported as `<reason>: <message>`. An expiry within 14 days raises
+`PROVISIONING_EXPIRING`, and a resource that is not ready with such a reason,
+such as `Composed` `False` with `SecurityPolicyNotServed`,
+`PROVISIONING_NOT_READY` naming it. A resource Crossplane is only creating
+reports no reason.
 
 ## Delete a resource
 

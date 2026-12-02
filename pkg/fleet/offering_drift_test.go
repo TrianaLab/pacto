@@ -563,3 +563,29 @@ func TestContributionSource(t *testing.T) {
 		t.Fatalf("%+v %q", o, why)
 	}
 }
+
+// TestUnobservedInferredOfferingLeavesTheList: once its producer's fresh,
+// complete observation no longer lists it (its XRD was deleted), an inferred
+// offering leaves pacto fleet offerings --inferred; a partial or stale
+// observation proves nothing and keeps it.
+func TestUnobservedInferredOfferingLeavesTheList(t *testing.T) {
+	inferred := func(obs OfferingObservation) int {
+		q := offFleet(t, nil, []RawRevision{xbucket(2)}, []OfferingObservation{obs})
+		return len(offEntities(t, q, EntityFilter{Declaration: DeclarationInferred}).Entities)
+	}
+	if n := inferred(freshObs("xbucket")); n != 1 {
+		t.Fatalf("observed: %d rows", n)
+	}
+	if n := inferred(freshObs()); n != 0 {
+		t.Fatalf("no longer observed: %d rows", n)
+	}
+	partial := freshObs()
+	partial.Partial = "listing failed"
+	stale := freshObs()
+	stale.AsOf = ptrTime(fixedNow().Add(-48 * time.Hour))
+	for name, obs := range map[string]OfferingObservation{"partial": partial, "stale": stale} {
+		if n := inferred(obs); n != 1 {
+			t.Errorf("%s observation: %d rows", name, n)
+		}
+	}
+}

@@ -267,6 +267,22 @@ func TestSessionGuardClosesAtExpiry(t *testing.T) {
 		expect(t, sess.deadline.Equal(w.auth.expiry["carol"]), "deadline %v, token %v", sess.deadline, w.auth.expiry["carol"])
 	}
 	g.mu.Unlock()
+	// The guard marks carol's session opened once its initialize handler
+	// returns, which may be after her client read the answer: wait for it,
+	// as the prune skips a session still opening.
+	opened := func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		for _, sess := range g.sessions {
+			if sess.opening {
+				return false
+			}
+		}
+		return true
+	}
+	for deadline := time.Now().Add(5 * time.Second); !opened() && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
 	// The prune at the next initialize closes a session past its deadline.
 	g.now = func() time.Time { return time.Now().Add(2 * time.Minute) }
 	w.connect("dave")

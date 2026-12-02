@@ -170,6 +170,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `POLICY_VIOLATION` | `PolicyViolation` |
 | `PUBLISH_NEEDS_SERVICE_NAME` | `SchemaViolation` |
 | `PUBLISH_NEEDS_SERVICE_VERSION` | `InvalidVersion` |
+| `ParameterNotBelow` | `ConfigurationViolation` |
 | `ParameterNotDeclared` | `ConfigurationViolation` |
 | `ParameterOutOfRange` | `ConfigurationViolation` |
 | `ParameterRequired` | `MissingConfiguration` |

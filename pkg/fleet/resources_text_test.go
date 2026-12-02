@@ -51,7 +51,7 @@ func TestResourceLines(t *testing.T) {
 		Requested:          []RequestedConfiguration{{Provenance: ProvenanceDeclared}},
 		Provisioning: []ProvisioningStatus{
 			{Environment: "production", Entry: "db", Phase: StatusUnknown, ReportedPhase: "Ready", Provider: "aws", Source: "s", AsOf: &at, Reason: "stale"},
-			{Phase: "Ready", Source: "s", Verified: true},
+			{Phase: "Ready", Source: "s", Verified: true, ExpiresAt: &at},
 		},
 		Consumption: []ResourceConsumption{
 			{State: consumptionNotReported},
@@ -64,7 +64,7 @@ func TestResourceLines(t *testing.T) {
 		"requested (declared): none",
 		"requested values may be missing: the configurations list was cut",
 		"production db  Unknown (reported Ready)  aws  unsigned  asOf 2026-11-01T10:00:00Z: stale",
-		"-  Ready  signed",
+		"-  Ready  signed  expires 2026-11-01T10:00:00Z",
 		"usage: not reported by any provider; for live signals ask Mira (query_metric)",
 		"usage production: unknown: the usage report is not signed (reported cost 1 USD/P1M, unsigned)",
 		"usage: unknown: disagree (a, b)",
