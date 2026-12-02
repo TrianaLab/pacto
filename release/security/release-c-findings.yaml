@@ -1614,3 +1614,108 @@
   # CSV rows to TestNoSurfaceLeaksTheCanary over an audit trail holding the
   # canary in a rotate-secret operation and a refused provider call;
   # mutation: export the operation's parameters verbatim, the rows go red.
+# --- Phase P9: scans over the full release-C diff ---
+# Scanners on the branch (2026-12-02): govulncheck -tags kms on both modules,
+# npm audit --omit=dev (dashboard and root) and trivy fs HIGH/CRITICAL
+# fixable report nothing; CodeQL on refs/pull/641/head (62377e1cd) reports 0
+# for every language. Dependency review: no module is new since C_BASE
+# (github.com/google/jsonschema-go and go-securesystemslib, both MIT, moved
+# from indirect to direct for test imports only; the TUI modules are gone).
+- id: SEC-C-071
+  source: security-review
+  severity: medium
+  actor: A8
+  scenario: A viewer of a shared dashboard (GET /api/block/list?registry=) or a caller of an HTTP MCP server (pacto_block_list registry) named any host as the registry, and an index entry may name any host too -> the host read an organization index and pulled bundles from an address the caller chose, from inside the cluster network, before the view filtered the answer.
+  owner: 512-S7
+  files: [pkg/block/kernel.go, internal/app/block.go, pkg/dashboard/block.go, internal/mcp/block.go]
+  status: fixed
+  fix: 11a147415
+  tests:
+    - pkg/block.TestKernelListKeepsAViewedCallerInItsView
+    - internal/app.TestBlockRegistryList
+    - pkg/dashboard.TestBlockListRoute
+    - internal/mcp.TestViewedBlocksHideOutsideTheView
+  mutation: holdsVisible made to answer true for every caller; TestKernelListKeepsAViewedCallerInItsView went red (169.254.169.254/x read once); before the fix the TestBlockRegistryList hidden-entry case went red (the hidden ledger bundle was pulled and its failure made the page partial).
+  # A caller with no view (pacto block list, a local dashboard, stdio MCP)
+  # still lists any registry: that is the user's own process and network.
+# Re-check rows: the stories below were not on this branch when P9 ran.
+# Each names the scans P12 reruns over its diff after the wave-8 sync; a
+# finding there becomes its own row and this row closes on the rerun.
+- id: SEC-C-072
+  source: security-review
+  severity: low
+  actor: A3
+  scenario: 515-S13's diff (CI declares the environment, KB-S13-1, the GitHub Action) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 515-S13
+  files: [action.yml, integrations/github-action, internal/ci, .github/workflows]
+  status: open
+  # Re-check after 515-S13 merges: security-review chunk 7 over its diff;
+  # actionlint; CGO_ENABLED=0 go test ./tests/release/ -run
+  # 'Workflow|Action|Pin|Permission|Injection'; CodeQL actions alerts on the
+  # batch PR; kind P10 cases author_cannot_approve and no_canary_in_logs.
+- id: SEC-C-073
+  source: security-review
+  severity: low
+  actor: A6
+  scenario: 515-S14's diff (federation, pkg/ociindex checkpoints, OpenCost source, blocks.publishers kinds) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 515-S14
+  files: [pkg/ociindex, internal/fleetsrc]
+  status: open
+  # Re-check after 515-S14 merges: security-review chunks 5 and 8 over its
+  # diff (outbound fetch of child installations and OpenCost through
+  # netguard, credentials never in status); govulncheck both modules; kind
+  # P10 cases federation_write_refused, federation_alias_cycle_detected and
+  # checkpoint_tampered_rebuilds; SEC-C-067 canary rows.
+- id: SEC-C-074
+  source: security-review
+  severity: low
+  actor: A1
+  scenario: 515-S11's diff (agent-only infrastructure through offerings, its kind scenarios) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 515-S11
+  files: [internal/mcp, tests/acceptance/kind]
+  status: open
+  # Re-check after 515-S11 merges: security-review chunk 2 over its diff
+  # (every new MCP tool read-only over HTTP or scoped to the caller's view,
+  # no registry or host argument read for a remote caller, as SEC-C-071);
+  # kind P10 cases agent_infra_outside_offering and
+  # agent_zero_workload_writes.
+- id: SEC-C-075
+  source: security-review
+  severity: low
+  actor: A2
+  scenario: 511-S9's remaining diff (settings declaration and self-adoption, provider secretKeyRef, write scale, day-2 operations) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 511-S9
+  files: [pkg/delivery, integrations/kubernetes/charts/pacto-operator]
+  status: open
+  # Re-check after 511-S9 merges: security-review chunks 5 and 6 over its
+  # diff; helm-unittest and the RBAC inventory; Trivy image scan of the
+  # operator and delivery images on the batch PR; kind P10 cases
+  # agent_rollback_wider_scope_waits, break_glass_expires_with_operator_down
+  # and least_rbac_per_level; SEC-C-068 canary row.
+- id: SEC-C-076
+  source: security-review
+  severity: low
+  actor: A4
+  scenario: 515-S15's diff (pkg/vuln, pacto fleet affected, the vulnerabilities gate, scanner runs in pacto ci scan and the action) was not on the branch when P9 ran -> its code unread by the chunked review and the scanners.
+  owner: 515-S15
+  files: [pkg/vuln, pkg/delivery, pkg/publish, action.yml]
+  status: open
+  # Re-check after 515-S15 merges: security-review chunks 5, 7 and 8 over
+  # its diff (evidence bodies fetched bounded and judged by the signature
+  # verifier, unsigned evidence never clears the gate, scanner binaries
+  # pinned by sha256, no PATH-chosen tool run with a secret); govulncheck
+  # for the new parsers' modules; dependency review for any new module;
+  # /api/fleet/affected and pacto_fleet_affected scoped to the caller's
+  # view; P10 case referrer_deleted_holds for a deleted evidence referrer.
+- id: SEC-C-077
+  source: codeql
+  severity: low
+  actor: n/a
+  scenario: CodeQL, the Trivy image scans and dependency review analyse only a pull request ref, and this branch's commits are not on PR #641 yet -> the security fixes of P0 to P9 are unread by those scanners.
+  owner: 515-S13
+  files: [.github/workflows/security.yml]
+  status: open
+  # Re-check after the orchestrator batch-merges this branch into PR #641:
+  # open CodeQL alerts on refs/pull/641/merge are 0 (read each SARIF code
+  # flow, fix, never dismiss); security-required green; Trivy image
+  # fixable HIGH/CRITICAL 0; dependency review lists no new dependency.
