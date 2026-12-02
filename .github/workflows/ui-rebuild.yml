@@ -27,7 +27,7 @@ jobs:
   build:
     # Only Dependabot's frontend bumps need this; humans rebuild + commit the UI
     # themselves and ci-ui-drift catches them.
-    if: ${{ github.actor == 'dependabot[bot]' }}
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,8 +41,6 @@ jobs:
 
       - name: Package the rebuilt UI if it drifted
         id: drift
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           if [ -z "$(git status --porcelain pkg/dashboard/ui)" ]; then
             echo "Committed UI already matches the rebuild; nothing to do."
@@ -53,7 +51,6 @@ jobs:
           mkdir -p _ui_artifact
           # Tar the whole tree so deletions/renames apply cleanly on the other side.
           tar -C pkg/dashboard -cf _ui_artifact/ui.tar ui
-          printf '%s\n' "$PR_NUMBER" > _ui_artifact/pr-number
 
       - name: Upload the rebuilt UI
         if: steps.drift.outputs.changed == 'true'
