@@ -67,7 +67,7 @@ type Summary struct {
 	LastScan   time.Time `json:"lastScan,omitzero"`
 	Scanner    string    `json:"scanner,omitempty"`
 	Status     string    `json:"status" enum:"scanned,unknown"`
-	Reason     string    `json:"reason,omitempty" enum:"noSbom,notScanned,scanTooOld,evidenceUnsigned,evidenceUnreadable,sbomTooLarge" doc:"Why the status is unknown"`
+	Reason     string    `json:"reason,omitempty" enum:"noSbom,notScanned,scanTooOld,evidenceUnsigned,evidenceUnreadable,sbomTooLarge,indexIncomplete" doc:"Why the status is unknown"`
 	Untrusted  int       `json:"untrusted" doc:"Evidence documents attached and not verified: listed, never used"`
 }
 
@@ -80,21 +80,28 @@ func Summarize(e Evidence, o Options, ex []Exception) Summary {
 		return s
 	}
 	if e.Err != "" {
-		s.Status, s.Reason = SecurityUnknown, ReasonEvidenceUnreadable
+		s.Status, s.Reason = SecurityUnknown, e.errReason()
 	}
-	seen := map[string]bool{}
+	seen, pkgs := map[string]bool{}, map[string]bool{}
 	for _, v := range views(e) {
-		s.addImage(v, o, ex, seen)
+		s.addImage(v, o, ex, seen, pkgs)
 	}
 	return s
 }
 
-func (s *Summary) addImage(v imageView, o Options, ex []Exception, seen map[string]bool) {
+// addImage adds one image; seen holds the findings and pkgs the packages
+// already counted, so a package two images share (the bundle's own SBOM
+// read for both) counts once.
+func (s *Summary) addImage(v imageView, o Options, ex []Exception, seen, pkgs map[string]bool) {
 	if why := v.gateUnknown(o); why != "" && s.Status == SecurityScanned {
 		s.Status, s.Reason = SecurityUnknown, why
 	}
 	if len(v.inv) > 0 {
-		s.Packages += len(v.inv[0].Packages)
+		for _, p := range v.inv[0].Packages {
+			if k := firstOf(p.PURL, p.Name+"@"+p.Version); !pkgs[k] {
+				pkgs[k], s.Packages = true, s.Packages+1
+			}
+		}
 		s.SBOMFormat = Format(firstOf(string(s.SBOMFormat), string(v.inv[0].Format)))
 	}
 	for _, st := range v.vex {

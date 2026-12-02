@@ -446,3 +446,19 @@ func TestConcurrentSyncAndQuery(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// TestDefaultFieldsActionFallback: evidence another tool attached without
+// io.pacto.action reads the action of its artifact type; an annotated
+// action and any other type keep theirs, and the kind stays the type.
+func TestDefaultFieldsActionFallback(t *testing.T) {
+	for typ, want := range map[string]string{"application/spdx+json": "sbomAttached", "application/vnd.cyclonedx+json": "sbomAttached",
+		"application/vnd.pacto.scan.v1+json": "scanAttached", "application/sarif+json": "scanAttached", "application/vnd.osv+json": "scanAttached",
+		"application/vnd.openvex+json": "vexAttached", "application/vnd.in-toto+json": ""} {
+		if got := defaultFields(Descriptor{ArtifactType: typ}); got.Action != want || got.Kind != typ {
+			t.Errorf("%s: %+v", typ, got)
+		}
+	}
+	if got := defaultFields(Descriptor{ArtifactType: "application/spdx+json", Annotations: map[string]string{AnnAction: "promote"}}); got.Action != "promote" {
+		t.Errorf("annotated: %+v", got)
+	}
+}

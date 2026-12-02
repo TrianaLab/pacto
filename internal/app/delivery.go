@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // DeliveryGroup is the API group of the delivery CRDs.
@@ -106,6 +107,10 @@ type Delivery struct {
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// Vulnerabilities reads the evidence attached to the images of a
+	// promote's incoming revision and the exceptions that cover it, as the
+	// promoter does; nil reads none, so a gated promote is Unknown.
+	Vulnerabilities func(ctx context.Context, to delivery.Revision) (vuln.Evidence, []vuln.Exception)
 	// TrustedRoot is the Sigstore trusted_root.json file CheckOfferings
 	// verifies offering signatures with, the installation's
 	// delivery.publishers.trustedRoot the promoter verifies with; empty is
@@ -551,6 +556,18 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 	return last, nil
 }
 
+// noEvidenceReader is why a client plan read no vulnerability evidence.
+const noEvidenceReader = "this client reads no vulnerability evidence"
+
+// Vulnerabilities reads to's evidence with Delivery.Vulnerabilities; with
+// none configured it is unread, never clean.
+func (p planSources) Vulnerabilities(ctx context.Context, _ delivery.StageObject, to delivery.Revision) (vuln.Evidence, []vuln.Exception) {
+	if p.d.Vulnerabilities == nil {
+		return vuln.Evidence{Err: noEvidenceReader}, nil
+	}
+	return p.d.Vulnerabilities(ctx, to)
+}
+
 // Namespace reads a restore's target namespace with the caller's own
 // credentials: what the caller may not read is unknown, never empty.
 func (p planSources) Namespace(ctx context.Context, name string) delivery.NamespaceView {
@@ -605,14 +622,15 @@ func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, 
 // CheckOfferings makes d's provision plans check each offering's signature
 // as the fleet checks a bundle's, judged under what the installation trusts
 // (InstallationTrust), so a client plan reads the acceptance the promoter
-// will. It returns d.
+// will; under the same trust its promotes read the incoming revision's
+// vulnerability evidence. It returns d.
 // Signatures are verified with TrustedRoot, so on a private Sigstore the
 // plan agrees with the promoter.
 func (d *Delivery) CheckOfferings() *Delivery { return d.checkOfferings(NewProvenanceChecker()) }
 
 func (d *Delivery) checkOfferings(p *ProvenanceChecker) *Delivery {
 	p.Trust, p.TrustedRoot = d.InstallationTrust, d.TrustedRoot
-	d.Offerings = offeringSignatures(p)
+	d.Offerings, d.Vulnerabilities = offeringSignatures(p), p.RevisionEvidence
 	return d
 }
 

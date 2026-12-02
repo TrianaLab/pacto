@@ -1,0 +1,54 @@
+package publish
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+// imagesRegistry serves images records: their digests in order and each
+// body, a missing body failing to read.
+type imagesRegistry struct {
+	*Client
+	records []string
+	bodies  map[string]string
+	listErr error
+}
+
+func (r imagesRegistry) Referrers(context.Context, string, string, string) ([]string, error) {
+	return r.records, r.listErr
+}
+
+func (r imagesRegistry) Layer(_ context.Context, _, digest string) ([]byte, map[string]string, error) {
+	b, ok := r.bodies[digest]
+	if !ok {
+		return nil, nil, errors.New("gone")
+	}
+	return []byte(b), nil, nil
+}
+
+// TestTrustedImages: the first record trusted accepts names the images,
+// among the first four; none accepted, a failed listing, an unreadable or
+// an invalid record are errors, never "deploys nothing".
+func TestTrustedImages(t *testing.T) {
+	img := `{"images":[{"name":"app","repository":"r/app","digest":"sha256:` + strings.Repeat("a", 64) + `","source":"built"}]}`
+	reg := imagesRegistry{records: []string{"forged", "signed"}, bodies: map[string]string{"forged": `{"images":[]}`, "signed": img}}
+	trust := func(d string) bool { return d == "signed" }
+	if got, err := TrustedImages(t.Context(), reg, "r/b", "sha256:b", trust); err != nil || len(got) != 1 || got[0].Repository != "r/app" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	reg.records = []string{"x1", "x2", "x3", "x4", "signed"}
+	if _, err := TrustedImages(t.Context(), reg, "r/b", "sha256:b", trust); !errors.Is(err, errNoTrustedImages) {
+		t.Fatal(err)
+	}
+	for name, r := range map[string]imagesRegistry{
+		"listing":    {listErr: errors.New("down")},
+		"unreadable": {records: []string{"signed"}},
+		"invalid":    {records: []string{"signed"}, bodies: map[string]string{"signed": `{"images":[{"digest":"x"}]}`}},
+	} {
+		if _, err := TrustedImages(t.Context(), r, "r/b", "sha256:b", trust); err == nil {
+			t.Errorf("%s read", name)
+		}
+	}
+}

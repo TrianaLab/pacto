@@ -56,6 +56,7 @@ import (
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	ociregistry "github.com/trianalab/pacto/v4/pkg/ociindex/registry"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -247,6 +248,7 @@ func runPromoter(args []string) error {
 		return err
 	}
 	provisionSources(&cluster, pubs, *evidenceURL)
+	cluster.Vulnerabilities = pubs.Vulnerabilities(ociregistry.New(readOnlyOptions(keychain, insecure)))
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}
 	if err := trustSources(pubs, policy, recordOpts, *records, *pubPolicy, *pubPolicySigners,
 		*recordsRepo, *pinSignerConfig, *recordTrustConfig); err != nil {

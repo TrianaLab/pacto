@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -337,4 +338,33 @@ func loadManifests(dir string, annotations map[string]string) (Artifact, error) 
 		return nil, err
 	}
 	return newArtifact("", FluxConfigType, []byte("{}"), FluxLayerType, tgz, annotations, nil), nil
+}
+
+// maxImagesRecords is how many images records attached to one bundle are
+// tried for the one a trusted publisher signed.
+const maxImagesRecords = 4
+
+// errNoTrustedImages is why a bundle's images are unknown.
+var errNoTrustedImages = errors.New("no images record signed by a publisher this installation trusts is attached")
+
+// TrustedImages is what repo@digest deploys: the images of the first images
+// record attached to it that trusted accepts, among the first four. None
+// accepted is an error, never "deploys nothing": an untrusted record could
+// name no image at all.
+func TrustedImages(ctx context.Context, reg Registry, repo, digest string, trusted func(record string) bool) ([]ImageRecord, error) {
+	records, err := reg.Referrers(ctx, repo, digest, ImagesType)
+	if err != nil {
+		return nil, err
+	}
+	for _, rd := range records[:min(len(records), maxImagesRecords)] {
+		if !trusted(rd) {
+			continue
+		}
+		body, _, err := reg.Layer(ctx, repo, rd)
+		if err != nil {
+			return nil, err
+		}
+		return DecodeImages(body)
+	}
+	return nil, errNoTrustedImages
 }

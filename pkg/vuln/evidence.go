@@ -43,6 +43,17 @@ type Evidence struct {
 	Bundle  []Item[Inventory] `json:"bundle,omitempty"`
 	NoImage bool              `json:"noImage,omitempty"`
 	Err     string            `json:"err,omitempty"`
+	// Incomplete says Err is the registry index not covering an image
+	// repository the read needed (reason indexIncomplete).
+	Incomplete bool `json:"incomplete,omitempty"`
+}
+
+// errReason is why e's Err leaves it unknown.
+func (e Evidence) errReason() string {
+	if e.Incomplete {
+		return ReasonIndexIncomplete
+	}
+	return ReasonEvidenceUnreadable
 }
 
 // Exception is a person's acceptance of one vulnerability until a time. An

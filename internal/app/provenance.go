@@ -70,6 +70,11 @@ type ProvenanceChecker struct {
 	rootErr error
 	rootAt  time.Time
 	trust   *installTrust
+	// evidence reads vulnerability evidence under this checker's trust, and
+	// sys the exceptions attached to a bundle (the zero value reads with the
+	// CLI's registry credentials).
+	evidence evidenceReader
+	sys      sysDeps
 
 	// TrustedRoot, when set, is the Sigstore trusted_root.json file the
 	// signatures are verified with instead of public-good Sigstore's, as an

@@ -11727,7 +11727,7 @@ export interface components {
              * @description Why the status is unknown
              * @enum {string}
              */
-            reason?: "noSbom" | "notScanned" | "scanTooOld" | "evidenceUnsigned" | "evidenceUnreadable" | "sbomTooLarge";
+            reason?: "noSbom" | "notScanned" | "scanTooOld" | "evidenceUnsigned" | "evidenceUnreadable" | "sbomTooLarge" | "indexIncomplete";
             /** @enum {string} */
             sbomFormat?: "spdx" | "cyclonedx";
             scanner?: string;

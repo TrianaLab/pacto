@@ -59,7 +59,7 @@ func Decide(e Evidence, threshold Severity, o Options, ex []Exception) GateDecis
 			Message: fmt.Sprintf("%d vulnerabilities at or above %s: %s", len(ids), threshold, strings.Join(shown, ", "))}
 	}
 	if e.Err != "" {
-		return unknown(ReasonEvidenceUnreadable, "evidence could not be read: "+e.Err)
+		return unknown(e.errReason(), "evidence could not be read: "+e.Err)
 	}
 	var oldest time.Time
 	for _, v := range vs {

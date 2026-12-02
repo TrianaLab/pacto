@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // OCISource resolves a set of registry references into contract revisions. It is
@@ -37,6 +38,10 @@ type OCISource struct {
 	// OwnerRights, when set with Provenance, stamps the owner rule's verdict
 	// on the provenance of each revision whose owner it checks.
 	OwnerRights OwnerRightsFunc
+	// Evidence, when set with Provenance, reads the vulnerability evidence
+	// of each revision's images and its exceptions, under the provenance
+	// budget. Nil leaves revisions without evidence.
+	Evidence EvidenceFunc
 	// RegistryProbe, when set, probes each registry host the refs resolved
 	// on and adds one Registry row per host. Nil adds no rows.
 	RegistryProbe RegistryProbe
@@ -54,6 +59,11 @@ const defaultProbeBudget = 10 * time.Second
 // read from ref by source, whose bundle declares c. It never fails: what it
 // cannot check it reports as unknown.
 type ProvenanceFunc func(ctx context.Context, source, ref string, c *contract.Contract) *fleet.BundleProvenance
+
+// EvidenceFunc reads the vulnerability evidence of the images the revision
+// read from ref by source deploys, whose bundle declares c, and the
+// exceptions attached to it. What it cannot read is unknown in the evidence.
+type EvidenceFunc func(ctx context.Context, source, ref string, c *contract.Contract) (*vuln.Evidence, []vuln.Exception)
 
 // OwnerRightsFunc judges the owner changes among the revisions read by
 // source, in place: it stamps BundleProvenance.OwnerRight through each
@@ -84,7 +94,7 @@ func (s *OCISource) Kind() string { return "oci" }
 // Collect resolves each configured ref into a revision, then probes each
 // registry host a ref resolved on.
 func (s *OCISource) Collect(ctx context.Context) (*fleet.Collection, error) {
-	col, err := collectRefs(ctx, s.id, s.resolver, s.store, s.refs, s.Provenance, s.OwnerRights)
+	col, err := collectRefs(ctx, s)
 	if err != nil || s.RegistryProbe == nil {
 		return col, err
 	}
@@ -236,7 +246,8 @@ func (s *CacheSource) Collect(ctx context.Context) (*fleet.Collection, error) {
 
 // collectRefs resolves refs into revisions, turning per-ref failures into
 // record-level limitations so a partial result is never mistaken for empty.
-func collectRefs(ctx context.Context, id string, resolver *oci.Resolver, store oci.BundleStore, refs []string, check ProvenanceFunc, owners OwnerRightsFunc) (*fleet.Collection, error) {
+func collectRefs(ctx context.Context, s *OCISource) (*fleet.Collection, error) {
+	id, resolver, store, refs, check, owners := s.id, s.resolver, s.store, s.refs, s.Provenance, s.OwnerRights
 	col := &fleet.Collection{}
 	var contracts []*contract.Contract
 	for _, ref := range refs {
@@ -276,6 +287,9 @@ func collectRefs(ctx context.Context, id string, resolver *oci.Resolver, store o
 	for i := range col.Revisions {
 		g.Go(func() error {
 			col.Revisions[i].Provenance = check(pctx, id, col.Revisions[i].ResolvedRef, contracts[i])
+			if s.Evidence != nil {
+				col.Revisions[i].Evidence, col.Revisions[i].Exceptions = s.Evidence(pctx, id, col.Revisions[i].ResolvedRef, contracts[i])
+			}
 			return nil
 		})
 	}

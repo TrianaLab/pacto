@@ -20,6 +20,7 @@ const (
 	ReasonEvidenceUnreadable = "evidenceUnreadable"
 	ReasonSbomTooLarge       = "sbomTooLarge"
 	ReasonVersionUnreadable  = "versionUnreadable"
+	ReasonIndexIncomplete    = "indexIncomplete"
 )
 
 // What took an affected finding off a revision, or accepted it.
@@ -56,7 +57,7 @@ func Evaluate(e Evidence, q Query, o Options, ex []Exception) Verdict {
 	case e.NoImage:
 		return Verdict{Status: StatusNotFound}
 	case e.Err != "":
-		return Verdict{Status: StatusUnknown, Reason: ReasonEvidenceUnreadable}
+		return Verdict{Status: StatusUnknown, Reason: e.errReason()}
 	}
 	var out Verdict
 	for i, v := range views(e) {

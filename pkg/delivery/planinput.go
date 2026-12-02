@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/vuln"
 )
 
 // PlanSources is what planning reads beyond the operation and its Stage. The
@@ -53,6 +54,10 @@ type PlanSources interface {
 	// Namespace reads a restore's target namespace through the reader's
 	// own view: whether it exists and the objects of RestoreKinds in it.
 	Namespace(ctx context.Context, name string) NamespaceView
+	// Vulnerabilities reads the evidence attached to the images of to's
+	// bundle and the exceptions that cover it (PlanInput.Vulnerabilities),
+	// with the reader's own registry client and publisher trust.
+	Vulnerabilities(ctx context.Context, stage StageObject, to Revision) (vuln.Evidence, []vuln.Exception)
 }
 
 // AssemblePlanInput gathers everything PlanFor reads for spec on stage, raised
@@ -99,7 +104,7 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	}
 	in.From, in.To = src.Revisions(ctx, stage, spec.Params.From, spec.Params.To)
 	if spec.Type == TypePromote {
-		in.ProvisionBase, in.ProvisionBaseWhy = provisionBase(ctx, src, stage, in.From)
+		promoteReads(ctx, src, stage, &in)
 	}
 	pactos, listErr := src.Pactos(ctx)
 	in.Stages, in.StagesErr = src.Stages(ctx)
@@ -108,6 +113,20 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in.Candidates = src.Describe
 	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, src.Members(ctx, stage.Spec.Environment, KnownEnvironments(in.Stages)))
 	return in, err
+}
+
+// promoteReads sets what only a promote reads once both sides are read: the
+// revision its provision plans from and, on a Stage that opts into
+// pacto.vulnerabilities, a read of the incoming revision's evidence the gate
+// makes when it asks.
+func promoteReads(ctx context.Context, src PlanSources, stage StageObject, in *PlanInput) {
+	in.ProvisionBase, in.ProvisionBaseWhy = provisionBase(ctx, src, stage, in.From)
+	if stage.Spec.Gates.Vulnerabilities != nil {
+		to := in.To
+		in.Vulnerabilities = func(ctx context.Context) (vuln.Evidence, []vuln.Exception) {
+			return src.Vulnerabilities(ctx, stage, to)
+		}
+	}
 }
 
 // provisionBase is the revision the Stage's last succeeded provision handed

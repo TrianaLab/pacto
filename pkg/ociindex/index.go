@@ -59,6 +59,8 @@ var (
 	// ErrPagesExceeded is returned when one listing passed [Options.MaxPages]:
 	// the listing failed, it was never truncated.
 	ErrPagesExceeded = errors.New("a listing passed its page bound")
+	// ErrTooLarge is returned by a payload read past its byte bound.
+	ErrTooLarge = errors.New("a document passed its size bound")
 )
 
 // Default caps. Each is a memory or work ceiling an operator may raise.
@@ -217,9 +219,23 @@ func New(reg Registry, opts Options) *Index {
 	return &Index{reg: reg, opts: opts, repos: map[string]*repo{}}
 }
 
+// evidenceActions is the action of vulnerability evidence another tool
+// attached without AnnAction, by artifact type, so it filters like the
+// evidence Pacto attaches. A CycloneDX document reads as an SBOM: its
+// artifact type does not say whether it is VEX.
+var evidenceActions = map[string]string{
+	"application/spdx+json":              "sbomAttached",
+	"application/vnd.cyclonedx+json":     "sbomAttached",
+	"application/vnd.pacto.scan.v1+json": "scanAttached",
+	"application/sarif+json":             "scanAttached",
+	"application/vnd.osv+json":           "scanAttached",
+	"application/vnd.openvex+json":       "vexAttached",
+}
+
 func defaultFields(d Descriptor) Fields {
 	a := d.Annotations
-	f := Fields{Kind: cmp.Or(d.ArtifactType, d.MediaType), Action: a[AnnAction], Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName])}
+	kind := cmp.Or(d.ArtifactType, d.MediaType)
+	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName])}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }
