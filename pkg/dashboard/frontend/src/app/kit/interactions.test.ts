@@ -29,12 +29,7 @@ describe('Table pager', () => {
 
 describe('ProbRows Message owner', () => {
   const run = { v: { name: 'svc-a', team: 'team-a' }, pk: 'checks:svc-a:runtime', text: 'svc-a runtime: PROBE_MISSING in staging', sev: 'warn', dim: 'runtime' };
-  it("opens the owner's contact point when the answer names one", () => {
-    put(ProbRows, { list: [{ ...run, contact: 'mailto:team-a@acme.io' }] });
-    const a = [...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!;
-    expect(a.getAttribute('href')).toBe('mailto:team-a@acme.io');
-  });
-  it("opens the owner's page when no contact point is known", () => {
+  it("opens the owning team's page, as the mockup does", () => {
     put(ProbRows, { list: [run] });
     const a = [...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!;
     expect(a.getAttribute('href')).toBe('#/owners/team-a');

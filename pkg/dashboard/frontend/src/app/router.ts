@@ -25,6 +25,8 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   stages: () => import('./views/delivery/ViewStage.svelte'),
   glossary: () => import('./views/arrives/ViewGlossary.svelte'),
 };
+// The drill a problem mark opens over any page other than Home (Home draws its own with the fleet's findings).
+export const DRILL = () => import('./views/home/RenderDrill.svelte');
 
 // The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses (its ovHref and
 // listRedirect: the old list pages land on Home with their grouping).

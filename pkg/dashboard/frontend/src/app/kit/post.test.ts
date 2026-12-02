@@ -2,7 +2,7 @@
 // are a way in, a prompt beside every unwired action, and a data-act button that confirms with the server's plan.
 import { describe, it, expect, afterEach } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, decorateAP, decorate, eqActions } from './post.ts';
+import { enhanceSelects, enhanceDatalists, markProblems, problemFor, problems, decorateAP, decorate, eqActions, installPost } from './post.ts';
 import { actions, openAct, toastAct, undoAct, installActing } from './acting.ts';
 import { ui, prompts, closeDialog } from '../ui.svelte.ts';
 import Frame from '../Frame.svelte';
@@ -54,11 +54,28 @@ describe('problem marks', () => {
     expect($('[data-ent] .g').getAttribute('aria-label')).toBe('▲ b: explain cause');
   });
   it('opens the drill the data layer answers for the entity, and none when it does not know', () => {
-    document.body.innerHTML = '<div data-ent="svc:b"><span class="g g-warn" id="m">▲</span></div>';
-    expect(problemFor($('#m'))).toBeNull();
+    document.body.innerHTML = '<div data-ent="svc:b"><span class="g g-warn" id="m">▲</span></div><div data-ent="team:t"><span class="g g-warn" id="t">▲</span></div>';
+    expect(problemFor($('#m'))).toBe('checks:b'); // a service's mark opens its findings
+    expect(problemFor($('#t'))).toBeNull();
+    const of = problems.of;
     problems.of = (e) => (e === 'svc:b' ? 'range:b:c' : null);
     expect(problemFor($('#m'))).toBe('range:b:c');
-    problems.of = () => null;
+    problems.of = of;
+  });
+  it('opens the drill for its cause when a mark is clicked, over the page it is on', async () => {
+    history.replaceState(null, '', '#/owners/t?tq=a');
+    document.body.innerHTML = '<span class="g g-err" data-drill="checks:a:runtime">✕</span>';
+    const off = installPost();
+    $('.g').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    off();
+    expect(location.hash).toBe('#/owners/t?tq=a&drill=checks%3Aa%3Aruntime');
+    await new Promise((r) => setTimeout(r, 0)); // let its hashchange pass before the next test
+  });
+  it('leaves a glyph with no cause to open as a plain glyph, never a dead control', () => {
+    document.body.innerHTML = '<div data-ent="team:t"><span class="g g-warn" id="t">▲</span></div><span class="fn-gp" id="f">?</span>';
+    markProblems();
+    expect($('#t').getAttribute('role')).toBeNull();
+    expect($('#f').classList.contains('pmark')).toBe(false);
   });
 });
 
