@@ -124,6 +124,13 @@ func TestInstallerGateOffKeepsPackages(t *testing.T) {
 	if err := i.Sync(context.Background()); err != nil || installerDeployed(i) {
 		t.Fatalf("sync %v, deployed %v", err, installerDeployed(i))
 	}
+	// With Crossplane not served the accepted ConfigMap stays, empty: its
+	// binding finds its params and accepts no package.
+	cm := &corev1.ConfigMap{}
+	if err := i.Client.Get(context.Background(), client.ObjectKey{Namespace: "test-ns", Name: i.AcceptedConfigMap()}, cm); err != nil ||
+		cm.Data[AcceptedPackagesKey] != "" || cm.Data[producerinstaller.IdentityKey] != signing.Hint(i.Key.Public()) {
+		t.Fatalf("accepted %v (%v)", cm.Data, err)
+	}
 	i.Off = true
 	if err := i.Sync(context.Background()); err != nil {
 		t.Fatal(err)
@@ -154,6 +161,25 @@ func TestInstallerGateUnknownAndPruneErrorsKeepState(t *testing.T) {
 		Labels: map[string]string{"app.kubernetes.io/component": InstallerComponent, "app.kubernetes.io/managed-by": "pacto"}}})
 	if err := p.Sync(context.Background()); err != nil {
 		t.Fatalf("a failed prune failed the sync: %v", err)
+	}
+}
+
+// Before Crossplane is served the gate writes its accepted ConfigMap empty,
+// so Crossplane's own core init is not denied; a failed write is logged.
+func TestInstallerNotServedWritesEmptyAccepted(t *testing.T) {
+	i := newInstaller(t, false, interceptor.Funcs{})
+	if err := i.Sync(context.Background()); err != nil || installerDeployed(i) {
+		t.Fatalf("sync %v", err)
+	}
+	cm := &corev1.ConfigMap{}
+	if err := i.Client.Get(context.Background(), client.ObjectKey{Namespace: "test-ns", Name: i.AcceptedConfigMap()}, cm); err != nil || cm.Data[AcceptedPackagesKey] != "" {
+		t.Fatalf("accepted %v (%v)", cm.Data, err)
+	}
+	failing := newInstaller(t, false, interceptor.Funcs{Apply: func(context.Context, client.WithWatch, runtime.ApplyConfiguration, ...client.ApplyOption) error {
+		return errors.New("boom")
+	}})
+	if err := failing.Sync(context.Background()); err != nil {
+		t.Fatalf("a failed write failed the sync: %v", err)
 	}
 }
 

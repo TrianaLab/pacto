@@ -122,6 +122,15 @@ func (i *Installer) Sync(ctx context.Context) error {
 		on = served
 	}
 	if !on {
+		// While Crossplane is not served an enabled gate still writes its
+		// accepted ConfigMap, empty: the installer-accepted binding denies
+		// every Crossplane write while its params are missing, Crossplane's
+		// own core init among them, so Crossplane could never come up.
+		if !i.Off {
+			if err := i.apply(ctx, i.acceptedAC(nil)); err != nil {
+				log.Error(err, "writing the empty accepted ConfigMap failed")
+			}
+		}
 		// Only the Deployment: never a package, a runtime config or a composition.
 		if err := component.Prune(ctx, InstallerComponent, i.Reader, i.Client, component.Owned(InstallerComponent),
 			[]component.Resource{{Kind: "Deployment", Obj: &appsv1.Deployment{}, Key: client.ObjectKey{Namespace: i.Config.Namespace, Name: i.Name()}}}); err != nil {
@@ -139,18 +148,21 @@ func (i *Installer) Sync(ctx context.Context) error {
 // package list that cannot be read writes neither, so a partial list never
 // narrows or widens what the installer may write.
 func (i *Installer) ensure(ctx context.Context) error {
-	id := signing.Hint(i.Key.Public())
-	pkgs, err := i.Packages(ctx, id)
+	pkgs, err := i.Packages(ctx, signing.Hint(i.Key.Public()))
 	if err != nil {
 		return err
 	}
-	labels := component.Labels(InstallerComponent, i.Name())
-	cm := corev1ac.ConfigMap(i.AcceptedConfigMap(), i.Config.Namespace).WithLabels(labels).
-		WithData(map[string]string{producerinstaller.IdentityKey: id, AcceptedPackagesKey: strings.Join(pkgs, "\n")})
-	if err := i.apply(ctx, cm); err != nil {
+	if err := i.apply(ctx, i.acceptedAC(pkgs)); err != nil {
 		return err
 	}
 	return i.apply(ctx, i.deploymentAC())
+}
+
+// acceptedAC is the accepted ConfigMap naming the installation's identity
+// and pkgs, the packages the installer may write.
+func (i *Installer) acceptedAC(pkgs []string) *corev1ac.ConfigMapApplyConfiguration {
+	return corev1ac.ConfigMap(i.AcceptedConfigMap(), i.Config.Namespace).WithLabels(component.Labels(InstallerComponent, i.Name())).
+		WithData(map[string]string{producerinstaller.IdentityKey: signing.Hint(i.Key.Public()), AcceptedPackagesKey: strings.Join(pkgs, "\n")})
 }
 
 func (i *Installer) apply(ctx context.Context, ac runtime.ApplyConfiguration) error {

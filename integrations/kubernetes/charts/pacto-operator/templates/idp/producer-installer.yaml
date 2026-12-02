@@ -10,9 +10,9 @@ the chart renders what it runs as:
   compositeresourcedefinitions and compositions of apiextensions.crossplane.io.
   No Secret, no RBAC, no ProviderConfig, no other group;
 - get by name on the accepted ConfigMap the operator writes; it never writes
-  it. The chart renders it empty, so the installer-accepted binding finds its
-  params from the start: a missing one denies every Crossplane write, even
-  Crossplane's own core init, and empty accepts no package;
+  it. The operator writes it empty while Crossplane is not yet served, so
+  the installer-accepted binding finds its params before Crossplane's own
+  core init writes: a missing one denies every Crossplane write;
 - the ConfigMap of the signers trusted for producer and the Sigstore trusted
   root their signatures chain to (declare.trustedRoot, else
   delivery.publishers.trustedRoot; empty uses public-good Sigstore), which
@@ -67,12 +67,4 @@ data:
   publishers.yaml: |
     {{- dig "installer" "publishers" list (.Values.producers | default dict) | toYaml | nindent 4 }}
   trusted_root.json: {{ include "pacto-operator.ownerPolicy.trustedRoot" . | quote }}
----
-# No data and no labels: the operator applies both, and Helm applying a
-# label it also owns would conflict on every upgrade.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ $name }}-accepted
-  namespace: {{ .Release.Namespace }}
 {{- end }}
