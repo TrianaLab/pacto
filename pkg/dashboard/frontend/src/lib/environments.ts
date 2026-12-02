@@ -9,13 +9,13 @@ import type { GlyphName } from './figure.ts';
 import { phaseGlyph, phaseTone } from './provisioning.ts';
 import { timeLabel } from './delivery.ts';
 
-export type EnvironmentDetail = components['schemas']['Fleet.EnvironmentDetailData'];
+type EnvironmentDetail = components['schemas']['Fleet.EnvironmentDetailData'];
 export type EnvironmentTarget = components['schemas']['Fleet.EnvironmentTarget'];
 
 type Tone = 'ok' | 'err' | 'warn' | 'info' | 'neutral';
 
 /** One part of the status strip: declared, provisioned, joined or ready. */
-export interface StatusPart { key: 'declared' | 'provisioned' | 'joined' | 'ready'; label: string; word: string; tone: Tone; glyph: GlyphName; hatch: boolean }
+interface StatusPart { key: 'declared' | 'provisioned' | 'joined' | 'ready'; label: string; word: string; tone: Tone; glyph: GlyphName; hatch: boolean }
 
 const READY: Record<string, { word: string; tone: Tone; glyph: GlyphName }> = {
   ready: { word: 'ready', tone: 'ok', glyph: 'ok' },
@@ -72,7 +72,7 @@ export function expiryLine(d: EnvironmentDetail): string {
 }
 
 /** One attention row: a problem, its glyph and which drill it opens. */
-export interface AttentionRow { key: string; text: string; tone: Tone; glyph: GlyphName }
+interface AttentionRow { key: string; text: string; tone: Tone; glyph: GlyphName }
 
 /**
  * attention is what needs a person on this page, worst first: readiness that does not
