@@ -1,0 +1,597 @@
+package app
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"testing/fstest"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/catalogpack"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/publish"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
+	"github.com/trianalab/pacto/v4/pkg/signing"
+)
+
+// What an import writes beside the bytes it copies, and the publisher's
+// suite verdict it reads for display.
+const (
+	blockAcceptanceType = "application/vnd.pacto.block-acceptance.v1+json"
+	blockOverlayType    = "application/vnd.pacto.block-overlay.v1+json"
+	blockTestType       = "application/vnd.pacto.block-test.v1+json"
+	// maxImportReferrers caps the referrers one import reads of a kind;
+	// maxOverlayBytes an overlay schema, charged before it is decoded.
+	maxImportReferrers = 16
+	maxOverlayBytes    = 64 << 10
+	// The files an import plan declares.
+	importAcceptanceFile = "acceptance.yaml"
+	importOverlayFile    = "overlay.json"
+	// The states of an import acceptance: a person's, or an agent's draft a
+	// person accepts by importing again.
+	importAccepted = "accepted"
+	importDraft    = "draft"
+	// trustedBySettings and trustedByRun say who trusted the signer.
+	trustedBySettings = "blocks.publishers"
+	trustedByRun      = "this run"
+	// trustedByPerson says a person accepted an unsigned package's digest,
+	// signed by nobody.
+	trustedByPerson = "a person's acceptance of its digest"
+	signedByNobody  = "nobody: unsigned"
+)
+
+// RunTrust is whom a person trusts for one CLI run, on an import or a
+// catalog start: a keyless Publisher and its Issuer, or Key, a PEM public
+// key or trust config file. The MCP tools and the HTTP routes never set it:
+// trusting a publisher is a settings change there.
+type RunTrust struct{ Publisher, Issuer, Key string }
+
+// empty says the run trusts nobody of its own.
+func (t RunTrust) empty() bool { return t == RunTrust{} }
+
+// importAcceptance is what an import declares and the consumer signs: the
+// source by digest, the catalog that listed it, where it lands, who signed it and who trusted that
+// signer, the publisher's suite verdict beside the local one and the
+// overlay's digest. Publish adds the state, the actor and when.
+type importAcceptance struct {
+	Source           string `json:"source" yaml:"source"`
+	Catalog          string `json:"catalog,omitempty" yaml:"catalog,omitempty"`
+	Target           string `json:"target" yaml:"target"`
+	SignedBy         string `json:"signedBy" yaml:"signedBy"`
+	TrustedBy        string `json:"trustedBy" yaml:"trustedBy"`
+	PublisherVerdict string `json:"publisherVerdict" yaml:"publisherVerdict"`
+	LocalVerdict     string `json:"localVerdict" yaml:"localVerdict"`
+	OverlayDigest    string `json:"overlayDigest,omitempty" yaml:"overlayDigest,omitempty"`
+	State            string `json:"state,omitempty" yaml:"state,omitempty"`
+	Actor            string `json:"actor,omitempty" yaml:"actor,omitempty"`
+	OnBehalfOf       string `json:"onBehalfOf,omitempty" yaml:"onBehalfOf,omitempty"`
+	AcceptedAt       string `json:"acceptedAt,omitempty" yaml:"acceptedAt,omitempty"`
+}
+
+// importJudged is a block an import read, pinned, verified, judged and
+// tested: or the refusals that hold it.
+type importJudged struct {
+	src       block.Ref
+	b         block.Block
+	signedBy  string
+	trustedBy string
+	report    block.Report
+	verdict   string
+}
+
+// importDraftOf is a planned import: what it copies, where, the overlay
+// and the acceptance it signs.
+type importDraftOf struct {
+	src     block.Ref
+	target  string
+	version string
+	overlay []byte
+	acc     importAcceptance
+}
+
+// importPlanner is the import start of a consumed kind (offering, golden
+// path): a block of that kind another installation published, copied by
+// digest after its signer was judged against the publishers this
+// installation trusts for the kind and the suite ran here.
+type importPlanner struct {
+	s    *Service
+	kind block.Kind
+}
+
+// Plan plans the import c's start names.
+func (pl importPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, _, err := pl.plan(ctx, c)
+	return p, err
+}
+
+func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, importDraftOf, error) {
+	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry))
+	if registry == "" {
+		return block.Plan{}, importDraftOf{}, refusal.New(refusal.NoRegistry, "--registry", "an import is copied into your registry: pass --registry <host/path>")
+	}
+	var overlay []byte
+	if c.Edit != nil {
+		overlay = c.Edit.Overlay
+	}
+	ref, catalog, err := pl.s.catalogEntryRef(ctx, *c.Start.Import)
+	if err != nil {
+		return block.Plan{}, importDraftOf{}, err
+	}
+	return pl.s.importEntry(ctx, pl.kind, ref, catalog, registry, c.Name, overlay)
+}
+
+// importEntry plans importing ref, a block of kind listed by catalog
+// (empty for a bare ref), into registry as name (the source's repository
+// name when empty), narrowed by overlay: the ref is pinned, its signer
+// judged by the publishers trusted for kind, the suite run on it here,
+// its kind matched and the overlay checked to only narrow. The
+// declarations are the acceptance; the files add the overlay.
+func (s *Service) importEntry(ctx context.Context, kind block.Kind, ref block.Ref, catalog, registry, name string, overlay []byte) (block.Plan, importDraftOf, error) {
+	j, refused := s.judgeImport(ctx, ref, kind)
+	if len(refused) == 0 && j.b.Kind != kind {
+		refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is a "+string(j.b.Kind)+
+			" block: import it with pacto block plan "+string(j.b.Kind)+"/<name> --start import:"+ref.String())}
+	}
+	if len(refused) == 0 {
+		var more []refusal.Refusal
+		j.b.Overlay, more = overlayDoc(overlay)
+		refused = append(more, block.CheckOverlay(j.b)...)
+		if j.b.Overlay == nil {
+			refused = more
+		}
+	}
+	p := block.Plan{Name: cmp.Or(name, j.b.Name)}
+	if len(refused) > 0 {
+		p.Refusals, p.NeedsPerson = refused, personCodes(refused)
+		return p, importDraftOf{}, &refused[0]
+	}
+	d := importDraftOf{src: j.src, target: registry + "/" + cmp.Or(name, path.Base(j.src.Repo)), version: cmp.Or(j.src.Version, j.b.Version)}
+	if j.b.Overlay != nil {
+		d.overlay, _ = json.Marshal(j.b.Overlay) // decoded from JSON, so it marshals
+	}
+	d.acc = importAcceptance{Source: j.src.Repo + "@" + j.src.Digest, Catalog: catalog, Target: d.target + ":" + d.version + "@" + j.src.Digest,
+		SignedBy: j.signedBy, TrustedBy: j.trustedBy, PublisherVerdict: j.verdict, LocalVerdict: j.report.Verdict}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	_ = enc.Encode(map[string]importAcceptance{"import": d.acc}) // plain data
+	p.Declarations = buf.Bytes()
+	p.Files = map[string][]byte{importAcceptanceFile: p.Declarations}
+	if d.overlay != nil {
+		p.Files[importOverlayFile] = d.overlay
+	}
+	p.IntentDigest = filesDigest(p.Files)
+	p.Diff = s.importDiff(ctx, d.target, j.b)
+	return p, d, nil
+}
+
+// overlayDoc is raw as an overlay schema, nil when raw is empty; past its
+// size bound or no JSON object it is refused before it is read.
+func overlayDoc(raw []byte) (schemax.Doc, []refusal.Refusal) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if len(raw) > maxOverlayBytes {
+		return nil, []refusal.Refusal{*refusal.New(refusal.SchemaTooLarge, "overlay", fmt.Sprintf("the overlay is %d bytes, more than %d", len(raw), maxOverlayBytes))}
+	}
+	var doc schemax.Doc
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return nil, []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "the overlay is one JSON Schema object")}
+	}
+	return doc, nil
+}
+
+// importDiff grades the source against the copy target already holds, the
+// zero result when it holds none or either cannot be read.
+func (s *Service) importDiff(ctx context.Context, target string, b block.Block) diff.Result {
+	g := blockRegistry{s}
+	head, err := g.Head(ctx, target)
+	var cur block.Block
+	if err == nil && head != "" && head != b.Ref.Digest {
+		cur, err = g.Resolve(ctx, block.Ref{Repo: target, Digest: head})
+	}
+	if err != nil || cur.Files == nil {
+		return diff.Result{}
+	}
+	// ponytail: both resolved, so both parsed once already.
+	oc, _ := contract.Parse(bytes.NewReader(cur.Files[DefaultContractPath]))
+	nc, _ := contract.Parse(bytes.NewReader(b.Files[DefaultContractPath]))
+	return *diff.Compare(ctx, oc, nc, mapFS(cur.Files), mapFS(b.Files))
+}
+
+// mapFS is a block's files as a file system.
+func mapFS(files map[string][]byte) fstest.MapFS {
+	out := fstest.MapFS{}
+	for name, data := range files {
+		out[name] = &fstest.MapFile{Data: data}
+	}
+	return out
+}
+
+// personCodes are the codes of refused a person decides, once each.
+func personCodes(refused []refusal.Refusal) []refusal.Code {
+	var out []refusal.Code
+	for _, r := range refused {
+		if e, ok := refusal.Lookup(r.Code); ok && e.Person && !slices.Contains(out, r.Code) {
+			out = append(out, r.Code)
+		}
+	}
+	return out
+}
+
+// judgeImport pins ref, judges its signer by the publishers trusted for
+// kind and, for a bundle (every kind but a producer package), runs the
+// suite on it: every failed check refuses with its own code. The
+// publisher's verdict is read for display only.
+func (s *Service) judgeImport(ctx context.Context, ref block.Ref, kind block.Kind) (importJudged, []refusal.Refusal) {
+	src, r := s.pinImport(ctx, ref)
+	if r != nil {
+		return importJudged{src: ref}, []refusal.Refusal{*r}
+	}
+	j := importJudged{src: src}
+	if j.signedBy, j.trustedBy, r = s.importSigner(ctx, src, kind); r != nil {
+		return j, []refusal.Refusal{*r}
+	}
+	if kind == block.KindProducer {
+		return j, nil
+	}
+	k := s.BlockKernel()
+	b, _, err := k.Get(ctx, src)
+	if err != nil {
+		re, _ := refusal.As(err) // Get answers refusals alone
+		return j, []refusal.Refusal{*re}
+	}
+	j.b = b
+	j.report = k.Test(ctx, src, block.TestOptions{})
+	j.verdict = b.Provenance.Verdict
+	var out []refusal.Refusal
+	for _, c := range j.report.Checks {
+		if c.Verdict == block.VerdictFailed {
+			out = append(out, c.Refusals...)
+		}
+	}
+	return j, out
+}
+
+// pinImport is ref pinned to the digest its tag names now; a ref with
+// neither is refused.
+func (s *Service) pinImport(ctx context.Context, ref block.Ref) (block.Ref, *refusal.Refusal) {
+	if ref.Digest != "" {
+		return ref, nil
+	}
+	if ref.Version == "" {
+		return ref, refusal.New(refusal.ArgumentInvalid, "--start", "name the block you import by its version or digest: import:"+ref.Repo+":<version>")
+	}
+	h, err := s.store(BlockCallerOf(ctx).Declare).Head(ctx, ref.String())
+	switch {
+	case err != nil:
+		return ref, refusal.New(refusal.RegistryUnreadable, ref.String(), "reading "+ref.String()+": "+err.Error())
+	case h == nil:
+		return ref, refusal.New(refusal.NotFound, ref.String(), "the registry holds no "+ref.String())
+	}
+	ref.Digest = h.Digest
+	return ref, nil
+}
+
+// importSigner judges who signed src against the publishers the
+// installation trusts and the run's own trust: the signer and who trusted
+// it, or the refusal that holds the import (with the signer it names when
+// a keyless signature names someone else). An unread trust list with no
+// run trust holds it; so does an attached signature none of them verifies:
+// BlockPublisherNotTrusted when a keyless signature names someone else,
+// BlockSignatureUnverified when nothing is signed or no signature verifies
+// at all.
+// ponytail: a signature by a public key nobody listed cannot be verified
+// without that key, so it reads as unverified, never as untrusted.
+func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Kind) (string, string, *refusal.Refusal) {
+	caller := BlockCallerOf(ctx)
+	at := src.String()
+	if !caller.Facts.Read && caller.RunTrust.empty() {
+		return "", "", importNotTrusted(at, at+" is held: the trust list could not be read, so whether its publisher is trusted is unknown")
+	}
+	reg := s.store(caller.Declare)
+	verifiers, err := s.trustedVerifiers(caller, kind)
+	if err != nil {
+		return "", "", err
+	}
+	for _, v := range verifiers {
+		if publish.VerifyDigest(ctx, reg, v.verify, src.Repo, src.Digest) == nil {
+			return v.name, v.by, nil
+		}
+	}
+	verr := publish.VerifyDigest(ctx, reg, func([]byte, []byte) (string, error) { return "", errors.New("unread") }, src.Repo, src.Digest)
+	if errors.Is(verr, publish.ErrNoSignature) {
+		if kind == block.KindProducer && slices.Contains(caller.AcceptUnsigned, src.Digest) {
+			return signedByNobody, trustedByPerson, nil
+		}
+		return "", "", importUnverified(at, at+" is held: no signature is attached to it")
+	}
+	if tm, rerr := declareRoot(caller.Declare.Signing.TrustedRoot); rerr == nil {
+		signers, _ := publish.SignersOf(ctx, reg, tm, caller.Declare.Signing.TrustedRoot == "", src.Repo, src.Digest)
+		if len(signers) > 0 {
+			return signers[0].Subject + " from " + signers[0].Issuer, "", importNotTrusted(at, at+" is held: it is signed by "+signers[0].Subject+" from "+signers[0].Issuer+", a publisher this installation does not trust")
+		}
+	}
+	return "", "", importUnverified(at, at+" is held: no signature attached to it verifies under a publisher this installation trusts")
+}
+
+func importNotTrusted(at, msg string) *refusal.Refusal {
+	return refusal.New(refusal.BlockPublisherNotTrusted, at, msg).
+		WithCLI("add the publisher to blocks.publishers, or import once with --trust-publisher <identity> --trust-issuer <issuer>, or --trust-key <key>")
+}
+
+func importUnverified(at, msg string) *refusal.Refusal {
+	return refusal.New(refusal.BlockSignatureUnverified, at, msg).
+		WithCLI("add the publisher's key or identity to blocks.publishers, or import once with --trust-key <key>, or --trust-publisher <identity> --trust-issuer <issuer>; " +
+			"an unsigned producer package a person accepts once with --accept-unsigned <digest>")
+}
+
+// unsignedAccepted says a person of this installation accepted the
+// unsigned package repo@digest before: an accepted acceptance attached to
+// it, of at most maxImportReferrers read, whose signature verifies keyless
+// as a person the installation signer policy allows. Anything unread is
+// not accepted.
+func (s *Service) unsignedAccepted(ctx context.Context, repo, digest string) bool {
+	caller := BlockCallerOf(ctx)
+	o := caller.Declare.Signing
+	reg := s.store(caller.Declare)
+	refs, err := reg.Referrers(ctx, repo, digest, blockAcceptanceType)
+	tm, rerr := declareRoot(o.TrustedRoot)
+	if err != nil || rerr != nil {
+		return false
+	}
+	for _, d := range refs[:min(len(refs), maxImportReferrers)] {
+		if acc, err := newestAcceptance(ctx, reg, repo, []string{d}); err != nil || acc.State != importAccepted {
+			continue
+		}
+		signers, _ := publish.SignersOf(ctx, reg, tm, o.TrustedRoot == "", repo, d)
+		for _, id := range signers {
+			if delivery.Classified(id, o.Rules).Class == delivery.ClassHuman && checkInstallationSigner(id, o.Policy) == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// namedVerifier is one publisher a block may be signed by, and who trusts it.
+type namedVerifier struct {
+	name, by string
+	verify   publish.BundleVerifier
+}
+
+// trustedVerifiers are the publishers caller trusts for kind: its run's
+// own trust, then the entries of the installation's list that judge kind. A keyless publisher is judged under the
+// caller's trusted root (public-good Sigstore's by default), read only
+// when one is listed.
+func (s *Service) trustedVerifiers(caller BlockCaller, kind block.Kind) ([]namedVerifier, *refusal.Refusal) {
+	var out []namedVerifier
+	run := caller.RunTrust
+	if run.Key != "" {
+		t, err := DeliveryTrust(run.Key)
+		if err != nil || t == nil {
+			return nil, refusal.New(refusal.ArgumentInvalid, "--trust-key", fmt.Sprint(cmp.Or[any](err, "no key")))
+		}
+		name := new(string)
+		out = append(out, namedVerifier{name: "the key " + run.Key, by: trustedByRun, verify: keysVerifier(t.Keys, name)})
+	}
+	var pubs []block.Publisher
+	if run.Publisher != "" || run.Issuer != "" {
+		pubs = append(pubs, block.Publisher{Identity: run.Publisher, Issuer: run.Issuer})
+	}
+	if caller.Facts.Trust != nil {
+		for _, p := range caller.Facts.Trust.Publishers {
+			if p.Judges(kind) {
+				pubs = append(pubs, p)
+			}
+		}
+	}
+	for i, p := range pubs {
+		by := trustedBySettings
+		if i == 0 && (run.Publisher != "" || run.Issuer != "") {
+			by = trustedByRun
+		}
+		name, v, err := publisherVerifier(caller, p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, namedVerifier{name: name, by: by, verify: v})
+	}
+	return out, nil
+}
+
+// publisherVerifier names p and verifies a signature by it: its key, or
+// its keyless identity and issuer under the caller's trusted root.
+func publisherVerifier(caller BlockCaller, p block.Publisher) (string, publish.BundleVerifier, *refusal.Refusal) {
+	if p.Key != "" {
+		pol, err := signing.PolicyOf(delivery.TrustedKey{PublicKey: p.Key})
+		if err != nil {
+			return "", nil, refusal.New(refusal.ArgumentInvalid, "blocks.publishers", err.Error())
+		}
+		return "the key " + signing.Hint(pol.Key), publish.PolicyVerifier(pol), nil
+	}
+	if p.Identity == "" || p.Issuer == "" {
+		return "", nil, refusal.New(refusal.ArgumentInvalid, "--trust-publisher", "--trust-publisher and --trust-issuer name one keyless publisher together: pass both")
+	}
+	root := caller.Declare.Signing.TrustedRoot
+	tm, err := declareRoot(root)
+	if err != nil {
+		return "", nil, refusal.New(refusal.ArgumentInvalid, "--trusted-root", err.Error())
+	}
+	return p.Identity + " from " + p.Issuer, publish.PolicyVerifier(signing.Policy{Identity: p.Identity, Issuer: p.Issuer, Root: tm, Tlog: root == ""}), nil
+}
+
+// publisherVerdict is the newest verdict a signer the caller trusts
+// attached to src (blockVerdicts): shown beside the local verdict, never
+// used for it.
+func (s *Service) publisherVerdict(ctx context.Context, src block.Ref, kind block.Kind) string {
+	return newestVerdict(s.blockVerdicts(ctx, src, kind))
+}
+
+// Publish copies the planned import by digest with its signature
+// referrers, attaches the overlay and, last, the acceptance naming its
+// digest: a person's login signs both. An agent, or a signer that names no
+// person (a key), writes the acceptance as a draft, on behalf of whom the
+// approval names, which a person accepts by importing again.
+func (pl importPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	now, d, err := pl.plan(ctx, p.Change)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	if now.IntentDigest != p.IntentDigest {
+		return block.Ref{}, refusal.New(refusal.PlanStale, "--plan", "the import plan changed since it was reviewed (now "+now.IntentDigest+"): plan again")
+	}
+	s := pl.s
+	c, err := s.declareSigner(ctx, BlockCallerOf(ctx).Declare.Signing, a.Agent)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	reg := s.env().publishRegistry()
+	digest := d.src.Digest
+	if h, herr := reg.Head(ctx, d.target+"@"+digest); herr != nil || h == nil {
+		e := catalogpack.Entry{Name: path.Base(d.target), Ref: d.src.Repo + "@" + digest, Version: d.version}
+		if err := (catalogPlanner{s}).copyEntry(ctx, e, d.target); err != nil {
+			return block.Ref{}, err
+		}
+	}
+	var signer *signing.Signer
+	if c.Source != signerNone {
+		signer = &c.Signer
+	}
+	acc := d.acc
+	if d.overlay != nil {
+		if acc.OverlayDigest, err = attachSigned(ctx, reg, signer, blockOverlayType, d.overlay, d.target, digest); err != nil {
+			return block.Ref{}, err
+		}
+	}
+	if err := s.attachAcceptance(ctx, reg, c, a, acc, d.target, digest); err != nil {
+		return block.Ref{}, err
+	}
+	return block.Ref{Repo: d.target, Version: d.version, Digest: digest}, nil
+}
+
+// attachAcceptance attaches acc to repo@digest, last, signed by c when it
+// signs at all: accepted when c is a person's login and no agent asked,
+// else a draft on behalf of whom a names, which a person accepts by
+// importing again.
+func (s *Service) attachAcceptance(ctx context.Context, reg publish.Registry, c signerChoice, a block.Approval, acc importAcceptance, repo, digest string) error {
+	var signer *signing.Signer
+	if c.Source != signerNone {
+		signer = &c.Signer
+	}
+	acc.State, acc.Actor, acc.OnBehalfOf = importDraft, c.Identity.Subject, a.OnBehalfOf
+	if !a.Agent && c.MayDeclare {
+		acc.State = importAccepted
+	}
+	acc.AcceptedAt = s.env().now().UTC().Format("2006-01-02T15:04:05.000000000Z")
+	body, _ := json.Marshal(acc) // plain data
+	_, err := attachSigned(ctx, reg, signer, blockAcceptanceType, body, repo, digest)
+	return err
+}
+
+// attachSigned attaches body to repo@digest as artifactType and, with a
+// signer, signs the referrer: its digest is returned.
+func attachSigned(ctx context.Context, reg publish.Registry, signer *signing.Signer, artifactType string, body []byte, repo, digest string) (string, error) {
+	d, err := publish.Attach(ctx, reg, artifactType, body, repo, digest)
+	if err == nil && signer != nil {
+		err = publish.SignDigest(ctx, reg, *signer, repo, d)
+	}
+	if err != nil {
+		return "", refusal.New(refusal.RegistryUnreadable, repo, "attaching "+artifactType+" to "+repo+"@"+digest+": "+err.Error())
+	}
+	return d, nil
+}
+
+// errOverlayMissing is an accepted import whose overlay is not there.
+var errOverlayMissing = errors.New("the overlay its acceptance names is missing")
+
+// importOverlay is the overlay the newest accepted import of r names, nil
+// when r holds no accepted import or one without an overlay. An acceptance
+// whose overlay is missing is errOverlayMissing: the import is then not
+// accepted. An agent's draft narrows nothing until a person accepts it.
+// ponytail: the acceptance's signature is not judged here; an overlay only
+// refuses more (block.Check), so a planted one cannot widen what passes.
+func (s *Service) importOverlay(ctx context.Context, r block.Ref) (schemax.Doc, error) {
+	reg := s.store(BlockCallerOf(ctx).Declare)
+	refs, err := reg.Referrers(ctx, r.Repo, r.Digest, blockAcceptanceType)
+	if err != nil {
+		return nil, err
+	}
+	best, err := newestAcceptance(ctx, reg, r.Repo, refs)
+	if err != nil {
+		return nil, err
+	}
+	if best.OverlayDigest == "" {
+		return nil, nil
+	}
+	raw, _, err := reg.Layer(ctx, r.Repo, best.OverlayDigest)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errOverlayMissing, err)
+	}
+	doc, refused := overlayDoc(raw)
+	if refused != nil {
+		return nil, fmt.Errorf("%w: %s", errOverlayMissing, refused[0].Message)
+	}
+	return doc, nil
+}
+
+// newestAcceptance is the newest accepted import among the acceptance
+// referrers digests of repo, at most maxImportReferrers of them read; the
+// zero acceptance when none is accepted. An agent's draft never is.
+func newestAcceptance(ctx context.Context, reg publish.Registry, repo string, digests []string) (importAcceptance, error) {
+	var best importAcceptance
+	for _, d := range digests[:min(len(digests), maxImportReferrers)] {
+		raw, _, err := reg.Layer(ctx, repo, d)
+		if err != nil {
+			return importAcceptance{}, err
+		}
+		var a importAcceptance
+		if json.Unmarshal(raw, &a) == nil && a.State == importAccepted && a.AcceptedAt > best.AcceptedAt {
+			best = a
+		}
+	}
+	return best, nil
+}
+
+// The verdicts an import record may name: the local suite's, and the
+// publisher's, which may have none. Any other reads unknown.
+var (
+	localImportVerdicts     = []string{block.VerdictPassed, block.VerdictFailed, block.VerdictIncomplete}
+	publisherImportVerdicts = append(slices.Clone(localImportVerdicts), "none")
+)
+
+// fleetImport is a as the fleet shows it: its strings bounded, a verdict
+// no suite reaches unknown.
+// ponytail: the record's signature is not judged, like importOverlay's; it
+// is shown, never used, and a planted record clears nothing.
+func (a importAcceptance) fleetImport() *fleet.BlockImport {
+	at, _ := time.Parse(time.RFC3339Nano, a.AcceptedAt)
+	return &fleet.BlockImport{Catalog: capReason(a.Catalog), Source: capReason(a.Source), AsOf: at,
+		PublisherVerdict: verdictIn(a.PublisherVerdict, publisherImportVerdicts), LocalVerdict: verdictIn(a.LocalVerdict, localImportVerdicts)}
+}
+
+// verdictIn is v when known lists it, else unknown.
+func verdictIn(v string, known []string) string {
+	if slices.Contains(known, v) {
+		return v
+	}
+	return "unknown"
+}
+
+// isImportType says a referrer of artifactType is a consumer's own
+// import record, which a copy never carries to another registry.
+func isImportType(artifactType string) bool {
+	return artifactType == blockAcceptanceType || artifactType == blockOverlayType
+}

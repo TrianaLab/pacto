@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/publish"
@@ -114,6 +115,11 @@ func TestDeclareOneSignature(t *testing.T) {
 	refs, err := e.reg.Referrers(t.Context(), repo, digest, delivery.BundleMediaType)
 	if err != nil || len(refs) != 1 {
 		t.Fatalf("%v %v", err, refs)
+	}
+	// The one record is the service kind's audit record: its signature.
+	i := slices.IndexFunc(block.Kinds(), func(s block.KindSpec) bool { return s.Kind == block.KindService })
+	if block.Kinds()[i].AuditPredicate != publish.SignPredicate || len(e.signers(t, res.Published)) != 1 {
+		t.Fatal("the publish left no audit record of the service kind's predicate")
 	}
 }
 

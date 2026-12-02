@@ -8,14 +8,16 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 )
 
-// RegisterRawRoutes registers the routes huma cannot describe: today only GET
+// RegisterRawRoutes registers the routes huma cannot describe: GET
 // /api/backstage/entities, multi-document YAML for a Backstage catalog
-// location. They are absent from the OpenAPI document on purpose.
+// location, and the opted-in SVG badges under /badge/. They are absent from
+// the OpenAPI document on purpose.
 func (s *Server) RegisterRawRoutes(mux *http.ServeMux) {
 	if s.opts.Fleet == nil {
 		return
 	}
 	mux.HandleFunc("GET /api/backstage/entities", s.backstageEntities)
+	s.registerBadges(mux)
 }
 
 // backstageEntities serves the caller's view as Backstage entities. Anything

@@ -1,0 +1,14 @@
+# A function step that requests a Secret as an extra resource.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: extra}
+spec:
+  pipeline:
+  - step: read
+    functionRef: {name: function-extra-resources}
+    input:
+      apiVersion: extra-resources.fn.crossplane.io/v1beta1
+      kind: Input
+      spec:
+        extraResources:
+        - {apiVersion: v1, kind: Secret, into: creds, type: Reference}

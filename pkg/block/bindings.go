@@ -12,6 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -56,7 +57,7 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 		if why, closest := wider(p.node, nodeAt(doc, bound)); why != "" {
 			refusals = append(refusals, *refusal.New(refusal.ParameterOutOfRange, at, "parameter "+p.path+" is wider than the field "+bound+" it sets: "+why).WithClosest(closest))
 		}
-		if !schemax.Privileged(bound, nil) {
+		if !schemax.Privileged(bound, producer.Privileged()) {
 			continue
 		}
 		person = []refusal.Code{refusal.ParameterPrivileged}
@@ -119,8 +120,7 @@ func leafParams(params schemax.Doc) []param {
 // ponytail: type, enum and bounds; a pattern or length is not compared.
 func wider(p, f map[string]any) (why, closest string) {
 	if f == nil {
-		// ponytail: a bound field the schema read lacks is not compared;
-		// the offering row reads its producer's schema with 515-S5b.
+		// ponytail: a bound field the schema read lacks is not compared.
 		return "", ""
 	}
 	if values := fixed(p); values != nil {
@@ -194,7 +194,7 @@ func number(v any) (float64, bool) {
 // none: an index segment steps into items, any other into properties.
 func nodeAt(doc map[string]any, path string) map[string]any {
 	node := doc
-	for _, seg := range segments(path) {
+	for _, seg := range Segments(path) {
 		if node == nil {
 			return nil
 		}
@@ -208,8 +208,8 @@ func nodeAt(doc map[string]any, path string) map[string]any {
 	return node
 }
 
-// segments splits a field path (a.b[0].c, a[some.key]) into its segments.
-func segments(path string) []string {
+// Segments splits a field path (a.b[0].c, a[some.key]) into its segments.
+func Segments(path string) []string {
 	var out []string
 	for path != "" {
 		switch path[0] {
@@ -343,8 +343,7 @@ func unknownBindings(b Block) *refusal.Refusal {
 }
 
 // unbound is the bindings of a kind whose blocks declare no parameters: a
-// service has none, and a golden path's template declares no variables
-// yet, so any parameter binds to nothing.
+// service has none, so any parameter binds to nothing.
 func unbound(Block, string) (string, bool) { return "", false }
 
 // hostsProducer is whether one of files patches composed objects from the

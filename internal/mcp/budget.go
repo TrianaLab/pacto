@@ -157,6 +157,9 @@ func fitPage[A any](ctx context.Context, req *mcpsdk.CallToolRequest, a A, h mcp
 		if err != nil || again == nil || again.IsError {
 			break
 		}
+		if _, got, _ := pageOf(again); got >= items {
+			break // the page did not shrink: reading it again never fits
+		}
 		res, omitted = fitAnswer(again, limit, page)
 	}
 	var next struct {
@@ -190,8 +193,14 @@ func pageOf(res *mcpsdk.CallToolResult) (key string, items, perItem int) {
 	}
 	count := -1
 	_ = json.Unmarshal(m["count"], &count)
+	keys := slices.Sorted(maps.Keys(m))
+	if _, ok := m["items"]; ok && count < 0 {
+		// A list that says no count pages its items: a larger array beside
+		// them (pacto_fleet_status's providers) is no page.
+		keys = []string{"items"}
+	}
 	size := 0
-	for _, k := range slices.Sorted(maps.Keys(m)) {
+	for _, k := range keys {
 		var arr []json.RawMessage
 		if json.Unmarshal(m[k], &arr) != nil || (count >= 0 && len(arr) != count) || len(m[k]) <= size {
 			continue

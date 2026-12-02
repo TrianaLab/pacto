@@ -1,7 +1,9 @@
 package diff
 
 import (
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -199,5 +201,70 @@ func TestOfferingSchemaTierPathShapes(t *testing.T) {
 	empty := fstest.MapFS{"schema.json": {Data: []byte(`{"type":"object","additionalProperties":false,"properties":{}}`)}}
 	if got := worstConfig(t, "postgresql", "postgresql", prop, empty); got != Breaking {
 		t.Errorf("removed property named x-pacto-tier: got %v, want Breaking", got)
+	}
+}
+
+// worstOf is the worst classification diffConfiguration gives the offering
+// change from the schema old to new.
+func worstOf(t *testing.T, old, new string) Classification {
+	t.Helper()
+	return worstConfig(t, "postgresql", "postgresql", fstest.MapFS{"schema.json": {Data: []byte(old)}}, fstest.MapFS{"schema.json": {Data: []byte(new)}})
+}
+
+// TestTierEffectInherited: a tier edit is graded by the tier each field
+// under it inherits on both sides (schemax.TierAt), so the publisher and a
+// consumer that imported the block grade an upgrade the same way.
+func TestTierEffectInherited(t *testing.T) {
+	const leaf = `"properties":{"size":{"type":"integer"%s}}`
+	parent := func(parentTier, leafTier string) string {
+		return `{"type":"object","additionalProperties":false,"properties":{"db":{"type":"object","additionalProperties":false` +
+			parentTier + `,` + strings.ReplaceAll(leaf, "%s", leafTier) + `}}}`
+	}
+	const tunable = `,"x-pacto-tier":"tunable"`
+	for _, tc := range []struct {
+		name     string
+		old, new string
+		want     Classification
+	}{
+		{"parent tunable removed, the leaf inherits contract", parent(tunable, ""), parent("", ""), Breaking},
+		{"keyword moved from parent to leaf", parent(tunable, ""), parent("", tunable), NonBreaking},
+		{"keyword moved from leaf to parent", parent("", tunable), parent(tunable, ""), NonBreaking},
+		{"untiered to tunable", parent("", ""), parent(tunable, ""), NonBreaking},
+		{"leaf tunable removed under a tunable parent", parent(tunable, tunable), parent(tunable, ""), NonBreaking},
+	} {
+		if got := worstOf(t, tc.old, tc.new); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	// The reasons say every field keeps its tier when the keyword moved.
+	changes := diffConfiguration(configContract("postgresql"), configContract("postgresql"),
+		fstest.MapFS{"schema.json": {Data: []byte(parent(tunable, ""))}}, fstest.MapFS{"schema.json": {Data: []byte(parent("", tunable))}})
+	var reasons []string
+	for _, c := range changes {
+		reasons = append(reasons, c.Reason)
+	}
+	if want := []string{"schema.properties.db.properties.size.x-pacto-tier added",
+		"db moved from tunable to contract and every field under it keeps the tier it had"}; !slices.Equal(reasons, want) {
+		t.Errorf("reasons = %q, want %q", reasons, want)
+	}
+}
+
+// A tier keyword the walk cannot place on a field path (under items, a
+// $defs entry) keeps the grade of the keyword where it changed.
+func TestTierEffectOffPathKeepsKeywordGrade(t *testing.T) {
+	items := func(tier string) string {
+		return `{"type":"object","additionalProperties":false,"properties":{"tags":{"type":"array","items":{"type":"string","x-pacto-tier":"` + tier + `"}}}}`
+	}
+	if got := worstOf(t, items("tunable"), items("contract")); got != Breaking {
+		t.Errorf("items: got %v, want Breaking", got)
+	}
+	if got := worstOf(t, items("contract"), items("tunable")); got != NonBreaking {
+		t.Errorf("items loosened: got %v, want NonBreaking", got)
+	}
+	defs := func(tier string) string {
+		return `{"type":"object","additionalProperties":false,"properties":{},"$defs":{"size":{"type":"integer","x-pacto-tier":"` + tier + `"}}}`
+	}
+	if got := worstOf(t, defs("tunable"), defs("contract")); got != Breaking {
+		t.Errorf("$defs: got %v, want Breaking", got)
 	}
 }

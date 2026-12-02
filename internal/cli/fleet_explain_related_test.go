@@ -77,7 +77,7 @@ const explainRelatedGolden = `service pay: Compliant
   consumers       2 (cart ^3.0.0 unsatisfied, shop >=1.0.0 satisfied)
   dependencies    0
   offerings       0
-  environments    1 (pay 1.0.0 production: 1 targets)
+  environments    1 (production runs pay 1.0.0 on 1 targets)
   pendingChanges  1
     pay 2.0.0 newer than pay 1.0.0
       drill out  2 consumers; pacto impact pay@sha256:pay1 pay@sha256:pay2

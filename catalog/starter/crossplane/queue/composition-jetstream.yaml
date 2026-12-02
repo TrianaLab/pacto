@@ -22,6 +22,8 @@ spec:
         source: Inline
         inline:
           template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
             {{- $name := $xr.metadata.name }}
             {{- $url := printf "nats://%s.%s.svc:4222" $name $xr.metadata.namespace }}
@@ -39,6 +41,7 @@ spec:
             kind: ConfigMap
             metadata:
               name: {{ $name }}-server
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: server-config
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -52,6 +55,7 @@ spec:
             kind: PersistentVolumeClaim
             metadata:
               name: {{ $name }}-data
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: data
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -64,6 +68,7 @@ spec:
             kind: Deployment
             metadata:
               name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: server
                 gotemplating.fn.crossplane.io/ready: {{ if ge (int $available) 1 }}"True"{{ else }}"False"{{ end }}
@@ -102,6 +107,7 @@ spec:
             kind: Service
             metadata:
               name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: service
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -114,6 +120,7 @@ spec:
             kind: NetworkPolicy
             metadata:
               name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: network-policy
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -128,6 +135,7 @@ spec:
             kind: Job
             metadata:
               name: {{ $name }}-stream
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: stream
                 gotemplating.fn.crossplane.io/ready: {{ if ge (int $created) 1 }}"True"{{ else }}"False"{{ end }}
@@ -157,6 +165,7 @@ spec:
             kind: ConfigMap
             metadata:
               name: {{ $name }}-nats
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: connection
                 gotemplating.fn.crossplane.io/ready: "True"

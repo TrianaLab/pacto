@@ -879,3 +879,29 @@ func TestFleetOnlyModesHint(t *testing.T) {
 	expect(t, !fleetOnlyModes(pactomcp.Modes{}, "").DeliveryHidden, "a host with no delivery hides none")
 	expect(t, strings.HasSuffix(m.FleetOnlyHint, "--audience pacto-dashboard --audience https://kubernetes.default.svc"), "hint: %s", m.FleetOnlyHint)
 }
+
+// TestScopeQueryOnlyNarrows: ?scope=read-only drops the write tools the
+// agent's grant allows, authoring keeps them, neither gives a person write
+// tools, and an unknown value answers ArgumentInvalid before any review.
+func TestScopeQueryOnlyNarrows(t *testing.T) {
+	w := newRemoteWorld(t)
+	at := func(scope string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "http://mcp.example/mcp?scope="+scope, strings.NewReader(listTools))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "application/json, text/event-stream")
+		r.Header.Set("Mcp-Protocol-Version", "2025-06-18")
+		r.Header.Set("Authorization", "Bearer good")
+		rec := httptest.NewRecorder()
+		w.h.ServeHTTP(rec, r)
+		return rec
+	}
+	const propose = "pacto_delivery_operation_propose"
+	expect(t, strings.Contains(at("authoring").Body.String(), propose), "authoring keeps the agent's grant")
+	body := at("read-only").Body.String()
+	expect(t, !strings.Contains(body, propose) && strings.Contains(body, "pacto_delivery_get"), "read-only drops the writes: %s", body)
+	w.user = "https://idp#carol"
+	expect(t, !strings.Contains(at("authoring").Body.String(), propose), "authoring never widens a person's grant")
+	rec := at("admin")
+	expect(t, rec.Code == http.StatusBadRequest && strings.Contains(rec.Body.String(), `"code":"ArgumentInvalid"`) &&
+		strings.Contains(rec.Body.String(), `"path":"scope"`), "unknown scope: %d %s", rec.Code, rec.Body)
+}

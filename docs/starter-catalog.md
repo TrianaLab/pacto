@@ -16,7 +16,7 @@ list.
 
 | Entry | Kind | What a consumer gets |
 |---|---|---|
-| `postgresql` | offering | A PostgreSQL database run by CloudNativePG, with point-in-time recovery into a bucket |
+| `postgresql` | offering | A PostgreSQL database run by CloudNativePG or Amazon RDS, picked per environment, with point-in-time recovery |
 | `bucket` | offering | An S3-compatible bucket |
 | `queue` | offering | A NATS JetStream queue |
 | `http-route` | offering | An HTTP or HTTPS route through the Gateway API; see [Expose a service over HTTPS](expose-a-service.md) |
@@ -24,18 +24,37 @@ list.
 | `oidc-auth` | offering | An OpenID Connect login in front of a route |
 | `dns-record` | offering | A DNS record published by external-dns |
 | `vcluster` | offering | A virtual cluster environment with the Pacto member baseline |
-| `go-http-postgres` | golden path | A Go HTTP API with a database and its backups |
-| `worker-queue` | golden path | A worker that consumes a queue |
+| `secrets-store` | offering | Secrets from OpenBao or a cloud secret manager, synced by External Secrets Operator |
+| `agent-sandbox` | offering | Isolated sandboxes for an agent's code, under gVisor or Kata |
+| `cache` | offering | A Valkey cache |
+| `observability` | offering | An OTLP endpoint and auto-instrumentation through the OpenTelemetry Operator |
+| `backup` | offering | Scheduled Velero backups as CSI snapshots, file copies or database-native backups |
+| `model` | offering | An OpenAI-compatible model endpoint, self-hosted on KServe or from a provider, with a quota per calling workload |
+| `pacto` | offering | A child Pacto installation that inherits its parent's publishers and then governs itself |
+| `http-postgres` | golden path | An HTTP API with a database and its backups, in Go, Python, Java, Node or .NET |
+| `worker-queue` | golden path | A worker that consumes a queue, in Go, Python, Java, Node or .NET |
+| `agent-service` | golden path | An AI agent with its tools, a sandbox, a model, its secrets and telemetry, in Go, Python, Java, Node or .NET |
 
 Each offering comes with a Crossplane Configuration package: an XRD and
 Compositions that compose Kubernetes objects in the consumer's namespace
 through provider-agnostic Crossplane functions, with no Crossplane provider
-and no credential. Some compose another project's objects, so that project
-must run: CloudNativePG for `postgresql`, the Gateway API and Envoy Gateway
-for `http-route` and `oidc-auth`, cert-manager for `certificate`,
-external-dns for `dns-record` and Flux for `vcluster`. Every offering schema is closed and
+and no stored credential. The one exception is the `rds` producer of
+`postgresql`, which an environment picks and which needs the Crossplane AWS
+RDS provider signed in by workload identity. Some compose another project's
+objects, so that project must run: CloudNativePG for `postgresql`, the
+Gateway API and Envoy Gateway for `http-route` and `oidc-auth`, cert-manager for `certificate`,
+external-dns for `dns-record`, Flux for `vcluster`, `cache` and `pacto`, External Secrets
+Operator for `secrets-store`, agent-sandbox for `agent-sandbox`, the
+OpenTelemetry Operator for `observability`, Velero for `backup` and Envoy
+AI Gateway (plus KServe for self-hosted models) for `model`. Each of these
+ships setup steps: `pacto block get offering/<name> --setup generic`. Every offering schema is closed and
 tiered and lists its classes as an enum, as the
 [offering parameter rules](offering-schema.md) require of any offering.
+Every image, function and upstream chart a Composition uses is pinned by
+digest. The vcluster chart has no upstream OCI release, so each Pacto
+release mirrors its upstream archive byte for byte to
+`ghcr.io/trianalab/pacto/mirror/vcluster-chart` and the Compositions pin
+that digest.
 
 ## Before you start
 
@@ -64,11 +83,14 @@ Run the plan without `-o json` to read its rows.
 names one version, and any other signed catalog works the same way.
 
 Before it reads a byte of the catalog, Pacto checks its signature: by default
-against the Pacto release workflow, or against `--signer` and `--issuer`, or
-against a key or trust config with `--trust`. It refuses a catalog whose own
-version differs from the tag you named. The publish checks the catalog
-again, so give it the same `--signer`, `--issuer` or `--trust`. The plan
-lists one row per entry:
+against the Pacto release workflow, or against `--trust-publisher` and
+`--trust-issuer`, or against a key or trust config with `--trust-key`. It
+refuses a catalog whose own version differs from the tag you named. Each
+entry is then judged as an import: its signer must be the catalog's or one
+of the publishers your installation trusts (`blocks.publishers`), and the
+conformance suite runs on it here. The publish checks the catalog again, so
+give it the same `--trust-publisher`, `--trust-issuer` or `--trust-key`. The
+plan lists one row per entry:
 
 - `copy`: the entry lands at `<registry>/<name>`, and a Crossplane package at
   `<registry>/crossplane/<name>`, byte for byte with its signatures. Your

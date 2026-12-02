@@ -21,8 +21,9 @@ const wrapSchemaFile = "configuration/provisioning.schema.json"
 
 // offeringPlanner plans the offering kind: an inferred offering accepted
 // through the declare engine (start inferred), a workload that already
-// runs wrapped as a draft offering (start wrap) and a signed catalog copied
-// into the registry (start catalog).
+// runs wrapped as a draft offering (start wrap), a signed catalog copied
+// into the registry (start catalog) and a block another installation
+// published, imported by digest (start import).
 type offeringPlanner struct{ s *Service }
 
 // Plan plans c through the engine its start names.
@@ -38,6 +39,8 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		return planWrap(c)
 	case "catalog":
 		return catalogPlanner(pl).Plan(ctx, c)
+	case "import":
+		return importPlanner{pl.s, block.KindOffering}.Plan(ctx, c)
 	}
 	return block.Plan{}, block.NoStart(c)
 }
@@ -50,6 +53,8 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 		return declareBlock(ctx, pl.s, offeringRequest(ctx, p.Change), p, a)
 	case "catalog":
 		return catalogPlanner(pl).Publish(ctx, p, a)
+	case "import":
+		return importPlanner{pl.s, block.KindOffering}.Publish(ctx, p, a)
 	}
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "start", "a wrapped draft is published from its folder: write the plan's files, review them, then run pacto publish in that folder")
 }
@@ -58,7 +63,7 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 // inferred contribution: the installation the detection observed, which
 // Pacto never installs.
 func observedProducer(name, detection string) []byte {
-	return fmt.Appendf(nil, "producers:\n  - name: %q\n    observed: %q\n", name, detection)
+	return fmt.Appendf(nil, "observed:\n  name: %q\n  detection: %q\n", name, detection)
 }
 
 // offeringRequest is the caller's declare request accepting the offering c

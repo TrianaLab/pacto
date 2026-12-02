@@ -35,6 +35,11 @@
 # aggregate-to-edit roles, XRD and Composition read, get and update by name on
 # its key and state, and in the delivery namespace the recorder's identity
 # ConfigMap (recorder create and get/update by name, operator get by name).
+# The producer installer (idp/producer-installer.yaml) renders wherever profile
+# idp has a registry: its own ServiceAccount, a ClusterRole on exactly six
+# Crossplane package and composition resources, get by name on the accepted
+# ConfigMap the operator writes; the operator gains get and patch by name on
+# that ConfigMap and the publishers one, and its Deployment.
 # The namespace guard (delivery/namespace-guard.yaml) adds one ClusterRole rule
 # wherever it renders: get by name on its own policy and binding, so the
 # Namespace guard row reads them. With controller.watchNamespaces it is the
@@ -42,6 +47,10 @@
 # Profile idp (idp/allowed.yaml) lets Crossplane's ServiceAccount get, by name,
 # the two ConfigMaps the reference compositions read and the client Secrets
 # idp.allowed.identityProviders lists, in the release namespace only.
+# Profile idp with idp.environments.providerConfigResources
+# (idp/provider-config-reader.yaml) lets the operator get, list and watch
+# exactly the listed ProviderConfig resources, through explicit rules and no
+# aggregation, to check environment targets: `idp provider-config reader`.
 # Profile idp (idp/installer.yaml) lets the operator get, create, patch and
 # delete OCIRepositories and HelmReleases in the release namespace, so turning
 # idp.gateway.install or idp.certManager.install off removes its HelmRelease.
@@ -76,7 +85,10 @@ templates:
   # upstream Crossplane, rendered only with idp.crossplane.install
   - templates/idp/crossplane.yaml
   - templates/idp/crossplane-adapter-rbac.yaml
+  - templates/idp/producer-installer.yaml
   - templates/idp/allowed.yaml
+  # the ProviderConfig reader under idp.environments.providerConfigResources
+  - templates/idp/provider-config-reader.yaml
   # Envoy Gateway and cert-manager under idp.gateway.install and idp.certManager.install
   - templates/idp/installer.yaml
 release:
@@ -5704,6 +5716,9 @@ tests:
         - apiGroups: [source.toolkit.fluxcd.io]
           resources: [gitrepositories]
           verbs: [get, list, watch]
+        - apiGroups: [""]
+          resources: [namespaces]
+          verbs: [create]
         - apiGroups: [source.toolkit.fluxcd.io]
           resources: [ocirepositories]
           verbs: [get, create, patch, delete]
@@ -7234,6 +7249,13 @@ tests:
         - apiGroups: [apiextensions.crossplane.io]
           resources: [compositeresourcedefinitions, compositions]
           verbs: [get, list, watch]
+        - apiGroups: [apiextensions.crossplane.io]
+          resources: [environmentconfigs]
+          verbs: [create]
+        - apiGroups: [apiextensions.crossplane.io]
+          resources: [environmentconfigs]
+          resourceNames: [pacto-member-baseline]
+          verbs: [get, patch, delete]
         - apiGroups: [monitoring.coreos.com]
           resources: [servicemonitors, podmonitors]
           verbs: [get, list, watch]
@@ -7356,6 +7378,20 @@ tests:
           resourceNames: [pacto-operator-crossplane-adapter-state, pacto-operator-crossplane-adapter-trust]
           resources: [configmaps]
           verbs: [get, patch]
+        - apiGroups: ['']
+          resources: [configmaps]
+          verbs: [create]
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-producer-installer-accepted, pacto-operator-producer-installer-publishers]
+          resources: [configmaps]
+          verbs: [get, patch]
+        - apiGroups: [apps]
+          resources: [deployments]
+          verbs: [create]
+        - apiGroups: [apps]
+          resourceNames: [pacto-operator-producer-installer]
+          resources: [deployments]
+          verbs: [get, patch, delete]
       documentIndex: 0
     - equal: {path: kind, value: RoleBinding}
       documentIndex: 1
@@ -7505,6 +7541,9 @@ tests:
         - apiGroups: [source.toolkit.fluxcd.io]
           resources: [gitrepositories]
           verbs: [get, list, watch]
+        - apiGroups: [""]
+          resources: [namespaces]
+          verbs: [create]
         - apiGroups: [source.toolkit.fluxcd.io]
           resources: [ocirepositories]
           verbs: [get, create, patch, delete]
@@ -8807,11 +8846,76 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-operator-delivery-uninstall, namespace: pacto-operator-system}
       documentIndex: 4
+  - it: 'idp with registry: every rule, roleRef and subject of idp/producer-installer.yaml is pinned'
+    template: templates/idp/producer-installer.yaml
+    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
+    asserts:
+    - hasDocuments: {count: 7}
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 1
+    - equal: {path: metadata.name, value: pacto-operator-producer-installer}
+      documentIndex: 1
+    - notExists: {path: metadata.namespace}
+      documentIndex: 1
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [pkg.crossplane.io]
+          resources: [providers, functions, configurations, deploymentruntimeconfigs]
+          verbs: [get, list, watch, create, update, patch, delete]
+        - apiGroups: [apiextensions.crossplane.io]
+          resources: [compositeresourcedefinitions, compositions]
+          verbs: [get, list, watch, create, update, patch, delete]
+      documentIndex: 1
+    - equal: {path: kind, value: ClusterRoleBinding}
+      documentIndex: 2
+    - equal: {path: metadata.name, value: pacto-operator-producer-installer}
+      documentIndex: 2
+    - notExists: {path: metadata.namespace}
+      documentIndex: 2
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-producer-installer}
+      documentIndex: 2
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-producer-installer, namespace: pacto-operator-system}
+      documentIndex: 2
+    - equal: {path: kind, value: Role}
+      documentIndex: 3
+    - equal: {path: metadata.name, value: pacto-operator-producer-installer}
+      documentIndex: 3
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 3
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-producer-installer-accepted]
+          resources: [configmaps]
+          verbs: [get]
+      documentIndex: 3
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 4
+    - equal: {path: metadata.name, value: pacto-operator-producer-installer}
+      documentIndex: 4
+    - equal: {path: metadata.namespace, value: pacto-operator-system}
+      documentIndex: 4
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-producer-installer}
+      documentIndex: 4
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-producer-installer, namespace: pacto-operator-system}
+      documentIndex: 4
   - it: 'idp with registry: every rule, roleRef and subject of idp/crossplane-adapter-rbac.yaml is pinned'
     template: templates/idp/crossplane-adapter-rbac.yaml
     set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'}
     asserts:
-    - hasDocuments: {count: 11}
+    - hasDocuments: {count: 15}
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 1
     - equal: {path: metadata.name, value: pacto-operator-crossplane-adapter}
@@ -8826,7 +8930,7 @@ tests:
             - {key: rbac.crossplane.io/aggregate-to-edit, operator: In, values: ['true']}
             - {key: rbac.crossplane.io/aggregate-to-ns-edit, operator: In, values: ['true']}
       documentIndex: 1
-    - equal: {path: rules, value: []}
+    - notExists: {path: rules}
       documentIndex: 1
     - equal: {path: kind, value: ClusterRole}
       documentIndex: 2
@@ -8943,12 +9047,67 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-operator-delivery-recorder, namespace: pacto-delivery}
       documentIndex: 8
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 9
+    - equal: {path: metadata.name, value: pacto-operator-delivery-producers-read}
+      documentIndex: 9
+    - notExists: {path: metadata.namespace}
+      documentIndex: 9
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [pkg.crossplane.io]
+          resources: [providers, functions, configurations]
+          verbs: [get, list]
+      documentIndex: 9
+    - equal: {path: kind, value: ClusterRoleBinding}
+      documentIndex: 10
+    - equal: {path: metadata.name, value: pacto-operator-delivery-producers-read}
+      documentIndex: 10
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-delivery-producers-read}
+      documentIndex: 10
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}
+      documentIndex: 10
     - equal: {path: kind, value: Role}
-      documentIndex: 9
-    - equal: {path: metadata.name, value: pacto-operator-delivery-recorder-identity-reader}
-      documentIndex: 9
+      documentIndex: 11
+    - equal: {path: metadata.name, value: pacto-operator-delivery-recorder-identity-handoff}
+      documentIndex: 11
     - equal: {path: metadata.namespace, value: pacto-delivery}
-      documentIndex: 9
+      documentIndex: 11
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resourceNames: [pacto-operator-delivery-recorder-identity]
+          resources: [configmaps]
+          verbs: [get, update]
+      documentIndex: 11
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 12
+    - equal: {path: metadata.name, value: pacto-operator-delivery-recorder-identity-handoff}
+      documentIndex: 12
+    - equal: {path: metadata.namespace, value: pacto-delivery}
+      documentIndex: 12
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-recorder-identity-handoff}
+      documentIndex: 12
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator-delivery, namespace: pacto-delivery}
+      documentIndex: 12
+    - equal: {path: kind, value: Role}
+      documentIndex: 13
+    - equal: {path: metadata.name, value: pacto-operator-delivery-recorder-identity-reader}
+      documentIndex: 13
+    - equal: {path: metadata.namespace, value: pacto-delivery}
+      documentIndex: 13
     - equal:
         path: rules
         value:
@@ -8956,22 +9115,22 @@ tests:
           resourceNames: [pacto-operator-delivery-recorder-identity]
           resources: [configmaps]
           verbs: [get]
-      documentIndex: 9
+      documentIndex: 13
     - equal: {path: kind, value: RoleBinding}
-      documentIndex: 10
+      documentIndex: 14
     - equal: {path: metadata.name, value: pacto-operator-delivery-recorder-identity-reader}
-      documentIndex: 10
+      documentIndex: 14
     - equal: {path: metadata.namespace, value: pacto-delivery}
-      documentIndex: 10
+      documentIndex: 14
     - equal:
         path: roleRef
         value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-recorder-identity-reader}
-      documentIndex: 10
+      documentIndex: 14
     - equal:
         path: subjects
         value:
         - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
-      documentIndex: 10
+      documentIndex: 14
   - it: 'idp namespace guard: the ClusterRole gains get on the guard policy and binding by name only'
     template: templates/clusterrole.yaml
     set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder', idp.crossplane.install: true,
@@ -9040,6 +9199,38 @@ tests:
         value:
         - {kind: ServiceAccount, name: crossplane, namespace: pacto-operator-system}
       documentIndex: 3
+  - it: 'idp provider-config reader: every rule, roleRef and subject of idp/provider-config-reader.yaml is pinned'
+    template: templates/idp/provider-config-reader.yaml
+    set:
+      profile: idp
+      idp.environments.providerConfigResources:
+        - {group: aws.upbound.io, resource: providerconfigs}
+    asserts:
+    - hasDocuments: {count: 2}
+    - equal: {path: kind, value: ClusterRole}
+      documentIndex: 0
+    - equal: {path: metadata.name, value: pacto-operator-provider-config-reader}
+      documentIndex: 0
+    - notExists: {path: aggregationRule}
+      documentIndex: 0
+    - equal:
+        path: rules
+        value:
+        - apiGroups: [aws.upbound.io]
+          resources: [providerconfigs]
+          verbs: [get, list, watch]
+      documentIndex: 0
+    - equal: {path: kind, value: ClusterRoleBinding}
+      documentIndex: 1
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: pacto-operator-provider-config-reader}
+      documentIndex: 1
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
+      documentIndex: 1
   - it: 'idp: every rule, roleRef and subject of idp/installer.yaml is pinned'
     template: templates/idp/installer.yaml
     set: {profile: idp}
@@ -9094,6 +9285,12 @@ tests:
         - apiGroups: [apps]
           resources: [deployments]
           verbs: [get, list, watch, create, update, patch, delete]
+        - apiGroups: ['']
+          resources: [pods]
+          verbs: [get, list, watch]
+        - apiGroups: [apps]
+          resources: [replicasets]
+          verbs: [get, list, watch]
         - apiGroups: [batch]
           resources: [jobs]
           verbs: [get, list, watch, create, update, patch, delete]
@@ -9102,9 +9299,6 @@ tests:
           verbs: [get, list, watch, create, update, patch, delete]
         - apiGroups: [admissionregistration.k8s.io]
           resources: [mutatingwebhookconfigurations, validatingwebhookconfigurations, validatingadmissionpolicies, validatingadmissionpolicybindings]
-          verbs: [get, list, watch, create, update, patch, delete]
-        - apiGroups: [rbac.authorization.k8s.io]
-          resources: [clusterroles, clusterrolebindings, roles, rolebindings]
           verbs: [get, list, watch, create, update, patch, delete]
       documentIndex: 1
     - equal: {path: kind, value: ClusterRoleBinding}

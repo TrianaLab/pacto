@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -106,6 +107,11 @@ type Delivery struct {
 	// names, as the promoter does; nil checks none, so every offering's
 	// acceptance is unknown and the plan asks a person.
 	Offerings func(ctx context.Context, refs []string) []delivery.OfferingRevision
+	// TrustedRoot is the Sigstore trusted_root.json file CheckOfferings
+	// verifies offering signatures with, the installation's
+	// delivery.publishers.trustedRoot the promoter verifies with; empty is
+	// public-good Sigstore.
+	TrustedRoot string
 	// Provisioned reads the provisioning reports and why they are read in
 	// part; nil reads none, so the plan cannot tell who else uses a
 	// resource.
@@ -474,7 +480,7 @@ func (d *Delivery) plan(ctx context.Context, req delivery.Request) (delivery.Pla
 		in.Production, in.Ladder = view.Production(), view.Rungs()
 	}
 	plan := delivery.PlanFor(ctx, in)
-	if spec.Type == delivery.TypeProvision && plan.Provision != nil && spec.Params.PlanDigest == "" {
+	if delivery.HandsOffIntent(spec.Type) && plan.Provision != nil && spec.Params.PlanDigest == "" {
 		// The approval binds the exact changes, as on a provision the promoter raises.
 		spec.Params.PlanDigest = delivery.ProvisionPlanDigest(plan.Provision.Changes)
 		spec.IntentDigest = delivery.IntentDigest(spec, stage.Spec)
@@ -531,7 +537,7 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 	ops, err := p.d.operationsWhere(ctx, stage.Metadata.Namespace, fields.AndSelectors(
 		fields.OneTermEqualSelector("spec.stage", stage.Metadata.Name), fields.OneTermEqualSelector("status.outcome", string(delivery.Succeeded))),
 		func(o delivery.OperationObject) bool {
-			return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision &&
+			return o.Spec.Stage == stage.Metadata.Name && o.Status.Outcome == delivery.Succeeded && o.Spec.Type == delivery.TypeProvision && o.Spec.Params.Sandbox == nil &&
 				o.Metadata.Annotations[delivery.NoIntentAnnotation] == ""
 		})
 	if err != nil {
@@ -544,6 +550,28 @@ func (p planSources) LastProvisioned(ctx context.Context, stage delivery.StageOb
 		}
 	}
 	return last, nil
+}
+
+// Namespace reads a restore's target namespace with the caller's own
+// credentials: what the caller may not read is unknown, never empty.
+func (p planSources) Namespace(ctx context.Context, name string) delivery.NamespaceView {
+	if _, err := p.d.Dynamic.Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).Get(ctx, name, metav1.GetOptions{}); err != nil {
+		if apierrors.IsNotFound(err) {
+			return delivery.NamespaceView{}
+		}
+		return delivery.NamespaceView{Why: err.Error()}
+	}
+	v := delivery.NamespaceView{Exists: true}
+	for _, k := range delivery.RestoreKinds {
+		l, err := p.d.Dynamic.Resource(schema.GroupVersionResource{Group: k.Group, Version: k.Version, Resource: k.Resource}).Namespace(name).List(ctx, metav1.ListOptions{})
+		if err != nil {
+			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + err.Error()}
+		}
+		for _, o := range l.Items {
+			v.Objects = append(v.Objects, k.Kind+"/"+o.GetName())
+		}
+	}
+	return v
 }
 
 func (p planSources) Contract(ctx context.Context, stage delivery.StageObject, ref string) delivery.Revision {
@@ -579,9 +607,12 @@ func (p planSources) Provisioned(ctx context.Context) ([]fleet.RawProvisioning, 
 // as the fleet checks a bundle's, judged under what the installation trusts
 // (InstallationTrust), so a client plan reads the acceptance the promoter
 // will. It returns d.
-func (d *Delivery) CheckOfferings() *Delivery {
-	p := NewProvenanceChecker()
-	p.Trust = d.InstallationTrust
+// Signatures are verified with TrustedRoot, so on a private Sigstore the
+// plan agrees with the promoter.
+func (d *Delivery) CheckOfferings() *Delivery { return d.checkOfferings(NewProvenanceChecker()) }
+
+func (d *Delivery) checkOfferings(p *ProvenanceChecker) *Delivery {
+	p.Trust, p.TrustedRoot = d.InstallationTrust, d.TrustedRoot
 	d.Offerings = offeringSignatures(p)
 	return d
 }
@@ -636,6 +667,17 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 		gvr = gvrHelmRelease
 	}
 	return d.Dynamic.Resource(gvr).Namespace(ns).Get(ctx, ref.Name, metav1.GetOptions{})
+}
+
+// Place is the cluster the client reads, by uid: a client cannot tell the
+// hub it joined nor read the producer inventory, so a control-plane change
+// and every producer's presence read unknown.
+func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	if p.d.Dynamic == nil {
+		return delivery.RenderPlace{}
+	}
+	id, _ := kubecluster.ID(ctx, p.d.Dynamic) // unreadable reads no cluster, which plans Unknown
+	return delivery.RenderPlace{Cluster: id}
 }
 
 func (p planSources) Members(ctx context.Context, environment string, known map[string]bool) delivery.Members {
@@ -711,6 +753,9 @@ func (d *Delivery) spec(ctx context.Context, req delivery.Request, stage *delive
 	if err := delivery.CheckCorrelationID(req.CorrelationID); err != nil {
 		return delivery.OperationSpec{}, err
 	}
+	if req.Sandbox != nil && t.Facet != delivery.FacetProvision {
+		return delivery.OperationSpec{}, fmt.Errorf("a sandbox is a %s, not a %s", delivery.TypeProvision, typ)
+	}
 	spec := delivery.OperationSpec{Type: typ, Stage: req.Stage, Facet: t.Facet, Reason: req.Reason, CorrelationID: req.CorrelationID,
 		Actor: delivery.Actor{User: caller.User, Groups: caller.Groups}, Cause: req.Cause}
 	if req.OnBehalfOf != "" {
@@ -748,6 +793,10 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 		}
 	case t.Facet == delivery.FacetProvision:
 		return d.provisionParams(ctx, req, stage)
+	case t.Facet == delivery.FacetRestore:
+		p, err := d.runningParams(ctx, delivery.Request{To: req.To}, stage)
+		p.Restore = req.Restore
+		return p, err
 	case t.Facet == delivery.FacetPointer:
 		to, err := d.digest(ctx, stage, req.To)
 		if err != nil {
@@ -761,10 +810,27 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 	return p, nil
 }
 
-// provisionParams are a provision's from and to, as the promoter raises it:
-// to defaults to the contract revision running in the Stage's environment,
-// from to the one the Stage's last succeeded provision handed off.
+// provisionParams are a provision's parameters: a sandbox names no
+// revision; otherwise from defaults to the revision the Stage's last
+// succeeded provision handed off.
 func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
+	if req.Sandbox != nil {
+		if req.From != "" || req.To != "" {
+			return delivery.Params{}, errors.New("a sandbox provisions no consumer revision: name neither from nor to")
+		}
+		return delivery.Params{Sandbox: req.Sandbox}, nil
+	}
+	p, err := d.runningParams(ctx, req, stage)
+	if err == nil && p.From == "" {
+		p.From, err = planSources{d}.LastProvisioned(ctx, *stage)
+	}
+	return p, err
+}
+
+// runningParams are a provision's or restore's from and to: to defaults to
+// the contract revision running in the Stage's environment. A provision's
+// from defaults to the one the Stage's last succeeded provision handed off.
+func (d *Delivery) runningParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
 	p := delivery.Params{From: req.From, To: req.To}
 	if p.To == "" {
 		src := planSources{d}
@@ -781,13 +847,6 @@ func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, st
 			return p, fmt.Errorf("the revision running in %s is unknown: %s; name it with to <repository>@sha256:<digest> (--to on the CLI)", stage.Spec.Environment, why)
 		}
 		p.To = running
-	}
-	if p.From == "" {
-		from, err := planSources{d}.LastProvisioned(ctx, *stage)
-		if err != nil {
-			return p, err
-		}
-		p.From = from
 	}
 	return p, nil
 }
@@ -925,12 +984,37 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	if req.IntentDigest != "" && req.IntentDigest != plan.IntentDigest {
 		return nil, plan, &PlanStaleError{Plan: plan, Spec: spec, Differs: delivery.IntentDiffers(spec, stage.Spec, req.IntentDigest)}
 	}
-	meta := map[string]any{"namespace": req.Namespace, "finalizers": []any{recordFinalizer},
-		"labels": map[string]any{"delivery.pacto.trianalab.io/stage": req.Stage}}
-	if req.Name != "" {
-		meta["name"] = req.Name
+	op, err := d.createOperation(ctx, req.Namespace, req.Name, req.Stage, map[string]any{"delivery.pacto.trianalab.io/stage": req.Stage}, spec)
+	return op, plan, err
+}
+
+// ProposeEnvironment creates the Stage-less provision operation spec
+// names, in the delivery namespace, with the caller as its actor (an agent
+// names the person it acts for): the promoter plans it again and the
+// floor decides who approves it. The identity decides the actor class: an
+// agent's proposal is recorded as an agent's.
+func (d *Delivery) ProposeEnvironment(ctx context.Context, spec delivery.OperationSpec) (*delivery.OperationObject, error) {
+	caller, err := d.WhoAmI(ctx)
+	if err != nil {
+		return nil, err
+	}
+	spec.Actor = delivery.Actor{User: caller.User, Groups: caller.Groups}
+	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
+		return nil, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
+	}
+	ns := cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)
+	return d.createOperation(ctx, ns, "", spec.Environment, map[string]any{delivery.EnvironmentOperationLabel: spec.Environment}, spec)
+}
+
+// createOperation creates the Operation spec in ns, named name or else
+// generated from prefix and the type, with labels and the record
+// finalizer.
+func (d *Delivery) createOperation(ctx context.Context, ns, name, prefix string, labels map[string]any, spec delivery.OperationSpec) (*delivery.OperationObject, error) {
+	meta := map[string]any{"namespace": ns, "finalizers": []any{recordFinalizer}, "labels": labels}
+	if name != "" {
+		meta["name"] = name
 	} else {
-		meta["generateName"] = req.Stage + "-" + strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/") + "-"
+		meta["generateName"] = prefix + "-" + strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/") + "-"
 	}
 	specJSON, _ := json.Marshal(spec)
 	var specMap map[string]any
@@ -938,14 +1022,14 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": d.gvr(DeliveryGroup, "operations").GroupVersion().String(), "kind": "Operation", "metadata": meta, "spec": specMap,
 	}}
-	created, err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "operations")).Namespace(req.Namespace).Create(ctx, obj, metav1.CreateOptions{})
+	created, err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "operations")).Namespace(ns).Create(ctx, obj, metav1.CreateOptions{})
 	if err != nil {
-		return nil, plan, fmt.Errorf("creating the Operation: %w", err)
+		return nil, fmt.Errorf("creating the Operation: %w", err)
 	}
 	op := &delivery.OperationObject{}
 	b, _ := created.MarshalJSON()
 	_ = json.Unmarshal(b, op)
-	return op, plan, nil
+	return op, nil
 }
 
 // Cancel deletes an Operation. The promoter concludes it Cancelled if nothing

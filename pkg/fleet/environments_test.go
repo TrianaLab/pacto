@@ -196,6 +196,16 @@ func TestEnvironmentResultsDeclaredFields(t *testing.T) {
 	}
 }
 
+// TestEnvironmentResultsOffering: an environment an offering produces names
+// the offering's reference, so the drawer links it to its environment page.
+func TestEnvironmentResultsOffering(t *testing.T) {
+	in := []contract.Environment{{Name: "pr-1", Offering: &contract.EnvironmentOffering{Ref: "oci://r/env@sha256:ab", Compatibility: "^1.0.0"}}, {Name: "staging"}}
+	rs := EnvironmentResults(in, nil)
+	if rs[0].Offering != "oci://r/env@sha256:ab" || rs[1].Offering != "" {
+		t.Errorf("offering = %q, %q", rs[0].Offering, rs[1].Offering)
+	}
+}
+
 func TestMarkExpired(t *testing.T) {
 	asOf := time.Date(2026, 7, 29, 12, 0, 0, 0, time.UTC)
 	owner := &contract.Owner{Team: "a", Contacts: []contract.OwnerContact{{Value: "v"}}}

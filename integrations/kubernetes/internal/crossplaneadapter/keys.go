@@ -14,6 +14,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,11 +30,14 @@ import (
 const ProducerID = "crossplane-adapter"
 
 // The files of the --records-trust directory: the recorder's own published
-// identity and the installation's extra record keys (delivery.recorder.trust),
-// of which only those scoped to this cluster's intent stream count.
+// identity, the installation's extra record keys (delivery.recorder.trust),
+// of which only those scoped to this cluster's intent stream or to one
+// member's hand-off stream of it count, and, on a hub, the recorder keys of
+// the members it approved, each scoped to its hand-off stream.
 const (
-	SignerFile      = "provision-signer.yaml"
-	RecordTrustFile = "records-trust.yaml"
+	SignerFile       = "provision-signer.yaml"
+	RecordTrustFile  = "records-trust.yaml"
+	HandoffTrustFile = "member-handoff.yaml"
 )
 
 // LoadKey reads the adapter's signing key from Secret namespace/name and
@@ -57,20 +61,29 @@ func KeyID(k ed25519.PrivateKey) string {
 
 // LoadVerifier is the verifier of the provision intents of cluster from the
 // trust files in dir (SignerFile and RecordTrustFile, either may be absent,
-// not both): delivery.ProvisionTrust keeps only keys scoped to the cluster's
-// intent stream.
-func LoadVerifier(dir, cluster string) (delivery.Verifier, error) {
-	var files [2][]byte
-	for i, name := range []string{SignerFile, RecordTrustFile} {
+// not both; HandoffTrustFile is optional): delivery.ProvisionTrust keeps
+// only keys scoped to the cluster's intent stream or to one member's
+// hand-off stream of it, and the hand-off streams those keys verify.
+func LoadVerifier(dir, cluster string) (delivery.Verifier, []string, error) {
+	var files [3][]byte
+	for i, name := range []string{SignerFile, RecordTrustFile, HandoffTrustFile} {
 		b, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+			return nil, nil, err
 		}
 		files[i] = b
 	}
 	t, err := delivery.ProvisionTrust(files[0], files[1], cluster)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return signing.TrustVerifier(t)
+	if len(files[2]) > 0 {
+		members, err := delivery.ParseTrust(files[2])
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %w", HandoffTrustFile, err)
+		}
+		t.Keys = append(t.Keys, members.HandoffKeys(cluster).Keys...)
+	}
+	v, err := signing.TrustVerifier(t)
+	return v, t.HandoffKeys(cluster).HandoffStreams(), err
 }

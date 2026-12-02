@@ -125,7 +125,7 @@ func TestPlanNonOfferingErrorKeepsApprove(t *testing.T) {
 // TestPlanInferredOfferingIsUnknown: values for an inferred offering are
 // unverified, so the gate reads Unknown, never Pass, and a person accepts it.
 func TestPlanInferredOfferingIsUnknown(t *testing.T) {
-	p, v := offeringPlan(t, "app:\n  storageGB: 100\n", fstest.MapFS{contract.InferredRecordFile: {Data: []byte("format: pacto.inferred/v1\n")}})
+	p, v := offeringPlan(t, "app:\n  storageGB: 100\n", fstest.MapFS{contract.InferredRecordFile: {Data: (&contract.InferredRecord{Format: contract.InferredRecordFormat, Fields: []contract.Inferred{{Field: "service.offering", Value: "postgresql", Source: "xrd.yaml", Confidence: contract.ConfidenceLikely}}}).Marshal()}})
 	if v.Result != Unknown || !strings.Contains(v.Message, "the offering postgresql is inferred") || !p.Floor.Human || p.Predicted != PredictHeld {
 		t.Fatalf("verdict %+v, plan %+v", v, p)
 	}

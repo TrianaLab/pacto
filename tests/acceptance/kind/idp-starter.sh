@@ -33,19 +33,25 @@
 #   4. offerings_accepted: every starter offering is listed with its
 #      publisher, none is consumable until the organization signs it, then
 #      they are;
-#   5. create: invoices from go-http-postgres with postgresql small, an
+#   5. create: invoices from http-postgres with postgresql small, an
 #      http-route, a certificate and an oidc-auth, holding the golden path's
 #      readiness section;
 #   6. provisioned: staging provisions the five resources, each Ready and
 #      reported by the adapter; HTTPS with the run's CA and an unauthenticated
-#      request sent (302) to Dex; the certificate's expiry is shown;
+#      request sent (302) to Dex; the certificate's expiry is shown; a
+#      restore of the database over its namespace asks a person and one
+#      into another namespace is refused;
 #   6b. exposure: an internal route answers on the pacto-internal proxy only,
 #      a second service claiming the same host is refused HostNotAllowed, raw
 #      XRs outside the lists compose nothing;
 #   7. refusals: each code with its next step on the CLI's JSON, the cluster
 #      unchanged after each;
-#   8. expiry: a certificate expiring in three days raises
-#      PROVISIONING_EXPIRING.
+#   8. expiry: invoices asks for a certificate valid ten days
+#      (durationDays), so it expires within the 14-day window and raises
+#      PROVISIONING_EXPIRING;
+#   9. sandbox: pacto block test --sandbox proposes a postgresql sandbox on
+#      the staging Stage, the adapter creates it labelled with its expiry and
+#      deletes it once that has passed.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-idp-starter}"
 LOCAL_REG_PORT=5631
@@ -82,7 +88,7 @@ idp_catalog_plan "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$PLAN" || fail "
 ROWS="$(jq -r .declarations "$PLAN" | awk '/^---$/ { exit } { print }' | grep -c '^  - name: ' || true)"
 jq -e '(.intentDigest | startswith("sha256:")) and (.declarations | contains("action: copy")) and (.declarations | contains("kind: Configuration"))' "$PLAN" >/dev/null \
   || fail "the catalog plan names no copy, no Configuration or no intent digest: $(cat "$PLAN")"
-if [ "$(repo_tags acme/postgresql)" != '[]' ] || [ "$(repo_tags acme/go-http-postgres)" != '[]' ]; then
+if [ "$(repo_tags acme/postgresql)" != '[]' ] || [ "$(repo_tags acme/http-postgres)" != '[]' ]; then
   fail "planning the catalog copy wrote to $REG_HOST/acme"
 fi
 pass "the plan copies $ROWS entries with intent $(jq -r .intentDigest "$PLAN") and wrote nothing"
@@ -95,16 +101,16 @@ jq -e --arg v "$PACK_VERSION" '.exit.refusal.code == "ArgumentInvalid" and (.exi
   || fail "the pack tagged $NEXT_VERSION was not refused for its version: $(cat "$WORK/mismatch.json")"
 pass "the same pack tagged $NEXT_VERSION is refused: $(jq -r .exit.refusal.message "$WORK/mismatch.json")"
 idp_catalog_up "$PACK" "$REG_HOST/acme" "$KEYS/upstream.pub" "$KEYS/org.key"
-OFFERINGS=(postgresql bucket queue http-route certificate oidc-auth dns-record vcluster)
-for e in "${OFFERINGS[@]}" go-http-postgres worker-queue; do
+OFFERINGS=(postgresql bucket queue http-route certificate oidc-auth dns-record vcluster secrets-store agent-sandbox cache observability backup model pacto)
+for e in "${OFFERINGS[@]}" http-postgres worker-queue agent-service; do
   [ "$(repo_tags "acme/$e")" = '["1.0.0"]' ] || fail "the copy left acme/$e with tags $(repo_tags "acme/$e")"
 done
-for e in postgresql bucket queue http-route certificate oidc-auth dns-record vcluster; do
+for e in "${OFFERINGS[@]}"; do
   [ "$(repo_tags "acme/crossplane/$e")" = '["1.0.0"]' ] || fail "the copy left acme/crossplane/$e with tags $(repo_tags "acme/crossplane/$e")"
 done
 pass "pacto block publish copied every row of the plan into $REG_HOST/acme"
 idp_configurations "$PLAN" | kubectl apply -f - >/dev/null || fail "applying the plan's Configurations failed: $(idp_configurations "$PLAN")"
-cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e '(.items | length) == 8 and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
+cfg_healthy() { kubectl get configurations.pkg.crossplane.io -o json | jq -e '(.items | length) == 15 and all(.items[]; any(.status.conditions[]?; .type == "Healthy" and .status == "True"))' >/dev/null; }
 eventually 200 cfg_healthy || fail "the Configurations never all read Healthy: $(kubectl get configurations.pkg.crossplane.io -o wide 2>&1)"
 for k in postgresqls buckets routes tlscertificates oidcauths; do
   kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextensions.crossplane.io/$k.$GROUP" --timeout=120s >/dev/null \
@@ -117,9 +123,10 @@ TIMING_PHASE=offerings_accepted
 all_listed() {
   offerings | jq -e --argjson want "$(printf '%s\n' "${OFFERINGS[@]}" | jq -R . | jq -sc 'sort')" \
     '([.offerings[] | select(.declaration != "inferred") | .label] | sort) as $got
-     | ($want - $got) == [] and all(.offerings[] | select(.declaration != "inferred"); (.publishers | length) > 0 and (.publishers | index("not checked") | not))' >/dev/null
+     | ($want - $got) == [] and all(.offerings[] | select(.declaration != "inferred"); (.publishers | length) > 0 and all(.publishers[]; startswith("key:")))' >/dev/null
 }
-eventually 60 all_listed || fail "pacto fleet offerings does not list every starter offering declared with its publisher: $(offerings | jq -c '[.offerings[] | {label, declaration, publishers}]')"
+# Fifteen offerings: the fleet reads each copied row before it lists it.
+eventually 180 all_listed || fail "pacto fleet offerings does not list every starter offering declared with its publisher: $(offerings | jq -c '[.offerings[] | {label, declaration, publishers}]')"
 pass "every starter offering is declared, publisher $(offerings | jq -r '[.offerings[] | select(.label == "postgresql") | .publishers[]][0]')"
 not_consumable() { offerings --consumable | jq -e '.count == 0 and any(.limitations[]?; .code == "OfferingNotAccepted")' >/dev/null; }
 eventually 20 not_consumable || fail "--consumable did not leave the copied offerings out as not accepted: $(offerings --consumable | jq -c '{count, limitations}')"
@@ -127,14 +134,14 @@ pass "--consumable lists none of them: $(offerings --consumable | jq -r '[.limit
 
 section "STEP 5 (create): invoices from the golden path, its versions and billing"
 TIMING_PHASE=create
-PATH_REF="$(ref go-http-postgres)"
+PATH_REF="$(ref http-postgres)"
 golden_path_trust
 cat > "$WORK/invoices-values.yaml" <<YAML
 configurations:
   - {name: database, ref: "$(ref postgresql)", configuration: provisioning, required: true, values: {class: small, version: "17", backupBucket: backups}}
   - {name: backups, ref: "$(ref bucket)", configuration: provisioning, required: true, values: {class: seaweedfs}}
   - {name: route, ref: "$(ref http-route)", configuration: provisioning, required: true, values: {class: gateway, host: $HOST, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
-  - {name: tls, ref: "$(ref certificate)", configuration: provisioning, required: true, values: {class: issued, host: $HOST, issuer: e2e-ca}}
+  - {name: tls, ref: "$(ref certificate)", configuration: provisioning, required: true, values: {class: issued, host: $HOST, issuer: e2e-ca, durationDays: 10, renewBeforeDays: 2}}
   - {name: login, ref: "$(ref oidc-auth)", configuration: provisioning, required: true, values: {class: oidc, identityProvider: dex, route: route}}
 YAML
 { cat "$WORK/invoices-values.yaml"
@@ -149,7 +156,7 @@ INVOICES="$(create invoices 0.1.0 "$WORK/invoices-values.yaml")"
 grep -q 'signed by acme-paths' "$INVOICES/../init.log" || fail "the golden path's signature was not checked with the organization's key: $(cat "$INVOICES/../init.log")"
 claims="$(awk '/^readiness:/ { r = 1 } r && /- category:|- id:/ { n++ } END { print n + 0 }' "$INVOICES/pacto.yaml")"
 grep -q '^readiness:' "$INVOICES/pacto.yaml" && [ "$claims" -ge 4 ] || fail "the created contract holds no readiness section with the golden path's checks: $(cat "$INVOICES/pacto.yaml")"
-pass "pacto init invoices --from go-http-postgres wrote a contract signed by acme-paths with $claims readiness checks"
+pass "pacto init invoices --from http-postgres wrote a contract signed by acme-paths with $claims readiness checks"
 INTERNAL="$(create invoices 0.2.0 "$WORK/invoices-internal-values.yaml")"
 # The gate refusals: each version changes one value the installation's lists
 # or the profile refuse.
@@ -199,20 +206,35 @@ for kx in postgresqls:database buckets:backups tlscertificates:tls oidcauths:log
     || fail "the ${kx%%:*} XR invoices-${kx#*:}-staging never read Ready: $(xr "${kx%%:*}" "invoices-${kx#*:}-staging" | jq -c .status)"
 done
 pass "$P1 provisioned invoices-database-staging (postgresql small), backups, route, tls and login: all five read Ready"
+# Restore (KB-S8-5, A7): planned, never run. Into the namespace the backup
+# came from, which holds invoices' workloads, it asks a person and lists
+# them (DestructiveNeedsPerson); into another existing namespace it is
+# refused (RestoreNotAllowed).
+restore_plan() { reg "$PACTO" delivery plan -n "$APP_NS" --stage invoices-staging --type restore --configuration database "$@" --output-format json 2>&1 || true; }
+R="$(restore_plan --point-in-time "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+jq -e '.floor.human and any(.verdicts[]; .gate == "pacto.destructive" and .citation.code == "DestructiveNeedsPerson" and (.message | test("StatefulSet/|PersistentVolumeClaim/")))' <<<"$R" >/dev/null \
+  || fail "a restore of invoices' database over $APP_NS does not ask a person listing what it replaces: $R"
+R="$(restore_plan --target-namespace "$OTHER_NS")"
+jq -e '.predicted == "Rejected" and any(.verdicts[]; .citation.code? == "RestoreNotAllowed")' <<<"$R" >/dev/null \
+  || fail "a restore into the existing $OTHER_NS was not refused RestoreNotAllowed: $R"
+pass "a restore over $APP_NS asks a person (DestructiveNeedsPerson) and one into $OTHER_NS is refused RestoreNotAllowed"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
 REFS=()
 for e in postgresql bucket http-route certificate oidc-auth; do REFS+=(--oci "$(ref "$e")"); done
+# invoices' own revision too: each provisioning report names it, and the fleet
+# drops a report whose revision it never read, so attention would raise nothing.
+REFS+=(--oci "$(c invoices 0.1.0)")
 # fleet CMD... REFS... — a pacto fleet read over the cluster, the Evidence
 # Server, the organization's registry and the offerings.
 fleet() { (cd "$WORK" && reg "$PACTO" fleet "$@" --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" "${REFS[@]}" 2>&1); }
 entity() { fleet entity service invoices --oci "$(c invoices "$1")"; }
 all_reported() {
   local out; out="$(entity 0.1.0)"
-  for n in database backups route tls login; do grep -Eq "staging +$n +Ready" <<<"$out" || return 1; done
-  grep -q 'crossplane-adapter' <<<"$out" && grep -Eq "staging +tls +Ready.*expires " <<<"$out"
+  for n in database backups route tls login; do grep -Eq "staging +Ready +.* $APP_NS/invoices-$n-staging( |$)" <<<"$out" || return 1; done
+  grep -q 'crossplane-adapter' <<<"$out" && grep -Eq "staging +Ready +.* $APP_NS/invoices-tls-staging .*expires " <<<"$out"
 }
 eventually 90 all_reported || fail "pacto fleet entity does not read the five resources Ready, reported by crossplane-adapter, with the certificate's expiry: $(entity 0.1.0)"
-pass "pacto fleet entity: $(entity 0.1.0 | grep -E 'staging +tls +Ready' | head -1 | sed 's/^ *//')"
+pass "pacto fleet entity: $(entity 0.1.0 | grep -E "staging +Ready +.* $APP_NS/invoices-tls-staging" | head -1 | sed 's/^ *//')"
 PUBLIC_SVC="$(kubectl -n "$GWNS" get svc -l gateway.envoyproxy.io/owning-gatewayclass=pacto -o jsonpath='{.items[0].metadata.name}')"
 [ -n "$PUBLIC_SVC" ] || fail "Envoy Gateway runs no proxy Service for the GatewayClass pacto"
 PUB_PF_PID="$(pf_tcp "$GWNS" "svc/$PUBLIC_SVC" "$LOCAL_PUBLIC_PORT" 443)"
@@ -264,7 +286,7 @@ kubectl apply -f - >/dev/null <<YAML
 apiVersion: $GROUP/v1
 kind: Route
 metadata: {name: raw-route, namespace: $APP_NS, labels: {pacto.trianalab.io/service: invoices}}
-spec: {host: raw.example.com, visibility: public, crossplane: {compositionRef: {name: gateway}}}
+spec: {host: raw.example.com, visibility: internal, crossplane: {compositionRef: {name: gateway}}}
 ---
 apiVersion: $GROUP/v1
 kind: OIDCAuth
@@ -308,6 +330,7 @@ check_refuses "$INVOICES" ClassNotOffered --set "configurations[0].values.class=
 check_refuses "$INTERNAL" PublicRouteWithoutTLS --set "configurations[5].values.visibility=public"
 check_refuses "$INVOICES" OfferingRefNotPinned --profile idp --set "configurations[0].ref=oci://$REG_HOST/acme/postgresql:1.0.0"
 check_refuses "$INVOICES" ParameterSensitive --set "configurations[0].values.password=hunter2"
+check_refuses "$INVOICES" ParameterNotBelow --set "configurations[3].values.renewBeforeDays=10"
 cp -R "$INVOICES" "$WORK/tier"
 awk '{ print } /^database:/ { print "  class: medium" }' "$INVOICES/environments/production.yaml" > "$WORK/tier/environments/production.yaml"
 check_refuses "$WORK/tier" TierNotTunable
@@ -319,33 +342,60 @@ reg "$PACTO" push "oci://$REG_HOST/acme/tier:0.1.0" -p "$WORK/tier" >/dev/null 2
 [ "$(repo_tags acme/tier)" = "$before_tags" ] || fail "the refused push wrote acme/tier"
 always 3 unchanged || fail "the cluster changed after the check-time refusals: $(xr_state)"
 pass "pacto validate refuses ClassNotOffered, PublicRouteWithoutTLS, OfferingRefNotPinned (profile idp), ParameterSensitive, TierNotTunable and OfferingSchemaOpen with their next steps; nothing is published"
-UPSTREAM_PATH="$REG_HOST/upstream/catalog/go-http-postgres:1.0.0@$(digest_at upstream/catalog/go-http-postgres 1.0.0)"
-held_plan="$(reg "$PACTO" block plan golden-path/held --start "golden-path:$UPSTREAM_PATH" --registry "$REG_HOST/acme" --owner "$APP_NS" -o json 2>/dev/null || true)"
+UPSTREAM_PATH="$REG_HOST/upstream/catalog/http-postgres:1.0.0@$(digest_at upstream/catalog/http-postgres 1.0.0)"
+held_plan="$(reg "$PACTO" block plan golden-path/held --start "golden-path:$UPSTREAM_PATH" --language go --registry "$REG_HOST/acme" --owner "$APP_NS" -o json 2>/dev/null || true)"
 jq -e '(.needsPerson // [] | index("BlockSignatureUnverified")) and ((.intentDigest // "") == "")' <<<"$held_plan" >/dev/null \
   || fail "a create from the golden path the organization never signed was not held BlockSignatureUnverified: $held_plan"
 [ "$(repo_tags acme/held)" = '[]' ] || fail "the held create published acme/held"
 pass "a create from the upstream golden path is held: needs a person (BlockSignatureUnverified), no intent digest, nothing published"
 
-section "STEP 8 (expiry): a certificate that expires in three days raises PROVISIONING_EXPIRING"
+section "STEP 8 (expiry): the certificate invoices asks for ten days raises PROVISIONING_EXPIRING"
 TIMING_PHASE=expiry
-# A CA issuer never signs past its own expiry: the ClusterIssuer's CA is
-# swapped for one valid three days, and the certificate is issued again from
-# it (the composition owns renewBefore, so the Certificate keeps its spec).
-mkdir -p "$KEYS/short"
-e2e_ca "$KEYS/short" e2e-ca 3
-kubectl -n cert-manager create secret tls e2e-ca-issuer --cert="$KEYS/short/e2e-ca.crt" --key="$KEYS/short/e2e-ca.key" \
-  --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-kubectl -n "$APP_NS" delete secret invoices-tls-staging-tls >/dev/null 2>&1 || true
+# invoices' tls configuration sets durationDays 10 and renewBeforeDays 2, so
+# cert-manager issues a certificate that expires within the 14-day window.
+duration="$(kubectl -n "$APP_NS" get certificates.cert-manager.io invoices-tls-staging -o jsonpath='{.spec.duration} {.spec.renewBefore}')"
+[ "$duration" = "240h0m0s 48h0m0s" ] || [ "$duration" = "240h 48h" ] || fail "the Certificate invoices-tls-staging does not ask for 10 days renewed 2 days before: $duration"
 soon() {
   local at; at="$(xr tlscertificates invoices-tls-staging | jq -r '.status.expiresAt // empty')"
-  [ -n "$at" ] && [ "$(( $(date -u -d "$at" +%s) - $(date -u +%s) ))" -le $((4 * 86400)) ]
+  [ -n "$at" ] && [ "$(( $(date -u -d "$at" +%s) - $(date -u +%s) ))" -le $((10 * 86400 + 600)) ]
 }
-eventually 120 soon || fail "the reissued certificate does not expire within four days: $(xr tlscertificates invoices-tls-staging | jq -c .status)"
+eventually 120 soon || fail "the certificate does not expire within ten days: $(xr tlscertificates invoices-tls-staging | jq -c .status)"
 expiring() {
   fleet attention --service invoices --output-format json | jq -e '[.. | objects | select(.code? == "PROVISIONING_EXPIRING")] | any(.label + .summary + .reason | test("tls"))' >/dev/null 2>&1
 }
 eventually 120 expiring || fail "no PROVISIONING_EXPIRING attention item names invoices' certificate: $(fleet attention --service invoices)"
 pass "PROVISIONING_EXPIRING: $(fleet attention --service invoices --output-format json | jq -r '[.. | objects | select(.code? == "PROVISIONING_EXPIRING") | .summary][0]')"
+
+section "STEP 9 (sandbox): pacto block test --sandbox starts a postgresql that expires, and the adapter deletes it once it has"
+TIMING_PHASE=sandbox
+# dave proposes, so carol (settle) is not approving her own change.
+approver dave
+sandbox_out="$(reg env KUBECONFIG="$(person dave "$APP_NS")" "$PACTO" block test "$(ref postgresql)" \
+  --sandbox --stage "$APP_NS/invoices-staging" --class small -o json 2>/dev/null || true)"
+SB_OP="$(jq -r '.Sandbox.Operation // empty' <<<"$sandbox_out" 2>/dev/null || true)"
+SB_EXPIRES="$(jq -r '.Sandbox.Expires // empty' <<<"$sandbox_out" 2>/dev/null || true)"
+[ -n "$SB_OP" ] && [ -n "$SB_EXPIRES" ] || fail "pacto block test --sandbox started no sandbox: $(jq -c '.Sandbox // .' <<<"$sandbox_out" 2>/dev/null || echo "$sandbox_out")"
+settle "$SB_OP" || fail "the sandbox $SB_OP never concluded: $(field "$APP_NS" "$SB_OP" phase) $(field "$APP_NS" "$SB_OP" reason)"
+wait_concluded "$APP_NS" "$SB_OP" Succeeded/Unverified
+SB_XR="$(kubectl -n "$APP_NS" get operation "$SB_OP" -o json | jq -r '.status.plan.provision.changes[0].name')"
+sb_labelled() { xr postgresqls "$SB_XR" | jq -e '.metadata.labels["pacto.trianalab.io/expires"] // empty' >/dev/null 2>&1; }
+eventually 200 sb_labelled || fail "the sandbox XR $SB_XR was not created with pacto.trianalab.io/expires: $(xr postgresqls "$SB_XR" | jq -c .metadata)"
+pass "$SB_OP created $SB_XR (postgresql small) labelled pacto.trianalab.io/expires=$(xr postgresqls "$SB_XR" | jq -r '.metadata.labels["pacto.trianalab.io/expires"]'), the test said it expires $SB_EXPIRES"
+# A short TTL without waiting two hours: the expiry moves into the past
+# under the adapter's own field manager, as only the adapter's label counts.
+SB_POLICY="$(xr postgresqls "$SB_XR" | jq -r '.metadata.annotations["pacto.trianalab.io/deletion-policy"]')"
+kubectl apply --server-side --force-conflicts --field-manager=pacto-crossplane-adapter -f - >/dev/null <<YAML || fail "moving the expiry of $SB_XR into the past failed"
+apiVersion: $GROUP/v1
+kind: PostgreSQL
+metadata:
+  name: $SB_XR
+  namespace: $APP_NS
+  labels: {pacto.trianalab.io/expires: "20000101T000000Z"}
+  annotations: {pacto.trianalab.io/deletion-policy: "$SB_POLICY"}
+YAML
+sb_gone() { [ -z "$(xr postgresqls "$SB_XR")" ]; }
+eventually 120 sb_gone || fail "the adapter did not delete the expired sandbox $SB_XR: $(xr postgresqls "$SB_XR" | jq -c '{labels: .metadata.labels, deletion: .metadata.deletionTimestamp}')"
+pass "the adapter deleted the expired sandbox $SB_XR (deletion policy $SB_POLICY)"
 
 kill "$REG_PF_PID" "$EV_PF_PID" "$PUB_PF_PID" "$INT_PF_PID" 2>/dev/null || true
 echo

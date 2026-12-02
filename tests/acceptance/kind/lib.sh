@@ -710,7 +710,7 @@ dash_token_login() {
 # otherwise print twice.
 mcp_rpc() {
   local auth=(); [ -n "$2" ] && auth=(-H "Authorization: Bearer $2")
-  curl -s "${auth[@]}" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  curl -s --max-time 60 "${auth[@]}" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
     -H 'Mcp-Protocol-Version: 2025-06-18' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$3\",\"params\":$4}" "$1" | sed -n -e 's/^data: //p' -e t -e '/^{/p'
 }
@@ -727,7 +727,7 @@ mcp_session_headers=(-H 'Content-Type: application/json' -H 'Accept: application
 # mcp_session URL TOKEN — initialize a session and print its Mcp-Session-Id;
 # empty when the server answered statelessly.
 mcp_session() {
-  curl -s -D - -o /dev/null -H "Authorization: Bearer $2" "${mcp_session_headers[@]}" \
+  curl -s --max-time 60 -D - -o /dev/null -H "Authorization: Bearer $2" "${mcp_session_headers[@]}" \
     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}}' "$1" |
     tr -d '\r' | sed -n 's/^[Mm]cp-[Ss]ession-[Ii]d: //p'
 }
@@ -735,7 +735,7 @@ mcp_session() {
 # METHOD under notifications/ is sent as a notification, with no id.
 mcp_rpc_session() {
   local id='"id":1,'; [[ "$4" == notifications/* ]] && id=''
-  curl -s -H "Authorization: Bearer $2" -H "Mcp-Session-Id: $3" "${mcp_session_headers[@]}" \
+  curl -s --max-time 60 -H "Authorization: Bearer $2" -H "Mcp-Session-Id: $3" "${mcp_session_headers[@]}" \
     -d "{\"jsonrpc\":\"2.0\",${id}\"method\":\"$4\",\"params\":$5}" "$1" | sed -n -e 's/^data: //p' -e t -e '/^{/p'
 }
 # mcp_listen URL TOKEN SESSION OUTFILE — open SESSION's notification stream in

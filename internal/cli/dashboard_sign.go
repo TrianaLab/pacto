@@ -38,7 +38,7 @@ func addSignFlags(cmd *cobra.Command, v *viper.Viper) {
 	f.String("fulcio-url", signing.PublicFulcio, "Fulcio to get the signing certificate from")
 	f.String("rekor-url", signing.PublicRekor, "Rekor transparency log the signature is recorded in")
 	f.String("timestamp-url", "", "timestamp authority to date the signature with")
-	f.String("trusted-root", "", "Sigstore trusted root JSON to verify with (default: public-good Sigstore)")
+	f.String("trusted-root", "", "Sigstore trusted root JSON the declarations the dashboard signs and the registry signatures it shows are verified with, as pacto fleet --trusted-root (default: public-good Sigstore)")
 	for _, name := range signFlags {
 		_ = v.BindPFlag("dashboard."+name, f.Lookup(name))
 	}

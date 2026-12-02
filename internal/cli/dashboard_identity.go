@@ -67,7 +67,7 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 		return nil, err
 	}
 	id := baseDashboardIdentity(cluster, d, trust, v.GetString("dashboard.delivery-namespace"))
-	id.loginName = v.GetString("dashboard.oidc-display-name")
+	id.loginName, id.trustedRoot = v.GetString("dashboard.oidc-display-name"), v.GetString("dashboard.trusted-root")
 	id.entries = memoEntries(entries)
 	life := authn.Lifetime{Idle: v.GetDuration("dashboard.session-idle-timeout"), Max: v.GetDuration("dashboard.session-max-age")}
 	// nil: no cluster to ask who a token is. bearer names an ID token and

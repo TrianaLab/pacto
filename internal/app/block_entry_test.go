@@ -27,7 +27,8 @@ func serviceChange(req DeclareRequest) block.Change {
 }
 
 // KernelPlanDeclare is the workload and external starts' plan, drafted
-// through the kernel's service planner: the declare plan it printed before.
+// through the kernel's service planner, with the declare engine's own intent
+// digest, which binds the baseline version.
 func (s *Service) KernelPlanDeclare(ctx context.Context, req DeclareRequest) (*DeclarePlan, error) {
 	got := &BlockSeen{}
 	_, err := s.BlockKernel().PlanChange(WithBlockCaller(ctx, BlockCaller{Declare: req, Seen: got}), serviceChange(req))

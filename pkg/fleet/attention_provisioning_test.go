@@ -237,3 +237,40 @@ func TestProvisioningFailedCarriesReportReason(t *testing.T) {
 		t.Errorf("hidden items = %+v", items)
 	}
 }
+
+// TestProvisioningNotReadyNamesReason: a current report that says
+// Provisioning with the provider's reason (a composition's Composed False
+// reason) raises PROVISIONING_NOT_READY naming it; Provisioning with no
+// reason and a Ready report with one raise nothing, a stale one raises
+// PROVISIONING_STALE, and a hidden provider's report raises nothing: its
+// words are the only signal and the restricted view drops them.
+func TestProvisioningNotReadyNamesReason(t *testing.T) {
+	notReady := func(r *RawProvisioning) {
+		r.Phase, r.Reason = "Provisioning", "SecurityPolicyNotServed: Envoy Gateway SecurityPolicy API not served"
+	}
+	q := NewQuery(provisioningSnap(t, 0, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(notReady)}))
+	items := provisioningItems(t, q)
+	if len(items) != 1 || items[0].Code != codeProvisioningNotReady || items[0].Severity != severityWarning || items[0].Summary != "Resource is not ready" ||
+		items[0].Label != "notifier: email-provider in production is not ready: SecurityPolicyNotServed: Envoy Gateway SecurityPolicy API not served" ||
+		!strings.HasSuffix(items[0].Reason, "; SecurityPolicyNotServed: Envoy Gateway SecurityPolicy API not served") {
+		t.Fatalf("items = %+v", items)
+	}
+	for name, mods := range map[string][]func(*RawProvisioning){
+		"no reason": {func(r *RawProvisioning) { r.Phase = "Provisioning" }},
+		"ready":     {notReady, func(r *RawProvisioning) { r.Phase = "Ready" }},
+		"stale":     {notReady, staleAt},
+	} {
+		q := NewQuery(provisioningSnap(t, 2*time.Hour, mailFleet(notifier("1.0.0", false, "production")), []RawProvisioning{mailReport(mods...)}))
+		items := provisioningItems(t, q)
+		var codes []string
+		for _, it := range items {
+			codes = append(codes, it.Code)
+		}
+		if want := map[string][]string{"stale": {codeProvisioningStale}}[name]; !slices.Equal(codes, want) {
+			t.Errorf("%s: codes %v, want %v", name, codes, want)
+		}
+	}
+	if items := provisioningItems(t, hiddenMailFleet(t, "", mailReport(notReady))); len(items) != 0 {
+		t.Errorf("hidden items = %+v", items)
+	}
+}

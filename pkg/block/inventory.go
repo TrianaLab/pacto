@@ -52,10 +52,15 @@ type Inventory interface {
 // never an empty complete list.
 const noInventory = "no inventory source is configured"
 
-// Touched is one page of the objects Pacto touches, at most MaxListPage.
+// Touched is one page of the objects Pacto touches, at most MaxListPage,
+// narrowed by q's text and environment after the inventory paged it, so a
+// narrowed page can hold fewer objects and still name the next.
 func (k *Kernel) Touched(ctx context.Context, q ListQuery) (TouchedPage, error) {
 	if q.Relation != "" && !slices.Contains(Relations, q.Relation) {
 		return TouchedPage{}, refusal.New(refusal.ArgumentInvalid, "relation", "no relation "+string(q.Relation)+": use managed, adopted, wrapped or observed")
+	}
+	if q.Installation != "" {
+		return TouchedPage{Partial: noFederation}, nil
 	}
 	if k.o.Inventory == nil {
 		return TouchedPage{Partial: noInventory}, nil
@@ -63,5 +68,15 @@ func (k *Kernel) Touched(ctx context.Context, q ListQuery) (TouchedPage, error) 
 	if q.Limit <= 0 || q.Limit > MaxListPage {
 		q.Limit = MaxListPage
 	}
-	return k.o.Inventory.Touched(ctx, q)
+	page, err := k.o.Inventory.Touched(ctx, q)
+	page.Objects = slices.DeleteFunc(page.Objects, func(o TouchedObject) bool {
+		return !q.named(o.Name) || q.Environment != "" && o.Environment != q.Environment
+	})
+	return page, err
 }
+
+// noFederation is why a listing of another installation's objects lists
+// nothing: no federation source reads one, which is unknown, never an
+// installation that touches nothing.
+// ponytail: this installation's inventory only; a federated read lists a child's objects once its source kind lands (515-S14).
+const noFederation = "the objects of another installation are not read: no federation source is configured"

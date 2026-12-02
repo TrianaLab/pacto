@@ -712,10 +712,40 @@ func printFleetExplain(cmd *cobra.Command, res *fleet.ExplainResult, format stri
 		}
 		printFields(w, res.Fields, res.ReplacesHidden)
 		printExplainReadiness(w, res.Readiness)
+		printExplainEnvironment(w, res.Environment)
 		printRelated(w, res.Related)
 		warnPartial(cmd, res.Meta)
 		return nil
 	}, nil)
+}
+
+// printExplainEnvironment prints an environment: each declaration with who
+// asked for it, its offering, provisioning, produced cluster and join.
+func printExplainEnvironment(w io.Writer, e *fleet.EnvironmentDetailData) {
+	if e == nil {
+		return
+	}
+	for _, d := range e.Declarations {
+		line := d.Revision.Label + ", " + d.Lifetime
+		if d.Offering != "" {
+			line += ", offering " + d.Offering + " " + d.Compatibility
+		}
+		_, _ = fmt.Fprintf(w, "  %-15s %s by %s\n", "declared", line, d.Publisher)
+	}
+	if e.Offering != nil {
+		_, _ = fmt.Fprintf(w, "  %-15s %s\n", "offering", e.Offering.Label)
+	}
+	if p := e.Provisioning; p != nil {
+		_, _ = fmt.Fprintf(w, "  %-15s %s\n", "provisioning", p.Phase)
+	}
+	if e.Join != "" {
+		cluster := "-"
+		if e.Cluster != nil {
+			cluster = e.Cluster.Name
+		}
+		_, _ = fmt.Fprintf(w, "  %-15s %s, cluster %s\n", "join", e.Join, cluster)
+	}
+	_, _ = fmt.Fprintf(w, "  %-15s %d visible, %d hidden\n", "targets", e.Running, e.Hidden)
 }
 
 // printExplainReadiness prints a service's readiness on one line (score,

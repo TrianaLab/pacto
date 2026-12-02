@@ -119,6 +119,11 @@ spec:
                 type: object
               correlationID:
                 type: string
+              environment:
+                description: |-
+                  Environment is the environment a Stage-less provision operation
+                  creates, updates or deletes, built from the offering it declares.
+                type: string
               facet:
                 enum:
                 - pointer
@@ -128,6 +133,7 @@ spec:
                 - trust
                 - ramp
                 - provision
+                - restore
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -192,6 +198,73 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  restore:
+                    description: Restore is what a restore operation brings back and
+                      where.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the consumer configuration whose offering keeps the
+                          backup (backup or postgresql).
+                        maxLength: 63
+                        type: string
+                      pointInTime:
+                        description: PointInTime is the moment to restore to (RFC
+                          3339).
+                        type: string
+                      snapshot:
+                        description: Snapshot names the backup to restore.
+                        maxLength: 253
+                        type: string
+                      targetNamespace:
+                        description: |-
+                          TargetNamespace is where the data is restored: empty is the namespace
+                          the backup came from.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
+                  sandbox:
+                    description: |-
+                      Sandbox, on a provision, asks for a sandbox instance of an offering
+                      instead of what the running revision asks for: From and To stay
+                      empty.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration names the instance: its resource is named from it as a
+                          consumer configuration's is (ResourceName).
+                        maxLength: 63
+                        type: string
+                      expires:
+                        description: |-
+                          Expires is when the adapter deletes the instance (RFC 3339), at most
+                          MaxSandboxTTL after the plan.
+                        type: string
+                      offering:
+                        description: |-
+                          Offering is the offering kind (service.offering of the offering
+                          contract).
+                        type: string
+                      offeringDigest:
+                        type: string
+                      offeringRepository:
+                        description: OfferingRepository and OfferingDigest pin the
+                          offering contract.
+                        type: string
+                      values:
+                        description: Values are the values the instance renders, its
+                          class among them.
+                        type: object
+                        x-kubernetes-preserve-unknown-fields: true
+                    required:
+                    - configuration
+                    - expires
+                    - offering
+                    - offeringDigest
+                    - offeringRepository
+                    type: object
                   stages:
                     description: |-
                       Stages are, on an autonomy ramp, the namespace/name of every Stage
@@ -209,8 +282,42 @@ spec:
                 type: object
               reason:
                 type: string
+              requestedBy:
+                description: |-
+                  RequestedBy is who caused an environment operation the promoter
+                  raised: the verified publisher of the revision that declares the
+                  environment, with its actor kind. Only the promoter may set it.
+                properties:
+                  ci:
+                    type: boolean
+                  class:
+                    description: |-
+                      ActorClass is who raised an operation, as the promoter classifies the
+                      apiserver identity. It is derived, never asserted by the client.
+                    enum:
+                    - human
+                    - agent
+                    - ci
+                    type: string
+                  classifiedBy:
+                    type: string
+                  issuer:
+                    type: string
+                  ref:
+                    type: string
+                  repository:
+                    type: string
+                  subject:
+                    type: string
+                required:
+                - issuer
+                - subject
+                type: object
               stage:
-                description: Stage is the name of a Stage in the operation's namespace.
+                description: |-
+                  Stage is the name of a Stage in the operation's namespace; empty on
+                  an operation that provisions an environment, which has no Stage
+                  before its cluster exists.
                 type: string
               type:
                 enum:
@@ -224,6 +331,7 @@ spec:
                 - delivery.pacto.trianalab.io/trust
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
+                - delivery.pacto.trianalab.io/restore
                 type: string
               witnessed:
                 description: |-
@@ -233,13 +341,16 @@ spec:
             required:
             - actor
             - facet
-            - stage
             - type
             type: object
             x-kubernetes-validations:
             - message: 'an operation''s intent is immutable: cancel it and propose
                 again'
               rule: self == oldSelf
+            - message: set exactly one of stage and environment; an operation with
+                environment and no Stage is of type delivery.pacto.trianalab.io/provision
+              rule: 'has(self.stage) && size(self.stage) > 0 ? !has(self.environment)
+                : (self.type == ''delivery.pacto.trianalab.io/provision'' && has(self.environment))'
           status:
             description: OperationStatus is written only by the promoter.
             properties:
@@ -326,6 +437,33 @@ spec:
                 items:
                   type: string
                 type: array
+              environment:
+                description: |-
+                  Environment is the declaration an environment operation was last
+                  planned from: what its intent hands off once it succeeds. Only the
+                  promoter writes it.
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+                    - delete
+                    type: string
+                  expires:
+                    type: string
+                  lifetime:
+                    type: string
+                  offering:
+                    type: string
+                  offeringDigest:
+                    type: string
+                  owner:
+                    type: string
+                  values:
+                    type: string
+                required:
+                - action
+                type: object
               guarded:
                 description: |-
                   Guarded says the promoter found its admission policies guarding the
@@ -567,8 +705,14 @@ spec:
                               - update
                               - replace
                               - delete
+                              - restore
                               type: string
                             class:
+                              type: string
+                            cluster:
+                              description: |-
+                                Cluster is the uid of the cluster the change renders on; empty when
+                                the offering ships no producers file or Pacto cannot tell the hub.
                               type: string
                             configuration:
                               type: string
@@ -603,6 +747,64 @@ spec:
                               type: string
                             offeringRepository:
                               type: string
+                            produces:
+                              description: |-
+                                Produces is cluster on the change of an environment, whose offering
+                                produces a cluster; empty for every other change.
+                              enum:
+                              - cluster
+                              type: string
+                            reason:
+                              description: |-
+                                Reason says why the change happens when the action alone does not:
+                                expired temporary environment on the delete of an expired one.
+                              type: string
+                            rendersOn:
+                              description: |-
+                                RendersOn is where the offering's claims render, from its producers
+                                file: workload (the cluster of the consumer's Stage) or control-plane
+                                (the hub). Empty for an offering that ships no producers file, so the
+                                plan digests of those are unchanged.
+                              enum:
+                              - workload
+                              - control-plane
+                              type: string
+                            replaces:
+                              description: |-
+                                Replaces lists, on a restore, the objects in the target namespace
+                                the restore would replace.
+                              items:
+                                type: string
+                              maxItems: 50
+                              type: array
+                            restore:
+                              description: |-
+                                Restore is what a restore change brings back; nil on every other
+                                change, so their plan digests are unchanged.
+                              properties:
+                                configuration:
+                                  description: |-
+                                    Configuration is the consumer configuration whose offering keeps the
+                                    backup (backup or postgresql).
+                                  maxLength: 63
+                                  type: string
+                                pointInTime:
+                                  description: PointInTime is the moment to restore
+                                    to (RFC 3339).
+                                  type: string
+                                snapshot:
+                                  description: Snapshot names the backup to restore.
+                                  maxLength: 253
+                                  type: string
+                                targetNamespace:
+                                  description: |-
+                                    TargetNamespace is where the data is restored: empty is the namespace
+                                    the backup came from.
+                                  maxLength: 63
+                                  type: string
+                              required:
+                              - configuration
+                              type: object
                             stateful:
                               type: boolean
                             wrap:
@@ -1205,6 +1407,11 @@ spec:
                 type: object
               correlationID:
                 type: string
+              environment:
+                description: |-
+                  Environment is the environment a Stage-less provision operation
+                  creates, updates or deletes, built from the offering it declares.
+                type: string
               facet:
                 enum:
                 - pointer
@@ -1214,6 +1421,7 @@ spec:
                 - trust
                 - ramp
                 - provision
+                - restore
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -1278,6 +1486,73 @@ spec:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
                     type: string
+                  restore:
+                    description: Restore is what a restore operation brings back and
+                      where.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration is the consumer configuration whose offering keeps the
+                          backup (backup or postgresql).
+                        maxLength: 63
+                        type: string
+                      pointInTime:
+                        description: PointInTime is the moment to restore to (RFC
+                          3339).
+                        type: string
+                      snapshot:
+                        description: Snapshot names the backup to restore.
+                        maxLength: 253
+                        type: string
+                      targetNamespace:
+                        description: |-
+                          TargetNamespace is where the data is restored: empty is the namespace
+                          the backup came from.
+                        maxLength: 63
+                        type: string
+                    required:
+                    - configuration
+                    type: object
+                  sandbox:
+                    description: |-
+                      Sandbox, on a provision, asks for a sandbox instance of an offering
+                      instead of what the running revision asks for: From and To stay
+                      empty.
+                    properties:
+                      configuration:
+                        description: |-
+                          Configuration names the instance: its resource is named from it as a
+                          consumer configuration's is (ResourceName).
+                        maxLength: 63
+                        type: string
+                      expires:
+                        description: |-
+                          Expires is when the adapter deletes the instance (RFC 3339), at most
+                          MaxSandboxTTL after the plan.
+                        type: string
+                      offering:
+                        description: |-
+                          Offering is the offering kind (service.offering of the offering
+                          contract).
+                        type: string
+                      offeringDigest:
+                        type: string
+                      offeringRepository:
+                        description: OfferingRepository and OfferingDigest pin the
+                          offering contract.
+                        type: string
+                      values:
+                        description: Values are the values the instance renders, its
+                          class among them.
+                        type: object
+                        x-kubernetes-preserve-unknown-fields: true
+                    required:
+                    - configuration
+                    - expires
+                    - offering
+                    - offeringDigest
+                    - offeringRepository
+                    type: object
                   stages:
                     description: |-
                       Stages are, on an autonomy ramp, the namespace/name of every Stage
@@ -1295,8 +1570,42 @@ spec:
                 type: object
               reason:
                 type: string
+              requestedBy:
+                description: |-
+                  RequestedBy is who caused an environment operation the promoter
+                  raised: the verified publisher of the revision that declares the
+                  environment, with its actor kind. Only the promoter may set it.
+                properties:
+                  ci:
+                    type: boolean
+                  class:
+                    description: |-
+                      ActorClass is who raised an operation, as the promoter classifies the
+                      apiserver identity. It is derived, never asserted by the client.
+                    enum:
+                    - human
+                    - agent
+                    - ci
+                    type: string
+                  classifiedBy:
+                    type: string
+                  issuer:
+                    type: string
+                  ref:
+                    type: string
+                  repository:
+                    type: string
+                  subject:
+                    type: string
+                required:
+                - issuer
+                - subject
+                type: object
               stage:
-                description: Stage is the name of a Stage in the operation's namespace.
+                description: |-
+                  Stage is the name of a Stage in the operation's namespace; empty on
+                  an operation that provisions an environment, which has no Stage
+                  before its cluster exists.
                 type: string
               type:
                 enum:
@@ -1310,6 +1619,7 @@ spec:
                 - delivery.pacto.trianalab.io/trust
                 - delivery.pacto.trianalab.io/autonomy-ramp
                 - delivery.pacto.trianalab.io/provision
+                - delivery.pacto.trianalab.io/restore
                 type: string
               witnessed:
                 description: |-
@@ -1319,13 +1629,16 @@ spec:
             required:
             - actor
             - facet
-            - stage
             - type
             type: object
             x-kubernetes-validations:
             - message: 'an operation''s intent is immutable: cancel it and propose
                 again'
               rule: self == oldSelf
+            - message: set exactly one of stage and environment; an operation with
+                environment and no Stage is of type delivery.pacto.trianalab.io/provision
+              rule: 'has(self.stage) && size(self.stage) > 0 ? !has(self.environment)
+                : (self.type == ''delivery.pacto.trianalab.io/provision'' && has(self.environment))'
           status:
             description: OperationStatus is written only by the promoter.
             properties:
@@ -1412,6 +1725,33 @@ spec:
                 items:
                   type: string
                 type: array
+              environment:
+                description: |-
+                  Environment is the declaration an environment operation was last
+                  planned from: what its intent hands off once it succeeds. Only the
+                  promoter writes it.
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+                    - delete
+                    type: string
+                  expires:
+                    type: string
+                  lifetime:
+                    type: string
+                  offering:
+                    type: string
+                  offeringDigest:
+                    type: string
+                  owner:
+                    type: string
+                  values:
+                    type: string
+                required:
+                - action
+                type: object
               guarded:
                 description: |-
                   Guarded says the promoter found its admission policies guarding the
@@ -1653,8 +1993,14 @@ spec:
                               - update
                               - replace
                               - delete
+                              - restore
                               type: string
                             class:
+                              type: string
+                            cluster:
+                              description: |-
+                                Cluster is the uid of the cluster the change renders on; empty when
+                                the offering ships no producers file or Pacto cannot tell the hub.
                               type: string
                             configuration:
                               type: string
@@ -1689,6 +2035,64 @@ spec:
                               type: string
                             offeringRepository:
                               type: string
+                            produces:
+                              description: |-
+                                Produces is cluster on the change of an environment, whose offering
+                                produces a cluster; empty for every other change.
+                              enum:
+                              - cluster
+                              type: string
+                            reason:
+                              description: |-
+                                Reason says why the change happens when the action alone does not:
+                                expired temporary environment on the delete of an expired one.
+                              type: string
+                            rendersOn:
+                              description: |-
+                                RendersOn is where the offering's claims render, from its producers
+                                file: workload (the cluster of the consumer's Stage) or control-plane
+                                (the hub). Empty for an offering that ships no producers file, so the
+                                plan digests of those are unchanged.
+                              enum:
+                              - workload
+                              - control-plane
+                              type: string
+                            replaces:
+                              description: |-
+                                Replaces lists, on a restore, the objects in the target namespace
+                                the restore would replace.
+                              items:
+                                type: string
+                              maxItems: 50
+                              type: array
+                            restore:
+                              description: |-
+                                Restore is what a restore change brings back; nil on every other
+                                change, so their plan digests are unchanged.
+                              properties:
+                                configuration:
+                                  description: |-
+                                    Configuration is the consumer configuration whose offering keeps the
+                                    backup (backup or postgresql).
+                                  maxLength: 63
+                                  type: string
+                                pointInTime:
+                                  description: PointInTime is the moment to restore
+                                    to (RFC 3339).
+                                  type: string
+                                snapshot:
+                                  description: Snapshot names the backup to restore.
+                                  maxLength: 253
+                                  type: string
+                                targetNamespace:
+                                  description: |-
+                                    TargetNamespace is where the data is restored: empty is the namespace
+                                    the backup came from.
+                                  maxLength: 63
+                                  type: string
+                              required:
+                              - configuration
+                              type: object
                             stateful:
                               type: boolean
                             wrap:

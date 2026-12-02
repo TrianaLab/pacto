@@ -253,6 +253,17 @@ take it.
   hub, and asks a person here for any change that is not plainly
   non-breaking.
 
+## Offerings that render on the hub
+
+- A member's recorder hands each change of a `control-plane` offering to the
+  hub on its own stream, `provisions/<hub uid>/<member uid>`, which no other
+  cluster writes.
+- The hub's promoter adds the recorder key of each member it approved to the
+  recorder's identity ConfigMap, scoped to that member's stream only. The
+  hub's provider adapter applies a handed change only when that key signed
+  it, and only the changes that render on the hub.
+- A join list read in part leaves the published keys as they are.
+
 ## Limits
 
 - A Stage sees the upstream's history only as far as its records reach the

@@ -3,6 +3,9 @@ package app
 import (
 	"encoding/json"
 	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -15,20 +18,20 @@ import (
 func TestBlockSchemaDetail(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	pg := e.host + "/acme/postgresql:17.0.0@" + e.pg
-	page, err := e.svc.BlockSchema(t.Context(), "oci://"+pg, "storageGi", "", 0)
+	page, err := e.svc.BlockKernel().SchemaDetail(t.Context(), block.ParseRef("oci://"+pg), "storageGi", block.Page{}, time.Now())
 	if err != nil || len(page.Fields) != 1 || *page.Fields[0].Maximum != 500 || page.Fields[0].Reference != "none" ||
-		page.AsOf == "" || page.Completeness != fleet.CompletenessComplete || page.Next != "" {
+		page.AsOf == "" || page.Completeness != string(fleet.CompletenessComplete) || page.Next != "" {
 		t.Fatalf("%+v %v", page, err)
 	}
-	if _, err := e.svc.BlockSchema(t.Context(), pg, "storage", "", 0); err == nil {
+	if _, err := e.svc.BlockKernel().SchemaDetail(t.Context(), block.ParseRef(pg), "storage", block.Page{}, time.Now()); err == nil {
 		t.Fatal("an unknown field was explained")
 	} else if r, _ := refusal.As(err); r.Code != refusal.ParameterNotDeclared || r.Closest != "storageGi" {
 		t.Fatalf("%+v", r)
 	}
 	d := e.publishBundle(t, e.host+"/acme/two", "1.0.0", map[string]string{
 		"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: two, version: 1.0.0, offering: two}\nconfigurations:\n  - {name: a, ref: \"oci://reg.io/a:1\"}\n  - {name: b, ref: \"oci://reg.io/b:1\"}\n"}, nil)
-	page, err = e.svc.BlockSchema(t.Context(), e.host+"/acme/two:1.0.0@"+d, "", "", 0)
-	if err != nil || page.Completeness != fleet.CompletenessPartial || page.Partial == "" {
+	page, err = e.svc.BlockKernel().SchemaDetail(t.Context(), block.ParseRef(e.host+"/acme/two:1.0.0@"+d), "", block.Page{}, time.Now())
+	if err != nil || page.Completeness != string(fleet.CompletenessPartial) || page.Partial == "" {
 		t.Fatalf("%+v %v", page, err)
 	}
 }
@@ -43,7 +46,7 @@ const blockSchemaBudget = 24_000
 func TestBlockSchemaBudget(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	d := e.publishBundle(t, e.host+"/acme/api", "1.0.0", map[string]string{"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: api, version: 1.0.0}\n"}, nil)
-	page, err := e.svc.BlockSchema(t.Context(), e.host+"/acme/api:1.0.0@"+d, "", "", 0)
+	page, err := e.svc.BlockKernel().SchemaDetail(t.Context(), block.ParseRef(e.host+"/acme/api:1.0.0@"+d), "", block.Page{}, time.Now())
 	if err != nil || len(page.Fields) == 0 {
 		t.Fatalf("%v", err)
 	}

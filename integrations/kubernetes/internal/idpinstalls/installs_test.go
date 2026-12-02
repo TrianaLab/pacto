@@ -96,6 +96,11 @@ func TestIdpInstallsAppliesFluxObjectsWhenServed(t *testing.T) {
 		if sa != fullname+"-idp-installer" || target != want[2] || ref != name || crds != "CreateReplace" {
 			t.Errorf("%s HelmRelease sa=%q target=%q chartRef=%q crds=%q", suffix, sa, target, ref, crds)
 		}
+		patches, _, _ := unstructured.NestedSlice(hr.Object, "spec", "postRenderers")
+		strategy, _, _ := unstructured.NestedString(hr.Object, "spec", "postRenderStrategy")
+		if len(patches) != 1 || strategy != "combined" {
+			t.Errorf("%s HelmRelease postRenderers=%v strategy=%q, want the RBAC drop over hooks too", suffix, patches, strategy)
+		}
 		if _, ok := hr.GetLabels()["delivery.pacto.trianalab.io/apply-ref"]; ok {
 			t.Errorf("%s carries the delivery apply-ref label", suffix)
 		}

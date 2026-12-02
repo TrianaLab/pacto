@@ -166,7 +166,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		asked = append(asked, fmt.Sprint(gv, " ", cfg.Timeout))
 		return gv == deliveryGroup+"/v1alpha1" || gv == "pacto.trianalab.io/v1alpha1", nil
 	}
-	versions := deliveryClientsFor(nil, "", nil, d)(nil).ServedVersions
+	versions := deliveryClientsFor(nil, "", "", nil, d)(nil).ServedVersions
 	want := map[string]string{deliveryGroup: "v1alpha1", "pacto.trianalab.io": "v1alpha1"}
 	for range 2 {
 		expect(t, fmt.Sprint(versions()) == fmt.Sprint(want), "versions %v", versions())
@@ -183,7 +183,7 @@ func TestDeliveryClientFollowsTheServedVersion(t *testing.T) {
 		}
 		return strings.HasSuffix(gv, "/v1alpha1"), nil
 	}
-	again := deliveryClientsFor(nil, "", nil, retry)(nil)
+	again := deliveryClientsFor(nil, "", "", nil, retry)(nil)
 	expect(t, again.ServedVersions() == nil, "discovery failed")
 	down = false
 	expect(t, fmt.Sprint(again.ServedVersions()) == fmt.Sprint(want), "asked again after a failure: %v", again.ServedVersions())
@@ -741,6 +741,21 @@ func TestRequestFromCorrelationID(t *testing.T) {
 	}
 }
 
+// TestRequestFromRestore: a restore carries the backup it names.
+func TestRequestFromRestore(t *testing.T) {
+	cmd := &cobra.Command{}
+	addRequestFlags(cmd)
+	for k, v := range map[string]string{"type": "restore", "stage": "orders-prod", "configuration": "backup", "snapshot": "snap-1",
+		"point-in-time": "2026-11-30T10:00:00Z", "target-namespace": "orders-restore"} {
+		_ = cmd.Flags().Set(k, v)
+	}
+	req, err := requestFrom(cmd, "prod")
+	want := delivery.RestoreParams{Configuration: "backup", Snapshot: "snap-1", PointInTime: "2026-11-30T10:00:00Z", TargetNamespace: "orders-restore"}
+	if err != nil || req.Type != delivery.TypeRestore || req.Restore == nil || *req.Restore != want {
+		t.Fatalf("request %+v, err %v", req, err)
+	}
+}
+
 // mayUpdateWorkloads allows every SelfSubjectAccessReview that asks to
 // update a workload and leaves the rest to the next reactor.
 func mayUpdateWorkloads(a k8stesting.Action) (bool, runtime.Object, error) {
@@ -964,5 +979,22 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, b.String())
 		}
+	}
+}
+
+// TestSnippetOutsidePlatform: the plan prints what the workload adds to
+// read the connection Secret of a resource it creates on the workload's
+// cluster, and nothing for a control-plane one or another action.
+func TestSnippetOutsidePlatform(t *testing.T) {
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{
+		{Action: "create", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql"},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-queue-staging", Offering: "queue", RendersOn: "control-plane"},
+		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis"},
+	}}}})
+	out := b.String()
+	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging}}] on the workload's container in team-billing") ||
+		strings.Count(out, "provision: wire:") != 1 {
+		t.Fatalf("got:\n%s", out)
 	}
 }

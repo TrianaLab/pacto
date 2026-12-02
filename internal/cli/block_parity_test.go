@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -36,7 +38,11 @@ type parityPlanner struct{}
 func (parityPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	data, _ := json.Marshal(c) // plain data
 	sum := sha256.Sum256(data)
-	return block.Plan{Declarations: data, IntentDigest: "sha256:" + hex.EncodeToString(sum[:])}, nil
+	p := block.Plan{Declarations: data, IntentDigest: "sha256:" + hex.EncodeToString(sum[:])}
+	if c.Start != nil && c.Start.Import != nil { // an import grades against the copy the registry holds
+		p.Diff = diff.Result{Classification: diff.Breaking, Changes: []diff.Change{{Path: "service.version"}}}
+	}
+	return p, nil
 }
 
 func (parityPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
@@ -64,6 +70,7 @@ type planAnswer struct {
 	Declarations string            `json:"declarations"`
 	IntentDigest string            `json:"intentDigest"`
 	Refusals     []refusal.Refusal `json:"refusals"`
+	Grade        string            `json:"grade"`
 }
 
 // blockSurfaces are pacto block plan, a stdio pacto_block_plan and a
@@ -77,6 +84,12 @@ type blockSurfaces struct {
 
 func newBlockSurfaces(t *testing.T) *blockSurfaces {
 	t.Helper()
+	return newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}})
+}
+
+// newBlockSurfacesOver is blockSurfaces over a kernel with o's ports.
+func newBlockSurfacesOver(t *testing.T, o block.Options) *blockSurfaces {
+	t.Helper()
 	old := initDynamic
 	t.Cleanup(func() { initDynamic = old })
 	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
@@ -84,7 +97,8 @@ func newBlockSurfaces(t *testing.T) *blockSurfaces {
 	for _, s := range block.Kinds() {
 		planners[s.Kind] = parityPlanner{}
 	}
-	k := block.NewKernel(block.Options{Planners: planners, Registry: parityRegistry{}})
+	o.Planners = planners
+	k := block.NewKernel(o)
 	d := defaultDeps()
 	d.blockKernel = func(*app.Service) *block.Kernel { return k }
 	svc := app.NewService(nil, nil)
@@ -113,10 +127,10 @@ func newBlockSurfaces(t *testing.T) *blockSurfaces {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var o dashboard.Options
-	id.options(&o)
-	o.Blocks, o.BlockWrites = k, newDashboardBlocks(declarer, k)
-	return &blockSurfaces{d: d, session: session, http: dashboard.NewServer(o).APIHandler()}
+	var do dashboard.Options
+	id.options(&do)
+	do.Blocks, do.BlockWrites = k, newDashboardBlocks(declarer, k)
+	return &blockSurfaces{d: d, session: session, http: dashboard.NewServer(do).APIHandler()}
 }
 
 func (s *blockSurfaces) cli(t *testing.T, args ...string) planAnswer {
@@ -178,32 +192,79 @@ func TestBlockStartParity(t *testing.T) {
 	s := newBlockSurfaces(t)
 	wrap := writeFile(t, "wrap.yaml", "kind: helm\nname: pg\nchart: bitnami/postgresql\nchoices:\n  - {path: primary.persistence.size, tier: tunable}\n")
 	starts := map[string]struct {
-		cli  []string
-		args map[string]any
+		cli         []string
+		args, extra map[string]any
 	}{
-		"Scratch":       {[]string{"scratch:/tmp/orders"}, map[string]any{"scratch": map[string]any{"dir": "/tmp/orders"}}},
-		"Workload":      {[]string{"workload:billing/orders"}, map[string]any{"workload": "billing/orders"}},
-		"Inferred":      {[]string{"inferred:reg.io/acme/pacto-inferred/orders:g1"}, map[string]any{"inferred": "reg.io/acme/pacto-inferred/orders:g1"}},
-		"Wrap":          {[]string{"wrap:" + wrap}, map[string]any{"wrap": map[string]any{"kind": "helm", "name": "pg", "chart": "bitnami/postgresql", "choices": []any{map[string]any{"path": "primary.persistence.size", "tier": "tunable"}}}}},
-		"GoldenPath":    {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"}},
-		"Catalog":       {[]string{"catalog:reg.io/acme/catalog/pg:1.0.0@sha256:c"}, map[string]any{"catalog": "reg.io/acme/catalog/pg:1.0.0@sha256:c"}},
-		"Import":        {[]string{"import:reg.io/other/pg:1.0.0@sha256:i"}, map[string]any{"import": "reg.io/other/pg:1.0.0@sha256:i"}},
-		"External":      {[]string{"external:stripe", "--offering", "payments"}, map[string]any{"external": map[string]any{"identity": "stripe", "offering": "payments"}}},
-		"UpgradeOrigin": {[]string{"upgrade-origin:reg.io/acme/paths/http:2.0.0@sha256:q"}, map[string]any{"upgrade_origin": map[string]any{"to": "reg.io/acme/paths/http:2.0.0@sha256:q"}}},
-		"Revision":      {[]string{"revision:sha256:r"}, map[string]any{"revision": map[string]any{"digest": "sha256:r"}}},
+		"Scratch":       {[]string{"scratch:/tmp/orders"}, map[string]any{"scratch": map[string]any{"dir": "/tmp/orders"}}, nil},
+		"Workload":      {[]string{"workload:billing/orders"}, map[string]any{"workload": "billing/orders"}, nil},
+		"Inferred":      {[]string{"inferred:reg.io/acme/pacto-inferred/orders:g1"}, map[string]any{"inferred": "reg.io/acme/pacto-inferred/orders:g1"}, nil},
+		"Wrap":          {[]string{"wrap:" + wrap}, map[string]any{"wrap": map[string]any{"kind": "helm", "name": "pg", "chart": "bitnami/postgresql", "choices": []any{map[string]any{"path": "primary.persistence.size", "tier": "tunable"}}}}, nil},
+		"GoldenPath":    {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"}, nil},
+		"Catalog":       {[]string{"catalog:reg.io/acme/catalog/pg:1.0.0@sha256:c"}, map[string]any{"catalog": "reg.io/acme/catalog/pg:1.0.0@sha256:c"}, nil},
+		"Import":        {[]string{"import:reg.io/other/pg:1.0.0@sha256:i"}, map[string]any{"import": "reg.io/other/pg:1.0.0@sha256:i"}, nil},
+		"External":      {[]string{"external:stripe", "--offering", "payments"}, map[string]any{"external": map[string]any{"identity": "stripe", "offering": "payments"}}, nil},
+		"UpgradeOrigin": {[]string{"upgrade-origin:reg.io/acme/paths/http:2.0.0@sha256:q"}, map[string]any{"upgrade_origin": map[string]any{"to": "reg.io/acme/paths/http:2.0.0@sha256:q"}}, nil},
+		"Revision":      {[]string{"revision:sha256:r"}, map[string]any{"revision": map[string]any{"digest": "sha256:r"}}, nil},
+		// No kind reads what runs yet, so every surface refuses adopt-live alike: TestAdoptLiveRefusalParity.
+		"AdoptLive": {},
+		// Variables are no start of their own: they set a golden-path start's template variables.
+		"Variables": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--variables", writeFile(t, "variables.yaml", "replicas: 3\n")},
+			map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"}, map[string]any{"variables": map[string]any{"replicas": 3}}},
+		// Skeleton is no start of its own: language picks it on a golden-path start.
+		"Skeleton": {[]string{"golden-path:reg.io/acme/paths/http:1.0.0@sha256:p", "--language", "go"}, map[string]any{"golden_path": "reg.io/acme/paths/http:1.0.0@sha256:p"},
+			map[string]any{"language": "go"}},
 	}
 	for f := range reflect.TypeFor[block.Start]().Fields() {
 		if _, ok := starts[f.Name]; !ok {
 			t.Errorf("start %s has no parity row", f.Name)
 		}
 	}
+	delete(starts, "AdoptLive")
 	for name, st := range starts {
 		cli := s.cli(t, append([]string{"service/orders", "--registry", "reg.io/acme", "--owner", "team-a", "--version", "1.2.0", "--start"}, st.cli...)...)
 		args := map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme", "owner": "team-a", "version": "1.2.0", "start": st.args}
+		maps.Copy(args, st.extra)
 		same(t, name, cli, s.mcp(t, args), s.route(t, args))
 		if cli.IntentDigest == "" {
 			t.Errorf("%s: no intent digest: %+v", name, cli)
 		}
+	}
+}
+
+// TestAdoptLiveRefusalParity: an adopt-live start on a kind that reads
+// nothing running is refused with one code, path and message by pacto
+// block plan, pacto_block_plan and POST /api/block/plan.
+func TestAdoptLiveRefusalParity(t *testing.T) {
+	s := newBlockSurfaces(t)
+	type refused struct {
+		Refusal refusal.Refusal `json:"refusal"`
+	}
+	var cli, mcp refused
+	out, _, _ := runRoot(t, s.d, nil, "block", "plan", "service/orders", "--registry", "reg.io/acme", "--owner", "team-a", "--version", "1.2.0", "--start", "adopt-live", "-o", "json")
+	if err := json.Unmarshal([]byte(out), &cli); err != nil {
+		t.Fatal(err, out)
+	}
+	args := map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme", "owner": "team-a", "version": "1.2.0", "start": map[string]any{"adopt_live": true}}
+	res, err := s.session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_plan", Arguments: args})
+	if err != nil || !res.IsError {
+		t.Fatal(err, res)
+	}
+	data, _ := json.Marshal(res.StructuredContent)
+	_ = json.Unmarshal(data, &mcp)
+	body, _ := json.Marshal(args)
+	r := httptest.NewRequest(http.MethodPost, "/api/block/plan", bytes.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.http.ServeHTTP(w, r)
+	var route refusal.Refusal
+	_ = json.Unmarshal(w.Body.Bytes(), &route)
+	for what, got := range map[string]refusal.Refusal{"cli": cli.Refusal, "mcp": mcp.Refusal, "route": route} {
+		if got.Code != refusal.ArgumentInvalid || got.Path != "start.adopt_live" || got.Message != cli.Refusal.Message || got.Message == "" {
+			t.Errorf("%s: %+v", what, got)
+		}
+	}
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Errorf("route status %d", w.Code)
 	}
 }
 
@@ -239,9 +300,9 @@ func TestBlockPlanParity(t *testing.T) {
 	}
 }
 
-// TestBlockToolsCoverEveryKind: every registered kind not pending reaches its planner
-// through pacto_block_plan on the CLI's own kernel, and every kind has at
-// least one row in the conformance table.
+// TestBlockToolsCoverEveryKind: every registered kind but a pending one
+// reaches its planner through pacto_block_plan on the CLI's own kernel, and
+// has at least one row in the conformance table.
 func TestBlockToolsCoverEveryKind(t *testing.T) {
 	svc := app.NewService(nil, nil)
 	d := defaultDeps()
@@ -274,7 +335,7 @@ func TestBlockToolsCoverEveryKind(t *testing.T) {
 	rows := conformanceKinds(t)
 	for _, spec := range block.Kinds() {
 		if spec.Pending != "" {
-			continue // a pending kind's story registers its planner and rows
+			continue // a pending row is planned by the story it names
 		}
 		if noPlanner(spec.Kind) {
 			t.Errorf("pacto_block_plan reaches no planner for kind %s", spec.Kind)
@@ -307,9 +368,178 @@ func conformanceKinds(t *testing.T) []string {
 	return kinds
 }
 
-// Head and Previous: these tests publish and compare nothing.
+// Head and Previous read no history: no version precedes another here.
 func (parityRegistry) Head(context.Context, string) (string, error) { return "", nil }
 
 func (parityRegistry) Previous(context.Context, block.Ref) (block.Ref, error) {
 	return block.Ref{}, nil
+}
+
+// TestImportParity: an import with an overlay hands the kernel the same
+// change from pacto block plan, pacto_block_plan and POST /api/block/plan,
+// to the intent digest, and an overlay with no import start the same
+// refusal.
+func TestImportParity(t *testing.T) {
+	s := newBlockSurfaces(t)
+	overlay := writeFile(t, "overlay.json", `{"properties":{"storageGi":{"maximum":100}}}`)
+	narrow := map[string]any{"properties": map[string]any{"storageGi": map[string]any{"maximum": 100}}}
+	for _, tc := range []struct {
+		name  string
+		start []string
+		args  map[string]any
+		ok    bool
+	}{
+		{"import", []string{"--start", "import:reg.io/other/pg:1.0.0@sha256:i"}, map[string]any{"start": map[string]any{"import": "reg.io/other/pg:1.0.0@sha256:i"}}, true},
+		{"overlay without import", []string{"--start", "catalog:reg.io/other/catalog:1.0.0"}, map[string]any{"start": map[string]any{"catalog": "reg.io/other/catalog:1.0.0"}}, false},
+	} {
+		cli := s.cli(t, append([]string{"offering/pg", "--registry", "reg.io/acme", "--overlay", overlay}, tc.start...)...)
+		args := map[string]any{"kind": "offering", "name": "pg", "registry": "reg.io/acme", "overlay": narrow}
+		for k, v := range tc.args {
+			args[k] = v
+		}
+		same(t, tc.name, cli, s.mcp(t, args), s.route(t, args))
+		if refused := len(cli.Refusals) > 0; refused == tc.ok || (tc.ok && (cli.IntentDigest == "" || cli.Grade != "BREAKING")) {
+			t.Errorf("%s: %+v", tc.name, cli)
+		}
+	}
+	text, _, _ := runRoot(t, s.d, nil, "block", "plan", "offering/pg", "--registry", "reg.io/acme", "--start", "import:reg.io/other/pg:2.0.0@sha256:i")
+	if !strings.Contains(text, "grade: BREAKING\n") {
+		t.Error(text)
+	}
+}
+
+// TestImportTrustFlagsNotOnMCP: no block tool takes whom to trust; a
+// publisher is trusted through the installation's settings, or for one
+// run on the CLI.
+func TestImportTrustFlagsNotOnMCP(t *testing.T) {
+	s := newBlockSurfaces(t)
+	tools, err := s.session.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, tool := range tools.Tools {
+		if !strings.HasPrefix(tool.Name, "pacto_block_") {
+			continue
+		}
+		n++
+		schema, _ := json.Marshal(tool.InputSchema)
+		if strings.Contains(strings.ToLower(string(schema)), `"trust`) {
+			t.Errorf("%s takes a trust argument: %s", tool.Name, schema)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no block tool listed")
+	}
+}
+
+// parityCatalogs serves catalog a, two offerings of which one is trusted,
+// and fails catalog b.
+type parityCatalogs struct{}
+
+func (parityCatalogs) Entries(_ context.Context, c block.Catalog) ([]block.Block, error) {
+	if c.Name == "b" {
+		return nil, refusal.New(refusal.BlockSignatureUnverified, "catalog:b", "no signature by b@x verifies")
+	}
+	var out []block.Block
+	for _, n := range []string{"pg", "redis"} {
+		out = append(out, block.Block{Kind: block.KindOffering, Name: n, Ref: block.Ref{Repo: "vendor.io/a/" + n, Version: "1.0.0", Digest: "sha256:" + n},
+			Provenance: block.Provenance{Origin: block.OriginCatalog, Catalog: c.Name}})
+	}
+	return out, nil
+}
+
+func (parityCatalogs) Judge(_ context.Context, b *block.Block) {
+	b.Provenance.Publisher, b.Provenance.Trust, b.Provenance.Verdict = "pub@a", string(refusal.BlockPublisherNotTrusted), "none"
+	if b.Name == "pg" {
+		b.Provenance.Signer, b.Provenance.Trust = "pub@a", block.TrustTrusted
+	}
+}
+
+// listAnswer is a catalog listing as every surface answers it.
+type listAnswer struct {
+	Blocks []struct {
+		Kind, Name, Ref, Origin, Signer, Catalog, Publisher, Trust string
+		Verdict                                                    string `json:"publisherVerdict"`
+	} `json:"blocks"`
+	Partial     string   `json:"partial"`
+	Limitations []string `json:"limitations"`
+}
+
+// TestCatalogListParity: pacto block list --source catalogs,
+// pacto_block_list {source: catalogs} and GET /api/block/list?source=catalogs
+// answer the same entries, trust, partial and limitations; the text output
+// names each entry's catalog and trust and each limitation.
+func TestCatalogListParity(t *testing.T) {
+	trust := &block.Trust{Catalogs: []block.Catalog{{Name: "a", Ref: "vendor.io/catalogs/a:1.0.0"}, {Name: "b", Ref: "vendor.io/catalogs/b:1.0.0"}}}
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Catalogs: parityCatalogs{},
+		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Trust: trust} }})
+	cli, mcp, route := s.catalogAnswers(t)
+	if len(cli.Blocks) != 2 || cli.Blocks[0].Trust != block.TrustTrusted || cli.Blocks[1].Trust != string(refusal.BlockPublisherNotTrusted) || cli.Partial == "" || len(cli.Limitations) != 1 {
+		t.Fatalf("%+v", cli)
+	}
+	if !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli, route) {
+		t.Errorf("\n cli   %+v\n mcp   %+v\n route %+v", cli, mcp, route)
+	}
+	text, _, _ := runRoot(t, s.d, nil, "block", "list", "--source", "catalogs")
+	if !strings.Contains(text, "catalog a\ttrusted") || !strings.Contains(text, "limitation: catalog b: BlockSignatureUnverified") || !strings.Contains(text, "partial: ") {
+		t.Fatal(text)
+	}
+}
+
+// catalogAnswers is the catalog listing from the CLI, MCP and HTTP.
+func (s *blockSurfaces) catalogAnswers(t *testing.T) (cli, mcp, route listAnswer) {
+	t.Helper()
+	out, stderr, _ := runRoot(t, s.d, nil, "block", "list", "--source", "catalogs", "-o", "json")
+	if err := json.Unmarshal([]byte(out), &cli); err != nil || !strings.Contains(out, `"asOf"`) {
+		t.Fatalf("%v\n%s%s", err, out, stderr)
+	}
+	res, err := s.session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_block_list", Arguments: map[string]any{"source": "catalogs"}})
+	if err != nil || json.Unmarshal([]byte(res.Content[0].(*mcpsdk.TextContent).Text), &mcp) != nil {
+		t.Fatal(err, res)
+	}
+	w := httptest.NewRecorder()
+	s.http.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/block/list?source=catalogs", nil))
+	if err := json.Unmarshal(w.Body.Bytes(), &route); err != nil {
+		t.Fatal(err, w.Body)
+	}
+	return cli, mcp, route
+}
+
+// rootCatalogs records the trusted root the caller verifies catalogs with.
+type rootCatalogs struct{ root *string }
+
+func (c rootCatalogs) Entries(ctx context.Context, _ block.Catalog) ([]block.Block, error) {
+	*c.root = app.BlockCallerOf(ctx).Declare.Signing.TrustedRoot
+	return nil, nil
+}
+
+func (rootCatalogs) Judge(context.Context, *block.Block) {}
+
+// TestCatalogListTrustedRoot: pacto block list --trusted-root verifies the
+// catalogs with that Sigstore trusted root, as an installation on a private
+// Sigstore needs.
+func TestCatalogListTrustedRoot(t *testing.T) {
+	var root string
+	trust := &block.Trust{Catalogs: []block.Catalog{{Name: "a", Ref: "vendor.io/catalogs/a:1.0.0"}}}
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Catalogs: rootCatalogs{&root},
+		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Trust: trust} }})
+	if _, stderr, err := runRoot(t, s.d, nil, "block", "list", "--source", "catalogs", "--trusted-root", "/etc/sigstore/root.json"); err != nil || root != "/etc/sigstore/root.json" {
+		t.Fatalf("root %q: %v %s", root, err, stderr)
+	}
+}
+
+// TestSourcePlanParity: a source plans with its document as its values,
+// with no --block, and the CLI, MCP and HTTP hand the kernel the same
+// change.
+func TestSourcePlanParity(t *testing.T) {
+	s := newBlockSurfaces(t)
+	doc := map[string]any{"type": "grafana", "url": "https://g.acme.io", "datasource": "prom"}
+	raw, _ := json.Marshal(doc)
+	cli := s.cli(t, "source/prom", "--registry", "reg.io/acme", "--values-json", string(raw))
+	args := map[string]any{"kind": "source", "name": "prom", "registry": "reg.io/acme", "values": doc}
+	same(t, "source", cli, s.mcp(t, args), s.route(t, args))
+	if len(cli.Refusals) != 0 || !strings.Contains(string(cli.Declarations), `"Values":{"datasource":"prom","type":"grafana"`) {
+		t.Fatalf("%+v", cli)
+	}
 }

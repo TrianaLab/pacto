@@ -1,13 +1,13 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -23,14 +23,30 @@ const conformanceDir = "../../pkg/block/testdata"
 
 // conformancePaths are the fields each row's refusals sit at, sorted.
 var conformancePaths = map[string][]string{
-	"out of range":                   {"environments[production].values.storageGi", "values.storageGi"},
-	"unknown key":                    {"values.storegeGi"},
-	"class not offered":              {"values.class"},
-	"contract field per environment": {"environments[production].values.engine"},
-	"sensitive value inline":         {"values.password"},
-	"required parameter missing":     {"values.region"},
-	"offering not accepted":          {"offerings[postgresql]"},
-	"offering acceptance unknown":    {"offerings[postgresql]"},
+	"out of range":                                             {"environments[production].values.storageGi", "values.storageGi"},
+	"parameter not below its sibling":                          {"values.walGi"},
+	"unknown key":                                              {"values.storegeGi"},
+	"class not offered":                                        {"values.class"},
+	"target not allowed":                                       {"values.target"},
+	"contract field per environment":                           {"environments[production].values.engine"},
+	"sensitive value inline":                                   {"values.password"},
+	"required parameter missing":                               {"values.region"},
+	"offering not accepted":                                    {"offerings[postgresql]"},
+	"offering acceptance unknown":                              {"offerings[postgresql]"},
+	"public route without TLS":                                 {"values.tls"},
+	"UI exposed without login":                                 {"values.ui.login"},
+	"offering schema open":                                     {"values"},
+	"default out of range":                                     {"values"},
+	"schema too large":                                         {"values"},
+	"offering reference not pinned":                            {"reg.example/offerings/postgresql:16.1.0"},
+	"overlay adds a property":                                  {"overlay.properties.backups"},
+	"overlay loosens a tier":                                   {"overlay.properties.engine.x-pacto-tier"},
+	"value inside the publisher range and outside the overlay": {"values.storageGi"},
+}
+
+// conformanceRefs are the refs of the rows whose mistake is the ref itself.
+var conformanceRefs = map[string]string{
+	"offering reference not pinned": "oci://reg.example/offerings/postgresql:16.1.0",
 }
 
 // conformanceFacts are the installation facts of the rows the kernel
@@ -46,19 +62,53 @@ var conformanceFacts = map[string]block.Facts{
 var mcpElsewhere = map[string]string{
 	"unknown environment":              "internal/app TestEnvironmentNotDeclared",
 	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
-	"public route without TLS":         "pkg/block TestCheckTwoCodedRules",
-	"offering schema open":             "internal/app TestAcceptRefusesOpenSchema",
-	"default out of range":             "pkg/block TestKernelTestChecks",
-	"schema too large":                 "pkg/block TestKernelTestChecks",
-	"offering reference not pinned":    "pkg/block TestUnpinnedRefErrorUnderIdp",
+	// pacto_block_plan plans a draft offering through Kernel.PlanChange,
+	// which judges its bindings.
+	"unbound parameter":              "pkg/block TestUnboundParameterNotDeclared",
+	"parameter wider than its field": "pkg/block TestWiderThanBoundIsOutOfRange",
+	"privileged field tunable":       "pkg/block TestPrivilegedTunableIsTierNotTunable",
+	"privileged field exposed":       "pkg/block TestPrivilegedEnumNeedsPerson",
+	// The golden-path planner answers these on pacto_block_plan with start
+	// upgrade_origin or golden_path, as notes that need a person.
+	"golden path upgrade conflict":   "internal/app TestUpgradeOriginMergesAndReportsConflicts",
+	"sensitive template file":        "internal/app TestCreateHoldsSensitiveFilesForAPerson",
+	"template variable out of range": "internal/app TestBlockPlanVariables",
+	// pacto_delivery_operation_plan answers a restore.
+	"restore over a non-empty namespace": "internal/mcp TestMCPPlanRestore",
+	"restore into another namespace":     "internal/mcp TestMCPPlanRestore",
+	// pacto_block_plan is Kernel.PlanChange: the producer rows reach it as
+	// the plan column answers them.
+	"producer package not digest pinned":           "pkg/block TestProducerPlanChecksTheDeclaration",
+	"producer resource not allowed":                "pkg/block TestOfferingInventoryAtPlanAndPublish",
+	"offering without producer for an environment": "pkg/block TestProducersKeyedByEnvironment",
+	"producer change on a production member":       "internal/app TestProducerPlanProductionNeedsPerson",
+	"producer publisher not trusted":               "internal/app TestProducerUntrustedPublisherHeld",
+	// pacto_block_get with detail install reads it per member.
+	"producer not installed on a member": "internal/cli TestBlockGetInstallParity",
+	// pacto_check answers these with the validation pacto check runs on the
+	// fixture, which TestConformanceCheck drives.
+	"environment offering before 2.6":          "internal/app TestConformanceCheck",
+	"environment offering produces no cluster": "internal/app TestConformanceCheck",
+	"untrusted publisher":                      "internal/app TestImportHeldUntrustedPublisher",
+	"applier overlap":                          "internal/app TestSourcePlanApplierOverlap",
+	"source in use":                            "internal/app TestSourceDeleteInUse",
+	// A federated read answers in pacto_fleet_status, never a block plan.
+	"federation cycle":    "internal/mcp TestStatusFederationRefusals",
+	"federation too deep": "internal/mcp TestStatusFederationRefusals",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"
 
-// conformanceBlock is the pg fixture as the block the kernel resolves.
-func conformanceBlock(t *testing.T) block.Block {
+// conformanceBlock is the block the kernel resolves for fixture: the
+// offering's own schema when the fixture carries one (the mistake is in
+// it), else the pg fixture, narrowed by the fixture's overlay if any.
+func conformanceBlock(t *testing.T, fixture string) block.Block {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(conformanceDir, "conformance/pg/schema.json"))
+	path := filepath.Join(conformanceDir, "conformance", fixture, "schema.json")
+	if _, err := os.Stat(path); fixture == "" || err != nil {
+		path = filepath.Join(conformanceDir, "conformance/pg/schema.json")
+	}
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +116,15 @@ func conformanceBlock(t *testing.T) block.Block {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	return block.Block{Ref: block.ParseRef(conformanceRef), Kind: block.KindOffering, Name: "postgresql", Params: doc}
+	b := block.Block{Ref: block.ParseRef(conformanceRef), Kind: block.KindOffering, Name: "postgresql", Params: doc}
+	// A fixture's overlay.json is the consumer's narrowing, as the import's
+	// acceptance carries it.
+	if raw, err := os.ReadFile(filepath.Join(conformanceDir, "conformance", fixture, "overlay.json")); fixture != "" && err == nil {
+		if err := json.Unmarshal(raw, &b.Overlay); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return b
 }
 
 // conformanceArgs are the values a fixture sets, as the block tools take
@@ -131,9 +189,8 @@ func TestConformanceMCP(t *testing.T) {
 	if err := contract.DecodeYAML(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	pg := conformanceBlock(t)
 	for _, row := range doc.Rows {
-		if row.MCP == "n/a" || strings.HasPrefix(row.MCP, "pending: ") || mcpElsewhere[row.Name] != "" {
+		if row.MCP == "n/a" || mcpElsewhere[row.Name] != "" {
 			continue
 		}
 		t.Run(row.Name, func(t *testing.T) {
@@ -141,14 +198,15 @@ func TestConformanceMCP(t *testing.T) {
 			if !ok {
 				t.Fatalf("row %q has no MCP driver: add its fields to conformancePaths, or the test that pins it to mcpElsewhere", row.Name)
 			}
-			facts := conformanceFacts[row.Name]
+			facts, pg := conformanceFacts[row.Name], conformanceBlock(t, row.Fixture)
+			ref := cmp.Or(conformanceRefs[row.Name], conformanceRef)
 			k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}},
 				Registry: &fakeBlocks{blocks: []block.Block{pg}}, Facts: func(context.Context) block.Facts { return facts }})
 			s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Writes: true}}))
 			values, envs := conformanceArgs(t, row.Fixture)
 			for tool, args := range map[string]map[string]any{
-				"pacto_block_check": {"ref": conformanceRef, "values": values, "environments": envs},
-				"pacto_block_plan":  {"kind": "service", "name": "orders", "block": conformanceRef, "values": values, "environments": envs},
+				"pacto_block_check": {"ref": ref, "values": values, "environments": envs},
+				"pacto_block_plan":  {"kind": "service", "name": "orders", "block": ref, "values": values, "environments": envs},
 			} {
 				res := blockCall(t, s, tool, args)
 				var codes, paths []string

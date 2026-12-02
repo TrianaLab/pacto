@@ -40,6 +40,9 @@ const (
 	// FacetProvision is the resources the running revision asks a provider
 	// for (TypeProvision).
 	FacetProvision = "provision"
+	// FacetRestore is the data a restore brings back from a backup
+	// (TypeRestore).
+	FacetRestore = "restore"
 )
 
 // Result is a gate verdict.
@@ -691,6 +694,37 @@ type Params struct {
 	// approval, covers them.
 	// +optional
 	PlanDigest string `json:"planDigest,omitempty"`
+	// Sandbox, on a provision, asks for a sandbox instance of an offering
+	// instead of what the running revision asks for: From and To stay
+	// empty.
+	// +optional
+	Sandbox *SandboxParams `json:"sandbox,omitempty"`
+	// Restore is what a restore operation brings back and where.
+	// +optional
+	Restore *RestoreParams `json:"restore,omitempty"`
+}
+
+// RestoreParams is what a restore brings back: the backup of one
+// configuration's offering, at a snapshot or a point in time (neither is
+// the newest backup), into the namespace the backup came from (empty) or a
+// new namespace a person names.
+type RestoreParams struct {
+	// Configuration is the consumer configuration whose offering keeps the
+	// backup (backup or postgresql).
+	// +kubebuilder:validation:MaxLength=63
+	Configuration string `json:"configuration" doc:"The consumer configuration whose offering keeps the backup"`
+	// Snapshot names the backup to restore.
+	// +optional
+	// +kubebuilder:validation:MaxLength=253
+	Snapshot string `json:"snapshot,omitempty" doc:"The backup or snapshot to restore; with neither snapshot nor pointInTime, the newest"`
+	// PointInTime is the moment to restore to (RFC 3339).
+	// +optional
+	PointInTime string `json:"pointInTime,omitempty" format:"date-time" doc:"The moment to restore to (RFC 3339), for an offering that keeps a continuous log"`
+	// TargetNamespace is where the data is restored: empty is the namespace
+	// the backup came from.
+	// +optional
+	// +kubebuilder:validation:MaxLength=63
+	TargetNamespace string `json:"targetNamespace,omitempty" doc:"Where the data is restored: empty is the namespace the backup came from, or a new namespace a person names"`
 }
 
 // Actor is the apiserver identity that created the operation.
@@ -733,12 +767,20 @@ type Cause struct {
 }
 
 // OperationSpec is the intent. It is frozen at admission.
+// +kubebuilder:validation:XValidation:rule="has(self.stage) && size(self.stage) > 0 ? !has(self.environment) : (self.type == 'delivery.pacto.trianalab.io/provision' && has(self.environment))",message="set exactly one of stage and environment; an operation with environment and no Stage is of type delivery.pacto.trianalab.io/provision"
 type OperationSpec struct {
-	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision
+	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision;delivery.pacto.trianalab.io/restore
 	Type string `json:"type"`
-	// Stage is the name of a Stage in the operation's namespace.
-	Stage string `json:"stage"`
-	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision
+	// Stage is the name of a Stage in the operation's namespace; empty on
+	// an operation that provisions an environment, which has no Stage
+	// before its cluster exists.
+	// +optional
+	Stage string `json:"stage,omitempty"`
+	// Environment is the environment a Stage-less provision operation
+	// creates, updates or deletes, built from the offering it declares.
+	// +optional
+	Environment string `json:"environment,omitempty"`
+	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision;restore
 	Facet string `json:"facet"`
 	// +optional
 	Params Params `json:"params,omitzero"`
@@ -752,6 +794,11 @@ type OperationSpec struct {
 	Actor         Actor  `json:"actor"`
 	// +optional
 	OnBehalfOf *Principal `json:"onBehalfOf,omitempty"`
+	// RequestedBy is who caused an environment operation the promoter
+	// raised: the verified publisher of the revision that declares the
+	// environment, with its actor kind. Only the promoter may set it.
+	// +optional
+	RequestedBy *PublisherIdentity `json:"requestedBy,omitempty"`
 	// +optional
 	Cause *Cause `json:"cause,omitempty"`
 	// Witnessed marks an override the promoter raised for an edit it saw but
@@ -1044,6 +1091,11 @@ type OperationStatus struct {
 	// once the promoter admitted it. Only the recorder writes it.
 	// +optional
 	IntentRecord *ApprovalRecordRef `json:"intentRecord,omitempty"`
+	// Environment is the declaration an environment operation was last
+	// planned from: what its intent hands off once it succeeds. Only the
+	// promoter writes it.
+	// +optional
+	Environment *EnvironmentApplied `json:"environment,omitempty"`
 }
 
 // RecordRef names an operation's record.

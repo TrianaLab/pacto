@@ -163,8 +163,12 @@ func StatusValues(pactos []PactoView) map[string]map[string]map[string]any {
 	return out
 }
 
-// statusConfigValues is c's literal values, false when it sets none or one
-// is an object.
+// omittedObject stands, in status values, for an object value the status
+// does not record: whatever lies inside it is unknown, never absent.
+type omittedObject struct{}
+
+// statusConfigValues is c's literal values, an object among them standing
+// as omittedObject; false when it sets none.
 func statusConfigValues(c ConfigurationView) (map[string]any, bool) {
 	if len(c.ValueKeys) == 0 {
 		return nil, false
@@ -172,7 +176,8 @@ func statusConfigValues(c ConfigurationView) (map[string]any, bool) {
 	vals := map[string]any{}
 	for _, p := range c.Properties {
 		if p.Type == "object" {
-			return nil, false
+			vals[p.Key] = omittedObject{}
+			continue
 		}
 		vals[p.Key] = p.Value
 	}

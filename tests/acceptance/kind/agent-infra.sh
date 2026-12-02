@@ -9,7 +9,7 @@
 # One install: profile idp with its Flux and Crossplane, the starter catalog
 # copied into <registry>/acme (idp-catalog-lib.sh), the Crossplane adapter
 # and the namespace guard on (the idp default). Before the agent starts, the
-# organization's CI publishes the deployable invoices 0.2.0 (go-http-postgres
+# organization's CI publishes the deployable invoices 0.2.0 (http-postgres
 # with postgresql small) and signs it with the postgresql offering in ONE
 # sign_as_ci call (agent-lib.sh), so the offering is consumable and the
 # deploy artifact trusted.
@@ -273,7 +273,7 @@ TIMING_PHASE=ci
 # and the namespace guard covers an accepted offering's kind.
 SIGN=("acme/postgresql@$(digest_at acme/postgresql 1.0.0)")
 if phase_wanted happy; then
-  PATH_REF="$(ref go-http-postgres)"
+  PATH_REF="$(ref http-postgres)"
   golden_path_trust
   cat > "$WORK/ci-values.yaml" <<YAML
 configurations:

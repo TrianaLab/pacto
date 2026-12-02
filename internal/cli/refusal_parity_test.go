@@ -11,15 +11,11 @@ import (
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/rest"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
-	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -126,22 +122,11 @@ func parityVersionBump(t *testing.T) {
 }
 
 func parityUncatalogued(t *testing.T) {
-	// The fixture's stream already holds MaxApplyRefusals records and the
-	// reader keeps the first of them in listing order, so a 21st there may be
-	// cut: the record goes to billing's own stream, as
-	// TestPublishRefusalsReadsEveryDomainOfAService reads it.
+	// The fixture fills payments' stream to its bound, so a 21st record
+	// there would be cut in listing order: the record goes on its own stream.
 	id, _, streams, push := applyRefusalsFixture(t)
-	billing := delivery.ServiceRef{Domain: "billing", Name: "payments"}
+	billing := billingPayments(id, streams)
 	push(billing, "prod", "c-payments", 40, "FutureCode")
-	next := id.newClient
-	id.newClient = func(cfg *rest.Config) (dynamic.Interface, error) {
-		c, err := next(cfg)
-		_, _ = c.Resource(gvrStagesTest).Namespace("prod").Create(context.Background(), u("delivery.pacto.trianalab.io/v1", "Stage", "c-payments", map[string]any{
-			"spec":   map[string]any{"service": map[string]any{"name": "payments", "domain": "billing"}, "applyRef": map[string]any{"name": "payments"}},
-			"status": map[string]any{"stream": map[string]any{"id": "payments-billing", "anchor": deliveryrecord.AnchorRef(streams, "payments-billing")}},
-		}), metav1.CreateOptions{})
-		return c, err
-	}
 	api, err := id.delivery(httptest.NewRequest(http.MethodGet, "/", nil))
 	if err != nil {
 		t.Fatal(err)

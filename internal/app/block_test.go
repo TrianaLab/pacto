@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,8 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -125,7 +128,7 @@ func TestInferredOfferingHasObservedProducer(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantParity(t, w.svc, w.offerReq(from), p)
-	if got := string(p.Files[block.ProducersFile]); !strings.Contains(got, `name: "xbucket"`) || !strings.Contains(got, "observed: ") {
+	if got := string(p.Files[block.ProducersFile]); !strings.Contains(got, `name: "xbucket"`) || !strings.Contains(got, "observed:\n") {
 		t.Fatalf("producers: %q", got)
 	}
 	// The draft carries the files the accept publishes, so the kernel judges
@@ -137,6 +140,12 @@ func TestInferredOfferingHasObservedProducer(t *testing.T) {
 	r, err := w.svc.BlockKernel().Publish(kernelCtx(t.Context(), base), p, block.Approval{})
 	if err != nil || r.Repo != w.host+"/acme/offerings/xbucket" || r.Version != "1.0.0" || r.Digest == "" {
 		t.Fatalf("%+v %v", r, err)
+	}
+	// One audit record per publish, of the offering kind's predicate.
+	refs, err := w.reg.Referrers(t.Context(), r.Repo, r.Digest, delivery.BundleMediaType)
+	i := slices.IndexFunc(block.Kinds(), func(s block.KindSpec) bool { return s.Kind == block.KindOffering })
+	if err != nil || len(refs) != 1 || block.Kinds()[i].AuditPredicate != publish.SignPredicate || len(w.signers(t, r.Repo+"@"+r.Digest)) != 1 {
+		t.Fatalf("audit records: %v %v", refs, err)
 	}
 }
 
@@ -203,6 +212,10 @@ func TestKernelAcceptEdit(t *testing.T) {
 	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); refusalOf(t, err).Code != refusal.PlanStale {
 		t.Fatal(err)
 	}
+	// The engine holds the same line when the planner is called past the kernel.
+	if _, err := (servicePlanner{e.svc}).Publish(ctx, p, block.Approval{Agent: true}); refusalOf(t, err).Code != refusal.PlanStale {
+		t.Fatal(err)
+	}
 }
 
 // TestKernelRefusesUnregisteredStarts: each planner names the starts it
@@ -211,7 +224,8 @@ func TestKernelRefusesUnregisteredStarts(t *testing.T) {
 	k := NewService(nil, nil).BlockKernel()
 	for _, c := range []block.Change{
 		{Kind: block.KindService, Registry: "reg.io/acme", Start: &block.Start{Catalog: &block.Ref{}}},
-		{Kind: block.KindOffering, Start: &block.Start{Import: &block.Ref{}}},
+		{Kind: block.KindService, Registry: "reg.io/acme", Start: &block.Start{Import: &block.Ref{}}},
+		{Kind: block.KindOffering, Start: &block.Start{GoldenPath: &block.Ref{Repo: "r", Digest: "sha256:a"}}},
 		{Kind: block.KindGoldenPath},
 		{Kind: block.KindGoldenPath, Start: &block.Start{GoldenPath: &block.Ref{Repo: "r", Digest: "sha256:a"}}, Edit: &block.Edit{Values: map[string]any{"pg": 5}}},
 		{Kind: block.KindGoldenPath, Start: &block.Start{GoldenPath: &block.Ref{Repo: "r", Digest: "sha256:a"}}, Edit: &block.Edit{Environments: map[string]map[string]any{"prod": {"pg": "x"}}}},
@@ -226,7 +240,7 @@ func TestKernelRefusesUnregisteredStarts(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.NoRegistry {
 		t.Fatal(err)
 	}
-	wrapped, err := k.PlanChange(t.Context(), wrapChange(3))
+	wrapped, err := k.PlanChange(t.Context(), objectsWrapChange(3))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,18 +259,34 @@ func wrapChange(replicas any) block.Change {
 		Choices: []block.WrapChoice{{Path: "replicaCount", Tier: "tunable", Minimum: ptr(1.0), Maximum: ptr(5.0)}, {Path: "auth.password", Sensitive: true}}}}}
 }
 
+// objectsWrapChange wraps the shop/web Deployment exposing its replicas
+// (1 to 5).
+func objectsWrapChange(replicas any) block.Change {
+	return block.Change{Kind: block.KindOffering, Start: &block.Start{Wrap: &block.WrapSource{Kind: "objects", Name: "web", Namespace: "shop",
+		Objects: []map[string]any{{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{"name": "web"}, "spec": map[string]any{"replicas": replicas}}},
+		Choices: []block.WrapChoice{{Path: "deployment-web.spec.replicas", Tier: "tunable", Minimum: ptr(1.0), Maximum: ptr(5.0)}}}}}
+}
+
 // TestWrapStartPassesT1ToT4: a wrapped draft whose chosen values hold
 // today's values inside their bounds plans with no refusal and an intent
-// over every file; a value outside its chosen bounds is refused with its
-// parameter code, and so is a draft wrapgen cannot start.
+// over every file, its producers file listing the kinds it composes; a
+// value outside its chosen bounds is refused with its parameter code, and
+// so is a draft wrapgen cannot start. A wrapped Helm release's chart is
+// named by repository, so what it creates cannot be inventoried: its draft
+// is refused with ProducerResourceNotAllowed and still shows its files.
 func TestWrapStartPassesT1ToT4(t *testing.T) {
 	k := NewService(nil, nil).BlockKernel()
-	p, err := k.PlanChange(t.Context(), wrapChange(2))
-	if err != nil || p.Name != "web" || len(p.Refusals) != 0 || !strings.Contains(string(p.Declarations), "offering: web") || len(p.Files) < 3 || !strings.HasPrefix(p.IntentDigest, "sha256:") {
+	p, err := k.PlanChange(t.Context(), objectsWrapChange(2))
+	if err != nil || p.Name != "web" || len(p.Refusals) != 0 || !strings.Contains(string(p.Declarations), "offering: web") || len(p.Files) < 3 || !strings.HasPrefix(p.IntentDigest, "sha256:") ||
+		!strings.Contains(string(p.Files[block.ProducersFile]), "kind: Deployment") {
 		t.Fatalf("%s %v %v", p.Declarations, p.Refusals, err)
 	}
-	p, err = k.PlanChange(t.Context(), wrapChange(9))
+	p, err = k.PlanChange(t.Context(), objectsWrapChange(9))
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterOutOfRange || p.IntentDigest == "" {
+		t.Fatalf("%v %v", p.Refusals, err)
+	}
+	p, err = k.PlanChange(t.Context(), wrapChange(2))
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ProducerResourceNotAllowed || len(p.Files) < 3 {
 		t.Fatalf("%v %v", p.Refusals, err)
 	}
 	c := wrapChange(2)
@@ -269,9 +299,9 @@ func TestWrapStartPassesT1ToT4(t *testing.T) {
 // TestWrapNeverCopiesSecretValues: no file of a wrapped draft holds a
 // running secret, chosen sensitive or a credential in a URL.
 func TestWrapNeverCopiesSecretValues(t *testing.T) {
-	p, err := NewService(nil, nil).BlockKernel().PlanChange(t.Context(), wrapChange(2))
-	if err != nil {
-		t.Fatal(err)
+	p, _ := NewService(nil, nil).BlockKernel().PlanChange(t.Context(), wrapChange(2)) // refused: its chart is not inventoried
+	if len(p.Files) == 0 {
+		t.Fatal("no files drafted")
 	}
 	for name, data := range p.Files {
 		for _, secret := range []string{"hunter2", "s3cret"} {
@@ -315,7 +345,7 @@ func TestBlockTestThroughTheRealRegistry(t *testing.T) {
 		"pacto.yaml": "pactoVersion: \"2.5\"\nservice:\n  name: postgresql\n  version: 17.0.0\n  offering: postgresql\n" +
 			"configurations:\n  - name: provisioning\n    schema: configuration/provisioning.schema.json\n    required: true\n",
 		"configuration/provisioning.schema.json": pgSchema,
-		block.ProducersFile:                      "producers:\n  - {name: postgresql, observed: \"k8s:db/postgresql\"}\n",
+		block.ProducersFile:                      "observed: {name: postgresql, detection: \"k8s:db/postgresql\"}\n",
 	}, nil)
 	rep = k.Test(t.Context(), block.Ref{Repo: e.host + "/acme/pg-observed", Digest: pg}, block.TestOptions{})
 	if rep.Verdict != block.VerdictIncomplete || rep.Checks[0].Verdict != block.VerdictNotRun || rep.Checks[0].Refusals[0].Code != refusal.BlockSignatureUnverified ||
@@ -370,7 +400,7 @@ func TestBlockRegistryHead(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	d := e.publishBundle(t, e.host+"/acme/web", "1.0.0", map[string]string{
 		"pacto.yaml":     "pactoVersion: \"2.5\"\nservice: {name: web, version: 1.0.0, offering: web}\n",
-		"producers.yaml": "producers:\n  - {name: aws, observed: k8s:crossplane-system/aws}\n"}, nil)
+		"producers.yaml": "observed: {name: aws, detection: k8s:crossplane-system/aws}\n"}, nil)
 	g := blockRegistry{e.svc}
 	if got, err := g.Head(t.Context(), e.host+"/acme/web"); err != nil || got != d {
 		t.Fatalf("%q %v", got, err)
@@ -399,6 +429,20 @@ func TestBlockRegistryHead(t *testing.T) {
 	}
 	if _, err := g.Head(with(&faultyRegistry{Registry: real, head: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
 		t.Fatal("a failed head read as no version")
+	}
+}
+
+// TestBlockRegistryResolveThroughCaller: a caller whose declare engine
+// names its registry reads the block through it, and a digest the
+// registry answers missing wraps block.ErrNotFound.
+func TestBlockRegistryResolveThroughCaller(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	d := e.publishBundle(t, e.host+"/acme/web", "1.0.0", map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: web, version: 1.0.0, offering: web}\n"}, nil)
+	g, real := blockRegistry{e.svc}, e.svc.store(DeclareRequest{})
+	with := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Store: real}})
+	if b, err := g.Resolve(with, block.Ref{Repo: e.host + "/acme/web", Digest: d}); err != nil || b.Name != "web" {
+		t.Fatalf("through the caller's registry: %+v %v", b, err)
 	}
 	// A digest the registry answers missing wraps block.ErrNotFound, so a
 	// producer there is missing, never unreadable.
@@ -471,6 +515,61 @@ func TestBlockRegistryList(t *testing.T) {
 		t.Fatalf("bounded: %+v", page)
 	}
 	testBlockRegistryListFailures(t, e, k)
+}
+
+// TestBlockRegistryListUnderPrefix: the registry as the CLI takes it, the
+// prefix the services were pushed under, reads the index those pushes wrote.
+func TestBlockRegistryListUnderPrefix(t *testing.T) {
+	e := newIdxEnv(t)
+	e.push(t, "billing", "1.0.0", interfaceYAML, "")
+	e.push(t, "ledger", "1.0.0", interfaceYAML, "")
+	page, err := e.svc.BlockKernel().List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Kind: block.KindService})
+	if err != nil || len(page.Blocks) != 2 || page.Partial != "" {
+		t.Fatalf("%+v %v", page, err)
+	}
+}
+
+// TestBlockRegistryListFilters: a consumable listing keeps the offerings
+// the caller may consume in its fleet, partial when that fleet was read in
+// part; the index holds no draft or inferred block, so those listings are
+// partial and empty, never whole.
+func TestBlockRegistryListFilters(t *testing.T) {
+	e := newIdxEnv(t)
+	e.push(t, "billing", "1.0.0", interfaceYAML, "")
+	k, repo := e.svc.BlockKernel(), e.ir.host+"/acme/x"
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}})
+	if page, err := k.List(ctx, block.ListQuery{Registry: repo, Consumable: true}); err != nil || len(page.Blocks) != 0 {
+		t.Fatalf("%+v %v", page, err)
+	}
+	b, digest := consumablePG()
+	rev := fleet.RawRevision{Bundle: b, Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/postgresql:16.1.0", Digest: digest,
+		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main"}}}
+	if snap, err = fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}})); err != nil {
+		t.Fatal(err)
+	}
+	names, partial, err := blockRegistry{e.svc}.consumable(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}}), "")
+	if err != nil || !names["postgresql"] || partial != "" {
+		t.Fatalf("%v %q %v", names, partial, err)
+	}
+	snap.Completeness = fleet.CompletenessPartial
+	if _, partial, _ := (blockRegistry{e.svc}).consumable(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}}), ""); !strings.Contains(partial, "read in part") {
+		t.Fatal(partial)
+	}
+	for _, s := range []block.State{block.StateDraft, block.StateInferred} {
+		if page, err := k.List(t.Context(), block.ListQuery{Registry: repo, State: s}); err != nil || !strings.Contains(page.Partial, "published blocks only") {
+			t.Fatalf("%s: %+v %v", s, page, err)
+		}
+	}
+	if _, err := k.List(t.Context(), block.ListQuery{Registry: "reg.io/a@b", Consumable: true}); err == nil {
+		t.Fatal("an unreadable fleet listed consumable offerings")
+	}
+	if _, _, err := (blockRegistry{e.svc}).consumable(t.Context(), ""); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // testBlockRegistryListFailures: a bad cursor is refused, an unreadable
@@ -621,7 +720,7 @@ func TestBlockRegistryResolveExternalSetup(t *testing.T) {
 	if err != nil || len(b.Requires) != 2 || len(idx.Providers) != 1 || idx.Providers[0] != "aws" {
 		t.Fatalf("%+v %+v %v", b.Requires, idx, err)
 	}
-	if got := b.Requires[0]; got != (block.Requirement{Kind: block.RequirementExternal, Name: "zone", Readiness: "setup-zone", Provider: "aws"}) {
+	if got := b.Requires[0]; !reflect.DeepEqual(got, block.Requirement{Kind: block.RequirementExternal, Name: "zone", Readiness: "setup-zone", Provider: "aws"}) {
 		t.Fatalf("%+v", got)
 	}
 	if got := b.Requires[1]; got.Readiness != "" || got.Provider != block.SetupGeneric {
@@ -685,12 +784,13 @@ func TestServiceScratchStartFromFolder(t *testing.T) {
 	if _, err := os.Stat(dir + "/pacto.yaml"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("planning a folder wrote its pacto.yaml")
 	}
+	// The reviewed plan itself is refused: a new contract is published from its folder.
+	_, err = k.Publish(t.Context(), p, block.Approval{})
+	if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "pacto publish") {
+		t.Fatal(err)
+	}
 	c.Start.Scratch.Dir = dir + "/Dockerfile"
 	if _, err := k.PlanChange(t.Context(), c); err == nil {
 		t.Fatal("a file planned as a folder")
-	}
-	_, err = k.Publish(t.Context(), block.Plan{Kind: block.KindService, IntentDigest: "sha256:a", Change: c}, block.Approval{})
-	if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "pacto publish") {
-		t.Fatal(err)
 	}
 }

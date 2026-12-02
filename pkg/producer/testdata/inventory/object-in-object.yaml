@@ -1,0 +1,24 @@
+# An Object whose manifest is an Object whose manifest is a Deployment.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: nested}
+spec:
+  pipeline:
+  - step: compose
+    functionRef: {name: function-patch-and-transform}
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: outer
+        base:
+          apiVersion: kubernetes.m.crossplane.io/v1alpha1
+          kind: Object
+          spec:
+            forProvider:
+              manifest:
+                apiVersion: kubernetes.m.crossplane.io/v1alpha1
+                kind: Object
+                spec:
+                  forProvider:
+                    manifest: {apiVersion: apps/v1, kind: Deployment}

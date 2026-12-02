@@ -394,15 +394,18 @@ conclude_auto() {
   [ "$(field "$APP_NS" "$1" plan.floor.human)" != true ] || fail "$1 asked a person: $(plan_of "$1")"
   [ "$(outcome "$APP_NS" "$1")" = Succeeded/Unverified ] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want Succeeded/Unverified: $(field "$APP_NS" "$1" reason)"
 }
-# settle OP — wait for OP to conclude, carol approving it once when it is
-# held: the step it belongs to proves something else.
+# settle OP — wait for OP to conclude, carol approving each hold once: the
+# step it belongs to proves something else. An operation can be held twice,
+# before it applies (a pre gate Unknown) and after (VerifyUnknown), and each
+# hold asks its own question.
 settle() {
-  local i
+  local i question approved=""
   for i in $(seq 1 80); do
     concluded "$APP_NS" "$1" && return 0
-    if held "$APP_NS" "$1" && [ -z "$(kubectl -n "$APP_NS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$1" '.items[] | select(.spec.operation == $o) | .metadata.name')" ]; then
-      echo "  $1 is held ($(field "$APP_NS" "$1" question)): carol approves"
+    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
+      echo "  $1 is held ($question): carol approves"
       approve "$1"
+      approved="$question"
     fi
     [ "$i" = 80 ] || sleep 3
   done
@@ -551,7 +554,15 @@ pass "$L1 handed ledger's database to the adapter; ledger-database-staging is Re
 section "STEP 5 (argo_tracked): once Argo CD tracks ledger's XR, the adapter leaves it alone"
 kubectl -n "$APP_NS" annotate "$XR" ledger-database-staging \
   "argocd.argoproj.io/tracking-id=ledger:e2e.pacto.run/XPostgreSQL:$APP_NS/ledger-database-staging" >/dev/null
-kubectl -n "$APP_NS" patch application ledger --type merge -p '{"spec":{"source":{"targetRevision":"1.1.0"}}}' >/dev/null
+# The labelled Application's targetRevision is the delivery pointer, which
+# admission lets only the promoter or break-glass move. Pacto never promotes
+# ledger, so the bump stands in for its owners under break-glass: the admin
+# keeps its own groups for RBAC and adds pacto:break-glass.
+WHOAMI="$(kubectl auth whoami -o json)"
+ADMIN_FLAGS=(--as "$(jq -r .status.userInfo.username <<<"$WHOAMI")" --as-group pacto:break-glass)
+while IFS= read -r g; do ADMIN_FLAGS+=(--as-group "$g"); done < <(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$WHOAMI")
+kubectl "${ADMIN_FLAGS[@]}" -n "$APP_NS" patch application ledger --type merge -p '{"spec":{"source":{"targetRevision":"1.1.0"}}}' >/dev/null \
+  || fail "the break-glass bump of ledger's Application to 1.1.0 was refused"
 eventually 120 evaluated "$(c ledger 1.1.0)" || fail "the ledger Pacto never evaluated ledger 1.1.0"
 L2="$(wait_prov ledger-staging "$(c ledger 1.1.0)")"
 conclude_any "$L2"
@@ -566,8 +577,11 @@ echo "  the per-XRD aggregate-to-edit ClusterRoles Crossplane wrote:"
 kubectl get clusterrole -l rbac.crossplane.io/aggregate-to-edit=true --show-labels | sed 's/^/    /'
 for denied in "create secrets -n $APP_NS" "get secrets -n kube-system" "create providers.pkg.crossplane.io" \
   "update compositions.apiextensions.crossplane.io" "create configmaps -n $APP_NS"; do
-  # shellcheck disable=SC2086  # verb, resource and namespace flags
-  [ "$(can_i $denied "$SA")" = no ] || fail "the adapter may $denied"
+  # can_i takes VERB RESOURCE AS, then the namespace flags.
+  read -r verb res flags <<<"$denied"
+  # shellcheck disable=SC2086  # the namespace flags, when there are any
+  answer="$(can_i "$verb" "$res" "$SA" $flags)"
+  [ "$answer" = no ] || fail "the adapter may $denied: kubectl auth can-i answered '${answer}'"
 done
 may_create_xr() { [ "$(can_i create "$XR" "$SA" -n "$APP_NS")" = yes ]; }
 eventually 20 may_create_xr || fail "the adapter may not create $XR in $APP_NS: the per-XRD aggregate-to-edit role was not aggregated"
@@ -585,7 +599,7 @@ pass "the intent forged at seq $FORGED on provisions/$CLUSTER_UID wrote no XR, a
 
 section "STEP 9 (namespace_guard): in team-billing infrastructure comes only through an offering"
 # The catalog's next step for NamespaceNotOwned, from the generated reference.
-NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md")"
+NEXT="$(awk -F' [|] ' '$1 == "| `NamespaceNotOwned`" { gsub(/`/, "", $3); print $3 }' "$_PACTO_ROOT/docs/refusal-reference.md" | sed 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g')"
 [ -n "$NEXT" ] || fail "docs/refusal-reference.md holds no NamespaceNotOwned entry"
 guard_row() { kubectl -n "$NS" get configmap "$DETECTED" -o jsonpath='{.data.detected\.json}' 2>/dev/null | jq -r '.entries[]? | select(.kind == "namespace-guard") | .value'; }
 guard_is() { [ "$(guard_row)" = "$1" ]; }

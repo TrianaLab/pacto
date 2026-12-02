@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
@@ -175,7 +176,7 @@ func TestWrapStaysObserveUntilRenderMatches(t *testing.T) {
 	obj, err := e.dyn.Resource(objectGVR).Namespace("team-billing").Get(t.Context(), "web-deployment", metav1.GetOptions{})
 	must(t, err)
 	if p, _, _ := unstructured.NestedStringSlice(obj.Object, "spec", "managementPolicies"); !slices.Equal(p, []string{"Observe"}) ||
-		e.object().GetAnnotations()[AnnotationWrapPhase] != "" {
+		e.object().GetAnnotations()[AnnotationWrapPhase] != "" || e.object().GetAnnotations()[block.AnnotationRelation] != "" {
 		t.Fatalf("switched: %v %v", p, e.object().GetAnnotations())
 	}
 	// The same state is reported again once wrapReportEvery passed.
@@ -218,7 +219,7 @@ func TestWrapReadyAfterThreeMatches(t *testing.T) {
 func TestWrapNeverReadyWithAComposedResourceMissing(t *testing.T) {
 	obj := composedObject(WrapObserve, deployment(3, "web:1"), deployment(3, "web:1"))
 	e := wrapEnv(t, obj)
-	e.compose(obj, map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "name": "gone"})
+	e.compose(obj, map[string]any{"apiVersion": "kubernetes.m.crossplane.io/v1alpha1", "kind": "Object", "name": "gone"})
 	for range wrapMatches + 1 {
 		e.tick()
 	}
@@ -227,6 +228,22 @@ func TestWrapNeverReadyWithAComposedResourceMissing(t *testing.T) {
 	}
 	st, err := e.runner.wrapState(t.Context(), e.object(), nil)
 	if err != nil || st.observed || !st.wrapped {
+		t.Fatalf("state %+v, %v", st, err)
+	}
+}
+
+// TestWrapReadsOnlyWhatAWrapComposes: a kind no wrap composes (a ConfigMap
+// an offering composes itself) is never read, so the adapter, which may not
+// read it, still compares the wrap and still deletes the composite.
+func TestWrapReadsOnlyWhatAWrapComposes(t *testing.T) {
+	obj := composedObject(WrapObserve, deployment(3, "web:1"), deployment(3, "web:1"))
+	e := wrapEnv(t, obj)
+	e.compose(obj, map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "name": "db"})
+	e.dyn.PrependReactor("get", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("configmaps is forbidden")
+	})
+	st, err := e.runner.wrapState(t.Context(), e.object(), nil)
+	if err != nil || !st.wrapped || !st.observed {
 		t.Fatalf("state %+v, %v", st, err)
 	}
 }
@@ -279,8 +296,8 @@ func TestWrapSwitchNeverAddsDelete(t *testing.T) {
 	e.dyn.ClearActions()
 	e.push(e.key, manage(2))
 	e.tick()
-	if e.object().GetAnnotations()[AnnotationWrapPhase] != WrapManaged {
-		t.Fatalf("not switched: %v", e.object().GetAnnotations())
+	if a := e.object().GetAnnotations(); a[AnnotationWrapPhase] != WrapManaged || a[block.AnnotationRelation] != string(block.RelationWrapped) {
+		t.Fatalf("not switched, or no wrapped relation: %v", a)
 	}
 	// The adapter writes the composite alone: the composition moves each
 	// composed resource to managed, and its managed policies list no Delete.
@@ -295,8 +312,8 @@ func TestWrapSwitchNeverAddsDelete(t *testing.T) {
 	// A later update keeps the switch.
 	e.push(e.key, intent(3, delivery.ProvisionUpdate, values(30)))
 	e.tick()
-	if e.object().GetAnnotations()[AnnotationWrapPhase] != WrapManaged {
-		t.Fatalf("a later update dropped the switch: %v", e.object().GetAnnotations())
+	if a := e.object().GetAnnotations(); a[AnnotationWrapPhase] != WrapManaged || a[block.AnnotationRelation] != string(block.RelationWrapped) {
+		t.Fatalf("a later update dropped the switch or the relation: %v", a)
 	}
 	// Managed already: the same switch again changes nothing.
 	obj, err := e.dyn.Resource(objectGVR).Namespace("team-billing").Get(t.Context(), "web-deployment", metav1.GetOptions{})

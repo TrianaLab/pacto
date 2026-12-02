@@ -17,6 +17,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/k8sclient"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contractview"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/doc"
@@ -31,9 +32,15 @@ import (
 type Service struct {
 	BundleStore  oci.BundleStore
 	PluginRunner PluginRunner
+	// Availability reads the platform map: the offerings each environment
+	// of each ladder offers. Nil reads none, so availability is unknown.
+	Availability func(context.Context) (block.Availability, error)
 	// Version is the running CLI version, recorded into pacto.lock provenance.
 	// Empty reads as "dev".
 	Version string
+	// GitCommit is the commit the running CLI was built from; empty when
+	// the build did not record one.
+	GitCommit string
 	// ExternalCatalogRef is the organization external catalog every local
 	// completion merges over the default, as oci://REPOSITORY@sha256:DIGEST
 	// (pacto init --external-catalog, PACTO_EXTERNAL_CATALOG). Empty is the
@@ -44,6 +51,10 @@ type Service struct {
 	// --owner-policy). Empty reads the policy from the signed target
 	// snapshots beside the registry.
 	OwnerPolicyPath string
+	// BlockRender renders a block's fixtures against its committed golden
+	// for suite check 9 (gencatalogpack's crossplane render); nil leaves
+	// the check not run.
+	BlockRender block.RenderFunc
 
 	// sys holds the side effects the methods reach for; read it through env.
 	sys sysDeps

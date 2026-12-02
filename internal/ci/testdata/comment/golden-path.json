@@ -1,0 +1,157 @@
+{
+  "platform": "github",
+  "registry": {
+    "value": "ghcr.io/acme",
+    "source": "GITHUB_REPOSITORY_OWNER"
+  },
+  "base": {
+    "value": "origin/main",
+    "source": "GITHUB_BASE_REF"
+  },
+  "oidc": false,
+  "snapshot": {
+    "asOf": "2026-11-28T10:00:00Z",
+    "completeness": "complete",
+    "sources": [
+      {
+        "name": "target-state",
+        "status": "ok"
+      }
+    ]
+  },
+  "rows": [
+    {
+      "service": "go-http-postgres",
+      "dir": "golden-paths/go-http-postgres",
+      "repository": "ghcr.io/acme/go-http-postgres",
+      "changed": "yes",
+      "baseline": "1.2.0",
+      "next": "1.3.0",
+      "classification": "NON_BREAKING",
+      "impact": {
+        "gate": "clear",
+        "text": "clear",
+        "sources": [
+          "target-state"
+        ],
+        "digest": ""
+      },
+      "inferred": 0
+    }
+  ],
+  "gate": "clear",
+  "exit": 0,
+  "reason": "",
+  "pacto": {
+    "version": "5.0.0",
+    "commit": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "goldenPaths": [
+    {
+      "name": "go-http-postgres",
+      "from": "1.2.0",
+      "to": "1.3.0",
+      "usage": [
+        {
+          "revision": "1.2.0",
+          "services": 12,
+          "names": [
+            "invoices",
+            "ledger-api",
+            "notify"
+          ]
+        },
+        {
+          "revision": "1.1.0",
+          "services": 3,
+          "names": [
+            "billing-legacy",
+            "quotes",
+            "fx-rates"
+          ]
+        },
+        {
+          "revision": "1.3.0",
+          "services": 0
+        }
+      ],
+      "sampled": 15,
+      "total": 15,
+      "conflicted": 4,
+      "files": [
+        {
+          "path": ".github/workflows/pacto.yml",
+          "clean": 15,
+          "conflict": 0
+        },
+        {
+          "path": "Dockerfile",
+          "clean": 11,
+          "conflict": 4,
+          "conflictNames": [
+            "billing-legacy",
+            "quotes",
+            "fx-rates",
+            "notify"
+          ]
+        },
+        {
+          "path": "pacto.yaml",
+          "clean": 15,
+          "conflict": 0
+        }
+      ],
+      "variables": {
+        "breaking": [
+          {
+            "path": "serviceName",
+            "type": "narrowed",
+            "reason": "minimum length 3 → 4"
+          }
+        ],
+        "breakingTotal": 1,
+        "compatible": [
+          {
+            "path": "goVersion",
+            "type": "widened",
+            "reason": "enum gains 1.25"
+          }
+        ],
+        "compatibleTotal": 1
+      },
+      "sensitive": [
+        {
+          "code": "TemplateFileSensitive",
+          "subject": ".github/workflows/pacto.yml",
+          "path": "template/.github/workflows/pacto.yml",
+          "message": "changes a CI workflow every new service receives; a person reviews it before publishing",
+          "cli": "pacto block plan --start golden-path"
+        }
+      ],
+      "offeringsAdded": [
+        "observability"
+      ],
+      "newServiceFiles": [
+        {
+          "path": "pacto.yaml",
+          "note": "contract with postgresql small and observability"
+        },
+        {
+          "path": "Dockerfile",
+          "note": "distroless, non-root, Go 1.24"
+        },
+        {
+          "path": "cmd/server/main.go",
+          "note": "HTTP server with health and readiness"
+        },
+        {
+          "path": ".github/workflows/pacto.yml",
+          "note": "15-line CI caller: trianalab/pacto@v5"
+        },
+        {
+          "path": "README.md"
+        }
+      ]
+    }
+  ]
+}

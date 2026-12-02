@@ -127,10 +127,12 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `DUPLICATE_POLICY_NAME` | `DuplicateName` |
 | `DUPLICATE_READINESS_ID` | `DuplicateName` |
 | `DUPLICATE_TEMPLATE_PLUGIN` | `DuplicateName` |
+| `DUPLICATE_TEMPLATE_SKELETON` | `DuplicateName` |
 | `EMPTY_COMPATIBILITY` | `InvalidDependency` |
 | `EMPTY_READINESS_DESCRIPTION` | `MissingEvidence` |
 | `EMPTY_READINESS_EVIDENCE` | `MissingEvidence` |
 | `ENVIRONMENT_EXPIRES_NOT_TEMPORARY` | `SchemaViolation` |
+| `ENVIRONMENT_OFFERING_NOT_CLUSTER` | `InvalidReference` |
 | `ENVIRONMENT_UNKNOWN_CONFIGURATION` | `InvalidReference` |
 | `ENVIRONMENT_VALUES_INVALID` | `ConfigurationViolation` |
 | `ENVIRONMENT_VALUES_MISSING` | `MissingConfiguration` |
@@ -162,6 +164,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `NEEDS_PACTO_2_3` | `InvalidVersion` |
 | `NEEDS_PACTO_2_4` | `InvalidVersion` |
 | `NEEDS_PACTO_2_5` | `InvalidVersion` |
+| `NEEDS_PACTO_2_6` | `InvalidVersion` |
 | `PERSISTENCE_MISMATCH` | `RuntimeDrift` |
 | `POLICY_ENFORCEMENT_ERROR` | `PolicyViolation` |
 | `POLICY_REF_CYCLE` | `ReferenceCycle` |
@@ -169,6 +172,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `POLICY_VIOLATION` | `PolicyViolation` |
 | `PUBLISH_NEEDS_SERVICE_NAME` | `SchemaViolation` |
 | `PUBLISH_NEEDS_SERVICE_VERSION` | `InvalidVersion` |
+| `ParameterNotBelow` | `ConfigurationViolation` |
 | `ParameterNotDeclared` | `ConfigurationViolation` |
 | `ParameterOutOfRange` | `ConfigurationViolation` |
 | `ParameterRequired` | `MissingConfiguration` |
@@ -178,6 +182,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `SCHEMA_VIOLATION` | `SchemaViolation` |
 | `STATELESS_PERSISTENT_CONFLICT` | `StateMismatch` |
 | `TierNotTunable` | `ConfigurationViolation` |
+| `UIExposedWithoutLogin` | `ConfigurationViolation` |
 | `UNSUPPORTED_PACTO_VERSION` | `InvalidVersion` |
 | `VALUES_WITHOUT_SCHEMA` | `MissingConfiguration` |
 | `WORKLOAD_MISMATCH` | `RuntimeDrift` |

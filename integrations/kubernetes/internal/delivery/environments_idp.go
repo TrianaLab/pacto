@@ -25,6 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/workloadmanager"
@@ -306,12 +307,33 @@ func (r *EnvironmentReconciler) createOwned(ctx context.Context, s *managedState
 	case len(s.Objects) >= maxManagedObjects:
 		return fmt.Sprintf("Pacto keeps at most %d objects it created; it creates no more", maxManagedObjects)
 	}
+	labels := pactoLabels(svc, environment)
+	maps.Copy(labels, o.GetLabels())
+	o.SetLabels(labels)
 	if err := r.Client.Create(ctx, o); err != nil {
 		return "the " + what + " could not be created: " + err.Error()
 	}
 	s.Objects = append(s.Objects, managedObject{Kind: kind, Namespace: o.GetNamespace(), Name: o.GetName(), UID: o.GetUID(),
 		Service: svc.Name, Domain: svc.Domain, Environment: environment})
 	return ""
+}
+
+// pactoLabels are the labels of the labelling contract on an object the
+// promoter creates for svc in environment: managed by Pacto, of the service
+// block, its service and its environment. An object every service shares
+// (a trusted root) names no service, and one every environment shares no
+// environment.
+// ponytail: no block-version label: a pointer moves from version to version
+// with each promote, so the version is the digest the Stage shows.
+func pactoLabels(svc delivery.ServiceRef, environment string) map[string]string {
+	out := map[string]string{block.LabelManagedBy: block.ManagedBy}
+	if svc.Name != "" {
+		out[block.LabelBlock], out[block.LabelService] = svc.Name, svc.Name
+	}
+	if environment != "" {
+		out[block.LabelEnvironment] = environment
+	}
+	return out
 }
 
 // confirmPlacement runs on every reconcile of a running operation of a
@@ -345,7 +367,7 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 	}
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
 	switch {
-	case i < 0 || rows[i].Placement == nil:
+	case unsettled(rows, i):
 		return errors.New("the placement of Stage " + stage.Name + " is not known: nothing it applies through is unsuspended")
 	case rows[i].Placement.Confirm && (by == "" || !strings.HasPrefix(op.Spec.Reason, delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement))):
 		// Only an approval of a promote that asked this very placement
@@ -364,6 +386,47 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 		return err
 	}
 	return mergePatch(ctx, r.Client, stage, map[string]any{"metadata": map[string]any{"annotations": map[string]string{delivery.PlacementConfirmedByAnnotation: by}}})
+}
+
+// wireConnections sets the patches of the Kustomization Pacto created for
+// the managed Stage to the connection patch of the revision a, its applier,
+// now points at: none when that revision gives no Secret or cannot be read.
+// Only a Kustomization whose UID the private state records is written, so a
+// hand-written one is never touched, and outside platform mode Pacto created
+// none: there the plan prints the patch instead.
+func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.Stage, a applier) error {
+	if r == nil || r.Off || stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s, _, err := r.readPrivate(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range s.fluxObjects(stage.Namespace, stage.Name) {
+		if o.Kind != "Kustomization" {
+			continue
+		}
+		u := &unstructured.Unstructured{}
+		u.SetGroupVersionKind(fluxGVK(o.Kind))
+		if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, u); err != nil || u.GetUID() != o.UID {
+			return fmt.Errorf("the Kustomization %s in %s Pacto created could not be read as created: %v", o.Name, o.Namespace, err)
+		}
+		patch := r.Cluster.connectionPatch(ctx, a.src(), stage.Spec)
+		cur, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "patches")
+		if onlyPatch(u, patch) || patch == nil && empty(cur) {
+			continue
+		}
+		var patches any
+		if patch != nil {
+			patches = []any{patch}
+		}
+		if err := mergePatch(ctx, r.Client, u, map[string]any{"spec": map[string]any{"patches": patches}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // unlock creates the deployer identity of the managed Stage's service and
@@ -447,8 +510,21 @@ func (r *EnvironmentReconciler) question(ctx context.Context, stage *dv1.Stage) 
 		return "", nil
 	}
 	i := slices.IndexFunc(rows, func(row delivery.PlacementRow) bool { return row.Stage == stage.Namespace+"/"+stage.Name })
+	if unsettled(rows, i) && len(s.fluxObjects(stage.Namespace, stage.Name)) > 0 {
+		// A pass that could not read every source reads the placement
+		// unknown for a while: a question raised then would lack the
+		// sentence a later pass asks for, and its approval would confirm
+		// nothing. The reconcile fails and is retried.
+		return "", errors.New("the placement of Stage " + stage.Name + " is not known yet, so no question is raised without it")
+	}
 	if i < 0 || rows[i].Placement == nil || !rows[i].Placement.Confirm {
 		return "", nil
 	}
 	return delivery.PlacementQuestion(stage.Spec.Service.Name, *rows[i].Placement), nil
+}
+
+// unsettled reports whether row i of rows places nothing yet: no row, no
+// placement or one that reads unknown.
+func unsettled(rows []delivery.PlacementRow, i int) bool {
+	return i < 0 || rows[i].Placement == nil || rows[i].Placement.Provenance == delivery.PlacementUnknown
 }

@@ -81,6 +81,7 @@ jobs:
               - 'pkg/runtimefacts/**'
               - 'pkg/capability/**'
               - 'pkg/block/**'
+              - 'pkg/producer/**'
               - 'pkg/catalog/**'
               - 'pkg/contract/**'
               - 'pkg/delivery/**'
@@ -89,6 +90,7 @@ jobs:
               - 'pkg/deliveryrecord/**'
               - 'pkg/detect/**'
               - 'pkg/diff/**'
+              - 'pkg/envoffering/**'
               - 'pkg/evidence/**'
               - 'pkg/evidenceenvelope/**'
               - 'pkg/evidenceingest/**'
@@ -162,6 +164,12 @@ jobs:
               - 'pkg/catalogpack/**'
               - 'internal/app/block_catalog.go'
               - 'internal/cli/block*.go'
+              # idp-share-blocks: the kernel, the import start and the chart's
+              # trust list it reads.
+              - 'pkg/block/**'
+              - 'internal/app/block_import.go'
+              - 'internal/app/block_catalogs.go'
+              - 'integrations/kubernetes/charts/pacto-operator/templates/blocks-configmap.yaml'
               # Every kind step runs through these wrappers (exit handling,
               # failure classification, diagnostics).
               - 'scripts/ci/**'
@@ -205,12 +213,20 @@ jobs:
               - 'internal/fleetsrc/**'
               - 'internal/k8sclient/**'
               - 'cmd/pacto/**'
+              # The environment plan behind pacto block plan environment-offering
+              # and the automatic join of the cluster it produces: the
+              # environment-offerings legs drive them.
+              # TestE2EFilterCoversEnvironmentOfferings keeps them.
+              - 'internal/app/block_environment.go'
+              - 'internal/app/ci_environment.go'
+              - 'internal/app/clusterjoin.go'
               # Every core package the operator and pacto-delivery images compile
               # in (the transitive import closure of integrations/kubernetes).
               # TestPathFiltersCoverTheOperatorImports derives this list from the
               # imports and fails when a package is missing.
               - 'pkg/capability/**'
               - 'pkg/block/**'
+              - 'pkg/producer/**'
               - 'pkg/catalog/**'
               - 'pkg/contract/**'
               - 'pkg/delivery/**'
@@ -220,6 +236,7 @@ jobs:
               - 'pkg/deliveryrecord/**'
               - 'pkg/detect/**'
               - 'pkg/diff/**'
+              - 'pkg/envoffering/**'
               - 'pkg/evidence/**'
               - 'pkg/evidenceenvelope/**'
               - 'pkg/evidenceingest/**'
@@ -563,7 +580,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [delivery-environments, crossplane-provisioning, idp-starter, idp-starter-extend, idp-starter-vcluster, agent-infra, agent-infra-refusals, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
+        scenario: [environment-offerings-create, environment-offerings-retire, environment-offerings-ci, environment-offerings-refusals, delivery-environments, crossplane-provisioning, producer-member, producer-install, idp-starter, idp-starter-extend, idp-share-blocks, idp-starter-vcluster, agent-infra, agent-infra-refusals, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -587,13 +604,17 @@ jobs:
       # linked-workloads publishes the Argo CD source and reads the target snapshot.
       # day-one resolves what pacto ci --publish pushed; crossplane-provisioning publishes
       # and tags the deploy artifacts it ships; idp-starter tags the catalog pack and
-      # publishes the deploy artifacts it ships. Both agent-infra legs (agent-infra and
-      # agent-infra-refusals) tag the catalog pack and push the revisions CI publishes.
-      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'agent-infra')
+      # publishes the deploy artifacts it ships; the producer scenarios push an
+      # unsigned declaration and the deploy artifacts a member ships;
+      # environment-offerings copies the pack too and tags what it publishes;
+      # idp-share-blocks pushes two catalog packs; both agent-infra legs
+      # (agent-infra and agent-infra-refusals) tag the catalog pack and push
+      # the revisions CI publishes.
+      - if: contains(matrix.scenario, 'evidence') || contains(matrix.scenario, 'gitops-') || contains(matrix.scenario, 'delivery-') || contains(matrix.scenario, 'linked-workloads') || startsWith(matrix.scenario, 'day-one') || contains(matrix.scenario, 'crossplane-provisioning') || contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'producer-') || startsWith(matrix.scenario, 'environment-offerings') || contains(matrix.scenario, 'idp-share-blocks') || startsWith(matrix.scenario, 'agent-infra')
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
-      # The idp-starter and agent-infra scenarios build the starter catalog's
-      # packages with the crossplane CLI (gencatalogpack push).
-      - if: contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'agent-infra')
+      # The idp-starter, idp-share-blocks, agent-infra and environment-offerings scenarios build the starter
+      # catalog's packages with the crossplane CLI (gencatalogpack push).
+      - if: contains(matrix.scenario, 'idp-starter') || startsWith(matrix.scenario, 'environment-offerings') || contains(matrix.scenario, 'idp-share-blocks') || startsWith(matrix.scenario, 'agent-infra')
         name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
       - name: Install kind (checksum-verified via GOSUMDB)
@@ -670,7 +691,7 @@ jobs:
       # live, and the tooling gate (tests/release) cannot see that this mode stops
       # before oras, cosign and helm: installing them costs seconds.
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
       - name: Build the operator, dashboard and delivery images
         timeout-minutes: 25
@@ -726,7 +747,7 @@ jobs:
           go-version-file: go.mod
       # Every version a Stage promotes is published as a signed Flux artifact.
       - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Install kind (checksum-verified via GOSUMDB)
         timeout-minutes: 5
         run: make kind-install
@@ -860,7 +881,7 @@ jobs:
       - name: Install syft
         # build-cli.sh SKIPS the SBOM when syft is absent, so without this the
         # dry run rehearses a release the real one does not perform.
-        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - run: make release-dry-run
 
   # The demo bundles are published to IMMUTABLE tags. Editing a fixture under a
@@ -946,6 +967,11 @@ jobs:
       # composition functions in Docker. Under CI a missing CLI fails them.
       - name: Install the crossplane CLI
         uses: ./.github/actions/setup-crossplane
+      # Every render runs crossplane:stable in Docker with a 60-second pull
+      # deadline; dozens of parallel renders racing for the first pull time
+      # out, so it is pulled once before them.
+      - name: Pull the image crossplane render runs
+        run: for i in 1 2 3; do docker pull -q xpkg.crossplane.io/crossplane/crossplane:stable && break; sleep 10; done
       - run: make ci-gates
 
   artifact-drift:

@@ -150,6 +150,16 @@ type EntityFilter struct {
 	// OutsideContract keeps the EXTERNAL systems with at least one managed
 	// resource no offering produced (see resourceContract).
 	OutsideContract bool
+	// Repository keeps the REPOSITORY with this URL or key and the SERVICES
+	// and REVISIONS it attests or that name it.
+	Repository string
+	// Caller and Plan keep the REPOSITORIES whose CI caller and last plan
+	// state are these (see [RepositoryFacts]); NoCI those with an adoption
+	// gap: a declared service names them and no CI publish from them was
+	// verified.
+	Caller string
+	Plan   string
+	NoCI   bool
 	// Sort orders the answer: "" by kind then key, SortName by label in natural
 	// order (target-2 before target-10), SortHealth least healthy first, then by
 	// name. Paging walks the sorted answer, so every page agrees with the order.
@@ -267,8 +277,10 @@ type EntityList struct {
 	NextOffset *int        `json:"nextOffset,omitempty"`
 	Entities   []EntityRef `json:"entities"`
 	// Hidden counts, when external systems are listed, those only services
-	// the caller's permissions hide declare. They are never named.
-	Hidden int `json:"hidden,omitempty" doc:"When external systems are listed, how many only hidden services declare; never named"`
+	// the caller's permissions hide declare, and when repositories are
+	// listed, those the caller's permissions hide every service or name of.
+	// They are never named.
+	Hidden int `json:"hidden,omitempty" doc:"When external systems or repositories are listed, how many the caller's permissions hide; never named"`
 	// InferredTotal counts, when declared offerings are listed, the inferred
 	// offerings kind offering with declaration inferred lists; never in Total.
 	InferredTotal int `json:"inferredTotal,omitempty" doc:"When declared offerings are listed: how many inferred offerings declaration=inferred lists under the same text filter; never counted in total"`
@@ -314,11 +326,17 @@ func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
 	sortEntityList(filtered, f.Sort)
 
 	pg := Paginate(filtered, f.Limit, f.Offset, DefaultEntityLimit, MaxEntityLimit)
+	repoPartial := false
+	if want[KindRepository] {
+		var lims []Limitation
+		lims, repoPartial = q.repositoryLimitations()
+		derived = append(derived, lims...)
+	}
 	meta := q.productMetaWith(derived)
 	if want[KindExternal] {
 		meta = q.externalProductMeta(derived)
 	}
-	if hasLimitation(derived, LimitationOfferingAcceptanceUnknown) {
+	if hasLimitation(derived, LimitationOfferingAcceptanceUnknown) || repoPartial {
 		meta.Completeness = partialOf(meta.Completeness)
 	}
 	res := &EntityList{
@@ -327,6 +345,10 @@ func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
 		Aggregate: q.aggregate(filtered, offerings),
 	}
 	q.addInferred(res, f, want, inferredOfferings)
+	if want[KindRepository] {
+		res.Aggregate.Repositories = q.repositoryTally(filtered)
+		res.Hidden += q.snap.hiddenRepositoryCount
+	}
 	return res, nil
 }
 
@@ -642,6 +664,9 @@ func validateEntityFilter(f EntityFilter) error {
 		{"phase", f.Phase, "not a provisioning phase (requested, provisioning, ready, failed, deleting, unknown)", validPhaseBucket},
 		{"lifecycle", f.Lifecycle, "not a lifecycle filter (deprecated, sunset)", validLifecycleFilter},
 		{"class", f.Class, "not an external class (" + strings.Join(ExternalClasses(), ", ") + ")", validExternalClass},
+		{"caller", f.Caller, "not a caller (old, workflow, none, unknown)", validCaller},
+		{"plan", f.Plan, "not a plan state (clear, blocked, unverified, none, unknown)", validPlan},
+		{"repository", f.Repository, "longer than 1024 characters or holds a control character", validGroupFilter},
 	}); err != nil {
 		return err
 	}
@@ -718,8 +743,8 @@ func validateFilterCombos(f EntityFilter) error {
 		field, value string
 		kinds        []EntityKind
 	}{
-		{"owner", f.Owner, []EntityKind{KindService, KindRevision, KindTarget, KindOwner}},
-		{"ownerKey", f.OwnerKey, []EntityKind{KindService, KindRevision, KindTarget, KindOwner, KindDomain}},
+		{"owner", f.Owner, []EntityKind{KindService, KindRevision, KindTarget, KindOwner, KindRepository}},
+		{"ownerKey", f.OwnerKey, []EntityKind{KindService, KindRevision, KindTarget, KindOwner, KindDomain, KindRepository}},
 		{"hasNonCompliant", boolValue(f.HasNonCompliant), []EntityKind{KindOwner, KindDomain}},
 		{"sourceKind", f.SourceKind, []EntityKind{KindSource}},
 		{"status", f.Status, []EntityKind{KindService, KindRevision, KindTarget}},
@@ -728,7 +753,7 @@ func validateFilterCombos(f EntityFilter) error {
 		{"environment", f.Environment, []EntityKind{KindTarget, KindService}},
 		{"capability", f.Capability, []EntityKind{KindService}},
 		{"template", f.Template, []EntityKind{KindService, KindRevision}},
-		{"declaration", f.Declaration, []EntityKind{KindService, KindOffering}},
+		{"declaration", f.Declaration, []EntityKind{KindService, KindOffering, KindRepository}},
 		{"group", f.Group, []EntityKind{KindService}},
 		{"createdFrom", f.CreatedFrom, []EntityKind{KindService}},
 		{"domain", f.Domain, []EntityKind{KindService, KindRevision, KindTarget}},
@@ -745,6 +770,10 @@ func validateFilterCombos(f EntityFilter) error {
 		{"lifecycle", f.Lifecycle, []EntityKind{KindService, KindOffering}},
 		{"class", f.Class, []EntityKind{KindExternal}},
 		{"outsideContract", boolValue(f.OutsideContract), []EntityKind{KindExternal}},
+		{"repository", f.Repository, []EntityKind{KindService, KindRevision, KindRepository}},
+		{"caller", f.Caller, []EntityKind{KindRepository}},
+		{"plan", f.Plan, []EntityKind{KindRepository}},
+		{"noCI", boolValue(f.NoCI), []EntityKind{KindRepository}},
 	} {
 		if err := appliesTo(c.field, c.value, c.kinds...); err != nil {
 			return err
@@ -754,7 +783,7 @@ func validateFilterCombos(f EntityFilter) error {
 }
 
 // kindSet returns the set of requested kinds. An empty request means every kind
-// but KindDomain, KindOffering and KindExternal: they came later and are returned only when asked for, so a
+// but KindDomain, KindOffering, KindExternal and KindEnvironment: they came later and are returned only when asked for, so a
 // kind-less query keeps the answer it always had.
 func kindSet(kinds []EntityKind) map[EntityKind]bool {
 	if len(kinds) == 0 {
@@ -804,12 +833,25 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 		rows, offerings = q.offeringListRefs()
 		refs = append(refs, rows...)
 	}
+	return append(refs, q.askedOnlyRefs(want)...), offerings
+}
+
+// askedOnlyRefs are the rows of the kinds listed only when asked for:
+// external systems, repositories and environments.
+func (q *Query) askedOnlyRefs(want map[EntityKind]bool) []EntityRef {
+	var refs []EntityRef
 	if want[KindExternal] {
 		for _, rec := range q.externals {
 			refs = append(refs, externalListRef(rec))
 		}
 	}
-	return refs, offerings
+	if want[KindRepository] {
+		refs = append(refs, q.repositoryListRefs()...)
+	}
+	if want[KindEnvironment] {
+		refs = append(refs, q.environmentListRefs()...)
+	}
+	return refs
 }
 
 // serviceCandidates is one row per service; with inferredOfferings an
@@ -823,7 +865,9 @@ func (q *Query) serviceCandidates(inferredOfferings bool) []EntityRef {
 	refs := make([]EntityRef, 0, len(q.snap.Services))
 	for _, s := range q.snap.Services {
 		if inferredOfferings && s.inferredOffering != nil {
-			refs = append(refs, q.inferredOfferingRef(s, accepted))
+			if !q.snap.unobservedOffering(s) {
+				refs = append(refs, q.inferredOfferingRef(s, accepted))
+			}
 			continue
 		}
 		refs = append(refs, q.serviceListRef(s, created[s.Key]))
@@ -836,7 +880,7 @@ func (q *Query) inferredOfferingRefs() []EntityRef {
 	accepted := q.acceptedOfferings()
 	var refs []EntityRef
 	for _, s := range q.snap.Services {
-		if s.inferredOffering != nil {
+		if s.inferredOffering != nil && !q.snap.unobservedOffering(s) {
 			refs = append(refs, q.inferredOfferingRef(s, accepted))
 		}
 	}
@@ -1022,7 +1066,7 @@ func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
 		q.matchServiceState(r, f) &&
 		(f.Readiness == "" || q.matchReadinessState(r, f.Readiness)) &&
 		q.matchGoldenPath(r, f) && declarationMatches(f.Declaration, r) && groupMatches(f.Group, r) &&
-		q.matchOrganization(r, f, x)
+		q.matchOrganization(r, f, x) && q.matchRepositoryFields(r, f)
 }
 
 // matchEntityTextOrClass applies the text filter: an external system also matches by a
@@ -1337,6 +1381,8 @@ func (q *Query) entityOwnedBy(r EntityRef, owner string) bool {
 		// declared under — the label, not the canonical key, whose namespace prefix is
 		// identity rather than anything a reader typed.
 		return strings.Contains(strings.ToLower(ownerEntityRef(r.Key).Label), strings.ToLower(owner))
+	case KindRepository:
+		return q.repositoryOwnedBy(r, func(s *ServiceRecord) bool { return q.matchOwner(s, owner) })
 	default:
 		return false
 	}
@@ -1359,6 +1405,8 @@ func (q *Query) entityOwnedByKey(r EntityRef, key string, x crossKind) bool {
 		return r.Key == key
 	case KindDomain:
 		return x.domainsOfOwner[r.Key]
+	case KindRepository:
+		return q.repositoryOwnedBy(r, func(s *ServiceRecord) bool { return q.matchOwnerKey(s, key) })
 	default:
 		return false
 	}

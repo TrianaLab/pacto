@@ -21,6 +21,31 @@ func TestDemoStarterFixture(t *testing.T) {
 	checkStarterPaths(t, q)
 	checkStarterExpiry(t, q)
 	checkStarterUnpinned(t)
+	checkStarterImported(t, q)
+}
+
+// checkStarterImported: postgresql-ha is a building block imported from the
+// acme-platform catalog, tested here and by its publisher; the postgresql row
+// names that catalog.
+func checkStarterImported(t *testing.T, q *fleet.Query) {
+	t.Helper()
+	d, err := q.EntityDetail(fleet.KindOffering, "postgresql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range d.Offering.Providers.Items {
+		im := p.Import
+		if imported := p.Service.Label == demoKeySigned; imported != (im != nil) || imported && (im.Catalog != demoImportCatalog || im.LocalVerdict != "passed" || im.PublisherVerdict != "passed") {
+			t.Errorf("%s import = %+v", p.Service.Label, im)
+		}
+	}
+	l, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(l.Entities, func(e fleet.EntityRef) bool { return e.Key == "postgresql" }); i < 0 || !slices.Equal(l.Entities[i].ImportedFrom, []string{demoImportCatalog}) {
+		t.Errorf("postgresql row importedFrom, want %s", demoImportCatalog)
+	}
 }
 
 // checkStarterPublishers: postgresql's row names both signers.
@@ -85,5 +110,26 @@ func checkStarterUnpinned(t *testing.T) {
 	}
 	if n := strings.Count(string(beat), "WARN  [OfferingRefNotPinned]"); n != 1 || strings.Contains(string(beat), "ERROR [OfferingRefNotPinned]") {
 		t.Errorf("beat 13 shows %d OfferingRefNotPinned warnings, want one and no error", n)
+	}
+}
+
+// TestDemoGoldenPathUpgrade: queue-worker ships two revisions, receipt-mailer
+// came from 1.0.0 and reads behind 1.1.0 with the command that plans its
+// upgrade, and the path counts one service on 1.0.0.
+func TestDemoGoldenPathUpgrade(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	d, err := q.EntityDetail(fleet.KindService, "receipt-mailer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := d.Service.Origin.Behind; b == nil || b.Version != "1.0.0" || b.Newest != "1.1.0" || !strings.Contains(b.Upgrade, "--start upgrade-origin:demo.pacto.local/queue-worker:1.1.0") {
+		t.Fatalf("receipt-mailer origin = %+v", d.Service.Origin)
+	}
+	p, err := q.EntityDetail(fleet.KindService, "queue-worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []fleet.RevisionUsage{{Version: "1.0.0", Services: 1}}; !slices.Equal(p.Service.Template.ByRevision, want) {
+		t.Errorf("queue-worker by revision = %+v", p.Service.Template.ByRevision)
 	}
 }

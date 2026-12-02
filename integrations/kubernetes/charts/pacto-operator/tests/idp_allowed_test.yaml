@@ -30,6 +30,7 @@ tests:
       profile: idp
       idp.allowed.domains: [apps.acme.io]
       idp.allowed.issuers: [letsencrypt]
+      idp.allowed.models: [granite-3-1-8b]
       idp.allowed.identityProviders:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, namespaces: [team-billing]}
     asserts:
@@ -38,6 +39,8 @@ tests:
       - equal: {path: data.domains, value: "- apps.acme.io\n"}
         documentIndex: 0
       - equal: {path: data.issuers, value: "- letsencrypt\n"}
+        documentIndex: 0
+      - equal: {path: data.models, value: "- granite-3-1-8b\n"}
         documentIndex: 0
       - equal:
           path: data.identityProviders
@@ -66,6 +69,18 @@ tests:
       - notExists: {path: data.insecure}
         documentIndex: 1
       - notExists: {path: data.values}
+        documentIndex: 1
+      - notExists: {path: data.publishersRegistry}
+        documentIndex: 1
+  - it: carries the publisher rule a child installation inherits
+    template: templates/idp/allowed.yaml
+    set:
+      profile: idp
+      delivery.publishers.registry: ghcr.io/acme
+    asserts:
+      - equal: {path: data.publishersRegistry, value: ghcr.io/acme}
+        documentIndex: 1
+      - equal: {path: data.publishersBranch, value: main}
         documentIndex: 1
   - it: carries the member chart's digest, its insecure registry and the platform's member values
     template: templates/idp/allowed.yaml
@@ -106,17 +121,19 @@ tests:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, jwksURI: 'http://idp.acme.io/keys'}
     asserts:
       - failedTemplate: {}
-  - it: passes the three lists to the operator under profile idp, an empty one allowing nothing
+  - it: passes the four lists to the operator under profile idp, an empty one allowing nothing
     template: templates/deployment.yaml
     set:
       profile: idp
       idp.allowed.domains: [apps.acme.io, internal.acme.io]
+      idp.allowed.models: [granite-3-1-8b, gpt-oss-20b]
       idp.allowed.identityProviders:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}}
     asserts:
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-domains=apps.acme.io,internal.acme.io'}
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-issuers='}
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-identity-providers=corp'}
+      - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-models=granite-3-1-8b,gpt-oss-20b'}
   - it: passes the same lists to the promoter
     template: templates/delivery/deployment.yaml
     set:
@@ -126,4 +143,6 @@ tests:
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-domains=apps.acme.io'}
         documentSelector: {path: kind, value: Deployment}
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-identity-providers='}
+        documentSelector: {path: kind, value: Deployment}
+      - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-models='}
         documentSelector: {path: kind, value: Deployment}

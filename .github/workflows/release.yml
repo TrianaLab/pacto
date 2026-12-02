@@ -370,7 +370,7 @@ jobs:
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: dashboard-digests-*
@@ -467,7 +467,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Install syft
-        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - name: Install crane
         uses: ./.github/actions/setup-crane
       - name: Install ORAS
@@ -535,7 +535,7 @@ jobs:
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -598,7 +598,7 @@ jobs:
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -612,6 +612,9 @@ jobs:
           PACTO_REGISTRY_USERNAME: ${{ github.actor }}
           PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # The upstream charts the compositions pin by digest and that publish no
+          # OCI chart, mirrored byte for byte before the pack that pins them.
+          PACTO_ALLOW_PROD=1 bash release/mirror/push.sh push ghcr.io/trianalab/pacto/mirror
           go run ./cmd/gencatalogpack check --version "$VER"
           go run ./cmd/gencatalogpack build --out "$RUNNER_TEMP/pack" --version "$VER"
           EXPECTED="$(go run ./cmd/gencatalogpack check --digest-only --version "$VER")"
@@ -953,7 +956,7 @@ jobs:
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: ${{ env.UNIT }}-digests-*
@@ -1105,7 +1108,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
       - name: Install Cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Install ORAS
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install crane
@@ -1295,7 +1298,7 @@ jobs:
       - name: Warm the module cache (retried)
         run: bash release/scripts/retry.sh go mod download
       - name: Install syft
-        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - name: Build reproducible binaries + checksums + SBOM
         env:
           TAG: v${{ needs.detect.outputs.core_version }}
@@ -1342,6 +1345,14 @@ jobs:
           TAG: v${{ needs.detect.outputs.core_version }}
           SRC: ${{ needs.detect.outputs.source_sha }}
         run: bash release/orchestrator/finalize-release.sh "$TAG" "$SRC"
+      # `uses: trianalab/pacto@vN` resolves the major tag, so it follows the
+      # release just finalized, forward only and at the transaction's source
+      # commit. Held by TestTheMajorTagMovesOnlyOnRelease.
+      - name: Move the action's major tag (last)
+        env:
+          TAG: v${{ needs.detect.outputs.core_version }}
+          SRC: ${{ needs.detect.outputs.source_sha }}
+        run: bash release/orchestrator/move-major-tag.sh "$TAG" "$SRC"
 
   # A release that fired and published nothing must not report success. Twice now a
   # run has gone green while the whole Kubernetes line skipped, and a green no-op is

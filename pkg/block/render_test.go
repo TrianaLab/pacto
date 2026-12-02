@@ -65,7 +65,7 @@ func goodRender(b Block, values map[string]any) ([]Object, error) {
 // each; a first version has nothing to roll back to (n/a).
 func testPortChecks(t *testing.T, trusted func(context.Context) Facts) {
 	t.Helper()
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "passed", "passed", "passed", "n/a", "passed"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "passed", "passed", "n/a", "passed"}
 	for _, tc := range []struct {
 		check  int
 		code   refusal.Code
@@ -98,7 +98,8 @@ func testPortChecks(t *testing.T, trusted func(context.Context) Facts) {
 			old := suiteBlock(t)
 			old.Ref, old.Version = Ref{Repo: b.Ref.Repo, Version: "0.9.0", Digest: "sha256:old"}, "0.9.0"
 			reg.add(old)
-			want[12] = "passed"
+			want[6], want[12] = "not run", "passed" // suiteBlock's declarations are no contract to grade
+
 		}
 		rep := NewKernel(Options{Registry: reg.add(b), Facts: trusted, Renderer: tc.render, Applier: tc.apply}).Test(t.Context(), b.Ref, TestOptions{})
 		if tc.check == 0 {
@@ -194,8 +195,8 @@ func TestRollbackReadsTheVersionBefore(t *testing.T) {
 }
 
 // TestNoAdapterChecksAreNotApplicable: a kind no adapter applies has no
-// re-apply or rollback (n/a), which never makes a report incomplete: only
-// the checks not run yet (7 and 9) keep it from passing.
+// render, re-apply or rollback (n/a), which never makes a report
+// incomplete: it passes.
 func TestNoAdapterChecksAreNotApplicable(t *testing.T) {
 	b := Block{Ref: pinned("reg.io/acme/paths/http"), Kind: KindGoldenPath, Name: "http", Version: "1.0.0", Provenance: Provenance{Signer: "ci@acme"}}
 	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Renderer: fakeRenderer(goodRender),
@@ -210,7 +211,7 @@ func TestNoAdapterChecksAreNotApplicable(t *testing.T) {
 			notRun = append(notRun, c.Check)
 		}
 	}
-	if rep.Verdict != VerdictIncomplete || !slices.Equal(notRun, []int{7, 9}) {
+	if rep.Verdict != VerdictPassed || rep.Checks[8].Verdict != VerdictNotApplicable || notRun != nil {
 		t.Fatalf("%s %v", rep.Verdict, notRun)
 	}
 }
@@ -227,10 +228,10 @@ func TestRenderScrubsSecretsAndWriteOnly(t *testing.T) {
 	if out[0]["data"].(map[string]any)["password"] != redacted || out[0]["stringData"].(map[string]any)["url"] != redacted {
 		t.Fatalf("secret: %+v", out[0])
 	}
-	if got, _ := valueAt(out[1], segments("spec.forProvider.masterPassword")); got != redacted {
+	if got, _ := valueAt(out[1], Segments("spec.forProvider.masterPassword")); got != redacted {
 		t.Fatalf("writeOnly: %v", got)
 	}
-	if got, _ := valueAt(out[1], segments("spec.forProvider.instanceClass")); got != "small" {
+	if got, _ := valueAt(out[1], Segments("spec.forProvider.instanceClass")); got != "small" {
 		t.Fatalf("kept: %v", got)
 	}
 	if secret["data"].(map[string]any)["password"] != "aHVudGVyMg==" {
@@ -261,7 +262,7 @@ func TestPlanRenderIsScrubbed(t *testing.T) {
 	if err != nil || len(p.Render) != 2 || p.Render[1]["data"].(map[string]any)["k"] != redacted {
 		t.Fatalf("%v %+v", err, p.Render)
 	}
-	if got, _ := valueAt(p.Render[0], segments("spec.forProvider.allocatedStorage")); got != float64(20) {
+	if got, _ := valueAt(p.Render[0], Segments("spec.forProvider.allocatedStorage")); got != float64(20) {
 		t.Fatalf("defaults: %v", got)
 	}
 	down := fakeRenderer(func(Block, map[string]any) ([]Object, error) { return nil, errors.New("cluster down") })
@@ -313,6 +314,33 @@ func TestObjectNotLabeledAtPublish(t *testing.T) {
 	if got := written(spec, []Object{{"apiVersion": "v1", "kind": "ConfigMap"}, labelled(b, nil)}); len(got) != 1 || got[0]["kind"] != "Instance" {
 		t.Fatalf("written: %+v", got)
 	}
+	// An object another object owns is its owner's controller's to write.
+	owned := labelled(b, nil)
+	owned["metadata"] = map[string]any{"name": "db-1", "ownerReferences": []any{map[string]any{"kind": "XPostgres", "name": "db"}}}
+	if got := written(KindSpec{}, []Object{owned, labelled(b, nil)}); len(got) != 1 || got[0]["metadata"].(map[string]any)["name"] != "db" {
+		t.Fatalf("owned: %+v", got)
+	}
+}
+
+// TestNotRenderedIsNoRender: a renderer that renders nothing for a block
+// leaves the plan without a render or a refusal, and the checks that
+// render not run, as with no renderer.
+func TestNotRenderedIsNoRender(t *testing.T) {
+	b := suiteBlock(t)
+	none := fakeRenderer(func(Block, map[string]any) ([]Object, error) { return nil, ErrNotRendered })
+	off := &fakePlanner{files: b.Files, params: b.Params}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}, Renderer: none})
+	c := Change{Kind: KindOffering, Name: "postgresql", Registry: "reg.io/acme", Version: "1.1.0"}
+	if p, err := k.PlanChange(t.Context(), c); err != nil || p.Render != nil {
+		t.Fatalf("plan: %v %+v", err, p.Render)
+	}
+	if _, err := k.Publish(t.Context(), Plan{Kind: KindOffering, Name: "postgresql", Change: c, IntentDigest: "sha256:intent"}, Approval{}); err != nil || len(off.approvals) != 1 {
+		t.Fatalf("publish: %v", err)
+	}
+	rep := NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Renderer: none, Applier: fakeApplier{}}).Test(t.Context(), b.Ref, TestOptions{})
+	if rep.Checks[10].Verdict != VerdictNotRun || rep.Checks[13].Verdict != VerdictNotRun || !strings.Contains(rep.Checks[13].Why, ErrNotRendered.Error()) {
+		t.Fatalf("suite: %+v", rep.Checks[10:])
+	}
 }
 
 // TestTestPlanDraft: a plan is tested on the draft it would publish, while
@@ -344,7 +372,7 @@ func TestTestPlanDraft(t *testing.T) {
 	}
 	// A draft composed of a producer by digest resolves it.
 	pg := pinned("reg.io/producers/pg")
-	b.Files[ProducersFile] = []byte("producers:\n  - name: pg\n    ref: " + pg.String() + "\n")
+	b.Files[ProducersFile] = []byte("producers:\n  staging: " + pg.String() + "\n")
 	off.err, off.files = nil, b.Files
 	k = NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}, Registry: (&fakeRegistry{}).add(Block{Ref: pg, Kind: KindProducer})})
 	rep = k.TestPlan(t.Context(), Plan{Kind: KindOffering, Name: "postgresql", Change: c, IntentDigest: "sha256:intent"}, TestOptions{})
@@ -418,7 +446,7 @@ func TestSandboxUnknownCostNeedsPerson(t *testing.T) {
 	if sb.Operation != "" || sb.Refusals[0].Code != refusal.AgentsMayNotApprove || !expires.IsZero() {
 		t.Fatalf("%+v", sb)
 	}
-	reqs, err := ReadProducers([]byte("producers:\n  - name: pg\n    ref: reg.io/p@sha256:p\n    cost: none\n"))
+	reqs, err := ReadProducers([]byte("producers:\n  staging: reg.io/p@sha256:p\ncost: none\n"))
 	if err != nil || reqs[0].Cost != CostNone {
 		t.Fatalf("%v %+v", err, reqs)
 	}
@@ -496,7 +524,7 @@ func TestRenderScrubsUnderWriteOnlyObject(t *testing.T) {
 	b := boundBlock(t, `{"creds":{"type":"object","writeOnly":true,"properties":{"token":{"type":"string"}}}}`,
 		"{fromFieldPath: spec.creds.token, toFieldPath: spec.forProvider.apiToken}")
 	obj := Object{"kind": "Instance", "spec": map[string]any{"forProvider": map[string]any{"apiToken": "s3cret"}}}
-	if got, _ := valueAt(scrubRender(b, []Object{obj})[0], segments("spec.forProvider.apiToken")); got != redacted {
+	if got, _ := valueAt(scrubRender(b, []Object{obj})[0], Segments("spec.forProvider.apiToken")); got != redacted {
 		t.Fatalf("apiToken: %v", got)
 	}
 }

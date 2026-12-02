@@ -2,6 +2,7 @@ package validation
 
 import (
 	"cmp"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strconv"
@@ -18,7 +19,7 @@ import (
 // empty list allows nothing; a nil *AllowedLists is a list nobody read,
 // which checks nothing and passes nothing.
 type AllowedLists struct {
-	Domains, Issuers, IdentityProviders []string
+	Domains, Issuers, IdentityProviders, Models []string
 }
 
 // Named is the list l holds under name, one of schemax.AllowedListNames;
@@ -31,6 +32,8 @@ func (l *AllowedLists) Named(name string) []string {
 		return l.Issuers
 	case schemax.AllowedIdentityProviders:
 		return l.IdentityProviders
+	case schemax.AllowedModels:
+		return l.Models
 	}
 	return nil
 }
@@ -109,6 +112,9 @@ var allowedRules = map[string]allowedRule{
 	schemax.AllowedDomains:           {refusal.HostNotAllowed, "domains", "idp.allowed.domains", "use a host under "},
 	schemax.AllowedIssuers:           {refusal.IssuerNotAllowed, "issuers", "idp.allowed.issuers", "use one of "},
 	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "idp.allowed.identityProviders", "use one of "},
+	// A model the environment's installation does not allow is a class not
+	// offered there: the code table already holds it.
+	schemax.AllowedModels: {refusal.ClassNotOffered, "models", "idp.allowed.models", "use one of "},
 }
 
 // allowedFindings judges v, the value at path at of a field closed against
@@ -184,7 +190,7 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	var candidates []string
 	for _, n := range slices.Sorted(maps.Keys(refs)) {
-		if o := refs[n].Offering; o != nil && o.Service.Offering == slug {
+		if o := refs[n].Offering; o != nil && o.Service.Offering == slug && !environmentKey(n) {
 			candidates = append(candidates, n)
 		}
 	}
@@ -194,6 +200,60 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	return []RuleFinding{{Code: refusal.ParameterOutOfRange, Path: at,
 		Message: name + " is no configuration of this service providing " + slug, Next: next}}
+}
+
+// belowFindings refuses each parameter of the offering schema doc that
+// names a sibling with x-pacto-below and is not below it in effective, the
+// merged values, each side read with its schema default when unset: at the
+// parameter when effective sets it, else at the sibling. A pair neither side
+// of which is set is the offering author's, never the consumer's.
+// ponytail: properties only, as eachRuleField walks them.
+func belowFindings(doc map[string]any, effective any) []RuleFinding {
+	var vals map[string]any
+	b, _ := json.Marshal(effective) // numbers as float64 on both sides
+	_ = json.Unmarshal(b, &vals)
+	var out []RuleFinding
+	var visit func(node map[string]any, set map[string]any, at []string)
+	visit = func(node map[string]any, set map[string]any, at []string) {
+		props := asMap(node["properties"])
+		for _, k := range slices.Sorted(maps.Keys(props)) {
+			other, ok := schemax.Below(asMap(props[k]))
+			if !ok {
+				continue
+			}
+			a, aSet := numberOr(set[k], asMap(props[k])["default"])
+			bv, bSet := numberOr(set[other], asMap(props[other])["default"])
+			_, setA := set[k]
+			_, setB := set[other]
+			if !aSet || !bSet || !setA && !setB || a < bv {
+				continue
+			}
+			field := k
+			if !setA {
+				field = other
+			}
+			out = append(out, RuleFinding{Code: refusal.ParameterNotBelow, Path: append(slices.Clone(at), field),
+				Message: k + " (" + strconv.FormatFloat(a, 'f', -1, 64) + ") is not below " + other + " (" + strconv.FormatFloat(bv, 'f', -1, 64) + ")",
+				Next:    "set " + k + " below " + other + ", or raise " + other})
+		}
+		eachRuleField(node, set, at, func(sub map[string]any, p []string, v any) {
+			if m, isMap := v.(map[string]any); isMap && len(p) == len(at)+1 {
+				visit(sub, m, p)
+			}
+		})
+	}
+	visit(doc, vals, nil)
+	return out
+}
+
+// numberOr is v as a number, else def as one; ok is false when neither is.
+func numberOr(v, def any) (float64, bool) {
+	for _, x := range []any{v, def} {
+		if f, ok := x.(float64); ok {
+			return f, true
+		}
+	}
+	return 0, false
 }
 
 // ruleKind is a violation an offering's coded rule (x-pacto-refusal)

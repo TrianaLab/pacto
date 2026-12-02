@@ -46,6 +46,11 @@ import (
 // offering name, and ConsumablePartial says that read was partial.
 type CreateFrom struct {
 	Path, Owner, Namespace, Repository, Revision string
+	// Skeleton is the language the service starts from, among the golden
+	// path's skeletons; empty picks the only one.
+	Skeleton string
+	// Variables are the values of the golden path's template variables.
+	Variables map[string]any
 	// Caller is the reviewed person or agent the create runs for: the
 	// default revision names them, and only their own drafts are listed.
 	Caller            string
@@ -107,17 +112,23 @@ type CreateRefusal = refusal.Refusal
 
 // CreatePlan is what a create adds to a plan: the golden path and its
 // signature step, the namespace reviewed, the revision the write sends back,
-// the pacto init that recreates the folder (with the values file it reads)
-// and how complete the consumable read was.
+// the pacto init that recreates the folder (with the values file it reads),
+// how complete the consumable read was and the sensitive files it writes.
 type CreatePlan struct {
-	Path                   string             `json:"path"`
-	Signature              fleet.CreationStep `json:"signature"`
-	Namespace              string             `json:"namespace"`
-	Revision               string             `json:"revision"`
-	InitCLI                string             `json:"initCLI"`
-	ValuesFile             string             `json:"valuesFile,omitempty"`
-	ConsumableAsOf         string             `json:"consumableAsOf,omitempty"`
-	ConsumableCompleteness string             `json:"consumableCompleteness"`
+	Path       string             `json:"path"`
+	Signature  fleet.CreationStep `json:"signature"`
+	Namespace  string             `json:"namespace"`
+	Revision   string             `json:"revision"`
+	InitCLI    string             `json:"initCLI"`
+	ValuesFile string             `json:"valuesFile,omitempty"`
+	// VariablesFile is the text of CreateVariablesFile when the create set
+	// template variables.
+	VariablesFile          string `json:"variablesFile,omitempty"`
+	ConsumableAsOf         string `json:"consumableAsOf,omitempty"`
+	ConsumableCompleteness string `json:"consumableCompleteness"`
+	// Sensitive are the files the created service gets that only a person
+	// approves (CI, code owners, a Dockerfile or a secret reference).
+	Sensitive []string `json:"sensitive,omitempty"`
 }
 
 // CreatedService is the person's own handover after a published create:
@@ -136,6 +147,10 @@ type CreatedService struct {
 // offering value: the planned dependencies and configurations, whole, since
 // pacto init merges an array as a whole.
 const CreateValuesFile = "pacto-create-values.yaml"
+
+// CreateVariablesFile is the variables file InitCLI reads when a create set
+// template variables.
+const CreateVariablesFile = "pacto-create-variables.yaml"
 
 // createRevisionPrefix starts the default revision of a created service.
 const createRevisionPrefix = "pacto-create:"
@@ -182,9 +197,17 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 		return err
 	}
 	pl.dir = filepath.Join(pl.scratch, name)
-	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)}, InitFrom{From: c.Path, Trust: c.Trust})
+	// The sensitive files go to the scratch folder: the plan lists them and
+	// the block planner holds them for a person.
+	r, err := pl.s.InitFrom(ctx, InitOptions{Dir: pl.dir, Name: name, Owner: c.Owner, Registry: path.Dir(repo)},
+		InitFrom{From: c.Path, Trust: c.Trust, Skeleton: c.Skeleton, Variables: c.Variables, ConfirmSensitive: func([]string) bool { return true }})
 	if err != nil {
 		return err
+	}
+	av, avErr := pl.s.availability(ctx)
+	refused, ladderNotes := block.LadderBundles(r.Ladder, r.Bundles, av, avErr)
+	if len(refused) > 0 {
+		return &refused[0]
 	}
 	if sig := signatureStep(r.Steps); c.SignedOnly && sig.Status != fleet.StepStatusDone {
 		return refusal.New(refusal.BlockSignatureUnverified, c.Path, fmt.Sprintf(heldPathText, c.Path, sig.Detail))
@@ -196,8 +219,16 @@ func (pl *declarePlanner) fromGoldenPath(ctx context.Context) error {
 	pl.rec = &contract.InferredRecord{Format: contract.InferredRecordFormat,
 		Inputs: contract.InferredInputs{Pacto: pl.s.buildVersion(), Discovery: discover.Version}, Fields: []contract.Inferred{}}
 	pl.plan.Create = &CreatePlan{Path: c.Path, Signature: signatureStep(r.Steps), Namespace: c.Namespace, Revision: c.Revision,
-		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete)}
+		InitCLI: pl.req.command(""), ValuesFile: valuesFile, ConsumableAsOf: c.ConsumableAsOf, ConsumableCompleteness: string(fleet.CompletenessComplete),
+		Sensitive: r.Sensitive}
+	if len(c.Variables) > 0 {
+		data, _ := yaml.Marshal(c.Variables) // ponytail: decoded values always marshal
+		pl.plan.Create.VariablesFile = string(data)
+	}
 	pl.plan.Notes = append(pl.plan.Notes, fmt.Sprintf(createdNote, c.Path))
+	for _, n := range ladderNotes {
+		pl.plan.Notes = append(pl.plan.Notes, string(n.Code)+" "+n.Path+": "+n.Message+"; whether every environment of the "+r.Ladder+" ladder offers what the golden path bundles is unknown")
+	}
 	if pl.plan.Create.Signature.Status != fleet.StepStatusDone {
 		pl.plan.Notes = append(pl.plan.Notes, unverifiedPathNote)
 	}
@@ -794,9 +825,10 @@ func createIntent(c CreateFrom) string {
 		rev = ""
 	}
 	data, _ := json.Marshal(struct {
-		Path, Owner, Namespace, Repository, Revision string
-		Offerings                                    []OfferingPick
-	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, picks}) // ponytail: decoded values always marshal
+		Path, Owner, Namespace, Repository, Revision, Skeleton string
+		Offerings                                              []OfferingPick
+		Variables                                              map[string]any `json:",omitempty"`
+	}{c.Path, c.Owner, c.Namespace, c.Repository, rev, c.Skeleton, picks, c.Variables}) // ponytail: decoded values always marshal
 	return string(data)
 }
 
@@ -813,8 +845,14 @@ func (req DeclareRequest) createInit(values bool) string {
 	repo := cmp.Or(c.Repository, strings.TrimSuffix(req.Registry, "/")+"/"+req.Service)
 	parts := []string{"pacto", "init", shellquote.Quote(req.Service), "--from", shellquote.Quote(c.Path), "--owner", shellquote.Quote(c.Owner),
 		"--registry", shellquote.Quote(path.Dir(repo))}
+	if c.Skeleton != "" {
+		parts = append(parts, "--language", shellquote.Quote(c.Skeleton))
+	}
 	if values {
 		parts = append(parts, "--values", CreateValuesFile)
+	}
+	if len(c.Variables) > 0 {
+		parts = append(parts, "--variables", CreateVariablesFile)
 	}
 	return strings.Join(parts, " ")
 }
@@ -960,26 +998,18 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 // pacto.yaml and environment files: per offering its configurations' values
 // and each environment's values for them.
 func draftPicks(b *contract.Bundle, consumable map[string]CreateOffering) ([]OfferingPick, error) {
-	d := &createDoc{c: CreateFrom{Consumable: consumable}, envFiles: map[string]map[string]any{}}
-	_ = contract.DecodeYAML(b.RawYAML, &d.doc) // ponytail: the pulled bundle parsed
-	if err := d.readEnvFiles(b.FS); err != nil {
+	d := &createDoc{c: CreateFrom{Consumable: consumable}}
+	claims, err := contract.ClaimsOf(b.Contract, b.FS)
+	if err != nil {
 		return nil, err
 	}
 	byName := map[string]*OfferingPick{}
-	for _, cfg := range d.configurations() {
-		values, _ := cfg["values"].(map[string]any)
-		cfgName, _ := cfg["name"].(string)
-		envs := map[string]map[string]any{}
-		for env, file := range d.envFiles {
-			if v, ok := file[cfgName].(map[string]any); ok {
-				envs[env] = v
-			}
-		}
+	for _, c := range claims {
 		// Every configuration of a consumable offering is a pick, a pick with
 		// no values included, so an offering the agent added with nothing set
 		// is added again. Any other ref is the golden path's own, or content
 		// it never had, which the regenerated folder leaves out.
-		name := d.offeringOf(cfg)
+		name := d.offeringOf(map[string]any{"ref": c.Ref})
 		if name == "" {
 			continue
 		}
@@ -988,8 +1018,8 @@ func draftPicks(b *contract.Bundle, consumable map[string]CreateOffering) ([]Off
 			p = &OfferingPick{Offering: name, Values: map[string]any{}, Environments: map[string]map[string]any{}}
 			byName[name] = p
 		}
-		maps.Copy(p.Values, values)
-		for env, v := range envs {
+		maps.Copy(p.Values, c.Values)
+		for env, v := range c.Environments {
 			if p.Environments[env] == nil {
 				p.Environments[env] = map[string]any{}
 			}

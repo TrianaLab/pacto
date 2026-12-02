@@ -4,6 +4,7 @@
   import CopyableIdentifier from './CopyableIdentifier.svelte';
   import CappedList from './CappedList.svelte';
   import { formatCount } from '../lib/format.ts';
+  import { fleetEntityUrl } from '../lib/router.ts';
   import { environmentBadge, locationText, lifetimeBadge, expiryText, ownerLabel } from '../lib/behavior.ts';
 
   // Each declared environment, the values file it names and what checking those values
@@ -33,6 +34,8 @@
       <div class="env-head">
         <span class="env-name" title={env.name}>{env.name}</span>
         <IdentityBadge label={badge.label} tone={badge.tone} />
+        <!-- An environment an offering produces: one discreet mark to its environment page. -->
+        {#if env.offering}<a class="env-from" href={fleetEntityUrl('environment', env.name)} title={`Produced by offering ${env.offering}`} data-testid="environment-from-offering">from offering</a>{/if}
         {#if env.file}<span class="env-file"><span class="env-k">File</span><CopyableIdentifier value={env.file} label="values file" /></span>{:else}<span class="env-nofile" title="This environment declares no values file, so each configuration runs on its defaults">No values file</span>{/if}
       </div>
       <p class="env-decl" data-testid="environment-declared">
@@ -70,6 +73,7 @@
   .env-name { font-weight: 600; color: var(--c-text); overflow-wrap: anywhere; }
   .env-file { display: inline-flex; gap: var(--sp-2); align-items: center; min-width: 0; max-width: 100%; }
   .env-nofile { color: var(--c-text-3); font-size: var(--text-sm); }
+  .env-from { font-size: var(--text-sm); }
   .env-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .env-decl { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; font-size: var(--text-sm); color: var(--c-text-2); overflow-wrap: anywhere; min-width: 0; }
   .env-expired { color: var(--c-warn); }

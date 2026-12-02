@@ -62,9 +62,9 @@ picks one when the repository has both or neither.
 --8<-- "examples/ci/github/pacto.yml"
 ```
 
-It calls the pacto-actions reusable workflow, pinned by commit, which
-Dependabot can keep current. The `permissions` line is the most any of its jobs
-may use. Inputs, secrets and the jobs are in
+Its two jobs run the `trianalab/pacto` action, pinned by commit, which
+Dependabot can keep current: `plan` on pull requests and `publish` on the
+default branch, each with only its own permissions. See
 [GitHub Actions](github-actions.md).
 
 ### GitLab CI/CD
@@ -349,20 +349,23 @@ folder shows and signs it; see [Publish from CI](publish-from-ci.md).
   CLI in that job exchanges with Sigstore for a certificate; the token never
   leaves the job, and the Pacto installation never holds it.
 - Keyless signing records the repository, workflow and commit in the public
-  Rekor log. A private repository that must not appear there sets the
-  `sign-key` secret, or declares `publish.sign` with a private log; see
+  Rekor log. A private repository that must not appear there passes the
+  action a `sign-key`, or declares `publish.sign` with a private log; see
   [Publish a version](publishing.md).
 - One publish runs per repository at a time; a version lost to a concurrent
   run is planned again.
-- The publisher identity is your repository on its default branch, also when
-  the workflow that signs is the shared pacto-actions one, so a newer pin
-  keeps earlier versions verifying.
+- The publisher identity is your repository on its default branch: the
+  action signs as your own workflow, and versions the retired pacto-actions
+  reusable workflow signed keep verifying.
 - Publishing never turns delivery on: a cluster rolls out a published version
   only once you set up [delivery](integrations/kubernetes/delivery.md).
 - Each published bundle carries a signed record of its image digests, so the
   operator [links the running workload](integrations/kubernetes/linked-workloads.md)
   to its contract however you deploy it, and `pacto impact` counts that
   workload as a consumer.
+- To find the repositories with no CI connected, record each one's last
+  plan and add a README badge, see
+  [Connect your CI and add a badge](ci-badges.md).
 
 ## A breaking change you need to ship { #ship-a-breaking-change }
 

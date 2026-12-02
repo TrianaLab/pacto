@@ -254,8 +254,8 @@ func TestMediatedKeepsRootPath(t *testing.T) {
 // the environment changes nothing.
 func TestMediatedHelmReleaseUnchanged(t *testing.T) {
 	a := helmReleaseApplier{hr: helmReleaseObj("True", "", dA, dA), chart: &source{obj: chartRepo(dA)}}
-	x, err1 := Cluster{}.mediated(t.Context(), ns, "production", a)
-	y, err2 := Cluster{}.mediated(t.Context(), ns, "staging", a)
+	x, err1 := Cluster{}.mediated(t.Context(), ns, delivery.StageSpec{Environment: "production"}, a)
+	y, err2 := Cluster{}.mediated(t.Context(), ns, delivery.StageSpec{Environment: "staging"}, a)
 	if err1 != nil || err2 != nil || x != y || x.Reason != "PointerOnly" {
 		t.Fatalf("%+v %+v %v %v", x, y, err1, err2)
 	}

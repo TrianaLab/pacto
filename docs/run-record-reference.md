@@ -122,6 +122,7 @@ Every record has `version`, `id`, `kind`, `service`, `pactoVersion` and
 | `pactoVersion` | string | always | the Pacto release that wrote the record, for example `4.6.0` or `dev`. It is distinct from the contract's `pactoVersion` | none |
 | `recordedAt` | string | always | when the record was written, RFC 3339 in UTC to the second | none |
 | `repository` | string | when named | see [context fields](#context-fields) | only when listed in `--stats-context` |
+| `ref` | string | when named | the CI ref the run checked, for example `refs/heads/main` or `refs/pull/88`; see [context fields](#context-fields). A Pacto release that predates the key counts a record with `ref` as malformed | only when listed in `--stats-context` |
 | `ciRunUrl` | string | when named | see [context fields](#context-fields) | only when listed in `--stats-context` |
 | `environment` | string | when named | see [context fields](#context-fields); on an operation record, the environment its Stage delivers to | only when listed in `--stats-context`; on an operation record, its Stage's environment |
 | `actorClass` | string | when set | `controller`, `agent`, `human` or `break-glass`, never a name. A CI or coverage record carries `agent` when `PACTO_AGENT` was set; an operation record, the class of who raised the operation | the class, never a name |
@@ -147,7 +148,7 @@ it concludes. Its `id` is the operation's Kubernetes UID: a record published
 twice is two referrers with one `id`, which readers count once. Its `outcome` is the operation's outcome: `Succeeded`,
 `Failed`, `Errored`, `Cancelled`, `Expired`, `Rejected`, `Superseded` or
 `Witnessed`. An operation record never holds the CI-only keys above
-(`oldRevision` through `asOf`, `repository` and `ciRunUrl`), and a CI record
+(`oldRevision` through `asOf`, `repository`, `ref` and `ciRunUrl`), and a CI record
 never holds the keys below.
 
 | Key | Type | Present | Holds | Personal data |
@@ -296,6 +297,7 @@ command. It has no effect unless `--stats-registry` or `--stats-file` is set.
 | --- | --- | --- |
 | `repository` | `repository` | `GITHUB_REPOSITORY`, else `CI_PROJECT_PATH` |
 | `run-url` | `ciRunUrl` | `$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID`, else `CI_JOB_URL` |
+| `ref` | `ref` | `GITHUB_REF`, with a pull request's `refs/pull/<n>/merge` read as `refs/pull/<n>`; else `refs/merge-requests/$CI_MERGE_REQUEST_IID`, `refs/tags/$CI_COMMIT_TAG` or `refs/heads/$CI_COMMIT_REF_NAME` |
 | `environment` | `environment` | none: write `environment=<name>` |
 
 `run-url` keeps only an `http` or `https` URL with a host, and drops its query

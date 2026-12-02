@@ -84,9 +84,10 @@ func TestDetectionOfferingsOtherKeyRefused(t *testing.T) {
 func TestDetectionOfferingsOutsideRootsUnread(t *testing.T) {
 	t.Parallel()
 	e, root := offeringEnv(t, func(e *ctbEnv) *signing.Keypair { return e.mine })
-	e.reader.Roots, e.reg.heads = []string{"elsewhere.example/acme"}, 0
+	e.reader.Roots = []string{"elsewhere.example/acme"}
+	e.reg.heads.Store(0)
 	col := collectOfferings(t, e, offeringDetection(t, root, e.mine))
-	if len(col.Revisions) != 0 || e.reg.heads != 0 {
+	if len(col.Revisions) != 0 || e.reg.heads.Load() != 0 {
 		t.Fatalf("a repository outside the roots was read: %+v", col.Revisions)
 	}
 	if len(col.Notes) != 1 || col.Notes[0].Code != fleet.LimitationContributionUnread || col.Offerings[0].Unread == "" {

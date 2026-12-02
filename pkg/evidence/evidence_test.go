@@ -669,6 +669,21 @@ func TestProvisionedWrapState(t *testing.T) {
 	}
 }
 
+// TestProvisionedConnectionSecret: the connection Secret is a Kubernetes
+// object name or nothing, never a value.
+func TestProvisionedConnectionSecret(t *testing.T) {
+	for _, s := range []string{"", "orders-db-production", "a.b"} {
+		if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, ConnectionSecret: s}); err != nil {
+			t.Errorf("secret %q refused: %v", s, err)
+		}
+	}
+	for _, s := range []string{"Orders", "a=b", "-a", strings.Repeat("a", 254)} {
+		if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, ConnectionSecret: s}) == nil {
+			t.Errorf("secret %q accepted", s)
+		}
+	}
+}
+
 // TestConfigurationMismatchesRoundTrip: parameter mismatches survive the
 // strict decode, and a conformant observation carries none on the wire.
 func TestConfigurationMismatchesRoundTrip(t *testing.T) {
@@ -772,5 +787,39 @@ func TestExpiresAtDecodeFailureUnknown(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), why) {
 			t.Errorf("%s: decode error = %v, want one naming %s", value, err, why)
 		}
+	}
+}
+
+// A produced cluster is checked like externalRef: every field set, bounded,
+// printable and free of URL credentials, the kubeconfig Secret namespace/name.
+func TestProducedClusterBounded(t *testing.T) {
+	ok := ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
+		KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+	base := ProvisionedObservation{Provider: "environment-vcluster", Phase: PhaseReady, Environment: "pr-482", Cluster: &ok}
+	if err := ValidateProvisioned(base); err != nil {
+		t.Fatalf("a complete cluster refused: %v", err)
+	}
+	for name, edit := range map[string]func(*ProducedCluster){
+		"empty uid":        func(c *ProducedCluster) { c.UID = "" },
+		"long issuer":      func(c *ProducedCluster) { c.OIDCIssuer = "https://" + strings.Repeat("a", MaxProducedClusterBytes) },
+		"control char":     func(c *ProducedCluster) { c.MemberKeyID = "k\x1b1" },
+		"space":            func(c *ProducedCluster) { c.MemberKeyID = "k 1" },
+		"credential url":   func(c *ProducedCluster) { c.OIDCIssuer = "https://user:pass@oidc.example" },
+		"secret no ns":     func(c *ProducedCluster) { c.KubeconfigSecret = "pr-482-kubeconfig" },
+		"secret bad ns":    func(c *ProducedCluster) { c.KubeconfigSecret = "Not_A_NS/x" },
+		"secret no name":   func(c *ProducedCluster) { c.KubeconfigSecret = "pacto-environments/" },
+		"secret two parts": func(c *ProducedCluster) { c.KubeconfigSecret = "a/b/c" },
+	} {
+		c := ok
+		edit(&c)
+		p := base
+		p.Cluster = &c
+		if err := ValidateProvisioned(p); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	raw, _ := json.Marshal(base)
+	if !strings.Contains(string(raw), `"cluster":{"uid":"4b2a-uid","oidcIssuer":"https://oidc.pr-482.example","memberKeyID":"member-1","kubeconfigSecret":"pacto-environments/pr-482-kubeconfig"}`) {
+		t.Errorf("wire form = %s", raw)
 	}
 }

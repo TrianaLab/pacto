@@ -26,12 +26,17 @@ type ChangeArgs struct {
 	Version      string                    `json:"version"`
 	Owner        string                    `json:"owner"`
 	Start        json.RawMessage           `json:"start"`
+	Language     string                    `json:"language"`
+	Variables    map[string]any            `json:"variables"`
 	Block        string                    `json:"block"`
 	Values       map[string]any            `json:"values"`
 	Environments map[string]map[string]any `json:"environments"`
 	Accept       []AcceptArg               `json:"accept"`
 	Overlay      map[string]any            `json:"overlay"`
-	OnBehalfOf   string                    `json:"on_behalf_of"`
+	// Edit sets fields of the kind's document by dotted path; its key
+	// reset lists the keys dropped back to their defaults.
+	Edit       map[string]any `json:"edit"`
+	OnBehalfOf string         `json:"on_behalf_of"`
 }
 
 // startArgs is a change's start: exactly one key, each the
@@ -56,10 +61,11 @@ type startArgs struct {
 	Revision *struct {
 		Digest string `json:"digest"`
 	} `json:"revision"`
+	AdoptLive *bool `json:"adopt_live"`
 }
 
 // StartKeys are the keys a start takes, as the tool documents them.
-const StartKeys = "scratch {dir}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering}, upgrade_origin {to} or revision {digest}"
+const StartKeys = "scratch {dir}, workload, inferred, wrap, golden_path, catalog, import, external {identity, offering}, upgrade_origin {to}, revision {digest} or adopt_live (true)"
 
 // startOf is the kernel start raw names: nil for none, a refusal for an
 // unknown key or more than one start.
@@ -93,12 +99,31 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	if a.Revision != nil {
 		s.Revision = &Ref{Digest: a.Revision.Digest}
 	}
+	s.AdoptLive = a.AdoptLive != nil && *a.AdoptLive
 	var keys map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &keys) // it decoded above
 	if len(keys) != 1 {
 		return nil, refusal.New(refusal.ArgumentInvalid, "start", "start names exactly one of "+StartKeys)
 	}
 	return s, nil
+}
+
+// goldenPathOptions sets the skeleton (language) and the template variables
+// a golden-path start creates with; either one on another start is
+// ArgumentInvalid.
+func (a ChangeArgs) goldenPathOptions(start *Start) error {
+	for _, o := range []struct {
+		path, why string
+		set       bool
+	}{{"language", "language picks a golden path's skeleton", a.Language != ""}, {"variables", "variables set a golden path's template variables", a.Variables != nil}} {
+		if o.set && start.Name() != "golden-path" {
+			return refusal.New(refusal.ArgumentInvalid, o.path, o.why+": they go with start golden_path")
+		}
+	}
+	if start != nil {
+		start.Skeleton, start.Variables = a.Language, a.Variables
+	}
+	return nil
 }
 
 // Change is the kernel change a names; a refusal for a start that names
@@ -111,13 +136,19 @@ func (a ChangeArgs) Change() (Change, error) {
 		return c, err
 	}
 	c.Start = start
-	if start != nil && start.Revision != nil && c.Registry != "" {
-		start.Revision.Repo = path.Join(c.Registry, c.Name) // the subject's repository, as the CLI names it
+	if err := a.goldenPathOptions(start); err != nil {
+		return c, err
 	}
-	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" {
+	if start != nil && start.Revision != nil {
+		start.Revision.Repo = path.Join(a.Registry, a.Name) // a revision pins a digest of the subject's repository, as pacto block plan names it
+	}
+	if a.Values == nil && a.Environments == nil && a.Accept == nil && a.Overlay == nil && a.Block == "" && a.Edit == nil {
 		return c, nil
 	}
 	e := &Edit{Values: a.Values, Environments: a.Environments}
+	if err := e.paths(a.Edit); err != nil {
+		return c, err
+	}
 	for _, r := range a.Accept {
 		e.Accept = append(e.Accept, AcceptRange(r))
 	}
@@ -130,4 +161,29 @@ func (a ChangeArgs) Change() (Change, error) {
 	}
 	c.Edit = e
 	return c, nil
+}
+
+// paths sets e's Set and Reset from edit: its key reset is the keys reset
+// to their defaults, a list of strings, and every other key a path set to
+// its value.
+func (e *Edit) paths(edit map[string]any) error {
+	for key, v := range edit {
+		if key != "reset" {
+			if e.Set == nil {
+				e.Set = map[string]any{}
+			}
+			e.Set[key] = v
+			continue
+		}
+		keys, _ := v.([]any)
+		for _, k := range keys {
+			if s, ok := k.(string); ok {
+				e.Reset = append(e.Reset, s)
+			}
+		}
+		if len(e.Reset) != len(keys) || keys == nil {
+			return refusal.New(refusal.ArgumentInvalid, "edit.reset", "reset lists the keys dropped back to their defaults, as strings")
+		}
+	}
+	return nil
 }

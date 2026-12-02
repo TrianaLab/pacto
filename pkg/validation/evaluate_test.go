@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 )
@@ -223,6 +224,22 @@ func TestEvaluate_ExtensionCapability(t *testing.T) {
 	}
 	if got := DeriveStatus(fs, cov); got != finding.StatusCompliant {
 		t.Errorf("status = %s, want Compliant", got)
+	}
+}
+
+// TestClusterCapabilityIsNotAGap: the capability an offering declares when
+// it produces a cluster is a marker, never unverified coverage; another
+// extension beside it still is.
+func TestClusterCapabilityIsNotAGap(t *testing.T) {
+	c := contract.Contract{
+		Service: contract.Service{Name: "environment-vcluster", Version: "1"},
+		Capabilities: []contract.Capability{
+			{Type: contract.CapabilityExtension, Ref: envoffering.Capability},
+			{Type: contract.CapabilityExtension, Ref: "acme.io/backup"},
+		},
+	}
+	if _, cov := Evaluate(c, es()); !slices.Equal(cov.Unverified, []string{"capabilities[ref=acme.io/backup]"}) {
+		t.Fatalf("coverage = %+v", cov)
 	}
 }
 

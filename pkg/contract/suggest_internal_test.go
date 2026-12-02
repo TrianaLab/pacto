@@ -82,3 +82,16 @@ func TestLocate(t *testing.T) {
 		}
 	}
 }
+
+func TestLocateDepth(t *testing.T) {
+	raw := []byte("dependencies:\n  - name: a\n    ref: oci://x\n")
+	if line, col, depth := LocateDepth(raw, []string{"dependencies", "a", "ref"}); line != 3 || col != 5 || depth != 3 {
+		t.Errorf("whole path = %d:%d depth %d", line, col, depth)
+	}
+	if line, col, depth := LocateDepth(raw, []string{"dependencies", "a", "compatibility"}); line != 2 || col != 5 || depth != 2 {
+		t.Errorf("missing key = %d:%d depth %d", line, col, depth)
+	}
+	if _, _, depth := LocateDepth([]byte("a: [\n"), []string{"a"}); depth != 0 {
+		t.Errorf("unparsable depth %d", depth)
+	}
+}

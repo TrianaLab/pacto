@@ -65,3 +65,20 @@ func TestMetricsStepMatchesRecords(t *testing.T) {
 		}
 	}
 }
+
+// TestTourMetricsOpensRepositoryLens: right after the Metrics step, the
+// delivery tour opens the Services lens that lists repositories and lights it.
+func TestTourMetricsOpensRepositoryLens(t *testing.T) {
+	steps := tourSteps(t, "DELIVERY_TOUR")
+	for i, s := range steps[:len(steps)-1] {
+		if s.title != "What Pacto did this month" {
+			continue
+		}
+		next := steps[i+1]
+		if next.hash != "#/fleet/services?tab=repos" || !strings.Contains(next.target, "repository-lens") {
+			t.Fatalf("the step after Metrics opens %q and lights %s, want the repository lens", next.hash, next.target)
+		}
+		return
+	}
+	t.Fatal("no \"What Pacto did this month\" step in DELIVERY_TOUR")
+}

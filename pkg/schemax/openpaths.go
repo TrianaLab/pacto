@@ -113,6 +113,7 @@ func keywordWalk(node any, path string, out *[]string) {
 			AllowedKeyword:    func(m map[string]any) bool { _, ok := Allowed(m); return ok },
 			DependencyKeyword: func(m map[string]any) bool { _, ok := Dependency(m); return ok },
 			RefusalKeyword:    func(m map[string]any) bool { _, _, ok := Refusal(m); return ok },
+			BelowKeyword:      func(m map[string]any) bool { _, ok := Below(m); return ok },
 		} {
 			if _, set := n[kw]; set && !ok(n) {
 				*out = append(*out, path+"."+kw)

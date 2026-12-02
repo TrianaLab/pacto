@@ -133,6 +133,14 @@ installation ladder: the readiness gate and the provisioning floor read it. */ -
 {{- $prod := list "production" -}}
 {{- with dig "environments" "ladder" list .Values.delivery }}{{ $prod = append $prod (last .) | uniq }}{{ end -}}
 {{- $_ := set $p "productionEnvironments" $prod -}}
+{{- /* The floor of environments built from offerings: the targets that need
+no person and how many one owner holds with none. */ -}}
+{{- if include "pacto-operator.idp" . }}
+{{- with dig "environments" dict (.Values.idp | default dict) }}
+{{- with .unattendedTargets }}{{ $_ := set $p "environmentUnattendedTargets" . }}{{ end -}}
+{{- $_ := set $p "environmentMaxUnattendedPerOwner" (int (dig "maxUnattendedPerOwner" 3 .)) -}}
+{{- end -}}
+{{- end -}}
 {{- $p | toJson -}}
 {{- end }}
 

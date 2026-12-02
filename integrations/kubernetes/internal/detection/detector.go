@@ -148,6 +148,12 @@ type Readers struct {
 	Managed                                        func(context.Context) (map[string][]metav1.APIResource, error)
 	TerraformStates                                []string
 	CloudInventory, WorkloadIdentity               string
+	// ProviderConfigResources are the ProviderConfig resources the operator
+	// may read to check environment targets (--provider-config-resources);
+	// AllowStaticCredentials the ProviderConfig names that may use static
+	// keys under profile idp (--allow-static-credentials).
+	ProviderConfigResources []schema.GroupResource
+	AllowStaticCredentials  []string
 }
 
 // readerOff is e partial when its API is served but the operator's reader did
@@ -251,6 +257,9 @@ func (d *Detector) detect(ctx context.Context) (detect.Result, *detect.Clusters)
 	res := detect.Result{AsOf: d.Now().UTC(), Cluster: d.Cluster, ClusterName: d.ClusterName, Namespaces: d.Namespaces}
 
 	res.Installation = d.installation()
+	if res.Installation != nil {
+		res.Installation.ProviderConfigs, res.Installation.ProviderConfigKinds = d.providerConfigs(ctx)
+	}
 
 	ws, refs, sampled, wsErr := d.workloads(ctx)
 	res.SecretRefs, res.SecretRefsTotal = refs.out, refs.total

@@ -1,10 +1,11 @@
 # GitHub Actions Integration
 
-[pacto-actions](https://github.com/TrianaLab/pacto-actions) runs Pacto in
-GitHub Actions. Its reusable workflow plans every service of a repository on
-pull requests and publishes the changed ones on merges to the default branch,
-with `pacto ci` as its only step. Its composite action runs single Pacto
-commands in jobs you write.
+The `trianalab/pacto` action runs Pacto in GitHub Actions. On a pull request
+it plans every service of the repository with `pacto ci` and shows the plan
+on the pull request; on a push to the default branch it publishes the changed
+services. Its `action.yml` sits at the root of the Pacto repository and ships
+with each Pacto release: the action at a release commit installs the CLI of
+that release.
 
 ---
 
@@ -16,84 +17,100 @@ commands in jobs you write.
 --8<-- "examples/ci/github/pacto.yml"
 ```
 
-The `uses:` line pins a pacto-actions commit, with the release in the
-comment, the form Dependabot rewrites when it bumps the pin. The caller runs
-once per workflow run: it plans every service under `path`, and a second call
-in the same run, such as a matrix over folders, collides on its artifact
-names. See
+A release of `pacto` writes its own release commit in place of
+`<commit-sha>` and its version in the comment, the form Dependabot rewrites
+when it bumps the pin. A development build writes the major tag, such as
+`trianalab/pacto@v5`, which moves to every release of that major. See
 [Put it in your repository](ci.md) for what the plan shows.
 
 ## Jobs and permissions
 
 | Job | Runs when | Runs | Permissions |
 | --- | --- | --- | --- |
-| `plan` | a pull request | `pacto ci`, then the job summary and one annotation per service that does not read as unchanged | `contents: read`, `packages: read` |
-| `publish` | a push to the default branch, with `publish` on | `pacto ci --publish`, one run per repository at a time | `contents: read`, `packages: write`, `id-token: write` |
-| `comment` | a pull request from the same repository, with `comment` on | posts or updates one plan comment | `pull-requests: write` |
+| `plan` | a pull request | `pacto ci`, then the comment, the check run, the job summary and the plan artifact | `contents: read`, `packages: read`, `pull-requests: write`, `checks: write` |
+| `publish` | a push to the default branch | `pacto ci --publish` | `contents: read`, `packages: write`, `id-token: write` |
 
-GitHub checks every job's permissions against the caller's before it starts
-the workflow, skipped jobs included, so a caller grants the whole map in the
-quick start. Each job then takes only its own. A push to any other branch runs
-no job.
+The workflow grants nothing (`permissions: {}`) and each job takes only its
+own map. An action cannot split permissions between its steps, so the caller
+splits them between jobs: a pull-request run never holds `packages: write` or
+`id-token: write`. `pull-requests: write` is for the comment and `checks: write`
+for the check run; without them the action writes the job summary and
+workflow-command annotations, and the plan still gates the job.
 
 Only `publish` holds `id-token: write`. GitHub mints the OIDC token for that
-job, and the Pacto CLI in it exchanges the token with Sigstore for a
-short-lived certificate; the token never leaves the job, and the Pacto
-installation never holds it.
+job, and the Pacto CLI exchanges it with Sigstore for a short-lived
+certificate. The certificate names your own workflow, so a Stage trusts the
+publisher rule `pacto` derives for your repository.
+
+A pull request from a fork gets a read-only token: the action writes the job
+summary and annotations only, and posts no comment.
 
 ## Inputs
 
 | Input | Default | Meaning |
 | --- | --- | --- |
+| `command` | `auto` | `auto` plans on pull requests and publishes on a push to the default branch; `plan`, `publish`, or `setup` to install `pacto` only |
 | `path` | `.` | root `pacto ci` walks for `pacto.yaml` files |
-| `registry` | empty | registry the services publish to, such as `ghcr.io/acme`; empty resolves it from the platform |
-| `pacto-version` | empty | Pacto release to run; empty runs the release this pacto-actions release pins and checks by sha256; `latest` runs the newest release unpinned; a release without `pacto ci` stops the job with an error naming this input |
-| `pacto-artifact` | empty | name of an artifact of the same run holding a static linux `pacto`, used instead of the download |
-| `publish` | `true` | publish on a push to the default branch |
-| `comment` | `false` | post the plan as one sticky comment on pull requests from the same repository |
-| `fail-on` | `blocked` | `blocked` fails the plan job on exit `1`; `unverified` also fails it on exit `2` |
-| `transparency-log` | `true` | with `sign-key`, record the signatures in the transparency log; keyless signing always records them |
+| `registry` | empty | registry the services publish to, such as `ghcr.io/acme`; empty resolves it from the repository |
+| `pacto-version` | empty | release to install; empty installs the release of the action. `latest` is refused |
+| `pacto-artifact` | empty | artifact of the same run holding a `pacto` binary, used instead of the download, with a warning |
+| `publish` | `true` | with `auto`, publish on a push to the default branch |
+| `comment` | `auto` | `auto` comments when a contract changed or something needs a look; `always` or `off` |
+| `fail-on` | `blocked` | `blocked` fails the job on exit `1`; `unverified` also on exit `2` |
+| `dashboard-url` | empty | dashboard the comment links to |
+| `artifact-name` | `pacto-plan` | artifact that holds the plan JSON |
+| `registry-username`, `registry-password` | empty | login for a registry other than GHCR |
+| `sign-key`, `sign-key-password` | empty | cosign key to sign with instead of keyless; pass them from secrets |
+| `transparency-log` | `true` | with `sign-key`, record the signatures in the transparency log |
+| `github-token` | `github.token` | token for the API calls and GHCR |
+| `cache` | `true` | keep the OCI bundle cache across runs |
 
-## Secrets and outputs
-
-| Secret | Use |
-| --- | --- |
-| `registry-username`, `registry-password` | registry login for a registry other than GHCR; GHCR uses the workflow's token |
-| `sign-key`, `sign-key-password` | a cosign key `publish` signs with instead of keyless; written to the runner's temporary directory only |
+Every download is checked against the release's `checksums.txt`, and
+`checksums.txt` against the SLSA provenance the Pacto release workflow
+attests (`gh attestation verify`). The action runs on Linux and macOS runners.
 
 Keyless signing records the repository, workflow and commit in the public
-Rekor log. A private repository that must not appear there sets the
-`sign-key` secret, or declares `publish.sign` with a private log.
+Rekor log. A private repository that must not appear there passes a
+`sign-key`, or declares `publish.sign` with a private log.
 
-The workflow outputs `gate` (`clear`, `blocked` or `unverified`) and
-`exit-code` (`0`, `1` or `2`) from the plan job.
+The action outputs `version`, `gate` (`clear`, `blocked` or `unverified`),
+`exit-code` (`0`, `1` or `2`) and `plan`, the path of the plan JSON.
 
-## Annotations
+## The pull request comment
 
-The plan job annotates each service that does not read as unchanged on its
-`pacto.yaml`: an error when it is blocked, a warning when it is unverified and
-a notice when it is clear. A service Pacto could not compare, such as one with
-no registry to read, is annotated too.
-GitHub shows at most 10 annotations of each level per step; the job summary
-lists every service.
+The action keeps one comment on the pull request and edits it on every push.
+It leads with the verdict, then who the change affects, an impact diagram,
+what changed in each contract, readiness and compliance, refusals with their
+code and next step, and one prompt to fix it with an agent on each service
+with something to fix. Compliance reads
+`compliant`, `warning`, `noncompliant`, `invalid` or `unknown`, and
+`not running` when the fleet knows the changed service and runs it nowhere; a consumer Pacto cannot
+verify is marked `?` in the table and the diagram. The links line adds the
+dashboard's Audit log once the dashboard serves one. When a fix is
+known, an inline suggestion lands on the `pacto.yaml` line. A check run named
+Pacto carries the verdict and one annotation per suggestion and refusal.
+`pacto ci comment` renders the same comment from the plan JSON, so an agent
+reads the facts a person reads.
+
+The comment stays quiet: with no contract change it posts nothing, and a safe
+change with nothing to fix shrinks it to one line.
 
 ## Commands for your own jobs
 
-The composite action `TrianaLab/pacto-actions@<sha>` takes a `command`:
+`command: setup` installs `pacto` and puts it on `PATH`, verified the same
+way. A service that builds with ko, Jib or buildpacks runs `command: setup`,
+its build and `command: publish` in a job of its own.
 
-| Command | Runs |
+## Move from pacto-actions
+
+`TrianaLab/pacto-actions` is retired; its releases keep working.
+
+| pacto-actions | `trianalab/pacto` |
 | --- | --- |
-| `setup` | installs `pacto`, pinned by version and sha256; its `version` input names another release |
-| `ci` | `pacto ci`, with `gate` and `exit-code` outputs and the `fail-on` input; `gate` is empty when Pacto could not plan |
-| `publish` | `pacto ci --publish`, keyless (the job needs `id-token: write`) or as `publish.sign` declares |
-| `impact`, `validate`, `diff`, `doc` | the Pacto command of that name |
-
-A service that builds with ko, Jib or buildpacks runs `command: setup`, its
-build and `command: publish` in a job of its own.
-
-## Moving from v1
-
-`TrianaLab/pacto-actions@v1` keeps working and stays at v1. v2 removes the
-`push` command: replace it, and the jobs that ran `validate`, `diff` and
-`pacto publish`, with the caller above;
-[From an imperative pipeline to one step](ci-from-pipeline.md) maps each one.
+| `uses: TrianaLab/pacto-actions/.github/workflows/ci.yml@<sha>` | the caller `pacto ci init` writes |
+| reusable-workflow inputs `path`, `registry`, `pacto-version`, `pacto-artifact`, `publish`, `fail-on`, `transparency-log` | action inputs of the same name |
+| `comment: true` | `comment: auto`, the default |
+| secrets `registry-username`, `registry-password`, `sign-key`, `sign-key-password` | action inputs of the same name, set from secrets |
+| composite `command: ci` or `publish` | `command: plan` or `publish` |
+| composite `command: validate`, `diff`, `doc` or `impact` | `command: setup`, then `pacto validate`, `pacto diff`, `pacto doc` or `pacto impact` in a `run:` step |
+| `version: latest` | a release version; `latest` is refused |

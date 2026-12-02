@@ -76,7 +76,7 @@ idp_catalog_push() {
 # its signature checked with the public key TRUST; the plan JSON goes to OUT.
 # Returns the CLI's exit code.
 idp_catalog_plan() {
-  reg "$PACTO" block plan offering --start "catalog:oci://$1" --registry "$2" --trust "$3" -o json > "$4" 2>/dev/null
+  reg "$PACTO" block plan offering --start "catalog:oci://$1" --registry "$2" --trust-key "$3" -o json > "$4" 2>/dev/null
 }
 
 # idp_catalog_up PACK REGISTRY TRUST SIGN_KEY — copy PACK into REGISTRY: plan
@@ -86,7 +86,7 @@ idp_catalog_plan() {
 idp_catalog_up() {
   local plan="$WORK/catalog-plan.json" out
   idp_catalog_plan "$1" "$2" "$3" "$plan" || fail "pacto block plan --start catalog:oci://$1 did not plan: $(cat "$plan")"
-  out="$(reg "$PACTO" block publish --plan "$plan" --registry "$2" --trust "$3" --sign-key "$4" --rekor-url= -o json 2>&1)" \
+  out="$(reg "$PACTO" block publish --plan "$plan" --registry "$2" --trust-key "$3" --sign-key "$4" --rekor-url= -o json 2>&1)" \
     || fail "pacto block publish --plan of the catalog $1 failed: $out"
 }
 
@@ -118,6 +118,33 @@ pf_tcp() {
   echo "$pid"
 }
 
+# person USER GROUP — a kubeconfig impersonating USER in GROUP who logged in
+# now.
+person() {
+  local f server ca cert key
+  f="$(mktemp)"
+  server="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.server}')"
+  ca="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].cluster.certificate-authority-data}')"
+  cert="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-certificate-data}')"
+  key="$(kubectl config view --raw --minify -o jsonpath='{.users[0].user.client-key-data}')"
+  cat > "$f" <<YAML
+apiVersion: v1
+kind: Config
+clusters: [{name: kind, cluster: {server: "$server", certificate-authority-data: "$ca"}}]
+users:
+- name: $1
+  user:
+    client-certificate-data: "$cert"
+    client-key-data: "$key"
+    as: $1
+    as-groups: [$2]
+    as-user-extra: {"delivery.pacto.trianalab.io/auth-time": ["$(date -u +%Y-%m-%dT%H:%M:%SZ)"]}
+contexts: [{name: c, context: {cluster: kind, user: $1}}]
+current-context: c
+YAML
+  echo "$f"
+}
+
 # may_approve USER — USER may record an Approval in $APP_NS.
 may_approve() { [ "$(kubectl auth can-i create approvals.delivery.pacto.trianalab.io -n "$APP_NS" --as="$1")" = yes ]; }
 
@@ -139,17 +166,29 @@ YAML
   eventually 60 may_approve "$1" || fail "edit does not let $1 create an Approval: the chart's -edit role was not aggregated"
 }
 
-# settle OP — wait for OP to conclude, carol approving it once when it is
-# held: the step it belongs to proves something else.
+# approve_hold OP — carol records the decision OP's plan asks for with pacto
+# delivery approve, in the cluster: accept-unknown for a VerifyUnknown hold.
+approve_hold() {
+  local decision
+  decision="$(field "$APP_NS" "$1" plan.floor.decision)"
+  [ -n "$decision" ] || [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
+  reg env KUBECONFIG="$(person carol "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
+    --decision "$decision" --note "the kind run approves" >/dev/null \
+    || fail "carol could not approve $APP_NS/$1"
+}
+
+# settle OP — wait for OP to conclude, carol approving each hold once: the
+# step it belongs to proves something else. An operation can be held twice,
+# before it applies (a pre gate Unknown) and after (VerifyUnknown), and each
+# hold asks its own question.
 settle() {
-  local i
+  local i question approved=""
   for i in $(seq 1 80); do
     concluded "$APP_NS" "$1" && return 0
-    if held "$APP_NS" "$1" && [ -z "$(kubectl -n "$APP_NS" get approvals.delivery.pacto.trianalab.io -o json | jq -r --arg o "$1" '.items[] | select(.spec.operation == $o) | .metadata.name')" ]; then
-      echo "  $1 is held ($(field "$APP_NS" "$1" plan.question)): carol approves"
-      reg env KUBECONFIG="$(person_kubeconfig carol "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
-        --decision "$(field "$APP_NS" "$1" plan.floor.decision)" --note "the kind run approves" >/dev/null \
-        || fail "carol could not approve $APP_NS/$1"
+    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
+      echo "  $1 is held ($question): carol approves"
+      approve_hold "$1"
+      approved="$question"
     fi
     [ "$i" = 80 ] || sleep 3
   done
@@ -168,7 +207,7 @@ wait_prov() {
   eventually 120 has_prov "$1" "$2" || fail "no provision of $1 to $2 appeared: $(ops "$APP_NS" | jq -c '[.items[] | {n: .metadata.name, t: .spec.type, to: .spec.params.to, p: .status.phase}]')"
   prov "$1" "$2" | head -1
 }
-plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status.plan | {provision, verdicts, floor, question}'; }
+plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status | {provision: .plan.provision, verdicts: .plan.verdicts, floor: .plan.floor, question}'; }
 
 # The coordinates every starter scenario shares: the team namespaces, the
 # promoter's namespace, the allowed domain and its demo host, Dex's issuer,
@@ -362,6 +401,40 @@ hr_ready() {
 gc_accepted() { [ "$(kubectl get gatewayclasses.gateway.networking.k8s.io "$1" -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ]; }
 issuer_ready() { [ "$(kubectl get clusterissuers.cert-manager.io e2e-ca -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
 
+# starter_compose_rbac — the ClusterRole a platform team adds so Crossplane
+# may compose the kinds the starter Compositions compose.
+starter_compose_rbac() {
+  cat <<'YAML'
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: e2e-crossplane-compose-starter
+  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+rules:
+- apiGroups: [""]
+  resources: [secrets, configmaps, services, persistentvolumeclaims]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [postgresql.cnpg.io]
+  resources: [clusters, scheduledbackups]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [gateway.networking.k8s.io]
+  resources: [gateways, httproutes]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [cert-manager.io]
+  resources: [certificates]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [gateway.envoyproxy.io]
+  resources: [securitypolicies]
+  verbs: [get, list, watch, create, update, patch, delete]
+YAML
+}
+
 # idp_starter_platform — waits for Crossplane, Flux, both HelmReleases and the
 # GatewayClasses; restarts the operator so it runs the Evidence Server and the
 # adapter; Envoy Gateway trusts the run's CA; ClusterIssuer e2e-ca; and the
@@ -404,41 +477,19 @@ YAML
   eventually 60 issuer_ready || fail "the ClusterIssuer e2e-ca never read Ready"
   # Crossplane v2 composes any Kubernetes kind once its core may manage it: the
   # platform team grants the kinds the starter Compositions compose.
-  kubectl apply -f - >/dev/null <<'YAML'
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: e2e-crossplane-compose-starter
-  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
-rules:
-- apiGroups: [""]
-  resources: [secrets, configmaps, services, persistentvolumeclaims]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [apps]
-  resources: [deployments]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [networking.k8s.io]
-  resources: [networkpolicies]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [postgresql.cnpg.io]
-  resources: [clusters, scheduledbackups]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [gateway.networking.k8s.io]
-  resources: [gateways, httproutes]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [cert-manager.io]
-  resources: [certificates]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [gateway.envoyproxy.io]
-  resources: [securitypolicies]
-  verbs: [get, list, watch, create, update, patch, delete]
-YAML
+  starter_compose_rbac | kubectl apply -f - >/dev/null
   pass "pacto-evidence, $ADAPTER and Dex run; Envoy Gateway trusts the run's CA; the ClusterIssuer e2e-ca is Ready"
 }
 
 # offerings [ARGS...] — pacto fleet offerings over the organization's registry
 # and this cluster's trust, as JSON.
-offerings() { reg "$PACTO" fleet offerings --discover "$REG_HOST/acme" --local "" --output-format json "$@" 2>/dev/null; }
+# Once keylesssign wrote the run's private Sigstore root, signatures are
+# verified with it, as the installation's delivery.publishers.trustedRoot.
+offerings() {
+  local root=()
+  [ ! -f "$KEYS/trusted_root.json" ] || root=(--trusted-root "$KEYS/trusted_root.json")
+  reg "$PACTO" fleet offerings --discover "$REG_HOST/acme" --local "" "${root[@]}" --output-format json "$@" 2>/dev/null
+}
 # ref NAME — the copied offering NAME, pinned by digest.
 ref() { echo "oci://$REG_HOST/acme/$1:1.0.0@$(digest_at "acme/$1" 1.0.0)"; }
 # bundle DIR REPO:TAG — pacto push DIR to $REG_HOST/acme/REPO:TAG; prints the digest.
@@ -504,7 +555,7 @@ create() {
   local name="$1" ver="$2" values="$3" dir="$WORK/$1-$2" out
   shift 3
   mkdir -p "$dir"
-  out="$(cd "$dir" && reg "$PACTO" init "$name" --from "$PATH_REF" --owner "$APP_NS" --registry "$REG_HOST/acme" \
+  out="$(cd "$dir" && reg "$PACTO" init "$name" --from "$PATH_REF" --language go --owner "$APP_NS" --registry "$REG_HOST/acme" \
     --trust "$WORK/paths-trust.yaml" --values "$values" --set "service.version=$ver" "$@" 2>&1)" \
     || { echo "$out" >&2; fail "pacto init $name $ver --from $PATH_REF failed"; }
   echo "$out" > "$dir/init.log"
@@ -515,11 +566,37 @@ create() {
 # (empty for one never published).
 c() { local n="C_$1_${2//./_}"; echo "${!n:-}"; }
 d() { local n="D_$1_${2//./_}"; echo "${!n:-}"; }
+# break_glass — kubectl flags that keep the admin's own user and groups for
+# RBAC and add pacto:break-glass.
+break_glass() {
+  local who g
+  who="$(kubectl auth whoami -o json)"
+  echo "--as=$(jq -r .status.userInfo.username <<<"$who")"
+  echo "--as-group=pacto:break-glass"
+  for g in $(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$who"); do echo "--as-group=$g"; done
+}
 # flux NAME [LEVEL] — the deployer account, the OCIRepository the Stage NAME-staging
-# moves and the Kustomization that applies it, in $APP_NS, and the Stage moving
-# it to the deploy artifacts under $REG_HOST/acme/apps/NAME, starting at
-# LEVEL (default auto-nonbreaking).
+# moves and the Kustomization that applies it, in $APP_NS, and the Stage.
+# The apply-ref label makes the OCIRepository a delivery pointer, which
+# admission lets only the GitOps controller or break-glass create; the
+# harness stands in for the organization's GitOps repository under
+# break-glass. The Stage starts at LEVEL (default auto-nonbreaking).
 flux() {
+  local bg
+  mapfile -t bg < <(break_glass)
+  kubectl "${bg[@]}" apply -f - >/dev/null <<YAML || fail "creating the delivery pointer OCIRepository $1 under break-glass was refused"
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: $1
+  namespace: $APP_NS
+  labels: {delivery.pacto.trianalab.io/apply-ref: $1-staging}
+spec:
+  interval: 1m
+  url: oci://$REG_HOST/acme/apps/$1
+  insecure: true
+  ref: {tag: unreleased}
+YAML
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
@@ -540,18 +617,6 @@ kind: RoleBinding
 metadata: {name: $1-deployer, namespace: $APP_NS}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: $1-deployer}
 subjects: [{kind: ServiceAccount, name: $1-deployer}]
----
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: OCIRepository
-metadata:
-  name: $1
-  namespace: $APP_NS
-  labels: {delivery.pacto.trianalab.io/apply-ref: $1-staging}
-spec:
-  interval: 1m
-  url: oci://$REG_HOST/acme/apps/$1
-  insecure: true
-  ref: {tag: unreleased}
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -598,12 +663,12 @@ deliver() {
   runs "$APP_NS" "$1-staging" "$(d "$1" "$2")" || fail "$1-staging points at $(pointer "$APP_NS" "$1-staging"), want $(d "$1" "$2")"
 }
 # provisioned NAME VERSION — the provision Operation of NAME VERSION
-# concludes Succeeded/Unknown (handed to the adapter); prints it.
+# concludes Succeeded/Unverified (handed to the adapter); prints it.
 provisioned() {
   local p
   p="$(wait_prov "$1-staging" "$(c "$1" "$2")")"
   settle "$p" >&2 || true
-  wait_concluded "$APP_NS" "$p" Succeeded/Unknown >&2
+  wait_concluded "$APP_NS" "$p" Succeeded/Unverified >&2
   echo "$p"
 }
 xr() { kubectl -n "$APP_NS" get "$1.$GROUP" "$2" -o json 2>/dev/null; }

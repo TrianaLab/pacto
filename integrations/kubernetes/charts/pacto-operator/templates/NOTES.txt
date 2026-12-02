@@ -273,13 +273,12 @@ Pacto detected (inferred, as of {{ regexReplaceAll $unsafe (toString (get $detec
 {{- end }}
 {{- if $registryHint }}
 
-Most of the namespaces Pacto read pull from that registry. To push contracts
-there from CI (a proposal; review it before you use it):
+Most of the namespaces Pacto read pull from that registry. To publish
+contracts there from CI (a proposal; review it before you use it), run
+pacto ci init in the repository and give its trianalab/pacto steps:
 
-  - uses: trianalab/pacto-actions@v1
     with:
-      command: push
-      ref: {{ $registryHint }}
+      registry: {{ $registryHint | trimPrefix "oci://" | trimSuffix "/<service>:<version>" }}
 {{- end }}
 {{- if $exposureHint }}
 

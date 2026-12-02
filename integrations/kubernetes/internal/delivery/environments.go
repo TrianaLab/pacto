@@ -108,6 +108,12 @@ type EnvironmentReconciler struct {
 	// RetireAfter is how long a managed Stage whose environment stopped being
 	// desired, or expired, is kept before it is retired.
 	RetireAfter time.Duration
+	// EnvironmentOfferings are the rungs of the installation ladder an
+	// offering builds (delivery.environments.offerings), by rung name.
+	EnvironmentOfferings map[string]contract.EnvironmentOffering
+	// ProvisionEnvironments raises the provision operations of the
+	// environments declared on an offering (profile idp).
+	ProvisionEnvironments bool
 	// Events and CDEvents report each managed Stage created and deleted;
 	// the StageReconciler and the recorder report only hand-written ones.
 	Events   record.EventRecorder
@@ -125,6 +131,10 @@ type EnvironmentReconciler struct {
 	last    ladderRead
 	// maxServices lowers orgindex.MaxServices in tests.
 	maxServices int
+	// declMu guards declared, what the last pass read the environment
+	// declarations from, which the operation reconciler reads.
+	declMu   sync.Mutex
+	declared declared
 }
 
 // SetupWithManager registers the pass on Namespace and, when the cluster
@@ -135,7 +145,8 @@ func (r *EnvironmentReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return nil
 	}
 	b := ctrl.NewControllerManagedBy(mgr).Named("delivery-environments").
-		Watches(&corev1.Namespace{}, handler.EnqueueRequestsFromMapFunc(onePass))
+		Watches(&corev1.Namespace{}, handler.EnqueueRequestsFromMapFunc(onePass)).
+		Watches(&dv1.Operation{}, handler.EnqueueRequestsFromMapFunc(environmentToPass))
 	pacto := schema.GroupVersionKind{Group: gvkPactoList.Group, Version: gvkPactoList.Version, Kind: "Pacto"}
 	if _, err := mgr.GetRESTMapper().RESTMapping(pacto.GroupKind(), pacto.Version); err == nil {
 		u := &unstructured.Unstructured{}
@@ -480,6 +491,9 @@ type placementState struct {
 	desired  map[string]string
 	unsure   map[string]bool
 	complete bool
+	// accepted is the newest accepted revision of each service read: what
+	// environments are declared on an offering by.
+	accepted []delivery.AcceptedRevision
 	// events are what the pass reports once it wrote the state.
 	events []envEvent
 	// gateOnly names the products that own promotion here
@@ -556,10 +570,12 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	return st.unread, err
 }
 
-// finishPass keeps the trusted root of the pointers Pacto created, retires
+// finishPass raises the provision operations of declared environments,
+// keeps the trusted root of the pointers Pacto created, retires
 // what is due (nothing while another tool owns promotion), bounds the private state, writes it with rows and then
 // reports the environment events it records.
 func (r *EnvironmentReconciler) finishPass(ctx context.Context, rows []delivery.PlacementRow, st *placementState) error {
+	r.raiseEnvironments(ctx, st)
 	r.syncTrustedRoot(ctx, st)
 	if len(st.gateOnly) == 0 {
 		r.retireManaged(ctx, st)
@@ -644,6 +660,7 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 		st.unsure[envKey(domain, name, "")] = true
 		return nil
 	}
+	st.accepted = append(st.accepted, acceptedRevision(svc, bundleRepo, v, c))
 	rec, _ := contract.ReadInferredRecord(b.FS)
 	artifact, ok := deployArtifact(c, rec)
 	if !ok {

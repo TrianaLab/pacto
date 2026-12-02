@@ -44,7 +44,7 @@ The agent subscribes to one or more topics:
 
 | Topic | Notifies |
 |---|---|
-| `pacto://changes/fleet` | A version published |
+| `pacto://changes/fleet` | A version published, or a new service seen running without one |
 | `pacto://changes/attention` | An attention item opened or closed |
 | `pacto://changes/clusters` | A cluster turned unreachable or reachable again |
 | `pacto://changes/delivery` | An environment running another version, and an operation the agent proposed concluding or being blocked |
@@ -88,6 +88,12 @@ runs.
 | `pacto_investigate` | Start at the attention list, drill in to the origin and drill out to the consumers it affects | `pacto://flows/attention` |
 | `pacto_promote` | Read readiness, plan the promote, name the consumers it affects, propose it and follow the outcome | `pacto://flows/stages` |
 | `pacto_create_infrastructure` | Find an offering, add it with tunable parameters only, plan the provision and go on only when its gates pass | `pacto://flows/offerings` |
+
+Three more prompts hand an agent one problem, a whole scope or a decision:
+`fix_problem`, `fix_all_in_scope` and `prepare_decision`. Each carries the
+task alone. A code only a person clears becomes a decision the agent
+prepares and never takes. `pacto fleet status --agent-prompt` and the
+dashboard API give the same text.
 
 Every write follows one pattern: plan, impact, confirm or sign, result and
 the outcome by subscription with the correlation id. The agent plans and

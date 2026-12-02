@@ -34,6 +34,26 @@ func TestChangeArgsChange(t *testing.T) {
 	}
 }
 
+// TestChangeArgsGoldenPathOptions: language picks a golden path's skeleton
+// and variables set its template variables; neither goes with another start.
+func TestChangeArgsGoldenPathOptions(t *testing.T) {
+	c, err := ChangeArgs{Start: json.RawMessage(`{"golden_path":"oci://r/g:1@sha256:d"}`), Language: "go"}.Change()
+	if err != nil || c.Start.Skeleton != "go" {
+		t.Fatalf("%v %+v", err, c.Start)
+	}
+	if _, err := (ChangeArgs{Start: json.RawMessage(`{"workload":"w"}`), Language: "go"}).Change(); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	c, err = ChangeArgs{Start: json.RawMessage(`{"golden_path":"oci://r/g:1@sha256:d"}`), Variables: map[string]any{"replicas": 3}}.Change()
+	if err != nil || c.Start.Variables["replicas"] != 3 {
+		t.Fatalf("%v %+v", err, c.Start)
+	}
+	if _, err := (ChangeArgs{Variables: map[string]any{"replicas": 3}}).Change(); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
+// isCode is whether err is a refusal with code.
 func isCode(err error, code refusal.Code) bool {
 	r, ok := refusal.As(err)
 	return ok && r.Code == code

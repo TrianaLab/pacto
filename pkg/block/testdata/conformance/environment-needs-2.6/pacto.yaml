@@ -1,0 +1,12 @@
+pactoVersion: "2.5"
+service:
+  name: payments
+  version: 0.9.0
+environments:
+  - name: pr-482
+    file: environments/pr-482.yaml
+    lifetime: temporary
+    expires: "2099-01-01T00:00:00Z"
+    offering:
+      ref: oci://reg.example/offerings/environment-vcluster:1.0.0@sha256:pg
+      compatibility: ^1.0.0

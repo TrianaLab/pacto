@@ -19,6 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
@@ -31,9 +32,10 @@ import (
 // with what runs and reports it; it moves the workload to managed only on a
 // provision update whose Wrap is manage, by annotating the composite
 // WrapManaged, which the composition copies to each composed resource's
-// annotation and managementPolicies (never Delete, so a delete orphans).
+// annotation and managementPolicies (never Delete, so a delete orphans),
+// and the relation wrapped, since ownership moved to Pacto.
 const (
-	AnnotationWrapPhase = "pacto.trianalab.io/wrap-phase"
+	AnnotationWrapPhase = block.AnnotationWrapPhase
 	WrapObserve         = "observe"
 	WrapManaged         = "managed"
 )
@@ -197,12 +199,16 @@ func (r *Runner) wrapped(ctx context.Context, xr *unstructured.Unstructured) (bo
 	return st.wrapped, err
 }
 
-// wrapState reads the composed resources xr references. One not created
-// yet was never compared with what runs, so the wrap is not observed in
-// whole; any other failed read is an error.
-//
-// ponytail: the resource is the kind lowercased plus s, which holds for the
-// Release and Object a wrap composes; read the RESTMapper if it composes more.
+// wrapComposes is the group of each kind a wrap composes: the namespaced
+// Helm Release and Kubernetes Object, the only composed kinds the adapter
+// may read (templates/idp/crossplane-adapter-rbac.yaml).
+var wrapComposes = map[string]string{"Release": "helm.m.crossplane.io", "Object": "kubernetes.m.crossplane.io"}
+
+// wrapState reads the composed resources xr references that a wrap can
+// compose; any other kind (a ConfigMap an offering composes directly) is
+// never a wrap and is not read. One not created yet was never compared with
+// what runs, so the wrap is not observed in whole; any other failed read is
+// an error.
 func (r *Runner) wrapState(ctx context.Context, xr *unstructured.Unstructured, sensitive map[string]bool) (wrapState, error) {
 	refs, _, _ := unstructured.NestedSlice(xr.Object, "spec", "crossplane", "resourceRefs")
 	st := wrapState{observed: true}
@@ -212,7 +218,7 @@ func (r *Runner) wrapState(ctx context.Context, xr *unstructured.Unstructured, s
 		kind, _ := m["kind"].(string)
 		name, _ := m["name"].(string)
 		gv, err := schema.ParseGroupVersion(apiVersion)
-		if err != nil || kind == "" || name == "" {
+		if group, ok := wrapComposes[kind]; err != nil || name == "" || !ok || group != gv.Group {
 			continue
 		}
 		u, err := r.Dynamic.Resource(gv.WithResource(strings.ToLower(kind)+"s")).Namespace(xr.GetNamespace()).Get(ctx, name, metav1.GetOptions{})

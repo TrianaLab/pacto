@@ -19,8 +19,9 @@ type flowPrompt struct {
 	steps  func(args map[string]string, s served) []string
 }
 
-// flowPrompts lead an agent through the three common flows. They are text
-// over Pacto's own tools and call nothing themselves.
+// flowPrompts lead an agent through the three common flows and the shared
+// agent prompts. They are text over Pacto's own tools and call nothing
+// themselves.
 var flowPrompts = []flowPrompt{
 	{&mcpsdk.Prompt{Name: "pacto_create_infrastructure", Title: "Create infrastructure from an offering",
 		Description: "Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, plan the provision and proceed only when its gates pass.",
@@ -40,6 +41,7 @@ var flowPrompts = []flowPrompt{
 			{Name: "service", Description: "The service to investigate"},
 			{Name: "attention_code", Description: "The attention code to investigate, such as one pacto_fleet_attention lists"},
 		}}, investigateSteps},
+	fixProblemPrompt, fixAllPrompt, prepareDecisionPrompt,
 }
 
 // registerPrompts adds the flow prompts. Each names only the tools server
@@ -47,6 +49,9 @@ var flowPrompts = []flowPrompt{
 func registerPrompts(server *mcpsdk.Server) {
 	for _, p := range flowPrompts {
 		server.AddPrompt(p.prompt, func(ctx context.Context, req *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+			if err := checkPromptArgs(p, req.Params.Arguments); err != nil {
+				return nil, err
+			}
 			text := promptText(p.prompt.Title, p.steps(req.Params.Arguments, servedNames(ctx, server)))
 			return &mcpsdk.GetPromptResult{Description: p.prompt.Description,
 				Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: text}}}}, nil

@@ -7,7 +7,9 @@
 package catalog
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,6 +24,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/cmd/gencatalogpack/catalogsrc"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/catalogpack"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -172,8 +175,9 @@ var (
 	imageRef  = regexp.MustCompile(`"([a-z0-9.-]+\.[a-z]+(?:/[a-z0-9._-]+)+:[\w.-]+[^"]*)"`)
 	pinned    = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 	digestPin = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	// A Flux GitRepository a composition composes is pinned by commit.
-	gitRef = regexp.MustCompile(`(?s)kind: GitRepository\n.*?\n\s*ref:\s*\{?\s*commit:\s*"?([0-9a-f]*)`)
+	// A mirrored upstream chart: an OCIRepository on the release's mirror,
+	// pinned by digest.
+	mirrorRef = regexp.MustCompile(`url: oci://ghcr\.io/trianalab/pacto/mirror/([a-z0-9-]+)\n\s*ref: \{digest: (sha256:[0-9a-f]{64})\}`)
 )
 
 func TestCatalogPinsByDigest(t *testing.T) {
@@ -195,10 +199,16 @@ func TestCatalogPinsByDigest(t *testing.T) {
 		// member operator chart, read from the host install's ConfigMap
 		// (pacto-operator-idp-member), so the inner operator matches the
 		// host and an operator release never changes a published entry.
-		if n := strings.Count(string(b), "kind: GitRepository\n"); n > 0 {
-			got := gitRef.FindAllStringSubmatch(string(b), -1)
-			if len(got) != n || slices.ContainsFunc(got, func(m []string) bool { return len(m[1]) != 40 }) {
-				t.Errorf("%s: a GitRepository is not pinned by commit", p)
+		// Every other upstream chart is pinned by OCI digest: a Git commit
+		// or a tag is not a pin, and a chart with no OCI release is
+		// mirrored byte for byte (release/mirror/<chart>).
+		if strings.Contains(string(b), "kind: GitRepository\n") {
+			t.Errorf("%s: an upstream chart comes from a GitRepository; pin it by OCI digest", p)
+		}
+		for _, m := range mirrorRef.FindAllStringSubmatch(string(b), -1) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", "release", "mirror", m[1], "manifest.json"))
+			if err != nil || fmt.Sprintf("sha256:%x", sha256.Sum256(raw)) != m[2] {
+				t.Errorf("%s: mirror %s pins %s, release/mirror/%s/manifest.json is another digest (%v)", p, m[1], m[2], m[1], err)
 			}
 		}
 	})
@@ -238,6 +248,9 @@ func TestCatalogHasNoCredentials(t *testing.T) {
 	}
 }
 
+// TestGoldenPathsDeclareReadiness: every golden path declares readiness
+// with a tls-certificate claim and a closed template variables schema
+// (KB-S8-1), which the block suite renders at each variable's bounds.
 func TestGoldenPathsDeclareReadiness(t *testing.T) {
 	s := source(t)
 	paths := entries(s, catalogpack.KindTemplate)
@@ -248,6 +261,10 @@ func TestGoldenPathsDeclareReadiness(t *testing.T) {
 		b, err := s.Bundle(t.Context(), e)
 		if err != nil {
 			t.Fatal(err)
+		}
+		var vars map[string]any
+		if data, err := fs.ReadFile(b.FS, block.VariablesFile); err != nil || json.Unmarshal(data, &vars) != nil || vars["additionalProperties"] != false {
+			t.Errorf("%s: no closed %s (%v)", e.Name, block.VariablesFile, err)
 		}
 		r := b.Contract.Readiness
 		if r == nil || r.MinScore == nil || len(r.Claims) == 0 {
@@ -305,21 +322,21 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 8 || kinds[catalogpack.KindTemplate] != 2 || kinds[catalogpack.KindPackage] != 8 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 15 || kinds[catalogpack.KindTemplate] != 3 || kinds[catalogpack.KindPackage] != 15 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each offering it consumes at the digest the pack
 	// lists, and says so in its references.
-	gp := built.Bundles["go-http-postgres"]
+	gp := built.Bundles["http-postgres"]
 	for _, ref := range []string{"postgresql", "bucket"} {
 		want := "oci://" + base + "/catalog/" + ref + ":1.0.0@" + digests["offering/"+ref]
 		if !strings.Contains(string(gp.RawYAML), want) {
-			t.Errorf("go-http-postgres does not reference %s", want)
+			t.Errorf("http-postgres does not reference %s", want)
 		}
 	}
 	for _, e := range p.Entries {
-		if e.Name == "go-http-postgres" && !slices.Equal(e.References, []string{"postgresql", "bucket"}) {
-			t.Errorf("go-http-postgres references %v", e.References)
+		if e.Name == "http-postgres" && !slices.Equal(e.References, []string{"postgresql", "bucket"}) {
+			t.Errorf("http-postgres references %v", e.References)
 		}
 	}
 }

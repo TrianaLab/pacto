@@ -22,6 +22,7 @@
   import { formatDate } from '../lib/dateFormat.ts';
   import LazyView from '../components/LazyView.svelte';
   import DetectedProviders from '../components/DetectedProviders.svelte';
+  import RepositoryCIFigure from '../components/RepositoryCIFigure.svelte';
   import ConnectAgent from '../components/ConnectAgent.svelte';
   import { loadTrustFigure } from '../lib/lazyFigures.ts';
   import HelpTip from '../components/HelpTip.svelte';
@@ -195,6 +196,7 @@
             <bdi title={c.name || c.id}>{c.name || c.id}</bdi>
             <span class="sc-word">{clusterWord(c)}</span>
             {#if link}<span class="sc-link" title={link}>{link}</span>{/if}
+            {#if c.producedBy}<a class="sc-link" href={fleetEntityUrl('environment', c.producedBy.name)} data-testid="cluster-produced-for" title={`Produced for environment ${c.producedBy.name}${c.producedBy.offering ? ` by offering ${c.producedBy.offering}` : ''}`}>produced for environment <bdi>{c.producedBy.name}</bdi></a>{/if}
             <HelpTip label={`cluster ${c.name || c.id}`} text={clusterReason(c) + approvedWords(approved.get(c.id)) + linkTip(c, approved.has(c.id))} />
           </li>
         {/each}
@@ -242,6 +244,7 @@
   {/if}
 
   <DetectedProviders {refreshTick} />
+  <RepositoryCIFigure {refreshTick} />
   <!-- installation.mcp from App's capabilities: where an agent connects. -->
   <ConnectAgent {mcp} />
 

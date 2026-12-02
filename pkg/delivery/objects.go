@@ -61,7 +61,9 @@ type Request struct {
 	Undoes string `json:"undoes,omitempty"`
 	// Record is the id of the upstream stand-in an acknowledge accepts.
 	Record string `json:"record,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	// Restore is what a restore brings back and where.
+	Restore *RestoreParams `json:"restore,omitempty"`
+	Reason  string         `json:"reason,omitempty"`
 	// CorrelationID ties the change to an incident or another change (a
 	// ticket id). It is kept with the change and its record and is not part
 	// of the intent digest, so setting it never stales a plan.
@@ -75,6 +77,9 @@ type Request struct {
 	IntentDigest string `json:"intentDigest,omitempty"`
 	// Name of the Operation to create; empty generates one.
 	Name string `json:"name,omitempty"`
+	// Sandbox, with Type delivery.pacto.trianalab.io/provision, asks for a
+	// sandbox instance of an offering on the Stage, deleted once it expires.
+	Sandbox *SandboxParams `json:"sandbox,omitempty" doc:"provision: a sandbox instance of an offering, deleted once it expires"`
 }
 
 // MemberMode reports whether r is a member request: no Stage, and a

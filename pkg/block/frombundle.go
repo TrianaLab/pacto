@@ -8,6 +8,7 @@ import (
 	"path"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -15,7 +16,8 @@ import (
 // reads it, at r: an offering when it declares service.offering (its
 // parameters are its one configuration's inline schema; a ref, more than
 // one configuration or a schema file the bundle does not hold leaves them
-// unread), a golden path when it declares service.template, else a
+// unread), a golden path when it declares service.template (its
+// parameters are its template variables, VariablesFile), else a
 // service. What it requires is its configuration refs and the producers its
 // producers file names (one that does not read fails suite check 6). Its
 // signer is left unknown: nothing here verified a signature. A published
@@ -27,7 +29,7 @@ func FromBundle(r Ref, c *contract.Contract, files map[string][]byte) Block {
 		out.Kind, out.Name = KindOffering, c.Service.Offering
 		out.Params, out.ParamsUnread = offeringParams(c.Configurations, files)
 	case c.Service.Template != nil:
-		out.Kind = KindGoldenPath
+		out.Kind, out.Params = KindGoldenPath, templateVariables(files)
 	}
 	for _, i := range c.Interfaces {
 		out.Produces = append(out.Produces, Output{Kind: "interface", Name: i.Name})
@@ -63,6 +65,15 @@ func offeringParams(cfgs []contract.Configuration, files map[string][]byte) (sch
 	return doc, ""
 }
 
+// declarationsFile is the file a kind's declarations are: a producer's
+// declaration, a contract otherwise.
+func declarationsFile(kind Kind) string {
+	if kind == KindProducer {
+		return producer.File
+	}
+	return "pacto.yaml"
+}
+
 // draftOf is the block plan p would publish, as the suite and the
 // parameter checks read it: its declarations and files read as a published
 // block's are, at the version they declare (the change's when they declare
@@ -76,7 +87,7 @@ func draftOf(p Plan) Block {
 	}
 	var b Block
 	if len(p.Declarations) > 0 {
-		files["pacto.yaml"] = p.Declarations
+		files[declarationsFile(c.Kind)] = p.Declarations
 	}
 	if decl, err := contract.Parse(bytes.NewReader(files["pacto.yaml"])); err == nil {
 		b = FromBundle(Ref{}, decl, files)
@@ -85,7 +96,7 @@ func draftOf(p Plan) Block {
 		b = Block{Files: files, Requires: reqs, ParamsUnread: "the draft's declarations do not parse: " + err.Error()}
 	}
 	b.Kind, b.Name, b.Version = c.Kind, p.Name, cmp.Or(b.Version, c.Version)
-	b.Ref = Ref{Repo: path.Join(c.Registry, p.Name), Version: b.Version}
+	b.Ref = Ref{Repo: repoOf(c.Kind, c.Registry, p.Name), Version: b.Version}
 	if p.Params != nil {
 		b.Params, b.ParamsUnread = p.Params, ""
 	}

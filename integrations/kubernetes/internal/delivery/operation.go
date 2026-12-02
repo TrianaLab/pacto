@@ -124,6 +124,9 @@ func (r *OperationReconciler) Reconcile(ctx context.Context, req reconcile.Reque
 		}
 		return r.expire(ctx, op)
 	}
+	if op.Spec.Environment != "" {
+		return r.environmentStep(ctx, op)
+	}
 	stage, err := r.stageOf(ctx, op)
 	if err != nil {
 		return reconcile.Result{}, err
@@ -196,7 +199,10 @@ func (r *OperationReconciler) requeue() (reconcile.Result, error) {
 // missed.
 func (r *OperationReconciler) saveHeld(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, error) {
 	event(r.Events, op, true, "Held", op.Status.Reason+": "+op.Status.Question)
-	a, _ := delivery.AccessFor(stage.Spec, stage.Namespace)
+	a := environmentAccess(op)
+	if op.Spec.Environment == "" {
+		a, _ = delivery.AccessFor(stage.Spec, stage.Namespace)
+	}
 	switch {
 	case a.Unverified != "":
 		event(r.Events, op, true, "ApproverUnverified", "no approval can count: "+a.Unverified+"; only break-glass can override")
@@ -220,7 +226,7 @@ func (r *OperationReconciler) pending(ctx context.Context, op *dv1.Operation, st
 	if res, done, err := r.preApplyExits(ctx, op, stage); done {
 		return res, err
 	}
-	if op.Spec.Type == delivery.TypePromote {
+	if op.Spec.Type == delivery.TypePromote && op.Spec.Environment == "" {
 		newer, err := r.newerPromote(ctx, op)
 		if err != nil {
 			return reconcile.Result{}, err
@@ -318,10 +324,13 @@ func unconsume(op *dv1.Operation, recheck bool) string {
 // level (LevelRefusal). A service-wide raise concludes at once too, after it
 // lifted the Stages (applyRamp), so its record names what it lifted.
 func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage *dv1.Stage, recheck bool) (reconcile.Result, error) {
-	if recheck && (op.Spec.Type == delivery.TypePromote || op.Spec.Type == delivery.TypeAutonomy || op.Spec.Type == delivery.TypeAutonomyRamp || op.Spec.Type == delivery.TypeProvision) {
+	if recheck && rechecks(op.Spec.Type) {
 		if res, done, err := r.recheckPlan(ctx, op, stage); done {
 			return res, err
 		}
+	}
+	if op.Spec.Environment != "" {
+		return r.handOffEnvironment(ctx, op, recheck)
 	}
 	if op.Spec.Facet == delivery.FacetLevel {
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
@@ -356,8 +365,8 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 	case err != nil:
 		return reconcile.Result{}, err
 	}
-	if op.Spec.Facet == delivery.FacetProvision {
-		// A provision moves no pointer: holding the provision lock, it hands
+	if delivery.HandsOffIntent(op.Spec.Type) {
+		// A provision or restore moves no pointer: holding the provision lock, it hands
 		// the plan it was approved for to the provider's adapter, which the
 		// recorder's intent carries. Whether the adapter made it shows in
 		// Resources, never here.
@@ -401,6 +410,12 @@ func (r *OperationReconciler) recheckPlan(ctx context.Context, op *dv1.Operation
 	return reconcile.Result{}, false, nil
 }
 
+// rechecks reports whether an approved operation of type typ re-checks its
+// gates before it takes the lock.
+func rechecks(typ string) bool {
+	return typ == delivery.TypePromote || typ == delivery.TypeAutonomy || typ == delivery.TypeAutonomyRamp || delivery.HandsOffIntent(typ)
+}
+
 // takeLock takes op's facet lock on the fresh Stage s, or says why it cannot:
 // errConcluded on a stale read, errWait with what it waits for while another
 // operation holds the lock or the Stage is frozen, errPointerMoved when
@@ -422,7 +437,7 @@ func (r *OperationReconciler) takeLock(ctx context.Context, op *dv1.Operation, s
 	if s.Status.Frozen && op.Spec.Type == delivery.TypePromote {
 		return "the Stage is frozen: " + s.Status.FrozenReason, errWait
 	}
-	if op.Spec.Facet != delivery.FacetProvision && s.Status.Pointer != op.Spec.Params.From {
+	if op.Spec.Facet != delivery.FacetProvision && op.Spec.Facet != delivery.FacetRestore && s.Status.Pointer != op.Spec.Params.From {
 		return "", errPointerMoved
 	}
 	if s.Status.Locks == nil {
@@ -537,7 +552,7 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 		}
 		return r.requeue()
 	}
-	if err := r.Environments.confirmPlacement(ctx, op, stage); err != nil {
+	if err := errors.Join(r.Environments.confirmPlacement(ctx, op, stage), r.Environments.wireConnections(ctx, stage, a)); err != nil {
 		op.Status.Message = err.Error()
 		return r.save(ctx, op)
 	}

@@ -82,10 +82,18 @@ section "push this build's operator chart to the in-cluster registry"
 install_registry
 REG_PF_PID="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
 TGZ="$(package_chart "$PACTO_CHART")"
-helm push "$TGZ" "oci://127.0.0.1:${LOCAL_REG_PORT}/charts" --plain-http >/dev/null || fail "helm push of the operator chart failed"
+pushed="$(helm push "$TGZ" "oci://127.0.0.1:${LOCAL_REG_PORT}/charts" --plain-http 2>&1)" || fail "helm push of the operator chart failed: $pushed"
+CHART_DIGEST="$(grep -oE 'sha256:[0-9a-f]{64}' <<<"$pushed" | head -1)"
+[ -n "$CHART_DIGEST" ] || fail "helm push named no digest: $pushed"
+# The vcluster chart the package pins by digest is mirrored byte for byte, so
+# the in-cluster copy has the same digest the release mirror serves.
+bash "$_PACTO_ROOT/release/mirror/push.sh" push "127.0.0.1:${LOCAL_REG_PORT}/mirror" >/dev/null || fail "mirroring the vcluster chart failed"
 kill "$REG_PF_PID" 2>/dev/null || true
 MEMBER_CHART="oci://$REG_HOST/charts/pacto-operator"
-pass "pushed pacto-operator $CHART_VER to $MEMBER_CHART"
+# The composition pulls the member chart by digest only (KB-S13-1).
+MEMBER_DIGEST="$(awk '/^Digest:/ {print $2}' <<<"$pushed")"
+[[ "$MEMBER_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "helm push printed no chart digest: $pushed"
+pass "pushed pacto-operator $CHART_VER to $MEMBER_CHART@$MEMBER_DIGEST"
 
 section "helm install pacto: profile idp with Flux, Crossplane, Envoy Gateway, cert-manager and the member chart"
 MEMBER_VALUES="$(jq -nc --arg op "$OP_REPO" --arg dl "$DL_REPO" --arg v "$VER" \
@@ -97,11 +105,11 @@ helm install pacto-operator "$PACTO_CHART" -n "$NS" --set profile=idp \
   --set fullnameOverride=pacto-operator --set "insecureRegistries[0]=$REG_HOST" \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
   --set "delivery.insecureRegistries[0]=$REG_HOST" \
-  --set idp.member.chart="$MEMBER_CHART" --set-json "idp.member.values=$MEMBER_VALUES" \
+  --set idp.member.chart="$MEMBER_CHART" --set idp.member.chartDigest="$MEMBER_DIGEST" --set-json "idp.member.values=$MEMBER_VALUES" \
   --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"
-member_cm() { kubectl -n "$NS" get configmap pacto-operator-idp-member -o json | jq -e --arg c "$MEMBER_CHART" --arg v "$CHART_VER" \
-  '.data.chart == $c and .data.version == $v and .data.insecure == "true" and (.data.values | contains("pullPolicy: Never"))' >/dev/null; }
-member_cm || fail "pacto-operator-idp-member does not name $MEMBER_CHART $CHART_VER over plain HTTP with the member values"
+member_cm() { kubectl -n "$NS" get configmap pacto-operator-idp-member -o json | jq -e --arg c "$MEMBER_CHART" --arg v "$CHART_VER" --arg d "$MEMBER_DIGEST" \
+  '.data.chart == $c and .data.version == $v and .data.digest == $d and .data.insecure == "true" and (.data.values | contains("pullPolicy: Never"))' >/dev/null; }
+member_cm || fail "pacto-operator-idp-member does not name $MEMBER_CHART $CHART_VER@$MEMBER_DIGEST over plain HTTP with the member values"
 wait_ready crossplane 180s >/dev/null || fail "the Crossplane Deployment is not Ready"
 for c in "${CONTROLLERS[@]}"; do
   kubectl -n flux-system rollout status "deploy/$c" --timeout=180s >/dev/null || fail "Flux $c is not Ready"
@@ -143,7 +151,12 @@ YAML
 eventually 60 kubectl apply -f "$PKG/xrd.yaml" >/dev/null || fail "the XRD $XRD was never accepted"
 kubectl wait --for=condition=Established "compositeresourcedefinitions.apiextensions.crossplane.io/$XRD" --timeout=120s >/dev/null \
   || fail "the XRD $XRD never read Established"
-kubectl apply -f "$PKG/composition-vcluster-small.yaml" -f "$PKG/composition-vcluster-standard.yaml" >/dev/null
+# The Compositions as published, their chart mirror read from the in-cluster
+# registry at the same digest.
+for c in small standard; do
+  echo "---" # the files start with comments, not a separator: one document each
+  sed -e "s|url: oci://ghcr.io/trianalab/pacto/mirror/\(.*\)|url: oci://$REG_HOST/mirror/\1\n              insecure: true|" "$PKG/composition-vcluster-$c.yaml"
+done | kubectl apply -f - >/dev/null
 kubectl wait --for=condition=Healthy functions.pkg.crossplane.io --all --timeout=300s >/dev/null \
   || fail "the Function never read Healthy: $(kubectl get functions.pkg.crossplane.io -o wide)"
 pass "Crossplane serves $XRD with the Compositions vcluster-small and vcluster-standard"
@@ -163,7 +176,7 @@ xr_ready() { [ "$(kubectl -n "$APP_NS" get "$XRD" "$XR_NAME" -o jsonpath='{.stat
 eventually 300 xr_ready || fail "the VCluster $XR_NAME never read Ready"
 STATUS="$(kubectl -n "$APP_NS" get "$XRD" "$XR_NAME" -o json | jq -c .status)"
 KUBECONFIG_SECRET="$(jq -r .kubeconfigSecret <<<"$STATUS")"
-ISSUER="$(jq -r .oidcIssuer <<<"$STATUS")"
+ISSUER="$(jq -r .cluster.oidcIssuer <<<"$STATUS")"
 if [ "$KUBECONFIG_SECRET" != "$XR_NAME-kubeconfig" ] || [ "$ISSUER" != "https://$XR_NAME.$APP_NS.svc" ] \
   || ! jq -e '.expiresAt | test("^[0-9-]+T[0-9:]+Z$")' <<<"$STATUS" >/dev/null; then
   fail "the VCluster status names no kubeconfig Secret, issuer or expiry: $STATUS"
@@ -173,7 +186,7 @@ pass "VCluster $XR_NAME is Ready: kubeconfig $KUBECONFIG_SECRET, issuer $ISSUER,
 section "member_baseline: the operator, Envoy Gateway and cert-manager inside the virtual cluster"
 TIMING_PHASE=member_baseline
 VC_KUBECONFIG="$(mktemp)"
-kubectl -n "$APP_NS" get secret "$KUBECONFIG_SECRET" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
+kubectl -n "$APP_NS" get secret "$KUBECONFIG_SECRET" -o jsonpath='{.data.kubeconfig}' | base64 -d > "$VC_KUBECONFIG"
 grep -q "server: https://$XR_NAME.$APP_NS.svc:443" "$VC_KUBECONFIG" || fail "the kubeconfig does not name the in-cluster server"
 VC_PF_PID="$(NS="$APP_NS" pf "$LOCAL_VC_PORT" "svc/$XR_NAME" 443)"
 # vc ARGS... — kubectl against the virtual cluster through the port-forward,
@@ -182,7 +195,10 @@ vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_
 operator_available() { [ "$(vc -n "$NS" get deploy pacto-operator -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' 2>/dev/null)" = True ]; }
 eventually 200 operator_available || fail "the operator Deployment inside the virtual cluster never read Available"
 inner_ver="$(vc -n "$NS" get deploy pacto-operator -o jsonpath='{.metadata.labels.helm\.sh/chart}')"
-[ "$inner_ver" = "pacto-operator-$CHART_VER" ] || fail "the member operator runs chart $inner_ver, the host $CHART_VER"
+# Flux's helm-controller installs a chart from an OCIRepository as
+# VERSION+<the artifact digest's first 12 hex>, and Helm's label writes + as _.
+want_ver="pacto-operator-${CHART_VER}_$(cut -c8-19 <<<"$CHART_DIGEST")"
+[ "$inner_ver" = "$want_ver" ] || fail "the member operator runs chart $inner_ver, not the pushed $want_ver"
 hr_ready() { [ "$(vc -n "$NS" get helmreleases.helm.toolkit.fluxcd.io "$1" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
 for hr in pacto-operator-envoy-gateway pacto-operator-cert-manager; do
   eventually 300 hr_ready "$hr" || fail "the HelmRelease $hr inside the virtual cluster never read Ready: $(vc -n "$NS" get helmreleases.helm.toolkit.fluxcd.io -o wide 2>&1)"

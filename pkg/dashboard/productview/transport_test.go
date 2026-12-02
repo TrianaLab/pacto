@@ -96,7 +96,7 @@ func walkHrefs(v any) (count, empty int) {
 // productPayloadCount reports how many kind payloads a transport detail populated.
 func productPayloadCount(pd *ProductEntityDetail) int {
 	n := 0
-	for _, ok := range []bool{pd.Service != nil, pd.Revision != nil, pd.Target != nil, pd.Owner != nil, pd.Source != nil} {
+	for _, ok := range []bool{pd.Service != nil, pd.Revision != nil, pd.Target != nil, pd.Owner != nil, pd.Source != nil, pd.Repository != nil} {
 		if ok {
 			n++
 		}
@@ -145,6 +145,33 @@ func TestProductDetail_AllKindsHrefs(t *testing.T) {
 		}
 		assertNoEmptyHrefs(t, c.kind, pd)
 	}
+	d, err := repositoryFleetQuery(t).EntityDetail(fleet.KindRepository, "github.com/acme/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pd := ToEntityDetail(d)
+	if productPayloadCount(pd) != 1 || len(pd.Repository.Publishes) != 1 || len(pd.Repository.Owners) != 1 || len(pd.Repository.Services) != 1 {
+		t.Fatalf("repository: %+v", pd.Repository)
+	}
+	if !strings.Contains(pd.Repository.Publishes[0].Revision.Href, "revisions") || !strings.Contains(pd.Entity.Href, "repositories/github.com%2Facme%2Fapp") {
+		t.Errorf("hrefs = %s %s", pd.Repository.Publishes[0].Revision.Href, pd.Entity.Href)
+	}
+	assertNoEmptyHrefs(t, "repository", pd)
+}
+
+// repositoryFleetQuery is one service whose revision a verified CI
+// certificate of github.com/acme/app attests.
+func repositoryFleetQuery(t *testing.T) *fleet.Query {
+	t.Helper()
+	b := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: "app", Version: "1.0.0", Owner: contract.Owner{Team: "team-a"}}}, FS: fstest.MapFS{}}
+	prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Signer: "https://github.com/acme/app/.github/workflows/ci.yml@refs/heads/main", SignerRepository: "https://github.com/acme/app"}}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("local", "local", &fleet.Collection{
+		Revisions: []fleet.RawRevision{{Bundle: b, Digest: "sha256:app", Provenance: prov}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fleet.NewQuery(snap)
 }
 
 // TestProductOverviewAndNeighborhoodHrefs exercises the overview and neighborhood

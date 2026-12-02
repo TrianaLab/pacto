@@ -62,7 +62,7 @@ func newRunRecorder(version string, d deps) *runRecorder {
 func addStatsFlags(cmd *cobra.Command) {
 	cmd.Flags().String("stats-registry", "", "publish an unsigned run record (statistics, never evidence) to this repository, for example ghcr.io/acme/pacto-stats; default $PACTO_STATS_REGISTRY")
 	cmd.Flags().String("stats-file", "", "write the run record to this file for pacto stats publish, replacing the record it holds, so give each command its own file; default $PACTO_STATS_FILE")
-	cmd.Flags().String("stats-context", "", "comma-separated context to include in the run record: repository, run-url, environment=<name>; nothing is included unless named")
+	cmd.Flags().String("stats-context", "", "comma-separated context to include in the run record: repository, run-url, ref, environment=<name>; nothing is included unless named")
 }
 
 // statsTargets is where the run record goes: each flag when set, even to
@@ -238,7 +238,7 @@ func (r *runRecorder) stamp(cmd *cobra.Command, rec runrecord.Record) runrecord.
 	rec.RecordedAt = r.now().UTC().Truncate(time.Second)
 	spec, _ := cmd.Flags().GetString("stats-context")
 	var warns []string
-	rec.Repository, rec.CIRunURL, rec.Environment, warns = statsContext(spec, os.Getenv)
+	rec.Repository, rec.CIRunURL, rec.Environment, rec.Ref, warns = statsContext(spec, os.Getenv)
 	if agent, _ := pactoAgent(); agent != "" {
 		rec.ActorClass = mcp.ActorAgent
 	}
@@ -356,7 +356,7 @@ func markAgentRun(cmd *cobra.Command) {
 // statsContext reads the context fields spec names, each from the CI
 // environment or given explicitly as name=value. A field spec does not name
 // stays empty; a bad name or value is a warning and leaves its field out.
-func statsContext(spec string, getenv func(string) string) (repo, runURL, env string, warnings []string) {
+func statsContext(spec string, getenv func(string) string) (repo, runURL, env, ref string, warnings []string) {
 	for _, item := range strings.Split(spec, ",") {
 		name, value, explicit := strings.Cut(strings.TrimSpace(item), "=")
 		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
@@ -377,8 +377,10 @@ func statsContext(spec string, getenv func(string) string) (repo, runURL, env st
 			runURL, err = cleanRunURL(value)
 		case "environment":
 			env = value
+		case "ref":
+			ref = value
 		default:
-			err = fmt.Errorf("unknown context %q; use repository, run-url or environment", name)
+			err = fmt.Errorf("unknown context %q; use repository, run-url, ref or environment", name)
 		}
 		if err == nil && value == "" {
 			err = fmt.Errorf("%s has no value; it was left out", name)
@@ -387,11 +389,12 @@ func statsContext(spec string, getenv func(string) string) (repo, runURL, env st
 			warnings = append(warnings, err.Error())
 		}
 	}
-	return repo, runURL, env, warnings
+	return repo, runURL, env, ref, warnings
 }
 
 // contextDefault is the CI value of a bare context name: GitHub Actions,
-// else GitLab CI. environment has no default.
+// else GitLab CI. environment has no default. A pull request's ref is the
+// pull request's, never its merge ref.
 func contextDefault(name string, getenv func(string) string) string {
 	switch name {
 	case "repository":
@@ -402,6 +405,29 @@ func contextDefault(name string, getenv func(string) string) string {
 			return srv + "/" + repo + "/actions/runs/" + id
 		}
 		return getenv("CI_JOB_URL")
+	case "ref":
+		return ciRef(getenv)
+	}
+	return ""
+}
+
+// ciRef is the ref a CI run checked: GITHUB_REF with refs/pull/<n>/merge
+// trimmed to refs/pull/<n>, else on GitLab the merge request, the tag or
+// the branch.
+func ciRef(getenv func(string) string) string {
+	if ref := getenv("GITHUB_REF"); ref != "" {
+		if pr, ok := strings.CutSuffix(ref, "/merge"); ok && strings.HasPrefix(pr, "refs/pull/") {
+			return pr
+		}
+		return ref
+	}
+	switch {
+	case getenv("CI_MERGE_REQUEST_IID") != "":
+		return "refs/merge-requests/" + getenv("CI_MERGE_REQUEST_IID")
+	case getenv("CI_COMMIT_TAG") != "":
+		return "refs/tags/" + getenv("CI_COMMIT_TAG")
+	case getenv("CI_COMMIT_REF_NAME") != "":
+		return "refs/heads/" + getenv("CI_COMMIT_REF_NAME")
 	}
 	return ""
 }

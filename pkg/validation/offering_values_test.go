@@ -232,3 +232,22 @@ func TestCheckOfferingValuesOpenSchemaRefusesAll(t *testing.T) {
 		})
 	}
 }
+
+// TestTargetOutsideListIsTargetNotAllowed: a value outside the enum of a
+// parameter marked x-pacto-provider-config is TargetNotAllowed, naming the
+// targets the offering lists; the same enum unmarked is ParameterOutOfRange.
+func TestTargetOutsideListIsTargetNotAllowed(t *testing.T) {
+	schema := func(marked bool) map[string]any {
+		node := map[string]any{"type": "string", "enum": []any{"in-cluster", "prod-eu"}, "x-pacto-tier": "tunable"}
+		if marked {
+			node["x-pacto-provider-config"] = map[string]any{"apiVersion": "aws.upbound.io/v1beta1", "kind": "ProviderConfig"}
+		}
+		return map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{"target": node}}
+	}
+	for marked, code := range map[bool]string{true: "TargetNotAllowed", false: "ParameterOutOfRange"} {
+		got := BlockFindings(schema(marked), map[string]any{"target": "prod-us"}, nil, nil, nil)
+		if len(got) != 1 || string(got[0].Code) != code || marked && got[0].Message != "values.target names a target this offering does not list: use one of in-cluster, prod-eu" {
+			t.Errorf("marked %v: %+v", marked, got)
+		}
+	}
+}

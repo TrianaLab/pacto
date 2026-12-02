@@ -36,8 +36,8 @@ func CommitOf(r *verify.VerificationResult) string {
 
 // BundleSignatureFor is the fleet's signature for a publisher verdict: who
 // signed, what judged it and its status. Only a verified accept (never an
-// inferred one) of a CI identity names the signer repository and commit, the
-// facts an attested owner rests on.
+// inferred one) of a CI identity names the signer repository, ref and
+// commit, the facts an attested owner rests on.
 func BundleSignatureFor(v delivery.PublisherVerdict, commit string) fleet.BundleSignature {
 	sig := fleet.BundleSignature{Status: fleet.SignatureUnknown, Source: v.Source}
 	if v.Identity != nil {
@@ -50,7 +50,7 @@ func BundleSignatureFor(v delivery.PublisherVerdict, commit string) fleet.Bundle
 		}
 		sig.Status = fleet.SignatureVerified
 		if v.Identity != nil && v.Identity.CI {
-			sig.SignerRepository, sig.SignerCommit = v.Identity.Repository, commit
+			sig.SignerRepository, sig.SignerRef, sig.SignerCommit = v.Identity.Repository, v.Identity.Ref, commit
 		}
 	case delivery.VerdictNewSigner, delivery.VerdictRefused:
 		sig.Status = fleet.SignatureUnverified

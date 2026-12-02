@@ -17,7 +17,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-var promptNames = []string{"pacto_create_infrastructure", "pacto_promote", "pacto_investigate"}
+var promptNames = []string{"pacto_create_infrastructure", "pacto_promote", "pacto_investigate", "fix_problem", "fix_all_in_scope", "prepare_decision"}
 
 // pactoNames are the tool, prompt and change-topic names a text uses.
 var pactoNames = regexp.MustCompile(`pacto_[a-z_]+|pacto://changes/[a-z]+`)

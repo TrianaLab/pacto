@@ -74,9 +74,12 @@ You choose `idp`, so you choose what it adds:
   `delete` on OCIRepositories and HelmReleases, used only for an install
   value of [Gateway, certificates and DNS](#gateway-certificates-and-dns).
 - With one of those values, the HelmReleases' ServiceAccount
-  `<fullname>-idp-installer` with what the upstream charts need: CRDs,
-  webhook configurations, RBAC, Deployments and Services cluster-wide,
-  Secrets in the release namespace. `idp.gateway.install` also lets the
+  `<fullname>-idp-installer` with what the upstream workloads need: CRDs,
+  webhook configurations, Deployments and Services cluster-wide, Secrets in
+  the release namespace, and no RBAC verb. The chart itself renders each
+  product's upstream ClusterRoles, Roles and bindings, vendored from the
+  pinned chart and bound only to that product's own ServiceAccounts, and its
+  namespace; each HelmRelease drops them from what Flux installs. `idp.gateway.install` also lets the
   operator create and patch EnvoyProxies there and only the GatewayClasses
   `pacto` and `pacto-internal`.
 
@@ -100,8 +103,8 @@ pinned in `files/flux/VERSION`, and changes only Pacto's labels,
 The privilege is upstream's: the Flux ClusterRoles and the cluster-admin
 binding of kustomize-controller and helm-controller, listed in the chart
 README. Each Pacto chart version pins one Flux version: to keep it, stay on
-that chart version; `helm upgrade` to a newer chart upgrades Flux when the
-release notes name a newer one.
+that chart version; a newer chart whose release notes name a newer Flux
+upgrades it.
 
 The chart refuses the value under `default` (`idp.flux.install needs profile
 idp`) and with hardened (`profile hardened renders no ClusterRole: leave
@@ -131,13 +134,12 @@ or prefixes set, the subject prefix defaults to `oci://<registry>/` when
 `registry` has a path, such as `ghcr.io/acme`. A bare host gets none, and the
 row asks for `evidence.registry.subjectPrefixes`. When the operator cannot
 tell whether a prerequisite holds, the row reads `unknown` and the Evidence
-Server stays as it was. The operator probes each registry once, so a registry
-that later serves Referrers is seen after an operator restart. See
+Server stays as it was. The operator probes each registry once, so it sees
+later Referrers support only after a restart. See
 [The Evidence Server](evidence-server.md#under-profile-idp).
 
 A running recorder changes how approvals count, and older CLIs and promoters
-refuse its records. Upgrade the CLIs and promoters that follow these streams
-first, or set `delivery.recorder.enabled=false`. An upgrade that
+refuse its records: upgrade them first, or set `delivery.recorder.enabled=false`. An upgrade that
 reuses an earlier chart's values keeps the `false` that chart set by
 default, so the recorder stays off until you set
 `delivery.recorder.enabled=null`.
@@ -243,7 +245,7 @@ enforced by a ValidatingAdmissionPolicy `<fullname>-offering-only`:
   operator reads the policy and binding by name for the `Namespace guard` row,
   which reads `on` only while the binding denies and the policy fails closed.
 - Next step after `NamespaceNotOwned`: list the offerings you may consume with
-  `pacto fleet offerings --consumable`, add one as a dependency of the service
+  `pacto block list --kind offering --consumable`, add one as a dependency of the service
   contract and run `pacto block plan service/<name>`.
 - Off: `idp.namespaceGuard.enabled=false`, profile default, profile hardened
   and uninstalling Pacto remove the two policies and their bindings and leave
@@ -276,7 +278,7 @@ digest and is refused over a running install. See
 | `idp.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service). Off, Flux removes the release, keeps the CRDs and the operator keeps both classes |
 | `idp.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
 | `idp.externalDNS.install` | Installs external-dns for the names under `idp.allowed.domains` only. Needs `idp.externalDNS.provider`; static keys are refused, so grant the zone through `idp.externalDNS.serviceAccountAnnotations` |
-| `idp.allowed.domains`, `idp.allowed.issuers`, `idp.allowed.identityProviders` | The installation's allowed lists. The operator advertises the names, the provision gate checks them and the chart renders them into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |
+| `idp.allowed.domains`, `idp.allowed.issuers`, `idp.allowed.identityProviders`, `idp.allowed.models` | The installation's allowed lists. The operator advertises the names, the provision gate checks them and the chart renders them into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |
 
 ## Combine hardened and idp
 

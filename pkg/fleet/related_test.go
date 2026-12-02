@@ -100,7 +100,7 @@ func TestRelatedServiceLists(t *testing.T) {
 		t.Errorf("consumers = %v", k)
 	}
 	env := r.Lists[RelatedEnvironments].Items
-	if len(env) != 1 || env[0].Entity.Version != "1.0.0" || env[0].Note != "production: 1 targets" || env[0].ObservedAt == nil || env[0].Provenance != ProvenanceObserved {
+	if len(env) != 1 || string(env[0].Entity.Kind)+"/"+env[0].Entity.Key != "environment/production" || env[0].Note != "runs pay 1.0.0 on 1 targets" || env[0].ObservedAt == nil || env[0].Provenance != ProvenanceObserved {
 		t.Errorf("environments = %+v", env)
 	}
 }
@@ -453,8 +453,9 @@ func TestRelatedReusesProductReads(t *testing.T) {
 	if got := r.Lists[RelatedOfferings].Total; got != d.Service.ConsumedOfferings.Total {
 		t.Errorf("offerings %d, detail %d", got, d.Service.ConsumedOfferings.Total)
 	}
-	if got := r.Lists[RelatedEnvironments].Items[0].Entity; got.Key != d.Service.Placement.Items[0].Revisions[0].Key {
-		t.Errorf("environment %v, placement %+v", got, d.Service.Placement.Items[0])
+	if it := r.Lists[RelatedEnvironments].Items[0]; it.Entity.Key != d.Service.Placement.Items[0].Environment ||
+		!strings.HasPrefix(it.Note, "runs "+d.Service.Placement.Items[0].Revisions[0].Label+" on ") {
+		t.Errorf("environment %v, placement %+v", it, d.Service.Placement.Items[0])
 	}
 	att, _ := q.Attention(AttentionFilter{Service: "pay", Limit: MaxAttentionLimit})
 	var codes, want []string

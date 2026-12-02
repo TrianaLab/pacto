@@ -115,6 +115,34 @@ describe('offering page', () => {
     done();
   });
 
+  it('Expose the UI swaps in the composite and shows the URL, the slots and their labels (26e)', async () => {
+    const composite = YAML + '  - name: secrets-store-ui-route\n';
+    const labels = { 'app.kubernetes.io/managed-by': 'pacto', 'pacto.trianalab.io/block': 'http-route' };
+    const exposeUI = { configuration: 'secrets-store', url: 'https://<host>', yaml: composite, slots: [
+      { slot: 'login', offering: 'oidc-auth', configuration: 'secrets-store-ui-login', adds: 'The login.', labels },
+      { slot: 'route', offering: 'http-route', configuration: 'secrets-store-ui-route', ref: 'oci://r', adds: 'Routes through the Gateway API', labels },
+    ] };
+    const base = provider('secrets-store');
+    const { target, done } = await render(detail({ providers: preview([provider('secrets-store', { consume: { ...base.consume, exposeUI } })]) }));
+    const c = target.querySelector('[data-testid="consume"]') as HTMLElement;
+    const box = c.querySelector('[data-testid="expose-ui"]') as HTMLInputElement;
+    // Off by default: the UI stays inside the cluster and the snippet is the plain one.
+    expect(box.checked).toBe(false);
+    expect(c.querySelector('[data-testid="expose-ui-preview"]')).toBeNull();
+    expect(c.querySelector('pre.consume-snippet code')?.textContent).toBe(YAML);
+    box.click();
+    flushSync();
+    expect(c.querySelector('pre.consume-snippet code')?.textContent).toBe(composite);
+    const preview_ = c.querySelector('[data-testid="expose-ui-preview"]') as HTMLElement;
+    expect(text(preview_)).toContain('The team gets https://<host>.');
+    const slots = Array.from(c.querySelectorAll('[data-testid="expose-ui-slot"]')) as HTMLElement[];
+    expect(text(slots[0])).toContain('login oidc-auth as secrets-store-ui-login: The login. (no published provider of oidc-auth: name one)');
+    expect(text(slots[1])).toContain('route http-route as secrets-store-ui-route: Routes through the Gateway API');
+    expect(text(slots[1])).not.toContain('no provider');
+    expect(slots[1].querySelector('button')?.getAttribute('aria-label')).toBe('Labels of the route slot');
+    done();
+  });
+
   it('says how to get a snippet when the provider has no registry reference', async () => {
     const { target, done } = await render(detail({ providers: preview([provider('local-only', { consume: undefined })]) }));
     const c = target.querySelector('[data-testid="consume"]') as HTMLElement;

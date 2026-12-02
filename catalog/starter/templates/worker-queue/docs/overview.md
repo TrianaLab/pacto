@@ -4,12 +4,22 @@ A golden path for a worker that consumes a durable message queue.
 
 ## What a new service starts with
 
+- A skeleton in the language picked with `--language`: `go`, `python`,
+  `java` (Spring), `node` (TypeScript) or `dotnet`. Its files land at the
+  service root and `service.origin.skeleton` records it.
 - The `jobs` configuration on the `queue` offering (class `jetstream`, a
   week of retention).
 - Environments `staging` and `production` with their largest message.
 - A readiness section of four required checks with `minScore` 80: a valid
   certificate, a tested idempotent handler, a dashboard and a runbook. The
   service reads below its minimum until its owner adds evidence.
+
+## The ladder it follows
+
+Services created from the path follow the ladder named `default`. Rename it
+to a ladder of your platform map in your copy: every environment of that
+ladder must offer `queue`, or a create from the path is refused with
+`OfferingNotAccepted` at the environment that lacks one.
 
 ## Exposing the service
 

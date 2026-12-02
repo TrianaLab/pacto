@@ -4,6 +4,8 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"fmt"
+	mathrand "math/rand/v2"
 	"strings"
 	"testing"
 
@@ -104,5 +106,52 @@ func TestListApplyRefusalsUnreadableIsNamed(t *testing.T) {
 	f.manifest.Store(true)
 	if _, err := (&Reader{}).ListApplyRefusals(t.Context(), repo, payments, func([]byte) error { return nil }); err == nil {
 		t.Fatal("an unreadable registry listed no refusals")
+	}
+}
+
+// TestListApplyRefusalsBoundKeepsTheNewest: over the bound, written in
+// random order, the listing keeps the MaxApplyRefusals newest by record
+// time, and the manifest digest breaks a tie at the cut.
+func TestListApplyRefusalsBoundKeepsTheNewest(t *testing.T) {
+	for _, mode := range []capabilities.ReferrersMode{capabilities.ReferrersNative, capabilities.ReferrersWriteOnceTags} {
+		_, repo := refusalRepo(t, mode)
+		_, key, _ := ed25519.GenerateKey(rand.Reader)
+		n := MaxApplyRefusals + 5
+		// Records 0..n-1 at increasing times; the two at the cut share one time.
+		at := func(i int) string {
+			if i == n-MaxApplyRefusals {
+				i--
+			}
+			return fmt.Sprintf("2026-11-01T00:%02d:00Z", i)
+		}
+		refs := map[int]string{}
+		for _, i := range mathrand.Perm(n) {
+			ref, err := PushApplyRefusal(t.Context(), repo, mode, signedApplyRefusal(t, key, applyRefusalOf(payments, "prod", fmt.Sprintf("sha256:%02d", i), at(i))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			refs[i] = ref[strings.Index(ref, "@")+1:]
+		}
+		got, err := (&Reader{}).ListApplyRefusals(t.Context(), repo, payments, func([]byte) error { return nil })
+		if err != nil || !got.Cut || len(got.Refusals) != MaxApplyRefusals {
+			t.Fatalf("%s: listing %d cut %v %v", mode, len(got.Refusals), got.Cut, err)
+		}
+		tie := n - MaxApplyRefusals // the tie is records tie-1 and tie; the smaller digest is kept
+		keep := tie
+		if refs[tie-1] < refs[tie] {
+			keep = tie - 1
+		}
+		var want []string
+		for i := n - 1; i > tie; i-- {
+			want = append(want, fmt.Sprintf("sha256:%02d", i))
+		}
+		want = append(want, fmt.Sprintf("sha256:%02d", keep))
+		var digests []string
+		for _, r := range got.Refusals {
+			digests = append(digests, r.Refusal.Digest)
+		}
+		if fmt.Sprint(digests) != fmt.Sprint(want) {
+			t.Fatalf("%s: kept %v, want %v", mode, digests, want)
+		}
 	}
 }

@@ -85,6 +85,11 @@ type TargetSnapshot struct {
 	// name, the environments it seems to host and the key that signs the
 	// snapshot. Absent when the publisher fills none.
 	Join *SnapshotJoin `json:"join,omitempty"`
+	// Ladder is the installation ladder the promoter publishes, its declared
+	// and confirmed rungs only, so CI states what merging triggers with
+	// registry credentials and no kubeconfig. Absent when delivery publishes
+	// none or the publisher may not read it.
+	Ladder *EnvironmentsView `json:"ladder,omitempty"`
 }
 
 // SnapshotSource is one section of a target snapshot: its kind, when it was

@@ -7,14 +7,20 @@ import (
 )
 
 // provenanced are the services whose newest revision the demo registry
-// checked, and what accepted its signer: payments-service publishes from a
-// workflow the installation's rule covers, orders-service from one a person
-// pinned, postgresql (an offering) from one the rule covers too. Every other
-// revision is not checked.
+// checked, and what accepted its signer: payments-service publishes from the
+// retired pacto-actions workflow, which the installation's rule covers,
+// orders-service from its own workflow a person pinned, postgresql (an
+// offering) from its own workflow the rule covers. Every other revision is
+// not checked.
 var provenanced = map[string]string{"payments-service": "rule", "orders-service": "pin", "postgresql": "rule"}
 
+// demoPactoActions is the certificate subject of a publish through the
+// retired pacto-actions reusable workflow, at its v2 tag.
+const demoPactoActions = "https://github.com/TrianaLab/pacto-actions/.github/workflows/ci.yml@refs/tags/v2.0.0"
+
 // withProvenance sets the signature check on the newest revision of each
-// provenanced service, as the registry source's ProvenanceFunc would.
+// provenanced service, as the registry source's ProvenanceFunc would, with
+// the repository and ref the CI certificate attests.
 func withProvenance(revs []fleet.RawRevision, source string) {
 	newest := map[string]int{}
 	for i, r := range revs {
@@ -27,15 +33,20 @@ func withProvenance(revs []fleet.RawRevision, source string) {
 		}
 	}
 	for name, i := range newest {
-		subject := "https://github.com/trianalab/" + name + "/.github/workflows/publish.yml@refs/heads/main"
+		repo, ref := "https://github.com/trianalab/"+name, "refs/heads/main"
+		subject := repo + "/.github/workflows/publish.yml@" + ref
+		if name == "payments-service" {
+			subject = demoPactoActions
+		}
 		reason := "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"
 		if provenanced[name] == "pin" {
-			subject = "https://github.com/trianalab/" + name + "/.github/workflows/release.yml@refs/heads/release"
+			ref = "refs/heads/release"
+			subject = repo + "/.github/workflows/release.yml@" + ref
 			reason = "signed by " + subject + ", which bob@example.com pinned for " + name
 		}
 		revs[i].Provenance = &fleet.BundleProvenance{
 			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: provenanced[name], Signer: subject,
-				Issuer: "https://token.actions.githubusercontent.com", Bundles: 1, Reason: reason},
+				Issuer: "https://token.actions.githubusercontent.com", SignerRepository: repo, SignerRef: ref, Bundles: 1, Reason: reason},
 			Referrers: fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json",
 				Digest: recordID("sigstore " + revs[i].Digest)}}),
 			Source: source, CheckedAt: demoNow(),

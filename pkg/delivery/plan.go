@@ -36,13 +36,14 @@ func IntentDigest(spec OperationSpec, stage StageSpec) string {
 	b, _ := json.Marshal(struct {
 		Type                string     `json:"type"`
 		Stage               string     `json:"stage"`
+		Environment         string     `json:"environment,omitempty"`
 		Facet               string     `json:"facet"`
 		Params              Params     `json:"params"`
 		Reason              string     `json:"reason"`
 		OnBehalfOf          *Principal `json:"onBehalfOf"`
 		Cause               *Cause     `json:"cause,omitempty"`
 		StagePolicySnapshot StageSpec  `json:"stagePolicySnapshot"`
-	}{spec.Type, spec.Stage, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, stage})
+	}{spec.Type, spec.Stage, spec.Environment, spec.Facet, spec.Params, spec.Reason, spec.OnBehalfOf, spec.Cause, stage})
 	return sha256Hex(b)
 }
 
@@ -109,6 +110,11 @@ type PlanInput struct {
 	// records, by revision digest and configuration name (see
 	// [StatusValues]): another service's revision in Snapshot carries none.
 	StatusValues map[string]map[string]map[string]any
+	// Provisioned is every provisioning report a provision plan read,
+	// including those Snapshot drops because they name a revision it does
+	// not hold: a resource a service's earlier revision provisioned, and no
+	// later provision changed, still holds its host.
+	Provisioned []fleet.RawProvisioning
 	// Class is the actor class of whoever raises the operation.
 	Class ActorClass
 	// RequireOwnerTeam is the promoter's ClassPolicy.RequireOwnerTeam: the
@@ -179,6 +185,9 @@ type PlanInput struct {
 	// From.
 	ProvisionBase    *Revision
 	ProvisionBaseWhy string
+	// RestoreTarget is a restore's target namespace as the reader sees it
+	// (PlanSources.Namespace); nil when it was not read.
+	RestoreTarget *NamespaceView
 	// Offerings are the signature checks of the offerings a provision's
 	// configuration references name (PlanSources.Offerings).
 	Offerings []OfferingRevision
@@ -199,11 +208,17 @@ type PlanInput struct {
 	// confirmed (EnvironmentsView.Rungs); nil when the ladder is unknown. An
 	// environment off the ladder is one Pacto cannot tell is not production.
 	Ladder []string
+	// Environment is what a Stage-less provision operation plans an
+	// environment from (Spec.Environment set); nil for every other plan.
+	Environment *EnvironmentInput
 	// Gates are the promoter's gate providers, like RequireOwnerTeam
 	// promoter configuration: the suites pre-gate reads which checks run on
 	// an eval provider. A client plans with ClassPolicy.PlanGates, the types
 	// the chart publishes; nil sees none.
 	Gates map[string]Gate
+	// Place is where the Stage's claims can render and the producers each
+	// cluster holds (PlanSources.Place), read for a provision and a promote.
+	Place RenderPlace
 }
 
 // PlanFor predicts what the promoter will do with an operation: its intent digest,
@@ -249,7 +264,14 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		rampGate(ctx, in, &p)
 		routeToServiceTeam(in, &p)
 	case TypeProvision:
+		if in.Environment != nil {
+			planEnvironmentOp(in, &p)
+			break
+		}
 		planProvisionOp(in, &p)
+		routeToServiceTeam(in, &p)
+	case TypeRestore:
+		planRestoreOp(in, &p)
 		routeToServiceTeam(in, &p)
 	}
 	holdForRecords(in, &p)
@@ -277,7 +299,7 @@ func previewProvision(in PlanInput) *ProvisionPlan {
 		from = *in.ProvisionBase
 	}
 	p := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: from, To: in.To, Snapshot: in.Snapshot})
+		From: from, To: in.To, Snapshot: in.Snapshot, Place: in.Place})
 	if in.ProvisionBaseWhy != "" && len(offeringRefs(in.To)) > 0 {
 		p.Unknown = append(p.Unknown, "the revision the last provision handed off is unknown, so these are the changes from the running one: "+in.ProvisionBaseWhy)
 	}
@@ -354,18 +376,34 @@ func planRefusal(in PlanInput) string {
 		return fmt.Sprintf("NotPermitted: a %s actor may not raise %s", in.Class, in.Spec.Type)
 	case in.Spec.Facet == FacetPointer && in.Spec.Params.From != in.Status.Pointer:
 		return fmt.Sprintf("PointerMoved: from is %q but the Stage runs %q", in.Spec.Params.From, in.Status.Pointer)
-	case in.Spec.Facet == FacetProvision && !sameRef(in.Spec.Params.From, in.LastProvisioned):
+	case in.Spec.Facet == FacetProvision && in.Spec.Environment == "" && !sameRef(in.Spec.Params.From, in.LastProvisioned):
 		return fmt.Sprintf("ProvisionFromMoved: from is %q but the last provision handed off %q", in.Spec.Params.From, in.LastProvisioned)
 	case in.Spec.Facet == FacetLevel && Level(in.Spec.Params.From) != CurrentLevel(in.Stage, in.Status):
 		return fmt.Sprintf("LevelMoved: from is %q but the Stage is on %q", in.Spec.Params.From, CurrentLevel(in.Stage, in.Status))
-	case in.Spec.Type == TypePromote && CurrentLevel(in.Stage, in.Status) == LevelObserve:
-		return "Observing: " + in.Spec.Stage + " observes, so GitOps owns the applyRef; propose " + TypeAutonomy + " to advise first"
 	case in.Spec.Type == TypeTrust && in.Spec.Params.Publisher == nil:
 		return "NoPublisher: a trust operation names the signer it asks a person to confirm"
-	case in.Spec.Type == TypePromote && slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
-		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
+	}
+	if why := planPromoteRefusal(in); why != "" {
+		return why
+	}
+	if why := restoreRefusal(in.Spec); why != "" {
+		return why
 	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
+}
+
+// planPromoteRefusal is why a promote is rejected before any gate runs, or "":
+// its Stage observes, or its digest already failed there.
+func planPromoteRefusal(in PlanInput) string {
+	switch {
+	case in.Spec.Type != TypePromote:
+		return ""
+	case CurrentLevel(in.Stage, in.Status) == LevelObserve:
+		return "Observing: " + in.Spec.Stage + " observes, so GitOps owns the applyRef; propose " + TypeAutonomy + " to advise first"
+	case slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
+		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
+	}
+	return ""
 }
 
 // holdForRecords asks a person to approve a promote or rollback an agent or
@@ -479,7 +517,7 @@ func predict(in PlanInput, p *Plan) Prediction {
 	// The promoter raises a provision only for a revision it can tell is
 	// running; one it cannot tell at admission (a Pacto re-evaluating, a
 	// pointer the Stage just moved) waits until it reads again.
-	unknownRunning := in.Spec.Type == TypeProvision && in.RunningWhy != ""
+	unknownRunning := HandsOffIntent(in.Spec.Type) && in.Spec.Params.Sandbox == nil && in.RunningWhy != ""
 	if unknownRunning {
 		p.Conflicts = append(p.Conflicts, "Pacto cannot tell the revision running in "+in.Stage.Environment+" yet: "+in.RunningWhy)
 	}

@@ -6,6 +6,12 @@ ActorMismatch: {{ . }}. Next: propose with pacto delivery propose or approve wit
 {{- define "pacto-operator.refusal.AgentsMayNotApprove" -}}
 AgentsMayNotApprove: {{ . }}. Next: a person runs pacto delivery approve <operation>
 {{- end }}
+{{- define "pacto-operator.refusal.BlockRefNotPinned" -}}
+BlockRefNotPinned: {{ . }}. Next: pin the reference to its digest with pacto lock
+{{- end }}
+{{- define "pacto-operator.refusal.BlockSignatureUnverified" -}}
+BlockSignatureUnverified: {{ . }}. Next: add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)
+{{- end }}
 {{- define "pacto-operator.refusal.ControllerOutOfBounds" -}}
 ControllerOutOfBounds: {{ . }}. Next: pacto delivery status, then read the logs of the promoter and the recorder
 {{- end }}
@@ -13,7 +19,7 @@ ControllerOutOfBounds: {{ . }}. Next: pacto delivery status, then read the logs 
 FreshLoginRequired: {{ . }}. Next: pacto login
 {{- end }}
 {{- define "pacto-operator.refusal.NamespaceNotOwned" -}}
-NamespaceNotOwned: {{ . }}. Next: list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>
+NamespaceNotOwned: {{ . }}. Next: list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>
 {{- end }}
 {{- define "pacto-operator.refusal.NoPrincipal" -}}
 NoPrincipal: {{ . }}. Next: propose again with --on-behalf-of <person>
@@ -21,11 +27,17 @@ NoPrincipal: {{ . }}. Next: propose again with --on-behalf-of <person>
 {{- define "pacto-operator.refusal.NotPermitted" -}}
 NotPermitted: {{ . }}. Next: ask a person to propose the change
 {{- end }}
+{{- define "pacto-operator.refusal.ObjectNotLabeled" -}}
+ObjectNotLabeled: {{ . }}. Next: add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto
+{{- end }}
 {{- define "pacto-operator.refusal.OperationInvalid" -}}
 OperationInvalid: {{ . }}. Next: pacto delivery propose --stage <stage> --type <type>, which sets both
 {{- end }}
 {{- define "pacto-operator.refusal.PointerGuarded" -}}
 PointerGuarded: {{ . }}. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass
+{{- end }}
+{{- define "pacto-operator.refusal.ProducerResourceNotAllowed" -}}
+ProducerResourceNotAllowed: {{ . }}. Next: add the kind to the creates list of the offering, or remove it from the producer
 {{- end }}
 {{- define "pacto-operator.refusal.TooLate" -}}
 TooLate: {{ . }}. Next: pacto delivery get <operation>

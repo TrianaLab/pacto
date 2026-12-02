@@ -16,7 +16,7 @@ import (
 )
 
 // Operation type ids: the four Tier 0 types, freeze, autonomy, acknowledge,
-// trust, the service-wide autonomy ramp and provision.
+// trust, the service-wide autonomy ramp, provision and restore.
 const (
 	TypePromote  = "delivery.pacto.trianalab.io/promote"
 	TypeRollback = "delivery.pacto.trianalab.io/rollback"
@@ -39,6 +39,11 @@ const (
 	// accepted offerings: create, update, replace or delete. It moves no
 	// pointer.
 	TypeProvision = "delivery.pacto.trianalab.io/provision"
+	// TypeRestore asks the adapter of the offering that keeps a
+	// configuration's backup (backup, postgresql) to restore it, at a
+	// snapshot or a point in time, into the namespace the backup came from
+	// or a new one a person names. It moves no pointer.
+	TypeRestore = "delivery.pacto.trianalab.io/restore"
 )
 
 // Gate ids.
@@ -75,6 +80,10 @@ const (
 	// GateDestructive asks a person for every delete, replace or shrink of a
 	// stateful offering; it never passes one.
 	GateDestructive = "pacto.destructive"
+	// GateRestore admits a restore only of the running revision's
+	// configuration, through an offering that offers the restore asked,
+	// into the namespace the backup came from or a new one a person names.
+	GateRestore = "pacto.restore"
 )
 
 // OperationType is a type descriptor: what an operation of this type changes,
@@ -260,6 +269,18 @@ var tier0 = []OperationType{
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,
 	},
+	{
+		ID: TypeRestore, Version: "1.0.0", Facet: FacetRestore,
+		Description:       "Hand the adapter of the offering that keeps a configuration's backup a restore, at a snapshot or a point in time, into the namespace the backup came from or a new namespace a person names. It moves no pointer, and Succeeded means the signed intent was recorded for the adapter. Undo it by restoring an earlier backup: pacto_delivery_undo_plan says so.",
+		Params:            []string{"to", "restore", "planDigest"},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassController},
+		PreGates:          []string{GateRestore, GateDestructive},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "a person decides every restore that replaces data (DestructiveNeedsPerson: the plan lists every object in the target namespace it replaces) and any restore whose target Pacto cannot read; no autonomy level lifts either. A restore into another existing namespace, of a revision that is not the running one or asking a restore the offering does not offer is rejected and nobody can accept it",
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
 }
 
 // AdmitAcknowledge says why an acknowledge cannot be admitted on a Stage, or
@@ -367,6 +388,21 @@ type ClassPolicy struct {
 	// delivery.environments.ladder. ProductionEnvironment reads them, so the
 	// promoter, every client and the provisioning floor agree.
 	ProductionEnvironments []string `json:"productionEnvironments,omitempty"`
+	// EnvironmentUnattendedTargets are the ProviderConfig names an
+	// environment may be created on with no person
+	// (idp.environments.unattendedTargets); empty means only targets with
+	// no ProviderConfig.
+	EnvironmentUnattendedTargets []string `json:"environmentUnattendedTargets,omitempty"`
+	// EnvironmentMaxUnattendedPerOwner is how many environments one owner
+	// may hold with no person (idp.environments.maxUnattendedPerOwner); 0
+	// sets no cap.
+	EnvironmentMaxUnattendedPerOwner int `json:"environmentMaxUnattendedPerOwner,omitempty"`
+}
+
+// EnvironmentFloor is the floor options of environments the policy p
+// publishes, with the open environments counted per owner.
+func (p ClassPolicy) EnvironmentFloor(open map[string]int) FloorOptions {
+	return FloorOptions{UnattendedTargets: p.EnvironmentUnattendedTargets, MaxUnattendedPerOwner: p.EnvironmentMaxUnattendedPerOwner, OpenUnattended: open}
 }
 
 // PersonSigner is one issuer whose keyless certificates may sign an

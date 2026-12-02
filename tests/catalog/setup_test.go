@@ -20,6 +20,11 @@ import (
 func TestStarterSetupDocsPresent(t *testing.T) {
 	s := source(t)
 	needs := map[string]string{"dns-record": "dns-zone", "certificate": "acme-issuer", "oidc-auth": "identity-provider"}
+	// The starters whose producer the platform team installs: the external
+	// requirement each declares, set up through its generic steps.
+	producers := map[string]string{"secrets-store": "external-secrets", "agent-sandbox": "agent-sandbox-controller",
+		"cache": "flux", "observability": "opentelemetry-operator", "backup": "velero", "model": "ai-gateway", "pacto": "flux"}
+	seen := map[string]bool{}
 	for _, e := range s.Bundles() {
 		b, err := s.Bundle(t.Context(), e)
 		if err != nil {
@@ -34,6 +39,12 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 			}
 			providers = append(providers, q.Provider)
 		}
+		if dep, ok := producers[e.Name]; ok {
+			seen[e.Name] = true
+			if len(blk.Requires) != 1 || blk.Requires[0].Name != dep {
+				t.Errorf("%s: requires %+v, want external %s", e.Name, blk.Requires, dep)
+			}
+		}
 		if dep, ok := needs[e.Name]; ok {
 			if e.Kind != catalogpack.KindOffering || len(blk.Requires) != 1 || blk.Requires[0].Name != dep {
 				t.Errorf("%s: requires %+v, want external %s", e.Name, blk.Requires, dep)
@@ -45,6 +56,11 @@ func TestStarterSetupDocsPresent(t *testing.T) {
 			if err != nil || !strings.HasPrefix(doc.Steps, "# Set up "+e.Name+" on ") || doc.AgentPrompt == "" || !strings.Contains(doc.Steps, "## Check the setup") {
 				t.Errorf("%s %s: %v %.60q", e.Name, p, err, doc.Steps)
 			}
+		}
+	}
+	for n := range producers {
+		if !seen[n] {
+			t.Errorf("the catalog has no offering %s", n)
 		}
 	}
 }

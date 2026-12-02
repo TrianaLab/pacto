@@ -993,7 +993,14 @@ func TestDraftPicks(t *testing.T) {
 		"  - {name: b, ref: oci://r.io/acme/postgresql:17.0.0}\n" +
 		"  - {name: c, ref: oci://r.io/acme/other:1.0.0, values: {x: 1}}\n" +
 		"environments:\n  - {name: prod, file: prod.yaml}\n"
-	b := &contract.Bundle{RawYAML: []byte(raw), FS: fstest.MapFS{"prod.yaml": {Data: []byte("a: {storageGi: 30}\nb: {class: large}\n")}}}
+	c, err := contract.Parse(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &contract.Bundle{Contract: c, FS: fstest.MapFS{"prod.yaml": {Data: []byte("a: {storageGi: 30}\nb: {class: large}\n")}}}
+	if _, err := draftPicks(&contract.Bundle{Contract: c, FS: fstest.MapFS{}}, nil); err == nil {
+		t.Fatal("an environment file that does not read gives no picks")
+	}
 	got, err := draftPicks(b, map[string]CreateOffering{"postgresql": {Repository: "r.io/acme/postgresql"}})
 	if err != nil {
 		t.Fatal(err)
@@ -1701,5 +1708,67 @@ func TestCreateRefThatDoesNotReadIsUnknown(t *testing.T) {
 	if !strings.HasPrefix(got["configurations[jobs]"], string(refusal.OfferingAcceptanceUnknown)+": Pacto could not read "+e.host+"/acme/queue") ||
 		!strings.HasPrefix(got["configurations[cache]"], string(refusal.OfferingAcceptanceUnknown)+": Pacto could not read the schema configuration cache selects in offering redis") {
 		t.Fatalf("%+v", got)
+	}
+}
+
+// TestCreateHoldsSensitiveFilesForAPerson: a golden path that ships a CI
+// workflow plans the create with the file listed apart and held for a
+// person (TemplateFileSensitive); nothing is refused on it.
+func TestCreateHoldsSensitiveFilesForAPerson(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	golden := goldenHTTP(e.host, "2.4", "")
+	golden[".github/workflows/ci.yaml"] = "on: push\n"
+	digest := e.publishBundle(t, e.host+"/acme/paths/go-http", "1.3.0", golden, nil)
+	e.path = "oci://" + e.host + "/acme/paths/go-http@" + digest
+	base := claimBase(e.declareEnv)
+	base.Create = &CreateFrom{Namespace: "team-billing", Caller: "ana@acme.com", Consumable: e.consumable(t), Trust: e.signPath(t)}
+	c := block.Change{Kind: block.KindGoldenPath, Name: "invoices", Registry: e.host + "/acme", Owner: "billing", Start: &block.Start{GoldenPath: ptr(block.ParseRef(e.path))}}
+	seen := &BlockSeen{}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: base, Seen: seen})
+	p, err := e.svc.BlockKernel().PlanChange(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(p.NeedsPerson, refusal.TemplateFileSensitive) || !slices.ContainsFunc(p.Notes, func(n block.Note) bool {
+		return n.Code == refusal.TemplateFileSensitive && n.Path == ".github/workflows/ci.yaml"
+	}) || !slices.Equal(seen.DeclarePlan.Create.Sensitive, []string{".github/workflows/ci.yaml"}) {
+		t.Fatalf("%+v %+v", p.NeedsPerson, p.Notes)
+	}
+}
+
+// TestBlockPlanVariables: a golden-path start's variables are checked
+// against the path's variables schema (a value outside it is
+// ParameterOutOfRange at plan), rendered into the create, bound into the
+// intent and named in the pacto init that recreates the folder.
+func TestBlockPlanVariables(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	golden := goldenHTTP(e.host, "2.4", "")
+	golden[block.VariablesFile] = variablesSchema
+	golden["deploy/values.yaml"] = "replicas: 1\nhost: a.example\n"
+	digest := e.publishBundle(t, e.host+"/acme/paths/go-http", "1.3.0", golden, nil)
+	e.path = "oci://" + e.host + "/acme/paths/go-http@" + digest
+	plan := func(vars map[string]any) (block.Plan, *BlockSeen, error) {
+		base := claimBase(e.declareEnv)
+		base.Create = &CreateFrom{Namespace: "team-billing", Caller: "ana@acme.com", Consumable: e.consumable(t), Trust: e.signPath(t)}
+		c := block.Change{Kind: block.KindGoldenPath, Name: "invoices", Registry: e.host + "/acme", Owner: "billing",
+			Start: &block.Start{GoldenPath: ptr(block.ParseRef(e.path)), Variables: vars}}
+		seen := &BlockSeen{}
+		p, err := e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), BlockCaller{Declare: base, Seen: seen}), c)
+		return p, seen, err
+	}
+	if _, _, err := plan(map[string]any{"replicas": 9}); codeOf(err) != refusal.ParameterOutOfRange {
+		t.Fatalf("replicas 9: %v", err)
+	}
+	p3, _, err := plan(map[string]any{"replicas": 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p4, seen, err := plan(map[string]any{"replicas": 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := seen.DeclarePlan.Create
+	if p3.IntentDigest == p4.IntentDigest || !strings.Contains(cp.InitCLI, "--variables "+CreateVariablesFile) || cp.VariablesFile != "replicas: 4\n" {
+		t.Fatalf("%s %s %+v", p3.IntentDigest, p4.IntentDigest, cp)
 	}
 }

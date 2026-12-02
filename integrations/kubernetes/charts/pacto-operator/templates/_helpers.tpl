@@ -136,11 +136,27 @@ the verified policy's signer class rules, as the fleet does.
 {{- end }}
 
 {{/*
-The trusted root the dashboard verifies the declarations it signs with: the
-owner check's, only when the dashboard declares (registry is set).
+The trusted root the dashboard verifies the declarations it signs and the
+registry signatures it shows with: the owner check's, set or not a registry,
+so the dashboard reads a signature as pacto fleet --trusted-root does.
 */}}
 {{- define "pacto-operator.dashboardTrustedRoot" -}}
-{{- if .Values.registry }}{{ include "pacto-operator.ownerPolicy.trustedRoot" . }}{{ end }}
+{{- include "pacto-operator.ownerPolicy.trustedRoot" . }}
+{{- end }}
+
+{{/*
+The building-block trust list as YAML (blocks.publishers, blocks.catalogs)
+with the data source settings (sources.allowedHosts), empty when every list
+is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
+--blocks-file.
+*/}}
+{{- define "pacto-operator.blocks" -}}
+{{- $b := .Values.blocks | default dict }}
+{{- $out := dict }}
+{{- with $b.publishers }}{{ $_ := set $out "publishers" . }}{{ end }}
+{{- with $b.catalogs }}{{ $_ := set $out "catalogs" . }}{{ end }}
+{{- with (.Values.sources | default dict).allowedHosts }}{{ $_ := set $out "sources" (dict "allowedHosts" .) }}{{ end }}
+{{- with $out }}{{ toYaml . }}{{ end }}
 {{- end }}
 
 {{/*
@@ -200,6 +216,7 @@ Controller arguments derived from values
 {{- end }}
 - --chart-version={{ .Chart.Version }}
 {{- include "pacto-operator.allowedArgs" . }}
+{{- include "pacto-operator.providerConfigArgs" . }}
 {{- if include "pacto-operator.idpGateway" . }}
 - --idp-gateway-chart={{ include "pacto-operator.pinnedChart" (list . "envoy-gateway") }}
 - --idp-gateway-class=pacto
@@ -257,6 +274,9 @@ Controller arguments derived from values
 {{- if include "pacto-operator.ownerPolicy.signers" . }}
 - --publishers-policy={{ .Values.delivery.publishers.policy }}
 - --publishers-policy-signers=/etc/pacto/owner-policy/policy-signers.yaml
+{{- end }}
+{{- if include "pacto-operator.blocks" . }}
+- --blocks-file=/etc/pacto/blocks/blocks.yaml
 {{- end }}
 {{- if .Values.controller.stabilizationWindow }}
 - --stabilization-window={{ .Values.controller.stabilizationWindow }}
@@ -486,6 +506,9 @@ Controller arguments derived from values
 {{- with (($.Values.dashboard.stats | default dict).registry) }}
 - --dashboard-stats-registry={{ . }}
 {{- end }}
+{{- with .Values.dashboard.badges }}
+- --dashboard-badges={{ join "," . }}
+{{- end }}
 {{- /* A release upgraded with reused 6.x values has no index key; the operator's own default is auto. */}}
 {{- with .Values.dashboard.index }}
 - --dashboard-index={{ . }}
@@ -522,7 +545,7 @@ Controller arguments derived from values
 - --dashboard-timestamp-url={{ . }}
 {{- end }}
 {{- end }}
-{{- /* The dashboard verifies what it signs with the root the owner check uses: declare.trustedRoot, else delivery.publishers.trustedRoot. */}}
+{{- /* The dashboard verifies what it signs and the signatures it shows with the root the owner check uses: declare.trustedRoot, else delivery.publishers.trustedRoot. */}}
 {{- if include "pacto-operator.dashboardTrustedRoot" . }}
 - --dashboard-trusted-root-configmap={{ include "pacto-operator.ownerPolicy.name" . }}
 {{- end }}
@@ -585,12 +608,42 @@ Controller arguments derived from values
 - --idp-namespace-guard-binding={{ include "pacto-operator.delivery.fullname" . }}-offering-only
 {{- end }}
 {{- end }}
+{{- if include "pacto-operator.producerInstaller" . }}
+{{- $p := dig "installer" dict (.Values.producers | default dict) }}
+- --producer-installer-auto
+- --producer-installer-image={{ (include "pacto-operator.image" (dict "ctx" . "image" .Values.delivery.image) | fromYaml).image }}
+- --producer-installer-publishers={{ include "pacto-operator.producerInstaller.serviceAccountName" . }}-publishers
+{{- with dig "resources" "requests" "cpu" "" $p }}
+- --producer-installer-cpu-request={{ . }}
+{{- end }}
+{{- with dig "resources" "requests" "memory" "" $p }}
+- --producer-installer-memory-request={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "cpu" "" $p }}
+- --producer-installer-cpu-limit={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "memory" "" $p }}
+- --producer-installer-memory-limit={{ . }}
+{{- end }}
+{{- end }}
 {{- if include "pacto-operator.crossplaneAdapter" . }}
 {{- $a := dig "adapter" dict (.Values.crossplane | default dict) }}
 - --crossplane-adapter-auto
 - --crossplane-adapter-image={{ (include "pacto-operator.image" (dict "ctx" . "image" .Values.delivery.image) | fromYaml).image }}
 - --crossplane-adapter-records-repository={{ include "pacto-operator.delivery.streamsRepository" . }}
 - --crossplane-adapter-recorder-trust={{ include "pacto-operator.crossplaneAdapter.recorderTrust" . }}
+{{- with include "pacto-operator.hubPublicURL" . }}
+- --hub-public-url={{ . }}
+{{- end }}
+{{- with dig "publicCAConfigMap" "" (.Values.hub | default dict) }}
+- --hub-public-ca-configmap={{ . }}
+{{- end }}
+{{- with dig "memberRecorderKeySecret" "" (.Values.hub | default dict) }}
+- --hub-member-recorder-key-secret={{ . }}
+{{- end }}
+{{- with dig "memberEvidenceTrustSecret" "" (.Values.hub | default dict) }}
+- --hub-member-evidence-trust-secret={{ . }}
+{{- end }}
 {{- with dig "providerRepositories" list $a }}
 - --crossplane-adapter-provider-repositories={{ join "," . }}
 {{- end }}
@@ -821,6 +874,17 @@ it renders no new flag, rule or Role.
 {{- $e := dig "environments" dict .Values.delivery -}}
 {{- if and $e (dig "enabled" false $e) }}true{{ end -}}
 {{- end }}
+
+{{/*
+The URL a cluster an environment offering produces dials this hub at:
+hub.publicURL, else the first dashboard Ingress host over https, else empty.
+*/}}
+{{- define "pacto-operator.hubPublicURL" -}}
+{{- $hub := .Values.hub | default dict }}
+{{- if $hub.publicURL }}{{ $hub.publicURL }}
+{{- else if and .Values.dashboard.ingress.enabled .Values.dashboard.ingress.hosts }}{{ printf "https://%s" (first .Values.dashboard.ingress.hosts).host }}
+{{- end }}
+{{- end -}}
 
 {{/*
 "true" when the promoter creates the namespaces of the installation ladder:
@@ -1086,7 +1150,7 @@ Whether the profile holds hardened, or idp. hardened wins where they disagree.
 
 {{/*
 The installation's lists (idp.allowed) as the --allowed-* flags the operator
-and the promoter take: all three under profile idp, an empty one allowing
+and the promoter take: all four under profile idp, an empty one allowing
 nothing; none elsewhere, so nothing is checked against a list nobody set.
 */}}
 {{- define "pacto-operator.allowedArgs" -}}
@@ -1095,6 +1159,24 @@ nothing; none elsewhere, so nothing is checked against a list nobody set.
 - --allowed-domains={{ join "," ($a.domains | default list) }}
 - --allowed-issuers={{ join "," ($a.issuers | default list) }}
 - --allowed-identity-providers={{ $names := list }}{{ range ($a.identityProviders | default list) }}{{ $names = append $names .name }}{{ end }}{{ join "," $names }}
+- --allowed-models={{ join "," ($a.models | default list) }}
+{{- end }}
+{{- end }}
+
+{{/*
+The ProviderConfigs the operator reads to check environment targets
+(idp.environments) as --provider-config-resources and
+--allow-static-credentials: under profile idp only, each when its list is set.
+*/}}
+{{- define "pacto-operator.providerConfigArgs" -}}
+{{- if include "pacto-operator.idp" . }}
+{{- $e := dig "environments" dict (.Values.idp | default dict) }}
+{{- with $e.providerConfigResources }}
+- --provider-config-resources={{ $rs := list }}{{ range . }}{{ $rs = append $rs (printf "%s/%s" .group .resource) }}{{ end }}{{ join "," $rs }}
+{{- end }}
+{{- with $e.allowStaticCredentials }}
+- --allow-static-credentials={{ join "," . }}
+{{- end }}
 {{- end }}
 {{- end }}
 
@@ -1124,6 +1206,24 @@ Evidence Server runs.
 */}}
 {{- define "pacto-operator.crossplaneAdapter" -}}
 {{- if and (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) (dig "adapter" "enabled" true (.Values.crossplane | default dict)) (include "pacto-operator.recorderEnabled" .) }}true{{ end }}
+{{- end }}
+
+{{/*
+The producer installer (KB-S5-2): profile idp (the platform level), the
+registry set and producers.installer.enabled (a missing key reads as true),
+never under hardened. The operator still runs it only while Crossplane's
+package API is served.
+*/}}
+{{- define "pacto-operator.producerInstaller" -}}
+{{- if and (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) .Values.registry (dig "installer" "enabled" true (.Values.producers | default dict)) }}true{{ end }}
+{{- end }}
+
+{{/*
+The producer installer's ServiceAccount (release namespace): the only
+identity that may write Crossplane packages and compositions.
+*/}}
+{{- define "pacto-operator.producerInstaller.serviceAccountName" -}}
+{{- include "pacto-operator.fullname" . }}-producer-installer
 {{- end }}
 
 {{/*
@@ -1293,7 +1393,9 @@ The schema refuses an unknown name first: that fail backs up
 {{- if include "pacto-operator.fluxForeign" . }}{{ fail "Flux is already installed: leave idp.flux.install false" }}{{ end }}
 {{- end }}
 {{- $allowed := dig "allowed" dict (.Values.idp | default dict) }}
-{{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
+{{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders $allowed.models) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.allowed needs profile idp" }}{{ end }}
+{{- $envs := dig "environments" dict (.Values.idp | default dict) }}
+{{- if and (or $envs.providerConfigResources $envs.allowStaticCredentials $envs.unattendedTargets) (not (include "pacto-operator.idp" .)) }}{{ fail "idp.environments needs profile idp" }}{{ end }}
 {{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" "externalDNS" "external-dns" }}
 {{- if dig $key "install" false ($.Values.idp | default dict) }}
 {{- if include "pacto-operator.hardened" $ }}{{ fail (printf "profile hardened renders no ClusterRole: leave idp.%s.install false" $key) }}{{ end }}

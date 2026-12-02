@@ -291,7 +291,7 @@ func TestCIJSONRowShape(t *testing.T) {
 
 // requireDirAndReason fails unless every row names its folder (each service
 // here lives in a folder of its name) and the changed row says why: the
-// fields pacto-actions annotates a pull request from.
+// fields the trianalab/pacto action annotates a pull request from.
 func requireDirAndReason(t *testing.T, byService map[string]map[string]any, changed string) {
 	t.Helper()
 	for service, row := range byService {
@@ -413,7 +413,7 @@ func TestCIIgnoresConfigFileCatalog(t *testing.T) {
 
 func TestCIExplainRowLinesAndUnreadableFolder(t *testing.T) {
 	svc := app.NewService(nil, nil)
-	cmd := newCICommand(svc, nil, defaultDeps(), nil)
+	cmd := newCICommand(svc, nil, defaultDeps(), nil, ci.Build{})
 	var out strings.Builder
 	cmd.SetOut(&out)
 	cmd.SetContext(t.Context())
@@ -516,7 +516,7 @@ func TestCILocalDefaultsToRoot(t *testing.T) {
 func TestCIRecordsDropDigestFailure(t *testing.T) {
 	statsOff(t)
 	file := filepath.Join(t.TempDir(), "run.json")
-	cmd := newCICommand(app.NewService(nil, nil), nil, defaultDeps(), nil)
+	cmd := newCICommand(app.NewService(nil, nil), nil, defaultDeps(), nil, ci.Build{})
 	var stderr strings.Builder
 	cmd.SetErr(&stderr)
 	if err := cmd.Flags().Set("stats-file", file); err != nil {

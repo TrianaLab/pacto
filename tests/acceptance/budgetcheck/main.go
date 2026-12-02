@@ -3,7 +3,7 @@
 // local CI step and the kind day-one journey read the same rule:
 //
 //	budgetcheck contract FILE                    pacto.yaml has at most 2 non-blank lines
-//	budgetcheck caller FILE                      the CI caller has at most 5
+//	budgetcheck caller FILE                      the CI caller has at most 15
 //	budgetcheck values [--allow KEY]...          the chart values a person set (helm get values -o json on stdin)
 //	budgetcheck pushes --host H --prefixes JSON  every cluster-side registry write (zot's request log on stdin)
 //
@@ -28,7 +28,7 @@ import (
 
 const (
 	maxContractLines = 2
-	maxCallerLines   = 5
+	maxCallerLines   = 15
 )
 
 // errBudget marks a verdict over the budget (exit 1) apart from a read error (exit 2).

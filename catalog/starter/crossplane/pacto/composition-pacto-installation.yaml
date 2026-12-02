@@ -1,0 +1,175 @@
+# Class pacto-installation of PactoInstallation: the Pacto operator chart,
+# installed by Flux as release pacto-operator in pacto-operator-system of
+# the cluster the kubeconfig Secret spec.cluster names. The chart is pinned
+# by digest; the comment names the release the digest was read from.
+#
+# In the XR's namespace it composes the ServiceAccount <name>-installer,
+# whose only grant here is reading the kubeconfig Secret. helm-controller
+# impersonates it in the child cluster, which binds it to cluster-admin
+# (the setup steps). Every object the chart renders carries the labelling
+# contract of the XR (commonMetadata).
+#
+# The child inherits the parent's publisher rule, read from the operator
+# chart's ConfigMap pacto-operator-idp-member in pacto-operator-system:
+# without one it has no publisher rule, so only a person's confirmation in
+# its delivery inbox accepts a signer. The ConfigMap <name>-pacto-bootstrap
+# records the member clusters and shared catalogs the child starts with,
+# which its own team approves and imports.
+#
+# Once the release is Ready the HelmRelease is suspended: the parent never
+# writes into the child again, the child self-adopts its release and
+# governs itself, and deleting the XR leaves the child running.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: pacto-installation
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PactoInstallation}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ns := $xr.metadata.namespace }}
+            {{- $spec := $xr.spec }}
+            {{- $observed := default (dict) .observed.resources }}
+            {{- $installer := printf "%s-installer" $name }}
+            {{- $bootstrap := printf "%s-pacto-bootstrap" $name }}
+            {{- $kubeconfig := $spec.cluster.kubeconfigRef }}
+            {{- $ready := dict }}
+            {{- range $r := list "source" "release" }}
+            {{- $_ := set $ready $r "False" }}
+            {{- with index $observed $r }}
+            {{- if eq (getResourceCondition "Ready" .).Status "True" }}{{ $_ := set $ready $r "True" }}{{ end }}
+            {{- end }}
+            {{- end }}
+            {{- /* The labelling contract the XR carries, on every object of the chart. */}}
+            {{- $labels := dict "app.kubernetes.io/managed-by" "pacto" }}
+            {{- range $k, $v := default (dict) $xr.metadata.labels }}
+            {{- if hasPrefix "pacto.trianalab.io/" $k }}{{ $_ := set $labels $k $v }}{{ end }}
+            {{- end }}
+            ---
+            apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+            kind: ExtraResources
+            requirements:
+              parent: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-member, namespace: pacto-operator-system}
+            {{- $parents := getExtraResources . "parent" }}
+            {{- $parent := dict }}
+            {{- if $parents }}{{ $parent = dig "resource" "data" (dict) (index $parents 0) }}{{ end }}
+            {{- /* ponytail: chart 6.6.0 names profile platform idp; drop the mapping when the pinned chart takes platform. */}}
+            {{- $values := dict "profile" (ternary "idp" "default" (eq $spec.profile "platform")) "registry" $spec.registry }}
+            {{- with dig "publishersRegistry" "" $parent }}
+            {{- $_ := set $values "delivery" (dict "publishers" (dict "registry" . "defaultBranch" (dig "publishersBranch" "main" $parent))) }}
+            {{- end }}
+            ---
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $bootstrap }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: bootstrap
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              memberClusters: |
+                {{- default (list) $spec.memberClusters | toYaml | nindent 4 }}
+              sharedCatalogs: |
+                {{- default (list) $spec.sharedCatalogs | toYaml | nindent 4 }}
+              publishersRegistry: {{ dig "publishersRegistry" "" $parent | quote }}
+            ---
+            apiVersion: v1
+            kind: ServiceAccount
+            metadata:
+              name: {{ $installer }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: installer
+                gotemplating.fn.crossplane.io/ready: "True"
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
+            metadata:
+              name: {{ $installer }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: installer-role
+                gotemplating.fn.crossplane.io/ready: "True"
+            rules:
+              - apiGroups: [""]
+                resources: [secrets]
+                resourceNames: [{{ $kubeconfig }}]
+                verbs: [get]
+            ---
+            apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata:
+              name: {{ $installer }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: installer-binding
+                gotemplating.fn.crossplane.io/ready: "True"
+            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $installer }}}
+            subjects:
+              - {kind: ServiceAccount, name: {{ $installer }}, namespace: {{ $ns }}}
+            ---
+            apiVersion: source.toolkit.fluxcd.io/v1
+            kind: OCIRepository
+            metadata:
+              name: {{ $name }}-pacto
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: source
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "source" | quote }}
+            spec:
+              # pacto-operator chart 6.6.0, published by the Pacto release.
+              url: oci://ghcr.io/trianalab/pacto/charts/pacto-operator
+              ref: {digest: sha256:94372d08d795e09e62513f9021ea2ff9debd58df78839c07d91db670536f5a68}
+              layerSelector: {mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip, operation: copy}
+              interval: 1h
+            ---
+            apiVersion: helm.toolkit.fluxcd.io/v2
+            kind: HelmRelease
+            metadata:
+              name: {{ $name }}-pacto
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: release
+                gotemplating.fn.crossplane.io/ready: {{ index $ready "release" | quote }}
+            spec:
+              # The child governs itself once its release is Ready.
+              suspend: {{ eq (index $ready "release") "True" }}
+              serviceAccountName: {{ $installer }}
+              kubeConfig:
+                secretRef: {name: {{ $kubeconfig }}, key: {{ default "value" $spec.cluster.kubeconfigEntry }}}
+              releaseName: pacto-operator
+              targetNamespace: pacto-operator-system
+              storageNamespace: pacto-operator-system
+              interval: 10m
+              chartRef: {kind: OCIRepository, name: {{ $name }}-pacto}
+              install:
+                createNamespace: true
+                crds: CreateReplace
+              commonMetadata:
+                labels:
+                  {{- $labels | toYaml | nindent 18 }}
+              values:
+                {{- $values | toYaml | nindent 16 }}
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: PactoInstallation
+            status:
+              endpoint: http://pacto-operator-dashboard.pacto-operator-system.svc:3000
+              targetsRef: {{ printf "%s/pacto-targets" $spec.registry }}
+              {{- with $spec.readerAuthRef }}
+              credentialSecretName: {{ . }}
+              {{- end }}
+              bootstrapConfigMap: {{ $bootstrap }}

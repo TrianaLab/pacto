@@ -20,12 +20,12 @@ var legacyWrites = []string{"Declare", "PlanDeclare", "Accept", "AcceptPlan"}
 // legacyWriteCallers are the surfaces that still call those entry points
 // directly, each with why it may until the story named removes it.
 var legacyWriteCallers = map[string]string{
-	"internal/cli/dashboard_declare.go": "removed by 510-S10 as a direct caller: the released declare routes " +
-		"stay and call the kernel",
-	"internal/cli/dashboard_accept.go": "removed by 510-S10 as a direct caller: the released accept routes " +
-		"stay and call the kernel",
-	"internal/cli/dashboard_create_service.go": "removed by 510-S10: the create-service routes, replaced by " +
-		"/api/block/plan and /api/block/publish",
+	"internal/cli/dashboard_declare.go": "the dashboard Declare panel's routes; they leave this list when the " +
+		"panel plans and publishes through /api/block/plan and /api/block/publish (#600)",
+	"internal/cli/dashboard_accept.go": "the dashboard Accept panel's routes; they leave this list when the " +
+		"panel plans and publishes through /api/block/plan and /api/block/publish (#600)",
+	"internal/cli/dashboard_create_service.go": "the dashboard Create service panel's routes; they leave this " +
+		"list when the panel plans and publishes through /api/block/plan and /api/block/publish (#600)",
 }
 
 // blockFile says rel is the kernel or one of its planners.

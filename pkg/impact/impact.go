@@ -437,7 +437,13 @@ func (r *Result) policyFailures() (failing, running []string) {
 // the new policy, whatever the classification. The gate and the product
 // answer's per-consumer Blocking flag both read it, so they never disagree.
 func (r *Result) blocks(c AffectedConsumer) bool {
-	return r.breaks(c) || c.policyVerdict == CompatibilityIncompatible && len(c.Targets) > 0
+	return r.breaks(c) || c.policyFails()
+}
+
+// policyFails reports whether c runs on a known target and its contract
+// fails the changed service's new policy.
+func (c AffectedConsumer) policyFails() bool {
+	return c.policyVerdict == CompatibilityIncompatible && len(c.Targets) > 0
 }
 
 // breaks reports whether a BREAKING change, a first version (see
@@ -445,16 +451,29 @@ func (r *Result) blocks(c AffectedConsumer) bool {
 // (Options.Running), breaks a consumer that runs on a known target
 // through its range or a guarantee it requires.
 func (r *Result) breaks(c AffectedConsumer) bool {
-	verdict := c.CompatibilityVerdict
-	if c.policyVerdict != "" {
-		// A policy verdict is named by policyFailures: a referrer has no range.
-		verdict = c.rangeVerdict
-	}
 	if c.Break != nil && c.Break.State == BreakAccepted {
 		return false
 	}
 	return (r.Classification == "BREAKING" || r.firstVersion || r.running) &&
-		(verdict == CompatibilityIncompatible || len(c.Unmet) > 0) && len(c.Targets) > 0
+		(c.rangeOf() == CompatibilityIncompatible || len(c.Unmet) > 0) && len(c.Targets) > 0
+}
+
+// rangeOf is the verdict of c's range or configuration reference alone.
+func (c AffectedConsumer) rangeOf() string {
+	if c.policyVerdict != "" {
+		// A policy verdict is named by policyFailures: a referrer has no range.
+		return c.rangeVerdict
+	}
+	return c.CompatibilityVerdict
+}
+
+// BlockReasons says why c holds the gate (see [Result.blocks]): its range
+// rejects the new version, it requires a guarantee the new revision does
+// not meet, or its contract fails the changed service's new policy. All are
+// false when c does not hold it.
+func (r *Result) BlockReasons(c AffectedConsumer) (rangeBroken, guaranteeUnmet, policyFailed bool) {
+	broken := r.breaks(c)
+	return broken && c.rangeOf() == CompatibilityIncompatible, broken && len(c.Unmet) > 0, c.policyFails()
 }
 
 // gate derives the release gate from the finished answer. Only a BREAKING change

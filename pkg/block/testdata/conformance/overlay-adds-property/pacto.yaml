@@ -1,0 +1,9 @@
+pactoVersion: "2.5"
+service:
+  name: orders
+  version: 1.0.0
+configurations:
+  - name: database
+    ref: ../pg
+    required: false
+    values: {region: eu, storageGi: 20}

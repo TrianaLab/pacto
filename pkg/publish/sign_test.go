@@ -16,6 +16,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer/capabilities"
 )
 
 // echoSigner returns the payload as the "bundle", so the verifier can read
@@ -307,5 +308,43 @@ func TestClientReferrerDescriptors(t *testing.T) {
 	}
 	if _, err := reg.ReferrerDescriptors(ctx, "BAD REF", d); err == nil {
 		t.Error("referrers of a bad ref")
+	}
+}
+
+// modeFails is a registry whose referrer probe fails.
+type modeFails struct{ Registry }
+
+func (modeFails) Mode(context.Context, string, string) (capabilities.ReferrersMode, error) {
+	return "", errTest
+}
+
+// TestAttach: a body attached to a digest is listed among its referrers of
+// that type and read back; a bad or unknown digest, a failed probe and a
+// refused write attach nothing.
+func TestAttach(t *testing.T) {
+	ctx := t.Context()
+	host, reg := newRegistry(t)
+	repo, digest := signedImage(t, reg, host)
+	d, err := Attach(ctx, reg, "application/vnd.test.v1+json", []byte(`{"a":1}`), repo, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs, err := reg.Referrers(ctx, repo, digest, "application/vnd.test.v1+json")
+	body, _, lerr := reg.Layer(ctx, repo, d)
+	if err != nil || len(refs) != 1 || refs[0] != d || lerr != nil || string(body) != `{"a":1}` {
+		t.Fatalf("%v %v %s %v", refs, err, body, lerr)
+	}
+	for name, r := range map[string]struct {
+		reg    Registry
+		digest string
+	}{
+		"bad digest":     {reg, "nope"},
+		"unknown digest": {reg, "sha256:" + strings.Repeat("0", 64)},
+		"probe fails":    {modeFails{reg}, digest},
+		"write refused":  {brokenRegistry{reg, "write"}, digest},
+	} {
+		if _, err := Attach(ctx, r.reg, "application/vnd.test.v1+json", []byte(`{}`), repo, r.digest); err == nil {
+			t.Error(name)
+		}
 	}
 }

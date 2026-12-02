@@ -18,7 +18,7 @@ The page is generated from `pkg/validation/schema/field-coverage.yaml`. `pkg/val
 | --- | --- | --- |
 | `verified` | A runtime fact can both satisfy and contradict the declaration. | 4 |
 | `partial` | A runtime fact exists, but some values or environments stay unverified. | 16 |
-| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 131 |
+| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 142 |
 | `not-applicable` | Identity, container or open object with nothing to verify. | 15 |
 
 A runtime check never turns "could not look" into a violation. A check with no usable fact is listed in `status.evaluationCoverage.unverified` and leaves the contract status unchanged.
@@ -44,9 +44,16 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `service.template.plugins[].name` | `static-only` | - | - | - | SCHEMA_VIOLATION; DUPLICATE_TEMPLATE_PLUGIN |
 | `service.template.plugins[].description` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.template.plugins[].options` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `service.template.ladder` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `service.template.skeletons` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `service.template.skeletons[]` | `static-only` | - | - | - | SCHEMA_VIOLATION when not an object |
+| `service.template.skeletons[].id` | `static-only` | - | - | - | SCHEMA_VIOLATION; DUPLICATE_TEMPLATE_SKELETON |
+| `service.template.skeletons[].name` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `service.template.skeletons[].ref` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.origin` | `static-only` | - | - | - | SCHEMA_VIOLATION; NEEDS_PACTO_2_4 under 2.0 to 2.3 |
 | `service.origin.ref` | `static-only` | - | - | - | SCHEMA_VIOLATION; INVALID_ORIGIN_REF |
 | `service.origin.digest` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `service.origin.skeleton` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `service.external` | `not-applicable` | - | - | - | SCHEMA_VIOLATION, INVALID_EXTERNAL_IDENTITY, NEEDS_PACTO_2_5 before 2.5 |
 | `service.owner` | `static-only` | - | - | - | SCHEMA_VIOLATION when empty |
 | `service.owner.team` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -98,6 +105,10 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `environments[].owner.contacts[].type` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `environments[].owner.contacts[].value` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `environments[].owner.contacts[].purpose` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `environments[].offering` | `static-only` | - | - | - | NEEDS_PACTO_2_6 in an older contract; ENVIRONMENT_OFFERING_NOT_CLUSTER when the offering produces no cluster; PARSE_ERROR for an unknown key or a non-object |
+| `environments[].offering.ref` | `static-only` | - | - | - | CONFIG_REF_UNRESOLVED for a strict caller, CONFIG_REF_UNVERIFIED otherwise |
+| `environments[].offering.compatibility` | `static-only` | - | - | - | CONFIG_REF_VERSION_OUTSIDE_RANGE; SCHEMA_VIOLATION when absent |
+| `environments[].offering.values` | `static-only` | - | - | - | ParameterOutOfRange, ParameterNotDeclared, ParameterRequired and the other parameter codes |
 | `policies` | `static-only` | - | - | - | PARSE_ERROR when not a list |
 | `policies[]` | `static-only` | - | - | - | DUPLICATE_POLICY_NAME |
 | `policies[].name` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -404,6 +415,78 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Limitations | the plugin interprets them |
 | Tests | unit: `pkg/contract/parse_test.go:TestParse_Version24Template`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.plugins[].options/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.plugins[].options/invalid` |
 
+### `service.template.ladder`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The ladder services created from the golden path follow; pactoVersion 2.6. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it at creation and in the fleet |
+| Rule | schema: slug pattern, at most 63 characters |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | the platform map stores the assignment rule; a created contract never names its ladder |
+| Tests | unit: `pkg/validation/template_test.go:TestValidateTemplateSkeletons`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.ladder/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.ladder/invalid` |
+
+### `service.template.skeletons`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The languages a service created from the golden path may start from; pactoVersion 2.6. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it at creation and in the fleet |
+| Rule | schema: 1 to 16 items |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | pacto init --from --language picks one |
+| Tests | unit: `pkg/validation/template_test.go:TestValidateTemplateSkeletons`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons/invalid` |
+
+### `service.template.skeletons[]`
+
+| Key | Value |
+| --- | --- |
+| Meaning | One skeleton entry. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it at creation and in the fleet |
+| Rule | schema: object with id and ref |
+| Outcomes | SCHEMA_VIOLATION when not an object |
+| Limitations | a remote skeleton is not fetched by validation |
+| Tests | unit: `pkg/validation/template_test.go:TestValidateTemplateSkeletons`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[]/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[]/invalid` |
+
+### `service.template.skeletons[].id`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The skeleton id, the value of --language. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it at creation and in the fleet |
+| Rule | schema: slug pattern, at most 63 characters; cross-field: unique in the list |
+| Outcomes | SCHEMA_VIOLATION; DUPLICATE_TEMPLATE_SKELETON |
+| Limitations | none |
+| Tests | unit: `pkg/validation/template_test.go:TestValidateTemplateSkeletons`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].id/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].id/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].id/duplicate` |
+
+### `service.template.skeletons[].name`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The language as people read it. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it at creation and in the fleet |
+| Rule | schema: 1 to 63 characters without control characters |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | shown to the person creating the service |
+| Tests | unit: `pkg/validation/template_test.go:TestValidateTemplateSkeletons`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].name/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].name/invalid` |
+
+### `service.template.skeletons[].ref`
+
+| Key | Value |
+| --- | --- |
+| Meaning | Where the skeleton files are, a bundle folder, an oci:// reference pinned by digest or a git repository pinned by commit. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it at creation and in the fleet |
+| Rule | schema: skeletons/&lt;id&gt;, oci://...@sha256:<64 hex> or https://...#<40 hex> |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | a tag or branch is refused; validation does not fetch it |
+| Tests | unit: `pkg/validation/template_test.go:TestValidateTemplateSkeletons`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].ref/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.template.skeletons[].ref/invalid` |
+
 ### `service.origin`
 
 | Key | Value |
@@ -439,6 +522,18 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Outcomes | SCHEMA_VIOLATION |
 | Limitations | the fleet links the service to the golden path revision with the same content digest |
 | Tests | unit: `pkg/validation/structural_test.go:TestServiceTemplate24`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.origin.digest/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.origin.digest/invalid` |
+
+### `service.origin.skeleton`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The skeleton the service started from; pactoVersion 2.6. |
+| Runtime | `static-only` |
+| Evidence | none: Pacto reads it at creation and in the fleet |
+| Rule | schema: slug pattern, at most 63 characters |
+| Outcomes | SCHEMA_VIOLATION |
+| Limitations | declared provenance, not attested |
+| Tests | unit: `pkg/validation/template_test.go:TestValidateTemplateSkeletons`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/service.origin.skeleton/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/service.origin.skeleton/invalid` |
 
 ### `service.external`
 
@@ -1158,6 +1253,54 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `escalation` | `static-only` | when support does not answer | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].owner.contacts[].purpose=escalation` |
 | `oncall` | `static-only` | operational incidents | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].owner.contacts[].purpose=oncall` |
 | `notifications` | `static-only` | announcements and change notices | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].owner.contacts[].purpose=notifications` |
+
+### `environments[].offering`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The accepted offering that produces this environment's cluster, the versions it accepts and the values it sets (pactoVersion 2.6); Pacto plans the environment through it. |
+| Runtime | `static-only` |
+| Evidence | none: declared; the environment plan reads it |
+| Rule | schema: ref and compatibility required, no other key; environments stage: the offering declares capability pacto.trianalab.io/cluster |
+| Outcomes | NEEDS_PACTO_2_6 in an older contract; ENVIRONMENT_OFFERING_NOT_CLUSTER when the offering produces no cluster; PARSE_ERROR for an unknown key or a non-object |
+| Limitations | the environment is planned and created by the delivery side, not by validation |
+| Tests | unit: `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingNeeds26`, `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingNotClusterRefused`, `pkg/contract/environment_test.go:TestEnvironmentOfferingRoundTrip`, `pkg/diff/environments_test.go:TestDiffEnvironmentOffering`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/unknown-key`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/needs-2.6`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/not-cluster` |
+
+### `environments[].offering.ref`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The OCI reference of the environment offering's contract; pacto lock pins its digest. |
+| Runtime | `static-only` |
+| Evidence | none: resolved at validation and pinned by pacto lock |
+| Rule | configuration-refs stage: resolves to a contract |
+| Outcomes | CONFIG_REF_UNRESOLVED for a strict caller, CONFIG_REF_UNVERIFIED otherwise |
+| Limitations | resolution needs a registry or a local bundle |
+| Tests | unit: `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingUnresolvedIsNotAccepted`, `pkg/validation/environment_offering_test.go:TestResolveConfigRefsEnvironmentOfferingKeptApart`, `pkg/contract/environment_test.go:TestReferenceRefsListsEnvironmentOffering`, `internal/app/lock_identity_test.go:TestLockPinsEnvironmentOffering`, `pkg/fleet/configref_test.go:TestSnapshotResolverResolvesEnvironmentOffering`, `pkg/fleet/configref_test.go:TestEnvironmentOfferingIsNotAConfigEdge`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.ref/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.ref/invalid` |
+
+### `environments[].offering.compatibility`
+
+| Key | Value |
+| --- | --- |
+| Meaning | A semver range of the offering versions this environment accepts. |
+| Runtime | `static-only` |
+| Evidence | none: checked against the resolved offering |
+| Rule | configuration-refs stage: the resolved version is inside the range |
+| Outcomes | CONFIG_REF_VERSION_OUTSIDE_RANGE; SCHEMA_VIOLATION when absent |
+| Limitations | a range that does not parse is unknown and reports nothing |
+| Tests | unit: `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingResolves`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.compatibility/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.compatibility/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.compatibility/missing` |
+
+### `environments[].offering.values`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The values this environment sets on the offering's parameters. |
+| Runtime | `static-only` |
+| Evidence | none: checked against the offering's closed parameter schema |
+| Rule | block.Check: inside the offering's parameters |
+| Outcomes | ParameterOutOfRange, ParameterNotDeclared, ParameterRequired and the other parameter codes |
+| Limitations | an unresolved offering leaves them unchecked |
+| Tests | unit: `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingValuesChecked`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.values/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.values/invalid` |
 
 ### `policies`
 

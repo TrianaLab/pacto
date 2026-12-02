@@ -370,6 +370,12 @@ func TestRunningRevisionFromLabelledPacto(t *testing.T) {
 	if ref, why := RunningRevision(stage, Revision{}, pactos); ref != "oci://reg.example/pactos/invoices@"+c2 || why != "" {
 		t.Fatalf("got %q %q", ref, why)
 	}
+	// The operator's resolvedRef carries no scheme: the ref reads as the
+	// pointer path names it.
+	pactos = []PactoView{labelledPacto("invoices", "team-billing", "staging", "invoices", "reg.example/pactos/invoices@"+c2, c2)}
+	if ref, why := RunningRevision(stage, Revision{}, pactos); ref != "oci://reg.example/pactos/invoices@"+c2 || why != "" {
+		t.Fatalf("scheme-less resolvedRef: got %q %q", ref, why)
+	}
 }
 
 func TestRunningRevisionDisagreementIsUnknown(t *testing.T) {
@@ -413,5 +419,18 @@ func TestRunningRevisionRetiringRunsNothing(t *testing.T) {
 	stage.Metadata.Annotations = map[string]string{RetiringSinceAnnotation: "2026-11-20T00:00:00Z"}
 	if ref, why := RunningRevision(stage, Revision{Digest: dA, ContractRef: "oci://reg.example/pactos/invoices@" + c1}, nil); ref != "" || why != "" {
 		t.Fatalf("got %q %q", ref, why)
+	}
+}
+
+// TestPlanProvisionReadsOnlyItsEnvironment: planning one environment reads
+// that environment's file only, so another environment's unreadable file
+// (here a bundle with no files at all) neither panics nor makes it unknown.
+func TestPlanProvisionReadsOnlyItsEnvironment(t *testing.T) {
+	to := consumer(c2, "", offeringRef(c3, pgSchema, true))
+	to.Bundle.Contract.Environments = append(to.Bundle.Contract.Environments, contract.Environment{Name: "prod", File: "prod.yaml"})
+	to.Bundle.FS = nil
+	to.Bundle.Contract.Environments[0].File = ""
+	if c := onlyChange(t, planProvision(Revision{}, to, nil)); c.Configuration != "database" {
+		t.Errorf("got %+v", c)
 	}
 }

@@ -90,21 +90,28 @@ func onlyRules(allOf any) bool {
 const AllowedKeyword = "x-pacto-allowed"
 
 // The installation lists AllowedKeyword names. A host is allowed when it is
-// an allowed domain or under one; issuers and identity providers match
-// exactly.
+// an allowed domain or under one; issuers, identity providers and models
+// match exactly. Models is the model classes an environment's installation
+// allows, so a model can be allowed in some environments only.
 const (
 	AllowedDomains           = "domains"
 	AllowedIssuers           = "issuers"
 	AllowedIdentityProviders = "identity-providers"
+	AllowedModels            = "models"
 )
 
 // AllowedListNames are the installation lists, append-only.
-var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders}
+var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityProviders, AllowedModels}
 
 // DependencyKeyword names the offering (a slug) another configuration of
 // the same consumer must provide: the field's value is that
 // configuration's name. JSON Schema validation ignores it.
 const DependencyKeyword = "x-pacto-dependency"
+
+// BelowKeyword, on a numeric property, names a sibling property its value
+// must stay below, each read with its default when unset. JSON Schema
+// validation ignores it.
+const BelowKeyword = "x-pacto-below"
 
 // RefusalKeyword, on a then subschema, names the refusal code a value that
 // fails that subschema gets instead of the generic one; the node's
@@ -126,6 +133,16 @@ func Dependency(node map[string]any) (offering string, ok bool) {
 	return offering, dnsLabel.MatchString(offering)
 }
 
+// Below is the sibling property node's value must stay below, when it names
+// one by a property name.
+func Below(node map[string]any) (sibling string, ok bool) {
+	sibling, _ = node[BelowKeyword].(string)
+	return sibling, propertyName.MatchString(sibling)
+}
+
+// propertyName is a parameter name a keyword may name.
+var propertyName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}$`)
+
 // Refusal is the code and next step a value failing node gets, when node
 // names a code of the parameters family.
 func Refusal(node map[string]any) (code refusal.Code, next string, ok bool) {
@@ -140,3 +157,32 @@ func Refusal(node map[string]any) (code refusal.Code, next string, ok bool) {
 
 // dnsLabel is an RFC 1123 label.
 var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// RestoreKeyword, at the root of an offering's configuration schema, lists
+// the restores its producer offers: RestoreSnapshot, a named backup,
+// RestorePointInTime, a moment within a continuous log, and
+// RestoreNamespace, into another namespace than the backup came from. An
+// offering without it keeps no backup a restore operation can bring back.
+// JSON Schema validation ignores it.
+const RestoreKeyword = "x-pacto-restore"
+
+// The restore sources RestoreKeyword lists.
+const (
+	RestoreSnapshot    = "snapshot"
+	RestorePointInTime = "pointInTime"
+	RestoreNamespace   = "namespace"
+)
+
+// Restores is the restores doc, an offering's configuration schema,
+// lists under RestoreKeyword.
+func Restores(doc any) []string {
+	m, _ := doc.(map[string]any)
+	list, _ := m[RestoreKeyword].([]any)
+	var out []string
+	for _, v := range list {
+		if s, ok := v.(string); ok && (s == RestoreSnapshot || s == RestorePointInTime || s == RestoreNamespace) {
+			out = append(out, s)
+		}
+	}
+	return out
+}

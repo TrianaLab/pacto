@@ -20,6 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/finding"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -80,6 +81,7 @@ const (
 	xrdFile         = "xrd.yaml"
 	compositionFile = "composition.yaml"
 	docsFile        = "docs/wrap.md"
+	producersFile   = producer.OfferingFile
 )
 
 // Bounds, charged before any work.
@@ -698,13 +700,30 @@ func (w *wrap) files() map[string][]byte {
 			Message: "this value has no single type, so its parameter space cannot be closed"})
 	}
 	schemaJSON, _ := json.MarshalIndent(schema, "", "  ") // JSON values always marshal
-	return map[string][]byte{
+	files := map[string][]byte{
 		pactoFile:       marshal(w.pacto()),
 		schemaFile:      append(schemaJSON, '\n'),
 		xrdFile:         marshal(w.xrd(schema)),
 		compositionFile: marshal(w.composition()),
 		docsFile:        w.docs(),
 	}
+	files[producersFile] = w.producers(files)
+	return files
+}
+
+// producers is the draft's producers file: the kinds the draft's other
+// files render, read the way the kernel inventories them, as its creates list.
+// A kind no offering may create is left out, so the kernel refuses it once.
+func (w *wrap) producers(files map[string][]byte) []byte {
+	found, _ := producer.Inventory(files, nil) // a wrap's Release names no chart URL, so none is read
+	var b producer.Binding
+	for _, f := range found {
+		g := producer.GVK{Group: f.Group, Kind: f.Kind}
+		if producer.Denied(g) == "" && !slices.Contains(b.Creates, g) {
+			b.Creates = append(b.Creates, g)
+		}
+	}
+	return marshal(b)
 }
 
 // marshal is v as YAML; plain JSON values always marshal.

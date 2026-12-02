@@ -28,7 +28,7 @@
 #   6. registry is the one delivery value: the budget reads delivery values 1
 #      (registry), no promoter runs (delivery stays opt-in) and the
 #      installation advertises exactly its three push prefixes;
-#   7. the repository holds a 2-line pacto.yaml and the 5-line caller pacto ci
+#   7. the repository holds a 2-line pacto.yaml and the 15-line caller pacto ci
 #      init writes, both within budget;
 #   8. pacto ci --publish publishes payments 1.0.0 with a derived publish
 #      section, the image taken from the running workload, and the publish
@@ -125,8 +125,8 @@ agent_create_contract() {
   local out doc
   out="$(agent_ok pacto_block_plan "$(jq -nc --arg o "$1" '{kind: "service", name: "payments", owner: $o, start: {scratch: {}}}')")"
   doc="$(jq -r '.declarations // empty' <<<"$out" 2>/dev/null || true)"
-  [ -n "$doc" ] || fail "pacto_block_plan answered no pacto.yaml text for {name: payments, owner: $1}: $out"
-  jq -e '(.refusals // []) == []' <<<"$out" >/dev/null || fail "pacto_block_plan refused the new contract: $out"
+  [ -n "$doc" ] || fail "${AGENT_FLEET_TOOLS[2]} answered no pacto.yaml text for {name: payments, owner: $1}: $out"
+  jq -e '(.refusals // []) == []' <<<"$out" >/dev/null || fail "${AGENT_FLEET_TOOLS[2]} refused the new contract: $out"
   printf '%s' "$doc" > "$REPO/payments/pacto.yaml"
 }
 
@@ -371,19 +371,19 @@ if [ "$MODE" = agent ]; then
   agent_search() {
     local out
     out="$(agent_ok pacto_fleet_search "$(jq -nc --arg t "$1" '{text: $t}')")"
-    jq -e '.meta.asOf and .meta.completeness' >/dev/null <<<"$out" || fail "pacto_fleet_search carries no asOf or completeness: $out"
+    jq -e '.meta.asOf and .meta.completeness' >/dev/null <<<"$out" || fail "${AGENT_FLEET_TOOLS[0]} carries no asOf or completeness: $out"
     echo "$out"
   }
   agent_sees_inferred() {
     agent_search payments | jq -e 'any(.services[]; .name == "k8s:staging/Deployment/payments" and .declaration == "inferred")' >/dev/null
   }
-  eventually 20 agent_sees_inferred || fail "pacto_fleet_search never named payments inferred to the agent: $(agent_search payments)"
+  eventually 20 agent_sees_inferred || fail "${AGENT_FLEET_TOOLS[0]} never named payments inferred to the agent: $(agent_search payments)"
   SEARCH="$(agent_search payments)"
   # The negative control: the viewer above sees finance/ledger, the agent,
   # with no grant in finance, never does.
   LEDGER="$(agent_search ledger)"
   jq -e '.services == [] and ((.externals // []) == [])' <<<"$LEDGER" >/dev/null || fail "the agent sees ledger, in finance: $LEDGER"
-  pass "the agent's pacto_fleet_search names payments inferred (asOf $(jq -r .meta.asOf <<<"$SEARCH"), completeness $(jq -r .meta.completeness <<<"$SEARCH")) and finds no ledger, which the viewer sees in finance"
+  pass "the agent's ${AGENT_FLEET_TOOLS[0]} names payments inferred (asOf $(jq -r .meta.asOf <<<"$SEARCH"), completeness $(jq -r .meta.completeness <<<"$SEARCH")) and finds no ledger, which the viewer sees in finance"
 fi
 
 section "STEP 6: registry is the one delivery value, and no promoter runs"
@@ -428,13 +428,15 @@ else
   printf 'service:\n  {name: payments, owner: {team: team-payments}}\n' > "$REPO/payments/pacto.yaml"
 fi
 "$PACTO" ci init "$REPO" >/dev/null || fail "pacto ci init failed"
-cmp -s "$REPO/.github/workflows/pacto.yml" "$_PACTO_ROOT/examples/ci/github/pacto.yml" \
+# The example shows a release build's pin as a placeholder; this pacto pins the major.
+unpin() { sed -E 's#(uses: trianalab/pacto@).*#\1REF#' "$1"; }
+cmp -s <(unpin "$REPO/.github/workflows/pacto.yml") <(unpin "$_PACTO_ROOT/examples/ci/github/pacto.yml") \
   || fail "the caller pacto ci init wrote differs from examples/ci/github/pacto.yml"
 budget contract "$REPO/payments/pacto.yaml"
 budget caller "$REPO/.github/workflows/pacto.yml"
 # MCP has no tool for pacto ci init: a person runs it once per repository,
 # and it is no step the developer repeats.
-[ "$MODE" = person ] || pass "the agent wrote payments/pacto.yaml from pacto_block_plan with no refusal; the caller is the file a person's one pacto ci init writes"
+[ "$MODE" = person ] || pass "the agent wrote payments/pacto.yaml from ${AGENT_FLEET_TOOLS[2]} with no refusal; the caller is the file a person's one pacto ci init writes"
 git -C "$REPO" add -A
 git -C "$REPO" -c user.email=ci@e.com -c user.name=ci commit -qm "payments"
 
@@ -451,7 +453,7 @@ PLAN="$(cd "$REPO" && reg "$PACTO" ci --registry "$REG_HOST/acme" --output-forma
 echo "$PLAN" > "$WORK/plan.json"
 # Outside GitHub Actions there is no OIDC token, and deriving the first
 # version needs the publisher identity; the action then signs with the
-# repository's sign-key secret (pacto-actions ci.yml), as this rerun does.
+# action's sign-key input (action.yml), as this rerun does.
 SIGNED_BY="keyless (OIDC)"
 if ! PUBLISHED="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" 2>&1)"; then
   grep -q 'no OIDC token' <<<"$PUBLISHED" || { echo "$PLAN" >&2; echo "$PUBLISHED" >&2; fail "pacto ci --publish failed"; }
@@ -499,11 +501,11 @@ no_pacto_cr
 pass "payments declared at 1.0.0, linked by image digest, no inferred row left and no Pacto CR"
 if [ "$MODE" = agent ]; then
   agent_sees_declared() {
-    agent_ok pacto_fleet_get '{"service":"payments"}' | jq -e '.meta.asOf and .meta.completeness
+    agent_ok pacto_fleet_get '{"service":"payments","detail":"full"}' | jq -e '.meta.asOf and .meta.completeness
       and .service.declaration == "declared" and any(.revisions[]; .version == "1.0.0")' >/dev/null
   }
-  eventually 30 agent_sees_declared || fail "pacto_fleet_get never read payments declared at 1.0.0 for the agent: $(agent pacto_fleet_get '{"service":"payments"}')"
-  pass "the agent's pacto_fleet_get reads payments declared at 1.0.0, with asOf and completeness"
+  eventually 30 agent_sees_declared || fail "${AGENT_FLEET_TOOLS[1]} never read payments declared at 1.0.0 for the agent: $(agent ${AGENT_FLEET_TOOLS[1]} '{"service":"payments"}')"
+  pass "the agent's ${AGENT_FLEET_TOOLS[1]} reads payments declared at 1.0.0, with asOf and completeness"
 fi
 
 section "STEP 10: delivery on with the opt-in: profile idp and its Flux"

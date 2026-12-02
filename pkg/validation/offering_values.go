@@ -12,6 +12,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -48,7 +49,9 @@ type OfferingValueRefusal struct {
 // contract), any literal for a writeOnly field, one under a writeOnly
 // object or one whose name reads sensitive (ParameterSensitive), and a
 // required parameter the values leave out (ParameterRequired: values alone,
-// or values merged with each environment's when perEnv names any). A schema
+// or values merged with each environment's when perEnv names any), and a
+// parameter not below the sibling its x-pacto-below names, judged on the same
+// merged values with defaults (ParameterNotBelow). A schema
 // that is not closed refuses every value with one OfferingSchemaOpen
 // refusal. The keyword rules judge each set too (see [checkOfferingRules]):
 // refs are the consumer's configurations, resolved, and lists the target
@@ -68,9 +71,11 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 	}
 	if len(perEnv) == 0 {
 		c.required("values", EffectiveValues(values, nil))
+		c.below("values", EffectiveValues(values, nil))
 	}
 	for _, env := range slices.Sorted(maps.Keys(perEnv)) {
 		c.required("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
+		c.below("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
 	}
 	slices.SortStableFunc(c.out, func(a, b OfferingValueRefusal) int { return strings.Compare(a.Field, b.Field) })
 	return c.out
@@ -90,6 +95,19 @@ func (c *valueCheck) required(prefix string, effective any) {
 				Message: fieldAt(prefix, at) + " is required by this offering and has no value"})
 		}
 	})
+}
+
+// below refuses each parameter the effective values leave not below the
+// sibling its x-pacto-below names (see [belowFindings]), at its field under
+// prefix, unless that field already holds a refusal.
+func (c *valueCheck) below(prefix string, effective any) {
+	for _, f := range belowFindings(c.doc, effective) {
+		field := fieldAt(prefix, f.Path)
+		if slices.ContainsFunc(c.out, func(r OfferingValueRefusal) bool { return r.Field == field }) {
+			continue
+		}
+		c.out = append(c.out, OfferingValueRefusal{Code: finding.Code(f.Code), Field: field, Message: field + ": " + f.Message + ". Next: " + f.Next})
+	}
 }
 
 // closedSchema compiles schema, or says why it is no parameter space to
@@ -226,11 +244,23 @@ func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding
 		r.Allowed = k.(*kind.Enum).Want
 		r.Closest = r.Allowed[0]
 		r.Message = r.Field + " names a class this offering does not offer: use one of " + joinValues(r.Allowed)
+	case targetList(c.doc, at, k):
+		r.Code, r.Allowed = finding.Code(refusal.TargetNotAllowed), k.(*kind.Enum).Want
+		r.Closest = r.Allowed[0]
+		r.Message = r.Field + " names a target this offering does not list: use one of " + joinValues(r.Allowed)
 	default:
 		r.Closest, r.Allowed = closest(schemaNode(c.doc, at), k)
 		r.Message = r.Field + " is outside this offering's parameters: use a value " + cmp.Or(schemaBound(c.doc, at), "the schema allows")
 	}
 	c.add(refused, at, r)
+}
+
+// targetList reports whether k is an enum violation of the parameter at at
+// marked envoffering.KeywordProviderConfig: its enum is the target list.
+func targetList(doc map[string]any, at []string, k jsonschema.ErrorKind) bool {
+	_, isEnum := k.(*kind.Enum)
+	_, marked := schemaNode(doc, at)[envoffering.KeywordProviderConfig]
+	return isEnum && marked
 }
 
 // add appends r, the refusal at path, unless that path already holds one,

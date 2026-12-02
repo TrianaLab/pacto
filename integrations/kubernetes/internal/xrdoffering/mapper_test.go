@@ -22,6 +22,7 @@ import (
 	sigsyaml "sigs.k8s.io/yaml"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -426,5 +427,97 @@ func TestMapperSameContentSameDigest(t *testing.T) {
 	db, _ := oci.BundleDigests(bundle(t, b))
 	if da.Typed != db.Typed {
 		t.Fatalf("digests %s and %s", da.Typed, db.Typed)
+	}
+}
+
+// clusterXRD is the v2 fixture annotated as producing a cluster, with the
+// status fields of envoffering.InterfaceV1 and a kubeconfig connection key.
+func clusterXRD(t *testing.T) *unstructured.Unstructured {
+	t.Helper()
+	x := object(t, "xrd-v2.yaml")
+	x.SetAnnotations(map[string]string{envoffering.AnnotationProduces: envoffering.ProducesCluster})
+	vs, _, _ := unstructured.NestedSlice(x.Object, "spec", "versions")
+	str := map[string]any{"type": "string"}
+	_ = unstructured.SetNestedField(vs[0].(map[string]any), map[string]any{"type": "object", "properties": map[string]any{
+		"cluster": map[string]any{"type": "object", "properties": map[string]any{"uid": str, "oidcIssuer": str, "memberKeyID": str}}}},
+		"schema", "openAPIV3Schema", "properties", "status")
+	_ = unstructured.SetNestedSlice(x.Object, vs, "spec", "versions")
+	_ = unstructured.SetNestedStringSlice(x.Object, []string{"kubeconfig"}, "spec", "connectionSecretKeys")
+	return x
+}
+
+func TestMapProducesClusterAnnotation(t *testing.T) {
+	o, err := Map(clusterXRD(t), compositions(t), "6.5.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := bundle(t, o)
+	if !bytes.Contains(o.Files[ObjectFile], []byte(envoffering.AnnotationProduces+": "+envoffering.ProducesCluster)) {
+		t.Errorf("the source object omits the annotation:\n%s", o.Files[ObjectFile])
+	}
+	rec, _ := contract.ReadInferredRecord(b.FS)
+	if err := contract.VerifyInferredRecord(b.FS, rec); err != nil || contract.ContributionRefusal(b, rec) != "" ||
+		!slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return f.Field == envoffering.InferredField && f.Source == ObjectFile }) {
+		t.Fatalf("record %+v: %v %s", rec.Fields, err, contract.ContributionRefusal(b, rec))
+	}
+	if envoffering.Produces(b.Contract) {
+		t.Fatal("a contribution declares the capability; acceptance does")
+	}
+	plain := mapped(t, "xrd-v2.yaml")
+	prec, _ := contract.ReadInferredRecord(bundle(t, plain).FS)
+	if plain.Files[envoffering.StatusSchemaFile] != nil || slices.ContainsFunc(prec.Fields, func(f contract.Inferred) bool { return f.Field == envoffering.InferredField }) {
+		t.Fatal("an unannotated XRD produces a cluster")
+	}
+}
+
+func TestMapCopiesStatusSchemaForClusterOffering(t *testing.T) {
+	o, _ := Map(clusterXRD(t), compositions(t), "6.5.0")
+	fsys := bundle(t, o).FS
+	if missing := envoffering.CheckBundle(fsys); len(missing) != 0 {
+		t.Fatalf("missing %v:\n%s\n%s", missing, o.Files[envoffering.StatusSchemaFile], o.Files[envoffering.ConnectionKeysFile])
+	}
+	x := object(t, "xrd-v2.yaml") // no status, no connection keys
+	x.SetAnnotations(map[string]string{envoffering.AnnotationProduces: envoffering.ProducesCluster})
+	o, _ = Map(x, compositions(t), "6.5.0")
+	if string(o.Files[envoffering.StatusSchemaFile]) != "{}\n" || string(o.Files[envoffering.ConnectionKeysFile]) != "[]\n" ||
+		len(envoffering.CheckBundle(bundle(t, o).FS)) != 4 {
+		t.Fatalf("%s %s", o.Files[envoffering.StatusSchemaFile], o.Files[envoffering.ConnectionKeysFile])
+	}
+}
+
+// TestMapReadsConnectionKeysAnnotation: Crossplane refuses
+// spec.connectionSecretKeys on an apiextensions.crossplane.io/v2 XRD (its
+// Composition composes the Secret), so a v2 XRD names the keys of the Secret
+// it composes in envoffering.AnnotationConnectionKeys, comma-separated.
+func TestMapReadsConnectionKeysAnnotation(t *testing.T) {
+	x := clusterXRD(t)
+	unstructured.RemoveNestedField(x.Object, "spec", "connectionSecretKeys")
+	x.SetAnnotations(map[string]string{envoffering.AnnotationProduces: envoffering.ProducesCluster,
+		envoffering.AnnotationConnectionKeys: "config, kubeconfig"})
+	o, _ := Map(x, compositions(t), "6.5.0")
+	if string(o.Files[envoffering.ConnectionKeysFile]) != `["config","kubeconfig"]`+"\n" || len(envoffering.CheckBundle(bundle(t, o).FS)) != 0 {
+		t.Fatalf("keys %s", o.Files[envoffering.ConnectionKeysFile])
+	}
+	if !bytes.Contains(o.Files[ObjectFile], []byte(envoffering.AnnotationConnectionKeys+": config, kubeconfig")) {
+		t.Errorf("the source object omits the annotation:\n%s", o.Files[ObjectFile])
+	}
+}
+
+// TestSpecSchemaIsMapsSchemaWithoutClass: SpecSchema is the parameter
+// schema Map writes, before the class field, and the same error for an XRD
+// with no served and referenceable version.
+func TestSpecSchemaIsMapsSchemaWithoutClass(t *testing.T) {
+	x := object(t, "xrd-v1.yaml")
+	doc, err := SpecSchema(x)
+	want := params(t, mapped(t, "xrd-v1.yaml"))
+	delete(want["properties"].(map[string]any), "class")
+	want["required"] = slices.DeleteFunc(want["required"].([]any), func(v any) bool { return v == "class" })
+	got, _ := json.Marshal(doc)
+	if w, _ := json.Marshal(want); err != nil || string(got) != string(w) {
+		t.Fatalf("SpecSchema = %v, %v; want %v", doc, err, want)
+	}
+	_ = unstructured.SetNestedSlice(x.Object, nil, "spec", "versions")
+	if _, err := SpecSchema(x); err == nil {
+		t.Error("an XRD with no version has a schema")
 	}
 }
