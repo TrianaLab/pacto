@@ -42,19 +42,25 @@ func TestEverySignedRecordKindIsVerifiedBeforeUse(t *testing.T) {
 			_, _, err := delivery.OpenRecord(b, func(_ string, _ int64, b []byte) error { return v(b) })
 			return err
 		}},
-		"cluster join":   {delivery.PredicateClusterJoin, plain(func(b []byte, v func([]byte) error) error { _, err := delivery.OpenClusterJoin(b, v); return err })},
-		"group mapping":  {delivery.PredicateClusterGroupMapping, plain(func(b []byte, v func([]byte) error) error { _, err := delivery.OpenClusterGroupMapping(b, v); return err })},
+		"cluster join": {delivery.PredicateClusterJoin, plain(func(b []byte, v func([]byte) error) error { _, err := delivery.OpenClusterJoin(b, v); return err })},
+		"group mapping": {delivery.PredicateClusterGroupMapping, plain(func(b []byte, v func([]byte) error) error {
+			_, err := delivery.OpenClusterGroupMapping(b, v)
+			return err
+		})},
 		"member request": {delivery.PredicateOperationRequest, plain(func(b []byte, v func([]byte) error) error { _, err := delivery.OpenOperationRequest(b, v); return err })},
 		"placement":      {delivery.PredicatePlacement, plain(func(b []byte, v func([]byte) error) error { _, err := delivery.OpenPlacementPolicy(b, v); return err })},
 		"provision intent": {delivery.PredicateProvisionIntent, func(b []byte, v func([]byte) error) error {
 			_, _, err := delivery.OpenProvisionIntent(b, func(_ string, _ int64, b []byte) error { return v(b) })
 			return err
 		}},
-		"provision refusal": {delivery.PredicateProvisionRefusal, plain(func(b []byte, v func([]byte) error) error { _, _, err := delivery.OpenProvisionRefusal(b, v); return err })},
-		"identity pin":      {delivery.PredicateIdentityPin, plain(func(b []byte, v func([]byte) error) error { _, _, err := delivery.OpenPin(b, v); return err })},
-		"publisher policy":  {delivery.PredicatePublisherPolicy, plain(func(b []byte, v func([]byte) error) error { _, err := delivery.OpenPolicy(b, v); return err })},
-		"publish refusal":   {delivery.PredicatePublishRefusal, plain(func(b []byte, v func([]byte) error) error { _, _, err := delivery.OpenRefusal(b, v); return err })},
-		"apply refusal":     {delivery.PredicateApplyRefusal, plain(func(b []byte, v func([]byte) error) error { _, _, err := delivery.OpenApplyRefusal(b, v); return err })},
+		"provision refusal": {delivery.PredicateProvisionRefusal, plain(func(b []byte, v func([]byte) error) error {
+			_, _, err := delivery.OpenProvisionRefusal(b, v)
+			return err
+		})},
+		"identity pin":     {delivery.PredicateIdentityPin, plain(func(b []byte, v func([]byte) error) error { _, _, err := delivery.OpenPin(b, v); return err })},
+		"publisher policy": {delivery.PredicatePublisherPolicy, plain(func(b []byte, v func([]byte) error) error { _, err := delivery.OpenPolicy(b, v); return err })},
+		"publish refusal":  {delivery.PredicatePublishRefusal, plain(func(b []byte, v func([]byte) error) error { _, _, err := delivery.OpenRefusal(b, v); return err })},
+		"apply refusal":    {delivery.PredicateApplyRefusal, plain(func(b []byte, v func([]byte) error) error { _, _, err := delivery.OpenApplyRefusal(b, v); return err })},
 		"ladder": {delivery.PredicateEnvironmentLadder, func(b []byte, v func([]byte) error) error {
 			_, _, err := delivery.OpenLadderRecord(b, func(b []byte) (time.Time, error) { return time.Now(), v(b) })
 			return err
