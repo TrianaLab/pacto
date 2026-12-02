@@ -36,7 +36,9 @@ const joinProvisionInterval = 30 * time.Second
 // is retired. It runs in the recorder, the only holder of the signing key:
 // a join record it signs names provision:<operation> and the environment,
 // and a hub counts it only while the adapter's signed report binds the
-// member's key (delivery.ProducedClusterWhy).
+// member's key (delivery.ProducedClusterWhy). It defines no
+// NeedLeaderElection, so the manager runs it on the elected recorder only
+// and one recorder signs.
 type JoinProvisioner struct {
 	Client client.Reader
 	// ClusterID is this hub's UID; Repository its pacto-targets repository.
@@ -53,9 +55,6 @@ type JoinProvisioner struct {
 	Log         logr.Logger
 	records     deliveryrecord.Reader
 }
-
-// NeedLeaderElection: one recorder signs.
-func (j *JoinProvisioner) NeedLeaderElection() bool { return true }
 
 // Start runs a pass every joinProvisionInterval until ctx ends.
 func (j *JoinProvisioner) Start(ctx context.Context) error {

@@ -141,9 +141,6 @@ func TestJoinProvisionerPushesOnMatch(t *testing.T) {
 		r.Provision.Environment != "pr-482" || r.Provision.Offering != jpOffering || r.Provision.Record != "sha256:recpr-482-provision-a" || r.Hub != peerHub {
 		t.Fatalf("%+v %+v", r, r.Provision)
 	}
-	if !j.NeedLeaderElection() {
-		t.Fatal("two recorders would sign")
-	}
 }
 
 // TestJoinProvisionerIgnoresUnsignedCandidate: a candidate its own key did
