@@ -13,7 +13,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { mFocus, mFHref } from '../delivery/delivery.ts';
   import { api, type BlockPlan } from '../../../lib/api.ts';
-  import { mapYaml, refusalOf, type PlatformMap } from '../../data/api/arrives.ts';
+  import { mapYaml, refusalOf, cfHref, STARTER, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -33,6 +33,8 @@
   const offered = $derived((cat?.offerings ?? []).filter((o) => o.prov === 'declared'));
   const found = $derived((cat?.offerings ?? []).filter((o) => o.prov === 'inferred'));
   const golden = $derived(cat?.golden ?? []);
+  // the starter catalog's offerings your catalog does not publish yet
+  const starters = $derived(STARTER.filter((x) => x.kind === 'offering' && !offered.some((o) => o.n === x.name)));
   const built = $derived(map ? map.rungs.length + map.ladders.length + map.gates.length + offered.length + golden.filter((g) => g.prov === 'declared').length : null);
   const foundN = $derived(cat ? found.length + golden.filter((g) => g.prov === 'inferred').length : null);
   const n = $derived(built == null ? 'blocks unknown' : `${built} built · ${foundN ?? 'unknown'} found`);
@@ -89,6 +91,7 @@
       <ul class="cvp-l">{#each map?.gates ?? [] as g (g.type)}<li><button type="button" class="cv-pi cv-gate" data-gtile={g.type} aria-pressed={sel?.key === 'gate:' + g.type} title={g.label} onclick={() => pick({ key: 'gate:' + g.type, t: g.type, kind: 'gate', src: `${g.label} · on ${plural(g.steps, 'promotion step')}` })}><span class="cv-pin">◆ {g.type}</span><span class="more">{g.label}</span></button></li>{/each}<li><a class="btn sm" href="#/build/new?goal=gate&step=1">+ New gate</a></li></ul></details>
     <details class="cvp-d" open><summary class="cvp-g">Recipes</summary><ul class="cvp-l">{#each RECIPES as [id, t, g, needs] (id)}<li><button type="button" class="cv-pi cv-rec" data-cvadd="recipe:{id}" aria-pressed={sel?.key === 'recipe:' + id} title="{g}: {needs.length} slots" onclick={() => pick({ key: 'recipe:' + id, t, kind: 'composite', src: `${g}: ${needs.join(', ')}`, href: '#/build/new?goal=offer&step=1' })}><span class="cv-pin">{t}</span></button></li>{/each}</ul></details>
     {#each [['offerings', 'Offerings', offered], ['found', 'Found, not accepted', found]] as const as [k, l, items] (k)}{#if items.length}<details class="cvp-d" open={k === 'offerings'}><summary class="cvp-g">{l} <span class="more">{items.length}</span></summary><ul class="cvp-l">{#each items as o (o.key)}<li><button type="button" class="cv-pi" data-cvadd="off:{o.n}" aria-pressed={sel?.key === 'off:' + o.key} title={o.src || o.n} onclick={() => pick({ key: 'off:' + o.key, t: o.n, kind: 'offering', src: o.prov === 'inferred' ? `found, not accepted${o.src ? ': ' + o.src : ''}` : `published by ${o.pub || 'your platform team'}`, href: '#/offerings/' + encodeURIComponent(o.key) })}><span class="cv-pin">{o.n}</span>{#if o.prov === 'inferred'}<span class="cv-dr tag dash">inferred</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}
+    {#if starters.length}<details class="cvp-d"><summary class="cvp-g">Starter catalog <span class="more">{starters.length}</span></summary><ul class="cvp-l">{#each starters as x (x.name)}<li><button type="button" class="cv-pi" data-cvadd="st:{x.name}" aria-pressed={sel?.key === 'st:' + x.name} title="{x.name} {x.version}, in the starter catalog Pacto ships" onclick={() => pick({ key: 'st:' + x.name, t: x.name, kind: 'offering', src: `in the starter catalog Pacto ships, version ${x.version}; planning it copies the catalog into your registry`, href: cfHref('offer', 1) + '&use=' + encodeURIComponent(x.name) })}><span class="cv-pin">{x.name}</span></button></li>{/each}</ul></details>{/if}
     {#if !cat}<p class="more">Pacto could not read the catalog: its offerings are unknown, not none.</p>{/if}
   </aside>
   {#if code}
@@ -126,7 +129,7 @@
   <aside class="cv-side" id="cv-ins" aria-labelledby="cvs-h">
     {#if sel}<div class="cv-ins-h"><h2 id="cvs-h" class="h4" tabindex="-1">{sel.t} <span class="more">{sel.kind}</span></h2><button type="button" class="icon-btn" aria-label="Close the inspector" title="Close the inspector" onclick={() => (sel = null)}>⇥</button></div>
       <p class="more">{sel.src}</p>{#if sel.kind === 'offering' || sel.kind === 'composite'}<p class="more">Where it is available per environment is unknown: availability arrives with environments as blocks.</p>{/if}
-      {#if sel.href}<div class="actions"><a class="btn" href={sel.href}>{sel.kind === 'composite' ? 'Create an offering' : `Open ${sel.t}`}</a></div>{/if}
+      {#if sel.href}<div class="actions"><a class="btn" href={sel.href}>{sel.kind === 'composite' ? 'Create an offering' : sel.key.startsWith('st:') ? `Start from ${sel.t}` : `Open ${sel.t}`}</a></div>{/if}
     {:else}<div class="cv-ins-h"><h2 id="cvs-h" class="h4" tabindex="-1">Map summary</h2></div>
       <dl class="kv"><dt>environments</dt><dd>{map ? map.rungs.length : 'unknown'}</dd><dt>ladders</dt><dd>{map ? map.ladders.length : 'unknown'}</dd><dt>gates</dt><dd>{map ? map.gates.length : 'unknown'}</dd><dt>offerings</dt><dd>{cat ? offered.length : 'unknown'}</dd><dt>refusals</dt><dd>{errs.length ? errs.map((e) => e.code).join(', ') : plan ? 'none' : 'not checked'}</dd></dl>
       <p class="more">Select a tile to see what it holds.</p>

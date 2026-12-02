@@ -8,6 +8,9 @@ import { cached } from '../core.ts';
 import { graphOf, type Rung, type Ladder } from './delivery.ts';
 import { catalog, type Catalog } from './offerings.ts';
 import type { Route } from '../../router.ts';
+// ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
+// @ts-expect-error — a raw import has no declaration file
+import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
 
 export type Arrival = { story: string; text: string; hint: string };
 
@@ -49,7 +52,7 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 // The create flow for the two kinds the kernel plans today (#600, M10b): an offering and a golden path. A pick is where
 // the draft starts, exactly as POST /api/block/plan takes it: an inferred offering or template Pacto found, a running
 // release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list.
-export type CfPick = { src: 'found' | 'run' | 'own'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[] };
+export type CfPick = { src: 'found' | 'run' | 'own' | 'starter'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[] };
 export type CfDraft = { goal: string; tab: 'found' | 'starter' | 'own'; pick: CfPick | null; name: string; version: string; owner: string; ownRef: string };
 export type Release = { cluster: string; ns: string; name: string };
 export const CF_KINDS = ['offer', 'golden-path'];
@@ -69,6 +72,13 @@ export function cfFound(goal: string, cat: Catalog | null): CfPick[] {
   if (goal === 'offer') return cat.offerings.filter((o) => o.prov === 'inferred' && o.ref).map((o) => ({ src: 'found', id: o.n, title: o.n, says: o.src || 'found running', tag: o.pub || 'inferred', start: { inferred: o.ref }, params: o.tune.map((t) => t.k) }));
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g) => ({ src: 'found', id: g.n, title: g.n, says: g.url || 'a template your catalog holds', tag: g.pub || 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
+// The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and templates, which a
+// catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.
+export type Starter = { name: string; kind: 'offering' | 'template'; version: string };
+export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: ([a-z0-9-]+), kind: (offering|template), path: [^,}]+, version: ([0-9.]+)\}/g)].map((m) => ({ name: m[1], kind: m[2] as Starter['kind'], version: m[3] }));
+export const cfStarters = (goal: string): CfPick[] => STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
+  src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
+}));
 // A reference you point to: a signed catalog of offerings, or a template as <namespace>/<name>.
 export const cfOwnPick = (goal: string, ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: goal === 'offer' ? 'a signed catalog you point to' : 'a template you point to', tag: 'your own', start: goal === 'offer' ? { catalog: ref } : { inferred: ref }, params: [] });
 // A release that runs and no read lists as an offering: Pacto wraps it as it runs, today's values the defaults.

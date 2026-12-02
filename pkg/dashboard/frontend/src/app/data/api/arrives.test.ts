@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
-import { load, factsOf, ARRIVES, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, type PlatformMap } from './arrives.ts';
+import { load, factsOf, ARRIVES, STARTER, cfStarters, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
@@ -131,6 +131,28 @@ describe('the arrives-with routes (M10)', () => {
 
   const CAT = { offerings: [{ n: 'xbucket', key: 'offering:xbucket', v: '', prov: 'inferred', pub: 'crossplane', src: 'xbuckets.acme.io', xrd: true, fixed: [], tune: [{ k: 'class', kind: 'enum', vals: ['s', 'm'] }], life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: 'ghcr.io/acme/xbucket@sha256:aa' }],
     offTotal: 1, inferredOff: 1, golden: [{ n: 'springboot', key: 'template:default/springboot', v: '', prov: 'inferred', pub: 'backstage', sig: '', created: 0, acceptable: true }], gpTotal: 1, asOf: meta.asOf, partial: false, limits: [] };
+
+  it('lists the starter catalog Pacto ships in the Build palette and the create flow, as a catalog start', async () => {
+    expect(STARTER.filter((x) => x.kind === 'offering').map((x) => x.name)).toEqual(expect.arrayContaining(['postgresql', 'certificate', 'cache', 'observability']));
+    expect(STARTER.some((x) => x.kind === 'template')).toBe(true);
+    expect(cfStarters('offer').find((x) => x.id === 'cache')).toMatchObject({ src: 'starter', start: { catalog: '' } });
+    const decl = { ...CAT.offerings[0], n: 'postgresql', key: 'offering:postgresql', prov: 'declared' };
+    const app = mount(Page, { target: document.body, props: { route: at('#/build'), map: mapOf({ ...ENV, ...meta } as never), cat: { ...CAT, offerings: [...CAT.offerings, decl] } } });
+    flushSync();
+    const tiles = [...document.body.querySelectorAll('[data-cvadd^="st:"]')].map((b) => b.textContent);
+    expect(tiles).toContain('certificate');
+    expect(tiles).not.toContain('postgresql');
+    (document.body.querySelector('[data-cvadd="st:cache"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelector('#cv-ins a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=cache');
+    unmount(app);
+    sessionStorage.clear();
+    const cf = mount(Page, { target: document.body, props: { route: at('#/build/new?goal=offer&step=1&use=cache'), cat: CAT, releases: [], teams: [] } });
+    flushSync();
+    expect(document.body.querySelector('[data-cftab="starter"]')?.getAttribute('aria-selected')).toBe('true');
+    expect(document.body.querySelector('#cf-ph')?.textContent).toContain('cache');
+    unmount(cf);
+  });
 
   it('lists what Pacto found as the start the kernel plans, and parses running releases', () => {
     expect(cfFound('offer', CAT as never)).toMatchObject([{ id: 'xbucket', start: { inferred: 'ghcr.io/acme/xbucket@sha256:aa' }, params: ['class'] }]);

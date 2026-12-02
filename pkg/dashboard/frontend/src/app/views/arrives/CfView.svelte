@@ -13,7 +13,7 @@
   import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
-  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfOwnPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release } from '../../data/api/arrives.ts';
+  import { CF_STEPS, CF_KINDS, cfHref, cfKind, cfLoad, cfSave, cfNew, cfFound, cfStarters, cfOwnPick, cfRunPick, cfErrs, cfChange, cfYaml, type CfPick, type Release } from '../../data/api/arrives.ts';
 
   type Props = { goal: [string, string, string, string]; step: number; use?: string; cat?: Catalog | null; releases?: Release[] | null; teams?: string[] | null };
   let { goal, step, use = '', cat = null, releases = null, teams = null }: Props = $props();
@@ -34,8 +34,9 @@
   $effect(() => { if (gated) history.replaceState(null, '', cfHref(k, 1) + '&why=first'); });
 
   const found = $derived(cfFound(k, cat));
-  // ?use= starts from what a suggestion named, once per draft
-  $effect(() => { const it = use && !d.pick ? found.find((x) => x.id === use) : undefined; if (it) pick(it); });
+  const starters = $derived(cfStarters(k));
+  // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter
+  $effect(() => { const it = use && !d.pick ? found.find((x) => x.id === use) ?? starters.find((x) => x.id === use) : undefined; if (it) { if (it.src === 'starter') d.tab = 'starter'; pick(it); } });
   const errs = $derived(builds ? cfErrs(d) : []);
   const shows = (e: { f: string; step: number }) => touched[e.f] || tried[e.step];
   const fe = (f: string) => errs.find((x) => x.f === f && shows(x));
@@ -116,7 +117,7 @@
     {#if d.pick}<section class="cf-picked" aria-labelledby="cf-ph"><h3 class="h4" id="cf-ph">{d.pick.id} <span class="more">picked</span></h3>{#if d.pick.src === 'run'}<p class="callout info">Pacto will adopt {d.pick.id} as it runs today: nothing restarts, current values become the defaults.</p>{/if}
       <label class="fld"><span>Name teams see</span><input data-cff="name" bind:value={d.name} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name" aria-invalid={fe('name') ? 'true' : undefined}><small data-cfstat="name">{errs.some((e) => e.f === 'name') ? '' : taken(d.name) ? `a new version of ${d.name}` : '✓ free in the catalog'}</small></label>{@render ferr('name')}</section>{/if}
     <div class="cf-tabs" role="tablist" aria-label="Start from">
-      <button type="button" role="tab" data-cftab="found" aria-selected={d.tab === 'found'} onclick={() => (d.tab = 'found')}>Found<span class="cf-tl">{' '}in your clusters</span> <span class="more">{found.length}</span></button><button type="button" role="tab" data-cftab="starter" aria-selected={d.tab === 'starter'} onclick={() => (d.tab = 'starter')}>Starters <span class="more">0</span></button><button type="button" role="tab" data-cftab="own" aria-selected={d.tab === 'own'} onclick={() => (d.tab = 'own')}>Your own</button>
+      <button type="button" role="tab" data-cftab="found" aria-selected={d.tab === 'found'} onclick={() => (d.tab = 'found')}>Found<span class="cf-tl">{' '}in your clusters</span> <span class="more">{found.length}</span></button><button type="button" role="tab" data-cftab="starter" aria-selected={d.tab === 'starter'} onclick={() => (d.tab = 'starter')}>Starters <span class="more">{starters.length}</span></button><button type="button" role="tab" data-cftab="own" aria-selected={d.tab === 'own'} onclick={() => (d.tab = 'own')}>Your own</button>
     </div>
     <div role="tabpanel">
       {#if d.tab === 'own'}
@@ -124,7 +125,7 @@
         <p class="more" id="cf-own-r">{k === 'offer' ? 'A signed catalog of offerings: Pacto checks its signature and every offering in it when it plans.' : 'A template your catalog holds, as namespace/name: Pacto reads it when it plans.'}</p>
         <div class="actions"><button type="button" class="btn" data-cfuseown="1" disabled={!d.ownRef.trim()} onclick={() => pick(cfOwnPick(k, d.ownRef.trim()))}>Continue with this {k === 'offer' ? 'catalog' : 'template'}</button></div>
       {:else if d.tab === 'starter'}
-        <p class="more">No starter catalog is served here. Point to your own, or pick what Pacto found.</p>
+        <ul class="cf-cards">{#each starters as it (it.id)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>
       {:else}
         <label class="fld cf-q"><span>Search</span><input type="search" data-cfq="1" bind:value={query} placeholder="Search by name or what it creates" autocomplete="off"></label>
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto found no offering running that is not in the catalog yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}
