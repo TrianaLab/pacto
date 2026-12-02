@@ -519,7 +519,7 @@ routes:
       - Roll back
   - id: service-changes
     mock: '#/services/invoices/changes'
-    dashboard: '#/services/payments-service/changes'
+    dashboard: '#/services/postgresql/changes'
     view: fleet-entity
     landmarks:
       - id: title
@@ -527,6 +527,14 @@ routes:
         aboveFold: true
       - id: break-every-cluster
         mock: h2:Who does invoices break, in every cluster?
+        aboveFold: true
+    # the demo's service with more than a page of consumers is postgresql (four in five of the teams' services use it)
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: break-every-cluster
+        mock: h2:Who does postgresql break, in every cluster?
         aboveFold: true
     actions:
       - '{ } Code'
@@ -709,7 +717,7 @@ routes:
       - Turn badges off
   - id: owner
     mock: '#/owners/payments-edge'
-    dashboard: '#/owners/payments-team'
+    dashboard: '#/owners/payments'
     view: fleet-entity
     landmarks:
       - id: title
@@ -735,6 +743,31 @@ routes:
         aboveFold: false
       - id: audit-log
         mock: h2:Audit log event about payments-edge
+        aboveFold: false
+    # the demo's team with held changes, more than a page of services and their history is alice's team, payments; its
+    # team card is shorter than the mockup's, so the two blocks under it sit where its data puts them
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: team
+        mock: h2:Team
+        aboveFold: true
+      - id: relies-whom-rely
+        mock: h2:Who relies on payments, and whom does it rely on?
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+      - id: needs-attention
+        mock: h2:Needs attention
+      - id: waiting-team
+        mock: h2:Waiting on this team
+        aboveFold: false
+      - id: every-service-owns
+        mock: h2:Every service it owns
+        aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log events about payments, newest
         aboveFold: false
     relations:
       - team left-of relies-whom-rely
