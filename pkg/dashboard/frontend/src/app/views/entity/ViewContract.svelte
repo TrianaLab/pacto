@@ -52,6 +52,8 @@
   const errs = $derived(m.findings.filter((f) => f.severity === 'error'));
   const steps = $derived((m.history?.groups ?? []).flatMap((g) => g.steps ?? []));
   const TONE: Record<string, string> = { breaking: 'err', unknown: 'unknown', potential: 'unknown', held: 'warn' };
+  // a held revision breaks what its targets run and nothing runs it: the history says so, with why in the tooltip
+  const held = $derived(steps.find((h) => h.version === m.version && h.class === 'held'));
   const SEC: Record<string, string> = { readiness: 'c-readiness', interfaces: 'c-ifaces', dependencies: 'c-deps', configuration: 'c-config' };
   const envf = $derived(p.get('envf') || '');
   const envsF = $derived(m.envs.filter((e) => !envf || (envf === 'expired' ? e.expired : e.lifetime === envf)));
@@ -74,7 +76,7 @@
 </script>
 
 <Crumb parts={[[m.name, detailHref('svc', m.name)], [`contract ${m.version}`]]} />
-<div class="ph"><h1>{m.name} <span class="ver2">{m.version}</span></h1>{#if m.current}<span class="tag">current</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="asof"><AsOf asOf={m.meta.asOf} /></span><a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a><span class="ph-actions">{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}<DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
+<div class="ph"><h1>{m.name} <span class="ver2">{m.version}</span></h1>{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>held, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="asof"><AsOf asOf={m.meta.asOf} /></span><a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a><span class="ph-actions">{#if m.team}<a class="btn" href={detailHref('team', m.team)}>{m.team}</a>{/if}<DelMenu items={dels} /><CodeBtn code={m.code} /></span></div>
 <Strip4 name={m.name} status={m.status} />
 <div class="hchips">{#if m.digest}<Copyable full={m.digest} shown={m.digest.slice(0, 23) + '…'} />{/if}{#if m.pactoVersion}<span class="more">pactoVersion {m.pactoVersion}</span>{/if}</div>
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}

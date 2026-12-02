@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -117,6 +118,14 @@ func (s orgSvc) version(m int) string { return fmt.Sprintf("1.%d.0", s.minor+m) 
 // orgOpenAPI is every generated service's interface.
 var orgOpenAPI = []byte("openapi: 3.0.3\ninfo:\n  title: api\n  version: 1.0.0\npaths:\n  /status:\n    get:\n      responses:\n        \"200\":\n          description: ok\n")
 
+// orgHeldMajor is orgShowcase's next major, published and held: it removes
+// GET /status, which the revision its targets run serves, and no target runs
+// it, so its history step is held (the parity gate's revision page).
+const orgHeldMajor = "2.0.0"
+
+// orgOpenAPIHeld is orgHeldMajor's interface: /status moved under /v2.
+var orgOpenAPIHeld = bytes.Replace(orgOpenAPI, []byte("  /status:"), []byte("  /v2/status:"), 1)
+
 // bundle is the contract of s at version; golden is the http-service digest
 // the services cut from the golden path name as their origin.
 func (s orgSvc) bundle(version, golden string) (*contract.Bundle, *contract.Document, error) {
@@ -194,7 +203,11 @@ func (s orgSvc) parse(version string, yml []byte) (*contract.Bundle, *contract.D
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s %s: %w", s.name, version, err)
 	}
-	files := fstest.MapFS{"pacto.yaml": {Data: yml}, "interfaces/openapi.yaml": {Data: orgOpenAPI}}
+	api := orgOpenAPI
+	if s.name == orgShowcase && version == orgHeldMajor {
+		api = orgOpenAPIHeld
+	}
+	files := fstest.MapFS{"pacto.yaml": {Data: yml}, "interfaces/openapi.yaml": {Data: api}}
 	return &contract.Bundle{Contract: c, RawYAML: yml, FS: files}, doc, nil
 }
 
@@ -205,13 +218,18 @@ func orgDigest(parts ...string) string {
 }
 
 // orgRevisions are three revisions of every generated service: the one
-// before production, production's and the next one, which test runs.
+// before production, production's and the next one, which test runs, and
+// orgShowcase's held major.
 func orgRevisions(golden string) ([]fleet.RawRevision, map[string]*contract.Bundle, error) {
 	var out []fleet.RawRevision
 	refs := map[string]*contract.Bundle{}
 	for _, s := range orgServices() {
-		for m := -1; m <= 1; m++ {
-			v := s.version(m)
+		vs := []string{s.version(-1), s.version(0), s.version(1)}
+		if s.name == orgShowcase {
+			vs = append(vs, orgHeldMajor)
+		}
+		for m, v := range vs {
+			m-- // -1 before production, 0 production, then newer
 			b, doc, err := s.bundle(v, golden)
 			if err != nil {
 				return nil, nil, err

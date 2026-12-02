@@ -49,10 +49,3 @@ waivers:
     expires: 2026-12-31
     landmarks:
       - {id: audit-log, anyFold: true}
-  # The mockup's revision is a held major CI proposed and nobody published: its digest reads "not published". The fleet
-  # reads published revisions only, so no revision page draws an unpublished one yet.
-  - route: revision
-    owner: 600-M11 the demo profile gives a service an unpublished, held revision
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Copy not published]

@@ -40,6 +40,28 @@ func TestDemoOrgIsAsFullAsTheMockup(t *testing.T) {
 	checkInflight(t, h, w)
 	checkFeedAndWins(t, h)
 	checkOrgAudit(t, q)
+	checkHeldMajor(t, q)
+}
+
+// checkHeldMajor: the showcase's next major is held, as the mockup's revision
+// page draws it: it breaks what its targets run and nothing runs it.
+func checkHeldMajor(t *testing.T, q *fleet.Query) {
+	t.Helper()
+	h, err := q.History(fleet.HistoryQuery{Service: orgShowcase, Jump: orgHeldMajor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range h.Groups {
+		for _, st := range g.Steps {
+			if st.Version == orgHeldMajor {
+				if st.Class != fleet.HistoryHeld {
+					t.Errorf("%s %s is %s, want held", orgShowcase, orgHeldMajor, st.Class)
+				}
+				return
+			}
+		}
+	}
+	t.Errorf("%s has no %s in its history", orgShowcase, orgHeldMajor)
 }
 
 // checkOrgDensity: about 90 services over about 18 domains and 3+ clusters.
