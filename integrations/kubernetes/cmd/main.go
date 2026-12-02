@@ -1215,9 +1215,9 @@ type adapterOptions struct {
 
 func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 	fs.BoolVar(&a.auto, "crossplane-adapter-auto", false,
-		"Profile platform: run the Crossplane provider adapter Deployment only while apiextensions.crossplane.io/v1 is served, "+
-			"the Evidence Server runs and the delivery recorder has published its identity. Off removes the Deployment, "+
-			"never an XR.")
+		"Profile platform: run the Crossplane provider adapter Deployment only while "+
+			"apiextensions.crossplane.io/v1 is served, the Evidence Server runs and the delivery recorder has "+
+			"published its identity. Off removes the Deployment, never an XR.")
 	fs.StringVar(&a.image, "crossplane-adapter-image", "",
 		"The delivery image the adapter runs (/crossplane-adapter). Required with --crossplane-adapter-auto.")
 	fs.StringVar(&a.records, "crossplane-adapter-records-repository", "",

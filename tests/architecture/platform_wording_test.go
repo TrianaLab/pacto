@@ -36,7 +36,8 @@ func TestPlatformNeverIDP(t *testing.T) {
 		t.Fatalf("git ls-files: %v", err)
 	}
 	for _, file := range nulFields(out) {
-		if strings.HasSuffix(file, "CHANGELOG.md") || strings.HasSuffix(file, "go.sum") || ownedElsewhere(file) {
+		if strings.HasSuffix(file, "CHANGELOG.md") || strings.HasSuffix(file, "go.sum") || ownedElsewhere(file) ||
+			file == "tests/architecture/platform_wording_test.go" {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(root, file)) //nolint:gosec // a tracked file under the repository root

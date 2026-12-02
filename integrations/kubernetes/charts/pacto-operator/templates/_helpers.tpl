@@ -1292,8 +1292,8 @@ before anything is applied. hardened turns the managed dashboard off silently
 (Helm cannot tell an explicit dashboard.enabled from the default) and refuses
 every value whose default is off that would add cluster-scoped privilege.
 The schema refuses an unknown name and the top-level idp key first: those
-fails back up --skip-schema-validation. It lets profile idp through so the
-fail here names platform.
+fails back up --skip-schema-validation. It lets the old platform name, profile idp,
+through so the fail here names platform.
 */}}
 {{- define "pacto-operator.profileChecks" -}}
 {{- $profiles := include "pacto-operator.profiles" . | fromYamlArray }}
