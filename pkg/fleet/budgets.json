@@ -87,6 +87,14 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_fleet_status installation=<child>",
+      "bytes": 8192,
+      "ms3000": 150,
+      "ms10000": 250,
+      "note": "3 child installations of 3000 services each: the child list, then one page of one child's services by domain"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_fleet_versions",
       "bytes": 8192,
       "ms3000": 100,

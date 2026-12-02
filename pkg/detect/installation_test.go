@@ -239,9 +239,9 @@ func TestResultDeclared(t *testing.T) {
 		t.Errorf("declared without a block = %+v", d)
 	}
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	res := Result{AsOf: at, Cluster: "uid-1", Installation: &Installation{Profile: []string{"hardened", "idp"}, Registry: "ghcr.io/acme"}}
+	res := Result{AsOf: at, Cluster: "uid-1", Installation: &Installation{Profile: []string{"hardened", "idp"}, Registry: "ghcr.io/acme", SnapshotKeyID: "key-1"}}
 	d := res.Declared("k8s:pacto/pacto-detected")
-	if !slices.Equal(d.Profile, []string{"hardened", "idp"}) || d.Registry != "ghcr.io/acme" || d.ClusterID != "uid-1" || !d.AsOf.Equal(at) ||
+	if !slices.Equal(d.Profile, []string{"hardened", "idp"}) || d.Registry != "ghcr.io/acme" || d.ClusterID != "uid-1" || !d.AsOf.Equal(at) || d.Identity != "key-1" ||
 		d.Source != "the operator's installation block in k8s:pacto/pacto-detected" {
 		t.Errorf("declared = %+v", d)
 	}

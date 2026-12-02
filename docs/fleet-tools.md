@@ -215,6 +215,27 @@ data source of that registry is listed as one row of `pacto fleet status`.
 Two delivery appliers that claim the same cluster and namespace show
 `ApplierOverlap` on both rows.
 
+## Child installations
+
+A parent installation reads each child installation that a
+`pacto-installation` data source names under its registry. The parent sends
+the child's fleet-read token from `PACTO_FEDERATION_TOKEN_<NAME>`, the source
+name in capitals with dashes as underscores, to `GET /api/fleet/federation`
+on the child. The read only observes the child: it never writes there.
+
+`pacto_fleet_status` and `GET /api/fleet/status` list each child under
+`installations`, with its `asOf`, its completeness and its own children. A
+child Pacto could not read is listed with its error, and the answer is
+`partial`. With `installation`, `pacto_fleet_status` pages one child's
+services by domain; `GET /api/fleet/installations?installation=<name>`
+answers the same.
+
+A child can read its own children. Each read names the installations it
+went through by their installation key, never by URL. A child already on
+that path answers `FederationCycle`, and a read that went through four
+installations answers `FederationDepthExceeded`. A child that answers a code
+this Pacto does not know runs a newer Pacto, so its answer is `partial`.
+
 ## One question, three surfaces
 
 A person and an agent ask the same question in the same words. Each row names
@@ -242,6 +263,7 @@ the note says where that answer lives instead.
 | How do I create infrastructure from an offering, promote through a Stage or investigate a problem? | - | prompts `pacto_create_infrastructure`, `pacto_promote` and `pacto_investigate` | - | MCP prompts that name only the tools the server serves, or say where a step runs. A person follows the same flows on the offerings view and declare panel, the delivery environments board, and the attention list and service page |
 | Where does each flow start? | `pacto fleet attention`, `pacto delivery environments`, `pacto fleet entities --consumable` | `pacto://flows/attention`, `pacto://flows/stages`, `pacto://flows/offerings` | `GET /api/fleet/attention`, `GET /api/delivery/environments`, `GET /api/fleet/entities` | MCP resources: the first page that fits the answer cap, with `rest` naming the call that pages the whole list. `pacto://flows/stages` needs the delivery reads |
 | What does an agent need to know to work with Pacto? | `pacto skills` | `pacto://agent-context` | - | The docs site hosts the same text as [llms.txt](llms.txt); the resource lists only the tools its own server serves |
+| Which child installations does this one read, and what runs there? | - | `pacto_fleet_status` (`installations`, `installation`) | `GET /api/fleet/status`, `GET /api/fleet/installations` | Read with each [child's](#child-installations) fleet-read token |
 | What do services, owners, offerings and environments spend? | `pacto fleet cost` | `pacto_fleet_cost` | `GET /api/fleet/cost` | Read from the [OpenCost](#actual-spend) sources; each currency apart |
 | Which versions of this offering exist? | `pacto fleet versions` | `pacto_fleet_versions` | `GET /api/fleet/versions` | |
 | What does a document in this revision say? | `pacto doc` | `pacto_fleet_revision_document` | `GET /api/fleet/revisions/document` | The CLI reads the bundle itself |

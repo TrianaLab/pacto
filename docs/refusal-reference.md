@@ -259,6 +259,8 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `CursorExpired` | The snapshot the cursor was issued against is gone, so its next page cannot be read | run the command again without --cursor | the same tool without cursor |
 | `CursorInvalid` | The cursor does not decode or was issued for other arguments | pass the nextCursor value unchanged with the same filters | the same tool with the nextCursor value and the same arguments |
 | `FeedbackRateLimited` | Pacto counted this caller's feedback reports in the last hour and the limit is reached | report again after the time the message names | `pacto_feedback after the time the message names` |
+| `FederationCycle` | Pacto checked the installations a federated read went through and this installation is already on its path | remove the pacto-installation source that points back up the federation | `pacto_fleet_status` |
+| `FederationDepthExceeded` | Pacto checked how many installations a federated read went through and it reached the most a read may | read the deeper installation from a parent closer to it | `pacto_fleet_status` |
 
 ## Notes Pacto reports
 

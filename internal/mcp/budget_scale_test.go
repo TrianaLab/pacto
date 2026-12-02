@@ -274,3 +274,37 @@ func TestAgentBudgetStatsRecords(t *testing.T) {
 		}
 	}
 }
+
+// TestAgentBudgetFederation (A5): pacto_fleet_status answers within its
+// federated row over 3 child installations of 3000 services each, the child
+// list and the first and a later page of one child's services.
+func TestAgentBudgetFederation(t *testing.T) {
+	var sources []fleet.Source
+	for c := range 3 {
+		a := &fleet.FederationAnswer{Installation: "key-" + strconv.Itoa(c), Completeness: fleet.CompletenessComplete, Total: 3000}
+		for i := range 3000 {
+			a.Services = append(a.Services, fleet.FederatedService{Domain: "domain-" + strconv.Itoa(i/100), Name: "service-" + strconv.Itoa(i), Status: "Compliant"})
+		}
+		sources = append(sources, fleet.NewMemorySource("pacto-installation:child-"+strconv.Itoa(c), fleet.SourceKindInstallation, &fleet.Collection{Installation: a}))
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return pinNow }}, sources...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := catalogSession(t, mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(fleet.NewQuery(snap))}}))
+	row := budgetRow(t, "mcp", "pacto_fleet_status installation=<child>")
+	for _, a := range []map[string]any{{}, {"installation": "child-1"}, {"installation": "child-2", "page_size": 50}} {
+		var size int
+		took := medianOf(func() {
+			res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_fleet_status", Arguments: a})
+			if err != nil || res.IsError {
+				t.Fatalf("%v: %v %s", a, err, contentText(res))
+			}
+			size = answerBytes(res)
+		})
+		t.Logf("pacto_fleet_status %v: %v, %d bytes", a, took.Round(time.Millisecond), size)
+		if limit := row.ms(3000); took > limit || size > row.Bytes {
+			t.Errorf("pacto_fleet_status %v: %v and %d bytes, budget %v and %d", a, took, size, limit, row.Bytes)
+		}
+	}
+}

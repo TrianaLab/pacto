@@ -73,6 +73,10 @@ type InstallationDeclared struct {
 	// Trust is the publishers and catalogs the installation trusts; nil
 	// when the operator does not advertise them, which leaves it unread.
 	Trust *block.Trust
+	// Identity is the installation key id the operator advertises (its
+	// snapshot key), the identity a federated read checks cycles by; empty
+	// when it advertises none.
+	Identity string
 }
 
 // InstallationInput is what a host knows when it answers: the declared block

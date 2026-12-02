@@ -327,3 +327,62 @@ func TestStatusPagesProviders(t *testing.T) {
 		t.Fatalf("a cursor walk read %d of %d provider rows", len(seen), len(rows))
 	}
 }
+
+// TestStatusInstallationFilter (26g, A5): pacto_fleet_status lists each
+// child installation, an unreachable one partial and named; installation
+// pages one child's services by domain with the cursor; an unknown child is
+// ArgumentInvalid.
+func TestStatusInstallationFilter(t *testing.T) {
+	answer := &fleet.FederationAnswer{Installation: "key-eu", Completeness: fleet.CompletenessComplete, Total: 3,
+		Services: []fleet.FederatedService{{Domain: "a", Name: "x"}, {Domain: "a", Name: "y"}, {Domain: "b", Name: "z"}}}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return pinNow }},
+		fleet.NewMemorySource("pacto-installation:eu", fleet.SourceKindInstallation, &fleet.Collection{Installation: answer}),
+		fleet.NewMemorySource("pacto-installation:us", fleet.SourceKindInstallation, &fleet.Collection{State: &fleet.SourceState{Status: fleet.SourceUnavailable,
+			Error: &fleet.SourceError{Code: fleet.InstallationUnread, Message: "installation us is unreachable"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(fleet.NewQuery(snap))}})
+	var all struct {
+		Meta          fleet.Meta                `json:"meta"`
+		Installations []fleet.InstallationGroup `json:"installations"`
+	}
+	decode(t, callFull(t, server, "pacto_fleet_status", map[string]any{}), &all)
+	if len(all.Installations) != 2 || all.Installations[1].Error.Code != fleet.InstallationUnread || all.Meta.Completeness != fleet.CompletenessPartial {
+		t.Fatalf("%+v", all)
+	}
+	var p1, p2 struct {
+		Installations []fleet.InstallationGroup `json:"installations"`
+		NextCursor    string                    `json:"nextCursor"`
+	}
+	decode(t, callFull(t, server, "pacto_fleet_status", map[string]any{"installation": "eu", "page_size": 2}), &p1)
+	decode(t, callFull(t, server, "pacto_fleet_status", map[string]any{"installation": "eu", "page_size": 2, "cursor": p1.NextCursor}), &p2)
+	if len(p1.Installations) != 1 || len(p1.Installations[0].Domains) != 1 || p1.NextCursor == "" || p2.Installations[0].Domains[0].Domain != "b" {
+		t.Fatalf("%+v %+v", p1, p2)
+	}
+	if res := callFull(t, server, "pacto_fleet_status", map[string]any{"installation": "nope"}); !res.IsError {
+		t.Fatal("an unknown child is refused")
+	}
+}
+
+// TestStatusFederationRefusals (conformance rows "federation cycle" and
+// "federation too deep"): a child that refused the read is listed in
+// pacto_fleet_status with the code it answered, partial, never left out.
+func TestStatusFederationRefusals(t *testing.T) {
+	for _, code := range []refusal.Code{refusal.FederationCycle, refusal.FederationDepthExceeded} {
+		snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return pinNow }},
+			fleet.NewMemorySource("pacto-installation:eu", fleet.SourceKindInstallation, &fleet.Collection{State: &fleet.SourceState{Status: fleet.SourceUnavailable,
+				Error: &fleet.SourceError{Code: string(code), Message: "installation eu answered 409 " + string(code)}}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(fleet.NewQuery(snap))}})
+		var res struct {
+			Installations []fleet.InstallationGroup `json:"installations"`
+		}
+		decode(t, callFull(t, server, "pacto_fleet_status", map[string]any{}), &res)
+		if len(res.Installations) != 1 || res.Installations[0].Error.Code != string(code) || res.Installations[0].Completeness != fleet.CompletenessPartial {
+			t.Errorf("%s: %+v", code, res.Installations)
+		}
+	}
+}

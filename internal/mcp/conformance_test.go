@@ -62,6 +62,9 @@ var mcpElsewhere = map[string]string{
 	"untrusted publisher":              "internal/app TestImportHeldUntrustedPublisher",
 	"applier overlap":                  "internal/app TestSourcePlanApplierOverlap",
 	"source in use":                    "internal/app TestSourceDeleteInUse",
+	// A federated read answers in pacto_fleet_status, never a block plan.
+	"federation cycle":    "internal/mcp TestStatusFederationRefusals",
+	"federation too deep": "internal/mcp TestStatusFederationRefusals",
 	// pacto_block_plan is Kernel.PlanChange, so an offering draft's
 	// binding refusals reach it as the plan column answers them.
 	"unbound parameter":              "pkg/block TestConformancePlan",

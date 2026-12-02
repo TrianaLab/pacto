@@ -96,6 +96,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_fleet_neighborhood` | 8192 | 100 | 100 |  |
 | mcp | `pacto_fleet_map` | 8192 | 150 | 350 |  |
 | mcp | `pacto_fleet_cost` | 8192 | 100 | 100 | the generated fleet has no cost source: one page of spend rows |
+| mcp | `pacto_fleet_status installation=<child>` | 8192 | 150 | 250 | 3 child installations of 3000 services each: the child list, then one page of one child's services by domain |
 | mcp | `pacto_fleet_versions` | 8192 | 100 | 100 | the generated fleet declares no offering: one offering's versions, bounded per provider |
 | mcp | `pacto_fleet_overview` | 8192 | 300 | 500 |  |
 | mcp | `pacto_fleet_revision_document` | 8192 | 100 | 100 | the generated fleet publishes no document: one document a revision lists, as published |

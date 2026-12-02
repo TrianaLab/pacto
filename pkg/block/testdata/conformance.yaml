@@ -476,6 +476,28 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S14 kind step (an agent drafts the overlapping Flux source)"
+  - name: federation cycle
+    kinds: [source]
+    fixture: ""
+    input: "a child installation whose pacto-installation source points back at its parent, read through the parent"
+    form: n/a
+    mcp: FederationCycle
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 federation kind step"
+  - name: federation too deep
+    kinds: [source]
+    fixture: ""
+    input: "a federated read that went through 4 installations already"
+    form: n/a
+    mcp: FederationDepthExceeded
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: source in use
     kinds: [source]
     fixture: ""

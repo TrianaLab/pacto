@@ -559,6 +559,7 @@ func ingestCollection(snap *FleetSnapshot, src Source, col *Collection, now time
 	recordProblems = append(recordProblems, ingestProvisioning(snap, src, col.Provisioning, now)...)
 	recordProblems = append(recordProblems, ingestUsage(snap, src, col.Usage, now)...)
 	recordProblems = append(recordProblems, ingestSpend(snap, src, col.Spend)...)
+	ingestInstallation(snap, src, col.Installation)
 	recordProblems = append(recordProblems, ingestExtensions(snap, src, col, now)...)
 	kept, capped := boundInferred(col, src.ID())
 	recordProblems = append(recordProblems, capped...)

@@ -54,7 +54,9 @@ and namespace (`*` claims them all): the second is refused with
 digest under `<registry>/pacto-sources`. Deleting the registry the
 installation publishes to, the only CI identity a Stage trusts, a source a
 progressive gate reads or the applier Pacto delivers through is refused with
-`BlockInUse`, and so is a delete Pacto cannot yet judge.
+`BlockInUse`, and so is a delete Pacto cannot yet judge. Deleting a
+`pacto-installation` source, or the last Flux or Argo CD source, needs a
+person; deleting any other source does not.
 
 `pacto block list --kind source --registry ghcr.io/acme` lists the instances,
 each at its newest version with its document, a page at a time: two Argo CD

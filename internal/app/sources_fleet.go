@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"os"
 	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
@@ -44,6 +46,7 @@ func (s *Service) installedSources(ctx context.Context, opts FleetOptions) []fle
 		default:
 			col.Providers = instanceRows(all, repo, at)
 			out = append(out, s.costSources(all, opts.OpenCost)...)
+			out = append(out, s.childSources(ctx, all, opts.Detected)...)
 		}
 		out = append(out, fleet.NewMemorySource(id, sourceKindDataSources, col))
 	}
@@ -80,6 +83,39 @@ func (s *Service) costSources(all []block.Source, flags []fleetsrc.OpenCostSpec)
 			continue
 		}
 		out = append(out, fleetsrc.NewOpenCostSource(fleetsrc.OpenCostSpec{Name: src.Name, URL: url, Currency: currency}, nil, s.env().now))
+	}
+	return out
+}
+
+// federationTokenEnv prefixes the env var that holds the fleet-read token a
+// child installation minted for this parent: PACTO_FEDERATION_TOKEN_<NAME>,
+// the instance name upper-cased with dashes as underscores. Never a flag or
+// a registry value, so the token stays out of argv and the registry.
+const federationTokenEnv = "PACTO_FEDERATION_TOKEN_"
+
+// childSources are the child installation sources of the pacto-installation
+// instances in all, each read on behalf of this installation's identity (its
+// detection's snapshot key, none when it advertises none). A URL the fleet
+// would refuse is left out (its row still lists it).
+//
+// ponytail: the token comes from the env of the process (the operator
+// mounts the instance's secretKeyRef there); read the Secret directly when a
+// dashboard serves several parents.
+func (s *Service) childSources(ctx context.Context, all []block.Source, detected string) []fleet.Source {
+	var path []string
+	if cfg := s.InstallationConfig(detected); cfg != nil {
+		if d, _ := cfg(ctx); d != nil && d.Identity != "" {
+			path = []string{d.Identity}
+		}
+	}
+	var out []fleet.Source
+	for _, src := range all {
+		url, _ := src.Doc["url"].(string)
+		if src.Type() != fleet.SourceKindInstallation || fleetsrc.CheckSourceURL(fleet.SourceKindInstallation, url) != nil {
+			continue
+		}
+		env := federationTokenEnv + strings.ToUpper(strings.ReplaceAll(src.Name, "-", "_"))
+		out = append(out, fleetsrc.NewInstallationSource(fleetsrc.InstallationSpec{Name: src.Name, URL: url, Token: os.Getenv(env)}, path, nil, s.env().now))
 	}
 	return out
 }
