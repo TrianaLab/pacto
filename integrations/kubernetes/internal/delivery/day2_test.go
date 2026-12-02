@@ -269,3 +269,143 @@ func TestStageReconcileWitnessWorkloadError(t *testing.T) {
 		t.Fatal("want the workload read error")
 	}
 }
+
+// TestDay2RotateSecretAndRefusal: a rotate-secret is handed to the
+// secrets-store adapter; one without its key is refused at admission.
+func TestDay2RotateSecretAndRefusal(t *testing.T) {
+	e := baseEnv(t, day2Op("rs", delivery.TypeRotateSecret, "alice", delivery.Params{Claim: "db", Key: "password"}, ""))
+	wantOutcome(t, e.drive("rs"), delivery.Succeeded, "HandedOff")
+	e.create(day2Op("rs2", delivery.TypeRotateSecret, "alice", delivery.Params{Claim: "db"}, ""))
+	wantOutcome(t, e.drive("rs2"), delivery.Rejected, "ParameterRequired")
+}
+
+// TestDay2WorkloadErrors: a workload read, write or Stage record that fails
+// is retried; a workload kind a day-2 operation does not touch is refused.
+func TestDay2WorkloadErrors(t *testing.T) {
+	ctx := context.Background()
+	n := int32(5)
+	exp := time.Date(2026, 10, 20, 11, 0, 0, 0, time.UTC).Format(time.RFC3339)
+	restart := day2Op("r1", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	scale := day2Op("s1", delivery.TypeScaleOverride, "alice", delivery.Params{Replicas: &n, ExpiresAt: exp}, "peak")
+	keyed := day2Op("k1", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	keyed.Spec.IdempotencyKey = "incident-7"
+	for _, c := range []struct {
+		fail string
+		run  func(e *env, s *dv1.Stage) error
+	}{
+		{"list/Operation", func(e *env, s *dv1.Stage) error { _, err := e.op.day2(ctx, keyed, s); return err }},
+		{"get/Deployment", func(e *env, s *dv1.Stage) error { _, err := e.op.day2(ctx, restart, s); return err }},
+		{"patch/Deployment", func(e *env, s *dv1.Stage) error { _, err := e.op.restart(ctx, restart, s); return err }},
+		{"get/Deployment", func(e *env, s *dv1.Stage) error { _, err := e.op.scaleOverride(ctx, scale, s); return err }},
+		{"patch/Deployment", func(e *env, s *dv1.Stage) error { _, err := e.op.scaleOverride(ctx, scale, s); return err }},
+		{"status/Stage", func(e *env, s *dv1.Stage) error { _, err := e.op.scaleOverride(ctx, scale, s); return err }},
+	} {
+		e := baseEnv(t, nil)
+		s := e.getStage()
+		e.fails[c.fail] = true
+		if err := c.run(e, s); err == nil {
+			t.Errorf("%s: want the error", c.fail)
+		}
+	}
+	e := baseEnv(t, nil)
+	s := e.getStage()
+	s.Spec.Workload = &delivery.WorkloadRef{Kind: "CronJob", Name: "nightly"}
+	if c, err := e.op.restart(ctx, restart, s); err != nil || c.outcome != delivery.Rejected || !strings.Contains(c.reason, "NotPermitted") {
+		t.Fatalf("restart of a CronJob = %+v, %v", c, err)
+	}
+	e.managed = []metav1.ManagedFieldsEntry{{Manager: "kustomize-controller", Operation: metav1.ManagedFieldsOperationApply,
+		FieldsType: "FieldsV1", FieldsV1: metav1.NewFieldsV1(`{"f:spec":{"f:replicas":{}}}`)}}
+	if c, err := e.op.scaleOverride(ctx, scale, e.getStage()); err != nil || !strings.Contains(c.reason, "ApplierConflict: kustomize-controller") {
+		t.Fatalf("an applier-owned override = %+v, %v", c, err)
+	}
+	d := &appsv1.Deployment{}
+	d.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "kustomize-controller", Operation: metav1.ManagedFieldsOperationApply,
+		FieldsType: "FieldsV1", FieldsV1: metav1.NewFieldsV1(`[]`)}})
+	if m := replicasOwner(d); m != "" {
+		t.Fatalf("unreadable fields name no owner, got %q", m)
+	}
+}
+
+// TestDay2SecondScaleOverrideKeepsTheDeclaredCount: a second override
+// reverts to the count the first one found, not to the first override.
+func TestDay2SecondScaleOverrideKeepsTheDeclaredCount(t *testing.T) {
+	ctx := context.Background()
+	n, m := int32(5), int32(8)
+	exp := time.Date(2026, 10, 20, 11, 0, 0, 0, time.UTC).Format(time.RFC3339)
+	e := baseEnv(t, nil)
+	d := e.deploymentNow("payments")
+	two := int32(2)
+	d.Spec.Replicas = &two
+	must(t, e.c.Update(ctx, d))
+	for _, o := range []*dv1.Operation{
+		day2Op("s1", delivery.TypeScaleOverride, "alice", delivery.Params{Replicas: &n, ExpiresAt: exp}, "peak"),
+		day2Op("s2", delivery.TypeScaleOverride, "alice", delivery.Params{Replicas: &m, ExpiresAt: exp}, "more"),
+	} {
+		if c, err := e.op.scaleOverride(ctx, o, e.getStage()); err != nil || c.outcome != delivery.Succeeded {
+			t.Fatalf("%s = %+v, %v", o.Name, c, err)
+		}
+	}
+	first := e.getStage().Status.ScaleOverride
+	if first.Replicas != 8 || first.Operation != "uid-s2" || first.Previous == nil || *first.Previous != 2 {
+		t.Fatalf("override %+v", first)
+	}
+}
+
+// TestRevertScaleOverrideErrors: a revert whose write, Stage read or Stage
+// record fails is retried; one another override replaced does nothing.
+func TestRevertScaleOverrideErrors(t *testing.T) {
+	ctx := context.Background()
+	two := int32(2)
+	later := time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC)
+	record := func(e *env) *dv1.Stage {
+		s := e.getStage()
+		s.Status.ScaleOverride = &delivery.ScaleOverride{Operation: "uid-s1", Workload: "Deployment payments", Replicas: 5, Previous: &two, ExpiresAt: "2026-10-20T11:00:00Z"}
+		must(t, e.c.Status().Update(ctx, s))
+		return e.getStage()
+	}
+	for _, fail := range []string{"patch/Deployment", "get/Stage", "status/Stage"} {
+		e := baseEnv(t, nil)
+		s := record(e)
+		e.fails[fail] = true
+		if _, err := RevertScaleOverride(ctx, e.c, e.c, s, later); err == nil {
+			t.Errorf("%s: want the error", fail)
+		}
+	}
+	e := baseEnv(t, nil)
+	s := record(e)
+	s.Status.ScaleOverride.Operation = "uid-older"
+	if left, err := RevertScaleOverride(ctx, e.c, e.c, s, later); err != nil || left != 0 || e.getStage().Status.ScaleOverride == nil {
+		t.Fatalf("a replaced override cleared the newer one: %v %v", left, err)
+	}
+	if d := e.st.resyncBy(s, time.Millisecond); d != time.Millisecond {
+		t.Fatalf("resyncBy = %v, want the expiry", d)
+	}
+}
+
+// TestDay2BreakGlassErrors: no ServiceAccount is an error the person reads;
+// a retry after the hand-over keeps the Secret; a token or Secret create
+// that fails otherwise is retried.
+func TestDay2BreakGlassErrors(t *testing.T) {
+	ctx := context.Background()
+	op := day2Op("bg", delivery.TypeBreakGlass, "alice", delivery.Params{Namespace: ns, Role: "edit", Minutes: 20}, "incident 9")
+	sa := func() *corev1.ServiceAccount {
+		return &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: delivery.BreakGlassServiceAccount("edit")}}
+	}
+	e := baseEnv(t, nil)
+	if c, err := e.op.breakGlass(ctx, op); err != nil || c.outcome != delivery.Errored || !strings.Contains(c.reason, "BreakGlassUnavailable") {
+		t.Fatalf("no ServiceAccount = %+v, %v", c, err)
+	}
+	e.create(sa())
+	e.create(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: breakGlassSecret(op)}})
+	if c, err := e.op.breakGlass(ctx, op); err != nil || c.outcome != delivery.Succeeded || !strings.Contains(c.reason, "handed over with") {
+		t.Fatalf("a retry = %+v, %v", c, err)
+	}
+	for _, fail := range []string{"token/*v1.ServiceAccount", "create/*v1.Secret"} {
+		e := baseEnv(t, nil)
+		e.create(sa())
+		e.fails[fail] = true
+		if _, err := e.op.breakGlass(ctx, op); err == nil {
+			t.Errorf("%s: want the error", fail)
+		}
+	}
+}

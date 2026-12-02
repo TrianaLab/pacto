@@ -128,3 +128,22 @@ func TestEachServicePromotesAlongItsLadder(t *testing.T) {
 		t.Errorf("none: %q", why)
 	}
 }
+
+// TestUsePlatformSetsTheLadderOrSaysWhy: a used map sets the ladder from
+// its rungs; an unread one adds why to unread; none leaves both alone.
+func TestUsePlatformSetsTheLadderOrSaysWhy(t *testing.T) {
+	ss := sigtest.New(t)
+	r := &EnvironmentReconciler{Policy: withSigners(delivery.ClassPolicy{}, ss)}
+	r.Platform = func(context.Context) ([]byte, string, error) {
+		return signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil
+	}
+	st := &placementState{}
+	if unread := r.usePlatform(t.Context(), st, nil); len(unread) != 0 || st.platform == nil || len(st.ladder) == 0 {
+		t.Fatalf("used map: %v %+v", unread, st)
+	}
+	r.Platform = func(context.Context) ([]byte, string, error) { return nil, "", errors.New("down") }
+	st = &placementState{}
+	if unread := r.usePlatform(t.Context(), st, []string{"x"}); len(unread) != 2 || !strings.Contains(unread[1], "could not be read: down") {
+		t.Fatalf("unread map: %v", unread)
+	}
+}

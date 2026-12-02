@@ -560,3 +560,15 @@ func TestPlaceServicePassesClusterIdentity(t *testing.T) {
 		t.Fatalf("placement %+v", p)
 	}
 }
+
+// TestUnreadPlatformMapWaits: a service whose path the unread platform map
+// would set waits, with why.
+func TestUnreadPlatformMapWaits(t *testing.T) {
+	pe := newPlaceEnv(t, interceptor.Funcs{}, namespace("staging"))
+	pe.r.Platform = func(context.Context) ([]byte, string, error) { return nil, "", errors.New("down") }
+	pe.publish(t, "payments", delivered("payments"), nil)
+	pe.pass(t)
+	if r := rowOf(t, pe.rows(t), "payments", ""); !strings.Contains(r.Reason, "waiting: the platform map could not be read: down") {
+		t.Fatalf("row %+v", r)
+	}
+}

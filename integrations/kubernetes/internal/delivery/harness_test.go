@@ -280,6 +280,12 @@ func newEnv(t *testing.T, objs ...client.Object) *env {
 				}
 				return c.Patch(ctx, obj, patch, opts...)
 			},
+			SubResourceCreate: func(ctx context.Context, c client.Client, sub string, obj, subObj client.Object, opts ...client.SubResourceCreateOption) error {
+				if err := fail(sub, obj); err != nil {
+					return err
+				}
+				return c.SubResource(sub).Create(ctx, obj, subObj, opts...)
+			},
 			SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
 				if err := fail("status", obj); err != nil {
 					return err
