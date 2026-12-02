@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -189,6 +190,10 @@ func TestBundleServerIsKeptOffInternalAddresses(t *testing.T) {
 	}
 	if hit {
 		t.Fatal("a generated tool called an internal address only the bundle named")
+	}
+	// Without a client of its own it follows no redirect, as capability.Invoke's default.
+	if err := bundleServerClient(nil).CheckRedirect(nil, nil); !errors.Is(err, http.ErrUseLastResponse) {
+		t.Errorf("CheckRedirect = %v, want ErrUseLastResponse", err)
 	}
 	spec := `{"servers":[{"url":"http://169.254.169.254"}],"paths":{"/ping":{"get":{"operationId":"ping"}}}}`
 	bundle := capBundle(fstest.MapFS{"o.json": {Data: []byte(spec)}}, httpIface("http", "o.json"))
