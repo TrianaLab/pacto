@@ -102,7 +102,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-37 | lists | On Audit log and Run records, a pointer click on the pager's "Next page" never lands (Playwright's actionability wait never settles). The page responds to a dispatched click. | UC-AUDIT edge, UC-METRICS edge (annotation) |
 | D-38.1 | contracts | Version history's "Signed by" filter offers no signer: the demo's revisions are unsigned, so it cannot narrow the list (contract, revision, compare). | crawl; gaps UC-VERSION-HISTORY |
 | D-38.2 | contracts | Version history has no range slider ("Start of the range"): the demo's revisions carry no dates, so fleet-history returns no bins and the strip does not draw. | crawl; gaps UC-VERSION-HISTORY |
-| D-38.5 | contracts | Version history has no "Since my last visit" chip: the dashboard never sends lastVisit to fleet-history, and the demo's revisions are undated. | asym contract, revision, compare |
+| D-38.5 | contracts | Version history has no "Since my last visit" chip: the page sends this browser's lastVisit to fleet-history, but the demo's revisions are undated, so the server anchors no revision after it. | asym contract, revision, compare |
 | D-38.7 | contracts | Version history has no "End of the range" slider (no bins: the demo's revisions are undated, see D-38.2). | asym contract, revision, compare |
 | D-39 | golden paths | The golden-path create page has no "Language" select. | crawl golden-path-create |
 | D-40 | domains | The domain page links to `#/domains/Domain%20unknown`, which is not found. | crawl (link target) |

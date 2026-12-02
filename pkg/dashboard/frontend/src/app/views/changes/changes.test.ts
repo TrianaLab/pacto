@@ -203,6 +203,12 @@ describe('the history section', () => {
     expect(r).toMatchObject({ a: 1, b: 1 });
     expect(spy).toHaveBeenLastCalledWith({ service: 'billing', since: '2026-02-01T00:00:00Z', until: '2026-03-01T00:00:00Z', breaking: true });
   });
+
+  it('sends the last visit with the whole span, so the server can anchor "Since my last visit"', async () => {
+    const spy = vi.spyOn(api, 'fleetHistory').mockImplementation(async () => hist());
+    await loadHistory('billing', new URLSearchParams(), '2026-02-15T00:00:00Z');
+    expect(spy).toHaveBeenNthCalledWith(1, { service: 'billing', lastVisit: '2026-02-15T00:00:00Z' });
+  });
 });
 
 describe('the compare of two revisions', () => {

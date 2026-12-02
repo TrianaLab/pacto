@@ -6,6 +6,7 @@ import { api, type ProductImpact, type HistoryWindow, type RevisionCompare, type
 import { readRecent, rememberRecent, landedOf } from '../../../lib/changeCheck.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { lastVisit } from '../../../lib/lastVisit.ts';
 
 type Ref = components['schemas']['ProductRef'];
 export type Svc = { key: string; name: string; version: string; owner: string };
@@ -123,9 +124,10 @@ export function compareOf(svc: string, a: string, b: string): Promise<RevisionCo
 // The history section's read for an address: the whole span first (its bins draw the strip and place the brushed
 // window), then the window the address asks for. hw=a-b is a span of bins; fb keeps the not-compatible revisions, fs
 // one signer, j jumps to a version, digest, signer or date, hc is the page cursor. The window defaults to everything.
+// The whole span carries this browser's last visit, so the server can anchor "Since my last visit".
 export type HistoryRead = { full: HistoryWindow; win: HistoryWindow; a: number; b: number };
-export async function loadHistory(svc: string, query: URLSearchParams): Promise<HistoryRead> {
-  const full = await historyOf(svc);
+export async function loadHistory(svc: string, query: URLSearchParams, visit: string = lastVisit): Promise<HistoryRead> {
+  const full = await historyOf(svc, visit ? { lastVisit: visit } : {});
   const bins = full.bins ?? [];
   const n = bins.length;
   let [a, b] = (query.get('hw') || '').split('-').map(Number);
