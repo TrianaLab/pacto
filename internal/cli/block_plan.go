@@ -281,8 +281,23 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 		}
 	}
 	bc := app.BlockCaller{Declare: req, Seen: &app.BlockSeen{}}
+	if c.Kind == block.KindSettings {
+		// A lowering of the write scale hands what Pacto manages over first;
+		// the kernel's inventory says what that is, or that it cannot tell.
+		k := svc.BlockKernel()
+		bc.Managed = func(ctx context.Context) (block.TouchedPage, error) {
+			return k.Touched(ctx, block.ListQuery{Relation: block.RelationManaged})
+		}
+	}
 	if c.Kind == block.KindSettings && strings.HasPrefix(req.Detected, "k8s:") && dyn != nil {
 		bc.Release, err = app.PactoRelease(ctx, dyn, req.Detected)
+		if err == nil {
+			if rel := bc.Release.Labels["app.kubernetes.io/instance"]; rel != "" {
+				// ponytail: a release Pacto cannot read (no rights on its
+				// Secrets) shows no drift rather than refusing the plan.
+				bc.Live, _ = app.ReadLiveValues(ctx, dyn, bc.Release.Namespace, rel)
+			}
+		}
 		return bc, err
 	}
 	return bc, installedPlatform(ctx, svc, c, &bc)

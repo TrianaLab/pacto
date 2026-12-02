@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -181,5 +182,36 @@ func TestGateTypeOncePerStepOnLadderAndPolicyPlans(t *testing.T) {
 	}
 	if p, _ = pp.Plan(t.Context(), block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "readiness", "minScore": 80}}}); len(p.Refusals) != 0 {
 		t.Fatalf("no map read: %+v", p.Refusals)
+	}
+}
+
+// TestGateWouldHoldChangesNow: a gate a ladder step references says how
+// many open promotes on the Stages that step leads into it would hold now,
+// and unknown, never zero, when Pacto reads no cluster.
+func TestGateWouldHoldChangesNow(t *testing.T) {
+	m := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "staging"}, {Name: "production"}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging", "production"}, Gates: map[string][]string{"staging>production": {"managers"}}}}}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &m, Gates: map[string]string{}})
+	pp := policyPlanner{documentPlanner{block.KindPolicy}, nil}
+	p, err := pp.Plan(ctx, block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "readiness", "minScore": 80}}})
+	h := p.Detail.(DocumentPlan).WouldHold
+	if err != nil || h == nil || h.Changes != nil || h.Unknown == "" || len(h.Steps) != 1 || h.Steps[0] != "ladders.web.gates.staging>production" {
+		t.Fatalf("would hold: %+v %v", h, err)
+	}
+	stage := func(ns, name, env string) delivery.StageObject {
+		s := delivery.StageObject{Spec: delivery.StageSpec{Environment: env}}
+		s.Metadata.Namespace, s.Metadata.Name = ns, name
+		return s
+	}
+	op := func(stage string, phase delivery.Phase, facet string) delivery.OperationObject {
+		o := delivery.OperationObject{Spec: delivery.OperationSpec{Stage: stage, Facet: facet}, Status: delivery.OperationStatus{Phase: phase}}
+		o.Metadata.Namespace = "shop"
+		return o
+	}
+	stages := []delivery.StageObject{stage("shop", "shop-prod", "production"), stage("shop", "shop-stg", "staging")}
+	ops := []delivery.OperationObject{op("shop-prod", delivery.PhaseHeld, delivery.FacetPointer), op("shop-prod", delivery.PhasePending, delivery.FacetPointer),
+		op("shop-prod", delivery.PhaseConcluded, delivery.FacetPointer), op("shop-prod", delivery.PhaseHeld, delivery.FacetWorkload), op("shop-stg", delivery.PhaseHeld, delivery.FacetPointer)}
+	if n := countHeld(stages, ops, map[string]bool{"production": true}); n != 2 {
+		t.Fatalf("countHeld = %d, want the two open promotes into production", n)
 	}
 }

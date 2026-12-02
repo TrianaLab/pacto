@@ -47,6 +47,22 @@ type DocumentPlan struct {
 	OwnedBy    string `json:"ownedBy,omitempty"`
 	// Level is what a change of profile does, nil when it keeps the level.
 	Level *LevelChange `json:"level,omitempty"`
+	// WouldHold is, for a gate, how many changes it would hold now; nil
+	// when no ladder step references it.
+	WouldHold *WouldHold `json:"wouldHold,omitempty"`
+	// Drift is, for settings, each key the newest declaration sets
+	// differently from what the release runs with, and its source.
+	Drift *LiveDrift `json:"drift,omitempty"`
+}
+
+// WouldHold is what a gate would hold now: the open operations on the
+// Stages of each environment a ladder step that references it leads into.
+// Unknown says why Pacto could not count them; Changes is then nil, never
+// zero.
+type WouldHold struct {
+	Changes *int     `json:"changes,omitempty"`
+	Steps   []string `json:"steps"`
+	Unknown string   `json:"unknown,omitempty"`
 }
 
 // Plan checks the document c's values carry and names who decides it. No
@@ -177,7 +193,61 @@ func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	maps.Copy(types, bc.Gates)
 	types[c.Name], _ = c.Edit.Values["type"].(string) // CheckDocument accepted its shape: every gate has a type
 	out.Refusals = stepGates(*bc.Map, types)
+	if uses := bc.Map.GateUses(c.Name); len(uses) > 0 {
+		d := out.Detail.(DocumentPlan)
+		d.WouldHold = wouldHoldNow(ctx, bc.Delivery, uses)
+		out.Detail = d
+	}
 	return out, nil
+}
+
+// wouldHoldNow counts the operations not yet concluded on the Stages of
+// each environment a step in uses leads into ("<from>><to>"), as the caller
+// can list them. A client or a list that fails leaves the count unknown.
+func wouldHoldNow(ctx context.Context, d *Delivery, uses []block.Use) *WouldHold {
+	h := &WouldHold{}
+	envs := map[string]bool{}
+	for _, u := range uses {
+		h.Steps = append(h.Steps, u.Place)
+		_, seg, _ := strings.Cut(u.Place, ".gates.")
+		_, to, _ := strings.Cut(seg, ">")
+		envs[to] = true
+	}
+	if d == nil {
+		h.Unknown = "this surface reads no cluster, so Pacto cannot count the open changes"
+		return h
+	}
+	stages, err := d.Stages(ctx, "")
+	if err != nil {
+		h.Unknown = "the Stages cannot be listed: " + err.Error()
+		return h
+	}
+	ops, err := d.OperationsNotSucceeded(ctx, "")
+	if err != nil {
+		h.Unknown = "the operations cannot be listed: " + err.Error()
+		return h
+	}
+	n := countHeld(stages, ops, envs)
+	h.Changes = &n
+	return h
+}
+
+// countHeld is how many open operations that move a pointer run on a
+// Stage of one of envs.
+func countHeld(stages []delivery.StageObject, ops []delivery.OperationObject, envs map[string]bool) int {
+	in := map[string]bool{}
+	for _, st := range stages {
+		if envs[st.Spec.Environment] {
+			in[st.Metadata.Namespace+"/"+st.Metadata.Name] = true
+		}
+	}
+	n := 0
+	for _, o := range ops {
+		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet == delivery.FacetPointer && in[o.Metadata.Namespace+"/"+o.Spec.Stage] {
+			n++
+		}
+	}
+	return n
 }
 
 // Publish signs the gate as the caller (a person) and pushes it as the
@@ -304,6 +374,7 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	if was != nil { // no declaration read: the level it moves from is unknown
 		d.Level = levelChange(was, values)
 	}
+	d.Drift = liveDrift(was, BlockCallerOf(ctx).Live)
 	if r := handOver(ctx, d.Level); r != nil {
 		out.Refusals = append(out.Refusals, *r)
 		return out, nil
