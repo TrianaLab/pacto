@@ -529,6 +529,11 @@
     hash: "#/delivery/environments",
     target: '[data-testid="environments-board"]'
   }, {
+    title: "Adopt one application at a time",
+    text: "loyalty-service's Argo CD Application declares pacto.trianalab.io/delivery: oci, so Pacto planned the switch of its source from Git to its signed bundle and waits for a person, while Argo CD keeps applying; pacto block plan adoption/<app> or pacto_block_plan previews a declaration before you commit it.",
+    hash: "#/delivery/environments",
+    target: '[data-testid="adoption-figure"]'
+  }, {
     title: "A contract, written for you",
     text: "pacto init read the files of fraud, a service with no contract yet, and wrote one for it: below is what it found and what is left for its team.",
     hash: "#/delivery/environments",

@@ -1379,6 +1379,8 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 		d.confirmSigner(o, c, approval)
 	case o.Spec.Type == delivery.TypeAutonomyRamp:
 		d.applyRamp(o)
+	case o.Spec.Type == delivery.TypeAdopt:
+		d.switchSource(o)
 	default:
 		o.Status.Question = ""
 		d.start(o)
@@ -1446,6 +1448,7 @@ func (d *demoDelivery) PublishRefusals(context.Context, string) (*dashboard.Publ
 func (d *demoDelivery) wire(opts *dashboard.Options) {
 	opts.Delivery = func(*http.Request) (dashboard.DeliveryAPI, error) { return d, nil }
 	opts.Auth = &dashboard.Auth{Login: true, State: d.State}
+	opts.Adoptions = d.adoptions(true)
 }
 
 // pactifyPlan is what `pacto init --plan --owner risk` plans for the story's

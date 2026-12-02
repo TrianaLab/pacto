@@ -20,7 +20,7 @@ func TestDemoCapabilitiesInstallation(t *testing.T) {
 	q := fleet.NewQuery(demoFleet(t))
 	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}
 	d.wire(&opts)
-	if opts.InstallationConfig, err = demoInstallationConfig(); err != nil {
+	if opts.InstallationConfig, err = demoInstallationConfig(""); err != nil {
 		t.Fatal(err)
 	}
 	var caps struct {
