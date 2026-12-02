@@ -279,6 +279,8 @@ delete that is not a declared expiry. See
   its registry credentials, and every block plan but a new contract reads its
   cluster, folders and registries, so they run beside the agent with
   `pacto mcp` over stdio.
+- **A required check drives an agent through `/mcp` alone.** See
+  [how Pacto checks the offering-only path](offering-only-check.md).
 
 ## Which tools exist
 

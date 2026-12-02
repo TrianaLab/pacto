@@ -47,6 +47,21 @@ func (f *testBlocks) List(_ context.Context, q block.ListQuery) (block.ListPage,
 	return page, nil
 }
 
+// Head is the newest digest of repo; the dashboard tests publish nothing.
+func (f *testBlocks) Head(_ context.Context, repo string) (string, error) {
+	for i := len(f.blocks) - 1; i >= 0; i-- {
+		if f.blocks[i].Ref.Repo == repo {
+			return f.blocks[i].Ref.Digest, nil
+		}
+	}
+	return "", nil
+}
+
+// Previous is no earlier version: the dashboard tests compare none.
+func (f *testBlocks) Previous(context.Context, block.Ref) (block.Ref, error) {
+	return block.Ref{}, nil
+}
+
 // testBlock is a pinned offering under repo with one bounded parameter, a
 // setup provider and a declaration.
 func testBlock(t *testing.T, repo string) block.Block {

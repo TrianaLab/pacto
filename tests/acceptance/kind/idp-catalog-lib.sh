@@ -90,6 +90,16 @@ idp_catalog_up() {
     || fail "pacto block publish --plan of the catalog $1 failed: $out"
 }
 
+# idp_trust_ci REF... — the organization's CI signs every REF once
+# (sign_as_ci, agent-lib.sh) and the installation is upgraded to trust that
+# private Sigstore's root as its publishers' trusted root.
+idp_trust_ci() {
+  KEYDIR="$KEYS" sign_as_ci "$@"
+  helm upgrade "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
+    --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root did not roll out"
+  kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+}
+
 # idp_configurations PLAN — the Crossplane Configurations a catalog plan names
 # for the packages it copies: every document after its first, the rows.
 idp_configurations() { jq -r .declarations "$1" | awk 'seen; /^---$/ { seen = 1 }'; }
@@ -108,7 +118,8 @@ pf_tcp() {
   echo "$pid"
 }
 
-# person USER GROUP — a kubeconfig impersonating USER in GROUP who logged in now.
+# person USER GROUP — a kubeconfig impersonating USER in GROUP who logged in
+# now.
 person() {
   local f server ca cert key
   f="$(mktemp)"
@@ -140,6 +151,7 @@ may_approve() { [ "$(kubectl auth can-i create approvals.delivery.pacto.trianala
 # approver USER — USER may plan deliveries and edit $APP_NS, so the chart's
 # aggregated -edit role lets them record an Approval there.
 approver() {
+  person_init
   kubectl apply -f - >/dev/null <<'YAML'
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -154,9 +166,9 @@ YAML
   eventually 60 may_approve "$1" || fail "edit does not let $1 create an Approval: the chart's -edit role was not aggregated"
 }
 
-# approve OP — carol records the decision OP's plan asks for with pacto
+# approve_hold OP — carol records the decision OP's plan asks for with pacto
 # delivery approve, in the cluster: accept-unknown for a VerifyUnknown hold.
-approve() {
+approve_hold() {
   local decision
   decision="$(field "$APP_NS" "$1" plan.floor.decision)"
   [ -n "$decision" ] || [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
@@ -175,7 +187,7 @@ settle() {
     concluded "$APP_NS" "$1" && return 0
     if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
       echo "  $1 is held ($question): carol approves"
-      approve "$1"
+      approve_hold "$1"
       approved="$question"
     fi
     [ "$i" = 80 ] || sleep 3
@@ -275,6 +287,10 @@ idp_starter_install() {
   for n in "$NS" "$DNS" "$APP_NS" "$OTHER_NS"; do
     kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   done
+  # IDP_GUARD_APP_NS set: $APP_NS carries the label Pacto puts on the
+  # namespaces it manages, so the namespace guard covers it. Only at creation,
+  # before Pacto runs: the guard refuses a later change of the label.
+  [ -z "${IDP_GUARD_APP_NS:-}" ] || kubectl label namespace "$APP_NS" delivery.pacto.trianalab.io/managed-by=pacto --overwrite >/dev/null
 
   # MetalLB gives the public Gateway's LoadBalancer Service an address, so the
   # Gateway reads Programmed; CloudNativePG runs the postgresql offering.
@@ -527,10 +543,29 @@ artifact() {
   [ -n "$digest" ] || fail "pushing the deploy artifact of $1 $2 resolved no digest"
   echo "$digest"
 }
+# golden_path_trust — $WORK/paths-trust.yaml, the trust create checks the
+# golden path's signature with: the organization's key as acme-paths.
+golden_path_trust() {
+  printf 'keys:\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
+}
+# create NAME VERSION VALUES [--set ...] — pacto init NAME from the golden
+# path PATH_REF names into $WORK/NAME-VERSION with VALUES, its signature
+# checked with $WORK/paths-trust.yaml; prints the folder.
+create() {
+  local name="$1" ver="$2" values="$3" dir="$WORK/$1-$2" out
+  shift 3
+  mkdir -p "$dir"
+  out="$(cd "$dir" && reg "$PACTO" init "$name" --from "$PATH_REF" --language go --owner "$APP_NS" --registry "$REG_HOST/acme" \
+    --trust "$WORK/paths-trust.yaml" --values "$values" --set "service.version=$ver" "$@" 2>&1)" \
+    || { echo "$out" >&2; fail "pacto init $name $ver --from $PATH_REF failed"; }
+  echo "$out" > "$dir/init.log"
+  echo "$dir/$name"
+}
 # C_<service>_<version> and D_<service>_<version> (dots as underscores) hold
-# each contract reference and deploy artifact digest; c and d read them.
-c() { local n="C_$1_${2//./_}"; echo "${!n}"; }
-d() { local n="D_$1_${2//./_}"; echo "${!n}"; }
+# each contract reference and deploy artifact digest; c and d read them
+# (empty for one never published).
+c() { local n="C_$1_${2//./_}"; echo "${!n:-}"; }
+d() { local n="D_$1_${2//./_}"; echo "${!n:-}"; }
 # break_glass — kubectl flags that keep the admin's own user and groups for
 # RBAC and add pacto:break-glass.
 break_glass() {
@@ -540,12 +575,12 @@ break_glass() {
   echo "--as-group=pacto:break-glass"
   for g in $(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$who"); do echo "--as-group=$g"; done
 }
-# flux NAME — the deployer account, the OCIRepository the Stage NAME-staging
+# flux NAME [LEVEL] — the deployer account, the OCIRepository the Stage NAME-staging
 # moves and the Kustomization that applies it, in $APP_NS, and the Stage.
 # The apply-ref label makes the OCIRepository a delivery pointer, which
 # admission lets only the GitOps controller or break-glass create; the
 # harness stands in for the organization's GitOps repository under
-# break-glass.
+# break-glass. The Stage starts at LEVEL (default auto-nonbreaking).
 flux() {
   local bg
   mapfile -t bg < <(break_glass)
@@ -605,7 +640,7 @@ spec:
   applyRef: {kind: OCIRepository, name: $1}
   workload: {kind: Deployment, name: $1}
   candidates: {registry: {repository: "$REG_HOST/acme/apps/$1"}}
-  startLevel: auto-nonbreaking
+  startLevel: ${2:-auto-nonbreaking}
   gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
 YAML
 }

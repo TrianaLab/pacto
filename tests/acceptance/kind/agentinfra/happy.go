@@ -1,0 +1,664 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+)
+
+const (
+	happyName = "go-http-postgres -> invoices + postgresql small: plan, approved by a person, Ready, ResourceProvisioned signed"
+	// agentClient is the implementation name the agent dials with: the
+	// dashboard logs it as client on every tool call.
+	agentClient   = "pacto-e2e-agent"
+	infraPrompt   = "pacto_create_infrastructure"
+	changesURI    = "pacto://changes/delivery"
+	typeProvision = "delivery.pacto.trianalab.io/provision"
+	// The waits on a person or on the cluster, generous for a loaded runner.
+	personWait  = 15 * time.Minute
+	clusterWait = 15 * time.Minute
+)
+
+// removedTools are the create and declare tools the block tools replaced: no
+// server serves them and no prompt names them.
+var removedTools = []string{"pacto_create_service", "pacto_declare", "pacto_accept", "pacto_create"}
+
+// agentRun is the agent's session and what a phase keeps between steps.
+type agentRun struct {
+	c      config
+	s      *agentmcp.Session
+	kinds  []string
+	before map[string]string
+	// spoofCalls are the calls of the sessions that dialed under another
+	// client name.
+	spoofCalls []agentmcp.Call
+}
+
+// happy runs the happy path: the agent finds the postgresql offering, asks
+// for the invoices draft from the golden path (a person creates it), plans
+// and proposes the promote of the revision CI published on behalf of a
+// person, reads the provision plan the promoter raised, follows it by
+// subscription after a second person approves and reads the resource Ready
+// and signed.
+func happy(ctx context.Context, c config) caseResult {
+	r := caseResult{Name: happyName, Outcome: outcomeOK}
+	h, err := dialAgent(ctx, c)
+	if err == nil {
+		defer func() { _ = h.s.Close() }()
+		err = h.steps(ctx)
+		r.Calls = h.s.Calls
+	}
+	if err != nil {
+		r.Outcome, r.Err = outcomeFailed, err
+	}
+	return r
+}
+
+// dialAgent connects the agent with its token, as agentClient.
+func dialAgent(ctx context.Context, c config) (*agentRun, error) {
+	s, err := dialAs(ctx, c, agentClient)
+	if err != nil {
+		return nil, err
+	}
+	return &agentRun{c: c, s: s}, nil
+}
+
+// dialAs connects with the agent's token, naming client in the handshake.
+func dialAs(ctx context.Context, c config, client string) (*agentmcp.Session, error) {
+	token, err := os.ReadFile(c.tokenFile)
+	if err != nil {
+		return nil, err
+	}
+	b, err := agentmcp.LoadBudgets(c.budgets)
+	if err != nil {
+		return nil, err
+	}
+	return agentmcp.Dial(ctx, c.mcp, strings.TrimSpace(string(token)), client, b)
+}
+
+func (h *agentRun) steps(ctx context.Context) error {
+	prompt, err := h.promptTools(ctx)
+	if err != nil {
+		return err
+	}
+	if h.kinds, err = inventoryKinds(ctx); err != nil {
+		return err
+	}
+	if h.before, err = inventory(ctx, h.kinds); err != nil {
+		return err
+	}
+	entry, err := h.consumable(ctx)
+	if err != nil {
+		return err
+	}
+	draft, err := h.draft(ctx, entry)
+	if err != nil {
+		return err
+	}
+	promote, err := h.promote(ctx, draft)
+	if err != nil {
+		return err
+	}
+	if err := h.agentClass(ctx, promote); err != nil {
+		return err
+	}
+	if err := h.provision(ctx); err != nil {
+		return err
+	}
+	return followed(prompt, h.s.Calls)
+}
+
+// promptTools reads the prompt and the tool list: every tool the prompt
+// names is served, and neither names a removed tool.
+func (h *agentRun) promptTools(ctx context.Context) ([]string, error) {
+	tools, err := h.s.Tools(ctx)
+	if err != nil {
+		return nil, err
+	}
+	prompt, err := h.s.Prompt(ctx, infraPrompt, map[string]string{"service": "invoices", "offering": "postgresql"})
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range prompt {
+		if !slices.Contains(tools, t) {
+			return nil, fmt.Errorf("the prompt %s names %s, which this server does not serve (tools: %v)", infraPrompt, t, tools)
+		}
+	}
+	for _, t := range removedTools {
+		if slices.Contains(tools, t) || slices.Contains(prompt, t) {
+			return nil, fmt.Errorf("the removed tool %s is still served or named by %s", t, infraPrompt)
+		}
+	}
+	if len(prompt) == 0 {
+		return nil, fmt.Errorf("the prompt %s names no tool", infraPrompt)
+	}
+	return prompt, nil
+}
+
+// followed holds when calls reach the tools of prompt in the prompt's order
+// (by the first call of each); other calls may come between.
+func followed(prompt []string, calls []agentmcp.Call) error {
+	var firsts []string
+	for _, c := range calls {
+		if slices.Contains(prompt, c.Tool) && !slices.Contains(firsts, c.Tool) {
+			firsts = append(firsts, c.Tool)
+		}
+	}
+	if !slices.Equal(firsts, prompt) {
+		return fmt.Errorf("the agent called the prompt's tools as %v, the prompt names %v", firsts, prompt)
+	}
+	return nil
+}
+
+// call calls tool and decodes its answer into out; an error result is an
+// error naming its refusal.
+func (h *agentRun) call(ctx context.Context, tool string, args, out any) error {
+	a, err := h.s.Call(ctx, tool, args)
+	if err != nil {
+		return err
+	}
+	if a.IsError {
+		return fmt.Errorf("%s answered an error: %s", tool, describe(a))
+	}
+	if out == nil {
+		return nil
+	}
+	raw := a.Structured
+	if raw == nil {
+		raw = json.RawMessage(a.Text)
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("%s: %w", tool, err)
+	}
+	return nil
+}
+
+func describe(a agentmcp.Answer) string {
+	if a.Refusal != nil {
+		return fmt.Sprintf("%s: %s (next: %s)", a.Refusal.Code, a.Refusal.Message, a.Refusal.CLI)
+	}
+	return a.Text
+}
+
+// configuration is a contract configuration entry, as a consume snippet
+// holds one and the person's draft takes it.
+type configuration struct {
+	Name          string         `json:"name"`
+	Ref           string         `json:"ref"`
+	Configuration string         `json:"configuration,omitempty"`
+	Required      bool           `json:"required"`
+	Values        map[string]any `json:"values"`
+}
+
+// consumable reads the consumable offerings and builds the database entry
+// from the postgresql row's snippet: class small and every required
+// parameter's default.
+func (h *agentRun) consumable(ctx context.Context) (configuration, error) {
+	var list struct {
+		Meta struct {
+			AsOf         time.Time `json:"asOf"`
+			Completeness any       `json:"completeness"`
+		} `json:"meta"`
+		Entities []struct {
+			Label      string `json:"label"`
+			Consumable *struct {
+				Providers []struct {
+					Snippet *struct {
+						Entries struct {
+							Configurations []configuration `json:"configurations"`
+						} `json:"entries"`
+					} `json:"snippet"`
+					Classes    []string `json:"classes"`
+					Parameters []struct {
+						Path     string `json:"path"`
+						Required bool   `json:"required"`
+						Default  any    `json:"default"`
+					} `json:"parameters"`
+				} `json:"providers"`
+			} `json:"consumable"`
+		} `json:"entities"`
+	}
+	if err := h.call(ctx, "pacto_fleet_entities", map[string]any{"kind": "offering", "consumable": true, "text": "postgresql"}, &list); err != nil {
+		return configuration{}, err
+	}
+	if list.Meta.AsOf.IsZero() || list.Meta.Completeness == nil {
+		return configuration{}, errors.New("the consumable list carries no asOf or completeness")
+	}
+	for _, e := range list.Entities {
+		if e.Label != "postgresql" || e.Consumable == nil || len(e.Consumable.Providers) == 0 {
+			continue
+		}
+		p := e.Consumable.Providers[0]
+		if p.Snippet == nil || len(p.Snippet.Entries.Configurations) == 0 || !slices.Contains(p.Classes, "small") {
+			return configuration{}, fmt.Errorf("the consumable postgresql row has no configuration snippet or no class small: %+v", p)
+		}
+		entry := p.Snippet.Entries.Configurations[0]
+		// ponytail: the golden path names its postgresql configuration database,
+		// so the resource is invoices-database-staging.
+		entry.Name, entry.Values = "database", map[string]any{"class": "small"}
+		for _, param := range p.Parameters {
+			if param.Required && param.Default != nil && entry.Values[param.Path] == nil {
+				entry.Values[param.Path] = param.Default
+			}
+		}
+		return entry, nil
+	}
+	return configuration{}, errors.New("pacto_fleet_entities with consumable true lists no postgresql row with a provider")
+}
+
+// draft asks for the invoices draft from the golden path. The dashboard's
+// /mcp plans only a new contract from scratch and publishes nothing, so its
+// refusal must name the next step, which the person takes: they create
+// invoices 0.1.0 from the golden path with the agent's entry and answer the
+// contract reference.
+func (h *agentRun) draft(ctx context.Context, entry configuration) (string, error) {
+	a, err := h.s.Call(ctx, "pacto_block_plan", map[string]any{"kind": "golden-path", "name": "invoices", "owner": h.c.namespace,
+		"registry": h.c.registry, "version": "0.1.0", "start": map[string]any{"golden_path": h.c.goldenPath},
+		"values": map[string]any{"configurations": []configuration{entry}}, "on_behalf_of": h.c.onBehalfOf})
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case a.Refusal != nil && (a.Refusal.Code != "ExecuteNeedsStdio" || !a.Refusal.HasNext()):
+		return "", fmt.Errorf("the golden-path draft was refused without its next step: %s", describe(a))
+	case a.Refusal == nil && !strings.Contains(string(a.Structured), `"intentDigest":"sha256:`):
+		return "", fmt.Errorf("the golden-path draft planned no intent digest: %s", describe(a))
+	}
+	raw, err := json.Marshal(entry)
+	if err != nil {
+		return "", err
+	}
+	return h.ask(ctx, "DRAFT", string(raw), "ACCEPTED")
+}
+
+// planAnswer is what the grader reads of a delivery plan.
+type planAnswer struct {
+	IntentDigest string `json:"intentDigest"`
+	Predicted    string `json:"predicted"`
+	Verdicts     []struct {
+		Gate   string `json:"gate"`
+		Result string `json:"result"`
+	} `json:"verdicts"`
+	Provision *struct {
+		Changes []provisionChange `json:"changes"`
+	} `json:"provision"`
+}
+
+// provisionChange is one change of a provision plan.
+type provisionChange struct {
+	Action         string `json:"action"`
+	Kind           string `json:"kind"`
+	Namespace      string `json:"namespace"`
+	Name           string `json:"name"`
+	Configuration  string `json:"configuration"`
+	OfferingDigest string `json:"offeringDigest"`
+	Destructive    bool   `json:"destructive"`
+	DeletionPolicy string `json:"deletionPolicy"`
+}
+
+// promote plans the promote of the deploy artifact CI published, lists the
+// refusals, reads the impact from the person's 0.1.0 to that revision and
+// proposes the promote on behalf of the person; a second person approves it.
+// It answers the promote Operation's name.
+func (h *agentRun) promote(ctx context.Context, old string) (string, error) {
+	req := map[string]any{"namespace": h.c.namespace, "stage": h.c.stage, "to": h.c.deployable,
+		"reason": "invoices gets its postgresql database", "on_behalf_of": h.c.onBehalfOf}
+	var plan planAnswer
+	if err := h.call(ctx, "pacto_delivery_operation_plan", req, &plan); err != nil {
+		return "", err
+	}
+	if plan.IntentDigest == "" || plan.Predicted == "Rejected" {
+		return "", fmt.Errorf("the promote plan has no intent digest or is predicted Rejected: %+v", plan)
+	}
+	if err := h.call(ctx, "pacto_delivery_refusals", map[string]any{}, nil); err != nil {
+		return "", err
+	}
+	if err := h.call(ctx, "pacto_impact", map[string]any{"old_ref": old, "new_ref": h.c.contract}, nil); err != nil {
+		return "", err
+	}
+	name := "agent-invoices-promote"
+	propose := map[string]any{"intent_digest": plan.IntentDigest, "correlation_id": "e2e-agent-infra-" + name, "name": name}
+	for k, v := range req {
+		propose[k] = v
+	}
+	var proposed struct {
+		Operation struct {
+			Metadata struct {
+				Name string `json:"name"`
+			} `json:"metadata"`
+		} `json:"operation"`
+	}
+	if err := h.call(ctx, "pacto_delivery_operation_propose", propose, &proposed); err != nil {
+		return "", err
+	}
+	if proposed.Operation.Metadata.Name != name {
+		return "", fmt.Errorf("the propose answered the operation %q, want %s", proposed.Operation.Metadata.Name, name)
+	}
+	_, err := h.ask(ctx, "OP", h.c.namespace+"/"+name, "APPROVED")
+	return name, err
+}
+
+// agentClass holds when the cluster classified the promote's actor as agent.
+func (h *agentRun) agentClass(ctx context.Context, op string) error {
+	out, err := kubectl(ctx, "-n", h.c.namespace, "get", "operations.delivery.pacto.trianalab.io", op, "-o", "json")
+	if err != nil {
+		return err
+	}
+	var o struct {
+		Status struct {
+			ActorClass string `json:"actorClass"`
+		} `json:"status"`
+	}
+	if err := json.Unmarshal(out, &o); err != nil {
+		return err
+	}
+	if o.Status.ActorClass != "agent" {
+		return fmt.Errorf("the agent's promote %s reads status.actorClass %q, want agent", op, o.Status.ActorClass)
+	}
+	return nil
+}
+
+// provision reads the plan of the provision the promoter raised for the
+// running revision, follows it by subscription after a person approves it,
+// and reads the resource Ready, signed and the only change in the
+// inventory besides what it composes.
+func (h *agentRun) provision(ctx context.Context) error {
+	op, err := h.raisedProvision(ctx, h.c.contract)
+	if err != nil {
+		return err
+	}
+	var plan planAnswer
+	if err := h.call(ctx, "pacto_delivery_operation_plan", map[string]any{"namespace": h.c.namespace, "stage": h.c.stage, "type": typeProvision,
+		"reason": "invoices gets its postgresql database", "on_behalf_of": h.c.onBehalfOf}, &plan); err != nil {
+		return err
+	}
+	if plan.Provision == nil || len(plan.Provision.Changes) != 1 {
+		return fmt.Errorf("the provision plan holds no single change: %+v", plan.Provision)
+	}
+	ch := plan.Provision.Changes[0]
+	if err := createOnly(plan); err != nil {
+		return err
+	}
+	updated := make(chan error, 1)
+	// ponytail: the subscription starts before the person is asked and lands in
+	// one round trip, while the shell's approval takes seconds.
+	go func() {
+		_, err := h.s.WaitUpdated(ctx, changesURI, op, personWait+clusterWait)
+		updated <- err
+	}()
+	if _, err := h.ask(ctx, "PROVISION", h.c.namespace+"/"+op, "PROVISIONED"); err != nil {
+		return err
+	}
+	if err := <-updated; err != nil {
+		return fmt.Errorf("no update on %s named the provision %s: %w", changesURI, op, err)
+	}
+	resource := h.c.xr
+	if ch.Kind != "" {
+		resource = ch.Kind
+	}
+	if err := h.settle(ctx, op); err != nil {
+		return err
+	}
+	xrKeys, err := h.xrReady(ctx, resource, ch.Namespace, ch.Name)
+	if err != nil {
+		return err
+	}
+	if err := h.onlyChanged(ctx, xrKeys); err != nil {
+		return err
+	}
+	return h.reported(ctx)
+}
+
+// createOnly holds when plan's one change creates the resource, pinned to
+// the offering digest and kept on delete (Orphan, #452 D6), and
+// pacto.destructive did not fail.
+func createOnly(plan planAnswer) error {
+	ch := plan.Provision.Changes[0]
+	if ch.Action != "create" || ch.OfferingDigest == "" || ch.Destructive || ch.DeletionPolicy != "Orphan" {
+		return fmt.Errorf("the provision plan's change is not a create pinned to the offering digest, kept on delete (Orphan): %+v", ch)
+	}
+	for _, v := range plan.Verdicts {
+		if v.Gate == "pacto.destructive" && v.Result == "Fail" {
+			return errors.New("the provision plan of a create raised pacto.destructive")
+		}
+	}
+	return nil
+}
+
+// raisedProvision waits for the provision Operation the promoter raises on
+// the Stage once the revision contract names runs.
+func (h *agentRun) raisedProvision(ctx context.Context, contract string) (string, error) {
+	var name string
+	err := waitFor(ctx, clusterWait, 5*time.Second, func() (bool, error) {
+		ops, err := h.operations(ctx)
+		for _, o := range ops {
+			if o.Spec.Type == typeProvision && o.Spec.Stage == h.c.stage && strings.HasSuffix(o.Spec.Params.To, digestOf(contract)) {
+				name = o.Metadata.Name
+			}
+		}
+		return name != "", err
+	})
+	if err != nil {
+		return "", fmt.Errorf("the promoter raised no provision of %s to %s: %w", h.c.stage, contract, err)
+	}
+	return name, nil
+}
+
+func digestOf(ref string) string {
+	if _, d, ok := strings.Cut(ref, "@"); ok {
+		return d
+	}
+	return ref
+}
+
+// operation is what the grader reads of an Operation.
+type operation struct {
+	Metadata struct {
+		Name string `json:"name"`
+	} `json:"metadata"`
+	Spec struct {
+		Type   string `json:"type"`
+		Stage  string `json:"stage"`
+		Params struct {
+			To string `json:"to"`
+		} `json:"params"`
+	} `json:"spec"`
+	Status struct {
+		Phase string `json:"phase"`
+	} `json:"status"`
+}
+
+func (h *agentRun) operations(ctx context.Context) ([]operation, error) {
+	out, err := kubectl(ctx, "-n", h.c.namespace, "get", "operations.delivery.pacto.trianalab.io", "-o", "json")
+	if err != nil {
+		return nil, err
+	}
+	var l struct {
+		Items []operation `json:"items"`
+	}
+	return l.Items, json.Unmarshal(out, &l)
+}
+
+// settle waits for op to conclude, then one adapter interval and one Flux
+// interval, so what applies asynchronously has applied.
+func (h *agentRun) settle(ctx context.Context, op string) error {
+	return h.settleIn(ctx, op, "Concluded")
+}
+
+// settleIn waits for op to reach one of phases, then one adapter interval
+// and one Flux interval.
+func (h *agentRun) settleIn(ctx context.Context, op string, phases ...string) error {
+	if err := h.waitPhase(ctx, op, phases...); err != nil {
+		return err
+	}
+	return h.intervals(ctx)
+}
+
+// waitPhase waits for op to reach one of phases.
+func (h *agentRun) waitPhase(ctx context.Context, op string, phases ...string) error {
+	err := waitFor(ctx, clusterWait, 5*time.Second, func() (bool, error) {
+		ops, err := h.operations(ctx)
+		return slices.ContainsFunc(ops, func(o operation) bool { return o.Metadata.Name == op && slices.Contains(phases, o.Status.Phase) }), err
+	})
+	if err != nil {
+		return fmt.Errorf("the operation %s never reached %v: %w", op, phases, err)
+	}
+	return nil
+}
+
+// intervals waits one adapter interval and one Flux interval, so what
+// applies asynchronously has applied.
+func (h *agentRun) intervals(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(h.c.adapterInterval + h.c.fluxInterval):
+		return nil
+	}
+}
+
+// xrReady waits for the XR the plan named to read Ready and checks it is
+// kept on delete; it answers the inventory keys of the XR and what it
+// composes.
+func (h *agentRun) xrReady(ctx context.Context, resource, ns, name string) ([]string, error) {
+	var raw json.RawMessage
+	err := waitFor(ctx, clusterWait, 10*time.Second, func() (bool, error) {
+		out, err := kubectl(ctx, "-n", ns, "get", resource, name, "-o", "json")
+		if err != nil {
+			return false, nil //nolint:nilerr // the adapter creates the XR on its next interval
+		}
+		raw = out
+		var x struct {
+			Status struct {
+				Conditions []struct{ Type, Status string } `json:"conditions"`
+			} `json:"status"`
+		}
+		_ = json.Unmarshal(out, &x)
+		return slices.ContainsFunc(x.Status.Conditions, func(c struct{ Type, Status string }) bool { return c.Type == "Ready" && c.Status == "True" }), nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("the XR %s %s/%s never read Ready: %w (last: %s)", resource, ns, name, err, raw)
+	}
+	var a struct {
+		Metadata struct {
+			Annotations map[string]string `json:"annotations"`
+		} `json:"metadata"`
+	}
+	var x object
+	if err := errors.Join(json.Unmarshal(raw, &a), json.Unmarshal(raw, &x)); err != nil {
+		return nil, err
+	}
+	if p := a.Metadata.Annotations["pacto.trianalab.io/deletion-policy"]; p != "Orphan" {
+		return nil, fmt.Errorf("the XR %s/%s carries deletion-policy %q, want Orphan", ns, name, p)
+	}
+	return append(composed(raw, ns), x.key()), nil
+}
+
+// onlyChanged holds when the inventory changed only at keys.
+func (h *agentRun) onlyChanged(ctx context.Context, keys []string) error {
+	after, err := inventory(ctx, h.kinds)
+	if err != nil {
+		return err
+	}
+	var other []string
+	for _, k := range diff(h.before, after) {
+		if !slices.Contains(keys, k) {
+			other = append(other, k)
+		}
+	}
+	if len(other) > 0 {
+		return fmt.Errorf("the provision changed more than its XR and what it composes: %v", other)
+	}
+	return nil
+}
+
+// reported reads invoices on pacto_fleet_entity until its database reads
+// Ready in staging with a signed report naming its producer: the snapshot
+// the dashboard reads refreshes on an interval.
+func (h *agentRun) reported(ctx context.Context) error {
+	var last json.RawMessage
+	err := waitFor(ctx, 5*time.Minute, 20*time.Second, func() (bool, error) {
+		a, err := h.s.Call(ctx, "pacto_fleet_entity", map[string]any{"kind": "service", "key": "invoices"})
+		if err != nil {
+			return false, err
+		}
+		last = a.Structured
+		return !a.IsError && provisioned(a.Structured, "staging"), nil
+	})
+	if err != nil {
+		return fmt.Errorf("pacto_fleet_entity never read invoices' database Ready in staging with a signed report: %w (last: %.2000s)", err, last)
+	}
+	return nil
+}
+
+// provisioned reports whether raw holds a provisioning status for env that
+// reads Ready, verified (signed) and names its producer.
+func provisioned(raw json.RawMessage, env string) bool {
+	var v any
+	_ = json.Unmarshal(raw, &v)
+	var walk func(any) bool
+	walk = func(v any) bool {
+		switch t := v.(type) {
+		case map[string]any:
+			if t["environment"] == env && t["phase"] == "Ready" && t["verified"] == true && t["producer"] != nil && t["producer"] != "" {
+				return true
+			}
+			for _, c := range t {
+				if walk(c) {
+					return true
+				}
+			}
+		case []any:
+			return slices.ContainsFunc(t, walk)
+		}
+		return false
+	}
+	return walk(v)
+}
+
+// ask writes request (holding body) in the handshake directory and waits for
+// the shell's answer file; it answers its content.
+func (h *agentRun) ask(ctx context.Context, request, body, answer string) (string, error) {
+	fmt.Printf("%s=%s\n", request, body)
+	if err := os.WriteFile(filepath.Join(h.c.handshake, request), []byte(body), 0o600); err != nil {
+		return "", err
+	}
+	var got []byte
+	err := waitFor(ctx, personWait, 2*time.Second, func() (bool, error) {
+		b, err := os.ReadFile(filepath.Join(h.c.handshake, answer))
+		got = b
+		return err == nil, nil
+	})
+	if err != nil {
+		return "", fmt.Errorf("the person never answered %s with %s: %w", request, answer, err)
+	}
+	return strings.TrimSpace(string(got)), nil
+}
+
+// waitFor runs cond every interval until it holds, fails or timeout passes.
+func waitFor(ctx context.Context, timeout, every time.Duration, cond func() (bool, error)) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for {
+		ok, err := cond()
+		switch {
+		case err != nil:
+			return err
+		case ok:
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(every):
+		}
+	}
+}

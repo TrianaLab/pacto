@@ -138,3 +138,38 @@ func TestE2EFilterCoversEnvironmentOfferings(t *testing.T) {
 		}
 	}
 }
+
+// TestE2EFilterCoversTheAgentInfraPath keeps the agent-infra shards running
+// for a change to the Go the agent reaches through the dashboard's /mcp: the
+// dashboard server, its CLI wiring and the block, declare and create code the
+// block tools call. The filter switches every kind leg, so it never holds a
+// pkg/dashboard tree or frontend glob: a UI-only change would start them all.
+func TestE2EFilterCoversTheAgentInfraPath(t *testing.T) {
+	globs := pathsFilter(t, "e2e")
+	for _, want := range []string{
+		"pkg/dashboard/*.go",
+		"internal/cli/dashboard*.go",
+		"internal/app/block*.go",
+		"internal/app/declare*.go",
+		"internal/app/create*.go",
+		"internal/mcp/**",
+		"pkg/refusal/**",
+		"pkg/fleet/**",
+		"pkg/schemax/**",
+		"pkg/validation/**",
+	} {
+		if !slices.Contains(globs, want) {
+			t.Errorf("the ci.yml e2e filter lacks '%s', so a change there alone skips the agent-infra shards", want)
+		}
+	}
+	for _, g := range globs {
+		if g == "pkg/dashboard/**" || strings.HasPrefix(g, "pkg/dashboard/frontend") {
+			t.Errorf("the ci.yml e2e filter holds '%s', so a frontend-only change starts every kind leg", g)
+		}
+	}
+	for _, leg := range []string{"agent-infra", "agent-infra-refusals"} {
+		if !slices.Contains(kindMatrixScenarios(t), leg) {
+			t.Errorf("the ci-e2e-kind matrix does not run %s", leg)
+		}
+	}
+}

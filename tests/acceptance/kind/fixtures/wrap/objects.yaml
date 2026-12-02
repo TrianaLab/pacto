@@ -1,11 +1,12 @@
-# A plain Deployment group a person applied with kubectl before Pacto: the
-# objects source of a wrap. The Secret's value is read back from the Secret
-# by reference and never copied into the offering.
+# A plain Deployment group a person applied with kubectl before Pacto, in
+# the team's namespace (kubectl apply -n): the objects source of a wrap is the
+# Deployment as it runs. Its password stays in the Secret it references and
+# is never copied into the offering. The image is the pause image every kind
+# scenario loads.
 apiVersion: v1
 kind: Secret
 metadata:
   name: shop-creds
-  namespace: shop
 type: Opaque
 stringData:
   password: change-me
@@ -14,7 +15,6 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: shop
-  namespace: shop
   labels:
     app: shop
 spec:
@@ -29,7 +29,7 @@ spec:
     spec:
       containers:
         - name: shop
-          image: nginx:1.27
+          image: registry.k8s.io/pause:3.9
           ports:
             - containerPort: 80
           env:
@@ -43,7 +43,6 @@ apiVersion: v1
 kind: Service
 metadata:
   name: shop
-  namespace: shop
 spec:
   selector:
     app: shop

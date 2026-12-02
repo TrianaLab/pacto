@@ -33,8 +33,16 @@ kinds:
       admission: "n/a: a golden path writes nothing to a cluster"
       after_apply: "n/a: a golden path writes nothing to a cluster"
     parity: block plan <kind>[/<name>]
-    e2e: "pending: 515-S11"
-  environment-offering: {pending: 515-S13}
+    e2e: agent-infra.sh
+  environment-offering:
+    conformance:
+      check: environment offering produces no cluster
+      plan: provider config missing
+      publish: "n/a: an environment is proposed as a provision operation, never published as a version"
+      admission: "n/a: the composite kind comes from the offering's producer"
+      after_apply: "n/a: the adapter reports the cluster an environment produced; a missing status path is a mismatch"
+    parity: block plan environment-offering/<name>
+    e2e: environment-offerings.sh
   ladder: {pending: 511-S9}
   policy: {pending: 511-S9}
   agent-access: {pending: 511-S9}

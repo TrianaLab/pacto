@@ -218,6 +218,7 @@ nav:
       - Investigate a problem with Mira: investigate-a-problem.md
       - Provision infrastructure through contracts: provision-infrastructure.md
       - Restore a backup: restore-a-backup.md
+      - How Pacto checks the offering-only path: offering-only-check.md
       - Provision with the first-party adapter: first-party-adapter.md
       - Start IDP mode with the starter catalog: starter-catalog.md
       - Environment compositions: environment-compositions.md

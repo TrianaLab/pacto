@@ -414,7 +414,7 @@ rows:
     publish: OfferingInUse
     admission: n/a
     after_apply: n/a
-    kind: n/a
+    kind: OfferingInUse
   - name: version in use
     kinds: [service, offering]
     fixture: ""
@@ -822,3 +822,14 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: "pending: 515-S14 P8"
+  - name: wrapped workload would change
+    kinds: [offering]
+    fixture: ""
+    input: "a consumer of the wrapped Helm release web sets replicaCount 3 while the release runs 2"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: WrapWouldChangeWorkload

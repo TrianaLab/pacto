@@ -221,6 +221,76 @@ func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
 	}
 }
 
+// TestEveryAgentInfraPhaseHasAShard ties the phases of agent-infra.sh to the
+// ci.mk targets that run it. Each test-acceptance-kind-agent-infra* recipe
+// names its phases in its AGENT_INFRA_PHASES default; every phase with cases
+// (a phase_<name> function) runs in exactly one target, every target names
+// only such phases, its leg is in the ci-e2e-kind matrix and the step that
+// installs ORAS covers it. A phase dropped from every target, or a target
+// whose leg CI never runs, stops running with every check still green.
+func TestEveryAgentInfraPhaseHasAShard(t *testing.T) {
+	sh := code(t, filepath.Join(kindDir(t), "agent-infra.sh"))
+	_, after, ok := strings.Cut(sh, "\nPHASES=\"")
+	if !ok {
+		t.Fatal(`no PHASES="..." in agent-infra.sh; the phases are defined some other way now`)
+	}
+	list, _, _ := strings.Cut(after, "\"")
+	var phases []string
+	for _, p := range strings.Fields(list) {
+		if strings.Contains(sh, "\nphase_"+p+"() {") {
+			phases = append(phases, p)
+		}
+	}
+	if len(phases) == 0 {
+		t.Fatal("agent-infra.sh defines no phase_<name> function for any of its PHASES")
+	}
+
+	mk := readRepoFile(t, "ci.mk")
+	const prefix = "test-acceptance-kind-"
+	recipe := regexp.MustCompile(`(?m)^(` + prefix + `agent-infra[a-z-]*):\n\tAGENT_INFRA_PHASES=\$\$\{AGENT_INFRA_PHASES:-([a-z,]+)\} bash tests/acceptance/kind/agent-infra\.sh$`)
+	shards := map[string][]string{}
+	for _, m := range recipe.FindAllStringSubmatch(mk, -1) {
+		shards[strings.TrimPrefix(m[1], prefix)] = strings.Split(m[2], ",")
+	}
+	if n := strings.Count(mk, "bash tests/acceptance/kind/agent-infra.sh"); n != len(shards) {
+		t.Fatalf("ci.mk runs agent-infra.sh in %d recipes, %d of them name their phases as AGENT_INFRA_PHASES=$${AGENT_INFRA_PHASES:-<phases>}", n, len(shards))
+	}
+	owner := map[string]string{}
+	for leg, ps := range shards {
+		for _, p := range ps {
+			if !slices.Contains(phases, p) {
+				t.Errorf("%s%s runs the phase %q, which agent-infra.sh has no cases for (phases with cases: %v)", prefix, leg, p, phases)
+			}
+			if other, dup := owner[p]; dup {
+				t.Errorf("the phase %q runs in both %s%s and %s%s; every phase runs in exactly one shard", p, prefix, other, prefix, leg)
+			}
+			owner[p] = leg
+		}
+	}
+	for _, p := range phases {
+		if owner[p] == "" {
+			t.Errorf("the phase %q of agent-infra.sh runs in no %sagent-infra* target, so CI never runs it", p, prefix)
+		}
+	}
+
+	matrix := kindMatrixScenarios(t)
+	wf := code(t, filepath.Join(repoRoot(t), ".github", "workflows", "ci.yml"))
+	_, job, ok := strings.Cut(wf, "\n  ci-e2e-kind:\n")
+	if !ok {
+		t.Fatal("no ci-e2e-kind job in .github/workflows/ci.yml")
+	}
+	before, _, _ := strings.Cut(job, "oras-project/setup-oras")
+	orasIf := before[strings.LastIndex(before, "- if:")+1:]
+	for leg := range shards {
+		if !slices.Contains(matrix, leg) {
+			t.Errorf("%s%s is not in the ci-e2e-kind matrix %v, so CI never runs it", prefix, leg, matrix)
+		}
+		if !strings.Contains(orasIf, "startsWith(matrix.scenario, 'agent-infra')") && !strings.Contains(orasIf, "'"+leg+"'") {
+			t.Errorf("the ORAS install step (if: %s) does not cover the leg %s, which publishes with oras", strings.TrimSpace(orasIf), leg)
+		}
+	}
+}
+
 // TestEveryDemoShardHasAJob ties the delivery-demo.yml matrix to the shards
 // delivery-demo.sh defines (SHARDS), and every beat a shard plays to a function
 // the script defines: a shard missing from the matrix silently stops running,
