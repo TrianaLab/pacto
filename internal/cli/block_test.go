@@ -480,7 +480,7 @@ func TestParseStartUpgradeOriginAndRevision(t *testing.T) {
 	if err != nil || *c.Start.Revision != (block.Ref{Repo: "r/acme/x", Digest: "sha256:v"}) {
 		t.Fatal(err, c.Start)
 	}
-	if _, err := parseBlockStart("nope:x", "", ""); err == nil || !strings.Contains(err.Error(), "upgrade-origin: or revision:") {
+	if _, err := parseBlockStart("nope:x", "", ""); err == nil || !strings.Contains(err.Error(), "upgrade-origin:, revision: or adopt-live") {
 		t.Fatal(err)
 	}
 }
