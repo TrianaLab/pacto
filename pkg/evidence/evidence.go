@@ -345,12 +345,9 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
 	case p.ConnectionSecret != "" && !validSecretName(p.ConnectionSecret):
 		return fmt.Errorf("connectionSecret %q must be a Kubernetes object name of at most %d bytes", p.ConnectionSecret, maxExternalRefBytes)
-	case len(p.Reason) > MaxProvisionReasonBytes:
-		return fmt.Errorf("reason exceeds %d bytes", MaxProvisionReasonBytes)
-	case strings.ContainsFunc(p.Reason, func(r rune) bool { return !unicode.IsPrint(r) }):
-		return errors.New("reason must be printable text")
-	case credentialURL.MatchString(p.Reason):
-		return errors.New("reason must not carry URL credentials")
+	}
+	if err := validProvisionReason(p.Reason); err != nil {
+		return err
 	}
 	for _, m := range p.Mismatches {
 		if !mismatchPath.MatchString(m) {
@@ -363,6 +360,20 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		}
 	}
 	return validResourceRef(p.ExternalRef, p.Environment)
+}
+
+// validProvisionReason bounds a provisioning report's reason: printable text
+// with no URL credentials.
+func validProvisionReason(reason string) error {
+	switch {
+	case len(reason) > MaxProvisionReasonBytes:
+		return fmt.Errorf("reason exceeds %d bytes", MaxProvisionReasonBytes)
+	case strings.ContainsFunc(reason, func(r rune) bool { return !unicode.IsPrint(r) }):
+		return errors.New("reason must be printable text")
+	case credentialURL.MatchString(reason):
+		return errors.New("reason must not carry URL credentials")
+	}
+	return nil
 }
 
 // validResourceRef applies the rules a provisioning and a usage report share to

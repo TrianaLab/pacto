@@ -115,12 +115,7 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, cons
 	case st.Phase == "Failed":
 		return severityError, codeProvisioningFailed, "Resource failed to provision", " is Failed"
 	case st.Conformance == conformanceMismatch:
-		if st.Wrap != "" {
-			return severityWarning, string(finding.CodeWrapWouldChangeWorkload), "Wrapped workload would change",
-				" stays observe-only: managing it would change " + strings.Join(st.Mismatches, ", ")
-		}
-		return severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
-			" differs from its request at " + strings.Join(st.Mismatches, ", ")
+		return mismatchItemKind(st)
 	case st.Wired == wiredNo:
 		// No new code: an unwired Secret is the provisioning family's
 		// nonconformance, with its own reason line.
@@ -140,6 +135,17 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, cons
 		return severityWarning, codeProvisioningNotReady, "Resource is not ready", " is not ready: " + st.Reason
 	}
 	return "", "", "", ""
+}
+
+// mismatchItemKind is provisioningItemKind for a resource that differs from
+// its request: a wrapped workload stays observe-only.
+func mismatchItemKind(st ProvisioningStatus) (severity, code, summary, state string) {
+	if st.Wrap != "" {
+		return severityWarning, string(finding.CodeWrapWouldChangeWorkload), "Wrapped workload would change",
+			" stays observe-only: managing it would change " + strings.Join(st.Mismatches, ", ")
+	}
+	return severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
+		" differs from its request at " + strings.Join(st.Mismatches, ", ")
 }
 
 // provisioningAttentionReason names who reported what, signed or unsigned, and when.

@@ -380,17 +380,30 @@ func planRefusal(in PlanInput) string {
 		return fmt.Sprintf("ProvisionFromMoved: from is %q but the last provision handed off %q", in.Spec.Params.From, in.LastProvisioned)
 	case in.Spec.Facet == FacetLevel && Level(in.Spec.Params.From) != CurrentLevel(in.Stage, in.Status):
 		return fmt.Sprintf("LevelMoved: from is %q but the Stage is on %q", in.Spec.Params.From, CurrentLevel(in.Stage, in.Status))
-	case in.Spec.Type == TypePromote && CurrentLevel(in.Stage, in.Status) == LevelObserve:
-		return "Observing: " + in.Spec.Stage + " observes, so GitOps owns the applyRef; propose " + TypeAutonomy + " to advise first"
 	case in.Spec.Type == TypeTrust && in.Spec.Params.Publisher == nil:
 		return "NoPublisher: a trust operation names the signer it asks a person to confirm"
-	case in.Spec.Type == TypePromote && slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
-		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
+	}
+	if why := planPromoteRefusal(in); why != "" {
+		return why
 	}
 	if why := restoreRefusal(in.Spec); why != "" {
 		return why
 	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
+}
+
+// planPromoteRefusal is why a promote is rejected before any gate runs, or "":
+// its Stage observes, or its digest already failed there.
+func planPromoteRefusal(in PlanInput) string {
+	switch {
+	case in.Spec.Type != TypePromote:
+		return ""
+	case CurrentLevel(in.Stage, in.Status) == LevelObserve:
+		return "Observing: " + in.Spec.Stage + " observes, so GitOps owns the applyRef; propose " + TypeAutonomy + " to advise first"
+	case slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
+		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
+	}
+	return ""
 }
 
 // holdForRecords asks a person to approve a promote or rollback an agent or
