@@ -5030,10 +5030,11 @@ export async function shellProblems(page: Page): Promise<string[]> {
 /**
  * touchProblems is the SPEC 23 touch rule: on a coarse pointer every visible control and
  * every link outside running text is at least 44x44px. A link inside a sentence keeps its
- * line (WCAG 2.5.8 exempts inline targets). It reports nothing on a fine pointer.
+ * line (WCAG 2.5.8 exempts inline targets). It reports nothing on a fine pointer. min lowers the size for the
+ * ported dashboard, whose approved mockup draws 32px controls: there it is WCAG 2.5.8's 24px.
  */
-export async function touchProblems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+export async function touchProblems(page: Page, min = 44): Promise<string[]> {
+  return page.evaluate((min) => {
     if (!matchMedia('(pointer: coarse)').matches) return [];
     const out: string[] = [];
     const hidden = (el: Element) => {
@@ -5062,13 +5063,13 @@ export async function touchProblems(page: Page): Promise<string[]> {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height || hidden(el) || el.closest('[popover]:not(:popover-open), dialog:not([open])')) continue;
       if (el.tagName === 'A' && inSentence(el)) continue;
-      if (r.width < 43.5 || r.height < 43.5) {
+      if (r.width < min - 0.5 || r.height < min - 0.5) {
         const t = (el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 32);
-        out.push(`a ${Math.round(r.width)}x${Math.round(r.height)}px touch target, under 44x44: <${el.tagName.toLowerCase()}> "${t}"`);
+        out.push(`a ${Math.round(r.width)}x${Math.round(r.height)}px touch target, under ${min}x${min}: <${el.tagName.toLowerCase()}> "${t}"`);
       }
     }
     return [...new Set(out)];
-  });
+  }, min);
 }
 
 /**
