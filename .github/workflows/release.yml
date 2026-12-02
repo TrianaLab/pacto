@@ -381,6 +381,8 @@ jobs:
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Install syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: dashboard-digests-*
@@ -414,8 +416,14 @@ jobs:
           digest="$(printf '%s\n' "$out" | sed -n 's/.*(\(sha256:[0-9a-f]\{64\}\)).*/\1/p' | tail -n1)"
           [ -n "$digest" ] || { echo "::error::the adapter printed no recorded digest"; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          # The SBOM is signed with the same identity, on the same branch, over the same
+          # digest. ponytail: syft reads the index's linux/amd64 child; one SBOM per
+          # platform if a consumer needs the arm64 one.
           case "$out" in
-            *"published + recorded"*|*"adopt"*) cosign sign --yes "${REF}@${digest}" ;;
+            *"published + recorded"*|*"adopt"*)
+              cosign sign --yes "${REF}@${digest}"
+              syft "${REF}@${digest}" -o "spdx-json=$RUNNER_TEMP/sbom.spdx.json"
+              cosign attest --yes --type spdxjson --predicate "$RUNNER_TEMP/sbom.spdx.json" "${REF}@${digest}" ;;
           esac
       # Attest unless this release's own provenance of the index already verifies.
       # Only a release.yml@main signature over this source commit counts.
@@ -967,6 +975,8 @@ jobs:
         uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Install syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: ${{ env.UNIT }}-digests-*
@@ -1001,9 +1011,15 @@ jobs:
           digest="$(printf '%s\n' "$out" | sed -n 's/.*(\(sha256:[0-9a-f]\{64\}\)).*/\1/p' | tail -n1)"
           [ -n "$digest" ] || { echo "::error::the adapter printed no recorded digest"; exit 1; }
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          # The SBOM is signed with the same identity, on the same branch, over the same
+          # digest. ponytail: syft reads the index's linux/amd64 child; one SBOM per
+          # platform if a consumer needs the arm64 one.
           case "$out" in
             *"published + recorded"*|*"adopt"*)
-              cosign sign --yes --new-bundle-format=false --use-signing-config=false "${REF}@${digest}" ;;
+              cosign sign --yes --new-bundle-format=false --use-signing-config=false "${REF}@${digest}"
+              syft "${REF}@${digest}" -o "spdx-json=$RUNNER_TEMP/sbom.spdx.json"
+              cosign attest --yes --new-bundle-format=false --use-signing-config=false \
+                --type spdxjson --predicate "$RUNNER_TEMP/sbom.spdx.json" "${REF}@${digest}" ;;
           esac
       # Attest unless this release's own provenance of the index already verifies.
       # Only a release.yml@main signature over this source commit counts.
