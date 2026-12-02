@@ -235,6 +235,9 @@ pass "a restore over $APP_NS asks a person (DestructiveNeedsPerson) and one into
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
 REFS=()
 for e in postgresql bucket http-route certificate oidc-auth; do REFS+=(--oci "$(ref "$e")"); done
+# invoices' own revision too: each provisioning report names it, and the fleet
+# drops a report whose revision it never read, so attention would raise nothing.
+REFS+=(--oci "$(c invoices 0.1.0)")
 # fleet CMD... REFS... — a pacto fleet read over the cluster, the Evidence
 # Server, the organization's registry and the offerings.
 fleet() { (cd "$WORK" && reg "$PACTO" fleet "$@" --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" "${REFS[@]}" 2>&1); }
