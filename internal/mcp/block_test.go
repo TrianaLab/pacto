@@ -455,9 +455,6 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 			t.Errorf("%s seen: %s", tool, contentText(res))
 		}
 	}
-	if res := blockCall(t, s, "pacto_block_list", map[string]any{"touched": true}); structuredRefusal(t, res) == nil || structuredRefusal(t, res).Code != refusal.ExecuteNeedsStdio {
-		t.Errorf("touched over HTTP: %s", contentText(res))
-	}
 	viewErr = errors.New("review failed")
 	if res := blockCall(t, s, "pacto_block_list", map[string]any{}); !res.IsError || !strings.Contains(contentText(res), "review failed") {
 		t.Errorf("list with an unreadable view: %s", contentText(res))
@@ -593,13 +590,26 @@ func TestBlockListTouchedCursor(t *testing.T) {
 			t.Errorf("%v: %v", want, page)
 		}
 	}
+}
+
+// TestBlockListTouchedRefusals: another installation lists nothing and
+// says why; relation, environment and installation without touched, a bad
+// relation or page size, and touched over HTTP are refused (A38).
+func TestBlockListTouchedRefusals(t *testing.T) {
+	s := touchedServer(t, 1)
 	if page := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{"touched": true, "installation": "eu-child"})); page["partial"] == nil || len(page["objects"].([]any)) != 0 {
 		t.Errorf("installation: %v", page)
 	}
 	for _, args := range []map[string]any{{"relation": "managed"}, {"environment": "prod"}, {"installation": "eu"}, {"touched": true, "relation": "owned"}, {"touched": true, "page_size": -1}} {
-		if res := blockCall(t, s, "pacto_block_list", args); structuredRefusal(t, res) == nil && !res.IsError {
+		if res := blockCall(t, s, "pacto_block_list", args); !res.IsError {
 			t.Errorf("%v: %s", args, contentText(res))
 		}
+	}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{})
+	viewed := ViewedBlocks(block.NewKernel(block.Options{Registry: &fakeBlocks{}}), &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})
+	h := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: viewed}))
+	if r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true})); r == nil || r.Code != refusal.ExecuteNeedsStdio {
+		t.Errorf("touched over HTTP: %+v", r)
 	}
 }
 

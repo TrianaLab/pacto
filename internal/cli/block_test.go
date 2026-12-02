@@ -427,9 +427,23 @@ func TestBlockListTouchedCLI(t *testing.T) {
 	if _, _, err = w.run(t, "list", "--relation", "managed"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
-	// --q and --environment narrow the page; --installation names one the
-	// inventory does not read (A38).
-	if out, _, err = w.run(t, "list", "--touched", "--q", "INVOICES", "--environment", "", "-o", "json"); err != nil || got.Q != "INVOICES" || !strings.Contains(out, `"name": "invoices"`) {
+	if _, _, err = w.run(t, "list", "--touched", "--relation", "owned"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	// No inventory: an empty page that says it is partial, never complete.
+	if out, _, err = (&blockWorld{}).run(t, "list", "--touched", "-o", "json"); err != nil || !strings.Contains(out, `"objects": []`) || !strings.Contains(out, "no inventory source is configured") {
+		t.Fatalf("%v %s", err, out)
+	}
+}
+
+// TestBlockListTouchedFiltersCLI: --q and --environment narrow the page;
+// --installation names one the inventory does not read; --environment
+// without --touched is refused (A38).
+func TestBlockListTouchedFiltersCLI(t *testing.T) {
+	var got block.ListQuery
+	w := &blockWorld{inventory: touchedInventory{&got}}
+	out, _, err := w.run(t, "list", "--touched", "--q", "INVOICES", "-o", "json")
+	if err != nil || got.Q != "INVOICES" || !strings.Contains(out, `"name": "invoices"`) {
 		t.Fatalf("q: %v %+v %s", err, got, out)
 	}
 	if out, _, err = w.run(t, "list", "--touched", "--installation", "eu-child", "-o", "json"); err != nil || !strings.Contains(out, "another installation") {
@@ -437,13 +451,6 @@ func TestBlockListTouchedCLI(t *testing.T) {
 	}
 	if _, _, err = w.run(t, "list", "--environment", "prod"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
-	}
-	if _, _, err = w.run(t, "list", "--touched", "--relation", "owned"); !isCode(err, refusal.ArgumentInvalid) {
-		t.Fatal(err)
-	}
-	// No inventory: an empty page that says it is partial, never complete.
-	if out, _, err = (&blockWorld{}).run(t, "list", "--touched", "-o", "json"); err != nil || !strings.Contains(out, `"objects": []`) || !strings.Contains(out, "no inventory source is configured") {
-		t.Fatalf("%v %s", err, out)
 	}
 }
 
@@ -797,11 +804,9 @@ func TestMCPBlockToolsOverStdio(t *testing.T) {
 	}
 	// A stdio server lands a sandbox on the Stage named through this
 	// machine's delivery client (A37).
-	res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_test",
+	res, _ := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_test",
 		Arguments: map[string]any{"ref": "oci://r/pg:1.0.0@sha256:p", "sandbox": true, "stage": "team-a/dev"}})
-	if err != nil || strings.Contains(res.Content[0].(*mcpsdk.TextContent).Text, string(refusal.ExecuteNeedsStdio)) {
-		t.Fatalf("sandbox over stdio: %v %+v", err, res)
-	}
+	expect(t, !strings.Contains(fmt.Sprint(res.StructuredContent), string(refusal.ExecuteNeedsStdio)), "sandbox over stdio: %+v", res)
 	if err := cmd.Flags().Set("transport", "http"); err != nil {
 		t.Fatal(err)
 	}

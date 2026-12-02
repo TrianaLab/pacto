@@ -169,9 +169,7 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path; the other starts read theirs from the cluster or the ref")
 	}
 	c.Edit = edit
-	if err == nil {
-		err = a.paths(&c)
-	}
+	err = cmp.Or(err, a.paths(&c))
 	if start == nil && (a.proposed || len(a.accept) > 0 || a.acc.Break != "" || a.req.FromDraft != "") {
 		a.accepts(&c) // no start: the change accepts on the service the name names
 	}

@@ -256,9 +256,18 @@ type ListQuery struct {
 	Environment, Installation string
 }
 
-// narrowsTouched is why a block listing takes no environment or
-// installation.
-const narrowsTouched = "environment and installation narrow the objects Pacto touches: list them with touched"
+// touchedOnly refuses a block listing that names an environment or an
+// installation: those narrow the objects Pacto touches.
+func touchedOnly(q ListQuery) *refusal.Refusal {
+	const why = "environment and installation narrow the objects Pacto touches: list them with touched"
+	switch {
+	case q.Environment != "":
+		return refusal.New(refusal.ArgumentInvalid, "environment", why)
+	case q.Installation != "":
+		return refusal.New(refusal.ArgumentInvalid, "installation", why)
+	}
+	return nil
+}
 
 // named is whether name holds q's text, ignoring case.
 func (q ListQuery) named(name string) bool {
@@ -335,6 +344,18 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 	return nil, KindSpec{}, refusal.New(refusal.ArgumentInvalid, "kind", "no planner is registered for kind "+string(kind)+"; registered: "+strings.Join(names, ", "))
 }
 
+// plannerFor is the planner and row of c's kind, refusing a change whose
+// shape the row does not take (shapeOf).
+func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
+	pl, spec, err := k.planner(c.Kind)
+	if err == nil {
+		if r := shapeOf(spec, c); r != nil {
+			return pl, spec, r
+		}
+	}
+	return pl, spec, err
+}
+
 // PlanChange plans c: the kind's person rule names the codes that need a
 // person, the edit's values are checked against the block they fill, then
 // the kind's planner drafts the declarations and the intent. A refused
@@ -348,15 +369,11 @@ func (k *Kernel) planner(kind Kind) (Planner, KindSpec, error) {
 // The plan binds the head of the block's repository into its intent
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
-	pl, spec, err := k.planner(c.Kind)
+	pl, spec, err := k.plannerFor(c)
 	if err != nil {
 		return Plan{}, err
 	}
 	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
-	if r := shapeOf(spec, c); r != nil {
-		p.Refusals = []refusal.Refusal{*r}
-		return p, r
-	}
 	switch {
 	case removes(c):
 		if r := k.inUse(ctx, spec, c); r != nil {
@@ -581,15 +598,14 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 // consumable listing lists offerings only; the catalogs' blocks are not
 // read yet, which answers a partial empty page.
 func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
+	if r := touchedOnly(q); r != nil {
+		return ListPage{}, r
+	}
 	switch {
 	case q.State != "" && !slices.Contains(States, q.State):
 		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "state", "no state "+string(q.State)+": use built, draft or inferred")
 	case q.Source != "" && q.Source != SourceInstallation && q.Source != SourceCatalogs:
 		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "source", "no source "+string(q.Source)+": use installation or catalogs")
-	case q.Environment != "":
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "environment", narrowsTouched)
-	case q.Installation != "":
-		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "installation", narrowsTouched)
 	case q.Consumable && q.Kind != "" && q.Kind != KindOffering:
 		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "consumable", "only offerings are consumed: list --kind offering --consumable")
 	case q.Source == SourceCatalogs:

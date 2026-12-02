@@ -83,11 +83,11 @@ func unknownArguments(text string, args map[string]bool) []string {
 		tool, depth := text[m[2]:m[3]], 0
 		var top strings.Builder
 		for _, r := range text[m[1]-1:] {
-			switch {
-			case r == '{':
+			switch r {
+			case '{':
 				depth++
 				continue
-			case r == '}':
+			case '}':
 				depth--
 			}
 			if depth == 0 {

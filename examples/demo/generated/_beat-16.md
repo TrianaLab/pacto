@@ -107,6 +107,16 @@ Would add
             responses:
               '200':
                 description: The service is up
+  + AGENTS.md
+      <!-- pacto:agents -->
+      ## Pacto
+
+      pacto.yaml describes this service. Work with it through Pacto: `pacto mcp` serves its
+      tools to an agent and `pacto skills` prints what an agent needs to know.
+
+      - Check a change with pacto_check and plan it with pacto_block_plan or
+        pacto_delivery_operation_plan before it applies.
+      - Operate through Pacto; use the cluster directly only for break-glass.
 
 Run it again without --plan to add these.
 ```

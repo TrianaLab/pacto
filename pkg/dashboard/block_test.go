@@ -125,19 +125,6 @@ func TestBlockGetRoute(t *testing.T) {
 	if d := get(""); d.Name != "pg" || len(d.Setup) != 1 || d.Fields != nil {
 		t.Errorf("summary = %+v", d)
 	}
-	first := get("&detail=schema&pageSize=1")
-	if len(first.Fields) != 1 || first.NextCursor == "" {
-		t.Errorf("schema = %+v", first)
-	}
-	if d := get("&detail=schema&pageSize=1&cursor=" + first.NextCursor); len(d.Fields) != 1 || d.Fields[0].Path == first.Fields[0].Path || d.NextCursor != "" {
-		t.Errorf("schema page 2 = %+v", d)
-	}
-	if d := get("&detail=schema&path=storageGi"); len(d.Fields) != 1 || d.Fields[0].Path != "storageGi" {
-		t.Errorf("schema storageGi = %+v", d)
-	}
-	for _, q := range []string{"&detail=code&path=storageGi", "&detail=schema&path=region&cursor=" + first.NextCursor, "&detail=schema&path=nope"} {
-		expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusUnprocessableEntity)
-	}
 	want := map[string]any{}
 	_ = json.Unmarshal(block.InputSchema(testBlock(t, "x")), &want)
 	if d := get("&detail=input_schema"); !jsonEqual(d.InputSchema, want) {
@@ -158,6 +145,32 @@ func TestBlockGetRoute(t *testing.T) {
 	expectStatus(t, base+"/api/block/get?detail=setup&provider=gcp&ref="+url.QueryEscape(seenRef), http.StatusUnprocessableEntity)
 	expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/hidden:1.0.0@sha256:d"), http.StatusNotFound)
 	expectStatus(t, blockHost(t, false)+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/gone:1.0.0@sha256:d"), http.StatusNotFound)
+}
+
+// TestBlockGetSchemaRoute: detail schema answers one page of fields,
+// paged by a cursor tied to the same ref and path and narrowed by path;
+// path outside detail schema, a cursor of another path and a path that
+// names no field are refused (C45).
+func TestBlockGetSchemaRoute(t *testing.T) {
+	base := blockHost(t, true)
+	get := func(q string) BlockDetail {
+		var d BlockDetail
+		getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusOK, &d)
+		return d
+	}
+	first := get("&detail=schema&pageSize=1")
+	if len(first.Fields) != 1 || first.NextCursor == "" {
+		t.Errorf("schema = %+v", first)
+	}
+	if d := get("&detail=schema&pageSize=1&cursor=" + first.NextCursor); len(d.Fields) != 1 || d.Fields[0].Path == first.Fields[0].Path || d.NextCursor != "" {
+		t.Errorf("schema page 2 = %+v", d)
+	}
+	if d := get("&detail=schema&path=storageGi"); len(d.Fields) != 1 || d.Fields[0].Path != "storageGi" {
+		t.Errorf("schema storageGi = %+v", d)
+	}
+	for _, q := range []string{"&detail=code&path=storageGi", "&detail=schema&path=region&cursor=" + first.NextCursor, "&detail=schema&path=nope"} {
+		expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusUnprocessableEntity)
+	}
 }
 
 func jsonEqual(a, b any) bool {

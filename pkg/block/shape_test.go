@@ -47,7 +47,7 @@ func TestKernelRefusesShapeBeforePlanning(t *testing.T) {
 	pl := &recordingPlanner{}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}})
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Edit: &Edit{Set: map[string]any{"environments.dev.offerings": []any{"pg"}}}})
-	if r, ok := refusal.As(err); !ok || r.Path != "edit.environments.dev.offerings" || len(p.Refusals) != 1 || pl.planned {
+	if r, ok := refusal.As(err); !ok || r.Path != "edit.environments.dev.offerings" || pl.planned {
 		t.Fatalf("%v %+v", err, p)
 	}
 }
