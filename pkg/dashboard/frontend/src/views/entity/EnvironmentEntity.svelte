@@ -171,11 +171,11 @@
   .env-entity { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
   .ee-strip { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
   .ee-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
-  .ee-part { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; font-size: var(--text-sm); }
+  .ee-part { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--text-sm); }
   .ee-k { color: var(--c-text-3); font: var(--role-label-font); font-variant-caps: var(--role-label-caps); letter-spacing: var(--role-label-tracking); }
   .ee-reason, .ee-by, .ee-expiry, .ee-note { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); overflow-wrap: anywhere; min-width: 0; }
   .ee-note { color: var(--c-text-3); }
-  .ee-by { display: flex; align-items: center; gap: var(--sp-1); flex-wrap: wrap; }
+  .ee-by { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
   .ee-drill { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; min-width: 0; }
   .ee-drill .facts { margin: 0; }
   .ee-rows, .ee-cards, .ee-mini, .ee-decls { list-style: none; margin: 0; padding: 0; }
