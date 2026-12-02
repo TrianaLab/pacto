@@ -21,6 +21,7 @@ ledger for every claim family:
   (o) versions with release notes but no GitHub Release are disclosed as such
   (p) no wrapped prose line begins with a number (Markdown eats it as a list)
   (q) the comparison page carries its review date (warns, never fails, when stale)
+  (r) the landing page's demo download size matches a fresh measurement
 
 Exit code is non-zero if any check fails.
 """
@@ -28,6 +29,7 @@ from __future__ import annotations
 
 import datetime
 import glob
+import gzip
 import hashlib
 import json
 import os
@@ -1077,6 +1079,49 @@ def check_comparison_review() -> None:
 
 
 # ---------------------------------------------------------------------------
+# (r) the demo download size the landing page states
+# ---------------------------------------------------------------------------
+
+HOME = os.path.join("overrides", "home.html")
+DEMO_SIZE = re.compile(r"downloads about (\d+(?:\.\d+)?)&nbsp;MB")
+# The stated number is rounded and the UI adds a little, so it may sit this far from
+# the engine's measured gzip size before it reads false.
+DEMO_SIZE_SLACK_MB = 1.0
+
+
+def stated_demo_mb(text: str) -> float | None:
+    m = DEMO_SIZE.search(text)
+    return float(m.group(1)) if m else None
+
+
+def demo_size_problem(stated: float | None, measured_mb: float) -> str:
+    if stated is None:
+        return f"{HOME} states no 'downloads about N&nbsp;MB'"
+    if abs(stated - measured_mb) > DEMO_SIZE_SLACK_MB:
+        return f"{HOME} says about {stated:g} MB; the engine measures {measured_mb:.1f} MB at gzip -6"
+    return ""
+
+
+def check_demo_size() -> None:
+    """Measure the demo engine the way examples/demo/Makefile does (same ldflags,
+    gzip -6) and hold the landing page's size line to it, so the hero never states
+    a number the build did not measure."""
+    with tempfile.TemporaryDirectory() as tmp:
+        wasm = os.path.join(tmp, "app.wasm")
+        env = dict(os.environ, GOOS="js", GOARCH="wasm", CGO_ENABLED="0")
+        b = subprocess.run(["go", "build", "-ldflags=-s -w", "-o", wasm, "."],
+                           cwd=os.path.join(REPO_ROOT, "examples", "demo"),
+                           env=env, capture_output=True, text=True)
+        if b.returncode != 0:
+            record(False, "(r) the landing page states the measured demo size", b.stderr.strip()[-300:])
+            return
+        measured = len(gzip.compress(read_bytes(wasm), compresslevel=6)) / 1e6
+    problem = demo_size_problem(stated_demo_mb(read(os.path.join(REPO_ROOT, HOME))), measured)
+    record(not problem, "(r) the landing page states the measured demo size",
+           problem or f"engine {measured:.1f} MB at gzip -6")
+
+
+# ---------------------------------------------------------------------------
 # Drift helpers
 # ---------------------------------------------------------------------------
 
@@ -1148,6 +1193,7 @@ def main() -> int:
     check_unreleased_versions()                  # (o)
     check_accidental_lists()                     # (p)
     check_comparison_review()                    # (q)
+    check_demo_size()                            # (r)
 
     # (i) twice = no diff
     proc = run(["make", "docs-generate"])

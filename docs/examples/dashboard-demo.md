@@ -7,136 +7,105 @@ search:
 
 # Live dashboard demo
 
-This page runs the Pacto dashboard, Pacto's web page, in your browser. Pacto
-and a set of demo contracts are compiled to WebAssembly, a format browsers run
-directly. The demo needs no server, and all its data stays in the tab.
+The live demo follows one change an AI agent makes to a platform. You watch
+Pacto refuse the change that breaks production, let the safe change through and
+hand a database request to a person for production. It runs the Pacto dashboard
+and the real Pacto engine, compiled to WebAssembly, in your browser. The demo
+needs no server, and nothing you do leaves the tab.
 
-<a href="../../demo/#/fleet" class="md-button md-button--primary">Open the live dashboard demo →</a>
+<a href="../../demo/" class="md-button md-button--primary">Start the live demo →</a>
+<a href="../../demo/#/fleet" class="md-button">Open the dashboard without the story</a>
 
-The first visit downloads about 4.7 MB (19.3 MB unpacked). On a slow
-connection give it a moment: the loading strip counts the seconds, and the
-browser keeps a copy afterwards.
+The story takes about three minutes. The opening screen states the download
+size the build measured, and the browser keeps a copy afterwards.
+
+## How the story works
+
+Each screen asks for one action, such as selecting an operation or opening a
+proposal. The demo detects the action, confirms it and waits for you to press
+**Next** when the result is worth reading. **Skip** performs the action for you.
+**Back** and **Next**, the arrow keys and, on a phone, a swipe move between
+screens. **Esc** leaves the story. The demo bar shows which act you are in.
+
+The agent works for `alice@acme.io`. It has no chat window or panel: you see it
+the way you would see it on your own platform, in the actor lines and in the
+Audit log.
+
+## Act 1: See
+
+1. **The proposal.** The agent proposed payments-api 5.0.0. The contract view
+   marks `POST /v1/refunds` as removed in 5.0.0, and the actor line says an
+   agent proposed it for `alice@acme.io`. Select the operation.
+2. **The callers.** The service page draws who calls payments-api.
+   checkout-api accepts `^4.0` and support-portal accepts `^4.1`, and both
+   called it in production. ledger-sync stays unknown because Pacto has no
+   traffic data for it, and the page says how many sources answered. Unknown
+   never counts as safe. Select a caller.
+
+## Act 2: Gate
+
+1. **The refusal.** Open the proposal from the banner on payments-api. Change
+   analysis refuses it with one code, `DependencyRangeBroken`, names the two
+   services that would break, gives the next command and states that nothing
+   was applied. The Audit log card lists the proposal and the refusal.
+2. **Why it was refused.** Select checkout-api's red mark. The drill shows the
+   range checkout-api accepts on a version axis, the call Pacto saw in
+   production, the digest that runs and who owns it. The shorter story leaves
+   this screen out.
+3. **The safe change.** The agent follows the next command and publishes
+   payments-api 4.3.0, which marks the operation deprecated and keeps it.
+   Select the new Audit log entry. The same drawing is clear: 4.3.0 breaks
+   nobody, every owner is told and dev is the next Stage.
+
+## Act 3: Deliver
+
+1. **The request.** The agent asks for a database for refunds-worker through
+   the platform's postgresql offering. Open the request from the Offerings
+   page. It chose `size: small` from the fields the offering exposes, and the
+   offering sets the rest.
+2. **The approval.** Dev and staging applied on their own. Production waits
+   for a person. The agent tried to approve it and was refused with
+   `AgentsMayNotApprove`. Approve as `alice@acme.io`, and the Audit log records
+   your approval.
+
+## After the story
+
+The last screen lists the three changes the story made and the platform's
+counts. **Explore freely** removes the story and leaves the full dashboard with
+the same data. **Replay the story** starts again, and **Install Pacto** opens the
+[installation](../installation.md) page.
 
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-light.png#only-light)
 ![The demo's fleet overview: "Is anything wrong?" answered yes, the declared ↔ observed match and contract completeness tiles, then the fleet map with the attention list beside it](../assets/screenshots/dashboard-overview-dark.png#only-dark)
 
-The sidebar groups the pages: **Overview**, with what needs attention, first,
-then the **Organization**, **Change and delivery** and **System** groups. Its top button, or the `[` key,
-folds it to a rail of icons, and on a wide screen the dashboard remembers the choice. On a
-phone, **Menu** in the top bar opens the same list.
+## Open one screen directly
 
-![The dashboard sidebar: Overview with its attention count, then the "Organization", "Change and delivery" and "System" groups, with a data source health dot](../assets/screenshots/dashboard-sidebar-light.png#only-light)
-![The dashboard sidebar: Overview with its attention count, then the "Organization", "Change and delivery" and "System" groups, with a data source health dot](../assets/screenshots/dashboard-sidebar-dark.png#only-dark)
+Add `?frame=` to the demo address with a screen's name: `proposal`,
+`callers`, `refused`, `why`, `published`, `request`, `approve` or `explore`.
+For example, `demo/?frame=refused` opens the refusal. Add `&short=1` for the
+shorter story. A reload reopens the screen you were on. Any address with a
+dashboard route, such as `demo/#/fleet`, opens the dashboard with the whole
+story already played and no story controls.
 
-## What to look at
+## What is simulated
 
-- **Fleet overview**: forty-five made-up services and who calls whom: the
-  services of the [CLI tour](demo-tour.md), two from a partner registry (a
-  second domain) and the services of the delivery story. The tour's golden path is listed apart, under Golden paths. The page opens on its answer to **Is anything wrong?**
-  and says some of the information is missing. The
-  [fleet map](../fleet-map.md) and the attention list follow; posture,
-  ownership and data sources stay open below them. `?fleet=400`, `3000` or
-  `10000` in the address opens a generated fleet of that size instead. Pacto always reports what it could not see.
-- **One service's dependency graph**: `payments-service` has six published
-  versions. The graph shows which services call it and what a change would
-  reach.
-- **Change analysis**: the `v1.2.1 → v2.0.1` step removes the `/charges` API
-  and shows which [consumers](../glossary.md#consumer) the break reaches.
-- **Promises, schedules and environments**: `inventory-service` retires one
-  interface past its sunset and one before it, and each consumer shows whether
-  it gets the guarantees it requires: met, refused or not verified. Change
-  analysis from 2.1.0 to 3.0.0 lists the consumers it refuses, and the
-  operational graph marks the refused edges. `storefront-web` 1.2.0 checks three
-  environments: one passes, one fails at a line of its values file and one is
-  not verified. The guided tour stops on `inventory-service` before
-  it hands off to the CLI tour.
-- **Delivery, simulated**: press **Play the delivery story**. First
-  `pacto init` gives a plain service a contract. Then a safe change ships on
-  its own, a bad release is rolled back, a breaking change asks only the
-  teams it would break, and every step reads back as a signed record. Last,
-  the tour opens the **Path to autonomy** page and an eval check signed by the runner
-  that ran it (see below). **Switch person** lets you act as an AI agent
-  (`pay-agent`), Alice or Carol, to see who may decide what.
+The engine, the refusal codes, the drawings and the decisions are Pacto's own
+code. Around them, the demo simulates four things:
 
-The demo includes two oddities on purpose. `platform-app-config` appears
-twice because two different services share that name, and Pacto tells services
-apart by more than their name. One
-history shows a gap and one record is signed by a key nobody trusts, so you
-can see how Pacto reports them.
+- **The registry.** Contracts, proposals and Audit log entries live in memory
+  in the tab. A reload rebuilds them, so it loses an approval you made.
+- **The signing key.** The tab makes its own key, so nothing outside the tab
+  can verify what it signs.
+- **The clock.** The agent's first change is stamped a minute before you open
+  the demo. The others are stamped when the story reaches them.
+- **The sign-in.** You act as `alice@acme.io`. When the dashboard asks you to
+  sign in, you can switch person to see who may decide what.
 
-## Metrics
-
-**Metrics**, under Change and delivery, draws the [run records](../run-record-reference.md)
-in a stats repository as charts: headline tiles for breaking changes caught,
-release gates and lead time to production, then charts of what Pacto stopped,
-gate outcomes, delivery health by environment, lead time by environment and
-coverage over time. Each chart has a table view, and every count is labelled
-unsigned statistics and linked to the records behind it. In the demo it shows
-about 90 days of generated run records that follow the payments story; [Measure what Pacto does](../measure-what-pacto-does.md)
-explains how to record your own.
-
-![The Metrics page with the demo's run records: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](../assets/screenshots/dashboard-metrics-light.png#only-light)
-![The Metrics page with the demo's run records: headline tiles with sparklines, charts of what Pacto stopped and gate outcomes per week, delivery health and lead time per environment, labelled unsigned statistics](../assets/screenshots/dashboard-metrics-dark.png#only-dark)
-
-## What the delivery story shows
-
-The delivery screens play the payments story, the scenario every demo shares.
-
-![The Stages page: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-light.png#only-light)
-![The Stages page: a figure of where the services stand in test, prod, prod-eu and prod-us, and below it each service with its running version, autonomy level, a discreet mark for where it runs and check result per environment, why a Stage cannot promote with its fix and the actions you may take](../assets/screenshots/dashboard-delivery-stages-dark.png#only-dark)
-
-Before the tour starts, the tab has already played its first steps, so the
-screens show:
-
-- **A new service that only watches.** `pacto init` wrote fraud's contract,
-  and its Stages start on observe, the lowest level of the
-  [autonomy ladder](../autonomy.md). GitOps shipped fraud 1.0.0 to test.
-  Pacto moved nothing and noted it would have shipped it with nobody
-  involved. That one verified version earns a proposal to move test up to
-  advise: the demo sets the Stage to propose after one version, where the
-  default is 10. **Propose** opens the raise, and only a person on team risk
-  may answer it. Nobody in the demo is on team risk, so it stays a proposal.
-- **A step down after a failure.** payments 2.4.0 shipped to prod with nobody
-  involved and failed its health check, so Pacto rolled it back and stepped
-  the Stage down one level, to auto for non-breaking changes. Lowering a level
-  needs no approval. payments in test stepped down the same way when 2.4.2
-  failed.
-- **A version that names no prod environment.** payments 2.4.1 is the first
-  version to declare [environments](../contract-reference/environments.md#environments-and-stages),
-  and it declares only test. It shipped to test, but its promote to prod
-  waited for team payments, and Alice rejected it. 2.4.2 declares every
-  environment, and its values pass the same check.
-- **A caller with no contract.** ledger-export runs in test with no contract
-  and calls payments. So the breaking payments 3.0.0 waited in test until
-  Alice accepted that unknown, and the Autonomy tab lists the missing
-  contract as one thing that keeps payments in test from autonomous.
-- **An agent with a signed eval.** pay-agent, the AI agent, is a service like
-  any other: its contract ships its eval suite as a check. Its test Stage ran
-  the suite through a runner that signs its count. 1.0.0 passed 2 of 2.
-  1.1.0 passed 1 of 2, so it rolled back and test stepped down. The
-  **Checks** on the change page say who ran the suite and signed the result.
-- **A re-check after release.** Pacto ran the checks again on each version
-  that shipped verified, so its Stage reads watched. Once a Stage moves to a
-  newer version, it reads not re-checked until the next re-check.
-- **A frozen Stage with a held promote.** checkout in prod-us is frozen and
-  advises, so its promote of 1.9.0 waits for a person of team checkout and,
-  once approved, still waits until someone unfreezes the Stage.
-- **A Stage that is not ready.** audit-log's candidate OCIRepository names no
-  publisher to verify, so its Stage never promotes and says what to set.
-
-## Limitations
-
-The checks on running services and the delivery screens use recorded data, and every delivery screen says "simulated". The
-plans, checks and history do come from Pacto's own code. Records are signed
-with a key made in your tab, so nothing outside it can check them, and a
-reload starts over. The eval runner is a stand-in in the tab whose key anyone
-can derive, so its signature proves nothing outside the demo. On the
-Autonomy tab, the share of services with a contract counts only the fleet
-demo's services.
+The checks on running services use recorded data.
 
 To run Pacto for real, the [Docker Compose demo](compose-demo.md) runs the same
 dashboard on your machine and the [Kubernetes demo](kubernetes-demo.md) runs
-delivery on a local cluster. The [guided tour](demo-tour.md) shows the same
-facts from the command line, and the [Quickstart](../quickstart.md) has you
-write a contract of your own. To run the dashboard against your own services,
-see [Dashboard container](../dashboard-docker.md).
+delivery on a local cluster. The [command-line walkthrough](demo-tour.md)
+shows the same kind of facts in a terminal, and the [Quickstart](../quickstart.md) has
+you write a contract of your own. To run the dashboard against your own
+services, see [Dashboard container](../dashboard-docker.md).

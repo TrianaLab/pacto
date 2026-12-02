@@ -45,24 +45,27 @@
           they break once Pacto can see your fleet, and eBPF checks what is actually
           running.
         </p>
-        {# Each label names its true destination: "Live demo" opens the running dashboard
-           at /demo/ (built into the docs tree by `make docs`), not the page describing it.
+        {# Each label names its true destination: "Try the live demo" opens the demo story
+           at /demo/ (built into the docs tree by `make docs`), whose opening screen leads
+           into the running dashboard; the page describing it is examples/dashboard-demo.md.
            It leads because it costs the reader nothing — no install, no registry, no
            account; Quickstart is for someone who has already decided. #}
         <div class="pacto-hero__actions md-typeset">
-          <a href="{{ 'demo/' | url }}#/fleet" class="md-button md-button--primary">Try the live demo</a>
+          <a href="{{ 'demo/' | url }}" class="md-button md-button--primary">Try the live demo</a>
           <a href="{{ 'pactify/' | url }}" class="md-button">Pactify a service</a>
           <a href="{{ 'quickstart/' | url }}" class="md-button">Quickstart</a>
         </div>
         {# The verified installer from docs/installation.md, which has the flags and
            the other ways to install. #}
         <div class="pacto-install"><b aria-hidden="true">$</b><code>curl -fsSL https://raw.githubusercontent.com/TrianaLab/pacto/main/<wbr><span>scripts/get-pacto.sh | bash</span></code></div>
-        {# Name the cost next to the button that spends it: the primary CTA fires an
-           ~5 MB download (4.3 MB of gzipped Wasm plus the UI). The second sentence points at the definition, not at the
+        {# Name the cost next to the button that spends it. The number is the engine's
+           measured gzip size (examples/demo/Makefile writes it to version.json), rounded;
+           release/scripts/docs_check.py fails when it drifts more than 1 MB from a fresh
+           measurement. The second sentence points at the definition, not at the
            list of exclusions — non-goals cannot build a model the reader lacks. #}
         <p class="pacto-hero__note">
           Other ways to install are in <a href="{{ 'installation/' | url }}">Installation</a>.
-          The demo runs in your browser and downloads about 5&nbsp;MB.
+          The demo runs in your browser and downloads about 8&nbsp;MB.
           Pacto is for the teams who operate many services; start with
           <a href="#what-is-pacto">what Pacto&nbsp;is</a>.
         </p>

@@ -1,9 +1,9 @@
 /**
- * Product IA entry-point guard: the public "Live Demo" CTAs must launch the
- * Fleet-capable WASM demo at its canonical product entry (/demo/#/fleet), not the bare
- * /demo/ that falls through to the legacy landing. The demo bootstrap (examples/demo/
- * boot.js) also canonicalizes a no-hash entry, so this is defense-in-depth on the docs
- * side. Paths resolve from this file's location, so the check is cwd-independent.
+ * Public "Live demo" entry points. The docs landing button and the demo page open the
+ * demo story at a bare /demo/ (its opening screen, plan #640); the demo page also offers
+ * the dashboard without the story at /demo/#/fleet. The README's links name fleet facts,
+ * so they keep the Fleet entry. Paths resolve from this file, so the check is
+ * cwd-independent.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -11,16 +11,22 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
+const read = (rel: string) => readFileSync(resolve(repoRoot, rel), 'utf8');
 
-describe('public Live Demo links use the canonical Fleet entry', () => {
-  for (const rel of ['README.md', 'docs/examples/dashboard-demo.md']) {
-    it(`${rel} links the demo to /demo/#/fleet (the product Operational Overview)`, () => {
-      const txt = readFileSync(resolve(repoRoot, rel), 'utf8');
-      // The governed demo CTA carries the fleet entry hash...
-      expect(txt).toMatch(/demo\/#\/fleet/);
-      // ...and no longer offers a bare /demo/ CTA that falls through to the legacy home.
-      expect(txt).not.toMatch(/demo\/"[^#]/); // e.g. href="../../demo/" with no hash
-      expect(txt).not.toMatch(/latest\/demo\/\)/); // e.g. (https://.../latest/demo/) with no hash
-    });
-  }
+describe('public Live demo links', () => {
+  it('the docs landing button opens the story', () => {
+    const txt = read('overrides/home.html');
+    expect(txt).toMatch(/href="\{\{ 'demo\/' \| url \}\}" class="md-button md-button--primary">Try the live demo</);
+  });
+
+  it('the demo page starts the story first and offers the dashboard without it', () => {
+    const links = [...read('docs/examples/dashboard-demo.md').matchAll(/href="([^"]*demo\/[^"]*)"/g)].map((m) => m[1]);
+    expect(links).toEqual(['../../demo/', '../../demo/#/fleet']);
+  });
+
+  it('README.md links the demo to its Fleet entry', () => {
+    const txt = read('README.md');
+    expect(txt).toMatch(/demo\/#\/fleet/);
+    expect(txt).not.toMatch(/latest\/demo\/\)/);
+  });
 });

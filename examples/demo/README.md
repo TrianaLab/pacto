@@ -71,6 +71,44 @@ The graph, dependents and cross-reference views derive from each contract's
 declared dependencies (every referenced service is embedded), so no OCI resolver
 is needed.
 
+## The story
+
+A bare `/demo/` opens the story: one agent change in three acts (See, Gate and
+Deliver) over the real dashboard. Any URL with a hash route, such as
+`/demo/#/fleet`, opens the dashboard with the whole story world and no story
+chrome. `?frame=<id>` opens one frame directly and `&short=1` drops the optional
+frame.
+
+| Where | What |
+|---|---|
+| `pkg/dashboard/frontend/src/story/engine.ts` | the state machine: frames, detect then settle or hold, Skip, Back and Next, keys, swipe, deep link and resume |
+| `pkg/dashboard/frontend/src/story/frames.ts` | the frame table: route, narration, action, detector and Skip for each frame |
+| `pkg/dashboard/frontend/src/story/*.svelte` | the chrome: demo bar, coach line, spotlight, opening, ending and phone thumb bar |
+| `pkg/dashboard/frontend/vite.story.config.js` | builds `story/story.js` and `story/story.css` for the demo only |
+| `source_story.go` | the agent's three requests, run through the engine |
+| `story/` | the agent's bundles (payments-api 5.0.0 and 4.3.0, refunds-worker 0.2.0), embedded apart because nothing publishes them before the story does |
+
+`__pactoStory(k)` runs the agent's requests 1 to k that have not run yet, so a
+second call is a no-op. Request 1 proposes payments-api 5.0.0 and records the
+refusal. Request 2 publishes 4.3.0. Request 3 asks for a database through the
+postgresql offering, applies dev and staging and records the agent's refused
+approval. Each request appends its Audit log entries to the in-tab registry.
+
+The story drives the dashboard from outside: a detector reads the URL, existing
+`data-testid` values and ARIA state. No dashboard code imports `src/story`, and
+`src/story/guard.test.ts` fails if the committed `pkg/dashboard/ui` ever contains
+the story.
+
+To add a frame:
+
+1. Add an entry to `FRAMES` in `frames.ts` with its `act`, the `world` step it
+   needs, a `route`, the `narration`, one `action`, a `done()` detector over the
+   URL or the dashboard's own state and a `skip()` that performs the same action.
+2. If the action leaves no observable state, add that state to the dashboard as
+   a product feature (for example a selection in the URL), never as a story hook.
+3. Walk it in `pkg/dashboard/frontend/e2e/story.spec.ts` on the desktop, `webkit`
+   and `webkit-tablet` projects, then run `make build` here.
+
 ## Build
 
 Requirements: Go 1.26+, Node 22+, make.
@@ -136,10 +174,13 @@ synthetic lockfiles are gone.
 
 ## Size
 
-`app.wasm` is about 19.3 MB raw and 4.7 MB gzipped (measured 2026-10-30). It links no Kubernetes
-client (`TestWasmBuildHasNoKubernetes` keeps it that way): most of it is the Go
-runtime, the contract engine and the embedded demo data. Acceptable for a cached
-static asset.
+`make build` measures `app.wasm` at `gzip -6` and writes the number to
+`dist/version.json` as `gzipBytes`. The story's opening screen reads it, so the
+download size it states is always the one the build measured. It was 7.5 MB on
+2026-12-02. `release/scripts/docs_check.py` keeps the landing page's "about N MB"
+within 1 MB of a fresh measurement. The engine links no Kubernetes client
+(`TestWasmBuildHasNoKubernetes` keeps it that way): most of it is the Go runtime,
+the contract engine and the embedded demo data.
 
 ## Don't use sudo
 
