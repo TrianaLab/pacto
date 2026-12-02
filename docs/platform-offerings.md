@@ -148,7 +148,7 @@ no registry publishes has no snippet.
 
 ## Offerings you may consume
 
-List the offerings you may consume with
+List consumable offerings with
 `pacto block list --kind offering --consumable` (details:
 `pacto fleet offerings --consumable`), `pacto_fleet_entities` with
 `consumable: true`, or the Offerings view's **Only offerings you may
