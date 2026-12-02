@@ -118,12 +118,6 @@ waivers:
     added: 2026-12-01
     expires: 2026-12-31
     landmarks: [{ id: audit-log, anyFold: true }]
-    actions: [Accept]
-  - route: service-declare
-    owner: 600-M11 the demo profile gives legacy-billing a draft waiting for its owner
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Accept, Withdraw draft]
   # payments-service claims no bucket and its contract declares no metadata value named confidential.
   - route: contract
     owner: 600-M11 the demo profile at scale gives a service the mockup's claims and metadata

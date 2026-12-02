@@ -150,6 +150,30 @@ routes:
       - id: externals
         mock: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
+    # the mockup's cluster named hub is the demo's hub id in names.mjs, which would rewrite the word hub in the heading:
+    # the same landmarks, read literally
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: now-live
+        mock: h2:Now live
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: true
+      - id: waiting
+        mock: h2:Waiting for you
+        aboveFold: true
+      - id: by-cluster
+        mock: h2:Clusters hub, members · Add a cluster
+        aboveFold: false
+      - id: repositories
+        mock: h2:Which repositories publish contracts, and is their CI connected?
+        aboveFold: false
+      - id: externals
+        mock: h2:Which outside systems do the services depend on, and who owns them?
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - Check a change
