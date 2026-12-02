@@ -34,7 +34,12 @@
 # 510-S10 adds. Pages this cut creates get rows in the phase that writes them:
 # docs/agents.md (P12), docs/build-your-platform.md (P8),
 # docs/building-blocks.md (P8), docs/extend.md (P13),
-# integrations/kubernetes/docs/settings.md (P11).
+# integrations/kubernetes/docs/settings.md (P11). P11 (2026-12-02) found the
+# Settings backend absent (block kind settings is pending 511-S9 in
+# pkg/block/kinds.go, no #/settings route, no x-pacto-tier sensitive-person,
+# no blocks.publishers): Change settings is not written and, under the
+# job-based nav, lands as a section of the Install and upgrade page when
+# 511-S9 merges, never as a new page.
 #
 # Before numbers (python3 release/scripts/docs_lint.py --stats, same counter as
 # the budgets; prose = counted prose words, raw = all words):

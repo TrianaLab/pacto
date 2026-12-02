@@ -130,7 +130,9 @@ A hub sets `delivery.enabled=true` and `delivery.identities.signers` on its
 operator. Every fleet answer lists each cluster in `meta.clusters`, and
 `pacto fleet status` prints a `Clusters:` line. Filter one cluster with
 `pacto fleet entities --kind target --cluster <uid>` or the dashboard's Cluster
-filter.
+filter. Delivery rows of another cluster are read-only: acting on one is
+refused with [`RemoteClusterReadOnly`](refusal-reference.md#delivery); run
+the action against that cluster instead.
 
 </section>
 <section data-for="member-to-hub" data-kicker="Live channel" markdown>
