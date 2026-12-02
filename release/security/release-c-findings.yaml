@@ -892,3 +892,195 @@
   # attribution (27e or 511-S9 day-2) merges: a test with a fake audit event
   # of an agent identity patching a Deployment yields a finding naming that
   # identity; mutation: drop the actor, the test goes red. Then close.
+# --- Phase P5: network edge, actors A8 A10 A6 ---
+- id: SEC-C-024
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: A local dashboard answered fleet reads on any Host and an open (--allow-anonymous) one answered everything on any Host, so a page whose public name an attacker rebound to the dashboard's address read the fleet (and drove the open dashboard's routes) through a visitor's browser with a same-origin Origin -> the fleet a laptop's kubeconfig or an internal open dashboard reads leaked to any web page.
+  owner: '#600'
+  files: [internal/authn/guard.go, internal/cli/dashboard.go, internal/cli/dashboard_identity.go, pkg/dashboard/config.go, integrations/kubernetes/charts/pacto-operator/templates/_helpers.tpl, integrations/kubernetes/cmd/main.go, integrations/kubernetes/internal/dashboard/apply.go]
+  status: fixed
+  fix: d6fd7366d
+  tests:
+    - internal/authn.TestDashboardRefusesARebindingHost
+    - internal/cli.TestAllowAnonymousServesOpen
+    - integrations/kubernetes/internal/dashboard.TestAllowAnonymousEnvOnlyWithoutSignIn
+    - chart:tests/dashboard_signin_test.yaml#an anonymous dashboard answers only on its Ingress and HTTPRoute names
+  mutation: the open and local Host cases removed from Dashboard.Middleware; TestDashboardRefusesARebindingHost went red (evil.example answered 418 in both modes).
+  # Decision (P0c input): a Host allowlist, not a refusal of state-changing
+  # routes, because a rebinding page reads GETs too. Open mode answers on
+  # loopback, IP addresses, single-label and .svc/.cluster.local names and
+  # --allowed-hosts (the chart passes its Ingress hosts and HTTPRoute
+  # hostnames); local mode on loopback only. MIGRATION.md has the upgrade note.
+- id: SEC-C-025
+  source: threat-model:A10
+  severity: low
+  actor: A10
+  scenario: netguard.Transport dialed a host listed in PACTO_INSECURE_REGISTRIES without a port, and the environment proxy's host, unguarded on any port -> a config ref or redirect to that host on another port (an admin or metadata service beside the registry) reached the cluster network past the dial check.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go, integrations/kubernetes/internal/loader/resolver.go]
+  status: fixed
+  fix: c9d119b49
+  tests:
+    - pkg/netguard.TestTransportRefusesAResolvedInternalAddress
+    - pkg/netguard.TestProxyHosts
+  mutation: the 80/443 port condition dropped from Transport's open match and proxyAddrs reverted to Hostname(); TestTransportRefusesAResolvedInternalAddress went red (open host and bypassed proxy host dialed on the test server's port).
+  # Remaining ceiling (ponytail comment in Transport): an open entry dials
+  # whatever its name resolves to, on its own port; a person lists it.
+- id: SEC-C-026
+  source: threat-model:A10
+  severity: low
+  actor: A10
+  scenario: netguard.InternalIP read the deprecated IPv4-compatible form ::a.b.c.d as a public IPv6 address -> a gate provider or config ref resolving to ::a9fe:a9fe (169.254.169.254) or ::a00:7 was dialed.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go]
+  status: fixed
+  fix: c9d119b49
+  tests:
+    - pkg/netguard.TestControlRefusesInternalAddresses
+  mutation: the v4compat case removed from InternalIP; TestControlRefusesInternalAddresses went red for [::a9fe:a9fe]:80 and [::a00:7]:80.
+- id: SEC-C-027
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: Without --base-url, a generated tool of pacto mcp <bundle> called whatever servers[] URL the bundle declared, internal addresses included -> a bundle anyone publishes pointed the person's machine at its cloud metadata endpoint or a local service, and the answer went back to the agent.
+  owner: 510-S10
+  files: [internal/mcp/capability.go, internal/cli/mcp.go]
+  status: fixed
+  fix: 3be16aa4d
+  tests:
+    - internal/mcp.TestBundleServerIsKeptOffInternalAddresses
+  mutation: the bundleServerClient call removed from registerInterface; TestBundleServerIsKeptOffInternalAddresses went red (the loopback service was called).
+  # --base-url names an internal address on purpose; with --auth it was
+  # already required. A proxy the environment names is dialed as it is
+  # (ponytail comment in bundleServerClient).
+- id: SEC-C-028
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: pacto doc --serve and its Try-it proxy answered any Host on 127.0.0.1 -> a page that rebound its name to the doc server read the docs and drove the proxy to the --target the person named.
+  owner: '#600'
+  files: [pkg/doc/serve.go, pkg/doc/swagger.go]
+  status: fixed
+  fix: d0c57af04
+  tests:
+    - pkg/doc.TestDocServersRefuseARebindingHost
+  mutation: loopbackOnly made to call next unconditionally; TestDocServersRefuseARebindingHost went red (evil.example and 10.0.0.7 answered 418).
+- id: SEC-C-029
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: The publisher label of a bundle signed with a key the installation does not hold read key:<12 hex> beside verified signers, and the dashboard tip said "Signed by <hint>", while the hint is the bundle's own unverified claim anyone can write (2026-11-30 input) -> a forged key hint read as a known publisher on the dashboard, CLI and MCP.
+  owner: 515-S14
+  files: [pkg/fleet/provenance.go, pkg/fleet/consumable.go, internal/app/provenance.go, pkg/dashboard/frontend/src/lib/publisher.ts, examples/demo/source_starter.go]
+  status: fixed
+  fix: 30ad92128
+  tests:
+    - pkg/fleet.TestPublisherLabelEmailKeyUnsignedUnknown
+    - pkg/fleet.TestConsumableUntrustedKeyNotAccepted
+    - internal/app.TestProvenanceNamesAnUntrustedKey
+    - frontend:src/lib/publisher.test.ts#says a key hint no signature verified is a claim, on the row and on the provider
+  mutation: the claims case removed from PublisherLabel; TestPublisherLabelEmailKeyUnsignedUnknown and TestProvenanceNamesAnUntrustedKey went red (label key:ab12ab12ab12).
+  # Every surface reads the one label: the dashboard offering row and
+  # provider (Publisher), pacto fleet offerings (the CLI prints the label)
+  # and the MCP fleet answers (same field); the PR comment shows no bundle
+  # publisher. No rule, pin, policy or gate matches a label or a hint:
+  # acceptance reads the verified keyless signer only, and a hint beside a
+  # rule, pin or policy source stays not accepted (the consumable case).
+- id: SEC-C-030
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: A local dashboard opened without its launch URL refused POST /api/refresh with 403 and the UI swallowed it -> a person clicked Refresh and nothing happened, with no word on how to get the launch token.
+  owner: '#600'
+  files: [pkg/dashboard/frontend/src/App.svelte]
+  status: fixed
+  fix: 30ad92128
+  tests:
+    - frontend:src/App.gate.test.ts#shows the fleet with no sign-in screen on a local dashboard and where the session cannot be read
+  mutation: the local-launch-hint block removed from App.svelte; the App.gate case went red (no hint on a signed-out local session).
+- id: SEC-C-031
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: A route read an unbounded request body, served an unbounded page, or a state-changing route outside the API document (/mcp, the member link) skipped the origin check -> memory exhaustion or a cross-site write.
+  owner: '#600'
+  files: [pkg/dashboard/server.go, internal/authn/token.go, internal/fleetsrc/otlpreceiver.go, pkg/evidenceingest/ingest.go, pkg/memberlink/frames.go]
+  status: refuted
+  tests:
+    - pkg/dashboard.TestEveryRouteHasABodyCap
+    - pkg/dashboard.TestEveryListRouteHasAServerCap
+    - pkg/dashboard.TestOpenDashboardRefusesCrossOriginStateChanges
+    - internal/authn.TestOpenAPIDeclaresWhatTheGuardChecks
+    - pkg/memberlink.TestUnexpectedFrameClosesChannel
+  mutation: MaxBodyBytes 4 MiB set on POST /api/fleet/impact; TestEveryRouteHasABodyCap went red.
+  refuter: Every documented operation with a body refuses one over 1 MiB (huma default, no override); /auth/token, /mcp (SDK 4 MiB), the OTLP receiver, the evidence envelope and member frames cap their own; every limit or pageSize declares a maximum or is cut by fleet.Paginate/PageSize to a named cap; every state-changing route, /mcp and the member link included, goes through the server's origin check and the guard.
+- id: SEC-C-032
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: A gate provider redirected the promoter to an internal address, answered without end, or answered slowly -> internal requests past the dial check, memory exhaustion or a stalled promoter.
+  owner: 511-S9
+  files: [pkg/netguard/netguard.go, pkg/delivery/gate.go]
+  status: refuted
+  tests:
+    - pkg/netguard.TestGateProviderRedirectIsRechecked
+    - pkg/delivery.TestGateProviderAnswerIsCapped
+    - pkg/delivery.TestCheckTimeout
+  mutation: Control made to return nil; TestGateProviderRedirectIsRechecked went red. The len(data) > limit check removed from postJSON; TestGateProviderAnswerIsCapped went red (Pass).
+  refuter: A redirect is a new dial through the guarded dialer; postJSON reads at most 1 MiB + 1 and refuses more; CheckTimeout bounds every check and a timed-out one is Unknown.
+- id: SEC-C-033
+  source: threat-model:A8
+  severity: medium
+  actor: A8
+  scenario: HTML, a javascript link, an event handler, a data URL or a mermaid click directive in a contract description, child name or refusal message, or a hostile service name in the PR comment, executed or injected -> script in the page that holds the Approve button, or markup in the PR comment.
+  owner: '#600'
+  files: [pkg/dashboard/frontend/src/lib/markdown.ts, pkg/dashboard/frontend/src/lib/format.ts, pkg/dashboard/server.go, internal/ci/comment_text.go]
+  status: refuted
+  tests:
+    - frontend:src/lib/markdown.test.ts#renders a contract description from any registry as inert text
+    - frontend:src/lib/markdown.test.ts#does not let a diagram restyle the page through its init line
+    - pkg/dashboard.TestServerSecurityHeaders
+    - internal/ci.TestCommentGoldenHostile
+  mutation: DOMPurify.sanitize bypassed in renderMarkdown; the inert-text case went red.
+  refuter: Markdown goes through DOMPurify with forms and styles refused; mermaid is pinned to securityLevel strict (click ignored); the only other {@html} sites pass breakableIdentifierHtml, which escapes markup; the CSP allows script from self only; the PR comment puts names in code spans and reduced mermaid labels.
+- id: SEC-C-034
+  source: threat-model:A8
+  severity: high
+  actor: A8
+  scenario: The evidence server reported unsigned or unverifiable evidence as verified -> forged runtime evidence counted.
+  owner: '#600'
+  files: [pkg/evidenceingest/ingest.go, pkg/evidenceenvelope/envelope.go]
+  status: refuted
+  tests:
+    - pkg/evidenceingest.TestAcceptor_VerifyFailure
+    - pkg/evidenceenvelope.TestVerifyFailures
+  mutation: Not rerun in P5; the closing pass reverts the signature check in Accept and shows TestAcceptor_VerifyFailure red.
+  refuter: Accept verifies the envelope against the trust store before anything is stored; an unknown key or a bad signature is ErrBadSignature and nothing is kept.
+- id: SEC-C-035
+  source: threat-model:A6
+  severity: medium
+  actor: A6
+  scenario: A child installation answered a federated query with 100 MiB or a deep chain of children -> the parent read it all, or read the child as complete.
+  owner: 515-S14
+  files: [pkg/fleet]
+  status: open
+  # Absent on the branch: no parent reads a child installation (the
+  # pacto-installation source is 515-S14). Member links (A7) are bounded:
+  # 64 KiB frames (TestUnexpectedFrameClosesChannel). Re-check after 515-S14
+  # merges: write TestFederatedAnswersAreSizeCapped (a child answering
+  # 100 MiB: the parent reads at most the cap and marks the child partial)
+  # and a depth-bound case; mutation: drop the cap, the test goes red.
+- id: SEC-C-036
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: The OpenCost source fetched an endpoint outside the hosts a person allowed -> an outbound request to an address no setting named.
+  owner: 515-S14
+  files: [internal/fleetsrc]
+  status: open
+  # Absent on the branch: no OpenCost source. Re-check after 515-S14 (27l)
+  # merges: the source dials only through a client a person configured and
+  # refuses a redirect off its host; add the case beside the source's tests;
+  # mutation: follow the redirect, the test goes red.
