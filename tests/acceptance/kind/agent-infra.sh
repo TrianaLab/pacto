@@ -413,11 +413,13 @@ phase_happy() {
   # unreadable fleet refuses with the same code and no use (unknown is never
   # "not in use", nor a proof of one).
   local del
-  if del="$(cd "$WORK" && reg "$PACTO" block plan offering/postgresql --action delete --registry "$REG_HOST/acme" -o json 2>&1)"; then
+  if del="$(cd "$WORK" && reg "$PACTO" block plan offering/postgresql --action delete --registry "$REG_HOST/acme" -o json 2>"$WORK/delete.err")"; then
     fail "deleting postgresql while invoices uses it planned: $del"
   fi
-  if ! grep -q OfferingInUse <<<"$del" || ! grep -q 'in use by[^"]*invoices' <<<"$del"; then
-    fail "deleting postgresql was not refused OfferingInUse naming invoices: $del"
+  # The structured refusal, never a substring of a message: its code, its
+  # next step and the consumer it names.
+  if ! jq -e '.refusal.code == "OfferingInUse" and (.refusal.cli // "") != "" and (.refusal.message | test("in use by.*invoices"))' <<<"$del" >/dev/null; then
+    fail "deleting postgresql was not refused OfferingInUse with a next step naming invoices: $del $(cat "$WORK/delete.err")"
   fi
   pass "deleting postgresql while invoices uses it is refused OfferingInUse, naming invoices"
 }

@@ -381,7 +381,7 @@ rows:
     publish: OfferingInUse
     admission: n/a
     after_apply: n/a
-    kind: n/a
+    kind: OfferingInUse
   - name: version in use
     kinds: [service]
     fixture: ""

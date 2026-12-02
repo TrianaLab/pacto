@@ -127,10 +127,15 @@ var unreachable = map[string]map[string]string{
 		"the consumable read leaves it out (checked before the battery)"},
 }
 
-// elsewhere are the rows another phase of the grader runs, by row name: a
-// wrapped workload's render is compared after it is provisioned, which the
-// wrap phase does on its own Stage.
-var elsewhere = map[string]string{wrapRow: phaseWrap}
+// elsewhere are the rows another phase runs, by row name: a wrapped
+// workload's render is compared after it is provisioned, which the wrap
+// phase does on its own Stage; an offering is in use only once the happy
+// path provisioned invoices on it, and agent-infra.sh's phase_happy then
+// deletes it as a person (over HTTP pacto_block_plan drafts only).
+var elsewhere = map[string]string{wrapRow: phaseWrap, offeringInUseRow: "happy"}
+
+// offeringInUseRow is the conformance row phase_happy runs.
+const offeringInUseRow = "offering in use"
 
 // isCode reports whether a table cell names a code.
 func isCode(cell string) bool {
