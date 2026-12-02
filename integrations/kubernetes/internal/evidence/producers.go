@@ -8,6 +8,7 @@ See LICENSE file in the project root for full license text.
 package evidence
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"strings"
@@ -99,9 +100,11 @@ func (i *Installer) AcceptedConfigMap() string { return i.Name() + "-accepted" }
 // trusted for producer.
 func (i *Installer) PublishersConfigMap() string { return i.Name() + "-publishers" }
 
-// Start implements manager.Runnable.
+// Start implements manager.Runnable. It ticks with the installer
+// (producerinstaller.DefaultInterval) unless Interval is set, so a producer
+// the installer verified is accepted within a tick of it.
 func (i *Installer) Start(ctx context.Context) error {
-	return component.Run(ctx, InstallerComponent, !i.Off, i.Interval, i.Sync)
+	return component.Run(ctx, InstallerComponent, !i.Off, cmp.Or(i.Interval, producerinstaller.DefaultInterval), i.Sync)
 }
 
 // Sync runs the gate once. It never fails, so a registry that cannot be
