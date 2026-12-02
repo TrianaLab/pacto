@@ -47,6 +47,10 @@ type KindSpec struct {
 	Person func(Change) []refusal.Code
 	// AuditPredicate is the predicate type of the record a publish writes.
 	AuditPredicate string
+	// Live says the kind's planner reads what runs: a draft may start from
+	// the running values (Start.AdoptLive) and reset keys to their
+	// defaults (Edit.Reset).
+	Live bool
 	// NA is why a baseline field does not apply, by field name.
 	NA map[string]string
 	// Pending is the story that fills the row; "" once filled.
@@ -95,14 +99,13 @@ func Kinds() []KindSpec {
 			InUseCode: refusal.LadderInUse, NA: installationNA("the services that follow a ladder: 511-S9, the ladder's in-use rule",
 				"the promoter follows the ladder; the map writes no object of its own")},
 		{Kind: KindPolicy, Document: policyDocument, Adapter: "promoter", Person: destructive, SchemaSource: SchemaGateType, Schema: embedded(policyDocument),
-			InUseCode: refusal.BlockInUse, NA: installationNA("the ladder steps that reference the gate: 511-S9, the ladder's in-use rule",
-				"the promoter evaluates the gate at a transition; it writes no object")},
+			InUse: gateUses, InUseCode: refusal.BlockInUse, NA: installationNA("", "the promoter evaluates the gate at a transition; it writes no object")},
 		{Kind: KindAgentAccess, Document: agentAccessDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaToolList,
 			Schema: embedded(agentAccessDocument), NA: installationNA("revoked or replaced, never in use",
 				"the read-only Role per namespace the grant binds to (KB-S9-5)")},
 		{Kind: KindSettings, Document: settingsDocument, Adapter: "settings", Person: destructive, SchemaSource: SchemaSettings,
 			Schema: embedded(settingsDocument), Writes: []GVK{{Version: "v1", Kind: "ConfigMap"}, {"apps", "v1", "Deployment"}},
-			AuditPredicate: predicateSettings, NA: installationNA("revoked or replaced, never in use", "")},
+			AuditPredicate: predicateSettings, Live: true, NA: installationNA("revoked or replaced, never in use", "")},
 		{Kind: KindAdoption, Document: adoptionDocument, Adapter: "none", Person: destructive, SchemaSource: SchemaContract,
 			NA: map[string]string{"Schema": "the declaration is two annotation keys pkg/delivery spells; the document names the object and the step",
 				"Bindings": "an adoption plan takes no parameters", "Suite": noOwnSuite,
@@ -128,9 +131,14 @@ func embedded(doc []byte) func(context.Context, *Kernel, Target) ([]byte, string
 // takes no parameters, it runs no checks beyond the block suite, only
 // settings publish a signed declaration yet, plus who uses a block of it
 // and what it writes.
+// An empty inUse is a row that fills InUse.
 func installationNA(inUse, writes string) map[string]string {
-	return map[string]string{"Bindings": "the document is the change: it takes no parameters", "Suite": noOwnSuite, "InUse": inUse,
+	na := map[string]string{"Bindings": "the document is the change: it takes no parameters", "Suite": noOwnSuite, "InUse": inUse,
 		"Writes": writes, "RBAC": grantsNothing, "AuditPredicate": "planned and checked here; only settings publish a signed declaration yet"}
+	if inUse == "" {
+		delete(na, "InUse")
+	}
+	return na
 }
 
 // adoptionDocument is the closed document of an adoption plan: which

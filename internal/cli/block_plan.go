@@ -302,6 +302,9 @@ func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc
 	if bc.Map, bc.MapBase, err = svc.InstalledMap(ctx, c.Registry); err == nil {
 		bc.Gates, err = svc.InstalledGates(ctx, c.Registry)
 	}
+	if err == nil && bc.Map == nil && c.Kind == block.KindPolicy {
+		bc.Map = &block.PlatformMap{} // none published: no ladder step references the gate
+	}
 	return err
 }
 

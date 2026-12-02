@@ -379,3 +379,17 @@ func (m PlatformMap) ladder(name, why string) (MapLadder, string) {
 	}
 	return MapLadder{}, why + " names ladder " + name + ", which the platform map does not hold"
 }
+
+// GateUses is each ladder step of m that lists gate, as the place
+// ladders.<ladder>.gates.<from>><to>, in ladder and step order.
+func (m PlatformMap) GateUses(gate string) []Use {
+	var out []Use
+	for _, l := range m.Ladders {
+		for _, seg := range slices.Sorted(maps.Keys(l.Gates)) {
+			if slices.Contains(l.Gates[seg], gate) {
+				out = append(out, Use{Place: "ladders." + l.Name + ".gates." + seg})
+			}
+		}
+	}
+	return out
+}

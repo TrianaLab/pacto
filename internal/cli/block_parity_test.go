@@ -387,3 +387,46 @@ func publishGates(t *testing.T, reg string) {
 		}
 	}
 }
+
+// TestGateInUseParity: deleting a gate a step of the published platform
+// map references is BlockInUse naming that step on pacto block plan,
+// pacto_block_plan and POST /api/block/plan; with no map published no
+// step references it.
+func TestGateInUseParity(t *testing.T) {
+	noKube(t)
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
+	reg := host + "/acme"
+	svc := app.NewService(nil, nil)
+	publishGates(t, reg)
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	r, err := remote.NewRepository(reg + "/" + oci.LadderRepository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PlainHTTP = true
+	m := "environments: [{name: dev}, {name: prod}]\nladders: [{name: web, path: [dev, prod], gates: {dev>prod: [release]}}]\n"
+	bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: m, Kind: "ladder"})
+	if err == nil {
+		err = ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil), delivery.LadderTagPrefix+"1")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newBlockSurfacesAt(t, svc, svc.BlockKernel(), reg)
+	args := map[string]any{"kind": "policy", "name": "release", "registry": reg, "action": "delete"}
+	cli := s.cli(t, "policy/release", "--registry", reg, "--action", "delete")
+	if mcp, route := s.mcp(t, args), s.route(t, args); !reflect.DeepEqual(cli.Refusals, mcp.Refusals) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
+		t.Errorf("\n cli   %+v\n mcp   %+v\n route %+v", cli, mcp, route)
+	}
+	if len(cli.Refusals) != 1 || cli.Refusals[0].Code != refusal.BlockInUse || !strings.Contains(cli.Refusals[0].Message, "in use by ladders.web.gates.dev>prod") {
+		t.Fatalf("%+v", cli.Refusals)
+	}
+	other := host + "/other"
+	if a := s.cli(t, "policy/release", "--registry", other, "--action", "delete"); slices.ContainsFunc(a.Refusals, func(r refusal.Refusal) bool { return r.Code == refusal.BlockInUse }) {
+		t.Fatalf("no map published: %+v", a.Refusals)
+	}
+}

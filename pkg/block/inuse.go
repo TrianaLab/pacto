@@ -70,6 +70,17 @@ func places(uses []Use) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
+// gateUses is the in-use rule of a gate: each ladder step of the platform
+// map the caller read that references it. No map read is an error, since
+// unknown is never "not in use".
+func gateUses(ctx context.Context, k *Kernel, r Ref) ([]Use, error) {
+	m := k.facts(ctx).Map
+	if m == nil {
+		return nil, errors.New("the platform map was not read")
+	}
+	return m.GateUses(path.Base(r.Repo)), nil
+}
+
 // usesOf is the in-use rule of a kind whose uses the kernel's Uses port
 // reads; with no port nothing can tell, which is never "not in use".
 func usesOf(kind Kind) func(context.Context, *Kernel, Ref) ([]Use, error) {
