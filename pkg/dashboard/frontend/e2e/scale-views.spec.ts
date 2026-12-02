@@ -66,9 +66,11 @@ const NOT_HERE: Record<string, string> = {
 // Routes whose route change may pass the budget, each with why. Every route fits today.
 const KNOWN_SLOW: Record<string, string> = {};
 
+// The demo engine's pacto:refresh, recorded as a read that ends as it starts: it empties the cache before any read it causes.
+const REFRESH = 'EVENT pacto:refresh';
 // The reads after which every view may ask again: the live poll (src/app/data/live.svelte.ts) and the demo engine's
 // pacto:refresh, which re-reads the page and the Delivery count (frame.svelte.ts loadInbox) as a new snapshot does.
-const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1']);
+const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', REFRESH]);
 type Served = { path: string; start: number; end: number };
 type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[] };
 
@@ -79,6 +81,7 @@ function recordServed() {
   type Serve = (...a: unknown[]) => unknown;
   let real: Serve | null = null;
   w.__served = [];
+  window.addEventListener('pacto:refresh', () => { const at = performance.now(); w.__served!.push({ path: 'EVENT pacto:refresh', start: at, end: at }); });
   Object.defineProperty(window, '__pactoServe', {
     configurable: true,
     get() {
@@ -154,14 +157,15 @@ async function quiet(page: Page): Promise<void> {
 }
 
 /** readProblems: at most one related read and no read asked twice in one route change.
- *  The app's poll (its overview read) lets every view ask again, so a read is counted
- *  twice only between two polls. */
-function readProblems(paths: string[]): string[] {
+ *  The app's poll (its overview read) and the engine's refresh empty the cache and let every
+ *  view ask again, and a read already running when one lands asks once more after it, so
+ *  reads are checked only until the first of them. */
+function readProblems(served: Served[]): string[] {
   const out = new Set<string>();
-  let seen = new Set<string>();
+  const seen = new Set<string>();
   let related = 0;
-  for (const p of paths) {
-    if (POLLS.has(p)) { seen = new Set(); related = 0; continue; }
+  for (const { path: p } of served) {
+    if (POLLS.has(p)) break;
     if (p.includes('/api/fleet/related') && ++related > 1) out.add(`${related} related reads`);
     if (!p.startsWith('GET ')) continue;
     if (seen.has(p)) out.add(`${p} asked twice`);
@@ -212,12 +216,13 @@ for (const n of SIZES) {
         const paths = served.map((r) => r.path);
         // The route change lasts until the reads the page started have settled, not
         // only until its skeleton is drawn: a read that lands later still moves the page.
-        // The app's poll, and every read after it (each view asks again), is no read of
-        // the route change.
-        const polled = served.findIndex((r) => POLLS.has(r.path));
-        const own = polled < 0 ? served : served.slice(0, polled);
+        // The app's poll, and every read started after it answered (each view asks again),
+        // is no read of the route change; while a poll lands the page draws twice, so the
+        // route change is its own reads.
+        const polled = served.filter((r) => POLLS.has(r.path)).reduce((x, r) => Math.min(x, r.end || Infinity), Infinity);
+        const own = served.filter((r) => !POLLS.has(r.path) && r.start < polled);
         const settled = own.filter((r) => r.end).reduce((x, r) => Math.max(x, r.end - pageStart), 0);
-        const took = Math.max(drawn, Math.round(settled));
+        const took = polled === Infinity ? Math.max(drawn, Math.round(settled)) : Math.round(settled);
         const slowest = served.filter((r) => r.end).reduce<Served | null>((x, r) => (!x || r.end - r.start > x.end - x.start ? r : x), null);
         const problems = [
           ...(await page.getByText(/Too many to draw/).count() ? ['refuses to draw: too many to draw'] : []),
@@ -225,7 +230,7 @@ for (const n of SIZES) {
           // approved mockup's own suite (e2e-mockup vqa) holds the port's typography
           ...(await layoutProblems(page)).filter((p) => !/^text under |px gap, under 8px/.test(p)),
           ...(await listProblems(page)),
-          ...readProblems(paths),
+          ...readProblems(served),
         ];
         if (ASSERT && took > ROUTE_BUDGET[n] && KNOWN_SLOW[e.id]) {
           report.push(`${e.id}: over the ${ROUTE_BUDGET[n]} ms budget, a known exception: ${KNOWN_SLOW[e.id]}`);
