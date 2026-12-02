@@ -262,7 +262,7 @@ func TestSettingsHistoryOfNothing(t *testing.T) {
 	if err := ocireferrer.PushWriteOnce(t.Context(), r, signed, "settings-3"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := e.svc.readSettings(t.Context(), e.repo, ""); err == nil {
+	if _, _, err := e.svc.readDeclaration(t.Context(), declStore{repo: e.repo, prefix: delivery.SettingsTagPrefix}, ""); err == nil {
 		t.Fatal("a bundle that is no statement read")
 	}
 }
@@ -279,11 +279,11 @@ func TestSettingsRegistryUnreachable(t *testing.T) {
 	if _, err := e.svc.settingsHistory(ctx, block.ListQuery{Kind: block.KindSettings, Registry: e.registry}); refusedWith(err) != refusal.RegistryUnreadable {
 		t.Fatalf("history: %v", err)
 	}
-	if _, _, err := e.svc.writeSettings(ctx, nil, e.repo, delivery.SettingsDeclaration{Values: strings.Repeat("x", delivery.MaxSettingsBytes+1)}); err == nil || !strings.Contains(err.Error(), "signing") {
+	if _, _, err := e.svc.writeDeclaration(ctx, nil, declStore{repo: e.repo, prefix: delivery.SettingsTagPrefix}, "", delivery.SettingsDeclaration{Values: strings.Repeat("x", delivery.MaxSettingsBytes+1)}); err == nil || !strings.Contains(err.Error(), "signing") {
 		t.Fatalf("an unsignable declaration: %v", err)
 	}
 	kp := newKeypair(t)
-	if _, _, err := e.svc.writeSettings(ctx, signing.Keyed(kp, ""), e.repo, delivery.SettingsDeclaration{Values: "a: 1\n"}); err == nil || !strings.Contains(err.Error(), "listing") {
+	if _, _, err := e.svc.writeDeclaration(ctx, signing.Keyed(kp, ""), declStore{repo: e.repo, prefix: delivery.SettingsTagPrefix}, "", delivery.SettingsDeclaration{Values: "a: 1\n"}); err == nil || !strings.Contains(err.Error(), "listing") {
 		t.Fatalf("an unreachable registry: %v", err)
 	}
 }
@@ -331,11 +331,11 @@ func tagsAnswer(t *testing.T, status int, body string) string {
 func TestSettingsTagsOfAMissingRepository(t *testing.T) {
 	svc := &Service{sys: sysDeps{refusalRepo: anonRepo}}
 	missing := tagsAnswer(t, http.StatusNotFound, `{"errors":[{"code":"NAME_UNKNOWN","message":"no repo"}]}`)
-	if v, d, err := svc.readSettings(t.Context(), missing, ""); v != nil || d != "" || err != nil {
+	if v, d, err := svc.readDeclaration(t.Context(), declStore{repo: missing, prefix: delivery.SettingsTagPrefix}, ""); v != nil || d != "" || err != nil {
 		t.Fatalf("%v %s %v", v, d, err)
 	}
 	broken := tagsAnswer(t, http.StatusInternalServerError, `{"errors":[{"code":"UNKNOWN","message":"down"}]}`)
-	if _, _, err := svc.readSettings(t.Context(), broken, ""); err == nil {
+	if _, _, err := svc.readDeclaration(t.Context(), declStore{repo: broken, prefix: delivery.SettingsTagPrefix}, ""); err == nil {
 		t.Fatal("a failed listing read as no declaration")
 	}
 }
@@ -351,7 +351,7 @@ func TestSettingsWriteRefusesATakenNumber(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := &Service{sys: sysDeps{refusalRepo: anonRepo}}
-	if _, _, err := svc.writeSettings(t.Context(), signing.Keyed(newKeypair(t), ""), repo, delivery.SettingsDeclaration{Values: "a: 1\n"}); refusedWith(err) != refusal.VersionConflict {
+	if _, _, err := svc.writeDeclaration(t.Context(), signing.Keyed(newKeypair(t), ""), declStore{repo: repo, prefix: delivery.SettingsTagPrefix}, "", delivery.SettingsDeclaration{Values: "a: 1\n"}); refusedWith(err) != refusal.VersionConflict {
 		t.Fatalf("write: %v", err)
 	}
 }

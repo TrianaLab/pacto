@@ -3,9 +3,13 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,18 +18,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-containerregistry/pkg/registry"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/viper"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/internal/authn"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
 // parityPlanner plans a change as the change itself: its declarations are
@@ -91,6 +101,12 @@ func newBlockSurfaces(t *testing.T) *blockSurfaces {
 // newBlockSurfacesOver is the three surfaces over kernel k of svc.
 func newBlockSurfacesOver(t *testing.T, svc *app.Service, k *block.Kernel) *blockSurfaces {
 	t.Helper()
+	return newBlockSurfacesAt(t, svc, k, "reg.io/acme")
+}
+
+// newBlockSurfacesAt is newBlockSurfacesOver with the dashboard on registry.
+func newBlockSurfacesAt(t *testing.T, svc *app.Service, k *block.Kernel, registry string) *blockSurfaces {
+	t.Helper()
 	old := initDynamic
 	t.Cleanup(func() { initDynamic = old })
 	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
@@ -114,7 +130,7 @@ func newBlockSurfacesOver(t *testing.T, svc *app.Service, k *block.Kernel) *bloc
 	t.Cleanup(func() { _ = session.Close() })
 
 	v := viper.New()
-	v.Set("dashboard.registry", "reg.io/acme")
+	v.Set("dashboard.registry", registry)
 	id := identityFor(t, v, "127.0.0.1", nil)
 	id.state = func(context.Context) authn.State { return authn.State{Person: authn.Person{User: "ana"}} }
 	declarer, err := newDashboardDeclarer(v, svc, id, nil)
@@ -315,30 +331,59 @@ func conformanceKinds(t *testing.T) []string {
 	return kinds
 }
 
-// TestLadderRefusalParity: the platform map's own codes reach pacto block
-// plan, pacto_block_plan and POST /api/block/plan from the service's own
-// ladder planner as the same refusals.
-// ponytail: GateAlreadyOnStep needs the gate types a surface reads into
-// BlockCaller.Gates; no surface reads gate blocks until they have a store,
-// so its parity is the planner's (TestGateTypeOncePerStepOnLadderAndPolicyPlans).
+// TestLadderRefusalParity: the platform map's own codes, and
+// GateAlreadyOnStep by the gates the installation published, reach pacto
+// block plan, pacto_block_plan and POST /api/block/plan from the service's
+// own ladder planner as the same refusals.
 func TestLadderRefusalParity(t *testing.T) {
+	noKube(t)
+	srv := httptest.NewServer(registry.New(registry.Logger(log.New(io.Discard, "", 0))))
+	t.Cleanup(srv.Close)
+	host := strings.TrimPrefix(srv.URL, "http://")
+	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
+	reg := host + "/acme"
 	svc := app.NewService(nil, nil)
-	s := newBlockSurfacesOver(t, svc, svc.BlockKernel())
+	publishGates(t, reg)
+	s := newBlockSurfacesAt(t, svc, svc.BlockKernel(), reg)
 	for name, m := range map[string]string{
 		"EnvironmentSelfUpstream": `{"environments":[{"name":"dev","upstreams":["dev"]}],"ladders":[{"name":"web","path":["dev"]}]}`,
 		"LadderNotLinear":         `{"environments":[{"name":"dev"}],"ladders":[{"name":"web","path":["dev","qa"]}]}`,
 		"LadderCycle":             `{"environments":[{"name":"dev"},{"name":"prod"}],"ladders":[{"name":"a","path":["dev","prod"]},{"name":"b","path":["prod","dev"]}]}`,
+		"GateAlreadyOnStep":       `{"environments":[{"name":"dev"},{"name":"prod"}],"ladders":[{"name":"web","path":["dev","prod"],"gates":{"dev>prod":["release","cab"]}}]}`,
 	} {
 		var values map[string]any
 		_ = json.Unmarshal([]byte(m), &values)
-		args := map[string]any{"kind": "ladder", "name": "acme", "registry": "reg.io/acme", "values": values}
-		cli := s.cli(t, "ladder/acme", "--registry", "reg.io/acme", "--values-json", m)
+		args := map[string]any{"kind": "ladder", "name": "acme", "registry": reg, "values": values}
+		cli := s.cli(t, "ladder/acme", "--registry", reg, "--values-json", m)
 		// A refused plan over HTTP answers its refusals alone (422).
 		if mcp, route := s.mcp(t, args), s.route(t, args); !reflect.DeepEqual(cli, mcp) || !reflect.DeepEqual(cli.Refusals, route.Refusals) {
 			t.Errorf("%s:\n cli   %+v\n mcp   %+v\n route %+v", name, cli, mcp, route)
 		}
 		if len(cli.Refusals) != 1 || string(cli.Refusals[0].Code) != name {
 			t.Errorf("%s: %+v", name, cli.Refusals)
+		}
+	}
+}
+
+// publishGates writes two approval gates, release and cab, under reg as
+// the gate publish does, signed by a key: readers take the gate types
+// unverified.
+func publishGates(t *testing.T, reg string) {
+	t.Helper()
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	kp, _ := signing.FromPrivateKey(priv)
+	r, err := remote.NewRepository(reg + "/" + oci.GatesRepository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PlainHTTP = true
+	for _, name := range []string{"release", "cab"} {
+		bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: "type: approval\napprovers: [team:" + name + "]\n", Kind: "policy"})
+		if err == nil {
+			err = ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil), name+"-1")
+		}
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }

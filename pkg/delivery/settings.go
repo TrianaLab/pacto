@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +29,11 @@ type SettingsDeclaration struct {
 	Agent      bool   `json:"agent,omitempty"`
 	OnBehalfOf string `json:"onBehalfOf,omitempty"`
 	RollbackOf string `json:"rollbackOf,omitempty"`
+	// Kind is the block kind a declaration of another installation
+	// document carries (ladder, policy), "" for the settings: a reader of
+	// one kind refuses another's, so a signed platform map is never read as
+	// settings.
+	Kind string `json:"kind,omitempty"`
 }
 
 // SettingsStatement is a signed settings declaration; its one subject is
@@ -57,9 +63,18 @@ func SignSettings(ctx context.Context, s Signer, d SettingsDeclaration) ([]byte,
 // OpenSettings verifies a settings declaration bundle with verify and
 // returns its declaration, once its subject is the digest of its values.
 func OpenSettings(bundle []byte, verify func(bundle []byte) error) (SettingsDeclaration, error) {
+	return OpenDeclaration(bundle, "", verify)
+}
+
+// OpenDeclaration is OpenSettings for the declaration of kind ("" for the
+// settings): one that declares another kind is refused.
+func OpenDeclaration(bundle []byte, kind string, verify func(bundle []byte) error) (SettingsDeclaration, error) {
 	var st SettingsStatement
 	if _, err := openStatement(bundle, PredicateSettings, &st); err != nil {
 		return SettingsDeclaration{}, err
+	}
+	if st.Predicate.Kind != kind {
+		return SettingsDeclaration{}, fmt.Errorf("it declares %s, not %s", cmp.Or(st.Predicate.Kind, "settings"), cmp.Or(kind, "settings"))
 	}
 	if err := verify(bundle); err != nil {
 		return SettingsDeclaration{}, fmt.Errorf("signature: %w", err)
@@ -73,10 +88,14 @@ func OpenSettings(bundle []byte, verify func(bundle []byte) error) (SettingsDecl
 
 // NewestSettingsTag is the settings-<n> tag with the highest n among tags
 // and that n, ("", 0) when none is one.
-func NewestSettingsTag(tags []string) (string, int) {
+func NewestSettingsTag(tags []string) (string, int) { return NewestTag(tags, SettingsTagPrefix) }
+
+// NewestTag is the <prefix><n> tag with the highest n among tags and that
+// n, ("", 0) when none is one.
+func NewestTag(tags []string, prefix string) (string, int) {
 	newest, high := "", 0
 	for _, t := range tags {
-		rest, ok := strings.CutPrefix(t, SettingsTagPrefix)
+		rest, ok := strings.CutPrefix(t, prefix)
 		n, err := strconv.Atoi(rest)
 		if ok && err == nil && n > high && strconv.Itoa(n) == rest {
 			newest, high = t, n

@@ -74,8 +74,9 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 	return out, nil
 }
 
-// Publish refuses: gates, agent access and the platform map are planned and
-// checked here; only settings publish a signed declaration (settingsPlanner).
+// Publish refuses: agent access is planned and checked here; settings, the
+// platform map and gates publish a signed declaration (settingsPlanner,
+// ladderPlanner, policyPlanner).
 func (p documentPlanner) Publish(context.Context, block.Plan, block.Approval) (block.Ref, error) {
 	return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "plan", "a "+string(p.kind)+" document is planned and checked here; this Pacto does not publish it yet")
 }
@@ -92,6 +93,7 @@ func (p documentPlanner) Publish(context.Context, block.Plan, block.Approval) (b
 type ladderPlanner struct {
 	documentPlanner
 	uses func(context.Context, block.Kind, block.Ref) ([]block.Use, error)
+	s    *Service
 }
 
 // Plan is the document plan of c, with the map checked and the offerings
@@ -106,6 +108,10 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	if err != nil || len(out.Refusals) > 0 {
 		return out, err
 	}
+	d := out.Detail.(DocumentPlan)
+	d.Base = bc.MapBase
+	out.Detail = d
+	out.IntentDigest = filesDigest(map[string][]byte{"ladder.yaml": out.Declarations, "base": []byte(d.Base)})
 	next, _ := block.ParsePlatformMap(c.Edit.Values) // CheckDocument accepted its shape
 	out.Refusals = append(next.Check(), stepGates(next, bc.Gates)...)
 	if bc.Map == nil {
@@ -118,6 +124,17 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	}
 	p.environmentsUsed(ctx, c.Registry, *bc.Map, next, &out)
 	return out, nil
+}
+
+// Publish signs the platform map as the caller (a person: every key of the
+// map is one only a person changes) and pushes it as the next ladder-<n>
+// of <registry>/pacto-ladder, over the map the plan read.
+func (p ladderPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	fresh, err := republish(ctx, p.Plan, pl)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	return p.s.publishDeclaration(ctx, ladderStore(pl.Change.Registry), pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
 }
 
 // environmentsUsed appends EnvironmentInUse for each environment of was
@@ -142,7 +159,10 @@ func (p ladderPlanner) environmentsUsed(ctx context.Context, registry string, wa
 // policyPlanner plans a gate: the document plan, and GateAlreadyOnStep for
 // each segment of the installed map that lists the gate beside another of
 // the type it now has (by the gate types the caller read).
-type policyPlanner struct{ documentPlanner }
+type policyPlanner struct {
+	documentPlanner
+	s *Service
+}
 
 // Plan is the document plan of c, with the steps the gate sits on checked.
 func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
@@ -156,6 +176,30 @@ func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	types[c.Name], _ = c.Edit.Values["type"].(string) // CheckDocument accepted its shape: every gate has a type
 	out.Refusals = stepGates(*bc.Map, types)
 	return out, nil
+}
+
+// Publish signs the gate as the caller (a person) and pushes it as the
+// next <name>-<n> of <registry>/pacto-gates.
+// ponytail: the base is the newest gate at publish time, so of two people
+// publishing one gate at once the last wins; read it at plan if gates are
+// edited concurrently.
+func (p policyPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
+	fresh, err := republish(ctx, p.Plan, pl)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	st := gateStore(pl.Change.Registry, pl.Change.Name)
+	switch {
+	case pl.Change.Name == "":
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "name", "a gate is published by its name, which a ladder step references: pass one")
+	case st.repo != "":
+		d := fresh.Detail.(DocumentPlan)
+		if _, d.Base, err = p.s.readDeclaration(ctx, st, ""); err != nil {
+			return block.Ref{}, refusal.New(refusal.RegistryUnreadable, st.repo, "reading the gate "+pl.Change.Name+" in "+st.repo+": "+err.Error())
+		}
+		fresh.Detail = d
+	}
+	return p.s.publishDeclaration(ctx, st, pl.Change.Edit.Values, fresh.Detail.(DocumentPlan), a)
 }
 
 // stepGates is GateAlreadyOnStep for each ladder segment of m that holds
@@ -216,6 +260,11 @@ type settingsPlanner struct {
 	s *Service
 }
 
+// settingsStore is where the settings declarations live.
+func settingsStore(registry string) declStore {
+	return declStore{repo: settingsRepo(registry), prefix: delivery.SettingsTagPrefix}
+}
+
 // settingsRepo is the settings repository under registry, "" without one.
 func settingsRepo(registry string) string {
 	if registry == "" {
@@ -235,7 +284,7 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	var was map[string]any
 	base := ""
 	if repo != "" {
-		newest, digest, err := p.s.readSettings(ctx, repo, "")
+		newest, digest, err := p.s.readDeclaration(ctx, settingsStore(c.Registry), "")
 		if err != nil {
 			return block.Plan{}, refusal.New(refusal.RegistryUnreadable, repo, "reading the newest settings declaration in "+repo+": "+err.Error()+"; what the change changes is unknown")
 		}
@@ -279,7 +328,7 @@ func (p settingsPlanner) values(ctx context.Context, repo string, c block.Change
 		return nil, "", refusal.New(refusal.ArgumentInvalid, "registry", "a rollback reads the declaration from <registry>/pacto-settings: pass --registry")
 	}
 	dgst := c.Start.Revision.Digest
-	values, _, err := p.s.readSettings(ctx, repo, dgst)
+	values, _, err := p.s.readDeclaration(ctx, declStore{repo: repo, prefix: delivery.SettingsTagPrefix}, dgst)
 	if err == nil && values == nil {
 		err = errors.New("no settings declaration has that digest")
 	}
@@ -311,63 +360,39 @@ func settingsAsCode(rel workloadmanager.Object, d DocumentPlan, values map[strin
 // SettingNeedsPerson unless a person signs, and an unsigned declaration is
 // never written.
 func (p settingsPlanner) Publish(ctx context.Context, pl block.Plan, a block.Approval) (block.Ref, error) {
-	fresh, err := p.Plan(ctx, pl.Change)
+	fresh, err := republish(ctx, p.Plan, pl)
 	if err != nil {
 		return block.Ref{}, err
-	}
-	if len(fresh.Refusals) > 0 {
-		return block.Ref{}, &fresh.Refusals[0]
-	}
-	if fresh.IntentDigest != pl.IntentDigest {
-		return block.Ref{}, refusal.New(refusal.PlanStale, "plan", "the settings or the newest declaration moved since the plan: plan the change again and review the new plan")
 	}
 	d := fresh.Detail.(DocumentPlan)
-	repo := settingsRepo(pl.Change.Registry)
-	switch {
-	case d.OwnedBy != "":
+	st := settingsStore(pl.Change.Registry)
+	if d.OwnedBy != "" {
 		return block.Ref{}, refusal.New(refusal.SourceOwnedByParent, "settings", d.OwnedBy+" applies Pacto's release: commit the plan's declarations there; Pacto published nothing")
-	case repo == "":
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "registry", "the settings declaration is published to <registry>/pacto-settings: pass --registry")
 	}
-	bc := BlockCallerOf(ctx)
-	o := bc.Declare.Signing
-	o.Login, o.Draft = bc.Declare.Login, bc.Declare.Draft || a.Agent
-	c, err := p.s.declareSigner(ctx, o, a.Agent)
-	switch {
-	case err != nil:
-		return block.Ref{}, err
-	case c.Source == signerNone:
-		return block.Ref{}, refusal.New(refusal.SignerUnavailable, "--sign-key", "a settings declaration is signed, and "+c.Why+": log in, or pass --sign-key for keys no person must decide")
-	case len(d.NeedsPerson) > 0 && (a.Agent || c.Class != delivery.ClassHuman):
-		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, d.NeedsPerson[0], "only a person changes "+strings.Join(d.NeedsPerson, ", ")+": hand the plan to a person, who publishes it")
-	}
-	values, _, _ := p.values(ctx, repo, pl.Change) // Plan read them a moment ago
-	doc, _ := yaml.Marshal(values)                 // decoded values always marshal
-	tag, dgst, err := p.s.writeSettings(ctx, c.Signer, repo, delivery.SettingsDeclaration{Values: string(doc), Agent: a.Agent,
-		OnBehalfOf: a.OnBehalfOf, RollbackOf: d.RollbackOf})
+	values, _, err := p.values(ctx, st.repo, pl.Change) // Plan read them a moment ago
 	if err != nil {
 		return block.Ref{}, err
 	}
-	return block.Ref{Repo: repo, Version: tag, Digest: dgst}, nil
+	return p.s.publishDeclaration(ctx, st, values, d, a)
 }
 
-// readSettings reads the values of the settings declaration ref names in
-// repo (a digest; the newest settings-<n> when ""), and its digest: nil
+// readDeclaration reads the values of the declaration ref names in st (a
+// tag or digest; the newest <prefix><n> when ""), and its digest: nil
 // values when the repository holds none.
 // ponytail: read unverified; the plan's diff is advisory, and the operator
 // verifies every declaration and refuses a sensitive change no person
 // signed whatever the plan said.
-func (s *Service) readSettings(ctx context.Context, repo, ref string) (map[string]any, string, error) {
-	r, err := s.writeRepo(nil, repo)
+func (s *Service) readDeclaration(ctx context.Context, st declStore, ref string) (map[string]any, string, error) {
+	r, err := s.writeRepo(nil, st.repo)
 	if err != nil {
 		return nil, "", err
 	}
 	if ref == "" {
-		tags, err := settingsTags(ctx, r)
+		tags, err := declarationTags(ctx, r, st.prefix)
 		if err != nil {
 			return nil, "", err
 		}
-		if ref, _ = delivery.NewestSettingsTag(tags); ref == "" {
+		if ref, _ = delivery.NewestTag(tags, st.prefix); ref == "" {
 			return nil, "", nil
 		}
 	}
@@ -378,21 +403,21 @@ func (s *Service) readSettings(ctx context.Context, repo, ref string) (map[strin
 	if err != nil {
 		return nil, "", err
 	}
-	d, err := delivery.OpenSettings(bundle, func([]byte) error { return nil })
+	d, err := delivery.OpenDeclaration(bundle, st.kind, func([]byte) error { return nil })
 	var values map[string]any
 	if err == nil {
 		err = yaml.Unmarshal([]byte(d.Values), &values)
 	}
 	if err != nil {
-		return nil, "", fmt.Errorf("%s@%s: %w", repo, desc.Digest, err)
+		return nil, "", fmt.Errorf("%s@%s: %w", st.repo, desc.Digest, err)
 	}
 	return values, desc.Digest.String(), nil
 }
 
-// settingsTags are repo's settings-<n> tags: none in a repository the
-// registry does not hold.
-func settingsTags(ctx context.Context, r *remote.Repository) ([]string, error) {
-	tags, err := ocireferrer.Tags(ctx, r, delivery.SettingsTagPrefix)
+// declarationTags are repo's tags that start with prefix: none in a
+// repository the registry does not hold.
+func declarationTags(ctx context.Context, r *remote.Repository, prefix string) ([]string, error) {
+	tags, err := ocireferrer.Tags(ctx, r, prefix)
 	if ocireferrer.RepositoryNotFound(err) {
 		return nil, nil
 	}
@@ -409,7 +434,7 @@ func (s *Service) settingsHistory(ctx context.Context, q block.ListQuery) (block
 	r, err := s.writeRepo(nil, repo)
 	var tags []string
 	if err == nil {
-		tags, err = settingsTags(ctx, r)
+		tags, err = declarationTags(ctx, r, delivery.SettingsTagPrefix)
 	}
 	if err != nil {
 		return block.ListPage{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error())
@@ -429,7 +454,7 @@ func (s *Service) settingsHistory(ctx context.Context, q block.ListQuery) (block
 		if !slices.Contains(tags, tag) {
 			continue
 		}
-		values, dgst, err := s.readSettings(ctx, repo, tag)
+		values, dgst, err := s.readDeclaration(ctx, settingsStore(q.Registry), tag)
 		if err != nil {
 			page.Partial = "reading " + repo + ":" + tag + ": " + err.Error()
 			continue

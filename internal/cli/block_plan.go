@@ -283,8 +283,26 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 	bc := app.BlockCaller{Declare: req, Seen: &app.BlockSeen{}}
 	if c.Kind == block.KindSettings && strings.HasPrefix(req.Detected, "k8s:") && dyn != nil {
 		bc.Release, err = app.PactoRelease(ctx, dyn, req.Detected)
+		return bc, err
 	}
-	return bc, err
+	return bc, installedPlatform(ctx, svc, c, &bc)
+}
+
+// installedPlatform fills bc with what the installation published under
+// c's registry that a ladder or gate plan is checked against: the platform
+// map and the gate types. Nothing is read without a registry.
+// ponytail: an offering plan still reads no map (its availability per
+// environment stays unjudged); read it here once offering plans run
+// against a reachable registry everywhere.
+func installedPlatform(ctx context.Context, svc *app.Service, c block.Change, bc *app.BlockCaller) error {
+	if c.Registry == "" || (c.Kind != block.KindLadder && c.Kind != block.KindPolicy) {
+		return nil
+	}
+	var err error
+	if bc.Map, bc.MapBase, err = svc.InstalledMap(ctx, c.Registry); err == nil {
+		bc.Gates, err = svc.InstalledGates(ctx, c.Registry)
+	}
+	return err
 }
 
 // goldenPathCreate is what a golden-path start creates with: the template

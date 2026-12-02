@@ -27,6 +27,12 @@ const (
 	// settings-<n> tag each. A person (or an agent, for keys no person must
 	// decide) writes it through the block kernel; the operator only reads it.
 	SettingsRepository = "pacto-settings"
+	// LadderRepository holds the signed platform map, one ladder-<n> tag
+	// each, and GatesRepository the signed gates, one <gate>-<n> tag each.
+	// A person writes them through the block kernel; the operator only
+	// reads them.
+	LadderRepository = "pacto-ladder"
+	GatesRepository  = "pacto-gates"
 )
 
 // maxManifestBytes bounds how much of a manifest body the push scope reads to

@@ -45,6 +45,16 @@ func TestSettingsDeclarationRoundTrip(t *testing.T) {
 	if _, err := delivery.OpenSettings(snap, verify); err == nil {
 		t.Fatal("a target snapshot opened as a settings declaration")
 	}
+	ladder, _ := delivery.SignSettings(t.Context(), s, delivery.SettingsDeclaration{Values: "ladders: []\n", Kind: "ladder"})
+	if _, err := delivery.OpenSettings(ladder, verify); err == nil || !strings.Contains(err.Error(), "declares ladder, not settings") {
+		t.Fatalf("a signed platform map opened as settings: %v", err)
+	}
+	if got, err := delivery.OpenDeclaration(ladder, "ladder", verify); err != nil || got.Kind != "ladder" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := delivery.OpenDeclaration(b, "policy", verify); err == nil || !strings.Contains(err.Error(), "declares settings, not policy") {
+		t.Fatalf("the settings opened as a gate: %v", err)
+	}
 	if _, err := delivery.SignSettings(t.Context(), s, delivery.SettingsDeclaration{Values: strings.Repeat("x", delivery.MaxSettingsBytes+1)}); err == nil {
 		t.Fatal("an oversized document was signed")
 	}
@@ -61,6 +71,9 @@ func TestSettingsDeclarationRoundTrip(t *testing.T) {
 func TestNewestSettingsTag(t *testing.T) {
 	if tag, n := delivery.NewestSettingsTag([]string{"settings-2", "settings-10", "settings-011", "settings-x", "latest"}); tag != "settings-10" || n != 10 {
 		t.Fatalf("newest = %s %d", tag, n)
+	}
+	if tag, n := delivery.NewestTag([]string{"canary-3", "canary-1-2", "canary-12"}, "canary-"); tag != "canary-12" || n != 12 {
+		t.Fatalf("%s %d", tag, n)
 	}
 	if tag, n := delivery.NewestSettingsTag(nil); tag != "" || n != 0 {
 		t.Fatalf("newest of none = %s %d", tag, n)

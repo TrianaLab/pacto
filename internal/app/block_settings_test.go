@@ -112,7 +112,7 @@ func TestLadderPlanRefusesRemovingAnOfferingInUse(t *testing.T) {
 		return nil, errors.New("boom")
 	}
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &installed})
-	pl := ladderPlanner{documentPlanner{block.KindLadder}, uses}
+	pl := ladderPlanner{documentPlanner{block.KindLadder}, uses, nil}
 	p, err := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "acme", Registry: "reg.io/acme", Edit: &block.Edit{Values: next.Values()}})
 	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.OfferingInUse || p.Refusals[0].Path != "environments.dev.offerings.postgresql" ||
 		!strings.Contains(p.Refusals[0].Message, "1 you cannot see") {
@@ -136,7 +136,7 @@ func TestLadderPlanRefusesRemovingAnOfferingInUse(t *testing.T) {
 func TestLadderPlanChecksTheMap(t *testing.T) {
 	pl := ladderPlanner{documentPlanner{block.KindLadder}, func(context.Context, block.Kind, block.Ref) ([]block.Use, error) {
 		return []block.Use{{Service: "orders"}}, nil
-	}}
+	}, nil}
 	self := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev", Upstreams: []string{"dev"}}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev"}}}}
 	p, err := pl.Plan(t.Context(), block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: self.Values()}})
 	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.EnvironmentSelfUpstream {
@@ -160,7 +160,7 @@ func TestGateTypeOncePerStepOnLadderAndPolicyPlans(t *testing.T) {
 		Ladders: []block.MapLadder{{Name: "web", Path: []string{"staging", "production"}, Gates: map[string][]string{"staging>production": {"two-approvers", "freeze", "managers"}}}}}
 	gates := map[string]string{"two-approvers": "approval", "freeze": "window", "managers": "approval"}
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Gates: gates})
-	lp := ladderPlanner{documentPlanner{block.KindLadder}, nil}
+	lp := ladderPlanner{documentPlanner{block.KindLadder}, nil, nil}
 	p, err := lp.Plan(ctx, block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: m.Values()}})
 	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.GateAlreadyOnStep || p.Refusals[0].Path != "ladders.web.gates.staging>production" {
 		t.Fatalf("ladder: %+v %v", p.Refusals, err)
@@ -170,7 +170,7 @@ func TestGateTypeOncePerStepOnLadderAndPolicyPlans(t *testing.T) {
 	}
 	delete(gates, "managers")
 	ctx = WithBlockCaller(t.Context(), BlockCaller{Map: &m, Gates: gates})
-	pp := policyPlanner{documentPlanner{block.KindPolicy}}
+	pp := policyPlanner{documentPlanner{block.KindPolicy}, nil}
 	p, err = pp.Plan(ctx, block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "approval", "approvers": []any{"team:release"}}}})
 	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.GateAlreadyOnStep || !strings.Contains(p.Refusals[0].Message, "two-approvers") {
 		t.Fatalf("policy: %+v %v", p.Refusals, err)
