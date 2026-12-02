@@ -92,6 +92,18 @@ the plan names a version of that consumer to ship first, shown in the
 dashboard as **Update these first**. Pacto never promotes the other service
 itself.
 
+### Gates on the way to production { #readiness-gate }
+
+`pacto.impact` checks the version against the range each consumer in the
+environment accepts. On a promote into a production Stage, `pacto.readiness`
+then reads the version's declared
+[readiness](../../contract-reference/index.md#readiness). A score below
+`minScore` or an expired assessment ends in `READINESS_BELOW_MINIMUM`, which
+names the missing claims and rejects the promote; nobody can accept it. No
+readable readiness ends in `READINESS_UNKNOWN`, which holds the promote for a
+person. A failed gate refuses the operation with
+[`GateFailed`](../../refusal-reference.md#delivery).
+
 </section>
 <section data-for="propose" data-kicker="Step 3 of 4" markdown>
 

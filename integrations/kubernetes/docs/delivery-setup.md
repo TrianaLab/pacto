@@ -117,7 +117,7 @@ raises a rollback (`RollbackRaised`), freezes (`Frozen`) or stops being watched
 It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
 ([when](../../contract-reference/index.md#create-list-compare-and-retire)).
 
-## Pgrading
+## Upgrading
 
 - [Upgrade the operator](installation.md#upgrade-with-helm) as usual: `helm upgrade` updates the
   delivery CRDs; `helm.sh/resource-policy: keep` keeps them, their history
@@ -619,11 +619,11 @@ predicate:
       namespace: "{service}-{environment}"
 ```
 
-## Platform mode { #delivery-platform }
+## Platform mode: Stages and Flux objects { #delivery-platform }
 
 <!-- TODO(494-rebase): 511-S9 renames profile idp to platform; write profile: platform (and its values) here once it lands. -->
 
-This page covers what the promoter creates under `profile: idp`, on top of the
+This section covers what the promoter creates under `profile: idp`, on top of the
 placement and Stages in
 [Delivery reference: environments](#delivery-environments).
 

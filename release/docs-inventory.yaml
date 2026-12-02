@@ -1136,7 +1136,7 @@
 - path: integrations/kubernetes/docs/delivery-operations.md
   type: guide
   audience: platform
-  job: 'Deliver a change through Stages: status, candidates, plans, approvals, GitOps and Kargo gates, roll back and leave.'
+  job: 'Deliver a change through Stages: status, candidates, plans, the readiness gate, approvals, GitOps and Kargo gates, roll back and leave.'
   duplicates:
   - integrations/kubernetes/docs/delivery-status.md
   - integrations/kubernetes/docs/delivery-exit.md
