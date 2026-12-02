@@ -308,12 +308,29 @@ func deliveryRows() []surfaceRow {
 	)
 }
 
+// whyDay2Params says where a day-2 parameter is on the dashboard surface.
+const whyDay2Params = "the dashboard sends the day-2 parameters together in body.params, the row of --replicas"
+
 func deliveryWriteRows() []surfaceRow {
 	const plan, propose = "POST /api/delivery/plan", "POST /api/delivery/operations"
 	return slices.Concat(
 		body("delivery plan", "pacto_delivery_operation_plan", plan, "", "from", "on-behalf-of", "reason", "stage", "to", "type", "undoes"),
 		body("delivery propose", "pacto_delivery_operation_propose", propose, "", "from", "intent-digest", "name", "on-behalf-of", "reason", "stage", "to", "type", "undoes"),
 		[]surfaceRow{
+			{"delivery plan --replicas", "pacto_delivery_operation_plan.replicas", plan + " body.params", ""},
+			{"delivery plan --idempotency-key", "pacto_delivery_operation_plan.idempotency_key", plan + " body.idempotencyKey", ""},
+			{"delivery plan --expires-at", "pacto_delivery_operation_plan.expires_at", "", whyDay2Params},
+			{"delivery plan --claim", "pacto_delivery_operation_plan.claim", "", whyDay2Params},
+			{"delivery plan --key", "pacto_delivery_operation_plan.key", "", whyDay2Params},
+			{"delivery plan --role", "pacto_delivery_operation_plan.role", "", whyDay2Params},
+			{"delivery plan --minutes", "pacto_delivery_operation_plan.minutes", "", whyDay2Params},
+			{"delivery propose --replicas", "pacto_delivery_operation_propose.replicas", propose + " body.params", ""},
+			{"delivery propose --idempotency-key", "pacto_delivery_operation_propose.idempotency_key", propose + " body.idempotencyKey", ""},
+			{"delivery propose --expires-at", "pacto_delivery_operation_propose.expires_at", "", whyDay2Params},
+			{"delivery propose --claim", "pacto_delivery_operation_propose.claim", "", whyDay2Params},
+			{"delivery propose --key", "pacto_delivery_operation_propose.key", "", whyDay2Params},
+			{"delivery propose --role", "pacto_delivery_operation_propose.role", "", whyDay2Params},
+			{"delivery propose --minutes", "pacto_delivery_operation_propose.minutes", "", whyDay2Params},
 			{"delivery plan --correlation-id", "pacto_delivery_operation_plan.correlation_id", plan + " body.correlationID", ""},
 			{"delivery propose --correlation-id", "pacto_delivery_operation_propose.correlation_id", propose + " body.correlationID", ""},
 			{"delivery plan --cause-verdict", "pacto_delivery_operation_plan.cause_verdict", plan + " body.cause", ""},

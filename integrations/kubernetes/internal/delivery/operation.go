@@ -336,6 +336,11 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,
 			reason: "SignerConfirmed: a person confirmed that " + op.Spec.Params.Publisher.Subject + " may publish " + stage.Spec.Service.Name})
 	}
+	if delivery.IsDay2(op.Spec.Type) {
+		// A day-2 operation moves no pointer, so another promotion owner
+		// does not stop it, and it takes no lock.
+		return r.day2(ctx, op, stage)
+	}
 	if res, done, err := r.gateOnly(ctx, op, stage, recheck); done {
 		return res, err
 	}

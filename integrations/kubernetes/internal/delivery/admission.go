@@ -78,6 +78,9 @@ func (r *OperationReconciler) refusal(ctx context.Context, op *dv1.Operation, st
 	if reason, err := r.causeRefusal(ctx, op, stage); reason != "" || err != nil {
 		return reason, err
 	}
+	if reason := delivery.AdmitDay2(s, stage.Namespace, r.now(), r.Policy.BreakGlassMinutes); reason != "" {
+		return reason, nil
+	}
 	if reason := delivery.AdmitAcknowledge(s, stage.Spec); reason != "" {
 		return reason, nil
 	}

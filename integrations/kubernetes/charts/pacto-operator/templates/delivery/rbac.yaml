@@ -92,6 +92,15 @@ rules:
   - apiGroups: [apps]
     resources: [deployments, statefulsets, replicasets, daemonsets]
     verbs: [get]
+  {{- if include "pacto-operator.platform" . }}
+  # Profile platform runs day-2 operations: a restart sets the pod template's
+  # restartedAt and a scale-override a temporary spec.replicas on the Stage's
+  # workload. It never creates or deletes one. Under govern Pacto writes no
+  # workload and a day-2 operation that would is refused with the command.
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets]
+    verbs: [patch]
+  {{- end }}
   - apiGroups: [batch]
     resources: [jobs, cronjobs]
     verbs: [get]

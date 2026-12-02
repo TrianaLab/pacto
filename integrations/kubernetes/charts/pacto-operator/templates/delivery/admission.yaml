@@ -190,6 +190,16 @@ spec:
       message: {{ include "pacto-operator.refusal.NotPermitted" "only a person, break-glass or the promoter may freeze a Stage; agents may not" | quote }}
       reason: Forbidden
     - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/break-glass' ||
+        (!variables.agent && request.userInfo.username != '{{ $controller }}' && has(object.spec.reason) && size(object.spec.reason) > 0)
+      message: {{ include "pacto-operator.refusal.NotPermitted" "only a person asks for break-glass, with a reason; agents and the promoter may not" | quote }}
+      reason: Forbidden
+    - expression: >-
+        object.spec.type != 'delivery.pacto.trianalab.io/resume' || variables.breakGlass ||
+        (!variables.agent && request.userInfo.username != '{{ $controller }}')
+      message: {{ include "pacto-operator.refusal.NotPermitted" "only a person or break-glass may resume delivery on a Stage; agents and the promoter may not" | quote }}
+      reason: Forbidden
+    - expression: >-
         object.spec.type != 'delivery.pacto.trianalab.io/autonomy' || variables.breakGlass ||
         (request.userInfo.username == '{{ $controller }}' ? variables.stepsDown : !(variables.agent && variables.levelTo == 'observe'))
       message: {{ include "pacto-operator.refusal.NotPermitted" "the promoter only steps a Stage down one level from an automatic level, and an agent never lowers a Stage to observe" | quote }}

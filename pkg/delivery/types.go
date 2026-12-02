@@ -46,6 +46,19 @@ const (
 	// TypeRelease is adopt's inverse: it switches the applier back to the
 	// source the adopt recorded, once the declaration is removed.
 	TypeRelease = "delivery.pacto.trianalab.io/release"
+	// Day-2 operations: they change what runs now, never what is declared.
+	// TypeRestart rolls the Stage's workload out again.
+	TypeRestart = "delivery.pacto.trianalab.io/restart"
+	// TypeScaleOverride sets a temporary replica count, reverted at expiresAt.
+	TypeScaleOverride = "delivery.pacto.trianalab.io/scale-override"
+	// TypeRotateSecret hands a rotation to the secrets-store offering.
+	TypeRotateSecret = "delivery.pacto.trianalab.io/rotate-secret"
+	// TypePause stops delivery on a Stage until a TypeResume.
+	TypePause  = "delivery.pacto.trianalab.io/pause"
+	TypeResume = "delivery.pacto.trianalab.io/resume"
+	// TypeBreakGlass is the only way to elevate: a time-boxed token for a
+	// fixed role in the Stage's namespace, approved by another person.
+	TypeBreakGlass = "delivery.pacto.trianalab.io/break-glass"
 )
 
 // Gate ids.
@@ -302,6 +315,87 @@ var tier0 = []OperationType{
 	},
 }
 
+// day2Floor is the floor every day-2 type shares: agents prepare, people
+// approve.
+const day2Floor = "an agent only prepares it: a person other than the agent and the person it acts for approves; a person or break-glass runs it at once"
+
+var day2 = []OperationType{
+	{
+		ID: TypeRestart, Version: "1.0.0", Facet: FacetWorkload,
+		Description:       "Roll the Stage's workload out again. What is declared does not change, so it is no drift. A retried restart with the same idempotency key is a no-op.",
+		Params:            []string{},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     day2Floor,
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeScaleOverride, Version: "1.0.0", Facet: FacetWorkload,
+		Description:       "Set a temporary replica count on the Stage's workload, reverted automatically at expiresAt. It needs a reason; a permanent change is a contract or values change. Refused (ApplierConflict) while the applier owns spec.replicas and would revert it.",
+		Params:            []string{"replicas", "expiresAt"},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     day2Floor,
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeRotateSecret, Version: "1.0.0", Facet: FacetSecret,
+		Description:       "Hand the rotation of one key of a secrets-store offering claim to the offering's adapter. No value is ever written into the operation or its record; consumers restart through restart.",
+		Params:            []string{"claim", "key"},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     day2Floor,
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypePause, Version: "1.0.0", Facet: FacetPause,
+		Description:       "Stop delivery on the Stage: every promote, rollback, provision, adopt and release is refused until a resume. Break-glass override still works.",
+		Params:            []string{},
+		Raisers:           []ActorClass{ClassHuman, ClassAgent, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     day2Floor,
+		Inverse:           TypeResume,
+		Cancellable:       "until it applies",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeResume, Version: "1.0.0", Facet: FacetPause,
+		Description:       "Resume delivery on a paused Stage.",
+		Params:            []string{},
+		Raisers:           []ActorClass{ClassHuman, ClassBreakGlass},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "none; only a person or break-glass",
+		Inverse:           TypePause,
+		Cancellable:       "until it applies",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeBreakGlass, Version: "1.0.0", Facet: FacetAccess,
+		Description:       "The only way to elevate; never edit RBAC directly. Asks for a token of the chart's break-glass ServiceAccount for one fixed role in the Stage's namespace, valid for minutes (at most the installation's window), with a reason. The token expires on its own, with no operator; the operator holds no bind or escalate.",
+		Params:            []string{"namespace", "role", "minutes"},
+		Raisers:           []ActorClass{ClassHuman},
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "always a person other than the requester and the person an agent acts for",
+		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+}
+
 // AdmitAcknowledge says why an acknowledge cannot be admitted on a Stage, or
 // "": the Stage must follow records from another cluster, the record must be
 // a record id and a person must say why. Who may raise it is MayRaise and,
@@ -326,11 +420,11 @@ func validRecordID(id string) bool {
 }
 
 // Types returns the operation types.
-func Types() []OperationType { return slices.Clone(tier0) }
+func Types() []OperationType { return slices.Concat(tier0, day2) }
 
 // TypeByID returns the operation type with the given id.
 func TypeByID(id string) (OperationType, bool) {
-	for _, t := range tier0 {
+	for _, t := range slices.Concat(tier0, day2) {
 		if t.ID == id {
 			return t, true
 		}
@@ -407,6 +501,9 @@ type ClassPolicy struct {
 	// delivery.environments.ladder. ProductionEnvironment reads them, so the
 	// promoter, every client and the provisioning floor agree.
 	ProductionEnvironments []string `json:"productionEnvironments,omitempty"`
+	// BreakGlassMinutes is the longest break-glass elevation
+	// (delivery.breakGlass.windowMinutes); zero means break-glass is off.
+	BreakGlassMinutes int32 `json:"breakGlassMinutes,omitempty"`
 }
 
 // PersonSigner is one issuer whose keyless certificates may sign an

@@ -85,12 +85,18 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.cause.verdict.phase` | `string` | yes |  | `pre`, `verify` |  |
 | `spec.cause.verdict.result` | `string` | yes |  | `Pass`, `Fail`, `Unknown` | Result is a gate verdict. |
 | `spec.correlationID` | `string` | no |  |  |  |
-| `spec.facet` | `string` | yes |  | `pointer`, `freeze`, `level`, `upstream`, `trust`, `ramp`, `provision`, `source` |  |
+| `spec.facet` | `string` | yes |  | `pointer`, `freeze`, `level`, `upstream`, `trust`, `ramp`, `provision`, `source`, `workload`, `secret`, `pause`, `access` |  |
+| `spec.idempotencyKey` | `string` | no |  |  | IdempotencyKey makes a retried day-2 operation a no-op: a second operation of the same type on the same Stage with the same key concludes Succeeded without acting. It is not part of the intent. |
 | `spec.intentDigest` | `string` | no |  |  | IntentDigest is what plan() returned; the promoter recomputes it. |
 | `spec.onBehalfOf` | `object` | no |  |  | Principal is a person an agent says it acts for. It is asserted, never verified. |
 | `spec.onBehalfOf.user` | `string` | yes |  |  |  |
 | `spec.params` | `object` | no |  |  | Params are the operation parameters. On the pointer facet From and To are OCI manifest digests; on the level facet they are level names; on the provision facet they are full consumer contract references (&lt;repo&gt;@sha256:&lt;digest&gt;), the revision provisioned before and the one running now, never deploy-artifact digests. |
+| `spec.params.claim` | `string` | no |  |  | Claim is the secrets-store offering claim a rotate-secret rotates. |
+| `spec.params.expiresAt` | `string` | no |  |  | ExpiresAt is when a scale-override is reverted (RFC 3339). |
 | `spec.params.from` | `string` | no |  |  |  |
+| `spec.params.key` | `string` | no |  |  | Key is the key of Claim a rotate-secret rotates. Never a value. |
+| `spec.params.minutes` | `integer` | no |  |  | Minutes is how long a break-glass elevation lasts. |
+| `spec.params.namespace` | `string` | no |  |  | Namespace is where a break-glass elevates: the Stage's own. |
 | `spec.params.planDigest` | `string` | no |  |  | PlanDigest is the ProvisionPlanDigest of the resource changes a provision operation was raised for, so its intent digest, and every approval, covers them. |
 | `spec.params.publisher` | `object` | no |  |  | Publisher is the signer a trust operation asks a person to confirm. |
 | `spec.params.publisher.ci` | `boolean` | no |  |  |  |
@@ -101,6 +107,8 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.params.publisher.repository` | `string` | no |  |  |  |
 | `spec.params.publisher.subject` | `string` | yes |  |  |  |
 | `spec.params.record` | `string` | no |  |  | Record is the id of the upstream stand-in an acknowledge accepts. |
+| `spec.params.replicas` | `integer` | no |  |  | Replicas is the replica count a scale-override sets until ExpiresAt. |
+| `spec.params.role` | `string` | no |  |  | Role is the fixed role a break-glass elevates to (BreakGlassRoles). |
 | `spec.params.stages` | `[]string` | no |  |  | Stages are, on an autonomy ramp, the namespace/name of every Stage whose approval.always it lifts, sorted. Records that carry it need core release C to read. |
 | `spec.params.to` | `string` | no |  |  |  |
 | `spec.params.undoes` | `string` | no |  |  | Undoes is the uid of the operation a rollback undoes. |
@@ -119,7 +127,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.source.to.revision` | `string` | no |  |  | Revision is a Git branch, tag or commit, or an OCI digest. |
 | `spec.source.to.url` | `string` | yes |  |  |  |
 | `spec.stage` | `string` | yes |  |  | Stage is the name of a Stage in the operation's namespace. |
-| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/adopt`, `delivery.pacto.trianalab.io/release` |  |
+| `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/adopt`, `delivery.pacto.trianalab.io/release`, `delivery.pacto.trianalab.io/restart`, `delivery.pacto.trianalab.io/scale-override`, `delivery.pacto.trianalab.io/rotate-secret`, `delivery.pacto.trianalab.io/pause`, `delivery.pacto.trianalab.io/resume`, `delivery.pacto.trianalab.io/break-glass` |  |
 | `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
 | `status` | `object` | no |  |  | OperationStatus is written only by the promoter. |
 | `status.actorClass` | `string` | no |  |  | ActorClass is who raised an operation, as the promoter classifies the apiserver identity. It is derived, never asserted by the client. |
@@ -447,6 +455,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.observedRevision.digest` | `string` | yes |  |  |  |
 | `status.observedRevision.since` | `string` | yes |  |  |  |
 | `status.offered` | `[]string` | no |  |  | Offered holds the digests a promote carried through pacto.published with a pass (not an accepted unknown) and that then verified here, oldest first (cap 50). Only these are offered to a downstream Stage. |
+| `status.pausedReason` | `string` | no |  |  | PausedReason says a pause operation stopped delivery on the Stage, and why: every pointer, source and provision change is refused until a resume. |
 | `status.pointer` | `string` | no |  |  | Pointer is the digest the Stage moved the environment to. It is set when an operation holding the pointer lock starts to apply, before Flux or Argo CD runs it: Applied on that operation says when they did. |
 | `status.proposal` | `object` | no |  |  | Proposal is the next level Pacto proposes, or why not yet. |
 | `status.proposal.blockers` | `[]object` | no |  |  |  |
@@ -489,6 +498,12 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.publisher.verdicts[].verdict` | `string` | yes |  | `accepted`, `new-signer`, `refused`, `unsigned`, `unknown` |  |
 | `status.publisher.verdicts[].version` | `string` | no |  |  |  |
 | `status.rolledBack` | `[]string` | no |  |  | RolledBack holds the uids of the failed operations the promoter raised its one automatic rollback for, oldest first (cap 50). A failure listed here never gets a second one. |
+| `status.scaleOverride` | `object` | no |  |  | ScaleOverride is the temporary replica count a scale-override set and when the promoter reverts it. It is durable: a restarted promoter still reverts it at ExpiresAt. |
+| `status.scaleOverride.expiresAt` | `string` | yes |  |  | ExpiresAt is when it is reverted (RFC 3339). |
+| `status.scaleOverride.operation` | `string` | yes |  |  | Operation is the uid of the scale-override that set it. |
+| `status.scaleOverride.previous` | `integer` | no |  |  | Previous is the replica count it reverts to; nil leaves it unset. |
+| `status.scaleOverride.replicas` | `integer` | yes |  |  |  |
+| `status.scaleOverride.workload` | `string` | yes |  |  | Workload is "Kind name". |
 | `status.shadow` | `[]object` | no |  |  | Shadow holds the newest would-have decisions while the Stage observes, newest first. |
 | `status.shadow[].candidate` | `string` | yes |  |  |  |
 | `status.shadow[].decision` | `string` | no |  |  | Decision is the floor's decision: approve or accept-unknown. |

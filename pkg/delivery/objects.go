@@ -75,6 +75,12 @@ type Request struct {
 	IntentDigest string `json:"intentDigest,omitempty"`
 	// Name of the Operation to create; empty generates one.
 	Name string `json:"name,omitempty"`
+	// Params are a day-2 operation's parameters (replicas, expiresAt,
+	// claim, key, namespace, role, minutes), each type's closed set
+	// (AdmitDay2). Other types take their parameters from the fields above.
+	Params *Params `json:"params,omitempty" doc:"day-2 types only: replicas and expiresAt (scale-override), claim and key (rotate-secret), namespace, role and minutes (break-glass)"`
+	// IdempotencyKey makes a retried day-2 operation a no-op.
+	IdempotencyKey string `json:"idempotencyKey,omitempty" doc:"day-2 types only: a retry with the same key on the same Stage does nothing"`
 }
 
 // MemberMode reports whether r is a member request: no Stage, and a

@@ -186,7 +186,8 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 	if err := r.streamConflict(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}
-	if err := r.witness(ctx, stage); err != nil {
+	expires, err := r.witnessAndRevert(ctx, stage)
+	if err != nil {
 		return reconcile.Result{}, err
 	}
 	if err := r.recheck(ctx, stage); err != nil {
@@ -211,7 +212,26 @@ func (r *StageReconciler) Reconcile(ctx context.Context, req reconcile.Request) 
 	if err := r.raiseProvision(ctx, stage); err != nil {
 		return reconcile.Result{}, err
 	}
-	return reconcile.Result{RequeueAfter: r.resync(stage)}, nil
+	return reconcile.Result{RequeueAfter: r.resyncBy(stage, expires)}, nil
+}
+
+// witnessAndRevert witnesses edits made outside Pacto and reverts a
+// scale-override that expired, also one a promoter that restarted since
+// set: the record lives in the Stage's status. It returns how long until
+// the override still running expires (zero for none).
+func (r *StageReconciler) witnessAndRevert(ctx context.Context, stage *dv1.Stage) (time.Duration, error) {
+	if err := r.witness(ctx, stage); err != nil {
+		return 0, err
+	}
+	return RevertScaleOverride(ctx, r.Client, r.APIReader, stage, r.Now().UTC())
+}
+
+// resyncBy is resync, or sooner when a scale-override expires first.
+func (r *StageReconciler) resyncBy(stage *dv1.Stage, expires time.Duration) time.Duration {
+	if expires > 0 {
+		return min(r.resync(stage), expires)
+	}
+	return r.resync(stage)
 }
 
 // advance proposes the Stage's next level, raises its automatic promote
@@ -392,10 +412,10 @@ func (r *StageReconciler) autoPromote(ctx context.Context, stage *dv1.Stage) err
 		return err
 	}
 	for _, o := range ops {
-		// A trust or provision operation never moves the pointer, so a
+		// A trust, provision or day-2 operation never moves the pointer, so a
 		// person's open question about a new signer or a resource change
 		// holds no promote back.
-		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet != delivery.FacetTrust && o.Spec.Facet != delivery.FacetProvision {
+		if o.Status.Phase != delivery.PhaseConcluded && o.Spec.Facet != delivery.FacetTrust && o.Spec.Facet != delivery.FacetProvision && !delivery.IsDay2(o.Spec.Type) {
 			return nil
 		}
 	}

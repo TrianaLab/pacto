@@ -954,6 +954,18 @@ delivery:
       # -- The key in that ConfigMap
       key: ca.crt
 
+  breakGlass:
+    # -- Turn on the break-glass operation (`delivery.pacto.trianalab.io/break-glass`), the only way to
+    # elevate: a person asks for a fixed role in a Stage's namespace, another person approves and the
+    # promoter hands over a token of the chart's `pacto-break-glass-<role>` ServiceAccount that expires
+    # on its own after `minutes`. The promoter holds no `bind` or `escalate`.
+    enabled: false
+    # -- The longest elevation, in minutes.
+    windowMinutes: 60
+    # -- Namespaces where the chart creates the break-glass ServiceAccounts, binds each to the
+    # ClusterRole of its role (`view`, `edit`) and lets the promoter request their tokens.
+    namespaces: []
+
   identities:
     # -- Groups whose members are agents. Agents may propose, never approve or unfreeze.
     # Service accounts other than the promoter, other `system:` users and unauthenticated requests

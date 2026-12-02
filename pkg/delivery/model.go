@@ -44,6 +44,19 @@ const (
 	// adopt switches it from a Git source to the signed OCI bundle and a
 	// release switches it back (TypeAdopt, TypeRelease).
 	FacetSource = "source"
+	// FacetWorkload is the live state of the Stage's workload a day-2
+	// operation touches without changing what is declared: a restart, a
+	// temporary replica override (TypeRestart, TypeScaleOverride).
+	FacetWorkload = "workload"
+	// FacetSecret is a rotation handed to the secrets-store offering's
+	// adapter (TypeRotateSecret). No value is ever part of it.
+	FacetSecret = "secret"
+	// FacetPause is whether delivery moves the Stage at all
+	// (status.pausedReason; TypePause, TypeResume).
+	FacetPause = "pause"
+	// FacetAccess is a time-boxed elevation in the Stage's namespace
+	// (TypeBreakGlass): the only way to elevate.
+	FacetAccess = "access"
 )
 
 // Result is a gate verdict.
@@ -548,6 +561,15 @@ type StageStatus struct {
 	// promoted back to a version the Stage already verified.
 	// +optional
 	AutoHold bool `json:"autoHold,omitempty"`
+	// PausedReason says a pause operation stopped delivery on the Stage, and why:
+	// every pointer, source and provision change is refused until a resume.
+	// +optional
+	PausedReason string `json:"pausedReason,omitempty"`
+	// ScaleOverride is the temporary replica count a scale-override set and
+	// when the promoter reverts it. It is durable: a restarted promoter
+	// still reverts it at ExpiresAt.
+	// +optional
+	ScaleOverride *ScaleOverride `json:"scaleOverride,omitempty"`
 	// RolledBack holds the uids of the failed operations the promoter raised
 	// its one automatic rollback for, oldest first (cap 50). A failure listed
 	// here never gets a second one.
@@ -695,6 +717,31 @@ type Params struct {
 	// approval, covers them.
 	// +optional
 	PlanDigest string `json:"planDigest,omitempty"`
+	// Replicas is the replica count a scale-override sets until ExpiresAt.
+	// +optional
+	// +kubebuilder:validation:Minimum=0
+	// +kubebuilder:validation:Maximum=1000
+	Replicas *int32 `json:"replicas,omitempty"`
+	// ExpiresAt is when a scale-override is reverted (RFC 3339).
+	// +optional
+	ExpiresAt string `json:"expiresAt,omitempty"`
+	// Claim is the secrets-store offering claim a rotate-secret rotates.
+	// +optional
+	Claim string `json:"claim,omitempty"`
+	// Key is the key of Claim a rotate-secret rotates. Never a value.
+	// +optional
+	Key string `json:"key,omitempty"`
+	// Namespace is where a break-glass elevates: the Stage's own.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+	// Role is the fixed role a break-glass elevates to (BreakGlassRoles).
+	// +optional
+	Role string `json:"role,omitempty"`
+	// Minutes is how long a break-glass elevation lasts.
+	// +optional
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=1440
+	Minutes int32 `json:"minutes,omitempty"`
 }
 
 // Actor is the apiserver identity that created the operation.
@@ -766,11 +813,11 @@ type SourceSwitch struct {
 
 // OperationSpec is the intent. It is frozen at admission.
 type OperationSpec struct {
-	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision;delivery.pacto.trianalab.io/adopt;delivery.pacto.trianalab.io/release
+	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision;delivery.pacto.trianalab.io/adopt;delivery.pacto.trianalab.io/release;delivery.pacto.trianalab.io/restart;delivery.pacto.trianalab.io/scale-override;delivery.pacto.trianalab.io/rotate-secret;delivery.pacto.trianalab.io/pause;delivery.pacto.trianalab.io/resume;delivery.pacto.trianalab.io/break-glass
 	Type string `json:"type"`
 	// Stage is the name of a Stage in the operation's namespace.
 	Stage string `json:"stage"`
-	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision;source
+	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision;source;workload;secret;pause;access
 	Facet string `json:"facet"`
 	// +optional
 	Params Params `json:"params,omitzero"`
@@ -781,7 +828,13 @@ type OperationSpec struct {
 	Reason string `json:"reason,omitempty"`
 	// +optional
 	CorrelationID string `json:"correlationID,omitempty"`
-	Actor         Actor  `json:"actor"`
+	// IdempotencyKey makes a retried day-2 operation a no-op: a second
+	// operation of the same type on the same Stage with the same key
+	// concludes Succeeded without acting. It is not part of the intent.
+	// +optional
+	// +kubebuilder:validation:MaxLength=128
+	IdempotencyKey string `json:"idempotencyKey,omitempty"`
+	Actor          Actor  `json:"actor"`
 	// +optional
 	OnBehalfOf *Principal `json:"onBehalfOf,omitempty"`
 	// +optional
@@ -1179,3 +1232,17 @@ func (in *ApprovalSpec) DeepCopyInto(out *ApprovalSpec) { deepCopyJSON(in, out) 
 
 // DeepCopyInto copies the receiver into out.
 func (in *ApprovalStatus) DeepCopyInto(out *ApprovalStatus) { deepCopyJSON(in, out) }
+
+// ScaleOverride is a temporary replica count on the Stage's workload.
+type ScaleOverride struct {
+	// Operation is the uid of the scale-override that set it.
+	Operation string `json:"operation"`
+	// Workload is "Kind name".
+	Workload string `json:"workload"`
+	Replicas int32  `json:"replicas"`
+	// Previous is the replica count it reverts to; nil leaves it unset.
+	// +optional
+	Previous *int32 `json:"previous,omitempty"`
+	// ExpiresAt is when it is reverted (RFC 3339).
+	ExpiresAt string `json:"expiresAt"`
+}

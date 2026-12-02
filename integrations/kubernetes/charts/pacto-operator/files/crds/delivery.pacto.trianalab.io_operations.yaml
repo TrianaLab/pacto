@@ -129,6 +129,17 @@ spec:
                 - ramp
                 - provision
                 - source
+                - workload
+                - secret
+                - pause
+                - access
+                type: string
+              idempotencyKey:
+                description: |-
+                  IdempotencyKey makes a retried day-2 operation a no-op: a second
+                  operation of the same type on the same Stage with the same key
+                  concludes Succeeded without acting. It is not part of the intent.
+                maxLength: 128
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -152,7 +163,29 @@ spec:
                   (<repo>@sha256:<digest>), the revision provisioned before and the one
                   running now, never deploy-artifact digests.
                 properties:
+                  claim:
+                    description: Claim is the secrets-store offering claim a rotate-secret
+                      rotates.
+                    type: string
+                  expiresAt:
+                    description: ExpiresAt is when a scale-override is reverted (RFC
+                      3339).
+                    type: string
                   from:
+                    type: string
+                  key:
+                    description: Key is the key of Claim a rotate-secret rotates.
+                      Never a value.
+                    type: string
+                  minutes:
+                    description: Minutes is how long a break-glass elevation lasts.
+                    format: int32
+                    maximum: 1440
+                    minimum: 1
+                    type: integer
+                  namespace:
+                    description: 'Namespace is where a break-glass elevates: the Stage''s
+                      own.'
                     type: string
                   planDigest:
                     description: |-
@@ -192,6 +225,17 @@ spec:
                   record:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
+                    type: string
+                  replicas:
+                    description: Replicas is the replica count a scale-override sets
+                      until ExpiresAt.
+                    format: int32
+                    maximum: 1000
+                    minimum: 0
+                    type: integer
+                  role:
+                    description: Role is the fixed role a break-glass elevates to
+                      (BreakGlassRoles).
                     type: string
                   stages:
                     description: |-
@@ -298,6 +342,12 @@ spec:
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
+                - delivery.pacto.trianalab.io/restart
+                - delivery.pacto.trianalab.io/scale-override
+                - delivery.pacto.trianalab.io/rotate-secret
+                - delivery.pacto.trianalab.io/pause
+                - delivery.pacto.trianalab.io/resume
+                - delivery.pacto.trianalab.io/break-glass
                 type: string
               witnessed:
                 description: |-
@@ -1458,6 +1508,17 @@ spec:
                 - ramp
                 - provision
                 - source
+                - workload
+                - secret
+                - pause
+                - access
+                type: string
+              idempotencyKey:
+                description: |-
+                  IdempotencyKey makes a retried day-2 operation a no-op: a second
+                  operation of the same type on the same Stage with the same key
+                  concludes Succeeded without acting. It is not part of the intent.
+                maxLength: 128
                 type: string
               intentDigest:
                 description: IntentDigest is what plan() returned; the promoter recomputes
@@ -1481,7 +1542,29 @@ spec:
                   (<repo>@sha256:<digest>), the revision provisioned before and the one
                   running now, never deploy-artifact digests.
                 properties:
+                  claim:
+                    description: Claim is the secrets-store offering claim a rotate-secret
+                      rotates.
+                    type: string
+                  expiresAt:
+                    description: ExpiresAt is when a scale-override is reverted (RFC
+                      3339).
+                    type: string
                   from:
+                    type: string
+                  key:
+                    description: Key is the key of Claim a rotate-secret rotates.
+                      Never a value.
+                    type: string
+                  minutes:
+                    description: Minutes is how long a break-glass elevation lasts.
+                    format: int32
+                    maximum: 1440
+                    minimum: 1
+                    type: integer
+                  namespace:
+                    description: 'Namespace is where a break-glass elevates: the Stage''s
+                      own.'
                     type: string
                   planDigest:
                     description: |-
@@ -1521,6 +1604,17 @@ spec:
                   record:
                     description: Record is the id of the upstream stand-in an acknowledge
                       accepts.
+                    type: string
+                  replicas:
+                    description: Replicas is the replica count a scale-override sets
+                      until ExpiresAt.
+                    format: int32
+                    maximum: 1000
+                    minimum: 0
+                    type: integer
+                  role:
+                    description: Role is the fixed role a break-glass elevates to
+                      (BreakGlassRoles).
                     type: string
                   stages:
                     description: |-
@@ -1627,6 +1721,12 @@ spec:
                 - delivery.pacto.trianalab.io/provision
                 - delivery.pacto.trianalab.io/adopt
                 - delivery.pacto.trianalab.io/release
+                - delivery.pacto.trianalab.io/restart
+                - delivery.pacto.trianalab.io/scale-override
+                - delivery.pacto.trianalab.io/rotate-secret
+                - delivery.pacto.trianalab.io/pause
+                - delivery.pacto.trianalab.io/resume
+                - delivery.pacto.trianalab.io/break-glass
                 type: string
               witnessed:
                 description: |-

@@ -3219,6 +3219,7 @@ export interface components {
             cause?: components["schemas"]["Delivery.Cause"];
             correlationID?: string;
             facet: string;
+            idempotencyKey?: string;
             intentDigest?: string;
             onBehalfOf?: components["schemas"]["Delivery.Principal"];
             params?: components["schemas"]["Delivery.Params"];
@@ -3257,10 +3258,19 @@ export interface components {
             unknown?: string[] | null;
         };
         "Delivery.Params": {
+            claim?: string;
+            expiresAt?: string;
             from?: string;
+            key?: string;
+            /** Format: int32 */
+            minutes?: number;
+            namespace?: string;
             planDigest?: string;
             publisher?: components["schemas"]["Delivery.PublisherIdentity"];
             record?: string;
+            /** Format: int32 */
+            replicas?: number;
+            role?: string;
             stages?: string[] | null;
             to?: string;
             undoes?: string;
@@ -3571,12 +3581,16 @@ export interface components {
             /** @description member mode: the environment to promote it in */
             environment?: string;
             from?: string;
+            /** @description day-2 types only: a retry with the same key on the same Stage does nothing */
+            idempotencyKey?: string;
             intentDigest?: string;
             /** @description member mode: the member uids to request on; empty is every placed member */
             members?: string[] | null;
             name?: string;
             namespace: string;
             onBehalfOf?: string;
+            /** @description day-2 types only: replicas and expiresAt (scale-override), claim and key (rotate-secret), namespace, role and minutes (break-glass) */
+            params?: components["schemas"]["Delivery.Params"];
             reason?: string;
             record?: string;
             /** @description member mode: the service to promote on the members */

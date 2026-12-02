@@ -220,6 +220,28 @@ func addRequestFlags(cmd *cobra.Command) {
 	cmd.Flags().String("environment", "", "member mode: the environment to promote it in")
 	cmd.Flags().StringArray("member", nil, "member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)")
 	cmd.Flags().String("registry", "", "member mode: the registry the members publish to, or its pacto-targets repository")
+	cmd.Flags().Int32("replicas", -1, "for scale-override: the temporary replica count (0 to 1000)")
+	cmd.Flags().String("expires-at", "", "for scale-override: when it is reverted (RFC 3339, at most 7 days ahead)")
+	cmd.Flags().String("claim", "", "for rotate-secret: the secrets-store offering claim")
+	cmd.Flags().String("key", "", "for rotate-secret: the key of the claim to rotate; never a value")
+	cmd.Flags().String("role", "", "for break-glass, the only way to elevate (never edit RBAC directly): the fixed role ("+strings.Join(delivery.BreakGlassRoles, ", ")+") in the Stage's namespace")
+	cmd.Flags().Int32("minutes", 0, "for break-glass: how long the elevation lasts, at most the installation's window")
+	cmd.Flags().String("idempotency-key", "", "for day-2 types: a retry with the same key on the same Stage does nothing")
+}
+
+// day2Params are the day-2 flags, nil when none is set.
+func day2Params(cmd *cobra.Command) *delivery.Params {
+	get := func(name string) string { s, _ := cmd.Flags().GetString(name); return s }
+	replicas, _ := cmd.Flags().GetInt32("replicas")
+	minutes, _ := cmd.Flags().GetInt32("minutes")
+	p := delivery.Params{ExpiresAt: get("expires-at"), Claim: get("claim"), Key: get("key"), Role: get("role"), Minutes: minutes}
+	if replicas >= 0 {
+		p.Replicas = &replicas
+	}
+	if p.Replicas == nil && p.ExpiresAt == "" && p.Claim == "" && p.Key == "" && p.Role == "" && p.Minutes == 0 {
+		return nil
+	}
+	return &p
 }
 
 func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
@@ -231,7 +253,8 @@ func requestFrom(cmd *cobra.Command, ns string) (delivery.Request, error) {
 	members, _ := cmd.Flags().GetStringArray("member")
 	req := delivery.Request{Namespace: ns, Stage: get("stage"), Type: typ, To: get("to"), From: get("from"),
 		Undoes: get("undoes"), Record: get("record"), Reason: get("reason"), CorrelationID: get("correlation-id"), OnBehalfOf: get("on-behalf-of"),
-		Service: get("service"), Environment: get("environment"), Members: members}
+		Service: get("service"), Environment: get("environment"), Members: members,
+		Params: day2Params(cmd), IdempotencyKey: get("idempotency-key")}
 	if err := delivery.CheckRequestMode(req, get("registry")); err != nil {
 		return req, err
 	}

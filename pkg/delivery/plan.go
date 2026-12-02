@@ -214,6 +214,9 @@ type PlanInput struct {
 	// an eval provider. A client plans with ClassPolicy.PlanGates, the types
 	// the chart publishes; nil sees none.
 	Gates map[string]Gate
+	// BreakGlassMinutes is the published ClassPolicy.BreakGlassMinutes: the
+	// longest break-glass elevation, zero when break-glass is off.
+	BreakGlassMinutes int32
 }
 
 // PlanFor predicts what the promoter will do with an operation: its intent digest,
@@ -267,6 +270,9 @@ func PlanFor(ctx context.Context, in PlanInput) Plan {
 		routeToServiceTeam(in, &p)
 	case TypeAdopt, TypeRelease:
 		sourceFloor(in, &p)
+		routeToServiceTeam(in, &p)
+	case TypeRestart, TypeScaleOverride, TypeRotateSecret, TypePause, TypeResume, TypeBreakGlass:
+		day2Plan(in, &p)
 		routeToServiceTeam(in, &p)
 	}
 	conclude(ctx, in, &p)
@@ -431,6 +437,12 @@ func planRefusal(in PlanInput) string {
 		return "NoPublisher: a trust operation names the signer it asks a person to confirm"
 	case in.Spec.Type == TypePromote && slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
 		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
+	}
+	if why := pausedRefusal(in); why != "" {
+		return why
+	}
+	if why := AdmitDay2(in.Spec, in.Namespace, in.Now, in.BreakGlassMinutes); why != "" {
+		return why
 	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
 }

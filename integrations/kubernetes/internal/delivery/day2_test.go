@@ -1,0 +1,197 @@
+/*
+Copyright 2026 TrianaLab.
+
+Licensed under the MIT License.
+See LICENSE file in the project root for full license text.
+*/
+
+package delivery
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+
+	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+)
+
+// day2Op is a day-2 operation of typ on payments-prod raised by actor.
+func day2Op(name, typ, actor string, p delivery.Params, reason string, groups ...string) *dv1.Operation {
+	o := opObj(name, typ, "", "", actor, groups...)
+	t, _ := delivery.TypeByID(typ)
+	o.Spec.Facet, o.Spec.Params, o.Spec.Reason = t.Facet, p, reason
+	o.Spec.IntentDigest = delivery.IntentDigest(o.Spec, stageObj("").Spec)
+	return o
+}
+
+func (e *env) deploymentNow(name string) *appsv1.Deployment {
+	e.t.Helper()
+	d := &appsv1.Deployment{}
+	if err := e.c.Get(context.Background(), types.NamespacedName{Namespace: ns, Name: name}, d); err != nil {
+		e.t.Fatal(err)
+	}
+	return d
+}
+
+// TestDay2RestartIsIdempotent: a person's restart rolls the workload out
+// again, and a retry with the same idempotency key does nothing.
+func TestDay2RestartIsIdempotent(t *testing.T) {
+	r1 := day2Op("r1", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	r1.Spec.IdempotencyKey = "incident-7"
+	e := baseEnv(t, r1)
+	wantOutcome(t, e.drive("r1"), delivery.Succeeded, "Restarted")
+	at := e.deploymentNow("payments").Spec.Template.Annotations[restartedAtAnnotation]
+	if at != "2026-10-20T09:00:00Z" {
+		t.Fatalf("restartedAt = %q", at)
+	}
+	r2 := day2Op("r2", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	r2.Spec.IdempotencyKey = "incident-7"
+	r2.CreationTimestamp = metav1.NewTime(r2.CreationTimestamp.Add(time.Minute))
+	e.create(r2)
+	wantOutcome(t, e.drive("r2"), delivery.Succeeded, "Idempotent")
+	if s := e.getStage(); s.Status.Pointer != dA {
+		t.Fatalf("a restart moved the pointer: %+v", s.Status)
+	}
+}
+
+// TestDay2AgentOnlyPrepares: an agent's restart waits for a person.
+func TestDay2AgentOnlyPrepares(t *testing.T) {
+	e := baseEnv(t, day2Op("r1", delivery.TypeRestart, bot, delivery.Params{}, ""))
+	if o := e.drive("r1"); o.Status.Phase != delivery.PhaseHeld {
+		t.Fatalf("an agent's restart = %s %s, want Held", o.Status.Phase, o.Status.Reason)
+	}
+	if a := e.deploymentNow("payments").Spec.Template.Annotations[restartedAtAnnotation]; a != "" {
+		t.Fatalf("an unapproved restart wrote restartedAt %q", a)
+	}
+}
+
+// TestDay2ScaleOverrideRevertsAtExpiry: the override sets the replicas,
+// records the expiry on the Stage and is reverted once it passes, by the
+// Stage's reconcile, whichever promoter runs then.
+func TestDay2ScaleOverrideRevertsAtExpiry(t *testing.T) {
+	n := int32(5)
+	exp := time.Date(2026, 10, 20, 11, 0, 0, 0, time.UTC).Format(time.RFC3339)
+	e := baseEnv(t, day2Op("s1", delivery.TypeScaleOverride, "alice", delivery.Params{Replicas: &n, ExpiresAt: exp}, "black friday"))
+	two := int32(2)
+	d := e.deploymentNow("payments")
+	d.Spec.Replicas = &two
+	if err := e.c.Update(context.Background(), d); err != nil {
+		t.Fatal(err)
+	}
+	wantOutcome(t, e.drive("s1"), delivery.Succeeded, "Scaled")
+	if r := e.deploymentNow("payments").Spec.Replicas; r == nil || *r != 5 {
+		t.Fatalf("replicas = %v, want 5", r)
+	}
+	o := e.getStage().Status.ScaleOverride
+	if o == nil || o.Previous == nil || *o.Previous != 2 || o.ExpiresAt != exp {
+		t.Fatalf("the override is not recorded on the Stage: %+v", o)
+	}
+	if left, err := RevertScaleOverride(context.Background(), e.c, e.c, e.getStage(), e.now); err != nil || left != time.Hour {
+		t.Fatalf("before expiry: %v %v", left, err)
+	}
+	e.now = e.now.Add(2 * time.Hour)
+	if _, err := RevertScaleOverride(context.Background(), e.c, e.c, e.getStage(), e.now); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.deploymentNow("payments").Spec.Replicas; r == nil || *r != 2 {
+		t.Fatalf("after expiry replicas = %v, want 2", r)
+	}
+	if e.getStage().Status.ScaleOverride != nil {
+		t.Fatal("the reverted override is still recorded")
+	}
+}
+
+// TestDay2ScaleOverrideApplierConflict: an applier that owns spec.replicas
+// would revert the override, so scaleOverride refuses it with the snippet;
+// the autoscaler's scale writes and Pacto's own merge patches do not count.
+func TestDay2ScaleOverrideApplierConflict(t *testing.T) {
+	entry := func(manager, sub string, op metav1.ManagedFieldsOperationType) metav1.ManagedFieldsEntry {
+		return metav1.ManagedFieldsEntry{Manager: manager, Subresource: sub, Operation: op, FieldsType: "FieldsV1",
+			FieldsV1: metav1.NewFieldsV1(`{"f:spec":{"f:replicas":{}}}`)}
+	}
+	upd, apply := metav1.ManagedFieldsOperationUpdate, metav1.ManagedFieldsOperationApply
+	d := &appsv1.Deployment{}
+	d.SetManagedFields([]metav1.ManagedFieldsEntry{entry("manager", "", upd), entry("kube-controller-manager", "scale", upd), entry("kubectl-edit", "", upd)})
+	if m := replicasOwner(d); m != "" {
+		t.Fatalf("Pacto, the autoscaler and a kubectl edit re-apply nothing, got %q", m)
+	}
+	d.SetManagedFields(append(d.GetManagedFields(), entry("kustomize-controller", "", apply)))
+	if m := replicasOwner(d); m != "kustomize-controller" {
+		t.Fatalf("replicasOwner = %q", m)
+	}
+	d.SetManagedFields([]metav1.ManagedFieldsEntry{entry("argocd-controller", "", upd)})
+	if m := replicasOwner(d); m != "argocd-controller" {
+		t.Fatalf("replicasOwner = %q", m)
+	}
+}
+
+// TestDay2PauseAndResume: a pause refuses promotes until a person resumes.
+func TestDay2PauseAndResume(t *testing.T) {
+	e := baseEnv(t, day2Op("pa", delivery.TypePause, "alice", delivery.Params{}, "incident 9"))
+	wantOutcome(t, e.drive("pa"), delivery.Succeeded, "Paused")
+	if s := e.getStage(); s.Status.PausedReason != "pa: incident 9" {
+		t.Fatalf("paused = %q", s.Status.PausedReason)
+	}
+	e.create(opObj("p1", delivery.TypePromote, dA, dB, "alice"))
+	wantOutcome(t, e.drive("p1"), delivery.Rejected, "Paused")
+	e.create(day2Op("re", delivery.TypeResume, bot, delivery.Params{}, ""))
+	wantOutcome(t, e.drive("re"), delivery.Rejected, "NotPermitted")
+	e.create(day2Op("re2", delivery.TypeResume, "alice", delivery.Params{}, ""))
+	wantOutcome(t, e.drive("re2"), delivery.Succeeded, "Resumed")
+	if s := e.getStage(); s.Status.PausedReason != "" {
+		t.Fatalf("still paused: %q", s.Status.PausedReason)
+	}
+}
+
+// TestDay2BreakGlassHandsOverAnExpiringToken: approved by another person,
+// a break-glass asks for a token of the role's ServiceAccount with the
+// window as its lifetime and hands it over in a Secret the Operation owns;
+// the requester's own approval does not count.
+func TestDay2BreakGlassHandsOverAnExpiringToken(t *testing.T) {
+	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: delivery.BreakGlassServiceAccount("edit")}}
+	e := baseEnv(t, nil)
+	e.create(sa)
+	e.op.Policy.BreakGlassMinutes = 30
+	e.create(day2Op("bg", delivery.TypeBreakGlass, "alice", delivery.Params{Namespace: ns, Role: "edit", Minutes: 20}, "incident 9"))
+	o := e.drive("bg")
+	if o.Status.Phase != delivery.PhaseHeld {
+		t.Fatalf("a break-glass = %s %s, want Held", o.Status.Phase, o.Status.Message)
+	}
+	e.approve(o, "self", "alice", delivery.Approve)
+	if o = e.drive("bg"); o.Status.Phase == delivery.PhaseConcluded {
+		t.Fatalf("the requester approved their own break-glass: %s", o.Status.Reason)
+	}
+	e.approve(o, "other", "carol", delivery.Approve)
+	wantOutcome(t, e.drive("bg"), delivery.Succeeded, "Elevated")
+	s := &corev1.Secret{}
+	if err := e.c.Get(context.Background(), types.NamespacedName{Namespace: ns, Name: "bg-break-glass"}, s); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Data[BreakGlassTokenKey]) == 0 || len(s.OwnerReferences) != 1 || s.OwnerReferences[0].Name != "bg" {
+		t.Fatalf("hand-over Secret: %+v", s)
+	}
+	if got := e.getOp("bg"); got.Status.Message == "" || strings.Contains(got.Status.Message, string(s.Data[BreakGlassTokenKey])) {
+		t.Fatalf("the record carries the token: %q", got.Status.Message)
+	}
+}
+
+// TestDay2GovernRefusesWorkloadWrites: under govern the chart grants no
+// workload patch, so the Forbidden write is refused with the command.
+func TestDay2GovernRefusesWorkloadWrites(t *testing.T) {
+	c, err := writeRefused(apierrors.NewForbidden(schema.GroupResource{Group: "apps", Resource: "deployments"}, "payments", nil), "kubectl rollout restart deployment/payments -n shop")
+	if err != nil || c.outcome != delivery.Rejected || !strings.Contains(c.reason, "kubectl rollout restart deployment/payments") {
+		t.Fatalf("writeRefused = %+v, %v", c, err)
+	}
+	if _, err := writeRefused(context.DeadlineExceeded, "x"); err == nil {
+		t.Fatal("another error is retried, not refused")
+	}
+}
