@@ -150,7 +150,7 @@ let bootSeq = 0;
  * The legacy sweep passes DOC_ORIGIN to reach the offline export instead.
  */
 async function boot(page: Page, hash: string, origin = '') {
-  await page.goto(`${origin}/index.html?boot=${++bootSeq}${hash}`);
+  await page.goto(`${origin}/${origin ? 'legacy' : 'index'}.html?boot=${++bootSeq}${hash}`);
   await page.waitForFunction(() => !document.body.textContent?.includes('Loading Pacto'), null, { timeout: 60_000 });
   // Wait for the page's own h1, not a fixed sleep: a detail route only grows its
   // heading once the entity request lands, and the title mirrors the heading.
@@ -297,7 +297,7 @@ test.describe('document structure on the retained non-Fleet compatibility surfac
   // shape storefront-web 1.3.0's export carries for preview). The export has no
   // snapshot time, so the expiry reads inferred without a date, never blank.
   test('an expired environment reads as inferred', async ({ page }) => {
-    await page.route(`${DOC_ORIGIN}/index.html*`, async (route) => {
+    await page.route(`${DOC_ORIGIN}/legacy.html*`, async (route) => {
       const res = await route.fetch();
       const html = await res.text();
       const m = html.match(/window\.__PACTO_STATIC__ = (\{.*?\});?\s*<\/script>/s);

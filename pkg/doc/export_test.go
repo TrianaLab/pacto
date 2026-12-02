@@ -32,6 +32,10 @@ func TestBuildStaticExport(t *testing.T) {
 	if !bytes.Contains(idx, []byte(`\"svc\"`)) && !bytes.Contains(idx, []byte(`"svc"`)) {
 		t.Error("service name not embedded")
 	}
+	// the export opens on the ported dashboard, not the legacy page
+	if !bytes.Contains(idx, []byte("/assets/next-")) {
+		t.Error("index.html is not the ported dashboard's page")
+	}
 	if _, ok := files["assets"]; ok {
 		t.Error("assets should be individual files, not a dir key")
 	}
@@ -51,7 +55,7 @@ func TestBuildStaticExport_HappyPath(t *testing.T) {
 	}
 
 	mockFS := fstest.MapFS{
-		"index.html": &fstest.MapFile{
+		"next.html": &fstest.MapFile{
 			Data: []byte(`<!DOCTYPE html><html><head></head><body><div id="app"></div></body></html>`),
 			Mode: 0644,
 		},
@@ -113,7 +117,7 @@ func TestBuildStaticExport_HappyPath(t *testing.T) {
 	}
 }
 
-func TestBuildStaticExport_MissingIndexHTML(t *testing.T) {
+func TestBuildStaticExport_MissingNextHTML(t *testing.T) {
 	d := &contractview.ServiceDetails{
 		Service: contractview.Service{Name: "svc", Version: "1.0.0"},
 	}
@@ -127,10 +131,10 @@ func TestBuildStaticExport_MissingIndexHTML(t *testing.T) {
 
 	_, err := buildStaticExport(mockFS, d, nil)
 	if err == nil {
-		t.Fatal("expected error for missing index.html, got nil")
+		t.Fatal("expected error for missing next.html, got nil")
 	}
-	if !bytes.Contains([]byte(err.Error()), []byte("index.html")) {
-		t.Errorf("error should mention index.html, got: %v", err)
+	if !bytes.Contains([]byte(err.Error()), []byte("next.html")) {
+		t.Errorf("error should mention next.html, got: %v", err)
 	}
 }
 

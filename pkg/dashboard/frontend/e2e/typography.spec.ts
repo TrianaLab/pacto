@@ -179,7 +179,7 @@ test.describe('typography hierarchy on desktop', () => {
   test('the signed-document identity paints on the legacy non-Fleet host', async ({ page }) => {
     test.setTimeout(SWEEP_TIMEOUT);
     const go = async (hash: string) => {
-      await page.goto(`${DOC_ORIGIN}/index.html${hash}`);
+      await page.goto(`${DOC_ORIGIN}/legacy.html${hash}`);
       await expect(page.locator('main h1')).toBeVisible({ timeout: 60_000 });
     };
     await go('#/services');

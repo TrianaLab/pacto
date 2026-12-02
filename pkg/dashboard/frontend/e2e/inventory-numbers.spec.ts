@@ -33,7 +33,7 @@ let bootSeq = 0;
 
 /** boot opens `hash` as a fresh document (a fragment-only goto keeps the old DOM). */
 async function boot(page: Page, hash: string, origin = '') {
-  await page.goto(`${origin}/index.html?boot=${++bootSeq}${hash}`);
+  await page.goto(`${origin}/${origin ? 'legacy' : 'index'}.html?boot=${++bootSeq}${hash}`);
   await page.waitForFunction(() => !document.body.textContent?.includes('Loading Pacto'), null, { timeout: 60_000 });
   await expect(page.locator('main h1')).toBeVisible({ timeout: 30_000 });
   // Lists and figures arrive after the heading; let the requests land.

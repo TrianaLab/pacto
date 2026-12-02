@@ -35,11 +35,11 @@ async function audit(page: Page, what: string) {
 
 test.describe('Delivery views', () => {
   test('stay out of sight where delivery is not installed', async ({ page }) => {
-    await page.goto(`${DOC_ORIGIN}/#/services`);
+    await page.goto(`${DOC_ORIGIN}/legacy.html#/services`);
     const nav = page.getByRole('navigation', { name: 'Primary' }).first();
     await expect(nav.getByRole('link', { name: 'Services', exact: true })).toBeVisible({ timeout: T });
     await expect(nav.getByRole('link', { name: 'Delivery' })).toHaveCount(0);
-    await page.goto(`${DOC_ORIGIN}/#/delivery/inbox`);
+    await page.goto(`${DOC_ORIGIN}/legacy.html#/delivery/inbox`);
     await expect(page.getByTestId('delivery-unavailable')).toBeVisible({ timeout: T });
   });
 

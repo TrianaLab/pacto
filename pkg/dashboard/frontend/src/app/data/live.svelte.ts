@@ -7,6 +7,7 @@ import { api } from '../../lib/api.ts';
 import { live, observe, touching } from '../../lib/live.svelte.ts';
 import { setSnapshot, forget } from './core.ts';
 import { frame, fromOverview, loadInbox } from './frame.svelte.ts';
+import { isOffline } from '../router.ts';
 
 export { live, touching };
 export const POLL_FAST = 2000;
@@ -29,6 +30,8 @@ function schedule() {
 // liveTick is one pass of the poll. asked: the reader pressed Apply or Refresh, so what is new lands wherever they read.
 // A pass still running is never stacked on; an asked pass always runs.
 export async function liveTick(asked = false): Promise<void> {
+  // an offline export has no fleet to poll: its one contract never moves
+  if (isOffline()) return;
   if (busy && !asked) return;
   busy = true;
   try {

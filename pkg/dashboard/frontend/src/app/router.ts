@@ -4,6 +4,7 @@
 // draws half its answer. Until every area is ported (M12) an unported address links to the same place on the current
 // dashboard (index.html).
 import type { Component } from 'svelte';
+import { frame } from './data/frame.svelte.ts';
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // An area module: its page, and the read that fills its props before the page renders (absent: the page reads nothing).
@@ -68,7 +69,25 @@ export type Resolved =
   | { kind: 'area'; key: string; route: Route; load: () => Promise<Area> }
   | { kind: 'notyet'; route: Route; legacy: string };
 
+// The service a `pacto doc` export was written for, when the page is an export.
+export const staticService = (): string => (globalThis as { __PACTO_STATIC__?: { service?: string } }).__PACTO_STATIC__?.service ?? '';
+// An offline host: it says it serves no fleet, or it is a `pacto doc` export (whose fixture says the same).
+export const isOffline = () => frame.caps?.fleet === false || !!staticService();
+const OFFLINE = () => import('./views/entity/offline.ts');
+
+// An offline host serves only the service and contract pages (data/api/offline.ts); every other address lands on the
+// export's service, or, on a host with no export, on the same place on the current dashboard.
+function offlineRoute(hash: string): Resolved {
+  const path = pathOf(hash);
+  const r: Route = { path, seg: path.split('/').filter(Boolean).map(decodeURIComponent), query: queryOf(hash) };
+  const [a, n, sub, ver] = r.seg;
+  if (a === 'services' && n && (!sub || sub === 'contract' || (sub === 'v' && ver))) return { kind: 'area', key: pageKey(path), route: r, load: OFFLINE };
+  const s = staticService();
+  return s ? { kind: 'redirect', to: '#/services/' + encodeURIComponent(s) } : { kind: 'notyet', route: r, legacy: legacyHref(path) };
+}
+
 export function route(hash = location.hash): Resolved {
+  if (isOffline()) return offlineRoute(hash);
   if (!hash || hash === '#' || /^#\/?(undefined|null)$/.test(hash)) return { kind: 'redirect', to: '#/' };
   const path = pathOf(hash);
   // the mockup's old ?scope= links land on the Showing filter: fleet is everything (show=all), me and team your team
