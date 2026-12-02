@@ -86,6 +86,11 @@ type ProvenanceChecker struct {
 	// config it cannot read, judges against the rule inferred from the
 	// revision's own registry, which never reads verified.
 	Trust func(ctx context.Context) (Installation, error)
+
+	// Budget bounds every check of one fleet refresh: past it, what is left
+	// reads unknown until the next refresh. Zero is the registry source's
+	// default (20s).
+	Budget time.Duration
 }
 
 // NewProvenanceChecker returns a checker over the CLI's registry credentials

@@ -340,6 +340,7 @@ func (s *Service) ociSourceFor(id string, refs []string, opts FleetOptions) *fle
 		src.Provenance = opts.Provenance.Check
 		src.OwnerRights = opts.Provenance.ownerRights(s.fleetOwnerPolicy(opts.TargetSnapshotTrustFile))
 		src.Evidence = opts.Provenance.Evidence
+		src.ProvenanceBudget = opts.Provenance.Budget
 	}
 	src.RegistryProbe = opts.RegistryProbe
 	return src

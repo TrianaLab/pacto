@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -236,6 +237,19 @@ func TestDetectedFlagShared(t *testing.T) {
 	}
 	if !slices.Contains(fleetFlagNames(), "detected") || fleetOptions(cmd).Detected != "k8s:pacto-system/pacto-operator-detected" {
 		t.Error("--detected is not a shared fleet flag read into FleetOptions")
+	}
+}
+
+// TestCheckBudgetFlagShared: --check-budget is a shared fleet source flag
+// and bounds the provenance checker's refresh.
+func TestCheckBudgetFlagShared(t *testing.T) {
+	cmd := &cobra.Command{Use: "bare"}
+	addFleetSourceFlags(cmd.Flags())
+	if err := cmd.Flags().Set("check-budget", "2m"); err != nil {
+		t.Fatal(err)
+	}
+	if got := fleetOptions(cmd).Provenance.Budget; !slices.Contains(fleetFlagNames(), "check-budget") || got != 2*time.Minute {
+		t.Errorf("--check-budget read as %s", got)
 	}
 }
 

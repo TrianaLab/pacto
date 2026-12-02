@@ -546,14 +546,20 @@ func (w *walk) add(ctx context.Context, d Descriptor, subject string) error {
 	if old(e.Time, w.cutoff) && !w.have[d.Digest] {
 		return w.fold(e)
 	}
+	if w.ix.opts.Verdict != nil {
+		e.Verdict = w.ix.opts.Verdict(ctx, w.path, d)
+		// A verdict reached past the caller's deadline says nothing and would
+		// stay: a delta never judges a held entry again. Stop the walk before
+		// keeping it, so the next Sync lists its subject and judges it anew.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
 	if !w.have[d.Digest] && w.found[d.Digest] == nil {
 		if w.budget--; w.budget < 0 {
 			return ErrFull
 		}
 		w.queue = append(w.queue, d.Digest)
-	}
-	if w.ix.opts.Verdict != nil {
-		e.Verdict = w.ix.opts.Verdict(ctx, w.path, d)
 	}
 	w.found[d.Digest] = e
 	return nil

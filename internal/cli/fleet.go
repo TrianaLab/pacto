@@ -98,6 +98,7 @@ func addFleetSourceFlags(f *pflag.FlagSet) {
 	shared.Var(new(indexFlag), "index", "organization index, as <registry>/pacto-index with no tag or digest: pacto impact and pacto ci read the consumers of a change from it "+
 		"(default <registry>/pacto-index from the provider reference; skipped when --root names the consumers) and pacto ci --publish writes its entries there; "+
 		"every other fleet command reads every service it lists as a published revision; none reads none")
+	shared.Duration("check-budget", 0, "how long the signature, evidence and owner checks of the registry revisions may take in one read before what is left reads unknown (0 = 20s)")
 	f.AddFlagSet(shared)
 }
 
@@ -112,7 +113,7 @@ func fleetFlagNames() []string {
 	return []string{
 		"local", "root", "target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci",
 		"cache", "k8s", "context", "namespace", "freshness", "external-catalog", "detected", "fingerprints",
-		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root",
+		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root", "check-budget",
 	}
 }
 
@@ -236,6 +237,7 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 	prov := app.NewProvenanceChecker()
 	prov.Trust = publisherTrust(cmd, fleetDeps(), detected)
 	prov.TrustedRoot, _ = cmd.Flags().GetString("trusted-root")
+	prov.Budget, _ = cmd.Flags().GetDuration("check-budget")
 	return app.FleetOptions{
 		LocalRoots:         local,
 		CatalogRoots:       roots,

@@ -45,6 +45,9 @@ type OCISource struct {
 	// RegistryProbe, when set, probes each registry host the refs resolved
 	// on and adds one Registry row per host. Nil adds no rows.
 	RegistryProbe RegistryProbe
+	// ProvenanceBudget bounds the provenance, evidence and owner checks of
+	// one Collect; zero is defaultProvenanceBudget.
+	ProvenanceBudget time.Duration
 	// probeBudget bounds every probe of one Collect; zero is defaultProbeBudget.
 	probeBudget time.Duration
 }
@@ -70,9 +73,9 @@ type EvidenceFunc func(ctx context.Context, source, ref string, c *contract.Cont
 // revision's shared provenance.
 type OwnerRightsFunc func(ctx context.Context, source string, revs []fleet.ContractRevision)
 
-// provenanceBudget bounds all provenance checks of one Collect, so an
+// defaultProvenanceBudget bounds all provenance checks of one Collect, so an
 // unreachable registry costs a refresh at most this long.
-const provenanceBudget = 20 * time.Second
+const defaultProvenanceBudget = 20 * time.Second
 
 // provenanceWorkers is how many provenance checks of one Collect run at once.
 const provenanceWorkers = 8
@@ -277,7 +280,7 @@ func collectRefs(ctx context.Context, s *OCISource) (*fleet.Collection, error) {
 	}
 	// The budget starts only once every ref is resolved: charging resolution to it
 	// would leave the later refs past the deadline on every refresh, unknown forever.
-	pctx, cancel := context.WithTimeout(ctx, provenanceBudget)
+	pctx, cancel := context.WithTimeout(ctx, cmp.Or(s.ProvenanceBudget, defaultProvenanceBudget))
 	defer cancel()
 	// provenanceWorkers checks at a time: one after another, a few dozen
 	// revisions over a slow registry outlast the budget and the later ones
