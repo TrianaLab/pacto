@@ -8,7 +8,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -776,6 +778,27 @@ func TestProxyHandler_UpstreamUnreachable(t *testing.T) {
 
 	if rr.Code != http.StatusBadGateway {
 		t.Errorf("expected 502, got %d", rr.Code)
+	}
+}
+
+// TestProxyHandler_RedirectIsNotFollowed: an allowed target that redirects to
+// another address gets its 3xx handed back to the browser, and the proxy never
+// requests the address the redirect names.
+func TestProxyHandler_RedirectIsNotFollowed(t *testing.T) {
+	var reached atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }))
+	defer other.Close()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/latest/meta-data/", http.StatusFound)
+	}))
+	defer upstream.Close()
+
+	handler := newProxyHandler([]string{upstream.URL})
+	rr := httptest.NewRecorder()
+	handler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/proxy?scalar_url="+url.QueryEscape(upstream.URL+"/x"), nil))
+
+	if rr.Code != http.StatusFound || reached.Load() {
+		t.Fatalf("got %d, redirect target reached %v: want the 302 handed back and the target never requested", rr.Code, reached.Load())
 	}
 }
 
