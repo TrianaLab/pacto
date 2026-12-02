@@ -250,7 +250,7 @@ type inventory struct {
 // TestRBACInventoryListsEveryRBACTemplate keeps tests/rbac_inventory_test.yaml complete: every template
 // that renders a Role, a ClusterRole or a binding is in its templates, and in each render every binding's
 // roleRef names a role the chart renders in that render (never a built-in role such as edit or admin).
-// The one exception is upstream Flux's own cluster-admin binding, vendored under platform.flux.install
+// The exceptions are break-glass's bindings to view and edit (breakGlassElevation) and upstream Flux's own cluster-admin binding, vendored under platform.flux.install
 // (upstreamFluxAdmin): it is upstream's, and the inventory pins its two subjects.
 func TestRBACInventoryListsEveryRBACTemplate(t *testing.T) {
 	data, err := os.ReadFile("../../charts/pacto-operator/tests/rbac_inventory_test.yaml")
@@ -282,11 +282,22 @@ func TestRBACInventoryListsEveryRBACTemplate(t *testing.T) {
 			if !ok {
 				continue
 			}
-			if !roles[fmt.Sprint(ref["kind"], "/", ref["name"])] && !upstreamFluxAdmin(render, d) {
+			if !roles[fmt.Sprint(ref["kind"], "/", ref["name"])] && !upstreamFluxAdmin(render, d) && !breakGlassElevation(render, d) {
 				t.Errorf("%s: %s %v binds %s %v, which the chart does not render", render, d["kind"], d["metadata.name"], ref["kind"], ref["name"])
 			}
 		}
 	}
+}
+
+// breakGlassElevation is a break-glass binding in the break-glass render: the built-in ClusterRole view or edit,
+// bound in the namespace to the pacto-break-glass-<role> ServiceAccount of that namespace, and to nobody else.
+func breakGlassElevation(render string, d map[string]any) bool {
+	ref, _ := d["roleRef"].(map[string]any)
+	role, _ := ref["name"].(string)
+	name := "pacto-break-glass-" + role
+	want := []any{map[string]any{"kind": "ServiceAccount", "name": name, "namespace": d["metadata.namespace"]}}
+	return render == "break-glass" && d["kind"] == "RoleBinding" && (role == "view" || role == "edit") && d["metadata.name"] == name &&
+		ref["kind"] == "ClusterRole" && fmt.Sprint(d["subjects"]) == fmt.Sprint(want)
 }
 
 // upstreamFluxAdmin is upstream Flux's cluster-reconciler binding in the platform flux install render: cluster-admin
