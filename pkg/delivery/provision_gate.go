@@ -339,7 +339,7 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 	unread := map[fleet.ServiceKey]bool{}
 	for _, rep := range holderReports(in, r) {
 		held, ok := holderValues(in, rep)
-		if !ok {
+		if !ok || hidesHost(hosts, held) {
 			unread[rep.ServiceKey] = true
 			continue
 		}
@@ -438,6 +438,15 @@ func holderValues(in PlanInput, rep fleet.ProvisioningRecord) (map[string]any, b
 		}
 	}
 	return nil, false
+}
+
+// hidesHost reports whether held omits an object one of hosts lies in: the
+// host the holder sets there is unknown.
+func hidesHost(hosts []validation.AllowedValue, held map[string]any) bool {
+	return slices.ContainsFunc(hosts, func(h validation.AllowedValue) bool {
+		_, hidden := held[h.Path[0]].(omittedObject)
+		return len(h.Path) > 1 && hidden
+	})
 }
 
 // revisionValues is the values rep's configuration sets in the snapshot's

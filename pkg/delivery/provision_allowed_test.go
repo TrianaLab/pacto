@@ -235,7 +235,7 @@ func TestGateReadsHolderFromPactoStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	vals := StatusValues([]PactoView{p, {}})
-	if len(vals[c1]) != 1 || vals[c1]["route"]["host"] != "invoices.apps.acme.io" {
+	if len(vals[c1]) != 2 || vals[c1]["route"]["host"] != "invoices.apps.acme.io" || vals[c1]["nested"]["tls"] != (omittedObject{}) {
 		t.Fatalf("status values = %+v", vals)
 	}
 	in := exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
@@ -243,5 +243,14 @@ func TestGateReadsHolderFromPactoStatus(t *testing.T) {
 	in.Snapshot.Revisions, in.StatusValues = nil, vals
 	if v := parametersOf(t, in); v.Result != Fail || !strings.Contains(v.Message, "is held by billing in staging") {
 		t.Fatalf("got %+v", v)
+	}
+	// An object beside the host (the route's tls) leaves the host readable.
+	vals[c1]["route"]["tls"] = omittedObject{}
+	if v := parametersOf(t, in); v.Result != Fail || !strings.Contains(v.Message, "is held by billing in staging") {
+		t.Fatalf("beside an object: %+v", v)
+	}
+	// A host inside an object the status omits is unknown, never free.
+	if !hidesHost([]validation.AllowedValue{{Path: []string{"tls", "host"}, Value: "x"}}, vals[c1]["nested"]) {
+		t.Fatal("a host inside an omitted object reads as known")
 	}
 }
