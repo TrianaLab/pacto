@@ -817,3 +817,16 @@ metadata: {name: pacto-cluster-approver}
 rules: [{apiGroups: [pacto.trianalab.io], resources: [clusterjoins], verbs: [approve]}]
 YAML
 }
+
+# coredns_hosts CONTEXT LINE... — pods of that cluster resolve each "IP NAME".
+coredns_hosts() {
+  local ctx="$1" cf; shift
+  cf="$(kubectl --context "$ctx" -n kube-system get configmap coredns -o jsonpath='{.data.Corefile}')"
+  cf="$(awk -v h="$(printf '%s;' "$@")" '/^ *ready/ && !done {
+      print "    hosts {"; n = split(h, a, ";"); for (i = 1; i < n; i++) print "       " a[i]
+      print "       fallthrough"; print "    }"; done = 1 } { print }' <<<"$cf")"
+  kubectl --context "$ctx" -n kube-system create configmap coredns --from-literal=Corefile="$cf" --dry-run=client -o yaml |
+    kubectl --context "$ctx" apply -f - >/dev/null
+  kubectl --context "$ctx" -n kube-system rollout restart deploy/coredns >/dev/null
+  kubectl --context "$ctx" -n kube-system rollout status deploy/coredns --timeout=120s >/dev/null || fail "CoreDNS of $ctx did not restart"
+}

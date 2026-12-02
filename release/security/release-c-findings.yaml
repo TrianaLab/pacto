@@ -41,13 +41,12 @@
     - pkg/netguard.TestControlRefusesInternalAddresses
     - pkg/netguard.TestTransportRefusesAResolvedInternalAddress
     - chart:tests/delivery_promoter_test.yaml#passes allowPrivate through for a provider inside the cluster
-  mutation: providerClient made to return the unguarded client for every provider; TestGatesRefuseInternalAddresses went red (a provider on an internal address got a request).
-  # P10 live cases not written yet: they need a Stage whose verify phase runs
-  # and the hostile provider/sink binary (tests/acceptance/kind/hostile),
-  # which belongs with these gate cases. P12 writes them before closing.
-  live:
-    - kind:security-attacks#external_check_private_ip_refused
-    - kind:security-attacks#external_check_rebinding_refused
+    # Live in delivery.sh's health phase (the Stage whose verify phase runs),
+    # against the hostile sink (tests/acceptance/kind/hostile); runs in CI on
+    # the batch PR (the ci-e2e-kind-delivery health shard).
+    - kind:delivery#external_check_private_ip_refused
+    - kind:delivery#external_check_rebinding_refused
+  mutation: providerClient made to return the unguarded client for every provider; TestGatesRefuseInternalAddresses went red (a provider on an internal address got a request). Live, the same mutation lets the sink log HIT POST /private-ip and /rebinding, so both delivery.sh cases fail.
 - id: SEC-C-002
   source: threat-model:A7
   severity: high
@@ -1665,15 +1664,16 @@
 # dashboard_anonymous_write_refused, spec_verify_edit_refused, no_canary_in_logs.
 # Groups another scenario already runs live (Decision 5, not duplicated):
 # forged operation actors, the digest pointer and an agent's squat in
-# delivery.sh; agents and forged groups approving, the author approving their
+# delivery.sh, whose health phase also runs the hostile external checks
+# (cases external_check_private_ip_refused and external_check_rebinding_refused,
+# against tests/acceptance/kind/hostile); agents and forged groups approving, the author approving their
 # own change (case author_cannot_approve) and an agent acting for itself
 # (case agent_cannot_act_for_itself) in delivery-identity.sh;
 # the promoter's spec.verify writes in delivery-environments.sh; the MCP 401 in
 # dashboard-modes.sh. Groups whose story is not on this branch are named in the
 # re-check rows below (SEC-C-072 to SEC-C-076): their cases join
 # security-attacks.sh when the story merges, before P12. Groups on this
-# branch with no live case yet are `live:` entries on their rows (SEC-C-001,
-# S-02, S-04, S-10, SEC-C-047, SEC-C-078, SEC-C-079), which fail the ledger
+# branch with no live case yet are `live:` entries on their rows (S-02, S-04, S-10, SEC-C-047, SEC-C-078, SEC-C-079), which fail the ledger
 # gate under SEC_C_FINAL until P12 writes them.
 # Re-check rows: the stories below were not on this branch when P9 ran.
 # Each names the scans P12 reruns over its diff after the wave-8 sync; a

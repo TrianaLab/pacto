@@ -31,7 +31,9 @@
 #     no Pacto pod log, event, Pacto status or ConfigMap.
 #
 # The other attack groups of the P10 list either run in the scenario that owns
-# their flow (forged actors and approvals in delivery.sh and
+# their flow (forged actors and approvals in delivery.sh, whose health phase
+# also runs external_check_private_ip_refused and
+# external_check_rebinding_refused against the hostile sink, and
 # delivery-identity.sh, which also runs case_author_cannot_approve and
 # case_agent_cannot_act_for_itself with people signed in, the promoter's spec.verify writes in
 # delivery-environments.sh, the MCP 401 in dashboard-modes.sh) or need a story
