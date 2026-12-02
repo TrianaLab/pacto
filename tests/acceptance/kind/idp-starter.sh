@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Kind acceptance for IDP mode with the starter catalog (#609): from an empty
-# cluster, one helm install with profile idp and one catalog copy give a
+# Kind acceptance for platform mode with the starter catalog (#609): from an empty
+# cluster, one helm install with profile platform and one catalog copy give a
 # service created from a golden path a Ready PostgreSQL in staging and an
 # HTTPS route with a certificate and an OIDC login in front, and every refusal
 # leaves the cluster as it was.
 #
 # One install: release pacto-operator in pacto-operator-system (the
 # coordinates the reference compositions read the installation's lists from),
-# profile idp with its Flux, Crossplane, Envoy Gateway and cert-manager, the
+# profile platform with its Flux, Crossplane, Envoy Gateway and cert-manager, the
 # chart's Dex (an https issuer served with a certificate from the run's own
 # certificate authority), the allowed lists (domain apps.e2e.test, issuer
 # e2e-ca, identity provider dex for team-a) and the Crossplane adapter. The
@@ -63,7 +63,7 @@ INTERNAL_HOST="invoices-int.$DOMAIN"
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
-section "STEP 1 (install): the cluster, its images and one helm install with profile idp"
+section "STEP 1 (install): the cluster, its images and one helm install with profile platform"
 TIMING_PHASE=install
 idp_starter_install
 
@@ -320,7 +320,7 @@ kubectl -n "$APP_NS" get "postgresqls.$GROUP" invoices-raw >/dev/null 2>&1 && fa
 pass "invoices 0.7.0: the promote refused RawInfraInArtifact, invoices-staging stays on 0.6.0 and the claim was never applied"
 check_refuses "$INVOICES" ClassNotOffered --set "configurations[0].values.class=huge"
 check_refuses "$INTERNAL" PublicRouteWithoutTLS --set "configurations[5].values.visibility=public"
-check_refuses "$INVOICES" OfferingRefNotPinned --profile idp --set "configurations[0].ref=oci://$REG_HOST/acme/postgresql:1.0.0"
+check_refuses "$INVOICES" OfferingRefNotPinned --profile platform --set "configurations[0].ref=oci://$REG_HOST/acme/postgresql:1.0.0"
 check_refuses "$INVOICES" ParameterSensitive --set "configurations[0].values.password=hunter2"
 cp -R "$INVOICES" "$WORK/tier"
 awk '{ print } /^database:/ { print "  class: medium" }' "$INVOICES/environments/production.yaml" > "$WORK/tier/environments/production.yaml"
@@ -332,7 +332,7 @@ before_tags="$(repo_tags acme/tier)"
 reg "$PACTO" push "oci://$REG_HOST/acme/tier:0.1.0" -p "$WORK/tier" >/dev/null 2>&1 && fail "pacto push published a contract that sets a contract field per environment"
 [ "$(repo_tags acme/tier)" = "$before_tags" ] || fail "the refused push wrote acme/tier"
 always 3 unchanged || fail "the cluster changed after the check-time refusals: $(xr_state)"
-pass "pacto validate refuses ClassNotOffered, PublicRouteWithoutTLS, OfferingRefNotPinned (profile idp), ParameterSensitive, TierNotTunable and OfferingSchemaOpen with their next steps; nothing is published"
+pass "pacto validate refuses ClassNotOffered, PublicRouteWithoutTLS, OfferingRefNotPinned (profile platform), ParameterSensitive, TierNotTunable and OfferingSchemaOpen with their next steps; nothing is published"
 UPSTREAM_PATH="$REG_HOST/upstream/catalog/go-http-postgres:1.0.0@$(digest_at upstream/catalog/go-http-postgres 1.0.0)"
 held_plan="$(reg "$PACTO" block plan golden-path/held --start "golden-path:$UPSTREAM_PATH" --registry "$REG_HOST/acme" --owner "$APP_NS" -o json 2>/dev/null || true)"
 jq -e '(.needsPerson // [] | index("BlockSignatureUnverified")) and ((.intentDigest // "") == "")' <<<"$held_plan" >/dev/null \
@@ -363,4 +363,4 @@ pass "PROVISIONING_EXPIRING: $(fleet attention --service invoices --output-forma
 
 kill "$REG_PF_PID" "$EV_PF_PID" "$PUB_PF_PID" "$INT_PF_PID" 2>/dev/null || true
 echo
-echo "IDP STARTER PASS"
+echo "PLATFORM STARTER PASS"

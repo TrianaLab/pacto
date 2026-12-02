@@ -137,7 +137,7 @@ func wantCreatedNothing(t *testing.T, pe *placeEnv, env string) {
 	}
 }
 
-// TestGateOnlyCreatesNothing: with Kargo served, a pass under profile idp
+// TestGateOnlyCreatesNothing: with Kargo served, a pass under profile platform
 // with namespace creation on creates no Stage, namespace or applier, retires
 // nothing and names who owns promotion.
 func TestGateOnlyCreatesNothing(t *testing.T) {
@@ -204,7 +204,7 @@ func TestWorkloadPromoterFingerprintIsExternal(t *testing.T) {
 	wantApplier(t, e.detect(stageObj(dA)), delivery.ApplierUnknown, "external", "complete", "external: Argo CD Image Updater manages Deployment payments")
 }
 
-// TestIDPNeverSelectsAnUnservedApplier: under profile idp on a cluster that
+// TestIDPNeverSelectsAnUnservedApplier: under profile platform on a cluster that
 // does not serve the Flux kinds, or cannot tell, Pacto creates no applier,
 // no deployer and no Stage, and a Stage applying through an unserved kind
 // reads Ready NoApplier.

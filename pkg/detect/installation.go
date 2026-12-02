@@ -30,8 +30,8 @@ const MaxAllowed = 50
 
 // AllowedAd is the installation's allowed lists, by name: the values an
 // offering field closed with x-pacto-allowed may take there. They come from
-// the chart values idp.allowed.domains, idp.allowed.issuers and the names of
-// idp.allowed.identityProviders; issuer URLs, client IDs and secret
+// the chart values platform.allowed.domains, platform.allowed.issuers and the names of
+// platform.allowed.identityProviders; issuer URLs, client IDs and secret
 // references stay in the ConfigMap the compositions read. Each list is
 // sorted and holds at most MaxAllowed values on read; an empty list allows
 // nothing.

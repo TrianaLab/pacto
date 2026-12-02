@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Kind acceptance for the installation ladder (#548): a developer publishes
 # with pacto ci --publish and writes no environments[], no Stage and no Flux
-# object, and the promoter of a profile idp install, with the Flux the chart
-# ships (idp.flux.install), creates and retires the Stages itself.
+# object, and the promoter of a profile platform install, with the Flux the chart
+# ships (platform.flux.install), creates and retires the Stages itself.
 #
 # Every publisher signature is keyless against a private Sigstore
 # (tests/acceptance/kind/keylesssign) whose trusted root the chart is given;
@@ -261,14 +261,14 @@ YAML
 ORDERS="$(push_bundle "$PACTO" "$LOCAL_REG_PORT" "$od" "orders:1.0.0")"
 [ -n "$ORDERS" ] || fail "pushing orders resolved no digest"
 
-section "helm install pacto with profile idp and its Flux, the installation ladder off"
+section "helm install pacto with profile platform and its Flux, the installation ladder off"
 # The ladder starts once the workloads below and their Pactos exist, as it
 # would on a cluster that already runs them: its first pass would otherwise
 # place ledger and fraud by name before any Pacto says where they run.
 RECORDER_KEY="$KEYDIR/recorder.pem"
 openssl genpkey -algorithm ed25519 -out "$RECORDER_KEY" 2>/dev/null || fail "openssl could not generate the recorder's key"
 kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$RECORDER_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp --set idp.flux.install=true \
+helm install pacto "$PACTO_CHART" -n "$NS" --set profile=platform --set platform.flux.install=true \
   --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
   --set fullnameOverride=pacto-operator --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
   --set delivery.createNamespace=false --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" \
@@ -280,8 +280,8 @@ helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp --set idp.flux.inst
   --set "delivery.publishers.trustedRootNamespaces={staging,production,pr-412}" \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
-  --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"
-pass "pacto runs with profile idp and its Flux, the installation ladder off"
+  --wait --timeout 300s >/dev/null || fail "helm install pacto with profile platform did not roll out"
+pass "pacto runs with profile platform and its Flux, the installation ladder off"
 
 section "workloads: orders and its Pacto, ledger by Helm, checkout's in pr-412, a hand-written Stage"
 # deployment NS NAME — a Deployment kubectl creates, which no applier manages.
@@ -340,7 +340,7 @@ promoter_args="$(kubectl -n "$DNS" get deploy pacto-operator-delivery -o jsonpat
 for want in --environments=true --environment-ladder=staging,production --environment-create-appliers --environment-create-namespaces --environment-retire-after=1m; do
   grep -qF -- "$want" <<<"$promoter_args" || fail "the promoter runs without $want: $promoter_args"
 done
-pass "the promoter runs the installation ladder staging -> production and creates Flux objects under profile idp"
+pass "the promoter runs the installation ladder staging -> production and creates Flux objects under profile platform"
 
 # placements — the rows the promoter writes, which only it and admins read.
 placements() { kubectl -n "$DNS" get configmap pacto-delivery-placements -o jsonpath='{.data.rows\.json}' 2>/dev/null || echo '[]'; }

@@ -7,9 +7,9 @@ domains, through a Gateway API Gateway and HTTPRoute.
 
 The platform team runs a Gateway API implementation that serves the
 GatewayClasses `pacto` (public) and `pacto-internal` (inside the cluster
-only), lists the domains in `idp.allowed.domains` and applies the
+only), lists the domains in `platform.allowed.domains` and applies the
 `http-route` Configuration package of this catalog. With
-`idp.gateway.install` the Pacto operator chart installs Envoy Gateway and
+`platform.gateway.install` the Pacto operator chart installs Envoy Gateway and
 both classes. Any conformant implementation works with no contract change.
 
 The Composition reads the installation's lists from the ConfigMap

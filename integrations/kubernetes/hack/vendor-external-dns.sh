@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pin the upstream external-dns chart the operator installs under
-# idp.externalDNS.install: resolve <version> to its OCI digest and write
+# platform.externalDNS.install: resolve <version> to its OCI digest and write
 # files/external-dns/VERSION.
 #
 #   hack/vendor-external-dns.sh <version> [<out dir>]

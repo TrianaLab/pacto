@@ -61,7 +61,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	if !r.Config.Enabled && r.Config.Auto {
 		// The gate never fails a sync: a first-sync error would stop the operator.
 		if err := r.syncAuto(ctx); err != nil {
-			log.Error(err, "Reconciling the Evidence Server under profile idp failed")
+			log.Error(err, "Reconciling the Evidence Server under profile platform failed")
 		}
 		return nil
 	}

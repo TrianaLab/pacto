@@ -930,11 +930,11 @@
       }
     },
     "profile": {
-      "description": "Installation profile: default, hardened, idp or observe, or a list of them (hardened wins where they disagree; observe is read-only and refuses idp).",
+      "description": "Installation profile: default, hardened, platform or observe, or a list of them (hardened wins where they disagree; observe is read-only and refuses platform). idp, the old name of platform, is refused with a message naming platform.",
       "oneOf": [
         {
           "type": "string",
-          "pattern": "^$|^(default|hardened|idp|observe)(,(default|hardened|idp|observe))*$"
+          "pattern": "^$|^(default|hardened|platform|observe|idp)(,(default|hardened|platform|observe|idp))*$"
         },
         {
           "type": "array",
@@ -944,8 +944,9 @@
             "enum": [
               "default",
               "hardened",
-              "idp",
-              "observe"
+              "platform",
+              "observe",
+              "idp"
             ]
           }
         }
@@ -953,8 +954,8 @@
       "x-pacto-tier": "sensitive-person",
       "x-pacto-restart": true
     },
-    "idp": {
-      "description": "Pieces profile idp installs with this release on a person's confirmation.",
+    "platform": {
+      "description": "Pieces profile platform installs with this release on a person's confirmation.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -964,7 +965,7 @@
           "properties": {
             "install": {
               "type": "boolean",
-              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile idp and Flux; refused when Envoy Gateway is already installed."
+              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile platform and Flux; refused when Envoy Gateway is already installed."
             }
           }
         },
@@ -974,7 +975,7 @@
           "properties": {
             "install": {
               "type": "boolean",
-              "description": "Install upstream cert-manager through Flux. Needs profile idp and Flux; refused when cert-manager is already installed."
+              "description": "Install upstream cert-manager through Flux. Needs profile platform and Flux; refused when cert-manager is already installed."
             }
           }
         },
@@ -984,7 +985,7 @@
           "properties": {
             "install": {
               "type": "boolean",
-              "description": "Install upstream external-dns through Flux, limited to idp.allowed.domains. Needs profile idp, Flux, provider and an allowed domain."
+              "description": "Install upstream external-dns through Flux, limited to platform.allowed.domains. Needs profile platform, Flux, provider and an allowed domain."
             },
             "provider": {
               "type": "string",
@@ -1002,7 +1003,7 @@
             },
             "credentialsSecret": {
               "type": "string",
-              "description": "A Secret of static DNS provider keys. Refused under profile idp."
+              "description": "A Secret of static DNS provider keys. Refused under profile platform."
             }
           }
         },
@@ -1012,7 +1013,7 @@
           "properties": {
             "install": {
               "type": "boolean",
-              "description": "Install upstream Crossplane with this release. Needs profile idp; refused when Crossplane is already installed."
+              "description": "Install upstream Crossplane with this release. Needs profile platform; refused when Crossplane is already installed."
             }
           }
         },
@@ -1022,18 +1023,18 @@
           "properties": {
             "install": {
               "type": "boolean",
-              "description": "Install upstream Flux with this release (profile idp only)."
+              "description": "Install upstream Flux with this release (profile platform only)."
             }
           }
         },
         "namespaceGuard": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Refuse Crossplane objects written by hand into the namespaces Pacto manages (profile idp only).",
+          "description": "Refuse Crossplane objects written by hand into the namespaces Pacto manages (profile platform only).",
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run the namespace guard under profile idp."
+              "description": "Run the namespace guard under profile platform."
             },
             "crossplaneNamespace": {
               "type": "string",
@@ -1043,7 +1044,7 @@
           }
         },
         "allowed": {
-          "description": "The installation's lists an offering field closed with x-pacto-allowed takes its value from (profile idp only). An empty list allows nothing.",
+          "description": "The installation's lists an offering field closed with x-pacto-allowed takes its value from (profile platform only). An empty list allows nothing.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -1134,7 +1135,7 @@
           }
         },
         "member": {
-          "description": "The operator chart a member environment installs inside itself (profile idp only).",
+          "description": "The operator chart a member environment installs inside itself (profile platform only).",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -1175,7 +1176,7 @@
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Run Pacto's Crossplane provider adapter under profile idp while Crossplane is served, the Evidence Server runs and the delivery recorder is on."
+              "description": "Run Pacto's Crossplane provider adapter under profile platform while Crossplane is served, the Evidence Server runs and the delivery recorder is on."
             },
             "providerRepositories": {
               "type": "array",

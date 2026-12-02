@@ -387,17 +387,17 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.BoolVar(&o.enableEvidence, "enable-evidence-server", false,
 		"Enable the managed Pacto Evidence Server deployment. Disabled by default.")
 	fs.BoolVar(&o.evidenceAuto, "evidence-server-auto", false,
-		"Profile idp: run the managed Evidence Server only while the registry serves native OCI Referrers, "+
+		"Profile platform: run the managed Evidence Server only while the registry serves native OCI Referrers, "+
 			"a subject or subject prefix is set and the trust Secret holds a public key. "+
 			"Ignored with --enable-evidence-server.")
 	fs.StringVar(&o.idpRecorder, "idp-recorder", "",
-		"Profile idp: what the chart decided about the delivery recorder (on, off, no-signer, no-streams, "+
+		"Profile platform: what the chart decided about the delivery recorder (on, off, no-signer, no-streams, "+
 			"signer-incomplete or delivery-off); advertised in the detected ConfigMap, never acted on.")
 	fs.StringVar(&o.idpNamespaceGuard, "idp-namespace-guard", "",
-		"Profile idp: what the chart decided about the namespace guard (on, off, adapter-disabled, "+
+		"Profile platform: what the chart decided about the namespace guard (on, off, adapter-disabled, "+
 			"crossplane-namespace-unset or hardened); advertised in the detected ConfigMap, never acted on.")
 	fs.StringVar(&o.idpNamespaceGuardBinding, "idp-namespace-guard-binding", "",
-		"Profile idp: the namespace guard's ValidatingAdmissionPolicy and binding (one name), read by name "+
+		"Profile platform: the namespace guard's ValidatingAdmissionPolicy and binding (one name), read by name "+
 			"while --idp-namespace-guard is on so Detected providers shows on only when the cluster refuses.")
 	fs.Func("evidence-subject",
 		"Repeatable: an exact contract revision evidence is stored on, as oci://<repo>@sha256:<digest>. "+
@@ -520,8 +520,8 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"How often each node agent publishes its node's NodeRuntimeObservation.")
 	bindResourceFlags(fs, &o.nodeAgentResources, "node-agent", "node agent")
 	fs.StringVar(&o.profile, "profile", "default",
-		"Installation profile the chart rendered (default, hardened, idp, observe, hardened,idp or "+
-			"hardened,observe); advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway, "+
+		"Installation profile the chart rendered (default, hardened, platform, observe, hardened,platform or "+
+			"hardened,observe); advertised in the detected ConfigMap; under platform it also runs the Envoy Gateway, "+
 			"cert-manager and external-dns installer, and under observe the operator writes nothing outside its "+
 			"namespace.")
 	fs.StringVar(&o.registry, "registry", "",
@@ -777,7 +777,7 @@ func eventRecorder(mgr ctrl.Manager, o *options, name string) record.EventRecord
 	return mgr.GetEventRecorderFor(name)
 }
 
-// registerControllers registers the Pacto controller, its revision mirror, the storage migration, the idp
+// registerControllers registers the Pacto controller, its revision mirror, the storage migration, the platform
 // installs and the managed components. rec is built either way: the linker judges linked workloads through it.
 // kc is the target snapshot publisher's keychain, loaderKC the contract loader's.
 func registerControllers(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC authn.Keychain,
@@ -1139,12 +1139,12 @@ type namespaceGuard struct {
 	state, name string
 }
 
-// idpPieces are the profile idp rows detection writes (the Evidence Server, the recorder, under
+// idpPieces are the profile platform rows detection writes (the Evidence Server, the recorder, under
 // --crossplane-adapter-auto the provisioner and, with --idp-namespace-guard, the namespace guard),
-// nil outside idp. The guard row copies the provisioner's off reason.
+// nil outside platform. The guard row copies the provisioner's off reason.
 func idpPieces(inst *detect.Installation, gate *evidence.Gate, enabled bool, recorder string,
 	adapter *evidence.Adapter, guard namespaceGuard) func(context.Context) []detect.Entry {
-	if !slices.Contains(inst.Profile, "idp") {
+	if !slices.Contains(inst.Profile, "platform") {
 		return nil
 	}
 	return func(ctx context.Context) []detect.Entry {
@@ -1171,41 +1171,41 @@ func provisionerOffWhy(pieces []detect.Entry) string {
 
 func bindIdpInstallFlags(fs *flag.FlagSet, i *idpinstalls.Installer) {
 	fs.StringVar(&i.GatewayChart, "idp-gateway-chart", "",
-		"Profile idp: the Envoy Gateway chart (<oci chart>@<digest>) the operator installs through a Flux "+
+		"Profile platform: the Envoy Gateway chart (<oci chart>@<digest>) the operator installs through a Flux "+
 			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
 	fs.StringVar(&i.CertManagerChart, "idp-cert-manager-chart", "",
-		"Profile idp: the cert-manager chart (<oci chart>@<digest>) the operator installs through a Flux "+
+		"Profile platform: the cert-manager chart (<oci chart>@<digest>) the operator installs through a Flux "+
 			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
 	fs.StringVar(&i.ExternalDNSChart, "idp-external-dns-chart", "",
-		"Profile idp: the external-dns chart (<oci chart>@<digest>) the operator installs through a Flux "+
+		"Profile platform: the external-dns chart (<oci chart>@<digest>) the operator installs through a Flux "+
 			"OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs.")
 	fs.Func("idp-external-dns-values",
-		"Profile idp: the external-dns chart values as a JSON object (provider, sources, the allowed domains as "+
+		"Profile platform: the external-dns chart values as a JSON object (provider, sources, the allowed domains as "+
 			"domain filters, the ServiceAccount's federated identity), rendered by the chart.",
 		func(s string) error { return json.Unmarshal([]byte(s), &i.ExternalDNSValues) })
 	fs.StringVar(&i.GatewayClass, "idp-gateway-class", "",
-		"Profile idp: the public GatewayClass the operator creates once Envoy Gateway is served, beside "+
+		"Profile platform: the public GatewayClass the operator creates once Envoy Gateway is served, beside "+
 			"<name>-internal (ClusterIP); it never deletes either.")
 }
 
-// addIdpInstalls runs the Envoy Gateway, cert-manager and external-dns installer under profile idp (never
+// addIdpInstalls runs the Envoy Gateway, cert-manager and external-dns installer under profile platform (never
 // hardened), so a value turned off still removes its HelmRelease. It needs the operator's fullname, which names
 // its objects.
 func addIdpInstalls(mgr ctrl.Manager, o *options, namespace string) {
 	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
-	if !slices.Contains(o.profiles, "idp") || slices.Contains(o.profiles, "hardened") || fullname == "" {
+	if !slices.Contains(o.profiles, "platform") || slices.Contains(o.profiles, "hardened") || fullname == "" {
 		return
 	}
 	i := &o.idpInstalls
 	i.Client, i.Served = dynamic.NewForConfigOrDie(mgr.GetConfig()), detection.ServedFor(mgr.GetConfig())
 	i.Namespace, i.Fullname, i.Log = namespace, fullname, ctrl.Log.WithName("idp-installs")
 	if err := mgr.Add(i); err != nil {
-		setupLog.Error(err, "Failed to add the idp installs")
+		setupLog.Error(err, "Failed to add the platform installs")
 		os.Exit(1)
 	}
 }
 
-// adapterOptions are the provider adapter flags (profile idp).
+// adapterOptions are the provider adapter flags (profile platform).
 type adapterOptions struct {
 	auto                  bool
 	image, records, trust string
@@ -1215,7 +1215,7 @@ type adapterOptions struct {
 
 func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 	fs.BoolVar(&a.auto, "crossplane-adapter-auto", false,
-		"Profile idp: run the Crossplane provider adapter Deployment only while apiextensions.crossplane.io/v1 is served, "+
+		"Profile platform: run the Crossplane provider adapter Deployment only while apiextensions.crossplane.io/v1 is served, "+
 			"the Evidence Server runs and the delivery recorder has published its identity. Off removes the Deployment, "+
 			"never an XR.")
 	fs.StringVar(&a.image, "crossplane-adapter-image", "",

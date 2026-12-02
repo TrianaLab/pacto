@@ -59,7 +59,7 @@ type Config struct {
 
 	// EvidenceSourceURL, read on every apply, returns the internal URL of the
 	// operator-managed Evidence Server while it runs: always with the evidence
-	// component enabled, and while the evidence gate is on under profile idp.
+	// component enabled, and while the evidence gate is on under profile platform.
 	// The dashboard consumes the evidence Operational Graph contribution
 	// read-only over HTTP (never mounting its bucket). Nil or empty means no
 	// evidence source is configured (the dashboard reports it as unconfigured,

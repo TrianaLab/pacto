@@ -62,7 +62,7 @@ func fluxOwn(obj map[string]any) bool {
 
 // renderApplierViolations returns why a render breaks #547's "no engine": (b) a
 // Flux or Argo CD object, (c) Flux's own objects from anywhere but
-// templates/idp/flux.yaml or without idp.flux.install, (d) a cluster-admin
+// templates/idp/flux.yaml or without platform.flux.install, (d) a cluster-admin
 // binding other than upstream Flux's to its kustomize and helm controllers, and
 // (e) a <fullname>-deployer ClusterRole naming a Flux or Argo CD group. A
 // deployer ClusterRole of namespaced kinds and the promoter's bind on it pass.
@@ -77,7 +77,7 @@ func renderApplierViolations(docs []renderedDoc, fluxInstall bool) []string {
 		}
 		own := fluxOwn(d.obj)
 		if own && (d.source != fluxTemplate || !fluxInstall) {
-			out = append(out, id+" is a Flux object outside templates/idp/flux.yaml under idp.flux.install")
+			out = append(out, id+" is a Flux object outside templates/idp/flux.yaml under platform.flux.install")
 		}
 		if own && kind == "Deployment" {
 			fluxDeployments++
@@ -85,7 +85,7 @@ func renderApplierViolations(docs []renderedDoc, fluxInstall bool) []string {
 		out = append(out, rbacViolations(d.obj, id, own)...)
 	}
 	if fluxInstall && fluxDeployments != 3 {
-		out = append(out, fmt.Sprintf("idp.flux.install renders %d Flux controllers, not 3", fluxDeployments))
+		out = append(out, fmt.Sprintf("platform.flux.install renders %d Flux controllers, not 3", fluxDeployments))
 	}
 	return out
 }
@@ -151,15 +151,15 @@ func TestChartRendersNoAppliedObjects(t *testing.T) {
 	}
 	chart := filepath.Join("..", "..", "charts", "pacto-operator")
 	renders := map[string][]string{
-		"default":                   nil,
-		"delivery":                  {"--set", "delivery.enabled=true", "--set", "delivery.flux.enabled=true", "--set", "delivery.argocd.enabled=true"},
-		"hardened":                  {"--set", "profile=hardened", "--set", "controller.watchNamespaces={payments}"},
-		"idp":                       {"--set", "profile=idp"},
-		"idp with idp.flux.install": {"--set", "profile=idp", "--set", "idp.flux.install=true"},
+		"default":                             nil,
+		"delivery":                            {"--set", "delivery.enabled=true", "--set", "delivery.flux.enabled=true", "--set", "delivery.argocd.enabled=true"},
+		"hardened":                            {"--set", "profile=hardened", "--set", "controller.watchNamespaces={payments}"},
+		"platform":                            {"--set", "profile=platform"},
+		"platform with platform.flux.install": {"--set", "profile=platform", "--set", "platform.flux.install=true"},
 	}
 	// 515-S2's Crossplane install joins once its value is in the chart.
 	if schema, _ := os.ReadFile(filepath.Join(chart, "values.schema.json")); strings.Contains(string(schema), `"crossplane"`) { //nolint:gosec // the chart under test
-		renders["idp with idp.crossplane.install"] = []string{"--set", "profile=idp", "--set", "idp.crossplane.install=true"}
+		renders["platform with platform.crossplane.install"] = []string{"--set", "profile=platform", "--set", "platform.crossplane.install=true"}
 	}
 	for name, extra := range renders {
 		t.Run(name, func(t *testing.T) {
@@ -169,7 +169,7 @@ func TestChartRendersNoAppliedObjects(t *testing.T) {
 			if err != nil {
 				t.Fatalf("helm template: %v", err)
 			}
-			for _, v := range renderApplierViolations(parseRender(t, out), slices.Contains(extra, "idp.flux.install=true")) {
+			for _, v := range renderApplierViolations(parseRender(t, out), slices.Contains(extra, "platform.flux.install=true")) {
 				t.Error(v)
 			}
 		})

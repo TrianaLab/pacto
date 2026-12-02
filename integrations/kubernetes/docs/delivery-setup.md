@@ -127,11 +127,11 @@ It emits `EnvironmentCreated` and `EnvironmentDeleted` on a Stage
 
 ## IDP mode
 
-Under `profile: idp` delivery is on. Where no GitOps engine runs, the Applier
+Under `profile: platform` delivery is on. Where no GitOps engine runs, the Applier
 row on Data sources proposes one value of your Pacto release:
 
 ```text
-Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true
+Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true
 ```
 
 The chart then installs upstream Flux 2.10.1 and upgrades it with the release;
@@ -211,7 +211,7 @@ flowchart LR
   joins any later gate's, so a breaking change still asks its consumers'
   owners. It judges every chart template as if it renders, so a ClusterRole
   behind an `if` is refused too. Rollbacks skip it.
-  Under `profile: idp` infrastructure reaches a cluster only as a dependency
+  Under `profile: platform` infrastructure reaches a cluster only as a dependency
   on an offering, so it also refuses raw infrastructure with the code
   `RawInfraInArtifact`: Crossplane claims, composite resources, definitions,
   compositions and every managed resource (the `claim`, `composite` and

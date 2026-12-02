@@ -160,7 +160,7 @@ type InstallationDelivery struct {
 // InstallationApplier is one tool that applies what Pacto delivery promotes.
 type InstallationApplier struct {
 	Manager    string `json:"manager" doc:"The detected row's id: argocd or flux"`
-	Mode       string `json:"mode" enum:"adopted,idp-flux" doc:"adopted: Pacto adopts the applier that owns the workloads; idp-flux: profile idp delivers unmanaged workloads through Flux"`
+	Mode       string `json:"mode" enum:"adopted,idp-flux" doc:"adopted: Pacto adopts the applier that owns the workloads; idp-flux: profile platform delivers unmanaged workloads through Flux"`
 	Provenance string `json:"provenance" enum:"declared,observed,inferred,host"`
 	Source     string `json:"source" doc:"The row Pacto inferred it from"`
 }
@@ -315,7 +315,13 @@ func (out *InstallationDelivery) notRead(note string) {
 // when it is known (else in every cluster of the view). A row that is not
 // available, no workload source to read the rows, or a failed discovery lists
 // nothing and makes the part partial: an unread input is never an empty list.
-// The flux row reads idp-flux when d declares profile idp (hardened never
+// HoldsPlatform says whether a declared profile holds platform, or idp, its
+// name in the detections operators before chart 7 signed.
+func HoldsPlatform(profile []string) bool {
+	return slices.Contains(profile, "platform") || slices.Contains(profile, "idp")
+}
+
+// The flux row reads idp-flux when d declares profile platform (hardened never
 // reaches here); Pacto cannot prove who installed Flux, so the source says
 // only what it read.
 func (q *Query) addAppliers(out *InstallationDelivery, d *InstallationDeclared) {
@@ -323,9 +329,9 @@ func (q *Query) addAppliers(out *InstallationDelivery, d *InstallationDeclared) 
 		out.notRead(installationAppliersNoQuery)
 		return
 	}
-	cluster, idp := "", false
+	cluster, platform := "", false
 	if d != nil {
-		cluster, idp = d.ClusterID, slices.Contains(d.Profile, "idp")
+		cluster, platform = d.ClusterID, HoldsPlatform(d.Profile)
 	}
 	clusters := clusterOfSource(q.snap)
 	read := false
@@ -339,7 +345,7 @@ func (q *Query) addAppliers(out *InstallationDelivery, d *InstallationDeclared) 
 		case p.ID == ProviderKubernetesWorkloads:
 			read = true
 		case p.ID == ProviderArgoCD || p.ID == ProviderFlux:
-			out.addApplier(p, idp && p.ID == ProviderFlux)
+			out.addApplier(p, platform && p.ID == ProviderFlux)
 		}
 	}
 	if !read && !strings.Contains(out.Source, installationUndiscovered) {
@@ -348,9 +354,9 @@ func (q *Query) addAppliers(out *InstallationDelivery, d *InstallationDeclared) 
 }
 
 // addApplier lists p's manager once when p is available and counts an object
-// of an applying kind: a served CRD with nothing in it applies nothing. idp
+// of an applying kind: a served CRD with nothing in it applies nothing. platform
 // lists it in mode idp-flux.
-func (out *InstallationDelivery) addApplier(p Provider, idp bool) {
+func (out *InstallationDelivery) addApplier(p Provider, platform bool) {
 	switch {
 	case p.Status != SourceAvailable:
 		out.notRead("; " + p.ID + installationApplierNotListed)
@@ -360,8 +366,8 @@ func (out *InstallationDelivery) addApplier(p Provider, idp bool) {
 	default:
 		a := InstallationApplier{Manager: p.ID, Mode: InstallationApplierAdopted, Provenance: ProvenanceInferred,
 			Source: "detected " + p.ID + " row; " + installationApplierEvidence}
-		if idp {
-			a.Mode, a.Source = InstallationApplierIDPFlux, "detected flux row; profile idp declared; "+installationApplierEvidence
+		if platform {
+			a.Mode, a.Source = InstallationApplierIDPFlux, "detected flux row; profile platform declared; "+installationApplierEvidence
 		}
 		out.Appliers = append(out.Appliers, a)
 	}

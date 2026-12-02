@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pin the upstream cert-manager chart the operator installs under
-# idp.certManager.install: resolve <version> to its OCI digest and write
+# platform.certManager.install: resolve <version> to its OCI digest and write
 # files/cert-manager/VERSION.
 #
 #   hack/vendor-cert-manager.sh <version> [<out dir>]

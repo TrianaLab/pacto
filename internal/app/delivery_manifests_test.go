@@ -81,7 +81,7 @@ func TestDeliveryPlanUnreadablePolicyAsksAboutTheInspector(t *testing.T) {
 
 // TestDeliveryPlanRefusesRawInfraUnderIDP: a claim the discovery categories
 // call infrastructure is refused under the published refuseRawInfra (profile
-// idp), and asks a person without it.
+// platform), and asks a person without it.
 func TestDeliveryPlanRefusesRawInfraUnderIDP(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

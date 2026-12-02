@@ -15,7 +15,7 @@
 # check reads no installation list: a field closed against one is a note
 # (ALLOWED_LIST_UNCHECKED) there, and the plan judges it against the
 # installation's lists. check runs under the platform profile (pacto block
-# check --profile idp), where an unpinned offering reference is an error.
+# check --profile platform), where an unpinned offering reference is an error.
 rows:
   - name: out of range
     kinds: [service, offering]

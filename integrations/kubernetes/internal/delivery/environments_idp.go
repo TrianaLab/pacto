@@ -83,7 +83,7 @@ func deployInput(service string, a contract.PublishArtifact, id *delivery.Publis
 // or observed placement gets its namespace at once; any other only once a
 // person's ladder record bound it among the candidates (pacto delivery
 // ladder confirm --create-namespaces). Until then it is a candidate, listed
-// only in PlacementsConfigMap. Outside profile idp nothing could apply in a
+// only in PlacementsConfigMap. Outside profile platform nothing could apply in a
 // namespace Pacto created, so it creates none.
 func (r *EnvironmentReconciler) ensureNamespace(ctx context.Context, st *placementState, svc delivery.ServiceRef, environment string, p *delivery.Placement) string {
 	ns := p.Namespace
@@ -105,7 +105,7 @@ func (r *EnvironmentReconciler) ensureNamespace(ctx context.Context, st *placeme
 	return ""
 }
 
-// ensureAppliers creates, under profile idp, the suspended Flux objects of
+// ensureAppliers creates, under profile platform, the suspended Flux objects of
 // e, an environment of svc no applier runs, and its deployer identity once
 // its placement is declared or a person confirmed it. It returns the
 // ApplyRef of the Stage, or why there is none.

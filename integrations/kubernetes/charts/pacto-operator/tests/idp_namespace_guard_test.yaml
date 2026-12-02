@@ -1,8 +1,8 @@
-# The namespace guard (515-S10): under profile idp, Crossplane objects written
+# The namespace guard (515-S10): under profile platform, Crossplane objects written
 # by hand into a namespace Pacto manages are refused unless the adapter,
 # Crossplane or break-glass writes them. One value turns it off, and it never
 # renders under profile default or hardened.
-suite: idp namespace guard
+suite: platform namespace guard
 templates:
   - templates/delivery/namespace-guard.yaml
   - templates/idp/crossplane-adapter-rbac.yaml
@@ -16,27 +16,27 @@ capabilities:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     - apiextensions.crossplane.io/v1
 set:
-  profile: idp
+  profile: platform
   registry: ghcr.io/acme
   delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
-  idp.crossplane.install: true
+  platform.crossplane.install: true
 tests:
   - it: renders nothing under profile default
     template: templates/delivery/namespace-guard.yaml
     set: {profile: default}
     asserts: [{hasDocuments: {count: 0}}]
 
-  - it: renders nothing under profile default with idp.namespaceGuard.enabled=true
+  - it: renders nothing under profile default with platform.namespaceGuard.enabled=true
     template: templates/delivery/namespace-guard.yaml
-    set: {profile: default, idp.crossplane.install: false, idp.namespaceGuard.enabled: true, idp.namespaceGuard.crossplaneNamespace: crossplane-system}
+    set: {profile: default, platform.crossplane.install: false, platform.namespaceGuard.enabled: true, platform.namespaceGuard.crossplaneNamespace: crossplane-system}
     asserts: [{hasDocuments: {count: 0}}]
 
-  - it: renders nothing under hardened,idp
+  - it: renders nothing under hardened,platform
     template: templates/delivery/namespace-guard.yaml
-    set: {profile: 'hardened,idp', controller.watchNamespaces: [payments], idp.crossplane.install: false, idp.namespaceGuard.crossplaneNamespace: crossplane-system}
+    set: {profile: 'hardened,platform', controller.watchNamespaces: [payments], platform.crossplane.install: false, platform.namespaceGuard.crossplaneNamespace: crossplane-system}
     asserts: [{hasDocuments: {count: 0}}]
 
-  - it: renders the policy and binding under idp with idp.crossplane.install
+  - it: renders the policy and binding under platform with platform.crossplane.install
     template: templates/delivery/namespace-guard.yaml
     asserts:
       - hasDocuments: {count: 4}
@@ -63,7 +63,7 @@ tests:
 
   - it: renders the policy with crossplaneNamespace set and install false
     template: templates/delivery/namespace-guard.yaml
-    set: {idp.crossplane.install: false, idp.namespaceGuard.crossplaneNamespace: crossplane-system}
+    set: {platform.crossplane.install: false, platform.namespaceGuard.crossplaneNamespace: crossplane-system}
     documentIndex: 0
     asserts:
       - matchRegex:
@@ -72,7 +72,7 @@ tests:
 
   - it: renders nothing without install or crossplaneNamespace
     template: templates/delivery/namespace-guard.yaml
-    set: {idp.crossplane.install: false}
+    set: {platform.crossplane.install: false}
     asserts: [{hasDocuments: {count: 0}}]
 
   - it: renders nothing when crossplane.adapter.enabled=false
@@ -82,7 +82,7 @@ tests:
 
   - it: enabled=false renders nothing
     template: templates/delivery/namespace-guard.yaml
-    set: {idp.namespaceGuard.enabled: false}
+    set: {platform.namespaceGuard.enabled: false}
     asserts: [{hasDocuments: {count: 0}}]
 
   - it: the exempt identity is the adapter ServiceAccount
@@ -160,7 +160,7 @@ tests:
 
   - it: crossplaneNamespace refuses a value that is not a namespace
     template: templates/delivery/namespace-guard.yaml
-    set: {idp.crossplane.install: false, idp.namespaceGuard.crossplaneNamespace: 'system:masters'}
+    set: {platform.crossplane.install: false, platform.namespaceGuard.crossplaneNamespace: 'system:masters'}
     asserts: [{failedTemplate: {}}]
 
   # The authorizer check sees only rights granted cluster-wide or in the
@@ -219,5 +219,5 @@ tests:
 
   - it: enabled=false renders no label policy either
     template: templates/delivery/namespace-guard.yaml
-    set: {idp.namespaceGuard.enabled: false}
+    set: {platform.namespaceGuard.enabled: false}
     asserts: [{hasDocuments: {count: 0}}]

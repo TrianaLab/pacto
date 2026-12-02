@@ -15,7 +15,7 @@ import (
 
 // ParseProfile reads the --profile value the chart rendered: comma-separated
 // names, trimmed, de-duplicated and sorted. Empty is [default]; an unknown name,
-// default beside another name and observe beside idp are errors, as the chart
+// default beside another name and observe beside platform are errors, as the chart
 // refuses them.
 func ParseProfile(s string) ([]string, error) {
 	var out []string
@@ -24,9 +24,9 @@ func ParseProfile(s string) ([]string, error) {
 		switch p {
 		case "":
 			continue
-		case "default", "hardened", "idp", "observe":
+		case "default", "hardened", "platform", "observe":
 		default:
-			return nil, fmt.Errorf("profile takes default, hardened, idp or observe: got %s", p)
+			return nil, fmt.Errorf("profile takes default, hardened, platform or observe: got %s", p)
 		}
 		if !slices.Contains(out, p) {
 			out = append(out, p)
@@ -38,8 +38,8 @@ func ParseProfile(s string) ([]string, error) {
 	if len(out) > 1 && slices.Contains(out, "default") {
 		return nil, fmt.Errorf("profile default stands alone")
 	}
-	if slices.Contains(out, "observe") && slices.Contains(out, "idp") {
-		return nil, fmt.Errorf("profile observe is read-only and idp turns delivery on: choose one")
+	if slices.Contains(out, "observe") && slices.Contains(out, "platform") {
+		return nil, fmt.Errorf("profile observe is read-only and platform turns delivery on: choose one")
 	}
 	slices.Sort(out)
 	return out, nil

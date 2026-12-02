@@ -354,7 +354,7 @@ func fleetGetTool() *mcpsdk.Tool {
 			"repository at the commit a verified CI identity signed; 'ownerSource' names the file and line, commit and signer; " +
 			"routes reviews, never clears a gate) or inferred; " +
 			"an inferred owner never fills 'owner'. 'inferredOwner' and 'inferredBusinessDomain' are hints a source outside " +
-			"every contract reports (such as an IDP catalog), each with 'source', 'where' and 'asOf'; they are never an owner or a domain. " +
+			"every contract reports (such as a platform catalog), each with 'source', 'where' and 'asOf'; they are never an owner or a domain. " +
 			"Each revision's 'provenance' says whether its " +
 			"bundle signature was checked against a publisher rule, pin or policy (verified, unverified, " +
 			"unsigned, unknown) and lists its OCI referrers, when a registry source checked them; absent means " +
@@ -480,11 +480,11 @@ func fleetStatusTool() *mcpsdk.Tool {
 			"selected, including empty input, it reports every category. The answer's 'providers' lists what Pacto detected in each " +
 			"source (evidence, usedFor, status, limitations). providers includes what the operator detected (registry, cloud, " +
 			"sign-in, exposure, metrics, nodes, a Pull Secret proposal, a Crossplane row naming the running version or none found and, " +
-			"under profile idp, Evidence, Recorder, Provisioner and Namespace guard rows saying whether the Evidence Server, the delivery recorder, " +
+			"under profile platform, Evidence, Recorder, Provisioner and Namespace guard rows saying whether the Evidence Server, the delivery recorder, " +
 			"the provider adapter and the namespace guard are on and why; " +
 			"providers is the one MCP surface for these rows) with provenance inferred and asOf, and an Installation " +
 			"row with provenance declared naming the profile, the registry, the target snapshot, index and inferred repositories and the push " +
-			"prefixes; a detected proposal is never turned on, except that under profile idp the operator itself starts the Evidence Server " +
+			"prefixes; a detected proposal is never turned on, except that under profile platform the operator itself starts the Evidence Server " +
 			"while its Evidence row reads on, a Pull Secret is never used until a person sets registryPullSecret, and no " +
 			"provider row clears a gate. The OCI source adds one observed 'registry:<host>' row per registry it read " +
 			"contracts from, with no provenance: Pacto probed it itself, usedFor and details give the mode it uses there and asOf " +

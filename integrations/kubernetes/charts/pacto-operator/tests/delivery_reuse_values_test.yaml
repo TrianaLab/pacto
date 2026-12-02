@@ -279,9 +279,9 @@ tests:
           pattern: ^--environment
         template: templates/delivery/deployment.yaml
 
-  - it: delivery.environments null under idp creates no Flux object, deployer or namespace
+  - it: delivery.environments null under platform creates no Flux object, deployer or namespace
     set:
-      profile: idp
+      profile: platform
       delivery.identities.allowEmptyHumanGroups: true
       delivery.environments: null
     asserts:

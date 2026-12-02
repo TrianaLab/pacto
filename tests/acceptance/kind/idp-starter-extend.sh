@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Kind acceptance for extending IDP mode (#609): the organization's own
+# Kind acceptance for extending platform mode (#609): the organization's own
 # offerings appear and work exactly like the copied starter ones, a starter
 # offering is replaced or removed with registry and cluster operations only,
-# the gateway implementation is swapped with no contract change, and IDP mode
+# the gateway implementation is swapped with no contract change, and platform mode
 # works with no catalog at all. The operator image and the chart stay the
 # same digests from the first step to the last.
 #
@@ -17,12 +17,12 @@
 # tags that reviewed draft and signs it.
 #
 # It proves against the cluster, in this order:
-#   1. install: one helm install with profile idp; the operator image and the
+#   1. install: one helm install with profile platform; the operator image and the
 #      chart digests are recorded;
 #   2. no_pack: with no catalog, the operator runs, pacto block list --kind
 #      offering is empty and complete, pacto fleet offerings is empty and
 #      complete, a user-authored XRD becomes an inferred offering, and the
-#      chart refuses the idp values under profile default and names no
+#      chart refuses the platform values under profile default and names no
 #      catalog there;
 #   3. extend: the catalog is copied; pacto validate refuses an open
 #      offering schema (OfferingSchemaOpen) and a default outside its range
@@ -38,7 +38,7 @@
 #   5. remove: queue's Configuration, repositories and index entries are
 #      deleted, and it leaves the declared and the inferred lists;
 #   6. swap: invoices (an HTTPS route with a certificate and an OIDC login)
-#      runs on Envoy Gateway, then idp.gateway.install=false and NGINX
+#      runs on Envoy Gateway, then platform.gateway.install=false and NGINX
 #      Gateway Fabric (chart pinned by digest) takes the GatewayClasses
 #      pacto and pacto-internal; with the same contract the route and the
 #      certificate serve HTTPS on it, and oidc-auth reads Ready False with
@@ -136,7 +136,7 @@ environments:
 YAML
 }
 
-section "STEP 1 (install): one helm install with profile idp from one packaged chart"
+section "STEP 1 (install): one helm install with profile platform from one packaged chart"
 TIMING_PHASE=install
 IDP_CHART="$(package_chart "$PACTO_CHART")"
 idp_starter_install
@@ -149,7 +149,7 @@ CHART_AT_START="$(chart_sum)"
 [ -n "$IMAGES_AT_START" ] || fail "the operator runs no pod with an image ID"
 pass "the operator runs $IMAGES_AT_START from the chart $CHART_AT_START"
 
-section "STEP 2 (no_pack): IDP mode with no catalog"
+section "STEP 2 (no_pack): platform mode with no catalog"
 TIMING_PHASE=no_pack
 mkdir -p "$WORK/inventory"
 cat > "$WORK/inventory/pacto.yaml" <<YAML
@@ -172,16 +172,16 @@ eventually 180 inferred_has redis-cache || fail "the redis-cache XRD never becam
 pass "the user-authored XRD rediscaches.cache.acme.io is the inferred offering redis-cache: $(inferred | jq -r '.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from')"
 helm get values "$IDP_RELEASE" -n "$NS" -o yaml > "$WORK/release-values.yaml"
 if out="$(helm template "$IDP_RELEASE" "$IDP_CHART" -n "$NS" -f "$WORK/release-values.yaml" --set profile=default 2>&1)"; then
-  fail "the idp values rendered under profile default"
+  fail "the platform values rendered under profile default"
 fi
-grep -q 'needs profile idp' <<<"$out" || fail "the idp values under profile default were not refused for the profile: $out"
-awk '/^idp:/ { skip = 1; next } /^[^ ]/ { skip = 0 } !skip' "$WORK/release-values.yaml" > "$WORK/default-values.yaml"
+grep -q 'needs profile platform' <<<"$out" || fail "the platform values under profile default were not refused for the profile: $out"
+awk '/^platform:/ { skip = 1; next } /^[^ ]/ { skip = 0 } !skip' "$WORK/release-values.yaml" > "$WORK/default-values.yaml"
 rendered="$(helm install pacto-default-check "$IDP_CHART" -n "$NS" -f "$WORK/default-values.yaml" --set profile=default --dry-run=client 2>&1)" \
   || fail "the chart did not render under profile default: $rendered"
-if grep -q 'Source: pacto-operator/templates/idp/' <<<"$rendered" || grep -Eq -- '- --(idp|allowed)-' <<<"$rendered" || grep -q 'offering catalog' <<<"$rendered"; then
-  fail "profile default renders an idp object, an idp flag or the catalog line: $(grep -E 'templates/idp/|--(idp|allowed)-|offering catalog' <<<"$rendered")"
+if grep -q 'Source: pacto-operator/templates/idp/' <<<"$rendered" || grep -Eq -- '- --(platform|allowed)-' <<<"$rendered" || grep -q 'offering catalog' <<<"$rendered"; then
+  fail "profile default renders an platform object, an platform flag or the catalog line: $(grep -E 'templates/idp/|--(platform|allowed)-|offering catalog' <<<"$rendered")"
 fi
-pass "under profile default the chart refuses the idp values and, without them, renders no idp object and names no catalog"
+pass "under profile default the chart refuses the platform values and, without them, renders no platform object and names no catalog"
 
 section "STEP 3 (extend): the catalog, the organization's own offerings and a consumer"
 TIMING_PHASE=extend
@@ -310,10 +310,10 @@ eventually 100 to_dex || fail "an unauthenticated GET https://$HOST/ on Envoy Ga
 kill "$PUB_PF_PID" 2>/dev/null || true
 cp -R "$WORK/invoices-0.1.0/invoices" "$WORK/invoices-before-swap"
 pass "$P_INV: invoices serves https://$HOST/ on Envoy Gateway and sends a visitor to Dex"
-helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values --set idp.gateway.install=false --wait --timeout 300s >/dev/null \
-  || fail "helm upgrade with idp.gateway.install=false did not roll out"
+helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values --set platform.gateway.install=false --wait --timeout 300s >/dev/null \
+  || fail "helm upgrade with platform.gateway.install=false did not roll out"
 envoy_gone() { ! kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io pacto-operator-envoy-gateway >/dev/null 2>&1 && ! kubectl -n "$GWNS" get deploy envoy-gateway >/dev/null 2>&1; }
-eventually 200 envoy_gone || fail "Envoy Gateway outlived idp.gateway.install=false: $(kubectl -n "$GWNS" get deploy 2>&1)"
+eventually 200 envoy_gone || fail "Envoy Gateway outlived platform.gateway.install=false: $(kubectl -n "$GWNS" get deploy 2>&1)"
 # Flux keeps the CRDs it installed: the platform team moving off Envoy Gateway
 # deletes them and the GatewayClasses, whose controller name never changes.
 kubectl get crd -o name | grep '\.gateway\.envoyproxy\.io$' | xargs -r kubectl delete --wait=true >/dev/null
@@ -369,4 +369,4 @@ pass "digests: operator image $IMAGES_AT_END and chart $CHART_AT_END unchanged"
 
 kill "$REG_PF_PID" "$EV_PF_PID" "$NGF_PF_PID" 2>/dev/null || true
 echo
-echo "IDP STARTER EXTEND PASS"
+echo "PLATFORM STARTER EXTEND PASS"

@@ -486,12 +486,12 @@ func TestSurfaceParityImpactRefs(t *testing.T) {
 // TestCapabilitiesKeysMatchDashboard: every key pacto_capabilities shares with
 // GET /api/capabilities has the same JSON type and value on both, for a fleet
 // server and for a fleet and delivery server, under profile default, hardened
-// and idp. installation is equal once the host-own mcp part is dropped and
+// and platform. installation is equal once the host-own mcp part is dropped and
 // every asOf (clusters.asOf is each host's own snapshot) is normalised; the
 // request-time ones are checked separately.
 func TestCapabilitiesKeysMatchDashboard(t *testing.T) {
 	base := parityFixture(t)
-	for _, profile := range []string{"default", "hardened", "idp"} {
+	for _, profile := range []string{"default", "hardened", "platform"} {
 		detected, asOf := profileDetection(t, profile)
 		flags := append(slices.Clone(base), "--detected", detected)
 		// installed is whether the cluster serves delivery; "" is no --delivery.

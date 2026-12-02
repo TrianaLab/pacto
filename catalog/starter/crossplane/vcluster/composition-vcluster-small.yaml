@@ -10,7 +10,7 @@
 # https://<name>.<namespace>.svc:443, and its service account tokens are
 # issued as https://<name>.<namespace>.svc. Once that release is Ready, a
 # second HelmRelease installs the Pacto operator chart inside the virtual
-# cluster through that kubeconfig, with profile idp, Flux, the gateway and
+# cluster through that kubeconfig, with profile platform, Flux, the gateway and
 # cert-manager (the member baseline). A Usage keeps the vcluster until the
 # member release is uninstalled. The volume is kept when the vcluster is
 # deleted.
@@ -93,7 +93,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- $values := fromYaml (dig "values" "" $member) }}
-            {{- $baseline := dict "profile" "idp" "idp" (dict "flux" (dict "install" true) "gateway" (dict "install" true) "certManager" (dict "install" true)) }}
+            {{- $baseline := dict "profile" "platform" "platform" (dict "flux" (dict "install" true) "gateway" (dict "install" true) "certManager" (dict "install" true)) }}
             ---
             apiVersion: v1
             kind: ServiceAccount

@@ -68,7 +68,7 @@ const (
 	checksumRecordsTrust = "pacto.trianalab.io/checksum-records-trust"
 )
 
-// Adapter is the provider adapter the operator runs under profile idp
+// Adapter is the provider adapter the operator runs under profile platform
 // (--crossplane-adapter-auto): the crossplane-adapter Deployment, only while
 // Crossplane is served, the Evidence Server runs and the delivery recorder
 // has published its identity. Off removes the Deployment and nothing else: no
@@ -366,7 +366,7 @@ func evidenceURL(cfg Config) string {
 	return fmt.Sprintf("http://%s.%s.svc:%d", Name, cfg.Namespace, EvidencePort)
 }
 
-// ProvisionerPiece is the profile idp provisioner row: the adapter gate's
+// ProvisionerPiece is the profile platform provisioner row: the adapter gate's
 // under --crossplane-adapter-auto (a set), else none.
 func ProvisionerPiece(a *Adapter) []detect.Entry {
 	if a == nil || a.Off {

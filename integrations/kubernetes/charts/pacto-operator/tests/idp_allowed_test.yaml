@@ -1,4 +1,4 @@
-suite: idp allowed lists
+suite: platform allowed lists
 templates:
   - templates/idp/allowed.yaml
   - templates/deployment.yaml
@@ -12,25 +12,25 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
-  - it: renders nothing and passes no list outside profile idp
+  - it: renders nothing and passes no list outside profile platform
     asserts:
       - hasDocuments: {count: 0}
         template: templates/idp/allowed.yaml
       - notContains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-domains=', any: true}
         template: templates/deployment.yaml
-  - it: refuses idp.allowed outside profile idp
+  - it: refuses platform.allowed outside profile platform
     template: templates/deployment.yaml
     set:
-      idp.allowed.domains: [apps.acme.io]
+      platform.allowed.domains: [apps.acme.io]
     asserts:
-      - failedTemplate: {errorMessage: idp.allowed needs profile idp}
+      - failedTemplate: {errorMessage: platform.allowed needs profile platform}
   - it: shapes the allowed ConfigMap with names, issuer URLs and secret references, never a secret value
     template: templates/idp/allowed.yaml
     set:
-      profile: idp
-      idp.allowed.domains: [apps.acme.io]
-      idp.allowed.issuers: [letsencrypt]
-      idp.allowed.identityProviders:
+      profile: platform
+      platform.allowed.domains: [apps.acme.io]
+      platform.allowed.issuers: [letsencrypt]
+      platform.allowed.identityProviders:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, namespaces: [team-billing]}
     asserts:
       - equal: {path: metadata.name, value: pacto-operator-idp-allowed}
@@ -59,7 +59,7 @@ tests:
   - it: names the member chart by version alone, unless a digest, an insecure registry or member values are set
     template: templates/idp/allowed.yaml
     set:
-      profile: idp
+      profile: platform
     asserts:
       - notExists: {path: data.digest}
         documentIndex: 1
@@ -70,11 +70,11 @@ tests:
   - it: carries the member chart's digest, its insecure registry and the platform's member values
     template: templates/idp/allowed.yaml
     set:
-      profile: idp
-      insecureRegistries: [pacto-registry.idp.svc:5000]
-      idp.member.chart: oci://pacto-registry.idp.svc:5000/charts/pacto-operator
-      idp.member.chartDigest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-      idp.member.values: {image: {pullPolicy: Never}}
+      profile: platform
+      insecureRegistries: [pacto-registry.platform.svc:5000]
+      platform.member.chart: oci://pacto-registry.platform.svc:5000/charts/pacto-operator
+      platform.member.chartDigest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      platform.member.values: {image: {pullPolicy: Never}}
     asserts:
       - equal: {path: data.digest, value: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}
         documentIndex: 1
@@ -85,15 +85,15 @@ tests:
   - it: refuses a member chart digest that is no sha256 digest
     template: templates/idp/allowed.yaml
     set:
-      profile: idp
-      idp.member.chartDigest: latest
+      profile: platform
+      platform.member.chartDigest: latest
     asserts:
       - failedTemplate: {}
   - it: carries an identity provider's jwksURI for the oidc-auth composition when set
     template: templates/idp/allowed.yaml
     set:
-      profile: idp
-      idp.allowed.identityProviders:
+      profile: platform
+      platform.allowed.identityProviders:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, jwksURI: 'https://idp.acme.io/keys'}
     asserts:
       - matchRegex: {path: data.identityProviders, pattern: 'jwksURI: https://idp.acme.io/keys'}
@@ -101,17 +101,17 @@ tests:
   - it: refuses a jwksURI that is no https URL
     template: templates/idp/allowed.yaml
     set:
-      profile: idp
-      idp.allowed.identityProviders:
+      profile: platform
+      platform.allowed.identityProviders:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}, jwksURI: 'http://idp.acme.io/keys'}
     asserts:
       - failedTemplate: {}
-  - it: passes the three lists to the operator under profile idp, an empty one allowing nothing
+  - it: passes the three lists to the operator under profile platform, an empty one allowing nothing
     template: templates/deployment.yaml
     set:
-      profile: idp
-      idp.allowed.domains: [apps.acme.io, internal.acme.io]
-      idp.allowed.identityProviders:
+      profile: platform
+      platform.allowed.domains: [apps.acme.io, internal.acme.io]
+      platform.allowed.identityProviders:
         - {name: corp, issuer: 'https://idp.acme.io', clientID: pacto, clientSecret: {name: corp-oidc, key: secret}}
     asserts:
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-domains=apps.acme.io,internal.acme.io'}
@@ -120,8 +120,8 @@ tests:
   - it: passes the same lists to the promoter
     template: templates/delivery/deployment.yaml
     set:
-      profile: idp
-      idp.allowed.domains: [apps.acme.io]
+      profile: platform
+      platform.allowed.domains: [apps.acme.io]
     asserts:
       - contains: {path: 'spec.template.spec.containers[0].args', content: '--allowed-domains=apps.acme.io'}
         documentSelector: {path: kind, value: Deployment}

@@ -236,13 +236,13 @@ func TestRawInfraRefusedOnlyUnderIDP(t *testing.T) {
 	acceptedByCheckout(t, &in)
 	if p := PlanFor(context.Background(), in); p.Predicted != PredictHeld || p.Floor.Decision != AcceptUnknown ||
 		!strings.Contains(p.Question, "PostgresClaim db is raw infrastructure") {
-		t.Fatalf("outside idp a person decides: %+v", p)
+		t.Fatalf("outside platform a person decides: %+v", p)
 	}
 	in.RefuseRawInfra = true
 	p := PlanFor(context.Background(), in)
 	v := verdict(t, p, GateManifests)
 	if p.Predicted != PredictRejected || v.Result != Fail || v.Citation["code"] != string(refusal.RawInfraInArtifact) {
-		t.Fatalf("idp refuses raw infrastructure: %+v", p)
+		t.Fatalf("platform refuses raw infrastructure: %+v", p)
 	}
 	op := OperationObject{Spec: promote(dA, dB), Status: OperationStatus{Outcome: Rejected, Verdicts: p.Verdicts}}
 	if r, ok := ApplyRefusalOf(ServiceRef{Name: "payments"}, op); !ok || r.Code != refusal.RawInfraInArtifact ||

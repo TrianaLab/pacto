@@ -490,7 +490,7 @@ const (
 	fluxHelmAPI      = "helm.toolkit.fluxcd.io/v2"
 )
 
-// FluxApplierObjects are the Flux objects Pacto creates, under profile idp,
+// FluxApplierObjects are the Flux objects Pacto creates, under profile platform,
 // for a service no applier runs yet in one environment, all named
 // <service>-<environment>: the pointer OCIRepository and the Kustomization
 // (manifests) or HelmRelease (chart) that applies it. Each is labelled

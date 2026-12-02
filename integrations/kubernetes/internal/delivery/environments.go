@@ -96,7 +96,7 @@ type EnvironmentReconciler struct {
 	// Peers finds the member that runs an upstream rung this cluster does
 	// not host; nil follows none.
 	Peers *Peers
-	// CreateAppliers (profile idp) creates, for a service no applier runs
+	// CreateAppliers (profile platform) creates, for a service no applier runs
 	// yet, the suspended Flux objects of each placed environment and its
 	// deployer identity, bound to the ClusterRole DeployerRole.
 	CreateAppliers bool

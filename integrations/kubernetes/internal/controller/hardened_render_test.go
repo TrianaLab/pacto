@@ -39,7 +39,7 @@ func TestHardenedRendersOnlyNamespacedObjects(t *testing.T) {
 	for name, extra := range map[string][]string{
 		"hardened":               nil,
 		"hardened with registry": {"--set", "registry=ghcr.io/acme"},
-		"hardened and idp":       {"--set", "profile={hardened,idp}"},
+		"hardened and platform":  {"--set", "profile={hardened,platform}"},
 		"hardened with evidence": {
 			"--set", "evidence.enabled=true", "--set", "evidence.trust.existingSecret=my-keys",
 			"--set", "evidence.registry.subjects={oci://ghcr.io/acme/orders@sha256:" +

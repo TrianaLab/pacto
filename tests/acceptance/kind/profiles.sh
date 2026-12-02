@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installation profiles on a real API server: hardened, hardened with idp and
-# idp (#542).
+# Installation profiles on a real API server: hardened, hardened with platform and
+# platform (#542).
 #
 # helm-unittest pins what each profile renders; only a cluster can answer
 # `kubectl auth can-i`, run the operator on the namespaced grants hardened
@@ -26,11 +26,11 @@
 #      be a hub: it renders no delivery, so no approver signers.
 #   3. hardened_refuses_delivery: delivery.enabled=true fails and the release
 #      revision stays.
-#   4. hardened_idp: profile {hardened,idp} turns probing and metrics
+#   4. hardened_idp: profile {hardened,platform} turns probing and metrics
 #      observation on, still renders no ClusterRole or promoter, and the
-#      detected profile reads [hardened, idp].
-#   5. idp_to_hardened_keeps_delivery_ns: release pacto-kd on idp, then
-#      {hardened,idp}: the delivery namespace and a trust ConfigMap in it
+#      detected profile reads [hardened, platform].
+#   5. idp_to_hardened_keeps_delivery_ns: release pacto-kd on platform, then
+#      {hardened,platform}: the delivery namespace and a trust ConfigMap in it
 #      survive and NOTES say so.
 #   6. hardened_gone: uninstalling pacto-hd takes the kube-system Role with it
 #      and leaves nothing of the release.
@@ -39,9 +39,9 @@
 #      API server's audit log holds no write by a ServiceAccount of pacto-ob
 #      outside pacto-ob (the cluster is created from audit_kind_config, as
 #      observe.sh's is; observe.sh covers observe alone).
-#   7. idp: release pacto-idp cluster-wide: the promoter and the managed
+#   7. platform: release pacto-idp cluster-wide: the promoter and the managed
 #      dashboard run, and a pacto-viewer signed in reads installation profile
-#      [idp], delivery on and the MCP endpoint served from GET /api/capabilities.
+#      [platform], delivery on and the MCP endpoint served from GET /api/capabilities.
 set -euo pipefail
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -52,8 +52,8 @@ source "$(dirname "$0")/profiles-lib.sh"
 
 CLUSTER="${KIND_CLUSTER:-pacto-mono}"
 HD=pacto-hd   # hardened release and its namespace (also the registry's)
-KD=pacto-kd   # idp, then hardened with idp: the kept delivery namespace
-IDP=pacto-idp # idp, cluster-wide
+KD=pacto-kd   # platform, then hardened with platform: the kept delivery namespace
+PLATFORM=pacto-idp # platform, cluster-wide
 OB=pacto-ob   # observe with hardened
 NS="$HD"      # read by install_registry, dump_diag, wait_managed_ready and pf
 DNS=pacto-delivery
@@ -79,9 +79,9 @@ for t in jq helm; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; d
 
 teardown() {
   local r
-  for r in "$IDP" "$OB" "$KD" "$HD"; do helm uninstall "$r" -n "$r" --wait >/dev/null 2>&1 || true; done
+  for r in "$PLATFORM" "$OB" "$KD" "$HD"; do helm uninstall "$r" -n "$r" --wait >/dev/null 2>&1 || true; done
   kubectl delete clusterrole,clusterrolebinding pacto-dashboard --ignore-not-found >/dev/null 2>&1 || true
-  kubectl delete ns "$HD" "$KD" "$IDP" "$OB" "$DNS" hd-a kd-a --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  kubectl delete ns "$HD" "$KD" "$PLATFORM" "$OB" "$DNS" hd-a kd-a --ignore-not-found --wait=false >/dev/null 2>&1 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && dump_diag "$NS"; keep_or_teardown "$NS" "$CLUSTER" teardown; exit $rc' EXIT
@@ -93,7 +93,7 @@ load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
 ensure_cluster "$KIND_CFG"
 infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG"
 teardown
-for ns in "$HD" "$KD" "$IDP" "$OB" "$DNS" hd-a kd-a; do
+for ns in "$HD" "$KD" "$PLATFORM" "$OB" "$DNS" hd-a kd-a; do
   eventually 40 sh -c "! kubectl get ns $ns >/dev/null 2>&1" || fail "namespace $ns from an earlier run never went away"
 done
 kubectl create ns "$HD" >/dev/null
@@ -207,33 +207,33 @@ case "$out" in *"$HARDENED_DELIVERY"*) ;; *) echo "$out" >&2; fail "the refusal 
 [ "$(revision "$HD")" = "$before" ] || fail "the refused upgrade moved $HD from revision $before to $(revision "$HD")"
 pass "helm upgrade refuses delivery under hardened and $HD stays at revision $before"
 
-section "SCENARIO 4 (hardened_idp): hardened with idp turns observation on and stays namespaced"
-helm upgrade "$HD" "$CHART" -n "$HD" --reuse-values --set 'profile={hardened,idp}' --wait --timeout 180s >/dev/null
+section "SCENARIO 4 (hardened_idp): hardened with platform turns observation on and stays namespaced"
+helm upgrade "$HD" "$CHART" -n "$HD" --reuse-values --set 'profile={hardened,platform}' --wait --timeout 180s >/dev/null
 argv="$(op_args)"
-jq -e 'index("--enable-probing=on") and index("--enable-metrics-observation=on") and index("--profile=hardened,idp")' <<<"$argv" >/dev/null \
-  || fail "the operator does not run with probing and metrics observation on and --profile=hardened,idp: $argv"
+jq -e 'index("--enable-probing=on") and index("--enable-metrics-observation=on") and index("--profile=hardened,platform")' <<<"$argv" >/dev/null \
+  || fail "the operator does not run with probing and metrics observation on and --profile=hardened,platform: $argv"
 no_cluster_rbac "$HD"
-[ -z "$(kubectl get deploy -A -l app.kubernetes.io/component=delivery-promoter -o name)" ] || fail "hardened with idp installed a delivery promoter"
+[ -z "$(kubectl get deploy -A -l app.kubernetes.io/component=delivery-promoter -o name)" ] || fail "hardened with platform installed a delivery promoter"
 pass "probing and metrics observation on, no ClusterRole and no promoter"
-eventually 30 detected_profile '["hardened","idp"]' || fail "the detected profile never read [hardened, idp]: $(detected_json | jq -c .installation.profile)"
-pass "the operator advertises profile [hardened, idp]"
+eventually 30 detected_profile '["hardened","platform"]' || fail "the detected profile never read [hardened, platform]: $(detected_json | jq -c .installation.profile)"
+pass "the operator advertises profile [hardened, platform]"
 kubectl -n hd-a delete pacto hd-watched --wait >/dev/null
 
 section "SCENARIO 5 (idp_to_hardened_keeps_delivery_ns): dropping delivery keeps its namespace"
 adopt_crds "$KD"
-helm install "$KD" "$CHART" -n "$KD" --create-namespace "${SETS[@]}" --set profile=idp \
+helm install "$KD" "$CHART" -n "$KD" --create-namespace "${SETS[@]}" --set profile=platform \
   --set 'controller.watchNamespaces={kd-a}' --wait --timeout 240s >/dev/null
 kubectl -n "$DNS" create configmap e2e-trust --from-literal=trust.yaml='keys: []' >/dev/null
-out="$(helm upgrade "$KD" "$CHART" -n "$KD" --reuse-values --set 'profile={hardened,idp}' --wait --timeout 180s)"
+out="$(helm upgrade "$KD" "$CHART" -n "$KD" --reuse-values --set 'profile={hardened,platform}' --wait --timeout 180s)"
 case "$out" in *"$KEPT_NS"*) ;; *) echo "$out" >&2; fail "the upgrade NOTES do not say: $KEPT_NS" ;; esac
 kubectl get ns "$DNS" >/dev/null 2>&1 || fail "the upgrade to hardened deleted namespace $DNS"
 kubectl -n "$DNS" get configmap e2e-trust >/dev/null 2>&1 || fail "the upgrade to hardened deleted the trust ConfigMap in $DNS"
 pass "namespace $DNS and its trust ConfigMap survive the upgrade and NOTES say so"
-# The idp operator made the dashboard's ClusterRole; once hardened it may not delete
+# The platform operator made the dashboard's ClusterRole; once hardened it may not delete
 # it, so it warns with the command instead, and that command is what clears it.
 stale_warned() { [ -n "$(kubectl -n "$KD" get events --field-selector reason=StaleClusterRBAC -o name)" ]; }
-eventually 20 stale_warned || fail "the hardened operator never warned about the idp install's pacto-dashboard ClusterRole"
-pass "the hardened operator warns that it may not remove the idp install's ClusterRole"
+eventually 20 stale_warned || fail "the hardened operator never warned about the platform install's pacto-dashboard ClusterRole"
+pass "the hardened operator warns that it may not remove the platform install's ClusterRole"
 helm uninstall "$KD" -n "$KD" --wait >/dev/null
 kubectl delete clusterrole,clusterrolebinding pacto-dashboard --ignore-not-found >/dev/null
 assert_release_gone "$KD"
@@ -268,30 +268,30 @@ helm uninstall "$OB" -n "$OB" --wait >/dev/null
 assert_release_gone "$OB"
 kubectl delete ns "$OB" --wait=false >/dev/null 2>&1 || true
 
-section "SCENARIO 7 (idp): idp runs delivery and the dashboard says so"
-NS="$IDP"
-adopt_crds "$IDP"
-helm install "$IDP" "$CHART" -n "$IDP" --create-namespace "${SETS[@]}" --set profile=idp \
+section "SCENARIO 7 (platform): platform runs delivery and the dashboard says so"
+NS="$PLATFORM"
+adopt_crds "$PLATFORM"
+helm install "$PLATFORM" "$CHART" -n "$PLATFORM" --create-namespace "${SETS[@]}" --set profile=platform \
   --set registry="$REG_HOST/acme" --wait --timeout 240s >/dev/null
 kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter Deployment is not ready"
 wait_managed_ready pacto-dashboard >/dev/null || fail "dashboard Deployment not Ready"
 pass "the promoter and the managed dashboard are ready"
-eventually 30 detected_profile '["idp"]' || fail "the detected profile never read [idp]: $(detected_json | jq -c .installation.profile)"
+eventually 30 detected_profile '["platform"]' || fail "the detected profile never read [platform]: $(detected_json | jq -c .installation.profile)"
 DASH_PF="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)"
-SESSION="$(dash_token_login "$LOCAL_DASH_PORT" "$(kubectl -n "$IDP" create token pacto-viewer --audience pacto-dashboard --duration 10m)" link)"
+SESSION="$(dash_token_login "$LOCAL_DASH_PORT" "$(kubectl -n "$PLATFORM" create token pacto-viewer --audience pacto-dashboard --duration 10m)" link)"
 [[ -n "$SESSION" && "$SESSION" != *" "* ]] || { kill "$DASH_PF" 2>/dev/null || true; fail "the pacto-viewer token did not sign in: $SESSION"; }
 idp_answer() {
-  installation | jq -e '.profile.value == ["idp"] and .delivery.enabled == true and .mcp.served == true' >/dev/null
+  installation | jq -e '.profile.value == ["platform"] and .delivery.enabled == true and .mcp.served == true' >/dev/null
 }
 eventually 40 idp_answer || {
   installation >&2 || true
   kill "$DASH_PF" 2>/dev/null || true
-  fail "GET /api/capabilities does not read installation profile [idp], delivery on and the MCP endpoint served"
+  fail "GET /api/capabilities does not read installation profile [platform], delivery on and the MCP endpoint served"
 }
 kill "$DASH_PF" 2>/dev/null || true
-pass "GET /api/capabilities reads installation profile [idp], delivery enabled and mcp served true"
-helm uninstall "$IDP" -n "$IDP" --wait >/dev/null
-helm_teardown "$IDP"
+pass "GET /api/capabilities reads installation profile [platform], delivery enabled and mcp served true"
+helm uninstall "$PLATFORM" -n "$PLATFORM" --wait >/dev/null
+helm_teardown "$PLATFORM"
 kubectl delete ns "$DNS" --wait=false >/dev/null 2>&1 || true
 
 echo

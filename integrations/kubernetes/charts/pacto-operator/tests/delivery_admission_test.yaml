@@ -740,9 +740,9 @@ tests:
       - hasDocuments:
           count: 14
 
-  - it: under idp promoter-managed holds the Flux objects and the deployer identity it creates
+  - it: under platform promoter-managed holds the Flux objects and the deployer identity it creates
     set:
-      profile: idp
+      profile: platform
       delivery.environments.createNamespaces: true
     documentSelector:
       path: spec.validations[0].message
@@ -758,9 +758,9 @@ tests:
           path: spec.matchConstraints.resourceRules
           content: {apiGroups: [rbac.authorization.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE, DELETE], resources: [rolebindings]}
 
-  - it: under idp the pointer and applier policies admit the promoter on a managed apply-ref object
+  - it: under platform the pointer and applier policies admit the promoter on a managed apply-ref object
     set:
-      profile: idp
+      profile: platform
     documentSelector:
       path: spec.matchConstraints.resourceRules[0].resources[0]
       value: kustomizations
@@ -773,7 +773,7 @@ tests:
           path: spec.validations[2].expression
           pattern: "variables.guarded.all\\(f, \\(f == 'suspend' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has\\(oldObject.metadata.labels\\)"
 
-  - it: outside idp the applier policy admits no promoter lifecycle write
+  - it: outside platform the applier policy admits no promoter lifecycle write
     documentSelector:
       path: spec.matchConstraints.resourceRules[0].resources[0]
       value: kustomizations
@@ -854,7 +854,7 @@ tests:
   # renders whenever it creates pointers, with a root or without one.
   - it: the trusted root Secret policy renders with createAppliers
     set:
-      profile: idp
+      profile: platform
     documentSelector:
       path: spec.validations[0].message
       value: "PointerGuarded: pacto-trusted-root is the Sigstore root Pacto delivery pointers verify against: only the promoter or break-glass changes it. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass"
@@ -878,7 +878,7 @@ tests:
 
   - it: binds the trusted-root policy with Deny
     set:
-      profile: idp
+      profile: platform
     documentSelector:
       path: spec.policyName
       value: d-pacto-operator-delivery-trusted-root
@@ -889,7 +889,7 @@ tests:
 
   - it: promoter-managed bounds the trusted root Secret
     set:
-      profile: idp
+      profile: platform
     documentSelector:
       path: spec.validations[0].message
       value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"
@@ -903,7 +903,7 @@ tests:
 
   - it: trusted-root policy absent without createAppliers
     set:
-      profile: idp
+      profile: platform
       delivery.flux.enabled: false
       delivery.publishers.trustedRoot: trusted-root-json
     asserts:
@@ -1015,7 +1015,7 @@ tests:
 
   - it: promoter-managed lets through only the source switch of a declared Kustomization or HelmRelease
     set:
-      profile: idp
+      profile: platform
     documentSelector:
       path: 'spec.validations[?(@.reason == "Forbidden")].message'
       value: "ControllerOutOfBounds: the promoter creates and updates only objects labelled delivery.pacto.trianalab.io/managed-by=pacto. Next: pacto delivery status, then read the logs of the promoter and the recorder"

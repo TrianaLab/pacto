@@ -129,7 +129,7 @@ rules:
     verbs: [create]
   {{- end }}
   {{- if include "pacto-operator.delivery.createAppliers" . }}
-  # Under profile idp it creates, for a service no applier runs, the suspended
+  # Under profile platform it creates, for a service no applier runs, the suspended
   # Flux objects of each environment and the service's deployer account,
   # bound to the -deployer ClusterRole alone: bind on that one role, never
   # escalate. promoter-managed holds every write to labelled objects.
@@ -189,7 +189,7 @@ rules:
 ---
 # What a service's deployer account may touch in its own namespace: the
 # promoter binds it there with a RoleBinding when it creates the Flux objects
-# of a service no applier runs (profile idp), and Flux applies each version as
+# of a service no applier runs (profile platform), and Flux applies each version as
 # that account. Namespaced workload kinds only: nothing cluster-wide and
 # nothing of Pacto delivery, Flux or RBAC. No ClusterRole names Secrets: a
 # version that ships one applies once a person grants it with a Role there. Without it Flux applies as the

@@ -20,16 +20,16 @@ func TestParseProfile(t *testing.T) {
 		{in: "", want: []string{"default"}},
 		{in: "default", want: []string{"default"}},
 		{in: "hardened", want: []string{"hardened"}},
-		{in: "idp", want: []string{"idp"}},
-		{in: "idp,hardened", want: []string{"hardened", "idp"}},
-		{in: "idp,idp", want: []string{"idp"}},
+		{in: "platform", want: []string{"platform"}},
+		{in: "platform,hardened", want: []string{"hardened", "platform"}},
+		{in: "platform,platform", want: []string{"platform"}},
 		{in: " hardened , ", want: []string{"hardened"}},
 		{in: "observe", want: []string{"observe"}},
 		{in: "observe,hardened", want: []string{"hardened", "observe"}},
-		{in: "secure", err: "profile takes default, hardened, idp or observe: got secure"},
-		{in: "observe,idp", err: "profile observe is read-only and idp turns delivery on: choose one"},
+		{in: "secure", err: "profile takes default, hardened, platform or observe: got secure"},
+		{in: "observe,platform", err: "profile observe is read-only and platform turns delivery on: choose one"},
 		{in: "default,observe", err: "profile default stands alone"},
-		{in: "default,idp", err: "profile default stands alone"},
+		{in: "default,platform", err: "profile default stands alone"},
 	} {
 		got, err := ParseProfile(tc.in)
 		if tc.err != "" {

@@ -1,9 +1,9 @@
-# Profile idp delivers through Flux whether Flux comes with this release or a
-# later upgrade of it: delivery.flux auto resolves to true under idp, so the
+# Profile platform delivers through Flux whether Flux comes with this release or a
+# later upgrade of it: delivery.flux auto resolves to true under platform, so the
 # promoter's Flux RBAC and the applier policies render with no Flux API served.
 # The inspector is on wherever delivery renders. And the chart never renders a
-# Flux object or a pacto-applier object while idp.flux.install is off.
-suite: delivery idp flux
+# Flux object or a pacto-applier object while platform.flux.install is off.
+suite: delivery platform flux
 templates:
   - templates/delivery/deployment.yaml
   - templates/delivery/rbac.yaml
@@ -18,9 +18,9 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
-  - it: idp resolves delivery.flux auto to true
+  - it: platform resolves delivery.flux auto to true
     set:
-      profile: idp
+      profile: platform
     asserts:
       - notContains:
           path: spec.template.spec.containers[0].args
@@ -81,9 +81,9 @@ tests:
         template: templates/delivery/rbac.yaml
         documentIndex: 1
 
-  - it: idp keeps delivery.flux false off
+  - it: platform keeps delivery.flux false off
     set:
-      profile: idp
+      profile: platform
       delivery.flux.enabled: false
     asserts:
       - contains:
@@ -95,9 +95,9 @@ tests:
           content: --flux-helm
         template: templates/delivery/deployment.yaml
 
-  - it: manifestInspector auto is on under idp
+  - it: manifestInspector auto is on under platform
     set:
-      profile: idp
+      profile: platform
     template: templates/delivery/identities.yaml
     asserts:
       - matchRegex:
@@ -105,9 +105,9 @@ tests:
           pattern: '"manifestInspector":true'
         documentIndex: 0
 
-  - it: refuseRawInfra is on under idp only
+  - it: refuseRawInfra is on under platform only
     set:
-      profile: idp
+      profile: platform
     template: templates/delivery/identities.yaml
     asserts:
       - matchRegex:
@@ -135,9 +135,9 @@ tests:
           pattern: '"manifestInspector":true'
         documentIndex: 0
 
-  - it: manifestInspector false turns it off under idp
+  - it: manifestInspector false turns it off under platform
     set:
-      profile: idp
+      profile: platform
       delivery.manifestInspector: false
     template: templates/delivery/identities.yaml
     asserts:
@@ -172,10 +172,10 @@ tests:
           pattern: '"manifestInspector":true'
         documentIndex: 0
 ---
-# The whole render, every template: with idp.flux.install off (absent here) no
+# The whole render, every template: with platform.flux.install off (absent here) no
 # profile renders a Flux object, and no profile ever renders a pacto-applier
 # object (Pacto adds no applier).
-suite: no flux and no pacto-applier with idp.flux.install off
+suite: no flux and no pacto-applier with platform.flux.install off
 templates:
   - templates/*.yaml
   - templates/*/*.yaml
@@ -200,18 +200,18 @@ tests:
   - it: no Flux object and no pacto-applier object in hardened
     set: {profile: hardened, controller.watchNamespaces: [payments]}
     asserts: *tripwire
-  - it: no Flux object and no pacto-applier object in idp
-    set: {profile: idp}
+  - it: no Flux object and no pacto-applier object in platform
+    set: {profile: platform}
     asserts: *tripwire
-  - it: no Flux object and no pacto-applier object in hardened+idp
-    set: {profile: [idp, hardened], controller.watchNamespaces: [payments]}
+  - it: no Flux object and no pacto-applier object in hardened+platform
+    set: {profile: [platform, hardened], controller.watchNamespaces: [payments]}
     asserts: *tripwire
 
   # No ClusterRole names Secrets: the promoter's grant on pacto-trusted-root
   # is a Role in each namespace delivery.publishers.trustedRootNamespaces lists.
   - it: promoter ClusterRole names no Secret
     set:
-      profile: idp
+      profile: platform
       delivery.publishers.trustedRoot: trusted-root-json
       delivery.publishers.trustedRootNamespaces: [staging]
     template: templates/delivery/rbac.yaml
@@ -227,7 +227,7 @@ tests:
 
   - it: rbac reads only pacto-trusted-root, in a Role per listed namespace
     set:
-      profile: idp
+      profile: platform
       delivery.publishers.trustedRoot: trusted-root-json
       delivery.publishers.trustedRootNamespaces: [staging, production]
     template: templates/delivery/rbac.yaml
@@ -260,7 +260,7 @@ tests:
   # namespace's last pointer: get and delete stay, create and patch go.
   - it: rbac only retires pacto-trusted-root without a trusted root
     set:
-      profile: idp
+      profile: platform
       delivery.publishers.trustedRootNamespaces: [staging]
     template: templates/delivery/rbac.yaml
     documentIndex: 3
@@ -272,7 +272,7 @@ tests:
 
   - it: no trusted-root Role without listed namespaces
     set:
-      profile: idp
+      profile: platform
       delivery.publishers.trustedRoot: trusted-root-json
     template: templates/delivery/rbac.yaml
     asserts:

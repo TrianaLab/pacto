@@ -153,9 +153,9 @@ chart 8.0.
 {{- end }}
 {{- end }}
 {{- end }}
-{{- /* The idp lines name only the observation modes that render on (idp
+{{- /* The platform lines name only the observation modes that render on (platform
 upgrades only a resolved auto) and the monitor read only when it renders. */}}
-{{- $idp := include "pacto-operator.idp" . }}
+{{- $idp := include "pacto-operator.platform" . }}
 {{- $observeOn := list }}
 {{- if has (include "pacto-operator.observeMode" (list .Values.controller.probing .Values.controller.enableProbing $idp)) (list "on" "legacy-on") }}{{ $observeOn = append $observeOn "probing" }}{{ end }}
 {{- if has (include "pacto-operator.observeMode" (list .Values.controller.metricsObservation .Values.controller.enableMetricsObservation $idp)) (list "on" "legacy-on") }}{{ $observeOn = append $observeOn "metrics observation" }}{{ end }}
@@ -184,7 +184,7 @@ Pacto reads the cluster id through Role {{ include "pacto-operator.fullname" . }
 Profile hardened: this member answers no hub reviews (a SubjectAccessReview needs a cluster role).
 {{- end }}
 {{- if $idp }}
-Profile idp with hardened: {{ $observePhrase }} and Pacto
+Profile platform with hardened: {{ $observePhrase }} and Pacto
 delivery stays off.
 {{- if $monitors }}
 It adds the read of ServiceMonitors and PodMonitors in each watched namespace.
@@ -192,7 +192,7 @@ It adds the read of ServiceMonitors and PodMonitors in each watched namespace.
 {{- end }}
 {{- else if $idp }}
 
-Profile idp: {{ $observePhrase }} and Pacto delivery is on.
+Profile platform: {{ $observePhrase }} and Pacto delivery is on.
 {{- if not $monitors }}
 It adds Pacto delivery's cluster roles.
 {{- else if include "pacto-operator.watchNamespaces" . | fromYamlArray }}
@@ -203,10 +203,10 @@ It adds the cluster-wide read of ServiceMonitors and PodMonitors and Pacto
 delivery's cluster roles.
 {{- end }}
 {{- /* The text after the first line is detect.FluxInstallHint, verbatim. */}}
-{{- if not (or (dig "idp" "flux" "install" false .Values.AsMap) (.Capabilities.APIVersions.Has "kustomize.toolkit.fluxcd.io/v1") (.Capabilities.APIVersions.Has "helm.toolkit.fluxcd.io/v2") (.Capabilities.APIVersions.Has "argoproj.io/v1alpha1")) }}
+{{- if not (or (dig "platform" "flux" "install" false .Values.AsMap) (.Capabilities.APIVersions.Has "kustomize.toolkit.fluxcd.io/v1") (.Capabilities.APIVersions.Has "helm.toolkit.fluxcd.io/v2") (.Capabilities.APIVersions.Has "argoproj.io/v1alpha1")) }}
 
 No GitOps engine found. To deliver through upstream Flux packaged with Pacto:
-Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true
+Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true
 {{- end }}
 {{- /* lookup is empty under helm template and a dry-run, so the refusal of a
 foreign Flux was skipped: say so. */}}
@@ -216,18 +216,18 @@ foreign Flux was skipped: say so. */}}
 Upstream Flux {{ include "pacto-operator.fluxVersion" . }} (source, kustomize and helm controllers) runs in flux-system with this release.
 {{- else }}
 
-Check that no other Flux runs before you set idp.flux.install.
+Check that no other Flux runs before you set platform.flux.install.
 {{- end }}
 {{- end }}
 {{- end }}
-{{- if and (dig "crossplane" "install" false (.Values.idp | default dict)) (not (include "pacto-operator.liveRender" .)) }}
+{{- if and (dig "crossplane" "install" false (.Values.platform | default dict)) (not (include "pacto-operator.liveRender" .)) }}
 
-Check that no other Crossplane runs before you set idp.crossplane.install: this
+Check that no other Crossplane runs before you set platform.crossplane.install: this
 render could not look the cluster up, so it did not refuse a second Crossplane.
 {{- end }}
 {{- if $idp }}
 {{- $recorderState := include "pacto-operator.recorderState" . }}
-{{- $recorderWhy := dict "off" "delivery.recorder.enabled is false (an upgrade with --reuse-values carries the false an earlier chart defaulted to); set it to null to let profile idp decide" "delivery-off" "profile hardened renders no Pacto delivery" }}
+{{- $recorderWhy := dict "off" "delivery.recorder.enabled is false (an upgrade with --reuse-values carries the false an earlier chart defaulted to); set it to null to let profile platform decide" "delivery-off" "profile hardened renders no Pacto delivery" }}
 {{- print "\n" }}
 {{- if include "pacto-operator.evidenceAuto" . }}
 Evidence Server: on when the registry serves OCI Referrers and Secret

@@ -1,10 +1,10 @@
 # Delivery reference: IDP mode
 
-This page covers what the promoter creates under `profile: idp`, on top of the
+This page covers what the promoter creates under `profile: platform`, on top of the
 placement and Stages in
 [Delivery reference: environments](delivery-environments.md).
 
-Under `profile: idp` with Flux (`idp.flux.install`), a service no applier runs
+Under `profile: platform` with Flux (`platform.flux.install`), a service no applier runs
 yet gets, in each placed environment, an `OCIRepository` and a Kustomization
 or HelmRelease named `<service>-<environment>`. They are created suspended,
 and the pointer has no `spec.ref`, so nothing applies before a person.

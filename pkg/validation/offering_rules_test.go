@@ -51,7 +51,7 @@ func TestHostAllowedSubdomainAndExact(t *testing.T) {
 func TestHostNotAllowedCode(t *testing.T) {
 	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"host": "invoices.example.com"}, nil, acme)
 	if len(f) != 1 || f[0].Code != refusal.HostNotAllowed || f[0].Message != "invoices.example.com is outside the installation's allowed domains (apps.acme.io)" ||
-		f[0].Next != "use a host under apps.acme.io, or ask the platform team to add it to idp.allowed.domains" {
+		f[0].Next != "use a host under apps.acme.io, or ask the platform team to add it to platform.allowed.domains" {
 		t.Fatalf("%+v", f)
 	}
 	if got := rules(t, map[string]any{"host": "invoices.apps.acme.io", "visibility": "internal"}, nil, acme); got != nil {
@@ -73,7 +73,7 @@ func TestHostNotAllowedCode(t *testing.T) {
 
 func TestIssuerNotAllowedCode(t *testing.T) {
 	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"issuer": "self-signed"}, nil, acme)
-	if len(f) != 1 || f[0].Code != refusal.IssuerNotAllowed || !strings.HasPrefix(f[0].Next, "use one of letsencrypt, or ask the platform team to add it to idp.allowed.issuers") {
+	if len(f) != 1 || f[0].Code != refusal.IssuerNotAllowed || !strings.HasPrefix(f[0].Next, "use one of letsencrypt, or ask the platform team to add it to platform.allowed.issuers") {
 		t.Fatalf("%+v", f)
 	}
 	if got := rules(t, map[string]any{"issuer": "letsencrypt"}, nil, acme); got != nil {
@@ -83,7 +83,7 @@ func TestIssuerNotAllowedCode(t *testing.T) {
 
 func TestIdentityProviderNotAllowedCode(t *testing.T) {
 	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"identityProvider": "github"}, nil, acme)
-	if len(f) != 1 || f[0].Code != refusal.IdentityProviderNotAllowed || !strings.Contains(f[0].Next, "idp.allowed.identityProviders") {
+	if len(f) != 1 || f[0].Code != refusal.IdentityProviderNotAllowed || !strings.Contains(f[0].Next, "platform.allowed.identityProviders") {
 		t.Fatalf("%+v", f)
 	}
 }
@@ -91,7 +91,7 @@ func TestIdentityProviderNotAllowedCode(t *testing.T) {
 // TestEmptyAllowedListRefuses: a list read empty allows nothing.
 func TestEmptyAllowedListRefuses(t *testing.T) {
 	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"host": "apps.acme.io"}, nil, &AllowedLists{})
-	if len(f) != 1 || f[0].Code != refusal.HostNotAllowed || !strings.HasSuffix(f[0].Message, "(none)") || f[0].Next != "ask the platform team to add it to idp.allowed.domains" {
+	if len(f) != 1 || f[0].Code != refusal.HostNotAllowed || !strings.HasSuffix(f[0].Message, "(none)") || f[0].Next != "ask the platform team to add it to platform.allowed.domains" {
 		t.Fatalf("%+v", f)
 	}
 }

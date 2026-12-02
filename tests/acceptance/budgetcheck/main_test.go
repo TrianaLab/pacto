@@ -133,8 +133,8 @@ func TestValuesBudgetRegistry(t *testing.T) {
 }
 
 func TestValuesBudgetIDPOptIn(t *testing.T) {
-	wantVerdict(t, `{"registry":"r/acme","profile":"idp","idp":{"flux":{"install":true}}}`, nil,
-		"budget: observation values 0, delivery values 1 (registry), opt-in profile=idp idp.flux.install=true")
+	wantVerdict(t, `{"registry":"r/acme","profile":"platform","platform":{"flux":{"install":true}}}`, nil,
+		"budget: observation values 0, delivery values 1 (registry), opt-in profile=platform platform.flux.install=true")
 	wantVerdict(t, `{"delivery":{"enabled":true}}`, nil,
 		"budget: observation values 0, delivery values 0, opt-in delivery.enabled=true")
 }
@@ -184,7 +184,7 @@ func TestHarnessAllowlistIsPinned(t *testing.T) {
 	if !maps.Equal(harnessValues, map[string]string{"delivery.publishers.registry": "ghcr.io/acme"}) {
 		t.Fatalf("pinned harness values changed: %v", harnessValues)
 	}
-	if !maps.Equal(optIn, map[string]string{"profile": "idp", "delivery.enabled": "true", "idp.flux.install": "true"}) {
+	if !maps.Equal(optIn, map[string]string{"profile": "platform", "delivery.enabled": "true", "platform.flux.install": "true"}) {
 		t.Fatalf("opt-in changed: %v", optIn)
 	}
 }

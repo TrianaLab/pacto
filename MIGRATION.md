@@ -634,6 +634,21 @@ patch, not how each object is stored: on a control plane with several
 apiservers, wait until every apiserver serves the upgraded CRDs (a minute is
 usually enough) before you run the script.
 
+### Profile idp is now platform
+
+Chart 7 names the platform profile `platform`. It refuses `profile: idp`
+and the top-level `idp` values key, and each refusal names the new spelling.
+Before you upgrade, rename both in your values:
+
+```bash
+helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator -n <namespace> \
+  --reuse-values --set profile=platform --set idp=null --set platform.flux.install=true
+```
+
+Set only the `platform.*` keys you set under `idp.*` before. The CLI takes
+`pacto validate --profile platform`. Readers still count `idp` in a detection
+an older operator signed as `platform`.
+
 ## Raising pactoVersion with pacto migrate
 
 Within 2.x, `pacto migrate` raises every `pacto.yaml` in a repository to the

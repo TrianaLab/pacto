@@ -105,7 +105,7 @@ rules:
     verbs: [create, delete, get, patch, update]
   {{- end }}
   {{- if include "pacto-operator.evidenceManaged" . }}
-  # Evidence Server lifecycle (evidence.enabled, or profile idp, where the
+  # Evidence Server lifecycle (evidence.enabled, or profile platform, where the
   # operator runs it only while its prerequisites hold). No storage permission of any kind: the server is
   # stateless and accepted evidence lives in the contract registry, so the
   # operator has nothing durable to create in the cluster.
@@ -118,7 +118,7 @@ rules:
   {{- end }}
   {{- if include "pacto-operator.crossplaneAdapter" . }}
   {{- $adapter := include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
-  # The Crossplane provider adapter (profile idp): the operator creates its key
+  # The Crossplane provider adapter (profile platform): the operator creates its key
   # Secret and empty state ConfigMap under its own identity, copies the
   # recorder's public identity to {{ $adapter }}-trust and writes the trust
   # Secret scoping the adapter's key for the Evidence Server. Kubernetes cannot

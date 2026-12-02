@@ -1,8 +1,8 @@
 # Choose an installation profile
 
 The chart value `profile` selects how much the operator may do in your
-cluster. It takes `default`, `hardened`, `idp` or `observe`, or a list of
-them; `default` stands alone and `observe` refuses `idp`.
+cluster. It takes `default`, `hardened`, `platform` or `observe`, or a list of
+them; `default` stands alone and `observe` refuses `platform`.
 
 ## default
 
@@ -49,21 +49,21 @@ My work shows the inferred services, owners and first risks.
 | Cluster-wide RBAC | `get`, `list` and `watch`, plus `create` on the reviews that persist nothing (SubjectAccessReviews, TokenReviews). Writes stay in release-namespace Roles |
 | Managed dashboard | Runs; the chart renders its ClusterRole, and the operator applies none |
 | Pacto objects in the cluster | Read, never reconciled: no status, PactoRevisions or Events. Their verdict reads `unknown` with the limitation `OBSERVE_PROFILE` |
-| Pacto delivery, node agent, the Flux gate | Refused: `profile observe writes nothing outside its namespace: set delivery.enabled=false`, and likewise for `nodeAgent.enabled`, `adoption.flux.gate`, `delivery.environments.createNamespaces`, `idp.flux.install`, `idp.crossplane.install` and `dex.rbac.createClusterScoped` |
-| `idp` beside it | Refused: `profile observe is read-only and idp turns delivery on: choose one` |
+| Pacto delivery, node agent, the Flux gate | Refused: `profile observe writes nothing outside its namespace: set delivery.enabled=false`, and likewise for `nodeAgent.enabled`, `adoption.flux.gate`, `delivery.environments.createNamespaces`, `platform.flux.install`, `platform.crossplane.install` and `dex.rbac.createClusterScoped` |
+| `platform` beside it | Refused: `profile observe is read-only and platform turns delivery on: choose one` |
 | Namespaces the chart creates | None |
 | Adoption declarations | Read and listed; the block plan of an OCI step refuses with `ReadOnlyProfile` |
 | Combined with hardened | `--set 'profile={observe,hardened}'` reads only the watched namespaces |
 | Next step | `helm upgrade` with another profile; see [From GitOps to OCIOps](../../gitops-to-ociops.md) |
 
-## idp
+## platform
 
 For a platform team that runs Pacto as its internal developer platform layer:
 
 ```bash
 helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
   --namespace pacto-operator-system --create-namespace \
-  --set profile=idp
+  --set profile=platform
 ```
 
 Probing and metrics observation go from `auto` to `on` in every watched
@@ -71,15 +71,15 @@ namespace. A value you set to `off` stays `off`. Pacto delivery turns on, with
 the [manifest inspector](delivery-setup.md#how-a-change-moves)
 (`delivery.manifestInspector`, on wherever delivery is enabled). Dashboard
 sign-in keeps its OIDC settings. No profile installs Flux until you set
-`idp.flux.install=true` ([IDP mode](delivery-setup.md#idp-mode)).
+`platform.flux.install=true` ([IDP mode](delivery-setup.md#idp-mode)).
 
-Under idp an explicit `auto` also reads `on`, so a label no longer selects
+Under platform an explicit `auto` also reads `on`, so a label no longer selects
 the observed namespaces. To observe only labelled namespaces,
-leave idp: `--set profile=default --set delivery.enabled=true`.
+leave platform: `--set profile=default --set delivery.enabled=true`.
 
-### What idp adds
+### What platform adds
 
-You choose `idp`, so you choose what it adds:
+You choose `platform`, so you choose what it adds:
 
 - The read of ServiceMonitors and PodMonitors (`get`, `list`, `watch`), in the
   operator ClusterRole, or in each watch Role with `controller.watchNamespaces`.
@@ -90,8 +90,8 @@ You choose `idp`, so you choose what it adds:
   they render before Flux arrives, in the same release or a later upgrade.
 - The Evidence Server lifecycle in the release namespace: `create`, `delete`,
   `get`, `patch` and `update` on Deployments and Services.
-- With `idp.flux.install=true`, upstream Flux and its privilege, below.
-- With `idp.crossplane.install=true` only, the upstream Crossplane chart's
+- With `platform.flux.install=true`, upstream Flux and its privilege, below.
+- With `platform.crossplane.install=true` only, the upstream Crossplane chart's
   RBAC (see [Crossplane](#crossplane)).
 - With the [namespace guard](#namespace-guard), `get` by name on its one
   ValidatingAdmissionPolicy and binding, for the `Namespace guard` row.
@@ -101,13 +101,13 @@ You choose `idp`, so you choose what it adds:
 - With one of those values, the HelmReleases' ServiceAccount
   `<fullname>-idp-installer` with what the upstream charts need: CRDs,
   webhook configurations, RBAC, Deployments and Services cluster-wide,
-  Secrets in the release namespace. `idp.gateway.install` also lets the
+  Secrets in the release namespace. `platform.gateway.install` also lets the
   operator create and patch EnvoyProxies there and only the GatewayClasses
   `pacto` and `pacto-internal`.
 
 ### The packaged Flux
 
-`idp.flux.install=true` installs upstream Flux 2.10.1 with this release: the
+`platform.flux.install=true` installs upstream Flux 2.10.1 with this release: the
 source-controller, kustomize-controller and helm-controller in `flux-system`,
 their CRDs and RBAC.
 The chart renders the upstream release manifests vendored under `files/flux/`,
@@ -127,14 +127,14 @@ binding of kustomize-controller and helm-controller, listed in the chart
 README. Each Pacto chart version pins one Flux version, named in its release
 notes.
 
-The chart refuses the value under `default` (`idp.flux.install needs profile
-idp`) and with hardened (`profile hardened renders no ClusterRole: leave
-idp.flux.install false`). When a `source-controller` or `kustomize-controller`
+The chart refuses the value under `default` (`platform.flux.install needs profile
+platform`) and with hardened (`profile hardened renders no ClusterRole: leave
+platform.flux.install false`). When a `source-controller` or `kustomize-controller`
 Deployment that this release did not install already runs, it refuses with
-`Flux is already installed: leave idp.flux.install false`. `helm template`
+`Flux is already installed: leave platform.flux.install false`. `helm template`
 cannot look, so check that no other Flux runs first.
 
-### What idp turns on when the cluster supports it
+### What platform turns on when the cluster supports it
 
 Each piece below runs only where its prerequisite holds. The `Evidence`,
 `Recorder`, `Crossplane`, `Provisioner` and `Namespace guard` rows of
@@ -143,11 +143,11 @@ on Data sources say whether each piece is on and why.
 
 | Piece | Prerequisite | How to turn it off |
 |---|---|---|
-| Evidence Server | The registry serves OCI Referrers; a subject or subject prefix is set, on that registry; the trust Secret holds a non-empty `.pub` key, or the `evidence.trust.configKey` key when that is set | Remove the public keys from the trust Secret, or leave profile idp |
+| Evidence Server | The registry serves OCI Referrers; a subject or subject prefix is set, on that registry; the trust Secret holds a non-empty `.pub` key, or the `evidence.trust.configKey` key when that is set | Remove the public keys from the trust Secret, or leave profile platform |
 | Recorder | Pacto delivery renders; a streams repository (`registry` or `delivery.recorder.streamsRepository`); exactly one complete signing method; `delivery.recorder.enabled` left unset | `delivery.recorder.enabled=false` |
-| Crossplane | Detected under every profile; idp installs it only with `idp.crossplane.install=true` | `idp.crossplane.install=false` (see [Crossplane](#crossplane)) |
+| Crossplane | Detected under every profile; platform installs it only with `platform.crossplane.install=true` | `platform.crossplane.install=false` (see [Crossplane](#crossplane)) |
 | Provider adapter | Crossplane serves `apiextensions.crossplane.io/v1`, the Evidence Server runs and the recorder has published its identity | `crossplane.adapter.enabled=false`, which removes its Deployment and keeps every XR (see [Crossplane](#crossplane)) |
-| Namespace guard | `crossplane.adapter.enabled`, the recorder on and a known Crossplane namespace: `idp.crossplane.install=true` or `idp.namespaceGuard.crossplaneNamespace` | `idp.namespaceGuard.enabled=false`, which keeps every resource (see [Namespace guard](#namespace-guard)) |
+| Namespace guard | `crossplane.adapter.enabled`, the recorder on and a known Crossplane namespace: `platform.crossplane.install=true` or `platform.namespaceGuard.crossplaneNamespace` | `platform.namespaceGuard.enabled=false`, which keeps every resource (see [Namespace guard](#namespace-guard)) |
 
 The trust Secret defaults to `<fullname>-evidence-trust`, or
 `evidence.trust.existingSecret`. Pacto never creates a key. With no subjects
@@ -172,20 +172,20 @@ The operator reads Crossplane from its running core Deployment, so CRDs left
 behind never read as a running Crossplane. A Crossplane that runs before it
 serves its APIs reads `Crossplane starting` until the next detection run, and
 a core Deployment with no available replica reads `Crossplane not available`.
-Under idp with no Crossplane, the row proposes the bootstrap, except under
+Under platform with no Crossplane, the row proposes the bootstrap, except under
 profile hardened, which refuses it. The bootstrap installs upstream
 Crossplane into the release namespace with this release:
 
 ```bash
 helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
   --namespace pacto-operator-system --reset-then-reuse-values \
-  --set idp.crossplane.install=true
+  --set platform.crossplane.install=true
 ```
 
-The install fails with `idp.crossplane.install needs profile idp` outside
-idp, with `profile hardened renders no ClusterRole: leave
-idp.crossplane.install false` under hardened, and with `Crossplane is already
-installed: leave idp.crossplane.install false` when another release or a hand
+The install fails with `platform.crossplane.install needs profile platform` outside
+platform, with `profile hardened renders no ClusterRole: leave
+platform.crossplane.install false` under hardened, and with `Crossplane is already
+installed: leave platform.crossplane.install false` when another release or a hand
 install runs a Crossplane Deployment. Under `helm template` and Argo CD the
 chart cannot see another Crossplane, so check first.
 
@@ -195,7 +195,7 @@ webhook configurations cluster-wide, the `rbac-manager` ServiceAccount may escal
 and bind ClusterRoles, and the `crossplane:masters` group gets
 `crossplane-admin`.
 
-Under idp, the [first-party adapter](../../first-party-adapter.md) runs
+Under platform, the [first-party adapter](../../first-party-adapter.md) runs
 wherever Crossplane is served, and adds:
 
 - its own ServiceAccount `<fullname>-crossplane-adapter`, whose ClusterRole
@@ -211,7 +211,7 @@ The chart README lists every rule under Privileges.
 ### Turn the Crossplane bootstrap off
 
 Crossplane creates its CRDs and webhook configurations at runtime, so Helm
-never owns them. `idp.crossplane.install=false` removes the Crossplane core
+never owns them. `platform.crossplane.install=false` removes the Crossplane core
 and keeps its CRDs, XRDs, Compositions, Providers and claims. To keep
 Crossplane running, install it as its own release before you turn the value
 off. If Helm refuses objects this release owns, such as the `crossplane`
@@ -256,8 +256,8 @@ enforced by a ValidatingAdmissionPolicy `<fullname>-offering-only`:
   which run under generated names) and `delivery.identities.breakGlassGroups`.
   Other labels and annotations, finalizers, status and deletes pass, so Argo
   CD, Flux and the garbage collector keep working.
-- Crossplane namespace: the release namespace with `idp.crossplane.install=true`,
-  else `idp.namespaceGuard.crossplaneNamespace`. It has no default, since
+- Crossplane namespace: the release namespace with `platform.crossplane.install=true`,
+  else `platform.namespaceGuard.crossplaneNamespace`. It has no default, since
   whoever could create a namespace of that name would be exempt; with neither
   set no guard renders.
 - The label: a second policy, `<fullname>-offering-only-label`, lets only the
@@ -269,7 +269,7 @@ enforced by a ValidatingAdmissionPolicy `<fullname>-offering-only`:
 - Next step after `NamespaceNotOwned`: list the offerings you may consume with
   `pacto fleet offerings --consumable`, add one as a dependency of the service
   contract and run `pacto block plan service/<name>`.
-- Off: `idp.namespaceGuard.enabled=false`, profile default, profile hardened
+- Off: `platform.namespaceGuard.enabled=false`, profile default, profile hardened
   and uninstalling Pacto remove the two policies and their bindings and leave
   every resource in place.
 
@@ -297,21 +297,21 @@ digest and is refused over a running install. See
 
 | Value | What it does |
 |---|---|
-| `idp.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service). Off, Flux removes the release, keeps the CRDs and the operator keeps both classes |
-| `idp.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
-| `idp.externalDNS.install` | Installs external-dns for the names under `idp.allowed.domains` only. Needs `idp.externalDNS.provider`; static keys are refused, so grant the zone through `idp.externalDNS.serviceAccountAnnotations` |
-| `idp.allowed.domains`, `idp.allowed.issuers`, `idp.allowed.identityProviders` | The installation's allowed lists. The operator advertises the names, the provision gate checks them and the chart renders them into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |
+| `platform.gateway.install` | Installs Envoy Gateway and creates the GatewayClasses `pacto` (a LoadBalancer Service) and `pacto-internal` (a ClusterIP Service). Off, Flux removes the release, keeps the CRDs and the operator keeps both classes |
+| `platform.certManager.install` | Installs cert-manager. The ClusterIssuers stay yours |
+| `platform.externalDNS.install` | Installs external-dns for the names under `platform.allowed.domains` only. Needs `platform.externalDNS.provider`; static keys are refused, so grant the zone through `platform.externalDNS.serviceAccountAnnotations` |
+| `platform.allowed.domains`, `platform.allowed.issuers`, `platform.allowed.identityProviders` | The installation's allowed lists. The operator advertises the names, the provision gate checks them and the chart renders them into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |
 
-## Combine hardened and idp
+## Combine hardened and platform
 
 Pass both names as a list:
 
 ```bash
---set 'profile={hardened,idp}'
+--set 'profile={hardened,platform}'
 ```
 
-A bare `--set profile=hardened,idp` is a Helm parse error; in a values file,
-`profile: hardened,idp` works too, written without spaces. Where the two disagree, hardened wins:
+A bare `--set profile=hardened,platform` is a Helm parse error; in a values file,
+`profile: hardened,platform` works too, written without spaces. Where the two disagree, hardened wins:
 probing and metrics observation are `on`, the monitor read lands in each
 watch Role and Pacto delivery stays off.
 
@@ -328,8 +328,8 @@ watch Role and Pacto delivery stays off.
 | Node agent | Refused: it needs a privileged namespace and cluster-wide reads | Leave profile hardened, then set `nodeAgent.enabled=true` |
 | Dex subchart's cluster-scoped RBAC | Refused | Set `dex.rbac.createClusterScoped=false` or `dex.enabled=false`; otherwise leave profile hardened |
 | Namespaces the chart creates (node agent, delivery) | None rendered | Leave profile hardened; outside it, `nodeAgent.createNamespace` and `delivery.createNamespace` |
-| Pacto delivery | Refused, because its roles are cluster-wide | Leave profile hardened, then set `delivery.enabled=true` or `profile: idp` |
-| Packaged Flux (`idp.flux.install`) | Refused: upstream Flux binds cluster-admin | Leave profile hardened, set `profile: idp`, then `idp.flux.install=true` |
+| Pacto delivery | Refused, because its roles are cluster-wide | Leave profile hardened, then set `delivery.enabled=true` or `profile: platform` |
+| Packaged Flux (`platform.flux.install`) | Refused: upstream Flux binds cluster-admin | Leave profile hardened, set `profile: platform`, then `platform.flux.install=true` |
 | The delivery namespace after delivery is dropped | Kept with its trust config, pins and keys | Turn delivery back on to adopt it again, or `kubectl delete namespace <ns>` |
 | Watch Roles, with `namespaces get` on the watched namespace while a mode is `auto` | Kept: one Role per watched namespace | Already on; set probing and metrics to `on` or `off` to drop the `namespaces get` |
 | Release-namespace grants: leader election, events, `secrets` `get`, and `secrets` `create` with `registry` | Kept | Already on; leave `registry` empty to drop `create` |
@@ -338,7 +338,7 @@ watch Role and Pacto delivery stays off.
 | Cluster-identity Role in `kube-system` (`get` on `namespaces/kube-system` only) | Rendered with `registry` | Leave `registry` empty to drop it; the installer needs RBAC rights in `kube-system` |
 | CRDs | Installed | Set `crds.install=false` and apply them yourself |
 | Evidence Server | Off until `evidence.enabled=true`, in the release namespace | Set `evidence.enabled=true` |
-| Probing and metrics observation | `auto`, `on` with `idp` | Set `controller.probing` and `controller.metricsObservation` |
+| Probing and metrics observation | `auto`, `on` with `platform` | Set `controller.probing` and `controller.metricsObservation` |
 
 The operator stops without a cluster id when `registry` is set, because the
 target snapshot it publishes names the cluster. A namespace list renders no

@@ -54,7 +54,7 @@ versions still pass every gate. See
 
 ## Provision an offering
 
-Under profile idp, the promoter raises an Operation of type
+Under profile platform, the promoter raises an Operation of type
 `delivery.pacto.trianalab.io/provision`, named `<stage>-provision-<10 hex>`,
 when the revision running in the Stage's environment asks an accepted offering
 for a change. Its plan lists every create, update, replace and delete, and its

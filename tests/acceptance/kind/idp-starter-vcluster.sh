@@ -5,11 +5,11 @@
 # inside it and exposes its kubeconfig Secret and token issuer.
 #
 # A composition test, with no Pacto flow (515-S13 runs the environment through
-# Pacto): one profile idp install, release pacto-operator in
+# Pacto): one profile platform install, release pacto-operator in
 # pacto-operator-system (the coordinates the composition reads its member
 # chart from), with its Flux, Crossplane, Envoy Gateway and cert-manager, the
 # in-cluster zot registry holding this build's operator chart, and
-# idp.member naming that chart with the locally built images. The package's
+# platform.member naming that chart with the locally built images. The package's
 # XRD and Compositions are applied from catalog/starter as `pacto block
 # publish` would copy them, with the Function its crossplane.yaml pins.
 #
@@ -87,18 +87,18 @@ kill "$REG_PF_PID" 2>/dev/null || true
 MEMBER_CHART="oci://$REG_HOST/charts/pacto-operator"
 pass "pushed pacto-operator $CHART_VER to $MEMBER_CHART"
 
-section "helm install pacto: profile idp with Flux, Crossplane, Envoy Gateway, cert-manager and the member chart"
+section "helm install pacto: profile platform with Flux, Crossplane, Envoy Gateway, cert-manager and the member chart"
 MEMBER_VALUES="$(jq -nc --arg op "$OP_REPO" --arg dl "$DL_REPO" --arg v "$VER" \
   '{global: {imageRegistry: ""}, image: {repository: $op, tag: $v, pullPolicy: "Never"},
     delivery: {image: {repository: $dl, tag: $v, pullPolicy: "Never"}}}')"
-helm install pacto-operator "$PACTO_CHART" -n "$NS" --set profile=idp \
-  --set idp.flux.install=true --set idp.crossplane.install=true --set idp.gateway.install=true --set idp.certManager.install=true \
+helm install pacto-operator "$PACTO_CHART" -n "$NS" --set profile=platform \
+  --set platform.flux.install=true --set platform.crossplane.install=true --set platform.gateway.install=true --set platform.certManager.install=true \
   --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
   --set fullnameOverride=pacto-operator --set "insecureRegistries[0]=$REG_HOST" \
   --set delivery.image.repository="$DL_REPO" --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never \
   --set "delivery.insecureRegistries[0]=$REG_HOST" \
-  --set idp.member.chart="$MEMBER_CHART" --set-json "idp.member.values=$MEMBER_VALUES" \
-  --wait --timeout 300s >/dev/null || fail "helm install pacto with profile idp did not roll out"
+  --set platform.member.chart="$MEMBER_CHART" --set-json "platform.member.values=$MEMBER_VALUES" \
+  --wait --timeout 300s >/dev/null || fail "helm install pacto with profile platform did not roll out"
 member_cm() { kubectl -n "$NS" get configmap pacto-operator-idp-member -o json | jq -e --arg c "$MEMBER_CHART" --arg v "$CHART_VER" \
   '.data.chart == $c and .data.version == $v and .data.insecure == "true" and (.data.values | contains("pullPolicy: Never"))' >/dev/null; }
 member_cm || fail "pacto-operator-idp-member does not name $MEMBER_CHART $CHART_VER over plain HTTP with the member values"

@@ -39,17 +39,17 @@ tests:
     template: templates/deployment.yaml
     set: {profile: hardened, controller.watchNamespaces: [payments]}
     asserts: [{hasDocuments: {count: 1}}]
-  - it: profile accepts idp
+  - it: profile accepts platform
     template: templates/deployment.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts: [{hasDocuments: {count: 1}}]
   - it: profile accepts a list
     template: templates/deployment.yaml
-    set: {profile: [idp, hardened], controller.watchNamespaces: [payments]}
+    set: {profile: [platform, hardened], controller.watchNamespaces: [payments]}
     asserts: [{hasDocuments: {count: 1}}]
   - it: profile accepts a comma string
     template: templates/deployment.yaml
-    set: {profile: "hardened,idp", controller.watchNamespaces: [payments]}
+    set: {profile: "hardened,platform", controller.watchNamespaces: [payments]}
     asserts: [{hasDocuments: {count: 1}}]
 
   - it: hardened refuses delivery.environments.createNamespaces
@@ -66,15 +66,28 @@ tests:
       - failedTemplate:
           # Helm 3 and Helm 4 word the schema refusal differently.
           errorPattern: "(?i)profile"
+  - it: profile idp, the old name of platform, is refused naming platform
+    template: templates/deployment.yaml
+    set: {profile: idp} # the old name of platform
+    asserts:
+      - failedTemplate:
+          errorMessage: "profile idp is now platform: set profile: platform (MIGRATION.md)"
+  - it: the top-level idp key, the old name of platform, fails the schema
+    template: templates/deployment.yaml
+    set: {profile: platform, idp.flux.install: true}
+    asserts:
+      - failedTemplate:
+          # The closed schema names the key; the template's own fail names platform under --skip-schema-validation.
+          errorPattern: "idp"
   - it: default beside another profile fails (list)
     template: templates/deployment.yaml
-    set: {profile: [default, idp]}
+    set: {profile: [default, platform]}
     asserts:
       - failedTemplate:
           errorMessage: profile default stands alone
   - it: default beside another profile fails (comma string)
     template: templates/deployment.yaml
-    set: {profile: "default,idp"}
+    set: {profile: "default,platform"}
     asserts:
       - failedTemplate:
           errorMessage: profile default stands alone
@@ -188,8 +201,8 @@ tests:
         template: templates/delivery/namespace.yaml
       - hasDocuments: {count: 0}
         template: templates/nodeagent-namespace.yaml
-  - it: hardened and idp render no delivery
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments]}
+  - it: hardened and platform render no delivery
+    set: {profile: [hardened, platform], controller.watchNamespaces: [payments]}
     asserts:
       - hasDocuments: {count: 0}
         template: templates/delivery/namespace.yaml
@@ -327,45 +340,45 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].args
           content: --profile=default
-  - it: a hardened and idp list renders --profile with the sorted names
+  - it: a hardened and platform list renders --profile with the sorted names
     template: templates/deployment.yaml
-    set: {profile: [idp, hardened], controller.watchNamespaces: [payments]}
+    set: {profile: [platform, hardened], controller.watchNamespaces: [payments]}
     asserts:
-      - contains: {path: "spec.template.spec.containers[0].args", content: "--profile=hardened,idp"}
-  - it: idp renders --profile=idp
+      - contains: {path: "spec.template.spec.containers[0].args", content: "--profile=hardened,platform"}
+  - it: platform renders --profile=platform
     template: templates/deployment.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
-      - contains: {path: "spec.template.spec.containers[0].args", content: --profile=idp}
+      - contains: {path: "spec.template.spec.containers[0].args", content: --profile=platform}
 
-  # idp (510-S7 P2): probing and metrics observation go from auto to on, OIDC
+  # platform (510-S7 P2): probing and metrics observation go from auto to on, OIDC
   # stays and Pacto delivery turns on. Under hardened only the observation half
   # holds (D7).
-  - it: idp turns probing and metrics observation on
+  - it: platform turns probing and metrics observation on
     template: templates/deployment.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-probing=on}
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-metrics-observation=on}
-  - it: idp keeps an explicit off
+  - it: platform keeps an explicit off
     template: templates/deployment.yaml
-    set: {profile: idp, controller.probing: "off"}
+    set: {profile: platform, controller.probing: "off"}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-probing=off}
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-metrics-observation=on}
-  - it: idp turns an explicit auto on
+  - it: platform turns an explicit auto on
     template: templates/deployment.yaml
-    set: {profile: idp, controller.metricsObservation: auto}
+    set: {profile: platform, controller.metricsObservation: auto}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-metrics-observation=on}
-  - it: idp keeps legacy-on
+  - it: platform keeps legacy-on
     template: templates/deployment.yaml
-    set: {profile: idp, controller.probing: null, controller.enableProbing: true}
+    set: {profile: platform, controller.probing: null, controller.enableProbing: true}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-probing}
       - notContains: {path: "spec.template.spec.containers[0].args", content: --enable-probing=on}
-  - it: idp turns Pacto delivery on
-    set: {profile: idp}
+  - it: platform turns Pacto delivery on
+    set: {profile: platform}
     asserts:
       - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: pacto-operator-delivery, any: true}
         template: templates/delivery/deployment.yaml
@@ -381,10 +394,10 @@ tests:
         template: templates/delivery/deployment.yaml
       - hasDocuments: {count: 3}
         template: templates/crds.yaml
-  - it: idp keeps OIDC
+  - it: platform keeps OIDC
     template: templates/deployment.yaml
     set:
-      profile: idp
+      profile: platform
       dashboard.auth.oidc.issuerURL: https://idp.example.com
       dashboard.auth.oidc.clientID: pacto
       dashboard.auth.oidc.redirectURL: https://pacto.example.com/auth/callback
@@ -392,8 +405,8 @@ tests:
       - contains: {path: "spec.template.spec.containers[0].args", content: --dashboard-oidc-issuer-url=https://idp.example.com}
       - contains: {path: "spec.template.spec.containers[0].args", content: --dashboard-oidc-client-id=pacto}
       - contains: {path: "spec.template.spec.containers[0].args", content: --dashboard-oidc-redirect-url=https://pacto.example.com/auth/callback}
-  - it: "hardened and idp: observation on, no delivery, no ClusterRole"
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments]}
+  - it: "hardened and platform: observation on, no delivery, no ClusterRole"
+    set: {profile: [hardened, platform], controller.watchNamespaces: [payments]}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-probing=on}
         template: templates/deployment.yaml
@@ -411,15 +424,15 @@ tests:
         template: templates/clusterrole.yaml
       - hasDocuments: {count: 0}
         template: templates/clusterrolebinding.yaml
-  - it: hardened and idp with delivery.enabled fails
+  - it: hardened and platform with delivery.enabled fails
     template: templates/deployment.yaml
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments], delivery.enabled: true}
+    set: {profile: [hardened, platform], controller.watchNamespaces: [payments], delivery.enabled: true}
     asserts:
       - failedTemplate:
           errorMessage: "profile hardened renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave profile hardened"
-  - it: idp with watchNamespaces grants monitors in each watch Role and no namespace get
+  - it: platform with watchNamespaces grants monitors in each watch Role and no namespace get
     template: templates/watch-namespaces.yaml
-    set: {profile: idp, controller.watchNamespaces: [payments, ledger]}
+    set: {profile: platform, controller.watchNamespaces: [payments, ledger]}
     asserts:
       - contains:
           path: rules
@@ -435,9 +448,9 @@ tests:
             resources: [namespaces]
             verbs: [get]
         documentSelector: {path: "rules[0].resources[0]", value: events, matchMany: true}
-  - it: idp grants the cluster-wide monitor read in the ClusterRole
+  - it: platform grants the cluster-wide monitor read in the ClusterRole
     template: templates/clusterrole.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
       - contains:
           path: rules
@@ -533,12 +546,12 @@ tests:
     set: {profile: default}
     template: templates/dashboard-observe-rbac.yaml
     asserts: [{hasDocuments: {count: 0}}]
-  - it: observe refuses idp
+  - it: observe refuses platform
     template: templates/deployment.yaml
-    set: {profile: [observe, idp]}
+    set: {profile: [observe, platform]}
     asserts:
       - failedTemplate:
-          errorMessage: "profile observe is read-only and idp turns delivery on: choose one"
+          errorMessage: "profile observe is read-only and platform turns delivery on: choose one"
   - it: observe refuses delivery.enabled
     template: templates/deployment.yaml
     set: {profile: observe, delivery.enabled: true}
@@ -557,18 +570,18 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "profile observe writes nothing outside its namespace: set delivery.environments.createNamespaces=false"
-  - it: observe refuses idp.flux.install
+  - it: observe refuses platform.flux.install
     template: templates/deployment.yaml
-    set: {profile: observe, idp.flux.install: true}
+    set: {profile: observe, platform.flux.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile observe writes nothing outside its namespace: set idp.flux.install=false"
-  - it: observe refuses idp.crossplane.install
+          errorMessage: "profile observe writes nothing outside its namespace: set platform.flux.install=false"
+  - it: observe refuses platform.crossplane.install
     template: templates/deployment.yaml
-    set: {profile: observe, idp.crossplane.install: true}
+    set: {profile: observe, platform.crossplane.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile observe writes nothing outside its namespace: set idp.crossplane.install=false"
+          errorMessage: "profile observe writes nothing outside its namespace: set platform.crossplane.install=false"
   - it: observe refuses dex.rbac.createClusterScoped
     template: templates/deployment.yaml
     set: {profile: observe, dex.enabled: true, dashboard.auth.oidc.clientSecretRef.name: dex-client}

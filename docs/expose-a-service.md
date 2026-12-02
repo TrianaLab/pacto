@@ -10,11 +10,11 @@ refuses anything outside them before a resource exists.
 ## Before you start
 
 The platform team installs the implementations and sets the installation's
-allowed lists in the operator chart, under `profile: idp` with Flux:
+allowed lists in the operator chart, under `profile: platform` with Flux:
 
 ```yaml
-profile: idp
-idp:
+profile: platform
+platform:
   flux: {install: true}
   crossplane: {install: true}
   gateway: {install: true}
@@ -30,13 +30,13 @@ idp:
         namespaces: [invoices]
 ```
 
-- `idp.gateway.install` installs Envoy Gateway through Flux, pinned by
+- `platform.gateway.install` installs Envoy Gateway through Flux, pinned by
   digest, and the two GatewayClasses the reference compositions target:
   `pacto` (public, a LoadBalancer Service) and `pacto-internal` (a ClusterIP
   Service).
-- `idp.certManager.install` installs cert-manager the same way. The issuers
-  in `idp.allowed.issuers` are ClusterIssuers you create.
-- Each install is refused outside profile idp, without Flux and when that
+- `platform.certManager.install` installs cert-manager the same way. The issuers
+  in `platform.allowed.issuers` are ClusterIssuers you create.
+- Each install is refused outside profile platform, without Flux and when that
   implementation already runs. See the
   [Helm values reference](integrations/kubernetes/helm-reference.md).
 
@@ -125,14 +125,14 @@ the certificate is Ready and renewing.
 
 ## DNS records
 
-`idp.externalDNS.install` installs external-dns through Flux. It publishes
+`platform.externalDNS.install` installs external-dns through Flux. It publishes
 the host of every route and the record of every `dns-record` resource, only
-under `idp.allowed.domains`, and removes a record when its route or resource
+under `platform.allowed.domains`, and removes a record when its route or resource
 goes. A name outside the allowed domains is `HostNotAllowed`.
 
 external-dns reaches your DNS zone through federated identity
-(`idp.externalDNS.serviceAccountAnnotations`); a Secret of static keys is
-refused under profile idp. The `dns-record` offering ships setup steps for
+(`platform.externalDNS.serviceAccountAnnotations`); a Secret of static keys is
+refused under profile platform. The `dns-record` offering ships setup steps for
 AWS, Google Cloud, Azure and any other provider, plus a prompt for an agent:
 
 ```bash
@@ -144,7 +144,7 @@ pacto block get offering/dns-record --registry ghcr.io/acme/pacto --setup aws
 The reference `http-route` composition targets the GatewayClass names only.
 To use another Gateway API implementation:
 
-1. Set `idp.gateway.install=false`. Flux removes the Envoy Gateway release and
+1. Set `platform.gateway.install=false`. Flux removes the Envoy Gateway release and
    keeps its CRDs.
 2. Install your implementation and create both GatewayClasses, `pacto` and
    `pacto-internal`, for it.

@@ -116,12 +116,12 @@ func TestHubURLNeedsRegistry(t *testing.T) {
 	}
 }
 
-// Detection writes the evidence and recorder rows only under profile idp.
+// Detection writes the evidence and recorder rows only under profile platform.
 func TestIDPPiecesOnlyUnderIDP(t *testing.T) {
 	if idpPieces(&detect.Installation{Profile: []string{"default"}}, nil, false, "", nil, namespaceGuard{}) != nil {
-		t.Fatal("pieces outside idp")
+		t.Fatal("pieces outside platform")
 	}
-	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "no-signer", nil,
+	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "no-signer", nil,
 		namespaceGuard{})(context.Background())
 	if len(got) != 2 ||
 		got[0].Kind != "evidence" || got[0].Value != "on" ||
@@ -131,7 +131,7 @@ func TestIDPPiecesOnlyUnderIDP(t *testing.T) {
 }
 
 func TestIdpPiecesListsProvisioner(t *testing.T) {
-	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "on", &evidence.Adapter{},
+	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "on", &evidence.Adapter{},
 		namespaceGuard{})(context.Background())
 	if len(got) != 3 || got[2].Kind != fleet.ProviderProvisioner || got[2].Completeness != detect.Unknown {
 		t.Fatalf("pieces %+v", got)
@@ -141,7 +141,7 @@ func TestIdpPiecesListsProvisioner(t *testing.T) {
 // The namespace guard row follows the provisioner when the chart passed its
 // state; a chart state other than on reads nothing.
 func TestIdpPiecesListsNamespaceGuard(t *testing.T) {
-	got := idpPieces(&detect.Installation{Profile: []string{"idp"}}, nil, true, "on", &evidence.Adapter{},
+	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "on", &evidence.Adapter{},
 		namespaceGuard{state: "adapter-disabled"})(context.Background())
 	if len(got) != 4 || got[3].Kind != "namespace-guard" || got[3].Value != "off" || got[3].Source != "chart values" {
 		t.Fatalf("pieces %+v", got)

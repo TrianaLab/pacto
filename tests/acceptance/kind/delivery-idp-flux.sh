@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Kind acceptance for profile idp delivering through the upstream Flux the
+# Kind acceptance for profile platform delivering through the upstream Flux the
 # Pacto chart installs (#547), from an empty cluster. Flux arrives only through
-# one value of the Pacto release, idp.flux.install, set with helm upgrade of
+# one value of the Pacto release, platform.flux.install, set with helm upgrade of
 # the release named pacto; nothing else installs it.
 #
 # Every publisher signature is keyless against a private Sigstore
@@ -11,14 +11,14 @@
 # candidates from the registry (candidates.registry), which needs no Flux.
 #
 # It proves against the cluster:
-#   1. profile idp installs with no GitOps engine, and NOTES offer the Flux
+#   1. profile platform installs with no GitOps engine, and NOTES offer the Flux
 #      value;
 #   2. the detected ConfigMap holds an applier entry "none found" whose hint is
 #      detect.FluxInstallHint (go run ./tests/acceptance/kind/hintcheck), and
 #      pacto fleet status prints it;
 #   3. a Stage on an OCIRepository before Flux reads Ready False NoApplier and
 #      its promote is Rejected with "no applier: install Flux or Argo CD";
-#   4. helm upgrade of the Pacto release with idp.flux.install=true, at the
+#   4. helm upgrade of the Pacto release with platform.flux.install=true, at the
 #      previous Flux release (files/flux/VERSION upgradeFrom), installs the
 #      source, kustomize and helm controllers only, locked down, owned by the
 #      release and kept; the Applier row leaves after one detection round;
@@ -33,7 +33,7 @@
 #      listed by pacto delivery refusals and the binding never exists; orders
 #      2.2.0 carries a Crossplane claim and is refused with RawInfraInArtifact,
 #      and no claim exists;
-#   8. idp.flux.install=false keeps Flux and the workloads, and true again
+#   8. platform.flux.install=false keeps Flux and the workloads, and true again
 #      adopts the kept objects unchanged;
 #   9. helm uninstall pacto leaves Flux and the three workloads running.
 set -euo pipefail
@@ -115,7 +115,7 @@ PACTO="$(build_pacto)"
 SIGN_BIN="$(mktemp -d)/keylesssign"
 (cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building the keyless signer failed"
 HINT="$(cd "$_PACTO_ROOT" && go run ./tests/acceptance/kind/hintcheck)" || fail "go run ./tests/acceptance/kind/hintcheck failed"
-case "$HINT" in *"--set idp.flux.install=true"*) ;; *) fail "detect.FluxInstallHint does not name --set idp.flux.install=true: $HINT" ;; esac
+case "$HINT" in *"--set platform.flux.install=true"*) ;; *) fail "detect.FluxInstallHint does not name --set platform.flux.install=true: $HINT" ;; esac
 ensure_cluster
 infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" "${PAUSE_IMG%@*}" "${FLUX_IMAGES[@]}"
 for n in "$NS" "$DNS" orders checkout payments; do
@@ -247,13 +247,13 @@ KEYDIR="$(mktemp -d)"
   || fail "signing the run's versions failed"
 pass "orders 1.0.0, 2.1.0 and 2.2.0, checkout 1.0.0 and payments 1.0.0 and 1.1.0 carry a Sigstore signature by $CI_SUBJECT"
 
-section "STEP 1: helm install pacto with profile idp and no idp.flux.install"
+section "STEP 1: helm install pacto with profile platform and no platform.flux.install"
 RECORDER_KEY="$KEYDIR/recorder.pem"
 RECORDER_PUB="$KEYDIR/recorder.pub"
 openssl genpkey -algorithm ed25519 -out "$RECORDER_KEY" 2>/dev/null || fail "openssl could not generate the recorder's key"
 openssl pkey -in "$RECORDER_KEY" -pubout -out "$RECORDER_PUB"
 kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$RECORDER_KEY" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-out="$(helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp \
+out="$(helm install pacto "$PACTO_CHART" -n "$NS" --set profile=platform \
   --set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never \
   --set fullnameOverride=pacto-operator --set "insecureRegistries[0]=$REG_HOST" \
   --set delivery.createNamespace=false --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" \
@@ -262,10 +262,10 @@ out="$(helm install pacto "$PACTO_CHART" -n "$NS" --set profile=idp \
   --set delivery.publishers.registry=ghcr.io/acme --set-file delivery.publishers.trustedRoot="$KEYDIR/trusted_root.json" \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG_HOST/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
-  --wait --timeout 300s)" || fail "helm install pacto with profile idp did not roll out"
+  --wait --timeout 300s)" || fail "helm install pacto with profile platform did not roll out"
 grep -qF "$HINT" <<<"$out" || { echo "$out" >&2; fail "the install NOTES do not offer: $HINT"; }
-no_engine || fail "profile idp installed a GitOps engine without idp.flux.install"
-pass "profile idp runs with no GitOps engine, and NOTES offer the Flux value of this release"
+no_engine || fail "profile platform installed a GitOps engine without platform.flux.install"
+pass "profile platform runs with no GitOps engine, and NOTES offer the Flux value of this release"
 
 section "STEP 2: Detected providers offer the Flux value; the hint is the compiled-in constant"
 applier_entry() {
@@ -322,7 +322,7 @@ kind: Stage
 metadata: {name: $1}
 spec:
   service: {name: $1}
-  environment: idp
+  environment: platform
   applyRef: {kind: $2, name: $1}
   workload: {kind: Deployment, name: $1}
   candidates: {registry: {repository: "$REG_HOST/$3"}}
@@ -348,12 +348,12 @@ wait_concluded orders orders-before-flux Rejected/
 why orders orders-before-flux | grep -qF "$NO_APPLIER" || fail "orders-before-flux was rejected for another reason: $(why orders orders-before-flux)"
 pass "Stage orders reads Ready False NoApplier and its promote was Rejected: $NO_APPLIER"
 
-section "STEP 4: idp.flux.install=true on the Pacto release installs Flux $FLUX_FROM"
+section "STEP 4: platform.flux.install=true on the Pacto release installs Flux $FLUX_FROM"
 promoter_pods() { kubectl -n "$DNS" get pods -l app.kubernetes.io/component=delivery-promoter -o jsonpath='{range .items[*]}{.metadata.uid}:{.status.containerStatuses[0].restartCount} {end}'; }
 PROMOTER="$(promoter_pods)"
 [ -n "$PROMOTER" ] || fail "no promoter pod runs in $DNS"
-helm upgrade pacto "$OLD_CHART" -n "$NS" --reset-then-reuse-values --set idp.flux.install=true --wait --timeout 300s >/dev/null \
-  || fail "helm upgrade pacto with idp.flux.install=true did not roll out"
+helm upgrade pacto "$OLD_CHART" -n "$NS" --reset-then-reuse-values --set platform.flux.install=true --wait --timeout 300s >/dev/null \
+  || fail "helm upgrade pacto with platform.flux.install=true did not roll out"
 # controllers_at DIR — the three controllers are Ready on DIR's images.
 controllers_at() {
   local c
@@ -466,9 +466,9 @@ claim_listed() {
 eventually 60 claim_listed || fail "pacto delivery refusals does not list the claim refusal beside the binding's: $(refusals)"
 no_claim() { [ -z "$(kubectl get postgresclaims -A -o name 2>/dev/null)" ]; }
 always 5 no_claim || fail "a PostgresClaim exists: $(kubectl get postgresclaims -A -o name)"
-pass "profile idp refused orders 2.2.0 and its Crossplane claim with RawInfraInArtifact; the signed refusal is listed and no claim exists"
+pass "profile platform refused orders 2.2.0 and its Crossplane claim with RawInfraInArtifact; the signed refusal is listed and no claim exists"
 
-section "STEP 8: idp.flux.install=false keeps Flux; true again adopts it unchanged"
+section "STEP 8: platform.flux.install=false keeps Flux; true again adopts it unchanged"
 flux_ids() { local c; for c in "${CONTROLLERS[@]}"; do kubectl -n flux-system get deploy "$c" -o jsonpath='{.metadata.uid}:{.metadata.generation} '; done; }
 FLUX_IDS="$(flux_ids)"
 # kept — Flux's Namespace, CRDs and controllers exist and run, and so do the
@@ -478,15 +478,15 @@ kept() {
   kubectl -n flux-system get $(flux_objects "$FLUX_DIR") >/dev/null 2>&1 && controllers_at "$FLUX_DIR" &&
     delivered orders 1.0.0 && delivered checkout 1.0.0 && delivered payments 1.1.0
 }
-helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set idp.flux.install=false --wait --timeout 300s >/dev/null \
-  || fail "helm upgrade pacto with idp.flux.install=false failed"
-always 10 kept || fail "turning idp.flux.install off removed or stopped Flux or a workload"
-pass "with idp.flux.install=false Flux and the three workloads stay and run"
-out="$(helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set idp.flux.install=true --wait --timeout 300s 2>&1)" \
-  || { echo "$out" >&2; fail "helm upgrade pacto with idp.flux.install=true again did not adopt the kept Flux"; }
+helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set platform.flux.install=false --wait --timeout 300s >/dev/null \
+  || fail "helm upgrade pacto with platform.flux.install=false failed"
+always 10 kept || fail "turning platform.flux.install off removed or stopped Flux or a workload"
+pass "with platform.flux.install=false Flux and the three workloads stay and run"
+out="$(helm upgrade pacto "$PACTO_CHART" -n "$NS" --reuse-values --set platform.flux.install=true --wait --timeout 300s 2>&1)" \
+  || { echo "$out" >&2; fail "helm upgrade pacto with platform.flux.install=true again did not adopt the kept Flux"; }
 [ "$(flux_ids)" = "$FLUX_IDS" ] || fail "adopting the kept Flux changed its controllers: $FLUX_IDS, now $(flux_ids)"
 owned_and_kept "$FLUX_DIR" || fail "the adopted Flux is not owned by release pacto"
-pass "idp.flux.install=true again adopted the kept objects with no ownership error and the controllers unchanged"
+pass "platform.flux.install=true again adopted the kept objects with no ownership error and the controllers unchanged"
 
 section "STEP 9: helm uninstall pacto leaves Flux and the workloads"
 helm uninstall pacto -n "$NS" --wait >/dev/null || fail "helm uninstall pacto failed"
@@ -495,4 +495,4 @@ always 10 kept || fail "uninstalling Pacto removed or stopped Flux or a workload
 pass "flux-system, the Flux CRDs, the three controllers and orders 1.0.0, checkout 1.0.0 and payments 1.1.0 outlive the Pacto release"
 
 kill "$REG_PF_PID" 2>/dev/null || true
-echo "DELIVERY IDP FLUX PASS"
+echo "DELIVERY PLATFORM FLUX PASS"

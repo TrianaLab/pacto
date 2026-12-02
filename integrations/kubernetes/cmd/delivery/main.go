@@ -171,7 +171,7 @@ func runPromoter(args []string) error {
 			"Empty reads none, so only the declared installation ladder holds.")
 	createAppliers := fs.Bool("environment-create-appliers", false,
 		"For a service no applier runs yet, create the suspended Flux objects of each placed environment and its "+
-			"deployer identity (profile idp). Needs --environment-deployer-role.")
+			"deployer identity (profile platform). Needs --environment-deployer-role.")
 	deployerRole := fs.String("environment-deployer-role", "",
 		"The ClusterRole each service's deployer account is bound to in its own namespace by a RoleBinding.")
 	createNamespaces := fs.Bool("environment-create-namespaces", false,

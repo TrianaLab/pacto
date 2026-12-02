@@ -209,12 +209,12 @@ The **Applier** row (`applier`) appears only when the cluster serves none of
 `kustomize.toolkit.fluxcd.io/v1`, `helm.toolkit.fluxcd.io/v2` and
 `argoproj.io/v1alpha1`: it reads
 `none found`, since nothing would apply what Pacto delivery promotes. A failed
-discovery reads `unavailable`, never `none found`. Under profile idp without hardened, its hint
+discovery reads `unavailable`, never `none found`. Under profile platform without hardened, its hint
 proposes one value of the Pacto release you run, at the chart version it
 runs, and nothing else:
 
 ```text
-Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true
+Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true
 ```
 
 Every reader shows this text from Pacto itself, whatever the detected row

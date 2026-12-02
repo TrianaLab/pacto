@@ -9,15 +9,15 @@ import (
 	"testing"
 )
 
-// idpVendor names IDP vendors by their vendor-specific spellings. A bare
+// idpVendor names platform vendors by their vendor-specific spellings. A bare
 // "Port" stays allowed: it is a Kubernetes field name.
 // ponytail: a fixed denylist only knows the vendors on it; add a name when a
-// doc or issue names a new IDP.
+// doc or issue names a new platform.
 var idpVendor = regexp.MustCompile(`(?i)\b(humanitec|getport\.io|port\.io|port-labs|port ocean|score\.dev|score\.yaml|score-spec|kratix|opslevel|cortexapps)\b`)
 
 // idpVendorPathspecs are the tracked sources core ships: Go code and module
 // files in either module, the dashboard frontend sources, the operator and
-// chart YAML and the fake private IDP script.
+// chart YAML and the fake private platform script.
 var idpVendorPathspecs = []string{
 	":(glob)**/*.go",
 	":(glob)**/go.mod",
@@ -61,8 +61,8 @@ func TestIDPVendorPatternCatchesNames(t *testing.T) {
 }
 
 // TestCoreNamesNoIDPVendor holds two #452 rules, "Extension seams" and "Any
-// IDP": Pacto sits on top of any IDP through generic seams, so core names no
-// IDP vendor and vendor examples live outside core. Backstage is allowed:
+// platform": Pacto sits on top of any platform through generic seams, so core names no
+// platform vendor and vendor examples live outside core. Backstage is allowed:
 // decision 26 of #452 keeps the read-only Backstage export in core. The scan
 // lists tracked files only, so untracked scratch files, node_modules and the
 // .claude/worktrees checkouts of other branches never count.
@@ -88,7 +88,7 @@ func TestCoreNamesNoIDPVendor(t *testing.T) {
 		}
 		for i, line := range strings.Split(string(raw), "\n") {
 			if m := idpVendor.FindString(line); m != "" {
-				t.Errorf("%s:%d names IDP vendor %q; keep vendor code outside core", file, i+1, m)
+				t.Errorf("%s:%d names platform vendor %q; keep vendor code outside core", file, i+1, m)
 			}
 		}
 	}
@@ -109,7 +109,7 @@ func TestNulFieldsListsNothingForEmptyOutput(t *testing.T) {
 	}
 }
 
-// TestAnyIDPGuideClaimsOnlyWhatShips holds the any-IDP guide and the route's
+// TestAnyIDPGuideClaimsOnlyWhatShips holds the any-platform guide and the route's
 // annotation table to the code: a range is checked against registry
 // revisions, never against what runs; no contributed-offering seam ships yet;
 // a workload target carries no environment.

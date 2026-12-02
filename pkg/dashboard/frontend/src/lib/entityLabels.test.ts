@@ -390,6 +390,6 @@ describe('inferredFactText', () => {
     expect(t).toContain('Pacto never routes approvals or clears a gate on it.');
   });
   it('leaves out what the source did not report', () => {
-    expect(inferredFactText({ value: 'billing', source: 'idp' })).toBe('Inferred from idp. Pacto never routes approvals or clears a gate on it.');
+    expect(inferredFactText({ value: 'billing', source: 'platform' })).toBe('Inferred from platform. Pacto never routes approvals or clears a gate on it.');
   });
 });

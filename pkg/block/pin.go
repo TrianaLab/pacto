@@ -12,9 +12,7 @@ import (
 
 // ProfilePlatform is the installation profile under which an offering
 // reference that names no digest is refused rather than warned about.
-// ponytail: the profile is still spelled idp; the rename to platform
-// changes this one constant.
-const ProfilePlatform = "idp"
+const ProfilePlatform = "platform"
 
 // Profiles are the installation profiles the chart accepts; an
 // installation names one or more, comma separated.
@@ -28,6 +26,9 @@ func ProfileError(profile string) string {
 		return ""
 	}
 	for _, p := range strings.Split(profile, ",") {
+		if p == "idp" {
+			return "profile idp is now platform: use platform"
+		}
 		if !slices.Contains(Profiles, p) {
 			return "no installation profile " + p + ": use " + strings.Join(Profiles, ", ") + ", or several comma separated"
 		}

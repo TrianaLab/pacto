@@ -376,7 +376,7 @@ export function installScaleFixture(): void {
       const secret = `${'n'.repeat(63)}/${'s'.repeat(189)}`;
       (doc.providers as Record<string, unknown>[]).push({
         id: 'installation', source: 'cluster-detection', provenance: 'declared', asOf: new Date(Date.now() - 4 * 60_000).toISOString(), name: 'Installation',
-        evidence: `profile hardened, idp; registry ${runes('ghcr.io/acme')}; tags only under the listed prefixes, referrers by digest elsewhere`, status: 'available', cluster: clusters[0],
+        evidence: `profile hardened, platform; registry ${runes('ghcr.io/acme')}; tags only under the listed prefixes, referrers by digest elsewhere`, status: 'available', cluster: clusters[0],
         usedFor: ['installation profile, target snapshot, organization index and inferred contracts; set by a person with the profile and registry values'],
         details: [[`target snapshot ${runes('ghcr.io/acme/pacto-targets')}`, `organization index ${runes('ghcr.io/acme/pacto-index')}`,
           `inferred contracts ${runes('ghcr.io/acme/pacto-inferred')}`].join('; '),
@@ -390,28 +390,28 @@ export function installScaleFixture(): void {
         usedFor: ['proposal for registryPullSecret: it needs push on <registry>/pacto-*; a pod pull Secret usually grants pull only'],
         hint: `--set registryPullSecret=${secret}`,
       });
-      // The Applier row (511-S4): no GitOps engine served under profile idp, so it
+      // The Applier row (511-S4): no GitOps engine served under profile platform, so it
       // proposes the one Flux install value, the longest hint a detected row carries.
       (doc.providers as Record<string, unknown>[]).push({
         id: 'applier', source: 'cluster-detection', provenance: 'inferred', asOf: new Date(Date.now() - 4 * 60_000).toISOString(), name: 'Applier',
         evidence: `none found none of kustomize.toolkit.fluxcd.io/v1, helm.toolkit.fluxcd.io/v2 and argoproj.io/v1alpha1 is served; no applier: install Flux or Argo CD (from API discovery, cluster ${clusters[0]})`,
-        status: 'available', cluster: clusters[0], usedFor: ['proposal for delivery in profile idp; set it on the Pacto release yourself'],
-        hint: 'Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true',
+        status: 'available', cluster: clusters[0], usedFor: ['proposal for delivery in profile platform; set it on the Pacto release yourself'],
+        hint: 'Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true',
       });
-      // The two profile idp pieces (515-S2) with their longest reasons: the Evidence
+      // The two profile platform pieces (515-S2) with their longest reasons: the Evidence
       // Server on a 253-character registry host with its trust Secret, and the recorder
       // off because its signing method fails a recorder check.
       const host = `${'h'.repeat(63)}.${'o'.repeat(63)}.${'s'.repeat(63)}.${'t'.repeat(59)}.io`;
       (doc.providers as Record<string, unknown>[]).push({
         id: 'evidence', source: 'cluster-detection', provenance: 'inferred', asOf: new Date(Date.now() - 4 * 60_000).toISOString(), name: 'Evidence',
         evidence: `on ${host} serves OCI Referrers; the trust Secret holds 2 public keys (from operator evidence gate, cluster ${clusters[0]})`,
-        status: 'available', cluster: clusters[0], usedFor: ['Evidence Server for provisioning reports (profile idp)'],
+        status: 'available', cluster: clusters[0], usedFor: ['Evidence Server for provisioning reports (profile platform)'],
         objects: [{ kind: 'Secret', namespace: 'n'.repeat(63), name: longName('pacto-operator-evidence-trust') }],
       });
       (doc.providers as Record<string, unknown>[]).push({
         id: 'recorder', source: 'cluster-detection', provenance: 'inferred', asOf: new Date(Date.now() - 4 * 60_000).toISOString(), name: 'Recorder',
         evidence: `off: the signing method fails a recorder check; see helm template with delivery.recorder.enabled=true (from chart values, cluster ${clusters[0]})`,
-        status: 'available', cluster: clusters[0], usedFor: ['signed delivery records (profile idp)'],
+        status: 'available', cluster: clusters[0], usedFor: ['signed delivery records (profile platform)'],
       });
       // A live edge-source row (509-S9): the OTLP receiver's Collector row, partial
       // with a long reason, the full receiver snippet for a 63-character namespace as its

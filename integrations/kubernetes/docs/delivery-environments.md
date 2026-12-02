@@ -181,7 +181,7 @@ with one of the four
 
 ## IDP mode
 
-Under `profile: idp` with Flux, the promoter also creates the pointers, the
+Under `profile: platform` with Flux, the promoter also creates the pointers, the
 deployer account and the namespaces a service needs. See
 [Delivery reference: IDP mode](delivery-idp.md).
 

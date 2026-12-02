@@ -84,7 +84,7 @@ A consumer names an offering by version and digest, such as
 asked for never changes under it. The consume snippet writes that form, and
 [`pacto lock`](lockfile.md) pins a reference that lacks it. An offering
 reference without a digest is `OfferingRefNotPinned`: an error with
-`pacto validate --profile idp` and a warning without it. The provision gate
+`pacto validate --profile platform` and a warning without it. The provision gate
 holds such a change for a person with the same code.
 
 ## Name the offering an XRD backs

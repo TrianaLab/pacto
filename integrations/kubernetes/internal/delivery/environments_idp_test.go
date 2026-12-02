@@ -45,7 +45,7 @@ func idpContract(kind string, envs ...contract.Environment) *contract.Contract {
 	return c
 }
 
-// idpEnv is a promoter under profile idp: payments, signed keyless by its
+// idpEnv is a promoter under profile platform: payments, signed keyless by its
 // CI, deploys kind and nothing applies it yet.
 func idpEnv(t *testing.T, kind string, funcs interceptor.Funcs, objs ...client.Object) *placeEnv {
 	t.Helper()
@@ -272,7 +272,7 @@ func TestNoAppliersOutsideIdp(t *testing.T) {
 	u := &unstructured.Unstructured{}
 	u.SetGroupVersionKind(gvkOCIRepository)
 	if pe.has(t, u, "staging", "payments-staging") {
-		t.Fatal("a Flux object outside idp")
+		t.Fatal("a Flux object outside platform")
 	}
 }
 

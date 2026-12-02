@@ -1,8 +1,8 @@
 {{- /*
-Envoy Gateway, cert-manager and external-dns under idp.gateway.install,
-idp.certManager.install and idp.externalDNS.install (profile idp, never
+Envoy Gateway, cert-manager and external-dns under platform.gateway.install,
+platform.certManager.install and platform.externalDNS.install (profile platform, never
 hardened). The chart renders no
-Flux object: a first install with idp.flux.install renders the Flux CRDs in
+Flux object: a first install with platform.flux.install renders the Flux CRDs in
 this same release, and Helm maps every object before it creates one. The
 operator applies, once Flux is served, an OCIRepository pinned by digest and a
 HelmRelease per product in the release namespace, and the GatewayClasses
@@ -19,8 +19,8 @@ pacto and pacto-internal once Envoy Gateway is served. The chart renders:
   TestNoClusterRoleGrantsSecrets), so that grant is an open maintainer
   decision before the kind leg installs either product;
 - the operator's rights: the OCIRepository and HelmRelease kinds in the
-  release namespace under profile idp, so a value turned off still removes
-  its HelmRelease; with idp.gateway.install, EnvoyProxies there and the
+  release namespace under profile platform, so a value turned off still removes
+  its HelmRelease; with platform.gateway.install, EnvoyProxies there and the
   GatewayClasses pacto and pacto-internal by name (create cannot be scoped by
   name).
 */}}
@@ -74,7 +74,7 @@ rules:
 ---
 {{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" $name "namespace" .Release.Namespace "labels" $labels "serviceAccount" $name "serviceAccountNamespace" .Release.Namespace) }}
 {{- end }}
-{{- if and (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) }}
+{{- if and (include "pacto-operator.platform" .) (not (include "pacto-operator.hardened" .)) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role

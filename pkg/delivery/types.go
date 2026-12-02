@@ -399,7 +399,7 @@ type ClassPolicy struct {
 	// RefuseRawInfra refuses a version whose deploy artifact carries raw
 	// infrastructure (Crossplane claims, composites, definitions,
 	// compositions and managed resources): the chart sets it under profile
-	// idp, where infrastructure reaches a cluster only as a dependency on an
+	// platform, where infrastructure reaches a cluster only as a dependency on an
 	// offering. Elsewhere such objects ask a person.
 	RefuseRawInfra bool `json:"refuseRawInfra,omitempty"`
 	// ProductionEnvironments are the environments the installation calls

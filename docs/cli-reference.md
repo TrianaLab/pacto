@@ -211,7 +211,7 @@ pacto block check [dir | oci://ref] [flags]
 ```
       --closure[=true|false]     also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
   -h, --help[=true|false]        help for check
-      --profile string           the installation profile the contract is checked for: default, hardened or idp, several comma separated; under idp an offering reference that names no digest is an error, under the others a warning
+      --profile string           the installation profile the contract is checked for: default, hardened or platform, several comma separated; under platform an offering reference that names no digest is an error, under the others a warning
       --readiness[=true|false]   also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
       --set stringArray          set a contract value (e.g. --set service.version=2.0.0)
   -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)
@@ -3374,8 +3374,8 @@ pacto validate [dir | oci://ref] [flags]
   # Also check every dependency against this contract's policies
   pacto validate --closure my-service
 
-  # Check for an installation in profile idp: every offering reference must pin a digest
-  pacto validate --profile idp my-service
+  # Check for an installation in profile platform: every offering reference must pin a digest
+  pacto validate --profile platform my-service
 ```
 
 **Flags:**
@@ -3383,7 +3383,7 @@ pacto validate [dir | oci://ref] [flags]
 ```
       --closure[=true|false]     also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
   -h, --help[=true|false]        help for validate
-      --profile string           the installation profile the contract is checked for: default, hardened or idp, several comma separated; under idp an offering reference that names no digest is an error, under the others a warning
+      --profile string           the installation profile the contract is checked for: default, hardened or platform, several comma separated; under platform an offering reference that names no digest is an error, under the others a warning
       --readiness[=true|false]   also check the readiness gate: fail if the derived readiness score is below the declared (or default 100) minScore. Opt-in because gate evaluation is time-dependent (check expiry is compared against the run time), which would otherwise make plain validation non-deterministic
       --set stringArray          set a contract value (e.g. --set service.version=2.0.0)
   -f, --values stringArray       values file to merge into the contract (can be repeated; last wins)

@@ -32,7 +32,7 @@ type renderedRole struct {
 	} `yaml:"rules"`
 }
 
-// TestIdpInstallsRBACIsNarrow renders the chart with every idp install on and
+// TestIdpInstallsRBACIsNarrow renders the chart with every platform install on and
 // checks the roles they add: no wildcard anywhere, the operator patches only
 // the GatewayClasses pacto and pacto-internal, and the installer holds no `*`
 // verb on `*` resources.
@@ -43,10 +43,10 @@ func TestIdpInstallsRBACIsNarrow(t *testing.T) {
 	}
 	out, err := exec.Command(helm, "template", "pacto", "../../charts/pacto-operator", "-n", "pacto",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy",
-		"--set", "profile=idp", "--set", "idp.flux.install=true",
-		"--set", "idp.gateway.install=true", "--set", "idp.certManager.install=true",
-		"--set", "idp.externalDNS.install=true", "--set", "idp.externalDNS.provider=aws",
-		"--set", "idp.allowed.domains={apps.acme.io}").Output()
+		"--set", "profile=platform", "--set", "platform.flux.install=true",
+		"--set", "platform.gateway.install=true", "--set", "platform.certManager.install=true",
+		"--set", "platform.externalDNS.install=true", "--set", "platform.externalDNS.provider=aws",
+		"--set", "platform.allowed.domains={apps.acme.io}").Output()
 	if err != nil {
 		t.Fatalf("helm template: %v", err)
 	}

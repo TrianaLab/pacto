@@ -106,9 +106,9 @@ type allowedRule struct {
 }
 
 var allowedRules = map[string]allowedRule{
-	schemax.AllowedDomains:           {refusal.HostNotAllowed, "domains", "idp.allowed.domains", "use a host under "},
-	schemax.AllowedIssuers:           {refusal.IssuerNotAllowed, "issuers", "idp.allowed.issuers", "use one of "},
-	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "idp.allowed.identityProviders", "use one of "},
+	schemax.AllowedDomains:           {refusal.HostNotAllowed, "domains", "platform.allowed.domains", "use a host under "},
+	schemax.AllowedIssuers:           {refusal.IssuerNotAllowed, "issuers", "platform.allowed.issuers", "use one of "},
+	schemax.AllowedIdentityProviders: {refusal.IdentityProviderNotAllowed, "identity providers", "platform.allowed.identityProviders", "use one of "},
 }
 
 // allowedFindings judges v, the value at path at of a field closed against

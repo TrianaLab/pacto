@@ -997,7 +997,7 @@
           "additionalProperties": false,
           "properties": {
             "enabled": {
-              "description": "Run Pacto's Crossplane provider adapter under profile idp while Crossplane is served, the Evidence Server runs and the delivery recorder is on.",
+              "description": "Run Pacto's Crossplane provider adapter under profile platform while Crossplane is served, the Evidence Server runs and the delivery recorder is on.",
               "type": "boolean"
             },
             "providerRepositories": {
@@ -4605,219 +4605,6 @@
       "type": "object",
       "x-pacto-restart": true
     },
-    "idp": {
-      "additionalProperties": false,
-      "description": "Pieces profile idp installs with this release on a person's confirmation.",
-      "properties": {
-        "allowed": {
-          "additionalProperties": false,
-          "description": "The installation's lists an offering field closed with x-pacto-allowed takes its value from (profile idp only). An empty list allows nothing.",
-          "properties": {
-            "domains": {
-              "items": {
-                "maxLength": 253,
-                "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)*[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
-                "type": "string"
-              },
-              "maxItems": 50,
-              "type": "array"
-            },
-            "identityProviders": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "clientID": {
-                    "maxLength": 256,
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "clientSecret": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "key": {
-                        "maxLength": 253,
-                        "minLength": 1,
-                        "pattern": "^[-._a-zA-Z0-9]+$",
-                        "type": "string"
-                      },
-                      "name": {
-                        "maxLength": 253,
-                        "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "key"
-                    ],
-                    "type": "object"
-                  },
-                  "issuer": {
-                    "maxLength": 512,
-                    "pattern": "^https://[^\\s@]+$",
-                    "type": "string"
-                  },
-                  "jwksURI": {
-                    "maxLength": 512,
-                    "pattern": "^https://[^\\s@]+$",
-                    "type": "string"
-                  },
-                  "name": {
-                    "maxLength": 63,
-                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
-                    "type": "string"
-                  },
-                  "namespaces": {
-                    "items": {
-                      "maxLength": 63,
-                      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
-                      "type": "string"
-                    },
-                    "maxItems": 64,
-                    "type": "array"
-                  }
-                },
-                "required": [
-                  "name",
-                  "issuer",
-                  "clientID",
-                  "clientSecret"
-                ],
-                "type": "object"
-              },
-              "maxItems": 50,
-              "type": "array"
-            },
-            "issuers": {
-              "items": {
-                "maxLength": 63,
-                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
-                "type": "string"
-              },
-              "maxItems": 50,
-              "type": "array"
-            }
-          },
-          "type": "object"
-        },
-        "certManager": {
-          "additionalProperties": false,
-          "properties": {
-            "install": {
-              "description": "Install upstream cert-manager through Flux. Needs profile idp and Flux; refused when cert-manager is already installed.",
-              "type": "boolean"
-            }
-          },
-          "type": "object"
-        },
-        "crossplane": {
-          "additionalProperties": false,
-          "properties": {
-            "install": {
-              "description": "Install upstream Crossplane with this release. Needs profile idp; refused when Crossplane is already installed.",
-              "type": "boolean"
-            }
-          },
-          "type": "object"
-        },
-        "externalDNS": {
-          "additionalProperties": false,
-          "properties": {
-            "credentialsSecret": {
-              "description": "A Secret of static DNS provider keys. Refused under profile idp.",
-              "type": "string"
-            },
-            "install": {
-              "description": "Install upstream external-dns through Flux, limited to idp.allowed.domains. Needs profile idp, Flux, provider and an allowed domain.",
-              "type": "boolean"
-            },
-            "ownerID": {
-              "description": "The owner external-dns records in the zone's TXT registry; the release fullname when empty.",
-              "pattern": "^([a-z0-9][-a-z0-9.]{0,62})?$",
-              "type": "string"
-            },
-            "provider": {
-              "description": "The external-dns provider, such as aws, google, azure or cloudflare.",
-              "pattern": "^([a-z0-9][-a-z0-9]{0,62})?$",
-              "type": "string"
-            },
-            "serviceAccountAnnotations": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "description": "Annotations on the external-dns ServiceAccount that grant it the DNS zone through federated identity.",
-              "maxProperties": 128,
-              "propertyNames": {
-                "maxLength": 317,
-                "minLength": 1,
-                "type": "string"
-              },
-              "type": "object"
-            }
-          },
-          "type": "object"
-        },
-        "flux": {
-          "additionalProperties": false,
-          "properties": {
-            "install": {
-              "description": "Install upstream Flux with this release (profile idp only).",
-              "type": "boolean"
-            }
-          },
-          "type": "object"
-        },
-        "gateway": {
-          "additionalProperties": false,
-          "properties": {
-            "install": {
-              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile idp and Flux; refused when Envoy Gateway is already installed.",
-              "type": "boolean"
-            }
-          },
-          "type": "object"
-        },
-        "member": {
-          "additionalProperties": false,
-          "description": "The operator chart a member environment installs inside itself (profile idp only).",
-          "properties": {
-            "chart": {
-              "pattern": "^oci://[^\\s@]+$",
-              "type": "string"
-            },
-            "chartDigest": {
-              "pattern": "^(sha256:[0-9a-f]{64})?$",
-              "type": "string"
-            },
-            "values": {
-              "additionalProperties": false,
-              "description": "Values for the member's operator chart, validated by that chart. Validated by the member's pacto-operator chart schema: set through Helm values, never through Pacto settings.",
-              "properties": {},
-              "type": "object",
-              "x-pacto-passthrough": "the member's pacto-operator chart schema"
-            }
-          },
-          "type": "object"
-        },
-        "namespaceGuard": {
-          "additionalProperties": false,
-          "description": "Refuse Crossplane objects written by hand into the namespaces Pacto manages (profile idp only).",
-          "properties": {
-            "crossplaneNamespace": {
-              "description": "The namespace Crossplane runs in when this release does not install it. No default.",
-              "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$",
-              "type": "string"
-            },
-            "enabled": {
-              "description": "Run the namespace guard under profile idp.",
-              "type": "boolean"
-            }
-          },
-          "type": "object"
-        }
-      },
-      "type": "object"
-    },
     "image": {
       "additionalProperties": false,
       "properties": {
@@ -5011,6 +4798,219 @@
       },
       "type": "object"
     },
+    "platform": {
+      "additionalProperties": false,
+      "description": "Pieces profile platform installs with this release on a person's confirmation.",
+      "properties": {
+        "allowed": {
+          "additionalProperties": false,
+          "description": "The installation's lists an offering field closed with x-pacto-allowed takes its value from (profile platform only). An empty list allows nothing.",
+          "properties": {
+            "domains": {
+              "items": {
+                "maxLength": 253,
+                "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.)*[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "identityProviders": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "clientID": {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "clientSecret": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "maxLength": 253,
+                        "minLength": 1,
+                        "pattern": "^[-._a-zA-Z0-9]+$",
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 253,
+                        "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "key"
+                    ],
+                    "type": "object"
+                  },
+                  "issuer": {
+                    "maxLength": 512,
+                    "pattern": "^https://[^\\s@]+$",
+                    "type": "string"
+                  },
+                  "jwksURI": {
+                    "maxLength": 512,
+                    "pattern": "^https://[^\\s@]+$",
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                    "type": "string"
+                  },
+                  "namespaces": {
+                    "items": {
+                      "maxLength": 63,
+                      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                      "type": "string"
+                    },
+                    "maxItems": 64,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "name",
+                  "issuer",
+                  "clientID",
+                  "clientSecret"
+                ],
+                "type": "object"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            "issuers": {
+              "items": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "certManager": {
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "description": "Install upstream cert-manager through Flux. Needs profile platform and Flux; refused when cert-manager is already installed.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "crossplane": {
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "description": "Install upstream Crossplane with this release. Needs profile platform; refused when Crossplane is already installed.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "externalDNS": {
+          "additionalProperties": false,
+          "properties": {
+            "credentialsSecret": {
+              "description": "A Secret of static DNS provider keys. Refused under profile platform.",
+              "type": "string"
+            },
+            "install": {
+              "description": "Install upstream external-dns through Flux, limited to platform.allowed.domains. Needs profile platform, Flux, provider and an allowed domain.",
+              "type": "boolean"
+            },
+            "ownerID": {
+              "description": "The owner external-dns records in the zone's TXT registry; the release fullname when empty.",
+              "pattern": "^([a-z0-9][-a-z0-9.]{0,62})?$",
+              "type": "string"
+            },
+            "provider": {
+              "description": "The external-dns provider, such as aws, google, azure or cloudflare.",
+              "pattern": "^([a-z0-9][-a-z0-9]{0,62})?$",
+              "type": "string"
+            },
+            "serviceAccountAnnotations": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Annotations on the external-dns ServiceAccount that grant it the DNS zone through federated identity.",
+              "maxProperties": 128,
+              "propertyNames": {
+                "maxLength": 317,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "flux": {
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "description": "Install upstream Flux with this release (profile platform only).",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "gateway": {
+          "additionalProperties": false,
+          "properties": {
+            "install": {
+              "description": "Install upstream Envoy Gateway through Flux and create the GatewayClasses pacto and pacto-internal. Needs profile platform and Flux; refused when Envoy Gateway is already installed.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "member": {
+          "additionalProperties": false,
+          "description": "The operator chart a member environment installs inside itself (profile platform only).",
+          "properties": {
+            "chart": {
+              "pattern": "^oci://[^\\s@]+$",
+              "type": "string"
+            },
+            "chartDigest": {
+              "pattern": "^(sha256:[0-9a-f]{64})?$",
+              "type": "string"
+            },
+            "values": {
+              "additionalProperties": false,
+              "description": "Values for the member's operator chart, validated by that chart. Validated by the member's pacto-operator chart schema: set through Helm values, never through Pacto settings.",
+              "properties": {},
+              "type": "object",
+              "x-pacto-passthrough": "the member's pacto-operator chart schema"
+            }
+          },
+          "type": "object"
+        },
+        "namespaceGuard": {
+          "additionalProperties": false,
+          "description": "Refuse Crossplane objects written by hand into the namespaces Pacto manages (profile platform only).",
+          "properties": {
+            "crossplaneNamespace": {
+              "description": "The namespace Crossplane runs in when this release does not install it. No default.",
+              "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$",
+              "type": "string"
+            },
+            "enabled": {
+              "description": "Run the namespace guard under profile platform.",
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "podAnnotations": {
       "additionalProperties": {
         "type": "string"
@@ -5169,10 +5169,10 @@
       "type": "object"
     },
     "profile": {
-      "description": "Installation profile: default, hardened, idp or observe, or a list of them (hardened wins where they disagree; observe is read-only and refuses idp).",
+      "description": "Installation profile: default, hardened, platform or observe, or a list of them (hardened wins where they disagree; observe is read-only and refuses platform). idp, the old name of platform, is refused with a message naming platform.",
       "oneOf": [
         {
-          "pattern": "^$|^(default|hardened|idp|observe)(,(default|hardened|idp|observe))*$",
+          "pattern": "^$|^(default|hardened|platform|observe|idp)(,(default|hardened|platform|observe|idp))*$",
           "type": "string"
         },
         {
@@ -5180,8 +5180,9 @@
             "enum": [
               "default",
               "hardened",
-              "idp",
-              "observe"
+              "platform",
+              "observe",
+              "idp"
             ],
             "type": "string"
           },

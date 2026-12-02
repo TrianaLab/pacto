@@ -57,9 +57,9 @@ tests:
       - hasDocuments: {count: 2}
         template: templates/delivery/member-intake-rbac.yaml
 
-  - it: intake under profile idp with registry
+  - it: intake under profile platform with registry
     set:
-      profile: idp
+      profile: platform
       registry: ghcr.io/acme
       delivery.recorder.signing.kms: awskms:///alias/pacto-recorder
     asserts:
@@ -70,7 +70,7 @@ tests:
 
   - it: no intake under hardened
     set:
-      profile: [idp, hardened]
+      profile: [platform, hardened]
       controller.watchNamespaces: [billing]
       registry: ghcr.io/acme
     asserts:

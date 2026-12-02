@@ -211,7 +211,7 @@ func newestAssets() string {
 	return dirs[len(dirs)-1]
 }
 
-// setup applies the cluster, renders the guard under profile idp with
+// setup applies the cluster, renders the guard under profile platform with
 // Crossplane installed elsewhere and waits until a hand-written claim is
 // refused: then the policy is loaded and the adapter's grant is visible.
 func setup() error {
@@ -222,9 +222,9 @@ func setup() error {
 	}
 	cmd := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "..", "charts", "pacto-operator"),
 		"-n", "pacto-system", "-s", "templates/delivery/namespace-guard.yaml",
-		"--set", "profile=idp", "--set", "registry=ghcr.io/acme",
+		"--set", "profile=platform", "--set", "registry=ghcr.io/acme",
 		"--set", "delivery.recorder.signing.kms=awskms:///alias/pacto-recorder",
-		"--set", "idp.namespaceGuard.crossplaneNamespace=crossplane-system",
+		"--set", "platform.namespaceGuard.crossplaneNamespace=crossplane-system",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -272,13 +272,13 @@ func waitRefusing(ctx context.Context, what string, probe func() error) error {
 }
 
 // applyTrustedRootPolicies renders the delivery admission policies under
-// release i, with profile idp, Flux and a trusted root, and applies only the
+// release i, with profile platform, Flux and a trusted root, and applies only the
 // two that bound the trusted root Secret: any other i policy would treat
 // the d promoter the namespace guard names as a stranger.
 func applyTrustedRootPolicies(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, "helm", "template", "i", filepath.Join("..", "..", "..", "charts", "pacto-operator"),
 		"-n", "pacto-system", "-s", "templates/delivery/admission.yaml",
-		"--set", "profile=idp", "--set", "registry=ghcr.io/acme",
+		"--set", "profile=platform", "--set", "registry=ghcr.io/acme",
 		"--set", "delivery.recorder.signing.kms=awskms:///alias/pacto-recorder",
 		"--set-string", "delivery.publishers.trustedRoot=trusted-root-json",
 		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")

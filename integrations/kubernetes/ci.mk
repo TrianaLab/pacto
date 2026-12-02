@@ -56,13 +56,13 @@ ci-lint: golangci-lint
 	GOLANGCI_LINT_CACHE="$(LOCALBIN)/.golangci-lint-cache" "$(GOLANGCI_LINT)" run
 
 # Upstream Flux, vendored under files/flux/ by hack/vendor-flux.sh at the
-# version files/flux/VERSION names (idp.flux.install). flux-vendor-check is
+# version files/flux/VERSION names (platform.flux.install). flux-vendor-check is
 # offline: every vendored file matches its sha256 line in VERSION (no hand
 # edit survives) and VERSION lists nothing missing, every image is a
 # ghcr.io/fluxcd release tag, each controller Deployment keeps one container
 # (templates/idp/flux.yaml edits the first), upgradeFrom is an earlier release
 # of the same major, the docs name the version, and the packaged chart plus the
-# idp render fit the release Secret. flux-vendor-verify (network) reruns the
+# platform render fit the release Secret. flux-vendor-verify (network) reruns the
 # script and diffs. Bump: hack/vendor-flux.sh <version> <upgrade from>, then
 # make helm-golden-update.
 FLUX_DIR ?= charts/pacto-operator/files/flux
@@ -94,11 +94,11 @@ flux-vendor-check: ## Check the vendored upstream Flux against its VERSION pin.
 	for d in $(FLUX_VERSION_DOCS); do grep -q "Flux $$version" "$$d" || fail "$$d does not name Flux $$version"; done; \
 	mkdir -p "$$scratch"; find "$$scratch" -name '*.tgz' -delete; \
 	helm package charts/pacto-operator -d "$$scratch" >/dev/null; \
-	helm template pacto charts/pacto-operator -n pacto --set profile=idp --set idp.flux.install=true \
+	helm template pacto charts/pacto-operator -n pacto --set profile=platform --set platform.flux.install=true \
 		--api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy | gzip -9c >"$$scratch/render.gz"; \
 	size=$$(cat "$$scratch"/*.tgz "$$scratch/render.gz" | wc -c | tr -d ' '); \
-	echo "    Flux $$version (upgradeFrom $$from); packaged chart plus idp render: $$size bytes"; \
-	[ "$$size" -lt 921600 ] || fail "the packaged chart plus the idp render is $$size bytes, over the 900 KiB release Secret budget"
+	echo "    Flux $$version (upgradeFrom $$from); packaged chart plus platform render: $$size bytes"; \
+	[ "$$size" -lt 921600 ] || fail "the packaged chart plus the platform render is $$size bytes, over the 900 KiB release Secret budget"
 	@# ponytail: the size is an approximation of the release Secret (chart files
 	@# and render, 1 MiB cap); read the real Secret in the kind leg if it nears 900 KiB.
 
@@ -170,7 +170,7 @@ GOLDEN_RENDER = v=$$(awk '/^version:/{print $$2}' charts/pacto-operator/Chart.ya
 # renders it. It changes only with a Flux bump or a change to that template.
 FLUX_GOLDEN := charts/pacto-operator/tests/golden/idp-flux.yaml
 FLUX_GOLDEN_RENDER = v=$$(awk '/^version:/{print $$2}' charts/pacto-operator/Chart.yaml); \
-	helm template pacto-operator charts/pacto-operator --set profile=idp --set idp.flux.install=true \
+	helm template pacto-operator charts/pacto-operator --set profile=platform --set platform.flux.install=true \
 		--api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy --show-only templates/idp/flux.yaml | sed "s/$$v/VERSION/g"
 OPERATOR_IDENTITY := -s templates/serviceaccount.yaml -s templates/clusterrole.yaml -s templates/clusterrolebinding.yaml \
 	-s templates/role.yaml -s templates/leader-election-role.yaml
@@ -184,7 +184,7 @@ helm-golden: ## Prove the default render is unchanged and delivery and MCP leave
 		{ echo "Error: the default render changed. If intended, run 'make helm-golden-update' and commit." >&2; exit 1; }
 	@echo "==> Checking the Flux-only render against its golden..."
 	@$(FLUX_GOLDEN_RENDER) | diff -u -B $(FLUX_GOLDEN) - || \
-		{ echo "Error: the idp.flux.install render changed. If intended (a Flux bump), run 'make helm-golden-update' and commit." >&2; exit 1; }
+		{ echo "Error: the platform.flux.install render changed. If intended (a Flux bump), run 'make helm-golden-update' and commit." >&2; exit 1; }
 	@echo "==> Checking delivery.enabled leaves the operator's ServiceAccount and RBAC unchanged..."
 	@diff -u <(helm template pacto-operator charts/pacto-operator $(OPERATOR_IDENTITY)) \
 		<(helm template pacto-operator charts/pacto-operator $(OPERATOR_IDENTITY) --set delivery.enabled=true \

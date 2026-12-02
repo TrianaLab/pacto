@@ -125,9 +125,9 @@ See the [Helm reference](helm-reference.md) for the full value list and
 [Operator configuration](operator-configuration.md) for the controller flags
 each value maps to.
 
-## Under profile idp
+## Under profile platform
 
-With `profile: idp` and `evidence.enabled` unset, the operator runs the
+With `profile: platform` and `evidence.enabled` unset, the operator runs the
 Evidence Server only while all of these hold:
 
 - the registry serves the OCI Referrers API;

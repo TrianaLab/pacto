@@ -13,7 +13,7 @@ fields, and only on an object that declares the gate (or carries Pacto's hold,
 so removing the declaration lifts it) and is not adopted: on an object
 labelled delivery.pacto.trianalab.io/apply-ref suspend stays break-glass and
 the promoter holds it. The release namespace is left out, where the operator
-manages the Flux objects of profile idp itself.
+manages the Flux objects of profile platform itself.
 ponytail: a declaration made only by adoption.gate.selector or
 adoption.gate.namespaceSelector cannot be read in CEL, so with either set any
 unadopted object may carry the two fields; the operator still writes them only

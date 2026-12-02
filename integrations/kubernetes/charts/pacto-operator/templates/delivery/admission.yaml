@@ -15,7 +15,7 @@ replaces. Each is false, never an error, on the operation without it. */}}
 {{- $managedKey := "'delivery.pacto.trianalab.io/managed-by'" }}
 {{- $managed := printf "request.operation != 'DELETE' && has(object.metadata.labels) && %s in object.metadata.labels && object.metadata.labels[%s] == 'pacto'" $managedKey $managedKey }}
 {{- $wasManaged := printf "request.operation != 'CREATE' && has(oldObject.metadata.labels) && %s in oldObject.metadata.labels && oldObject.metadata.labels[%s] == 'pacto'" $managedKey $managedKey }}
-{{- /* Under profile idp the promoter creates and retires the Flux objects of
+{{- /* Under profile platform the promoter creates and retires the Flux objects of
 a service no applier runs, labelled managed-by=pacto, and unsuspends them on
 their first approved promote. */}}
 {{- $createAppliers := include "pacto-operator.delivery.createAppliers" . }}

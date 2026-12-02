@@ -159,9 +159,9 @@ const profileUsedFor = "installation profile and registry; set by a person with 
 
 func TestInstallationRowNamesProfile(t *testing.T) {
 	inst := installation(pushed)
-	inst.Profile = []string{"hardened", "idp"}
+	inst.Profile = []string{"hardened", "platform"}
 	r := row(t, ProviderRows(Result{AsOf: asOf, Installation: inst}, "detection", asOf), "installation")
-	if r.Evidence != "profile hardened, idp; registry ghcr.io/acme; tags only under the listed prefixes, referrers by digest elsewhere" ||
+	if r.Evidence != "profile hardened, platform; registry ghcr.io/acme; tags only under the listed prefixes, referrers by digest elsewhere" ||
 		r.Status != fleet.SourceAvailable || len(r.Details) == 0 ||
 		r.UsedFor[0] != "installation profile, target snapshot, organization index and inferred contracts; set by a person with the profile and registry values" {
 		t.Errorf("installation row = %+v", r)
@@ -173,7 +173,7 @@ func TestInstallationRowNamesProfile(t *testing.T) {
 // shorter string than production sends.
 func TestLayoutGateInstallationFixtureMatchesUsedFor(t *testing.T) {
 	inst := installation(pushed)
-	inst.Profile = []string{"hardened", "idp"}
+	inst.Profile = []string{"hardened", "platform"}
 	r := row(t, ProviderRows(Result{AsOf: asOf, Installation: inst}, "detection", asOf), "installation")
 	ts, err := os.ReadFile("../dashboard/frontend/e2e/layoutGate.ts")
 	if err != nil {
@@ -253,9 +253,9 @@ func TestResultDeclared(t *testing.T) {
 		t.Errorf("declared without a block = %+v", d)
 	}
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	res := Result{AsOf: at, Cluster: "uid-1", Installation: &Installation{Profile: []string{"hardened", "idp"}, Registry: "ghcr.io/acme"}}
+	res := Result{AsOf: at, Cluster: "uid-1", Installation: &Installation{Profile: []string{"hardened", "platform"}, Registry: "ghcr.io/acme"}}
 	d := res.Declared("k8s:pacto/pacto-detected")
-	if !slices.Equal(d.Profile, []string{"hardened", "idp"}) || d.Registry != "ghcr.io/acme" || d.ClusterID != "uid-1" || !d.AsOf.Equal(at) ||
+	if !slices.Equal(d.Profile, []string{"hardened", "platform"}) || d.Registry != "ghcr.io/acme" || d.ClusterID != "uid-1" || !d.AsOf.Equal(at) ||
 		d.Source != "the operator's installation block in k8s:pacto/pacto-detected" {
 		t.Errorf("declared = %+v", d)
 	}

@@ -5,7 +5,7 @@
 # It proves against the cluster:
 #   1. default_profile_no_promoter: with only the registry set, the chart
 #      renders no delivery promoter and no delivery CRD (delivery is opt-in);
-#   2. gate_only_kargo: with the two Kargo CRDs served, profile idp and a
+#   2. gate_only_kargo: with the two Kargo CRDs served, profile platform and a
 #      pactified workload, the promoter creates no Stage, OCIRepository,
 #      Kustomization or Application across two resyncs, the environments view
 #      says Kargo owns promotion and `pacto delivery ladder confirm` prints
@@ -99,7 +99,7 @@ install_pacto || fail "helm install pacto with the default profile did not roll 
 uninstall_pacto || fail "helm uninstall of the default profile failed"
 pass "the default profile with a registry runs no delivery promoter and serves no delivery CRD"
 
-section "SCENARIO 2 gate_only_kargo: profile idp with the Kargo CRDs served"
+section "SCENARIO 2 gate_only_kargo: profile platform with the Kargo CRDs served"
 kubectl apply -f "$HERE/fixtures/delivery-lifecycle/kargo-crds.yaml" >/dev/null
 for c in stages warehouses; do
   kubectl wait --for=condition=Established --timeout=60s "crd/$c.kargo.akuity.io" >/dev/null || fail "the Kargo CRD $c is not served"
@@ -127,8 +127,8 @@ spec:
   contractRef: {oci: "oci://${REG_HOST}/demo/payments@${PAYMENTS}"}
   target: {workloadRef: {name: payments, kind: Deployment}}
 YAML
-install_pacto --set profile=idp --set idp.flux.install=true --set delivery.environments.enabled=true \
-  || fail "helm install pacto with profile idp did not roll out"
+install_pacto --set profile=platform --set platform.flux.install=true --set delivery.environments.enabled=true \
+  || fail "helm install pacto with profile platform did not roll out"
 view() { kubectl -n "$DNS" get configmap pacto-delivery-environments -o jsonpath='{.data.view\.json}' 2>/dev/null; }
 owned_by_kargo() { view | jq -e '(.promotionOwnedBy // []) == ["Kargo"]' >/dev/null 2>&1; }
 eventually 40 owned_by_kargo || fail "the environments view does not say Kargo owns promotion: $(view | jq -c '{promotionOwnedBy, idle, completeness}')"
@@ -141,7 +141,7 @@ nothing_created() { [ -z "$(created)" ]; }
 always 14 nothing_created || fail "a gate-only promoter created objects: $(created)"
 out="$("$PACTO" delivery ladder confirm --delivery-namespace "$DNS" 2>&1 || true)"
 grep -qF "Promotion is owned by Kargo" <<<"$out" || fail "pacto delivery ladder confirm does not say Kargo owns promotion: $out"
-uninstall_pacto || fail "helm uninstall of profile idp failed"
+uninstall_pacto || fail "helm uninstall of profile platform failed"
 kubectl delete -f "$HERE/fixtures/delivery-lifecycle/kargo-crds.yaml" --wait --timeout=60s >/dev/null
 pass "with Kargo's CRDs served the promoter created nothing in two resyncs and every surface says Kargo owns promotion"
 

@@ -1,9 +1,9 @@
-# The Crossplane bootstrap (515-S2): idp.crossplane.install installs upstream
-# Crossplane with this release under profile idp. Every other profile refuses
+# The Crossplane bootstrap (515-S2): platform.crossplane.install installs upstream
+# Crossplane with this release under profile platform. Every other profile refuses
 # it, and a live render refuses it while another Crossplane runs. Under
 # helm template (Argo CD) lookup is empty, so the refusal is skipped and NOTES
 # asks for the check. Each refusal is pinned with its exact text.
-suite: idp crossplane bootstrap
+suite: platform crossplane bootstrap
 templates:
   - templates/deployment.yaml
   - templates/NOTES.txt
@@ -16,28 +16,28 @@ capabilities:
 tests:
   - it: default refuses the bootstrap
     template: templates/deployment.yaml
-    set: {idp.crossplane.install: true}
+    set: {platform.crossplane.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: idp.crossplane.install needs profile idp
+          errorMessage: platform.crossplane.install needs profile platform
 
   - it: hardened refuses the bootstrap
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespaces: [payments], idp.crossplane.install: true}
+    set: {profile: hardened, controller.watchNamespaces: [payments], platform.crossplane.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: leave idp.crossplane.install false"
+          errorMessage: "profile hardened renders no ClusterRole: leave platform.crossplane.install false"
 
-  - it: hardened and idp refuse the bootstrap
+  - it: hardened and platform refuse the bootstrap
     template: templates/deployment.yaml
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments], idp.crossplane.install: true}
+    set: {profile: [hardened, platform], controller.watchNamespaces: [payments], platform.crossplane.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: leave idp.crossplane.install false"
+          errorMessage: "profile hardened renders no ClusterRole: leave platform.crossplane.install false"
 
   - it: a crossplane Deployment owned by another release refuses before the release namespace exists (install --create-namespace)
     template: templates/deployment.yaml
-    set: {profile: idp, idp.crossplane.install: true}
+    set: {profile: platform, platform.crossplane.install: true}
     kubernetesProvider:
       scheme:
         "v1/Namespace":
@@ -57,11 +57,11 @@ tests:
             annotations: {meta.helm.sh/release-name: crossplane, meta.helm.sh/release-namespace: crossplane-system}
     asserts:
       - failedTemplate:
-          errorMessage: "Crossplane is already installed: leave idp.crossplane.install false"
+          errorMessage: "Crossplane is already installed: leave platform.crossplane.install false"
 
   - it: an upgrade of the release that bootstrapped Crossplane renders
     template: templates/deployment.yaml
-    set: {profile: idp, idp.crossplane.install: true}
+    set: {profile: platform, platform.crossplane.install: true}
     release: {upgrade: true}
     capabilities:
       apiVersions:
@@ -88,7 +88,7 @@ tests:
       - hasDocuments: {count: 1}
 
   - it: Crossplane APIs without lookup data render
-    set: {profile: idp, idp.crossplane.install: true}
+    set: {profile: platform, platform.crossplane.install: true}
     capabilities:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
@@ -97,7 +97,7 @@ tests:
       - hasDocuments: {count: 1}
         template: templates/deployment.yaml
       - matchRegexRaw:
-          pattern: Check that no other Crossplane runs before you set idp.crossplane.install
+          pattern: Check that no other Crossplane runs before you set platform.crossplane.install
         template: templates/NOTES.txt
 
   - it: the default profile renders nothing of Crossplane
@@ -106,10 +106,10 @@ tests:
       - notMatchRegexRaw:
           pattern: Crossplane
 ---
-# Upstream Crossplane, vendored: it renders only with idp.crossplane.install,
+# Upstream Crossplane, vendored: it renders only with platform.crossplane.install,
 # in the release namespace, and templates no CRD (Crossplane's init creates them
 # at runtime, so Helm never owns them and turning the value off keeps them).
-suite: idp crossplane bootstrap
+suite: platform crossplane bootstrap
 templates:
   - templates/idp/crossplane.yaml
 release:
@@ -119,19 +119,19 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
-  - it: the bootstrap renders under idp
-    set: {profile: idp, idp.crossplane.install: true}
+  - it: the bootstrap renders under platform
+    set: {profile: platform, platform.crossplane.install: true}
     asserts:
       - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: crossplane, namespace: pacto-operator-system, any: true}
       - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: crossplane-rbac-manager, namespace: pacto-operator-system, any: true}
 
   - it: the bootstrap carries the release name and namespace, never the vendoring placeholders
-    set: {profile: idp, idp.crossplane.install: true}
+    set: {profile: platform, platform.crossplane.install: true}
     asserts:
       - notMatchRegexRaw: {pattern: xreleasename}
 
   - it: the bootstrap renders no CustomResourceDefinition
-    set: {profile: idp, idp.crossplane.install: true}
+    set: {profile: platform, platform.crossplane.install: true}
     asserts:
       - containsDocument: {kind: CustomResourceDefinition, apiVersion: apiextensions.k8s.io/v1, any: true}
         not: true
@@ -140,25 +140,25 @@ tests:
     asserts:
       - hasDocuments: {count: 0}
 
-  # helm upgrade --reuse-values from a release before idp existed hands the
-  # chart values with no idp key: a missing key never installs Crossplane.
-  - it: values with no idp key render nothing of Crossplane
-    set: {idp: null}
+  # helm upgrade --reuse-values from a release before platform existed hands the
+  # chart values with no platform key: a missing key never installs Crossplane.
+  - it: values with no platform key render nothing of Crossplane
+    set: {platform: null}
     asserts:
       - hasDocuments: {count: 0}
 
-  - it: values with no idp key render nothing of Crossplane under profile idp
-    set: {profile: idp, idp: null}
+  - it: values with no platform key render nothing of Crossplane under profile platform
+    set: {profile: platform, platform: null}
     asserts:
       - hasDocuments: {count: 0}
 ---
-# The Evidence Server and the recorder under idp (515-S2 P5). The chart renders
+# The Evidence Server and the recorder under platform (515-S2 P5). The chart renders
 # --evidence-server-auto with the trust Secret default and, only for a registry
 # with a path, the subject prefix oci://<registry>/: the operator gate decides
 # whether the server runs. The recorder renders when delivery.recorder.enabled
 # is unset and every recorder check passes; --idp-recorder says what the chart
 # decided. Exposing the Evidence Server stays explicit (evidence.enabled).
-suite: idp evidence and recorder
+suite: platform evidence and recorder
 templates:
   - templates/deployment.yaml
   - templates/role.yaml
@@ -172,71 +172,71 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 tests:
-  - it: idp renders --evidence-server-auto and the default trust Secret
+  - it: platform renders --evidence-server-auto and the default trust Secret
     template: templates/deployment.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-server-auto}
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-trust-secret=pacto-operator-evidence-trust}
       - notContains: {path: "spec.template.spec.containers[0].args", content: --enable-evidence-server}
 
-  - it: idp keeps an existing trust Secret
+  - it: platform keeps an existing trust Secret
     template: templates/deployment.yaml
-    set: {profile: idp, evidence.trust.existingSecret: my-trust, evidence.trust.configKey: trust.yaml}
+    set: {profile: platform, evidence.trust.existingSecret: my-trust, evidence.trust.configKey: trust.yaml}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-trust-secret=my-trust}
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-trust-config-key=trust.yaml}
 
-  - it: idp with registry defaults the subject prefix
+  - it: platform with registry defaults the subject prefix
     template: templates/deployment.yaml
-    set: {profile: idp, registry: ghcr.io/acme}
+    set: {profile: platform, registry: ghcr.io/acme}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-subject-prefix=oci://ghcr.io/acme/}
 
-  - it: idp with a host-only registry renders no prefix
+  - it: platform with a host-only registry renders no prefix
     template: templates/deployment.yaml
-    set: {profile: idp, registry: zot.acme.internal}
+    set: {profile: platform, registry: zot.acme.internal}
     asserts:
       - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--evidence-subject}
 
-  - it: idp with a trailing-slash registry is refused by the schema
+  - it: platform with a trailing-slash registry is refused by the schema
     template: templates/deployment.yaml
-    set: {profile: idp, registry: ghcr.io/acme/}
+    set: {profile: platform, registry: ghcr.io/acme/}
     asserts:
       - failedTemplate:
           errorPattern: "(?i)registry.*does not match pattern"
 
-  - it: idp with evidence.registry.credentialsSecret renders --evidence-credentials-secret
+  - it: platform with evidence.registry.credentialsSecret renders --evidence-credentials-secret
     template: templates/deployment.yaml
-    set: {profile: idp, evidence.registry.credentialsSecret: evidence-push}
+    set: {profile: platform, evidence.registry.credentialsSecret: evidence-push}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-credentials-secret=evidence-push}
 
-  - it: idp renders the evidence resource flags
+  - it: platform renders the evidence resource flags
     template: templates/deployment.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-cpu-request=25m}
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-memory-request=64Mi}
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-memory-limit=256Mi}
 
-  - it: idp with subjects keeps them and renders no prefix
+  - it: platform with subjects keeps them and renders no prefix
     template: templates/deployment.yaml
-    set: {profile: idp, registry: ghcr.io/acme, evidence.registry.subjects: ["oci://ghcr.io/acme/svc@sha256:0000000000000000000000000000000000000000000000000000000000000000"]}
+    set: {profile: platform, registry: ghcr.io/acme, evidence.registry.subjects: ["oci://ghcr.io/acme/svc@sha256:0000000000000000000000000000000000000000000000000000000000000000"]}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: "--evidence-subject=oci://ghcr.io/acme/svc@sha256:0000000000000000000000000000000000000000000000000000000000000000"}
       - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--evidence-subject-prefix}
 
-  - it: idp with subject prefixes keeps them in place of the default
+  - it: platform with subject prefixes keeps them in place of the default
     template: templates/deployment.yaml
-    set: {profile: idp, registry: ghcr.io/acme, evidence.registry.subjectPrefixes: ["oci://ghcr.io/acme/team/"]}
+    set: {profile: platform, registry: ghcr.io/acme, evidence.registry.subjectPrefixes: ["oci://ghcr.io/acme/team/"]}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --evidence-subject-prefix=oci://ghcr.io/acme/team/}
       - notContains: {path: "spec.template.spec.containers[0].args", content: --evidence-subject-prefix=oci://ghcr.io/acme/}
 
-  - it: evidence.enabled under idp renders no auto flag
+  - it: evidence.enabled under platform renders no auto flag
     template: templates/deployment.yaml
-    set: {profile: idp, registry: ghcr.io/acme, evidence.enabled: true, evidence.registry.subjectPrefixes: ["oci://ghcr.io/acme/"]}
+    set: {profile: platform, registry: ghcr.io/acme, evidence.enabled: true, evidence.registry.subjectPrefixes: ["oci://ghcr.io/acme/"]}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --enable-evidence-server}
       - notContains: {path: "spec.template.spec.containers[0].args", content: --evidence-server-auto}
@@ -247,9 +247,9 @@ tests:
     asserts:
       - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--(evidence|idp-recorder)}
 
-  - it: idp grants the evidence lifecycle in the release Role
+  - it: platform grants the evidence lifecycle in the release Role
     template: templates/role.yaml
-    set: {profile: idp}
+    set: {profile: platform}
     documentIndex: 0
     asserts:
       - contains:
@@ -259,84 +259,84 @@ tests:
           path: rules
           content: {apiGroups: [apps], resources: [deployments], verbs: [create, delete, get, patch, update]}
 
-  - it: idp exposes no Evidence Server without evidence.enabled
+  - it: platform exposes no Evidence Server without evidence.enabled
     template: templates/evidence-ingress.yaml
-    set: {profile: idp, evidence.ingress.enabled: true}
+    set: {profile: platform, evidence.ingress.enabled: true}
     asserts:
       - hasDocuments: {count: 0}
 
-  - it: idp with a signer and registry renders the recorder and --idp-recorder=on
-    set: &signer {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
+  - it: platform with a signer and registry renders the recorder and --idp-recorder=on
+    set: &signer {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=on}
         template: templates/deployment.yaml
       - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: pacto-operator-delivery-recorder, any: true}
         template: templates/delivery/recorder.yaml
 
-  - it: idp without a signer renders no recorder and --idp-recorder=no-signer
-    set: {profile: idp, registry: ghcr.io/acme}
+  - it: platform without a signer renders no recorder and --idp-recorder=no-signer
+    set: {profile: platform, registry: ghcr.io/acme}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=no-signer}
         template: templates/deployment.yaml
       - hasDocuments: {count: 0}
         template: templates/delivery/recorder.yaml
 
-  - it: idp without a streams repository renders --idp-recorder=no-streams
-    set: {profile: idp, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
+  - it: platform without a streams repository renders --idp-recorder=no-streams
+    set: {profile: platform, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=no-streams}
         template: templates/deployment.yaml
       - hasDocuments: {count: 0}
         template: templates/delivery/recorder.yaml
 
-  - it: idp with two signing methods renders --idp-recorder=signer-incomplete
-    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder", delivery.recorder.signing.ed25519.secretName: recorder-key}
+  - it: platform with two signing methods renders --idp-recorder=signer-incomplete
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder", delivery.recorder.signing.ed25519.secretName: recorder-key}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=signer-incomplete}
         template: templates/deployment.yaml
       - hasDocuments: {count: 0}
         template: templates/delivery/recorder.yaml
 
-  - it: idp with an operator-readable ed25519 key renders no recorder and --idp-recorder=signer-incomplete
-    set: {profile: idp, registry: ghcr.io/acme, controller.watchNamespaces: [pacto-delivery], delivery.recorder.signing.ed25519.secretName: recorder-key}
+  - it: platform with an operator-readable ed25519 key renders no recorder and --idp-recorder=signer-incomplete
+    set: {profile: platform, registry: ghcr.io/acme, controller.watchNamespaces: [pacto-delivery], delivery.recorder.signing.ed25519.secretName: recorder-key}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=signer-incomplete}
         template: templates/deployment.yaml
       - hasDocuments: {count: 0}
         template: templates/delivery/recorder.yaml
 
-  - it: idp with incomplete keyless renders no recorder and --idp-recorder=signer-incomplete
-    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.keyless.enabled: true, delivery.recorder.signing.keyless.identity: "https://kubernetes.io/namespaces/pacto-delivery/serviceaccounts/rec"}
+  - it: platform with incomplete keyless renders no recorder and --idp-recorder=signer-incomplete
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.keyless.enabled: true, delivery.recorder.signing.keyless.identity: "https://kubernetes.io/namespaces/pacto-delivery/serviceaccounts/rec"}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=signer-incomplete}
         template: templates/deployment.yaml
       - hasDocuments: {count: 0}
         template: templates/delivery/recorder.yaml
 
-  - it: idp with the recorder sharing the promoter's ServiceAccount renders no recorder
-    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder", delivery.serviceAccount.name: shared, delivery.recorder.serviceAccount.name: shared}
+  - it: platform with the recorder sharing the promoter's ServiceAccount renders no recorder
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder", delivery.serviceAccount.name: shared, delivery.recorder.serviceAccount.name: shared}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=signer-incomplete}
         template: templates/deployment.yaml
       - hasDocuments: {count: 0}
         template: templates/delivery/recorder.yaml
 
-  - it: idp with a signer and recorder.enabled=false renders no recorder and --idp-recorder=off
-    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder", delivery.recorder.enabled: false}
+  - it: platform with a signer and recorder.enabled=false renders no recorder and --idp-recorder=off
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder", delivery.recorder.enabled: false}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=off}
         template: templates/deployment.yaml
       - hasDocuments: {count: 0}
         template: templates/delivery/recorder.yaml
 
-  - it: idp with recorder.enabled=true renders --idp-recorder=on
-    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder", delivery.recorder.enabled: true}
+  - it: platform with recorder.enabled=true renders --idp-recorder=on
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder", delivery.recorder.enabled: true}
     template: templates/deployment.yaml
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=on}
 
-  - it: hardened and idp render --idp-recorder=delivery-off
-    set: {profile: [hardened, idp], controller.watchNamespaces: [payments], registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
+  - it: hardened and platform render --idp-recorder=delivery-off
+    set: {profile: [hardened, platform], controller.watchNamespaces: [payments], registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=delivery-off}
         template: templates/deployment.yaml
@@ -345,7 +345,7 @@ tests:
 
   - it: an explicit recorder.enabled without a signer still fails
     template: templates/delivery/recorder.yaml
-    set: {profile: idp, registry: ghcr.io/acme, delivery.recorder.enabled: true}
+    set: {profile: platform, registry: ghcr.io/acme, delivery.recorder.enabled: true}
     asserts:
       - failedTemplate:
           errorMessage: configure exactly one of delivery.recorder.signing.ed25519.secretName, delivery.recorder.signing.kms or delivery.recorder.signing.keyless
@@ -361,7 +361,7 @@ tests:
 
   - it: the promoter's operations rule has no delete without the recorder
     template: templates/delivery/rbac.yaml
-    set: {profile: idp, registry: ghcr.io/acme}
+    set: {profile: platform, registry: ghcr.io/acme}
     documentIndex: 1
     asserts:
       - contains:
@@ -369,10 +369,10 @@ tests:
           content: {apiGroups: [delivery.pacto.trianalab.io], resources: [operations], verbs: [get, list, watch, create, update, patch]}
 ---
 # The Namespace guard row of Detected providers (515-S10 P4): under profile
-# idp the chart passes what it decided as --idp-namespace-guard and, while the
+# platform the chart passes what it decided as --idp-namespace-guard and, while the
 # guard renders, the policy and binding name the operator reads by name, so
 # the row says on only while the cluster refuses.
-suite: idp namespace guard row
+suite: platform namespace guard row
 templates:
   - templates/deployment.yaml
   - templates/clusterrole.yaml
@@ -383,12 +383,12 @@ capabilities:
   apiVersions:
     - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
 set:
-  profile: idp
+  profile: platform
   registry: ghcr.io/acme
   delivery.recorder.signing.kms: 'awskms:///alias/pacto-recorder'
-  idp.crossplane.install: true
+  platform.crossplane.install: true
 tests:
-  - it: idp renders --idp-namespace-guard=on and the binding flag
+  - it: platform renders --idp-namespace-guard=on and the binding flag
     template: templates/deployment.yaml
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard=on}
@@ -412,14 +412,14 @@ tests:
 
   - it: no Crossplane namespace renders --idp-namespace-guard=crossplane-namespace-unset
     template: templates/deployment.yaml
-    set: {idp.crossplane.install: false}
+    set: {platform.crossplane.install: false}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard=crossplane-namespace-unset}
       - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard-binding}
 
   - it: enabled=false renders --idp-namespace-guard=off and no binding flag
     template: templates/deployment.yaml
-    set: {idp.namespaceGuard.enabled: false}
+    set: {platform.namespaceGuard.enabled: false}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-namespace-guard=off}
       - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard-binding}
@@ -437,7 +437,7 @@ tests:
 
   - it: the guard off renders no guard rule
     template: templates/clusterrole.yaml
-    set: {idp.namespaceGuard.enabled: false}
+    set: {platform.namespaceGuard.enabled: false}
     asserts:
       - notContains:
           path: rules
@@ -445,7 +445,7 @@ tests:
           any: true
 
   - it: profile default renders neither flag nor rule
-    set: {profile: default, idp.crossplane.install: false}
+    set: {profile: default, platform.crossplane.install: false}
     asserts:
       - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard}
         template: templates/deployment.yaml

@@ -125,7 +125,7 @@ func TestDesiredAgainClearsRetiring(t *testing.T) {
 	}
 }
 
-// retiringIdp is payments under profile idp, placed by a signed rule in
+// retiringIdp is payments under profile platform, placed by a signed rule in
 // payments-<environment>, namespaces Pacto created, with a workload in
 // production; production then leaves the contract and the grace passes.
 func retiringIdp(t *testing.T, funcs interceptor.Funcs) *placeEnv {

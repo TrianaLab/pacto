@@ -5,7 +5,7 @@ import { appReady, settle } from './ready';
 import { installScaleFixture } from './layoutGate';
 
 /** detect.FluxInstallHint, the compiled-in proposal every Applier row shows. */
-const FLUX_INSTALL_HINT = 'Set idp.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set idp.flux.install=true';
+const FLUX_INSTALL_HINT = 'Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true';
 
 /**
  * Data sources as a product surface: findable from the overview, walkable to a source,
@@ -324,7 +324,7 @@ test.describe('the inventory says what Pacto detected', () => {
     await block.getByRole('button', { name: /^Show all \d+ providers$/ }).click();
     const applier = block.getByTestId('provider-row').filter({ has: page.locator('.dp-name bdi[title="Applier"]') });
     await expect(applier).toHaveCount(1);
-    await expect(applier.locator('.dp-used')).toHaveText('proposal for delivery in profile idp; set it on the Pacto release yourself');
+    await expect(applier.locator('.dp-used')).toHaveText('proposal for delivery in profile platform; set it on the Pacto release yourself');
     await applier.getByText('More details').click();
     const hint = applier.locator('.dp-hint');
     await expect(hint).toContainText('Proposal to review');

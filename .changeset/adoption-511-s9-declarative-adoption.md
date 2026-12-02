@@ -8,7 +8,7 @@ time, with declarations it commits next to the application and that removing
 reverts. The chart profile `observe` installs Pacto read-only: get, list and
 watch plus the reviews that persist nothing, the managed dashboard's
 ClusterRole rendered by the chart, no delivery, node agent or created
-namespace, and no reconcile of Pacto objects. It refuses `idp` and every value
+namespace, and no reconcile of Pacto objects. It refuses `platform` and every value
 that writes outside the release namespace. `pacto fleet overview`,
 `pacto_fleet_overview` and a first-value card on My work name the first risks
 (undeclared calls, dependencies outside their range, services with no owner)

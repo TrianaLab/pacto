@@ -22,14 +22,14 @@ func TestApplierNoneFoundOutsideIDPHasNoHint(t *testing.T) {
 	}
 }
 
-// The detector passes idp=false for a hardened profile, which renders no
+// The detector passes platform=false for a hardened profile, which renders no
 // Flux: the row reads the gap and carries no proposal.
 func TestApplierHardenedIDPHasNoHint(t *testing.T) {
-	if e, ok := Applier(false, false, nil, IDPProfile([]string{"hardened", "idp"})); !ok || e.Hint != "" {
+	if e, ok := Applier(false, false, nil, PlatformProfile([]string{"hardened", "platform"})); !ok || e.Hint != "" {
 		t.Errorf("applier = %+v, %v", e, ok)
 	}
-	if !IDPProfile([]string{"idp"}) || IDPProfile(nil) || IDPProfile([]string{"default"}) {
-		t.Error("IDPProfile")
+	if !PlatformProfile([]string{"platform"}) || PlatformProfile(nil) || PlatformProfile([]string{"default"}) {
+		t.Error("PlatformProfile")
 	}
 }
 
@@ -50,7 +50,7 @@ func TestApplierDiscoveryFailedIsUnknown(t *testing.T) {
 
 func TestFluxInstallHintIsAPactoValue(t *testing.T) {
 	h := FluxInstallHint
-	for _, want := range []string{"--reset-then-reuse-values", "--set idp.flux.install=true", "--version <version>", "oci://ghcr.io/trianalab/pacto/charts/pacto-operator"} {
+	for _, want := range []string{"--reset-then-reuse-values", "--set platform.flux.install=true", "--version <version>", "oci://ghcr.io/trianalab/pacto/charts/pacto-operator"} {
 		if !strings.Contains(h, want) {
 			t.Errorf("hint misses %q: %s", want, h)
 		}
@@ -72,7 +72,7 @@ func TestApplierHintIsTheCompiledConstant(t *testing.T) {
 	}}
 	rows := ProviderRows(res, "detection", asOf)
 	if r := row(t, rows, "applier"); r.Hint != FluxInstallHint || r.Name != "Applier" ||
-		r.UsedFor[0] != "proposal for delivery in profile idp; set it on the Pacto release yourself" {
+		r.UsedFor[0] != "proposal for delivery in profile platform; set it on the Pacto release yourself" {
 		t.Errorf("applier row = %+v", r)
 	}
 	if r := row(t, rows, "registry"); r.Hint != "--set registry=ghcr.io/acme" {

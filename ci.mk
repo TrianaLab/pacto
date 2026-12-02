@@ -157,9 +157,9 @@ test-acceptance-kind-least-privilege:
 
 # Installation profiles on a real API server: profile hardened renders no
 # cluster-scoped privilege, refuses a missing namespace list and delivery, and
-# reads the cluster id through one kube-system Role; hardened with idp turns
+# reads the cluster id through one kube-system Role; hardened with platform turns
 # observation on and stays namespaced; dropping delivery keeps its namespace;
-# idp runs delivery and the dashboard's capability answer says so.
+# platform runs delivery and the dashboard's capability answer says so.
 test-acceptance-kind-profiles:
 	bash tests/acceptance/kind/profiles.sh
 
@@ -171,10 +171,10 @@ test-acceptance-kind-profiles:
 test-acceptance-kind-observe:
 	bash tests/acceptance/kind/observe.sh
 
-# Profile idp on a real API server: the Evidence Server runs only once the
+# Profile platform on a real API server: the Evidence Server runs only once the
 # registry serves OCI Referrers and the trust Secret holds a key, the recorder
-# stays off without a signer and the detected rows say why; idp.crossplane.install
-# bootstraps upstream Crossplane; profile default then removes every idp piece
+# stays off without a signer and the detected rows say why; platform.crossplane.install
+# bootstraps upstream Crossplane; profile default then removes every platform piece
 # and keeps observation, the target snapshot push and delivery, while the
 # Crossplane CRDs and resources stay.
 test-acceptance-kind-idp:
@@ -206,8 +206,8 @@ test-acceptance-kind-crossplane-provisioning:
 test-acceptance-kind-idp-starter-vcluster:
 	bash tests/acceptance/kind/idp-starter-vcluster.sh
 
-# IDP mode with the starter catalog from an empty cluster: one helm install
-# with profile idp, Dex and the allowed lists, the catalog copied with pacto
+# platform mode with the starter catalog from an empty cluster: one helm install
+# with profile platform, Dex and the allowed lists, the catalog copied with pacto
 # block plan --start catalog: and pacto block publish, a service created from
 # a golden path gets a Ready PostgreSQL and an HTTPS route with a certificate
 # and an OIDC login in staging; an internal route stays on the internal proxy,
@@ -217,7 +217,7 @@ test-acceptance-kind-idp-starter-vcluster:
 test-acceptance-kind-idp-starter:
 	bash tests/acceptance/kind/idp-starter.sh
 
-# Extending IDP mode with no Pacto change: with no catalog the operator runs
+# Extending platform mode with no Pacto change: with no catalog the operator runs
 # and the offering lists are empty and complete; the organization's own
 # offerings (an inferred XRD it accepts, one it pushes) are listed and
 # consumed like the copied starter ones; a starter offering is replaced and
@@ -368,8 +368,8 @@ test-acceptance-kind-gitops-kargo:
 test-acceptance-kind-delivery-argocd:
 	bash tests/acceptance/kind/delivery-argocd.sh
 
-# Profile idp from an empty cluster: Flux arrives only through the Pacto
-# release's idp.flux.install value (vendored upstream, first at upgradeFrom),
+# Profile platform from an empty cluster: Flux arrives only through the Pacto
+# release's platform.flux.install value (vendored upstream, first at upgradeFrom),
 # manifests, Kustomize and Helm ship through it, helm upgrade moves Flux to the
 # pinned version with the workloads untouched, the manifest inspector refuses a
 # ClusterRoleBinding with a signed record, and turning the value off or
@@ -379,7 +379,7 @@ test-acceptance-kind-delivery-idp-flux:
 	$(MAKE) -C integrations/kubernetes flux-vendor-verify
 	bash tests/acceptance/kind/delivery-idp-flux.sh
 
-# The installation ladder under profile idp: services published with no
+# The installation ladder under profile platform: services published with no
 # environments[] get managed Stages on suspended Flux objects that a person's
 # first approval unlocks, a Helm-owned workload and a namespace of another team
 # are never taken, a confirmed preview rung gets a leaf Stage in a namespace

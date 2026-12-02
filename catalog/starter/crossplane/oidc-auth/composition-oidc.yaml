@@ -51,7 +51,7 @@ spec:
             {{- $message = printf "identity provider %s is outside the installation's allowed identity providers" $spec.identityProvider }}
             {{- else if not (has $ns (default (list) $idp.namespaces)) }}
             {{- $reason = "NamespaceNotAllowed" }}
-            {{- $message = printf "identity provider %s may not be used from namespace %s: its entry in idp.allowed.identityProviders does not list it" $spec.identityProvider $ns }}
+            {{- $message = printf "identity provider %s may not be used from namespace %s: its entry in platform.allowed.identityProviders does not list it" $spec.identityProvider $ns }}
             {{- end }}
             {{- end }}
             ---
@@ -76,7 +76,7 @@ spec:
             {{- $message = printf "the client secret of identity provider %s (Secret pacto-operator-system/%s, key %s) cannot be read" $spec.identityProvider $idp.clientSecretName $idp.clientSecretKey }}
             {{- else if and $spec.claims (not $idp.jwksURI) }}
             {{- $reason = "JWKSUnknown" }}
-            {{- $message = printf "claims need the jwksURI of identity provider %s in idp.allowed.identityProviders" $spec.identityProvider }}
+            {{- $message = printf "claims need the jwksURI of identity provider %s in platform.allowed.identityProviders" $spec.identityProvider }}
             {{- end }}
             {{- end }}
             {{- if $reason }}

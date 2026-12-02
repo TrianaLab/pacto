@@ -219,7 +219,7 @@ type Collection struct {
 	UnreadClusters int
 }
 
-// RawServiceFact is what a source outside every contract (an IDP's catalog)
+// RawServiceFact is what a source outside every contract (a platform's catalog)
 // reports for one service it names. [Build] matches it to a service by
 // ServiceKey when set, else by Name, and never guesses: a name that matches
 // more than one service gives no value.
