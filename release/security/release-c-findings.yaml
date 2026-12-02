@@ -1134,3 +1134,174 @@
   tests:
     - pkg/signing.TestGitHubTokenRefusesARedirect
   mutation: tokenClient.Do reverted to http.DefaultClient.Do; TestGitHubTokenRefusesARedirect went red (redirect target reached).
+- id: SEC-C-040
+  source: threat-model:A11
+  severity: medium
+  actor: A11
+  scenario: A registry writer re-pushed old signed apply or publish refusals under a dev.pacto.at annotation in the reader's future, or one that is no RFC 3339 time and so sorts first as a string (2026-11-29 input from 515-S13a P5c) -> the bounded read (ListPredicate, ListRefusals) kept them and cut the genuinely newest refusal or approval record.
+  owner: 515-S13
+  files: [pkg/deliveryrecord/deliveryrecord.go, pkg/deliveryrecord/refusal.go]
+  status: fixed
+  fix: 4f2f85cac
+  tests:
+    - pkg/deliveryrecord.TestListApplyRefusalsIgnoresAFutureOrUnreadableAt
+    - pkg/deliveryrecord.TestListRefusalsIgnoresAFutureOrUnreadableAt
+  mutation: on the commit before the fix (string compare, no clock cap) both tests went red (20 refusals listed, the newest cut).
+  # orderAt parses AnnAt and reads a time more than 5 minutes after the
+  # reader's clock, or no RFC 3339 time, as none (oldest). A writer claiming
+  # a recent past time can still order its records first, as deleting
+  # genuine ones could (A11: a missing record reads as held, and the read
+  # says cut); ordering by the signed time is the upgrade path, in the
+  # ponytail comments beside both sorts.
+- id: SEC-C-041
+  source: threat-model:A11
+  severity: high
+  actor: A11
+  scenario: pacto cluster install (and the dashboard's Get ApplicationSet) generated a member chart source that followed the chart version tag with no digest and no signature check, while docs said no generated object follows a tag -> whoever could move that tag in the chart registry changed what every member cluster runs.
+  owner: 515-S14
+  files: [pkg/delivery/memberinstall.go, internal/cli/cluster_install.go, docs/install-members.md]
+  status: fixed
+  fix: 0729402fb
+  tests:
+    - pkg/delivery.TestMemberChartIsPinnedOrVerified
+    - pkg/delivery.TestMemberChartTagIsNamed
+    - pkg/delivery.TestEveryStoredReferenceIsADigest
+    - internal/cli.TestClusterInstallChartDigest
+  mutation: the chart ref built as {tag, digest} instead of {digest}; TestEveryStoredReferenceIsADigest went red (OCIRepository pacto-chart stores ref map[digest tag], not one digest).
+  # Flux pins the chart with --chart-digest and verifies the default
+  # chart's keyless release signature (externalcatalog.DefaultSigner) even
+  # by tag; a mirror gets no identity it may not carry and a warning. Argo CD
+  # pulls a Helm chart by version and verifies no signature: the install
+  # warns and points to Flux (ponytail in chartWarning). Re-check after
+  # 515-S14 (cluster-member kind) merges: its plan pins the member chart by
+  # digest (S-22 row); rerun TestEveryStoredReferenceIsADigest and add the
+  # kind's writer to its walk.
+- id: SEC-C-042
+  source: threat-model:A13
+  severity: high
+  actor: A13
+  scenario: A genuine signed decision or verdict was presented for another subject digest, environment, operation kind or operation -> a replayed approval or eval verdict counted for a change it never answered.
+  owner: 511-S9
+  files: [pkg/delivery/lifecycle.go, pkg/delivery/eval.go, pkg/delivery/plan.go]
+  status: refuted
+  tests:
+    - pkg/delivery.TestSignedRecordBindsSubjectAndEnvironment
+    - pkg/delivery.TestCheckRunner
+    - pkg/delivery.TestOpenLadderRecordStrict
+    - pkg/deliveryrecord.TestListStreamBindsRecordsToTheAnchor
+  mutation: the IntentDigest comparison removed from approvalAnswers; TestSignedRecordBindsSubjectAndEnvironment went red (4 replayed decisions read "").
+  refuter: An approval binds the operation uid and the intent digest, which folds in the Stage, facet, type and the digest moved to (IntentDigest); an eval verdict binds the operation and the version the runner ran on (citesSigned); a ladder record binds its cluster's stream subject; an operation record read from another stream's anchor is unreadable.
+  # Not on the branch: the settings declaration (511-S9) and signed
+  # external-check verdicts (511-S9 KB-S9-3). See SEC-C-049.
+- id: SEC-C-043
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: A record kind Pacto signs and reads back (acceptance, approval, intent, operation record, cluster join, group mapping, member request, placement, provision intent and refusal, identity pin, publisher policy, publish and apply refusal, ladder, eval answer) was used unsigned or signed by a key the reader does not trust -> a forged record counted.
+  owner: 511-S9
+  files: [pkg/delivery/sign.go]
+  status: refuted
+  tests:
+    - pkg/delivery.TestEverySignedRecordKindIsVerifiedBeforeUse
+    - pkg/publish.TestVerifyDigestSentinels
+    - pkg/delivery.TestOpenTargetSnapshotVerifies
+    - pkg/delivery.TestOpenRequestOutcomeScopedToCluster
+  mutation: the verify call in OpenApproval made to ignore its error; TestEverySignedRecordKindIsVerifiedBeforeUse went red (approval opened under an untrusted key).
+  refuter: openStatement refuses a bundle without exactly one signature for every kind, and every Open* function returns no statement unless its verify path accepts the signature; the contract bundle is VerifyDigest, the target snapshot and request outcome verify under the trust config's scoped keys.
+- id: SEC-C-044
+  source: threat-model:A11
+  severity: medium
+  actor: A11
+  scenario: The release signed the dashboard, operator and delivery image indexes and attested their provenance but attached no SBOM, while goal item 2 requires image SBOMs -> a consumer could not check what an image ships from a signed record of this release.
+  owner: 515-S13
+  files: [.github/workflows/release.yml, docs/installation.md, integrations/kubernetes/README.md]
+  status: fixed
+  fix: 13ef4ca98
+  tests:
+    - tests/release.TestEveryImageAttestsAnSBOM
+    - tests/release.TestImageSubjectsAreEveryReleasedImage
+  mutation: on the commit before the fix TestEveryImageAttestsAnSBOM went red for all three images (no syft step, no cosign attest).
+  # The SBOM is syft's SPDX of the index's linux/amd64 child, attested with
+  # cosign under the image's own keyless identity on the publish or adopt
+  # branch that signs it (ponytail in release.yml: one per platform if a
+  # consumer needs arm64). TestAttestPinsAreCommitShasAndIdentical and the
+  # provenance list are unchanged; TestImageSubjectsAreEveryReleasedImage now
+  # fails when a new image job is not in that list. Live proof is the next
+  # release run (cosign verify-attestation --type spdxjson, docs/installation.md).
+- id: SEC-C-045
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: A reference Pacto stores (applier pointer, idp install chart, promoter pointer write) followed a tag, or a Pacto-created pointer verified against the public Sigstore root where the installation set a private one -> a re-tagged artifact changed what a Stage runs.
+  owner: 512-S7
+  files: [pkg/delivery/environments.go, integrations/kubernetes/internal/delivery/admission.go, integrations/kubernetes/internal/idpinstalls/installs.go, integrations/kubernetes/internal/delivery/environments_idp.go]
+  status: refuted
+  tests:
+    - pkg/delivery.TestEveryStoredReferenceIsADigest
+    - integrations/kubernetes/internal/idpinstalls.TestIdpInstallsRefusesUnpinnedChart
+    - integrations/kubernetes/internal/delivery.TestAdmissionRefusals
+    - pkg/delivery.TestFluxApplierObjectsTrustedRoot
+    - integrations/kubernetes/internal/delivery.TestEnsureAppliersWritesTrustedRootSecret
+  mutation: the member chart ref given a tag beside its digest; TestEveryStoredReferenceIsADigest went red (the walk covers the 6 OCI reference fields Pacto writes or generates).
+  refuter: Applier pointers are created with no ref and the promoter writes only a digest admission checked (InvalidDigest on to and from); idp installs refuse a chart without a digest; every pointer carries trustedRootSecretRef when delivery.publishers.trustedRoot is set. Contract configuration and dependency refs are authoring input; under the platform profile an unpinned offering ref is refused (OfferingRefNotPinned).
+- id: SEC-C-046
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: A publisher trusted for one block kind made a package of another kind trusted -> an offering signer's key admitted a producer package that runs with provider credentials.
+  owner: 515-S14
+  files: [pkg/block/suite.go]
+  status: open
+  # Absent on the branch: the trust policy is one flat Signers list
+  # (identityCheck in pkg/block/suite.go) with no blocks.publishers[].kinds.
+  # Re-check after 515-S14 merges: extend
+  # TestCatalogImportRefusesUntrustedPublisherPerKind (KB-S14-3) to every
+  # kind (a publisher listed for offering signs a producer: refused
+  # BlockPublisherNotTrusted); mutation: drop the kinds filter, the case goes
+  # red.
+- id: SEC-C-047
+  source: threat-model:A8
+  severity: high
+  actor: A11
+  scenario: A forged, foreign or stale index checkpoint, or a registry webhook payload, entered the OCI index -> a referrer (signature, approval) hidden or invented in what every reader sees.
+  owner: 515-S14
+  files: [pkg/ociindex]
+  status: open
+  # Absent on the branch: no pkg/ociindex and no registry webhook receiver.
+  # Re-check after 515-S14 (27j) merges: write
+  # TestUnverifiedCheckpointIsIgnored, TestCheckpointFromAnotherInstallationIsIgnored
+  # (signer identity and installation key bind it),
+  # TestCheckpointCannotHideReferrers (an old valid checkpoint plus the delta
+  # still surfaces a referrer added after it; reconciliation finds one
+  # deleted after it) and TestRegistryWebhookIsOnlyAHint (payload content
+  # never enters the index without a registry read); mutation per test:
+  # skip the check, the test goes red.
+- id: SEC-C-048
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: A Crossplane Configuration package declared a dependency on an unpinned provider -> Crossplane resolved and installed a provider no person reviewed, with provider credentials.
+  owner: 515-S5
+  files: [pkg/block/kinds.go]
+  status: open
+  # Absent on the branch: the producer kind is pending (515-S5b) and Pacto
+  # installs no Crossplane package. Re-check after 515-S5b merges: an
+  # end-to-end plan case where a Configuration's dependency names a provider
+  # by tag is refused at plan (skipDependencyResolution true, every
+  # dependency a pinned block entry; S-10 row); mutation: allow the tag,
+  # the case goes red.
+- id: SEC-C-049
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: An artifact kind release C adds (settings declaration, import overlay, shared catalog, index checkpoint, hosted producer, external-check verdict) had a sign path but no verify-before-use, or a signed one was replayed onto another subject -> a forged or replayed record counted.
+  owner: 515-S14
+  files: [pkg/delivery/signature_kinds_test.go, pkg/delivery/replay_test.go]
+  status: open
+  # Not on the branch: settings declaration and external-check verdicts
+  # (511-S9), overlay, shared catalog import and checkpoint (515-S14),
+  # hosted producer (515-S5b). Re-check after each merges: add its row to
+  # TestEverySignedRecordKindIsVerifiedBeforeUse (unsigned and untrusted-key
+  # cases) and, for the settings declaration and verdict, a case to
+  # TestSignedRecordBindsSubjectAndEnvironment (another subject, environment
+  # or kind refused); mutation: skip the verify call, the row goes red.
