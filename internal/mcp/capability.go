@@ -2,15 +2,18 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
 	"strings"
+	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/trianalab/pacto/v4/pkg/capability"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/openapi"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/skills"
@@ -74,6 +77,7 @@ func registerInterface(server *mcpsdk.Server, it capability.InterfaceTools, opts
 	base := opts.BaseURL
 	if base == "" && len(doc.Servers) > 0 {
 		base = doc.Servers[0]
+		opts.HTTPClient = bundleServerClient(opts.HTTPClient)
 	}
 	if base == "" {
 		return fmt.Errorf("interface %q: no base URL (set --base-url or add servers[] to the spec)", iface.Name)
@@ -222,6 +226,25 @@ func toolDesc(tool capability.Tool) string {
 	default:
 		return tool.Method + " " + tool.Path
 	}
+}
+
+// errBundleServer is a generated call to an internal address only the
+// bundle's servers[] named: a bundle anyone publishes must not point the
+// person's own machine at its cloud metadata or a local service.
+var errBundleServer = errors.New("the bundle's servers[] URL reaches a loopback, private or link-local address; pass --base-url to call that address")
+
+// bundleServerClient is c (without one, 30 s and no redirects, as
+// capability.Invoke's own) dialing public addresses only, for a base URL that
+// comes from the bundle rather than --base-url. ponytail: a proxy the
+// environment names is dialed as it is and reaches what it reaches.
+func bundleServerClient(c *http.Client) *http.Client {
+	g := http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if c != nil {
+		g = *c
+	}
+	base, _ := g.Transport.(*http.Transport)
+	g.Transport = netguard.Transport(base, errBundleServer, nil)
+	return &g
 }
 
 // capabilityHandler invokes the live operation. Arguments arrive already

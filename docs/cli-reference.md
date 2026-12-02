@@ -2872,7 +2872,7 @@ pacto mcp [bundle-ref] [flags]
       --auth stringArray                     credential for a security scheme as name=value (repeatable)
       --auth-issuer string                   OpenID issuer whose bearer tokens every HTTP request must carry
       --backstage-url string                 base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
-      --base-url string                      base URL for live invocation (overrides the OpenAPI servers[] URL)
+      --base-url string                      base URL for live invocation (overrides the OpenAPI servers[] URL; a servers[] URL that reaches a loopback, private or link-local address is refused, name it here to call it)
       --cache[=true|false]                   include every bundle in the local OCI cache as an offline baseline revision
       --context stringArray                  kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
       --dashboard-url string                 with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there

@@ -165,6 +165,39 @@ func TestRegisterCapabilities_ServersFromSpec(t *testing.T) {
 	}
 }
 
+// TestBundleServerIsKeptOffInternalAddresses: without --base-url a generated
+// tool calls the bundle's own servers[] URL, which anyone who publishes a
+// bundle picks, so an internal address there (loopback, the cloud metadata
+// address) is refused at dial time and the service never sees the call;
+// --base-url names one on purpose.
+func TestBundleServerIsKeptOffInternalAddresses(t *testing.T) {
+	var hit bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hit = true
+		_, _ = io.WriteString(w, `{"pong":true}`)
+	}))
+	defer srv.Close()
+	for _, server := range []string{srv.URL, "http://169.254.169.254/latest/meta-data"} {
+		spec := `{"servers":[{"url":"` + server + `"}],"paths":{"/ping":{"get":{"operationId":"ping"}}}}`
+		bundle := capBundle(fstest.MapFS{"o.json": {Data: []byte(spec)}}, httpIface("http", "o.json"))
+		for _, client := range []*http.Client{nil, srv.Client()} {
+			res, err := connectCaps(t, bundle, CapabilityOptions{HTTPClient: client}, io.Discard).CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "ping"})
+			if err != nil || !res.IsError || !strings.Contains(resultText(t, res), "--base-url") {
+				t.Errorf("servers[] %s: %v %+v", server, err, res)
+			}
+		}
+	}
+	if hit {
+		t.Fatal("a generated tool called an internal address only the bundle named")
+	}
+	spec := `{"servers":[{"url":"http://169.254.169.254"}],"paths":{"/ping":{"get":{"operationId":"ping"}}}}`
+	bundle := capBundle(fstest.MapFS{"o.json": {Data: []byte(spec)}}, httpIface("http", "o.json"))
+	res, err := connectCaps(t, bundle, CapabilityOptions{BaseURL: srv.URL}, io.Discard).CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "ping"})
+	if err != nil || res.IsError || !hit {
+		t.Fatalf("--base-url on loopback: %v %+v", err, res)
+	}
+}
+
 func TestRegisterCapabilities_SkipsNonHTTP(t *testing.T) {
 	fsys := fstest.MapFS{"o.json": {Data: []byte(capSpec)}, "skills/x.md": {Data: []byte("x")}}
 	bundle := capBundle(fsys,
