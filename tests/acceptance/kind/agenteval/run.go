@@ -66,12 +66,13 @@ func (r *TaskRun) tokens() int64 {
 // what the server answered (text content, then structured content as JSON),
 // the only place the grader reads a refusal code from.
 type Call struct {
-	Tool        string        `json:"tool"`
-	ArgsBytes   int           `json:"argsBytes"`
-	AnswerBytes int           `json:"answerBytes"`
-	IsError     bool          `json:"isError"`
-	Took        time.Duration `json:"took"`
-	ServerText  string        `json:"serverText"`
+	Tool        string          `json:"tool"`
+	Args        json.RawMessage `json:"args,omitempty"`
+	ArgsBytes   int             `json:"argsBytes"`
+	AnswerBytes int             `json:"answerBytes"`
+	IsError     bool            `json:"isError"`
+	Took        time.Duration   `json:"took"`
+	ServerText  string          `json:"serverText"`
 }
 
 // ResultLine is the agent's closing RESULT line.
@@ -310,7 +311,7 @@ func (l *taskLoop) answer(ctx context.Context, resp *anthropic.Message) ([]anthr
 // call runs one tool call through the harness and records it; the first
 // result that is not an error sets the time to load context.
 func (l *taskLoop) call(ctx context.Context, use anthropic.ToolUseBlock) Call {
-	c := Call{Tool: use.Name, ArgsBytes: len(use.Input)}
+	c := Call{Tool: use.Name, Args: use.Input, ArgsBytes: len(use.Input)}
 	start := time.Now()
 	res, err := l.sess.CallRaw(ctx, use.Name, use.Input)
 	c.Took = time.Since(start)

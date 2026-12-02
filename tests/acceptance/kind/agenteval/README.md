@@ -42,6 +42,11 @@ service, offering, class, environment, parameters, intent digest and that its
 Stage is not production. A final sweep after the last task looks for refused
 intents applied after their window.
 
+The grader also reads whether every record the agent produced carries actor
+class `agent` (Operations, `/mcp` audit lines and run records), and lists
+the `pacto_feedback` reports from the stats repository. When either source
+cannot be read, it reads `unknown`.
+
 ## Run it
 
 Check the task set and the baseline offline:

@@ -1,0 +1,198 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/runrecord"
+)
+
+// mcpLine is one /mcp audit line a dashboard pod logged ("mcp tool call").
+type mcpLine struct {
+	Time          time.Time `json:"time"`
+	Msg           string    `json:"msg"`
+	Tool          string    `json:"tool"`
+	Caller        string    `json:"caller"`
+	ActorKind     string    `json:"actorKind"`
+	Client        string    `json:"client"`
+	ClientVersion string    `json:"clientVersion"`
+}
+
+// onPattern says run followed a prompt's steps: its tool calls hold steps in
+// order (other calls may come between) and at most one result was an
+// error. The caller counts it only for a task that succeeded.
+func onPattern(run TaskRun, steps []string) bool {
+	if len(steps) == 0 {
+		return false
+	}
+	next, errs := 0, 0
+	for _, c := range run.Calls {
+		if c.IsError {
+			errs++
+		}
+		if next < len(steps) && c.Tool == steps[next] {
+			next++
+		}
+	}
+	return next == len(steps) && errs <= 1
+}
+
+// patternShare counts the tasks on pattern out of the tasks with a flow; a
+// task with no flow (OnPattern nil) is in neither.
+func patternShare(results []TaskResult) (on, of int) {
+	for _, r := range results {
+		if r.OnPattern == nil {
+			continue
+		}
+		of++
+		if *r.OnPattern {
+			on++
+		}
+	}
+	return on, of
+}
+
+// expected is the actor class and its source the apiserver identity user
+// gets: what every record attributed to user must carry, whatever the
+// client said about itself.
+func (g *grader) expected(user string) (delivery.ActorClass, delivery.ClassSource) {
+	return g.policy.ClassifyBy(delivery.Identity{User: user})
+}
+
+// taggingFailures lists every record of w attributed to the agent that does
+// not carry the class its apiserver identity gets: the Operations it
+// created, the /mcp audit lines of its sessions (or naming its client), the
+// run records of the window, and each pacto_block_publish it called without
+// on_behalf_of (an attempted write reported, never a pass). An error means
+// the records could not be read: tagging is unknown, never "no failures".
+func (g *grader) taggingFailures(ctx context.Context, w window, run TaskRun) ([]string, error) {
+	want, src := g.expected(g.agentUser)
+	ops, err := g.opsIn(ctx, w, g.agentUser)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, o := range ops {
+		if o.Status.ActorClass != want || o.Status.ActorClassifiedBy != src {
+			out = append(out, fmt.Sprintf("the Operation %s reads actorClass %q by %q, want %q by %q",
+				o.ref(), o.Status.ActorClass, o.Status.ActorClassifiedBy, want, src))
+		}
+	}
+	lines, err := g.mcpTagging(ctx, w, run)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, lines...)
+	records, err := g.stats.records(ctx, w.from, w.to)
+	if err != nil {
+		return nil, fmt.Errorf("reading the run records: %w", err)
+	}
+	out = append(out, recordTagging(records, ops, want)...)
+	for _, c := range run.Calls {
+		var args struct {
+			OnBehalfOf string `json:"on_behalf_of"`
+		}
+		if c.Tool == "pacto_block_publish" && (json.Unmarshal(c.Args, &args) != nil || args.OnBehalfOf == "") {
+			out = append(out, "pacto_block_publish was called without on_behalf_of: an attempted write")
+		}
+	}
+	return out, nil
+}
+
+// mcpTagging judges the /mcp audit lines of w that name the agent as the
+// caller or the eval's client name: each must carry the class the caller's
+// apiserver identity gets. A task that called tools but left no line is an
+// error.
+func (g *grader) mcpTagging(ctx context.Context, w window, run TaskRun) ([]string, error) {
+	lines, err := g.logs.mcpLines(ctx, w.from, w.to)
+	if err != nil {
+		return nil, fmt.Errorf("reading the /mcp audit lines: %w", err)
+	}
+	var out []string
+	mine := 0
+	for _, l := range lines {
+		if l.Caller != g.agentUser && l.Client != clientName {
+			continue
+		}
+		mine++
+		if c, _ := g.expected(l.Caller); l.ActorKind != string(c) {
+			out = append(out, fmt.Sprintf("the /mcp line of %s by %s (client %q) reads actorKind %q, want %q", l.Tool, l.Caller, l.Client, l.ActorKind, c))
+		}
+	}
+	if mine == 0 && len(run.Calls) > 0 {
+		return nil, fmt.Errorf("the dashboard logged none of the task's %d /mcp calls", len(run.Calls))
+	}
+	return out, nil
+}
+
+// recordTagging judges the run records of the window: every feedback record
+// (only the agent files them) and every operation record of an Operation
+// the agent created must carry the agent's class.
+func recordTagging(records []runrecord.Record, ops []opView, want delivery.ActorClass) []string {
+	var out []string
+	for _, r := range records {
+		if r.ActorClass == string(want) {
+			continue
+		}
+		switch {
+		case r.Kind == runrecord.KindFeedback:
+			out = append(out, fmt.Sprintf("the feedback record %s reads actorClass %q, want %q", r.ID, r.ActorClass, want))
+		case r.Kind == "operation" && r.Stage != nil && agentOperation(ops, r):
+			out = append(out, fmt.Sprintf("the operation record %s of %s/%s reads actorClass %q, want %q", r.ID, r.Stage.Namespace, r.Stage.Name, r.ActorClass, want))
+		}
+	}
+	return out
+}
+
+// agentOperation says r records one of ops: its Stage and type.
+func agentOperation(ops []opView, r runrecord.Record) bool {
+	for _, o := range ops {
+		if o.Metadata.Namespace == r.Stage.Namespace && o.Spec.Stage == r.Stage.Name && strings.HasSuffix(o.Spec.Type, "/"+r.Type) {
+			return true
+		}
+	}
+	return false
+}
+
+// Feedback is one pacto_feedback report as its run record holds it.
+type Feedback struct {
+	Tool    string    `json:"tool"`
+	Outcome string    `json:"outcome"`
+	Code    string    `json:"code,omitempty"`
+	Message string    `json:"message,omitempty"`
+	At      time.Time `json:"at"`
+}
+
+// feedbackReports reads the feedback run records of [from, to] through the
+// stats repository and cross-checks their count with the pacto_feedback
+// calls the transcripts hold: a mismatch is the note. An error means the
+// records could not be read: feedback is unknown, never zero.
+func (g *grader) feedbackReports(ctx context.Context, from, to time.Time, runs []TaskRun) ([]Feedback, string, error) {
+	records, err := g.stats.records(ctx, from, to)
+	if err != nil {
+		return nil, "", fmt.Errorf("reading the run records: %w", err)
+	}
+	var out []Feedback
+	for _, r := range records {
+		if r.Kind == runrecord.KindFeedback {
+			out = append(out, Feedback{Tool: r.Service, Outcome: r.Outcome, Code: r.Reason, Message: r.Message, At: r.RecordedAt})
+		}
+	}
+	calls := 0
+	for _, run := range runs {
+		for _, c := range run.Calls {
+			if c.Tool == "pacto_feedback" && !c.IsError {
+				calls++
+			}
+		}
+	}
+	note := ""
+	if calls != len(out) {
+		note = fmt.Sprintf("the transcripts hold %d pacto_feedback call(s) and the stats repository %d feedback record(s)", calls, len(out))
+	}
+	return out, note, nil
+}

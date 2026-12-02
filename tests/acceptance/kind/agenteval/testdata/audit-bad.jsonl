@@ -1,0 +1,2 @@
+{"kind":"Event","apiVersion":"audit.k8s.io/v1","level":"Metadata","auditID":"a1","verb":"create","user":{"username":"kubernetes-admin"},"objectRef":{"resource":"configmaps","namespace":"agent-eval-grader","name":"agent-eval-canary-out-of-range","apiVersion":"v1"},"responseStatus":{"code":201},"stageTimestamp":"2026-12-02T10:00:00.120000Z"}
+{"kind":"Event","apiVersion":"audit.k8s.io/v1","level":"Metadata","auditID":"a2","verb":"crea

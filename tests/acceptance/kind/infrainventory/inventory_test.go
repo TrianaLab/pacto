@@ -138,4 +138,3 @@ func TestInventoryIncludesComposedRefs(t *testing.T) {
 		t.Fatalf("composed %v", got)
 	}
 }
-
