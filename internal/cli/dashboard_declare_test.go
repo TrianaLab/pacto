@@ -91,7 +91,7 @@ func newDeclareHost(t *testing.T, local, write bool, clusters ...string) *declar
 	if local {
 		id.auth = authn.NewLocal()
 	}
-	h.d = &dashboardDeclarer{svc: app.NewService(nil, nil), id: id, registry: w.host + "/acme",
+	h.d = &dashboardDeclarer{svc: app.NewService(oci.NewClient(gcrauthn.DefaultKeychain, oci.WithInsecureRegistries(w.host)), nil), id: id, registry: w.host + "/acme",
 		entries: func(context.Context) []app.K8sEntry { return entries }}
 	if write {
 		h.d.push = oci.NewKeychain(oci.EnvCredentialOptions())

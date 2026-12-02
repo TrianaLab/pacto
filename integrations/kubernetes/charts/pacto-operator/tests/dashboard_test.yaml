@@ -199,6 +199,39 @@ tests:
       - failedTemplate:
           errorPattern: "backstage"
 
+  # --- Badges ---
+  - it: dashboard badges render one comma-joined flag
+    template: templates/deployment.yaml
+    set:
+      dashboard.badges: [team:billing, service:reports]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--dashboard-badges=team:billing,service:reports"
+
+  - it: no badges render no flag
+    template: templates/deployment.yaml
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: "^--dashboard-badges"
+
+  - it: the schema refuses a badge entry holding a comma
+    template: templates/deployment.yaml
+    set:
+      dashboard.badges: ["team:a,b"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "badges"
+
+  - it: the schema refuses a badge entry with an unknown owner kind
+    template: templates/deployment.yaml
+    set:
+      dashboard.badges: ["group:a"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "badges"
+
   # --- Organization index ---
   - it: points the dashboard at the installation's organization index by default
     template: templates/deployment.yaml

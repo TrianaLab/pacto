@@ -1979,6 +1979,11 @@ type FleetSnapshot struct {
 	// hiddenExternals counts, in a restricted snapshot, the external systems
 	// only hidden services name. They are never named.
 	hiddenExternals int
+	// hiddenRepositoryServices counts, in a restricted snapshot, the hidden
+	// services of each visible repository by folded key, and
+	// hiddenRepositoryCount the repositories the view hides. Never named.
+	hiddenRepositoryServices map[string]int
+	hiddenRepositoryCount    int
 	// hiddenUnresolvedRefs holds, in a restricted snapshot, the declared,
 	// unresolved references of the services the view hides, so counts of
 	// unresolved uses stay honest. Never serialized and never named.

@@ -103,6 +103,7 @@ type BlockCheckInput struct {
 type BlockCheck struct {
 	Ref      string            `json:"ref"`
 	Refusals []refusal.Refusal `json:"refusals" doc:"One per mistake, each with its catalog code, its field and the closest value the block accepts; empty when the values fit"`
+	Notes    []block.Note      `json:"notes,omitempty" doc:"One per field the check could not judge, such as a field closed against an installation list it did not read: never a pass"`
 }
 
 type blockCheckInput struct{ Body BlockCheckInput }
@@ -249,8 +250,8 @@ func (s *Server) registerBlockOperations(api huma.API) {
 		if _, err := s.visibleBlock(ctx, in.Body.Ref); err != nil {
 			return nil, err
 		}
-		refused := k.CheckValues(ctx, block.ParseRef(in.Body.Ref), in.Body.Values, in.Body.Environments)
-		return &blockCheckOutput{Body: BlockCheck{Ref: in.Body.Ref, Refusals: append([]refusal.Refusal{}, refused...)}}, nil
+		refused, notes := k.CheckValues(ctx, block.ParseRef(in.Body.Ref), in.Body.Values, in.Body.Environments)
+		return &blockCheckOutput{Body: BlockCheck{Ref: in.Body.Ref, Refusals: append([]refusal.Refusal{}, refused...), Notes: notes}}, nil
 	})
 	huma.Register(api, huma.Operation{
 		OperationID: "block-test", Method: http.MethodPost, Path: "/api/block/test", Tags: []string{"Blocks"},

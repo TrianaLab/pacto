@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -399,5 +400,30 @@ func TestGuardRefusalBodyKeepsKeys(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || !maps.Equal(got, want) {
 			t.Errorf("%s: %v %s", token, err, rec.Body)
 		}
+	}
+}
+
+// TestNeedsSessionCoversBadge: on a sign-in dashboard an unsigned badge
+// request gets the LoginRequired refusal, the same for every name, so a
+// badge never tells a signed-out caller which services exist.
+func TestNeedsSessionCoversBadge(t *testing.T) {
+	f := newIdP(t)
+	h := NewShared(newTestOIDC(t, f), nil).Middleware(echo(&State{}))
+	var first *httptest.ResponseRecorder
+	for _, path := range []string{"/badge/invoices/ci-plan.svg", "/badge/no-such-service/match.svg", "/badge/vault/completeness.svg"} {
+		out := serve(h, httptest.NewRequest(http.MethodGet, "https://dash.example"+path, nil))
+		if out.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: %d", path, out.Code)
+		}
+		if first == nil {
+			first = out
+			continue
+		}
+		if out.Body.String() != first.Body.String() || !maps.EqualFunc(out.Header(), first.Header(), slices.Equal) {
+			t.Errorf("%s answers differently: %v %q", path, out.Header(), out.Body)
+		}
+	}
+	if !needsSession("/badge/x/ci-plan.svg") || needsSession("/badges") {
+		t.Error("needsSession covers exactly the /badge/ prefix")
 	}
 }

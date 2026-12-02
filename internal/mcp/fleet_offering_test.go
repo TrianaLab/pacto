@@ -37,7 +37,7 @@ func deprecatedOfferingFleet(t *testing.T) *fleet.Query {
 func TestFleetEntitiesLifecycleFailedArgs(t *testing.T) {
 	q := deprecatedOfferingFleet(t)
 	call := func(args map[string]any) []string {
-		return listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), args))
+		return listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), args))
 	}
 	if got := call(map[string]any{"kind": "offering", "lifecycle": "deprecated"}); !slices.Equal(got, []string{"offering/postgresql"}) {
 		t.Errorf("lifecycle=deprecated = %v, want postgresql only", got)
@@ -45,7 +45,7 @@ func TestFleetEntitiesLifecycleFailedArgs(t *testing.T) {
 	if got := call(map[string]any{"kind": "offering", "failed": true}); len(got) != 0 {
 		t.Errorf("failed = %v, want none", got)
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"lifecycle": "bogus"}); !res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"lifecycle": "bogus"}); !res.IsError {
 		t.Errorf("lifecycle=bogus = %s, want an error result", resultText(t, res))
 	}
 }
@@ -98,7 +98,7 @@ func TestImpactToolOfferingRegressedRefused(t *testing.T) {
 func TestFleetEntitiesGapArg(t *testing.T) {
 	q := deprecatedOfferingFleet(t)
 	call := func(args map[string]any) []string {
-		return listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), args))
+		return listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), args))
 	}
 	if got := call(map[string]any{"kind": "service", "gap": "no-summary"}); len(got) != 3 {
 		t.Errorf("gap=no-summary = %v, want all three services", got)
@@ -109,7 +109,7 @@ func TestFleetEntitiesGapArg(t *testing.T) {
 	if got := call(map[string]any{"kind": "service", "ownership": "unknown"}); len(got) != 0 {
 		t.Errorf("ownership=unknown = %v, want none", got)
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"gap": "bogus"}); !res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil, nil), map[string]any{"gap": "bogus"}); !res.IsError {
 		t.Errorf("gap=bogus = %s, want an error result", resultText(t, res))
 	}
 }

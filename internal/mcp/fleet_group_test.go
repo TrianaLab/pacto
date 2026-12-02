@@ -33,7 +33,7 @@ func groupedFleet(t *testing.T) *fleet.Query {
 
 func TestMCPFleetEntitiesGroup(t *testing.T) {
 	var out fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(groupedFleet(t), false, nil), map[string]any{"group": "argocd//cart"}), &out)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(groupedFleet(t), false, nil, nil), map[string]any{"group": "argocd//cart"}), &out)
 	if out.Total != 2 {
 		t.Fatalf("group entities = %+v", out)
 	}
@@ -42,7 +42,7 @@ func TestMCPFleetEntitiesGroup(t *testing.T) {
 			t.Errorf("row outside the group: %+v", e)
 		}
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(groupedFleet(t), false, nil), map[string]any{"group": "argocd//cart", "kind": "owner"}); !res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(groupedFleet(t), false, nil, nil), map[string]any{"group": "argocd//cart", "kind": "owner"}); !res.IsError {
 		t.Errorf("group with kind owner = %s, want an error", resultText(t, res))
 	}
 }

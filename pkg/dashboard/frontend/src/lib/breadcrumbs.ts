@@ -65,6 +65,9 @@ export function fleetEntityBreadcrumbs(detail: any): Crumb[] {
       return [root, services, refCrumb(detail.target?.service, 'service'), { label: e.label || e.key || 'Operational target' }];
     case 'owner':
       return [root, { label: 'Owners', href: fleetOwnersUrl() }, { label: e.label || e.key || 'owner' }];
+    case 'repository':
+      // Repositories are a lens of Services, so the trail runs through it.
+      return [root, services, { label: e.label || e.key || 'repository' }];
     case 'source':
       return [root, { label: 'Data sources', href: fleetSourcesUrl() }, { label: e.label || e.key || 'source' }];
     // ponytail: no Externals list page yet, so an external sits under Overview.

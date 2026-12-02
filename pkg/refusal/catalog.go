@@ -244,9 +244,10 @@ const (
 	ArgumentInvalid      Code = "ArgumentInvalid"
 	InterfaceUnavailable Code = "InterfaceUnavailable"
 	CallFailed           Code = "CallFailed"
-	CursorExpired        Code = "CursorExpired"
-	CursorInvalid        Code = "CursorInvalid"
-	FeedbackRateLimited  Code = "FeedbackRateLimited"
+
+	CursorExpired       Code = "CursorExpired"
+	CursorInvalid       Code = "CursorInvalid"
+	FeedbackRateLimited Code = "FeedbackRateLimited"
 
 	// Info family: notes a value check reports beside its refusals.
 	AllowedListUnchecked        Code = "ALLOWED_LIST_UNCHECKED"

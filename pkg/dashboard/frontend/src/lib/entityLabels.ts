@@ -34,6 +34,7 @@ export function kindLabel(kind: string | undefined): string {
     case 'domain': return 'Domain';
     case 'offering': return 'Platform offering';
     case 'external': return 'External system';
+    case 'repository': return 'Repository';
     default: return kind ? kind[0].toUpperCase() + kind.slice(1) : 'Entity';
   }
 }
@@ -216,6 +217,7 @@ export function attentionCategoryLabel(c: string | undefined): string {
     case 'knowledge': return 'Knowledge gap';
     case 'unowned': return 'No declared owner';
     case 'cluster': return 'Member cluster';
+    case 'adoption': return 'No CI connected';
     default: return c || 'Other';
   }
 }
@@ -242,6 +244,7 @@ const ATTENTION_CAUSES: Record<string, string> = {
   CROSS_ENVIRONMENT_CALL: 'A workload in one environment calls a workload in another',
   CROSS_ENVIRONMENT_PREVIEW_CALL: 'A workload calls a workload in a preview environment',
   CLUSTER_ISSUER_DIFFERS: "Member clusters refuse this hub's sign-in tokens, so reads there use a group mapping",
+  REPOSITORY_NO_CI: 'A declared service names this repository as its source and no CI publish from it was verified',
 };
 /** attentionCause words an attention item's code, or returns the code itself. */
 export function attentionCause(code: string | undefined): string {

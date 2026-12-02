@@ -685,7 +685,7 @@ pacto ci [root] [flags]
       --registry string                    registry the services publish to, for example ghcr.io/acme; default from the installation advertisement or the CI platform
       --root stringArray                   contract root whose whole dependency closure joins the snapshot: a local bundle path or an oci:// reference (repeatable)
       --sign-key string                    with --publish: sign the services whose contract declares no publish section with this cosign key file instead of keyless
-      --stats-context string               comma-separated context to include in the run record: repository, run-url, environment=<name>; nothing is included unless named
+      --stats-context string               comma-separated context to include in the run record: repository, run-url, ref, environment=<name>; nothing is included unless named
       --stats-file string                  write the run record to this file for pacto stats publish, replacing the record it holds, so give each command its own file; default $PACTO_STATS_FILE
       --stats-registry string              publish an unsigned run record (statistics, never evidence) to this repository, for example ghcr.io/acme/pacto-stats; default $PACTO_STATS_REGISTRY
       --target-snapshot stringArray        signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
@@ -982,6 +982,7 @@ pacto dashboard [sources...] [flags]
 ```
       --allow-anonymous[=true|false]      serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)
       --backstage-url string              base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN (also PACTO_DASHBOARD_BACKSTAGE_URL)
+      --badges strings                    who may show README badges of their services at /badge/<service>/<metric>.svg (ci-plan, match or completeness), comma-separated team:<name>, dri:<name> or service:<name>; an owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only with --allow-anonymous (also PACTO_DASHBOARD_BADGES)
       --context stringArray               kubeconfig context to read live Pacto CRs from (repeatable, each cluster read once); outside a pod the named contexts replace the current one and people sign in against the first (also PACTO_DASHBOARD_CONTEXT)
       --cors-origin string                explicit cross-origin allowed to call the API (default: same-origin only)
       --declare-registry-config string    a Docker config.json with push access to --registry: a shared dashboard writes declarations and drafts only with this credential of its own, never with the credentials it reads registries with (also PACTO_DASHBOARD_DECLARE_REGISTRY_CONFIG)
@@ -1637,7 +1638,7 @@ pacto diff <old> <new> [flags]
       --new-values stringArray   values file to merge into the new contract (can be repeated)
       --old-set stringArray      set a value on the old contract (e.g. --old-set service.version=1.0.0)
       --old-values stringArray   values file to merge into the old contract (can be repeated)
-      --stats-context string     comma-separated context to include in the run record: repository, run-url, environment=<name>; nothing is included unless named
+      --stats-context string     comma-separated context to include in the run record: repository, run-url, ref, environment=<name>; nothing is included unless named
       --stats-file string        write the run record to this file for pacto stats publish, replacing the record it holds, so give each command its own file; default $PACTO_STATS_FILE
       --stats-registry string    publish an unsigned run record (statistics, never evidence) to this repository, for example ghcr.io/acme/pacto-stats; default $PACTO_STATS_REGISTRY
 ```
@@ -2028,7 +2029,7 @@ pacto fleet attention [flags]
       --cursor string             continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]         help for attention
       --key string                items about the entity with this exact key
-      --kind string               items about entities of this kind (service, revision, target, owner, source, domain, offering, external)
+      --kind string               items about entities of this kind (service, revision, target, owner, source, domain, offering, external, repository)
       --limit int                 maximum results (0 = 200, capped at 500)
       --offset int                result offset for paging
       --owner string              free-text owner search over team, DRI and contacts
@@ -2053,13 +2054,14 @@ pacto fleet entities [text] [flags]
 
 ```
       --business-domain string           exact business domain, (none) for none or (unknown) for unknown
+      --caller string                    repositories whose CI caller is this (old, workflow, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
       --capability string                services whose revisions declare this capability key, such as health or acme.io/cost
       --class string                     with --kind external, external systems of this class (vendor-api, managed-cloud, legacy, unclassified, other-egress)
       --cluster string                   entities in this cluster, by its UID as meta.clusters lists it: targets, services with a target or an inferred workload there and revisions a target there runs; other kinds ignore it
       --consumes string                  services that depend on or reference a provider of this platform offering
       --created-from string              services created from this golden path, by key; (none) for no declared origin or (unresolved) for an origin that resolves to no golden path
       --cursor string                    continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
-      --declaration string               inferred keeps only the services Pacto infers from workloads no contract describes; declared leaves them out; with --template, inferred lists the golden paths a catalog holds and declared leaves them out
+      --declaration string               inferred keeps only the services Pacto infers from workloads no contract describes; declared leaves them out; with --template, inferred lists the golden paths a catalog holds and declared leaves them out; with --kind repository, declared keeps the repositories a verified CI certificate attests
       --domain string                    exact registry path, the domain part of a service key
       --environment string               with --kind target, targets in this environment (the delivery.pacto.trianalab.io/environment label); with --consumes and --phase, only the consumers whose status in that phase is in this environment
       --failed[=true|false]              with --kind offering, offerings with at least one failed provisioning request
@@ -2067,9 +2069,10 @@ pacto fleet entities [text] [flags]
       --group string                     inferred services the cluster groups under this key (rule/namespace/name: workload.group.key in pacto fleet entity --output-format json)
       --has-non-compliant[=true|false]   owners and domains with at least one non-compliant service only
   -h, --help[=true|false]                help for entities
-      --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external; empty lists services, owners, domains and offerings)
+      --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external, repository; empty lists services, owners, domains and offerings)
       --lifecycle string                 offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is deprecated or sunset
       --limit int                        maximum results (0 = 100, capped at 500)
+      --no-ci[=true|false]               repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)
       --offering string                  services that provide this platform offering, and the offering itself
       --offset int                       result offset for paging
       --outside-contract[=true|false]    external systems with a managed resource no offering produced (lists kind external)
@@ -2078,13 +2081,16 @@ pacto fleet entities [text] [flags]
       --ownership string                 how ownership is declared on a service (consistent, conflicting, unowned, unknown or unidentified; conflicting means owners disagree: targets run different owners, or one version declares two; unknown is a service whose contract Pacto cannot read, unidentified every service with no single canonical owner)
       --page-size int                    items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --phase string                     with --consumes: only the consumers with a provisioning status of that offering in this phase
+      --plan string                      repositories whose last CI plan is in this state (clear, blocked, unverified, none, unknown; unknown when no run records were read for it; lists kind repository)
       --readiness string                 revisions by declared readiness (passing, below-threshold, expired, not-declared)
+      --repository string                a repository URL or key: that repository and the services and revisions it publishes or that name it
       --scope string                     targets in this scope, such as a namespace
       --service string                   this service and its revisions and targets, by service key
       --sort string                      order: name, health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first)
       --source string                    entities read from this fleet source, by source key
       --source-health string             sources by health (available, partial, stale, unavailable, or incomplete for any of the last three)
       --source-kind string               sources of this exact kind only (oci, kubernetes, evidence-http, ...)
+      --stats-read-registry string       with --kind repository, the stats repository each repository's last CI plan is read from (unsigned statistics; default $PACTO_STATS_REGISTRY); it reads and never records. With none every plan is unknown
       --status string                    canonical compliance status
       --template string[="only"]         golden paths only (with the inferred ones a catalog holds listed apart), or exclude to leave them out
 ```
@@ -2107,7 +2113,7 @@ pacto fleet entity <kind> <key> [flags]
 
 ### `pacto fleet explain`
 
-Explain the deterministic reasons for a service or target state, with everything related to it: owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it.
+Explain the deterministic reasons for a service or target state, with everything related to it: owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it, or --kind repository with a repository key to say what calls Pacto in its CI, its adoption gaps, services and owners.
 
 ```
 pacto fleet explain <subject> [flags]
@@ -2120,7 +2126,7 @@ pacto fleet explain <subject> [flags]
       --cursor string               continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --detail string               summary (the default) prints 5 items a list; full prints a page of --page-size items a list
   -h, --help[=true|false]           help for explain
-      --kind string                 resolve the subject as this kind: service, target, owner, domain, offering or external
+      --kind string                 resolve the subject as this kind: service, target, owner, domain, offering, external or repository
       --list string                 page this one related list alone, with --page-size and --cursor
       --page-size int               items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```
@@ -2288,6 +2294,31 @@ pacto fleet reconcile [flags]
 ```
   -h, --help[=true|false]   help for reconcile
       --traces string       OTLP/JSON trace file supplying observed dependencies (required)
+```
+
+### `pacto fleet repositories`
+
+Lists the source repositories that publish contracts (attested by a verified CI certificate) or that a pacto.inferred.yaml names (inferred), each with what calls Pacto in its CI, its last CI plan with ref and time, and its services. The last plan comes from the unsigned run records of --stats-read-registry; without them every plan is unknown. A repository a declared service names with no verified CI publish is an adoption gap, listed under attention with the command that connects it. It is pacto fleet entities --kind repository.
+
+```
+pacto fleet repositories [flags]
+```
+
+**Flags:**
+
+```
+      --caller string                repositories whose CI caller is this (old, workflow, none, unknown; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)
+      --cursor string                continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
+  -h, --help[=true|false]            help for repositories
+      --limit int                    maximum results (0 = 100, capped at 500)
+      --no-ci[=true|false]           repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)
+      --offset int                   result offset for paging
+      --owner string                 free-text owner search over the team, DRI and contacts of its services
+      --owner-key string             exact owner key of one of its services, such as team:platform or dri:alice
+      --page-size int                items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
+      --plan string                  repositories whose last CI plan is in this state (clear, blocked, unverified, none, unknown; unknown when no run records were read for it; lists kind repository)
+      --stats-read-registry string   the stats repository each repository's last CI plan is read from (unsigned statistics; default $PACTO_STATS_REGISTRY); it reads and never records. With none every plan is unknown
+      --text string                  substring over the repository key and its services
 ```
 
 ### `pacto fleet search`
@@ -2541,7 +2572,7 @@ pacto impact <old> <new> | --running <new> | --unavailable <service> | --removed
       --removed string                  what happens if this service (a fleet service key, or a name only one domain holds) is removed; offering:<name> asks it of every provider of an offering
       --root stringArray                contract root whose whole dependency closure joins the snapshot: a local bundle path or an oci:// reference (repeatable)
       --running[=true|false]            judge <new> against the revisions of its service that run on known targets instead of an <old> revision; a running revision with the new digest is not a baseline; with no running revision only consumers' ranges are checked
-      --stats-context string            comma-separated context to include in the run record: repository, run-url, environment=<name>; nothing is included unless named
+      --stats-context string            comma-separated context to include in the run record: repository, run-url, ref, environment=<name>; nothing is included unless named
       --stats-file string               write the run record to this file for pacto stats publish, replacing the record it holds, so give each command its own file; default $PACTO_STATS_FILE
       --stats-registry string           publish an unsigned run record (statistics, never evidence) to this repository, for example ghcr.io/acme/pacto-stats; default $PACTO_STATS_REGISTRY
       --target-snapshot stringArray     signed target snapshot(s) to read targets from: an oci:// pacto-targets repository, or :cluster-<uid> tags or digests to pin the clusters CI expects (repeatable); pacto impact, pacto ci and pacto_impact on a stdio pacto mcp also take auto (the default: derived from the provider ref) and off
@@ -3111,7 +3142,7 @@ pacto publish [dir] [flags]
       --revision string                    source revision stamped on every artifact (default: the git commit of the contract directory, which must have no uncommitted changes)
       --set stringArray                    set a contract value (e.g. --set service.version=2.0.0)
       --sign-key string                    with no publish section: sign with this cosign key file instead of keyless
-      --stats-context string               comma-separated context to include in the run record: repository, run-url, environment=<name>; nothing is included unless named
+      --stats-context string               comma-separated context to include in the run record: repository, run-url, ref, environment=<name>; nothing is included unless named
       --stats-file string                  write the run record to this file for pacto stats publish, replacing the record it holds, so give each command its own file; default $PACTO_STATS_FILE
       --stats-registry string              publish an unsigned run record (statistics, never evidence) to this repository, for example ghcr.io/acme/pacto-stats; default $PACTO_STATS_REGISTRY
       --values stringArray                 values file to merge into the contract (can be repeated; last wins)

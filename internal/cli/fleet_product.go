@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/backstage"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/runrecord/stats"
 )
 
 func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -39,6 +40,9 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 				return err
 			}
 			f := entityFilterFromCmd(cmd, optionalArg(args))
+			if q, err = withRepositoryRuns(cmd, svc, q, f.Kinds); err != nil {
+				return err
+			}
 			format := v.GetString(outputFormatKey)
 			key := f
 			key.Limit, key.Offset = 0, 0
@@ -58,7 +62,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.String("kind", "", "entity kind (service, revision, target, owner, source, domain, offering, external; empty lists services, owners, domains and offerings)")
+	f.String("kind", "", "entity kind (service, revision, target, owner, source, domain, offering, external, repository; empty lists services, owners, domains and offerings)")
 	f.String("class", "", "with --kind external, external systems of this class ("+strings.Join(fleet.ExternalClasses(), ", ")+")")
 	f.Bool("outside-contract", false, "external systems with a managed resource no offering produced (lists kind external)")
 	f.String("owner", "", "free-text owner search over team, DRI and contacts")
@@ -76,7 +80,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	addDeclarationFlag(cmd)
 	// Only entities answers carry the inferred golden paths, so only its help names them.
 	f.Lookup("template").Usage = "golden paths only (with the inferred ones a catalog holds listed apart), or exclude to leave them out"
-	f.Lookup("declaration").Usage += "; with --template, inferred lists the golden paths a catalog holds and declared leaves them out"
+	f.Lookup("declaration").Usage += "; with --template, inferred lists the golden paths a catalog holds and declared leaves them out; with --kind repository, declared keeps the repositories a verified CI certificate attests"
 	f.String("group", "", "inferred services the cluster groups under this key (rule/namespace/name: workload.group.key in pacto fleet entity --output-format json)")
 	f.String("created-from", "", "services created from this golden path, by key; "+fleet.NoOrigin+" for no declared origin or "+fleet.UnresolvedOrigin+" for an origin that resolves to no golden path")
 	f.String("sort", "", "order: name, health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first)")
@@ -93,6 +97,9 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("source-health", "", "sources by health (available, partial, stale, unavailable, or incomplete for any of the last three)")
 	f.Int("limit", 0, fmt.Sprintf("maximum results (0 = %d, capped at %d)", fleet.DefaultEntityLimit, fleet.MaxEntityLimit))
 	f.Int("offset", 0, "result offset for paging")
+	f.String("repository", "", "a repository URL or key: that repository and the services and revisions it publishes or that name it")
+	addRepositoryFlags(cmd)
+	addStatsReadRegistryFlag(f)
 	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(fleet.EntityKinds()...))
 	_ = cmd.RegisterFlagCompletionFunc("class", staticCompletions(fleet.ExternalClasses()...))
@@ -163,8 +170,48 @@ func entityFilterFromCmd(cmd *cobra.Command, text string) fleet.EntityFilter {
 		Capability: get("capability"), Domain: get("domain"), Service: get("service"), Source: get("source"),
 		Scope: get("scope"), Readiness: get("readiness"), SourceHealth: get("source-health"), Class: get("class"), OutsideContract: outside,
 	}
+	repositoryFilterFromCmd(cmd, &f)
 	f.Kinds = fleet.ListKinds(get("kind"), f)
 	return f
+}
+
+// addRepositoryFlags adds the filters that keep repositories only.
+func addRepositoryFlags(cmd *cobra.Command) {
+	f := cmd.Flags()
+	f.String("caller", "", "repositories whose CI caller is this ("+strings.Join(fleet.RepositoryCallers(), ", ")+"; none is a checked absence, unknown when Pacto cannot tell; lists kind repository)")
+	f.String("plan", "", "repositories whose last CI plan is in this state ("+strings.Join(fleet.RepositoryPlans(), ", ")+"; unknown when no run records were read for it; lists kind repository)")
+	f.Bool("no-ci", false, "repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)")
+	_ = cmd.RegisterFlagCompletionFunc("caller", staticCompletions(fleet.RepositoryCallers()...))
+	_ = cmd.RegisterFlagCompletionFunc("plan", staticCompletions(fleet.RepositoryPlans()...))
+}
+
+// repositoryFilterFromCmd sets f's repository filters from cmd's flags; a
+// command without a flag leaves its filter empty.
+func repositoryFilterFromCmd(cmd *cobra.Command, f *fleet.EntityFilter) {
+	f.Repository, _ = cmd.Flags().GetString("repository")
+	f.Caller, _ = cmd.Flags().GetString("caller")
+	f.Plan, _ = cmd.Flags().GetString("plan")
+	f.NoCI, _ = cmd.Flags().GetBool("no-ci")
+}
+
+// addStatsReadRegistryFlag adds --stats-read-registry, the stats repository
+// a repository listing reads CI run records from.
+func addStatsReadRegistryFlag(f *pflag.FlagSet) {
+	f.String("stats-read-registry", "", "with --kind repository, the stats repository each repository's last CI plan is read from (unsigned statistics; default $PACTO_STATS_REGISTRY); it reads and never records. With none every plan is unknown")
+}
+
+// withRepositoryRuns is q with the CI run records of --stats-read-registry
+// joined, when kinds lists repositories; q itself otherwise. The CLI has no
+// restricted view, so every record a service of the fleet carries is read.
+func withRepositoryRuns(cmd *cobra.Command, svc *app.Service, q *fleet.Query, kinds []fleet.EntityKind) (*fleet.Query, error) {
+	if !slices.Contains(kinds, fleet.KindRepository) {
+		return q, nil
+	}
+	runs, err := svc.RepositoryRuns(cmd.Context(), flagOrEnv(cmd, "stats-read-registry", "PACTO_STATS_REGISTRY"), stats.Scope{Place: stats.FleetPlacement(q, nil)})
+	if err != nil {
+		return nil, err
+	}
+	return q.WithCIRuns(runs), nil
 }
 
 // addTemplateFlag adds --template: bare it keeps only golden paths, and
@@ -184,7 +231,7 @@ func addDeclarationFlag(cmd *cobra.Command) {
 func newFleetEntityCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "entity <kind> <key>",
-		Short: "Inspect one service, revision, target, owner, source, business domain, offering or external system",
+		Short: "Inspect one service, revision, target, owner, source, business domain, offering, external system or repository",
 		Long: "Inspect one entity. For a service, --reached also reads, with your cluster credentials, when each change's " +
 			"revision first reached each Stage you may read, from delivery history. A --local fleet keys revisions by " +
 			"content, so their changes match no delivery record.",

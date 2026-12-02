@@ -487,6 +487,9 @@ Controller arguments derived from values
 {{- with (($.Values.dashboard.stats | default dict).registry) }}
 - --dashboard-stats-registry={{ . }}
 {{- end }}
+{{- with .Values.dashboard.badges }}
+- --dashboard-badges={{ join "," . }}
+{{- end }}
 {{- /* A release upgraded with reused 6.x values has no index key; the operator's own default is auto. */}}
 {{- with .Values.dashboard.index }}
 - --dashboard-index={{ . }}

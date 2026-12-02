@@ -58,12 +58,12 @@ var conformanceFacts = map[string]block.Facts{
 var mcpElsewhere = map[string]string{
 	"unknown environment":              "internal/app TestEnvironmentNotDeclared",
 	"golden path signature unverified": "internal/app TestCreateUnverifiedPathHeld",
-	// pacto_block_plan is Kernel.PlanChange, so an offering draft's
-	// binding refusals reach it as the plan column answers them.
-	"unbound parameter":              "pkg/block TestConformancePlan",
-	"parameter wider than its field": "pkg/block TestConformancePlan",
-	"privileged field tunable":       "pkg/block TestConformancePlan",
-	"privileged field exposed":       "pkg/block TestConformancePlan",
+	// pacto_block_plan plans a draft offering through Kernel.PlanChange,
+	// which judges its bindings.
+	"unbound parameter":              "pkg/block TestUnboundParameterNotDeclared",
+	"parameter wider than its field": "pkg/block TestWiderThanBoundIsOutOfRange",
+	"privileged field tunable":       "pkg/block TestPrivilegedTunableIsTierNotTunable",
+	"privileged field exposed":       "pkg/block TestPrivilegedEnumNeedsPerson",
 	// The golden-path planner answers these on pacto_block_plan with start
 	// upgrade_origin or golden_path, as notes that need a person.
 	"golden path upgrade conflict":   "internal/app TestUpgradeOriginMergesAndReportsConflicts",

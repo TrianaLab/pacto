@@ -327,6 +327,7 @@ func (q *Query) Restrict(visible func(cluster, namespace string) bool, workloadV
 	// service never shows as the holder of a name.
 	markTemplates(&out)
 	restrictExternals(&out, s, visible)
+	out.hiddenRepositoryServices, out.hiddenRepositoryCount = hiddenRepositories(s, &out, hiddenSvc)
 	restrictOfferingDrift(&out, s, hiddenSvc, visible)
 	out.targetsHidden = targetsHidden(&out, s.Services, offeringOnly)
 	out.hiddenProviders = hiddenProviders(&out, s.Services, hiddenSvc)

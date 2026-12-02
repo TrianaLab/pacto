@@ -59,7 +59,7 @@ func cliBudgetCalls(t *testing.T, q *fleet.Query) [][]string {
 		}
 		return l.Entities[0].Key
 	}
-	svc, owner, domain := first(fleet.KindService), first(fleet.KindOwner), first(fleet.KindDomain)
+	svc, owner, domain, repo := first(fleet.KindService), first(fleet.KindOwner), first(fleet.KindDomain), first(fleet.KindRepository)
 	m, err := q.Map(fleet.MapQuery{})
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +77,9 @@ func cliBudgetCalls(t *testing.T, q *fleet.Query) [][]string {
 		{"fleet", "entity", "service", svc},
 		{"fleet", "entity", "owner", owner},
 		{"fleet", "entity", "domain", domain},
+		{"fleet", "repositories"},
+		{"fleet", "repositories", "--page-size", "500"},
+		{"fleet", "entity", "repository", repo},
 		{"fleet", "attention"},
 		{"fleet", "neighborhood", svc},
 		{"fleet", "map"},

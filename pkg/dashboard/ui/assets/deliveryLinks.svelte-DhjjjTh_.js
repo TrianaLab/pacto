@@ -1,0 +1,1 @@
+import{Go as e,ei as t,ki as n,oa as r}from"./index-CYIsmyP8.js";var i=e({names:null}),a=!1;function o(){a=!0,Promise.resolve().then(()=>t.fleetEntities({kinds:[`service`],limit:500})).then(e=>{e&&!e.truncated&&(i.names=new Set((e.entities??[]).flatMap(e=>[e.label,e.key])))}).catch(()=>{})}function s(e){return a||o(),i.names&&!i.names.has(e)?n({q:e}):r(e)}export{s as t};

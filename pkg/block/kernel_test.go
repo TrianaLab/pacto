@@ -345,11 +345,11 @@ func TestKernelCheckValues(t *testing.T) {
 	b := pg(t)
 	b.Ref = pinned("reg.io/acme/postgresql")
 	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(b)})
-	got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu", "storageGi": "x"}, nil)
+	got, _ := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu", "storageGi": "x"}, nil)
 	if len(got) != 1 || got[0].Code != refusal.ParameterOutOfRange || got[0].Path != "values.storageGi" {
 		t.Fatalf("%+v", got)
 	}
-	if got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil {
+	if got, _ := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil {
 		t.Fatalf("%+v", got)
 	}
 }

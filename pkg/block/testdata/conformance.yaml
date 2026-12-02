@@ -194,7 +194,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: offering reference not pinned
-    kinds: [service]
+    kinds: [service, offering]
     fixture: unpinned
     input: "ref: oci://reg.example/offerings/postgresql:16.1.0, a tag with no digest, under the platform profile (a warning under any other)"
     form: n/a
@@ -271,7 +271,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: raw claim applied by hand in a guarded namespace
-    kinds: [offering]
+    kinds: [service, offering]
     fixture: ""
     input: "a claim of an accepted offering's kind applied by a namespace editor into a namespace Pacto manages"
     form: n/a
@@ -282,7 +282,7 @@ rows:
     after_apply: n/a
     kind: NamespaceNotOwned
   - name: offering without producer
-    kinds: [offering]
+    kinds: [offering, producer]
     fixture: ""
     input: "an offering draft that names no producer in producers.yaml and hosts no composition"
     form: n/a
@@ -293,7 +293,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: producer not found
-    kinds: [offering]
+    kinds: [offering, producer]
     fixture: ""
     input: "producers.yaml names ref reg.io/acme/none@sha256:..., a repository the registry does not hold"
     form: n/a
@@ -304,7 +304,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: producer version missing
-    kinds: [offering]
+    kinds: [offering, producer]
     fixture: ""
     input: "producers.yaml names a producer at a digest its repository does not hold"
     form: n/a
@@ -382,7 +382,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: bundled offering unavailable in a ladder environment
-    kinds: [golden-path]
+    kinds: [golden-path, ladder]
     fixture: ""
     input: "a golden path bundling postgresql while data-staging, an environment of its data ladder, does not offer it (DM-09, at environments.data-staging; the create from the path refuses it too)"
     form: n/a
@@ -405,7 +405,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: version in use
-    kinds: [service]
+    kinds: [service, offering]
     fixture: ""
     input: "retiring pay 1.0.0 while orders accepts only that version (Kernel.PlanChange, and again at Kernel.Publish)"
     form: n/a
@@ -429,7 +429,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: ladder in use
-    kinds: [service]
+    kinds: [ladder]
     fixture: ""
     input: "deleting a ladder a Stage promotes along"
     form: n/a
@@ -441,7 +441,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: placement in use
-    kinds: [service]
+    kinds: [placement]
     fixture: ""
     input: "removing a placement while services run in its environment (DM-27)"
     form: n/a
@@ -453,7 +453,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: catalog in use
-    kinds: [offering, golden-path]
+    kinds: [catalog]
     fixture: ""
     input: "deleting a shared catalog another installation federates"
     form: n/a
@@ -465,7 +465,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: block in use
-    kinds: [offering]
+    kinds: [producer]
     fixture: ""
     input: "deleting a producer an offering names in producers.yaml"
     form: n/a
@@ -481,7 +481,7 @@ rows:
     fixture: ""
     input: "an offering parameter tier that no Composition patch reads, so it sets no field"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: ParameterNotDeclared
     check: n/a
     plan: ParameterNotDeclared
     publish: ParameterNotDeclared
@@ -493,7 +493,7 @@ rows:
     fixture: ""
     input: "storageGi up to 900 bound to a field whose maximum is 500"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: ParameterOutOfRange
     check: n/a
     plan: ParameterOutOfRange
     publish: ParameterOutOfRange
@@ -505,7 +505,7 @@ rows:
     fixture: ""
     input: "a tunable parameter with no enum bound to spec.forProvider.serviceAccountName"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: TierNotTunable
     check: n/a
     plan: TierNotTunable
     publish: TierNotTunable
@@ -517,7 +517,7 @@ rows:
     fixture: ""
     input: "a tunable parameter with an enum bound to spec.forProvider.serviceAccountName, which a person approves"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: ParameterPrivileged
     check: n/a
     plan: ParameterPrivileged
     publish: ParameterPrivileged

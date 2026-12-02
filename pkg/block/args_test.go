@@ -52,3 +52,9 @@ func TestChangeArgsGoldenPathOptions(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// isCode is whether err is a refusal with code.
+func isCode(err error, code refusal.Code) bool {
+	r, ok := refusal.As(err)
+	return ok && r.Code == code
+}

@@ -22,6 +22,7 @@
   import { formatDate } from '../lib/dateFormat.ts';
   import LazyView from '../components/LazyView.svelte';
   import DetectedProviders from '../components/DetectedProviders.svelte';
+  import RepositoryCIFigure from '../components/RepositoryCIFigure.svelte';
   import ConnectAgent from '../components/ConnectAgent.svelte';
   import { loadTrustFigure } from '../lib/lazyFigures.ts';
   import HelpTip from '../components/HelpTip.svelte';
@@ -242,6 +243,7 @@
   {/if}
 
   <DetectedProviders {refreshTick} />
+  <RepositoryCIFigure {refreshTick} />
   <!-- installation.mcp from App's capabilities: where an agent connects. -->
   <ConnectAgent {mcp} />
 

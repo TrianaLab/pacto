@@ -381,6 +381,9 @@ describe('parseHash — fleet product IA', () => {
     // A phase only narrows the consumers of an offering.
     expect(fleetServicesUrl({ consumes: 'pg', phase: 'failed' })).toBe('#/fleet/services?consumes=pg&phase=failed');
     expect(fleetServicesUrl({ phase: 'failed' })).toBe('#/fleet/services');
+    // 508-S9: the By repository lens and its segment round-trip.
+    expect(fleetServicesUrl({ tab: 'repos', rf: 'gap', ownerKey: 'team:a' })).toBe('#/fleet/services?tab=repos&ownerKey=team%3Aa&rf=gap');
+    expect(parseHash('#/fleet/services?tab=repos&rf=gap')).toEqual({ view: 'fleet-services', params: { tab: 'repos', rf: 'gap' } });
     expect(parseHash('#/fleet/services?consumes=pg&phase=failed').params).toEqual({ consumes: 'pg', phase: 'failed' });
   });
 
@@ -926,6 +929,20 @@ describe('external-system routes', () => {
     // An unescaped href the backend may build parses to the same key.
     expect(parseHash(`#/fleet/externals/${key}`).params).toEqual({ kind: 'external', key });
     expect(parseHash(fleetGraphFocusUrl('external', key))).toEqual({ view: 'fleet', params: { kind: 'external', sel: key } });
+  });
+});
+
+describe('repository routes (508-S9)', () => {
+  it('round-trips a three-segment key as one escaped segment', () => {
+    const key = 'github.com/acme/x';
+    const url = fleetEntityUrl('repository', key);
+    expect(url).toBe('#/fleet/repositories/github.com%2Facme%2Fx');
+    expect(parseHash(url)).toEqual({ view: 'fleet-entity', params: { kind: 'repository', key } });
+    expect(parseHash('#/fleet/repositories/github.com%2Facme%2Fx').params.key).toBe('github.com/acme/x');
+  });
+
+  it('opens the same page from the key written out under #/repositories', () => {
+    expect(parseHash('#/repositories/github.com/acme/x')).toEqual({ view: 'fleet-entity', params: { kind: 'repository', key: 'github.com/acme/x' } });
   });
 });
 

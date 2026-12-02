@@ -48,6 +48,12 @@ type Query struct {
 	contracts func() map[ExternalKey][]ManagedResource
 	// content memoizes base.ContentID.
 	content func() string
+	// repos memoizes buildRepositoryIndex over snap.
+	repos func() map[string]*repositoryEntry
+	// runs are the CI run records WithCIRuns joined, nil for none, and
+	// joined memoizes joinRuns over them.
+	runs   *CIRuns
+	joined func() runJoin
 	// members memoizes mapMembers by grouping for pages of nodes and focuses
 	// (see pageMembers).
 	members *sync.Map
@@ -62,6 +68,8 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.attention = sync.OnceValue(q.gatherAttention)
 	q.contracts = sync.OnceValue(q.resourceContracts)
 	q.content = sync.OnceValue(s.ContentID)
+	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
+	q.joined = sync.OnceValue(q.joinRuns)
 	return q
 }
 
@@ -1352,6 +1360,7 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 		// Nor cross-environment calls.
 		categoryCrossEnvironment: false,
 		categoryCluster:          false,
+		categoryAdoption:         false,
 	}
 	// No category selected means every category: an empty query from the CLI, an
 	// MCP client or the dashboard asks "what needs attention", never "nothing".
@@ -1491,6 +1500,8 @@ func (q *Query) explainAs(subject string, kind EntityKind) (*ExplainResult, erro
 		return q.explainTarget(tv.Target), nil
 	case KindExternal:
 		return q.explainExternal(subject)
+	case KindRepository:
+		return q.explainRepository(subject)
 	}
 	return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "explain answers " + strings.Join(relatedKinds(), ", ")}
 }

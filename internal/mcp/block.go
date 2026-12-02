@@ -409,11 +409,11 @@ func blockCheck(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode,
 	if err != nil {
 		return nil, nil, err
 	}
-	refused := bm.Kernel.CheckValues(ctx, ref, a.Values, a.Environments)
+	refused, notes := bm.Kernel.CheckValues(ctx, ref, a.Values, a.Environments)
 	if len(refused) > 0 {
-		return refusalResult(&refused[0], map[string]any{"refusals": refused}), nil, nil
+		return refusalResult(&refused[0], map[string]any{"refusals": refused, "notes": notes}), nil, nil
 	}
-	r, err := jsonResult(map[string]any{"ref": a.Ref, "refusals": []refusal.Refusal{}})
+	r, err := jsonResult(map[string]any{"ref": a.Ref, "refusals": []refusal.Refusal{}, "notes": notes})
 	return r, nil, err
 }
 

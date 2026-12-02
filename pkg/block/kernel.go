@@ -473,12 +473,11 @@ func (k *Kernel) checkEdit(ctx context.Context, c Change) ([]refusal.Refusal, []
 	return Checked(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: k.facts(ctx)})
 }
 
-// CheckValues is block.Check over the values given the block r pins, with
+// CheckValues is [Checked] over the values given the block r pins, with
 // the kernel's installation facts: what pacto_block_check and POST
-// /api/block/check answer.
-func (k *Kernel) CheckValues(ctx context.Context, r Ref, values map[string]any, envs map[string]map[string]any) []refusal.Refusal {
-	refused, _ := k.checkEdit(ctx, Change{Edit: &Edit{Block: &r, Values: values, Environments: envs}}) // ponytail: notes are info, never refusals; surface them when a check surface needs them
-	return refused
+// /api/block/check answer, with a note for each field it could not judge.
+func (k *Kernel) CheckValues(ctx context.Context, r Ref, values map[string]any, envs map[string]map[string]any) ([]refusal.Refusal, []Note) {
+	return k.checkEdit(ctx, Change{Edit: &Edit{Block: &r, Values: values, Environments: envs}})
 }
 
 // facts are the installation facts, none when the kernel reads none.

@@ -1396,7 +1396,9 @@ type EntityDetail struct {
 	Domain   *DomainDetailData   `json:"domain,omitempty"`
 	Offering *OfferingDetailData `json:"offering,omitempty"`
 	External *ExternalDetailData `json:"external,omitempty"`
-	Actions  []string            `json:"actions,omitempty"`
+	// Repository is set on a repository's detail.
+	Repository *RepositoryDetail `json:"repository,omitempty"`
+	Actions    []string          `json:"actions,omitempty"`
 	// ReplacedFrom is set when a service was asked for by the key of an
 	// inferred service it replaced.
 	ReplacedFrom *Replacement `json:"replacedFrom,omitempty" doc:"Set when the service was asked for by the key of an inferred service it replaced: that replacement"`
@@ -1404,7 +1406,7 @@ type EntityDetail struct {
 
 // EntityDetail returns the unified detail envelope for one entity, deep-cloned so
 // the caller can mutate it freely. Supported kinds: service, revision, target,
-// owner, source, domain, offering and external.
+// owner, source, domain, offering, external and repository.
 func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error) {
 	d, err := q.entityDetail(kind, key)
 	if err != nil {
@@ -1434,6 +1436,8 @@ func (q *Query) entityDetail(kind EntityKind, key string) (*EntityDetail, error)
 		return q.offeringDetail(key)
 	case KindExternal:
 		return q.externalDetail(key)
+	case KindRepository:
+		return q.repositoryDetail(key)
 	default:
 		return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "not a known entity kind"}
 	}

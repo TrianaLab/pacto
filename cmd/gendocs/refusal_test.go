@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 func TestRefusalReferenceListsEveryCode(t *testing.T) {
@@ -45,6 +48,19 @@ func TestRefusalReferenceListsNotes(t *testing.T) {
 	_ = writeRefusalReference(&b)
 	if !strings.Contains(b.String(), "## Notes Pacto reports") {
 		t.Fatal("the info family has no section")
+	}
+}
+
+// TestRefusalReferenceSkipsEmptyFamilies: only a family that holds a code
+// gets a section.
+func TestRefusalReferenceSkipsEmptyFamilies(t *testing.T) {
+	var b bytes.Buffer
+	_ = writeRefusalReference(&b)
+	for _, f := range refusal.Families {
+		held := slices.ContainsFunc(refusal.Catalog(), func(e refusal.Entry) bool { return e.Family == f })
+		if strings.Contains(b.String(), "## "+familyTitles[f]+"\n") != held {
+			t.Errorf("family %s holds a code: %v, has a section: %v", f, held, !held)
+		}
 	}
 }
 

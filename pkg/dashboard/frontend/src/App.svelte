@@ -53,6 +53,7 @@
   const loadFleetEntityListView = once(() => import('./views/FleetEntityListView.svelte'));
   const loadFleetDomainsView = once(() => import('./views/FleetDomainsView.svelte'));
   const loadFleetOwnersView = once(() => import('./views/FleetOwnersView.svelte'));
+  const loadRepositoryLensView = once(() => import('./views/RepositoryLensView.svelte'));
   // The legacy list views serve only the offline `pacto doc` export, never a Fleet host.
   const loadServiceListView = once(() => import('./views/ServiceListView.svelte'));
   const loadOwnersView = once(() => import('./views/OwnersView.svelte'));
@@ -469,6 +470,9 @@
     {/if}
   {:else if route.view === 'fleet-overview'}
     <FleetOverview params={route.params} {refreshTick} />
+  {:else if route.view === 'fleet-services' && route.params.tab === 'repos'}
+    <LazyView load={loadRepositoryLensView} rf={route.params.rf || ''} text={route.params.text || ''} ownerKey={route.params.ownerKey || ''}
+      declaration={route.params.declaration || ''} offset={route.params.offset || ''} limit={route.params.limit || ''} {refreshTick} />
   {:else if route.view === 'fleet-services'}
     <FleetServicesView
       text={route.params.text || ''}

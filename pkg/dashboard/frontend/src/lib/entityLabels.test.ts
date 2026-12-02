@@ -65,6 +65,7 @@ describe('attentionCategoryLabel', () => {
     expect(attentionCategoryLabel('lifecycle')).toBe('Deprecated provider');
     expect(attentionCategoryLabel('provisioning')).toBe('Resource provisioning');
     expect(attentionCategoryLabel('cluster')).toBe('Member cluster');
+    expect(attentionCategoryLabel('adoption')).toBe('No CI connected');
     expect(backend).toContain('undeclared');
     expect(backend).toContain('readiness');
   });
@@ -378,6 +379,10 @@ describe('sourceMessageIsNote', () => {
 });
 
 describe('member cluster attention words', () => {
+  it('words the REPOSITORY_NO_CI cause', () => {
+    expect(attentionCause('REPOSITORY_NO_CI')).toMatch(/no CI publish/);
+  });
+
   it('words the CLUSTER_ISSUER_DIFFERS cause', () => {
     expect(attentionCause('CLUSTER_ISSUER_DIFFERS')).toMatch(/group mapping/);
   });
