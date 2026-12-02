@@ -139,7 +139,6 @@ asymmetry:
   - { defect: D-24.5, match: '^service-declare missing toggle:Accept service\.' }
   - { defect: D-24.6, match: '^service-declare missing toggle:Accept \*\.\*' }
   - { defect: D-82, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing button:Gate into <env>: (readiness #|soak|vulnerabilities|waves)|copy button:Gate into <env>: budget)' }
-  - { defect: D-86, match: '^delivery-(history|published) missing button:Copy oci' }
   - { defect: D-88.1, match: '^build (copy|missing|extra) button:(\*|<env>)# (offerings|target)' }
   - { defect: D-88.2, match: '^build missing button:\+ New ladder' }
   - { defect: D-88.3, match: '^build(-code|-envs)? missing button:Create▾|^home-security missing button:Create▾' }

@@ -275,7 +275,7 @@ func (f *fakeDelivery) Cancel(_ context.Context, ns, name string) error {
 
 func (f *fakeDelivery) Describe(_ context.Context, _ *delivery.StageObject, digest string) delivery.Revision {
 	if digest == dRun {
-		return delivery.Revision{Digest: digest, ContractRef: cmp.Or(f.contract, "oci://r/payments@sha256:c"), SourceRevision: f.source,
+		return delivery.Revision{Digest: digest, Repository: "r/payments-deploy", ContractRef: cmp.Or(f.contract, "oci://r/payments@sha256:c"), SourceRevision: f.source,
 			Bundle: &contract.Bundle{Contract: &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0", Owner: contract.Owner{Team: f.owner}, Domain: f.businessDomain}}}}
 	}
 	if v, ok := f.known[digest]; ok {
@@ -624,6 +624,7 @@ func TestPublishedSourceRevision(t *testing.T) {
 	_, pub := call(t, http.MethodGet, base+"/api/delivery/published?service=payments", nil)
 	versions := page(pub["services"].([]any)[0])["versions"].([]any)
 	expect(t, page(versions[0])["sourceRevision"] == "abc1234" && page(versions[1])["sourceRevision"] == nil, "only dRun's artifact names one: %v", versions)
+	expect(t, page(versions[0])["repository"] == "r/payments-deploy" && page(versions[1])["repository"] == nil, "only dRun's repository is known: %v", versions)
 }
 
 // service and domain narrow the Publish counts; signed still does not.
@@ -1167,6 +1168,8 @@ func TestPeopleAndVersionLabels(t *testing.T) {
 	vs, people := h["versions"].(map[string]any), h["people"].(map[string]any)
 	expect(t, vs[dRun] == "1.0.0" && vs[dNext] == "2.0.0" && len(vs) == 2, "history versions: %v", vs)
 	expect(t, people[person().User] == "Carol Diaz" && len(people) == 1, "history people: %v", people)
+	// and the repository each was read from, only where it is known
+	expect(t, fmt.Sprint(h["repositories"]) == "map["+dRun+":r/payments-deploy]", "history repositories: %v", h["repositories"])
 	_, h = call(t, http.MethodGet, base+"/api/delivery/history?namespace=prod&stage=payments", nil)
 	expect(t, h["versions"].(map[string]any)[dNext] == "2.0.0", "one Stage's history versions: %v", h)
 	// A Stage that cannot be read still has a history, without versions.

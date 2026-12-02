@@ -133,11 +133,13 @@ describe('the Delivery data layer', () => {
   });
 
   it('reads History newest first, naming each version and its outcome', () => {
-    const H = historyOf({ versions: { 'sha256:a': '1.5.0' }, histories: [{ stage: { service: { name: 'payments-service' }, environment: 'prod' }, entries: [
+    const H = historyOf({ versions: { 'sha256:a': '1.5.0' }, repositories: { 'sha256:a': 'ghcr.io/acme/pay', 'sha256:b': 'ghcr.io/acme/pay' }, histories: [{ stage: { service: { name: 'payments-service' }, environment: 'prod' }, entries: [
       { finished: '2026-11-30T09:00:00Z', to: 'sha256:a', outcome: 'Succeeded', verification: 'Verified', actor: 'ana', actorClass: 'human' },
       { finished: '2026-11-30T09:30:00Z', to: 'sha256:b', outcome: 'Failed', actor: 'pacto-promoter', actorClass: 'controller' },
     ] }] } as unknown as DeliveryHistory);
     expect(H.map((h) => [h.text, h.outcome, h.auto])).toEqual([['payments-service → prod', 'refused', true], ['payments-service 1.5.0 → prod', 'verified', false]]);
+    // the pull reference only when the repository, version and digest are all known
+    expect(H.map((h) => h.ref)).toEqual(['', 'oci://ghcr.io/acme/pay:1.5.0@sha256:a']);
   });
 
   it('plans a decision from the inbox and writes it only after the undo window', async () => {

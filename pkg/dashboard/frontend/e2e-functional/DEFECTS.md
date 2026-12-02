@@ -150,7 +150,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-79 | targets | The target page's "Observed runtime" summary has no replica count, and it has an extra "{ } Code" the mockup does not. | asym target |
 | D-80 | stages | The Stage page has extra "Request promotion" and "Values: no values file read" controls and lacks "<x>, same artifact verified". | asym stage |
 | D-82 | delivery | The ladders carry fewer gate types than the mockup: no readiness minimum, soak, vulnerabilities, waves or budget markers on Delivery or Build > Environments (demo data or gate support). | asym delivery*, build-envs |
-| D-86 | delivery | History and Published copy the digest alone where the mockup copies the pull reference "oci://<repository>:<version>@<digest>": no delivery read carries the artifact's repository (a Stage names none, its registry watch usually watches the applier's), so the reference needs the promoter to report the repository it reads versions from (integrations/kubernetes, outside this line). The pagers are fixed: both pages now page on the server. | asym delivery-history, delivery-published |
 | D-88.1 | build | The Build map's environment nodes count targets ("N target · N ladders") where the mockup counts offerings, and show no ✕ refusal marks. | asym build |
 | D-88.2 | build | The Build map has no "+ New ladder" button. | asym build |
 | D-88.3 | build | Build (map, code, environments) and the security lens have no "Create▾" menu. | asym build*, home-security |

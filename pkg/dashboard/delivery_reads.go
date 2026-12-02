@@ -1030,10 +1030,12 @@ func environmentsListed(stages []delivery.StageObject) ([]string, map[string]str
 
 // PublishedVersion is one digest a service's Stages know about.
 type PublishedVersion struct {
-	Digest   string `json:"digest"`
-	Version  string `json:"version,omitempty"`
-	Contract string `json:"contract,omitempty" doc:"The digest-pinned contract the artifact names (delivery.pacto.trianalab.io/contract)"`
-	Revision string `json:"revision,omitempty" doc:"The fleet revision key of that contract, for this service and domain; empty when none or several match or the viewer cannot see it"`
+	Digest  string `json:"digest"`
+	Version string `json:"version,omitempty"`
+	// Repository with version and digest is the artifact's pull reference.
+	Repository string `json:"repository,omitempty" doc:"The repository the artifact was read from (no scheme, no tag): the one the Stage's applier fetches versions from; empty when it could not be told"`
+	Contract   string `json:"contract,omitempty" doc:"The digest-pinned contract the artifact names (delivery.pacto.trianalab.io/contract)"`
+	Revision   string `json:"revision,omitempty" doc:"The fleet revision key of that contract, for this service and domain; empty when none or several match or the viewer cannot see it"`
 	// SourceRevision is read with the version, from the same artifact.
 	SourceRevision string `json:"sourceRevision,omitempty" doc:"The source revision pacto publish stamped on the artifact (org.opencontainers.image.revision). An annotation, not signed"`
 	// Signature follows delivery.SignatureEvidence, the rule the lifecycle
@@ -1144,7 +1146,7 @@ func (s *Server) deliveryPublished(ctx context.Context, in *publishedInput) (*pu
 	}
 	revs := describeAll(ctx, api, len(page), func(i int) (*delivery.StageObject, string) { return readFrom[page[i]], page[i].Digest })
 	for i, v := range page {
-		v.Contract, v.Version, v.SourceRevision = revs[i].ContractRef, version(ctx, revs[i]), revs[i].SourceRevision
+		v.Contract, v.Version, v.SourceRevision, v.Repository = revs[i].ContractRef, version(ctx, revs[i]), revs[i].SourceRevision, revs[i].Repository
 	}
 	match := s.revisionMatcher(ctx)
 	for _, svc := range names {
@@ -1359,6 +1361,8 @@ type historyOutput struct {
 		// its history).
 		Timeline *delivery.HistoryTimeline `json:"timeline,omitempty" doc:"Without a stage: the changes still in the cluster on every Stage that matches, by time and kind, over since..until or the last day. Signed records are read per Stage, so a missing record shows only on one Stage's timeline. It counts the changes left after cause and correlationID"`
 		At       *delivery.AtAnswer        `json:"at,omitempty" doc:"With at: which revision each Stage on this page ran at that time. Each revision is one this dashboard's fleet holds, never a guess"`
+		// Repositories with versions give each digest's pull reference.
+		Repositories map[string]string `json:"repositories,omitempty" doc:"The repository (no scheme, no tag) each artifact digest named here was read from, when it could be told"`
 		Labels
 	}
 }
@@ -1446,6 +1450,7 @@ func (s *Server) deliveryHistory(ctx context.Context, in *historyInput) (*histor
 	historyUndoOffers(ctx, api, targets, out.Body.Histories, describe)
 	read := describedAll(ctx, api, nil, on...)
 	versionsIn(out.Body.Versions, read)
+	out.Body.Repositories = repositoriesIn(read)
 	out.Body.Revisions = s.revisionLabels(ctx, read, on...)
 	out.Body.People = s.named(actors...)
 	if !at.IsZero() {
@@ -1693,6 +1698,21 @@ func versionsIn(into map[string]string, read map[string]delivery.Described) map[
 		}
 	}
 	return into
+}
+
+// repositoriesIn is the repository each digest of read was read from, nil
+// when none is known.
+func repositoriesIn(read map[string]delivery.Described) map[string]string {
+	var out map[string]string
+	for d, r := range read {
+		if r.Repository != "" {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[d] = r.Repository
+		}
+	}
+	return out
 }
 
 // digestsOn are digests to read from one Stage's artifacts.

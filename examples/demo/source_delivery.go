@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/story"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/diff"
@@ -1450,20 +1451,35 @@ func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 }
 
 func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, digest string) delivery.Revision {
-	if r, ok := orgRevision(st.Spec.Service.Name, digest); ok { // the organization's (source_delivery_org.go)
-		return r
+	r, ok := orgRevision(st.Spec.Service.Name, digest) // the organization's (source_delivery_org.go)
+	if !ok {
+		r, ok = selfRevision(st.Spec.Service.Name, digest)
 	}
-	if r, ok := selfRevision(st.Spec.Service.Name, digest); ok {
-		return r
+	if !ok {
+		r, ok = rolloutRevision(st.Spec.Service.Name, digest)
 	}
-	if r, ok := rolloutRevision(st.Spec.Service.Name, digest); ok {
-		return r
+	if !ok {
+		var err error
+		if r, err = story.Revision(st.Spec.Service.Name, versionOf(st.Spec.Service.Name, digest)); err != nil || r.Digest == "" {
+			return delivery.Revision{Digest: digest, Err: "not a version in this demo"}
+		}
 	}
-	r, err := story.Revision(st.Spec.Service.Name, versionOf(st.Spec.Service.Name, digest))
-	if err != nil || r.Digest == "" {
-		return delivery.Revision{Digest: digest, Err: "not a version in this demo"}
-	}
+	r.Repository = deployRepository(st.Spec.Service.Name, r.Bundle)
 	return r
+}
+
+// deployRepository is the repository a demo applier fetches service's
+// versions from, as delivery.ResolveRevision names the one it read: the
+// contract's publish.deploy artifact, else the story's deploy/<service>.
+func deployRepository(service string, b *contract.Bundle) string {
+	if b != nil && b.Contract != nil && b.Contract.Publish != nil {
+		for _, a := range b.Contract.Publish.Artifacts {
+			if a.Name == b.Contract.Publish.Deploy {
+				return contract.TrimOCIScheme(a.Ref)
+			}
+		}
+	}
+	return story.Domain + "/deploy/" + service
 }
 
 // PublishRefusals is the one refused publish of the story (B4), one

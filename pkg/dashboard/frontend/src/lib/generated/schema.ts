@@ -8497,6 +8497,10 @@ export interface components {
             people?: {
                 [key: string]: string;
             };
+            /** @description The repository (no scheme, no tag) each artifact digest named here was read from, when it could be told */
+            repositories?: {
+                [key: string]: string;
+            };
             /** @description The fleet revision key each artifact digest named here belongs to, when this dashboard's fleet holds it */
             revisions?: {
                 [key: string]: string;
@@ -11172,6 +11176,8 @@ export interface components {
             /** @description The digest-pinned contract the artifact names (delivery.pacto.trianalab.io/contract) */
             contract?: string;
             digest: string;
+            /** @description The repository the artifact was read from (no scheme, no tag): the one the Stage's applier fetches versions from; empty when it could not be told */
+            repository?: string;
             /** @description The fleet revision key of that contract, for this service and domain; empty when none or several match or the viewer cannot see it */
             revision?: string;
             /** @enum {string} */

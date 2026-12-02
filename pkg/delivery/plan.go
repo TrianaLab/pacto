@@ -75,6 +75,9 @@ func sha256Hex(b []byte) string {
 type Revision struct {
 	// Digest is the artifact manifest digest ("" for an empty Stage).
 	Digest string
+	// Repository is the repository the digest was read from (no scheme, no
+	// tag): the one the Stage's applier fetches versions from.
+	Repository string
 	// ContractRef is the digest-pinned contract reference the artifact names.
 	ContractRef string
 	// Bundle is the contract; nil when it could not be read.

@@ -201,6 +201,9 @@ export function pactoLine(p: NonNullable<DlvModel['pacto']>): string {
   return `Pacto itself${p.hub ? `, on hub ${p.hub}` : ''} · ${plural(svcs, 'service')}, ${ver}`;
 }
 
+// The artifact's pull reference, as the mockup copies it; '' unless the repository, version and digest are all known.
+export const pullRef = (repo: string, ver: string, digest: string): string => (repo && ver && digest ? `oci://${repo}:${ver}@${digest}` : '');
+
 // History newest first: every Stage's records, each named by its service, the version it moved to and the environment.
 export function historyOf(h: DeliveryHistory): HEntry[] {
   const out: HEntry[] = [];
@@ -208,10 +211,11 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
     const svc = sh.stage?.service?.name || sh.stage?.name || '';
     const env = sh.stage?.environment || '';
     const ver = (e.to && h.versions?.[e.to]) || '';
+    const repo = (e.to && h.repositories?.[e.to]) || '';
     const outcome: HEntry['outcome'] = e.outcome === 'Failed' || e.outcome === 'Rejected' || e.outcome === 'Errored' ? 'refused' : e.verification === 'Verified' ? 'verified' : e.outcome === 'Succeeded' ? 'unverified' : '';
     out.push({
       at: localStamp(e.finished || e.applied || e.since || ''), text: `${svc}${ver ? ' ' + ver : ''} → ${env}`, svc, env, outcome,
-      by: e.actor || '', auto: e.actorClass === 'controller', ref: e.record || '', digest: e.to || '', op: e.operation || '', cls: outcome === 'refused' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
+      by: e.actor || '', auto: e.actorClass === 'controller', ref: pullRef(repo, ver, e.to || ''), digest: e.to || '', op: e.operation || '', cls: outcome === 'refused' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
       href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`,
     });
   }
