@@ -85,6 +85,8 @@ type BlockDetail struct {
 	InputSchema  map[string]any   `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
 	Provider     string           `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
 	Steps        string           `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
+	AgentPrompt  string           `json:"agentPrompt,omitempty" doc:"With detail setup and a provider: the prompt that has an agent do the steps"`
+	Readiness    []string         `json:"readiness,omitempty" doc:"With detail setup and a provider: the readiness claims that check the setup once done"`
 	Declarations string           `json:"declarations,omitempty" doc:"With detail code: the block's declarations as published"`
 	Suite        []contract.Check `json:"suite,omitempty" doc:"With detail suite: the block's own checks"`
 }
@@ -411,10 +413,18 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		_ = json.Unmarshal(block.InputSchema(b), &out.InputSchema) // InputSchema is a JSON object
 	case "setup":
 		out.Setup = idx.Providers
-		if in.Provider != "" && !slices.Contains(idx.Providers, in.Provider) {
+		if in.Provider == "" {
+			break
+		}
+		if !slices.Contains(idx.Providers, in.Provider) {
 			return nil, Refuse(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "the block has no setup steps for "+in.Provider+"; it has them for: "+strings.Join(idx.Providers, ", "))
 		}
-		out.Provider, out.Steps = in.Provider, string(b.Files["docs/setup/"+in.Provider+".md"])
+		// the kernel's one setup loader, the same text pacto block get --setup and the MCP block tools print
+		doc, err := block.Setup(b, in.Provider)
+		if err != nil {
+			return nil, blockError(err)
+		}
+		out.Provider, out.Steps, out.AgentPrompt, out.Readiness = doc.Provider, doc.Steps, doc.AgentPrompt, doc.Readiness
 	case "code":
 		out.Declarations = string(b.Files["pacto.yaml"])
 	case "suite":

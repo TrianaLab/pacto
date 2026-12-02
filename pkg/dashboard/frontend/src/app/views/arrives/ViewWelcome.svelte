@@ -9,6 +9,8 @@
   import Station from '../../kit/Station.svelte';
   import Focus from '../../kit/Focus.svelte';
   import Arrives from './Arrives.svelte';
+  import CodeBtn from '../entity/CodeBtn.svelte';
+  import { toYaml } from '../../data/api/delivery.ts';
   import { fmt, plural, asOfText } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -18,6 +20,10 @@
   let { found = null, breaks = null, cat = null }: { found?: Found; breaks?: Breaks; cat?: Catalog | null } = $props();
   // the report as Markdown, from the same answer the page shows
   const report = (f: NonNullable<Found>) => `## What Pacto reads and what it gives our teams\n\n- Services Pacto reads: ${fmt(f.services)}\n- Services with no contract yet: ${fmt(f.inferred)}\n- Golden paths: ${fmt(f.goldenPaths)}\n\nAs of ${asOfText(f.asOf)}; completeness: ${f.completeness}. Counts come from Pacto's contract records.`;
+  // the Code view: what Pacto found, as the overview, the providers read and the catalog answer it (nothing written yet)
+  const code = $derived(found ? { title: 'what Pacto found', ref: 'not published yet', cmd: 'pacto fleet overview -o yaml', mcp: 'pacto_fleet_overview',
+    files: [{ name: 'found.yaml', kind: 'what Pacto read, before any contract', text: `# What Pacto found; nothing is written yet${toYaml({ asOf: found.asOf, completeness: found.completeness, services: found.services, servicesWithNoContract: found.inferred, goldenPaths: found.goldenPaths,
+      providers: found.providers.map((p) => ({ name: p.name, status: p.status })), inferredOfferings: (cat?.offerings ?? []).filter((o) => o.prov === 'inferred').map((o) => ({ name: o.n, readFrom: o.src || undefined, ref: o.ref })) })}\n` }] } : null);
   const spec = promptOf({ kind: 'platform', name: 'what Pacto found', goal: 'Propose which services to describe with a contract first', cmd: 'pacto fleet overview', mcp: 'pacto_fleet_overview', scope: 'read-only',
     steps: ['Read the overview and the services with no contract yet.', 'Propose which to describe first and why; change nothing.'] });
 
@@ -37,7 +43,7 @@
 </script>
 
 <svelte:window onclick={(e) => { if (menu && !(e.target as Element).closest('.menu-pop, [data-createm]')) menu = null; }} onkeydown={(e) => { if (e.key === 'Escape') menu = null; }} />
-<PageHeader title="Pacto found your platform's raw materials" asOf={found?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader><p class="purpose">Read from what runs; nothing is written yet.</p>
+<PageHeader title="Pacto found your platform's raw materials" asOf={found?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} />{#if code}<CodeBtn {code} />{/if}{/snippet}</PageHeader><p class="purpose">Read from what runs; nothing is written yet.</p>
 <Fig question="What can you build from?" answer="Found at install, before any contract." key={false}>
   {#if found}<div class="flow"><Station name="{fmt(found.services)} running workloads" sub="{fmt(found.inferred)} with no contract yet" state="inferred" />{#each found.providers.slice(0, 3) as p, i (i)}<span class="arrow dash" aria-hidden="true"></span><Station name={p.name} sub={p.status} state={p.status === 'available' ? 'inferred' : 'unknown'} />{/each}{#if found.providers.length > 3}<span class="arrow dash" aria-hidden="true"></span><Station name="{fmt(found.providers.length - 3)} more providers" sub="in Data sources" state="inferred" />{/if}<span class="arrow dash" aria-hidden="true"></span><Station name="Templates" sub={plural(found.goldenPaths, 'golden path')} state="inferred" /></div>
     {#if found.completeness !== 'complete'}<p class="more">Partial: what Pacto did not read is unknown, not absent.</p>{/if}

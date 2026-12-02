@@ -7,7 +7,7 @@ const declare = vi.fn();
 const declareAccept = vi.fn();
 const entities = vi.fn();
 const blockCheck = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b) } }));
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b), blockGet: async () => ({ setup: [] }) } }));
 const { ui } = await import('../../ui.svelte.ts');
 const { default: Area } = await import('./Area.svelte');
 const { route } = await import('../../router.ts');
@@ -157,6 +157,17 @@ describe('the catalog pages', () => {
     const c = pg.snippet!.entries!.configurations![0];
     const held = { ...pg, snippet: { ...pg.snippet!, entries: { configurations: [{ ...c, values: new Proxy({ ...c.values }, {}) }] } } };
     expect(planPreview(held, { size: 'medium' })).toContain('      size: "medium"\n');
+  });
+
+  // secretsNeverInCode (C0 F18): a writeOnly value renders as the Secret reference the server writes, never as a value a
+  // person typed, in every YAML the page shows
+  it('secretsNeverInCode: a sensitive parameter keeps its Secret reference in the previewed contract', () => {
+    const c = pg.snippet!.entries!.configurations![0];
+    const ref = { secretKeyRef: { name: 'postgresql-admin', key: 'password' } };
+    const withRef = { ...pg, snippet: { ...pg.snippet!, entries: { configurations: [{ ...c, values: { ...c.values, adminPassword: ref } }] } } };
+    const y = planPreview(withRef, { size: 'medium', adminPassword: 'hunter2' });
+    expect(y).not.toContain('hunter2');
+    expect(y).toContain('      adminPassword:\n        secretKeyRef:\n          name: "postgresql-admin"\n          key: "password"\n');
   });
 
   it('publishes a new service: the plan, then a draft when the host has no signing login', async () => {

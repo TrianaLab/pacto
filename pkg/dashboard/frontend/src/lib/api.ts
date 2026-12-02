@@ -99,6 +99,7 @@ export type BlockPlan = components['schemas']['BlockPlan'];
 export type BlockPublished = components['schemas']['BlockPublished'];
 export type BlockList = components['schemas']['BlockList'];
 export type BlockCheck = components['schemas']['BlockCheck'];
+export type BlockDetail = components['schemas']['BlockDetail'];
 export type BlockCheckBody = operations['block-check']['requestBody']['content']['application/json'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
@@ -625,6 +626,9 @@ export const api = {
   /** Lists the blocks the registry's organization index holds, one cursor page at a time. */
   blockList: (query: operations['block-list']['parameters']['query'] = {}): Promise<BlockList> =>
     unwrap(client.GET('/api/block/list', { params: { query } })),
+  /** Reads one pinned block: its summary, or with detail one view (its setup steps for one provider, its schema, ...). */
+  blockGet: (query: operations['block-get']['parameters']['query']): Promise<BlockDetail> =>
+    unwrap(client.GET('/api/block/get', { params: { query } })),
   /** Checks the values a consumer gives a pinned block, once and per environment: one refusal per mistake. Writes nothing. */
   blockCheck: (body: BlockCheckBody): Promise<BlockCheck> =>
     unwrap(client.POST('/api/block/check', { body })),

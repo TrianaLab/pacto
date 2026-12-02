@@ -1942,6 +1942,8 @@ export interface components {
             };
         };
         BlockDetail: {
+            /** @description With detail setup and a provider: the prompt that has an agent do the steps */
+            agentPrompt?: string;
             /** @description With detail code: the block's declarations as published */
             declarations?: string;
             /** @description With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference */
@@ -1958,6 +1960,8 @@ export interface components {
             produces?: components["schemas"]["BlockOutput"][] | null;
             /** @description With detail setup and a provider: the provider */
             provider?: string;
+            /** @description With detail setup and a provider: the readiness claims that check the setup once done */
+            readiness?: string[] | null;
             /** @description The block's reference, repo:version@digest */
             ref: string;
             /** @description What the block needs from elsewhere */
