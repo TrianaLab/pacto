@@ -27,7 +27,7 @@ var orgDelivered = []string{"payments-reconciler", "payments-ledger", "payments-
 // Stage runs (minors past production's) and whose change starts next.
 type orgWorld struct {
 	d    *demoDelivery
-	at   map[string]int // "env/service" → the version it runs, as orgSvc.version's m
+	at   map[string]int // "env/service" → the version it runs, as orgSvc.Version's m
 	next int
 }
 
@@ -42,11 +42,11 @@ func orgRevision(service, digest string) (delivery.Revision, bool) {
 		return delivery.Revision{}, false
 	}
 	for m := -3; m <= 12; m++ {
-		v := s.version(m)
+		v := s.Version(m)
 		if orgArtifact(service, v) != digest {
 			continue
 		}
-		b, _, err := s.bundle(v, "")
+		b, _, err := s.Bundle(v, "", demoNow())
 		if err != nil {
 			return delivery.Revision{}, false
 		}
@@ -70,7 +70,7 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 			st := newStage(n, env)
 			st.Status.Conditions = []delivery.Condition{{Type: delivery.ConditionRecordStoreReady, Status: "True"}, ready}
 			st.Status.Applier = adoptedApplier(st, now.Add(-8*24*time.Hour))
-			dg := orgArtifact(n, s.version(-2))
+			dg := orgArtifact(n, s.Version(-2))
 			st.Status.Pointer, st.Status.Verified, st.Status.Offered = dg, []string{dg}, []string{dg}
 			w.at[env+"/"+n] = -2
 			d.stages = append(d.stages, st)
@@ -114,7 +114,7 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 }
 
 // stage is the Stage of s in env.
-func (w *orgWorld) stage(s orgSvc, env string) *delivery.StageObject { return w.d.stage(env, s.name) }
+func (w *orgWorld) stage(s orgSvc, env string) *delivery.StageObject { return w.d.stage(env, s.Name) }
 
 // admit is the promoter admitting the promote of s's version m to env at at.
 func (w *orgWorld) admit(s orgSvc, env string, m int, at time.Time) *delivery.OperationObject {
@@ -124,13 +124,13 @@ func (w *orgWorld) admit(s orgSvc, env string, m int, at time.Time) *delivery.Op
 // admitAs is admit for an Operation of type id, named after its verb.
 func (w *orgWorld) admitAs(id string, s orgSvc, env string, m int, at time.Time) *delivery.OperationObject {
 	st := w.stage(s, env)
-	v := s.version(m)
+	v := s.Version(m)
 	typ, _ := delivery.TypeByID(id)
-	spec := delivery.OperationSpec{Type: id, Stage: s.name, Facet: typ.Facet,
-		Params: delivery.Params{From: st.Status.Pointer, To: orgArtifact(s.name, v)}, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec := delivery.OperationSpec{Type: id, Stage: s.Name, Facet: typ.Facet,
+		Params: delivery.Params{From: st.Status.Pointer, To: orgArtifact(s.Name, v)}, Actor: delivery.Actor{User: story.Promoter.User}}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
-	oid := strings.TrimPrefix(orgDigest("op", env, s.name, v, stamp(at)), "sha256:")
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: env, Name: s.name + "-" + path.Base(typ.ID) + "-" + oid[:10], UID: "op-org-" + oid[:16], CreationTimestamp: stamp(at)}, Spec: spec}
+	oid := strings.TrimPrefix(orgDigest("op", env, s.Name, v, stamp(at)), "sha256:")
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: env, Name: s.Name + "-" + path.Base(typ.ID) + "-" + oid[:10], UID: "op-org-" + oid[:16], CreationTimestamp: stamp(at)}, Spec: spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
 	o.Status.Phase, o.Status.Times.Admitted = delivery.PhasePending, stamp(at)
 	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + v}}
@@ -166,7 +166,7 @@ func (w *orgWorld) advance(o *delivery.OperationObject, at time.Time) bool {
 func (w *orgWorld) versionOf(o *delivery.OperationObject) int {
 	s, _ := orgByName(o.Spec.Stage)
 	for m := -3; m <= 12; m++ {
-		if orgArtifact(s.name, s.version(m)) == o.Spec.Params.To {
+		if orgArtifact(s.Name, s.Version(m)) == o.Spec.Params.To {
 			return m
 		}
 	}
@@ -176,7 +176,7 @@ func (w *orgWorld) versionOf(o *delivery.OperationObject) int {
 // done is a promote of s's version m to env that concluded at at.
 func (w *orgWorld) done(s orgSvc, env string, m int, at time.Time) {
 	o := w.admit(s, env, m, at.Add(-6*time.Minute))
-	if env == story.Prod && s.team == "payments" { // team payments approves every prod promote by hand
+	if env == story.Prod && s.Team == "payments" { // team payments approves every prod promote by hand
 		o.Status.Approvals = []delivery.ApprovalRecord{{Name: o.Metadata.Name + "-approval", By: story.Alice.User, Decision: delivery.Approve,
 			AuthTime: stamp(at.Add(-5 * time.Minute)), Record: recordID(o.Metadata.Name + "-approval")}}
 	}
@@ -194,9 +194,9 @@ func (w *orgWorld) held(s orgSvc, env string, m int, at time.Time, question stri
 // heldAs is held for an Operation of type id.
 func (w *orgWorld) heldAs(id string, s orgSvc, env string, m int, at time.Time, question string) {
 	o := w.admitAs(id, s, env, m, at.Add(-time.Minute))
-	q := fmt.Sprintf(question, s.minor+m)
+	q := fmt.Sprintf(question, s.Minor+m)
 	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: o.Spec.IntentDigest,
-		Floor:    delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{s.team}},
+		Floor:    delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{s.Team}},
 		Verdicts: o.Status.Verdicts}
 	o.Status.Plan, o.Status.Phase, o.Status.Question, o.Status.Times.Held = &p, delivery.PhaseHeld, q, stamp(at)
 }
@@ -226,12 +226,12 @@ func (w *orgWorld) tick(now time.Time) {
 	for range len(orgDelivered) {
 		s, _ := orgByName(orgDelivered[w.next%len(orgDelivered)])
 		w.next++
-		test, prod := w.at[story.Test+"/"+s.name], w.at[story.Prod+"/"+s.name]
+		test, prod := w.at[story.Test+"/"+s.Name], w.at[story.Prod+"/"+s.Name]
 		env, m := story.Test, test+1
 		if prod < test {
 			env, m = story.Prod, test
 		}
-		if moving[env+"/"+s.name] || d.stage(env, s.name).Status.Frozen {
+		if moving[env+"/"+s.Name] || d.stage(env, s.Name).Status.Frozen {
 			continue
 		}
 		w.admit(s, env, m, now)

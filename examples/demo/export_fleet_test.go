@@ -8,8 +8,25 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/examples/demo/orgfleet"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 )
+
+// TestOrgFleetNamesTheNarrative: the constants orgfleet carries for the
+// Compose scenario, which cannot read the narrative's bundles, are the
+// narrative's golden path digest and object store.
+func TestOrgFleetNamesTheNarrative(t *testing.T) {
+	src, err := NewEmbedSource(os.DirFS("bundles"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := demoDigest(src, "http-service", "1.0.0"); got != orgfleet.GoldenDigest {
+		t.Errorf("http-service 1.0.0 is %s, orgfleet.GoldenDigest says %s", got, orgfleet.GoldenDigest)
+	}
+	if orgfleet.ObjectStore != demoRegistry+"objectstore" {
+		t.Errorf("orgfleet.ObjectStore is %s, want %sobjectstore", orgfleet.ObjectStore, demoRegistry)
+	}
+}
 
 // TestExportFleetIsTheWASMFleet: export-fleet writes every generated
 // service of the organization at each of its revisions, as bundles pacto can
