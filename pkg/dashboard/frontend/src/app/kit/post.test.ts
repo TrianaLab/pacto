@@ -75,6 +75,13 @@ describe('decorateAP', () => {
     const id = $<HTMLElement>('.empty .apb').dataset.apPrev!;
     expect(prompts.get(id)!.text).toContain('pacto impact <service>@<from>..<to>');
   });
+  it('puts no Agent prompt after an action no prompt template covers', () => {
+    document.body.innerHTML = '<div id="app"><p class="actions"><button class="btn primary" id="f">Frobnicate</button><button class="btn primary" id="d">Delete</button></p></div>';
+    history.replaceState(null, '', '#/offerings/postgresql');
+    decorateAP(); flushSync();
+    expect($('#f').nextElementSibling?.matches('.ap')).toBeFalsy();
+    expect($('#d').nextElementSibling!.matches('.ap')).toBe(true);
+  });
   it('asks the data layer for a data-act button\'s prompt', () => {
     document.body.innerHTML = '<div id="app"><p><button class="btn" data-act="claim:x">Claim x</button></p></div>';
     decorate.act = (id) => ({ kind: 'external system', name: id, goal: 'From the plan', cmd: 'c' });

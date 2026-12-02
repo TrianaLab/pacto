@@ -128,9 +128,12 @@ export function pageSpec(): Spec {
     steps: ['Read the same answer through Pacto MCP; do not rely on a screenshot.', 'List what needs a person, most impactful first, with the next command for each.'] };
 }
 
-// A button the page did not wire a prompt to: the prompt is built from its label and its context. o.act answers a
-// data-act button (actSpec with the server's plan).
-export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null } = {}): Spec {
+// The server's agent prompt templates (/api/agent-prompt, the MCP prompts of the same name): every action prompt is one.
+export type PromptTemplate = 'fix_problem' | 'fix_all_in_scope' | 'prepare_decision';
+// A button the page did not wire a prompt to: o.act answers a data-act button (actSpec with the server's plan); otherwise
+// the label picks one of the action templates below, filled from the button's context. An action no template covers
+// gets no Agent prompt (null): a prompt is never guessed from a label alone (internal/cli TestEveryActionHasAPromptTemplate).
+export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null } = {}): Spec | null {
   const label = (b.textContent || '').trim().replace(/\s+/g, ' '); if (b.dataset.act) { const s = o.act?.(b.dataset.act); if (s) return s; }
   const seg = pathOf().split('/').filter(Boolean).map(decodeURIComponent); const r = routeEntity();
   const host = b.closest('.dcard, .banner, .empty, .drawer, .fold, figure, .card, section, li') || b.parentElement;
@@ -138,19 +141,22 @@ export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null }
   const name = r ? r.n : seg[1] || (document.querySelector('#app h1')?.textContent || '').trim(); const kind = r ? KIND[r.k] || r.k : seg[0] === 'golden-paths' ? 'golden path' : seg[0] === 'repositories' ? 'repository' : seg[0] || 'page';
   const person = /^(Approve|Confirm|Sign as|Accept and sign|Accept as golden path|Break glass|Delete)/i.test(label);
   const readOnly = /^(Open|View|See|Show|Details|Compare|Why|Code|Find|List)\b/i.test(label); const bk = ({ service: 'service', offering: 'offering', 'golden path': 'golden-path' } as Record<string, string>)[kind] || kind;
-  // a write never maps to a read tool: the default for an unknown action is a block plan (draft), published by a person
+  // a person's action is always a decision to prepare (prepare_decision); a write never maps to a read tool
+  let tpl: PromptTemplate | null = person ? 'prepare_decision' : null;
   let cmd = readOnly ? `pacto fleet get ${kind === 'service' ? 'service' : kind}/${name} -o yaml` : `pacto block plan ${bk}/${name}`, mcp = readOnly ? 'pacto_fleet_get' : 'pacto_block_plan, then pacto_block_publish', goal = `${label} for ${kind} ${name}`, steps: string[] | null = null;
-  if (seg[0] === 'sources' && /Approve/.test(label)) { cmd = 'pacto cluster list'; mcp = 'pacto_fleet_clusters'; goal = 'Prepare the decision: approve the member cluster'; }
-  else if (/^Join/.test(label)) { cmd = `pacto block plan cluster-member/${q().get('cl') || '<cluster>'}`; mcp = 'pacto_block_plan {kind: cluster-member}, then pacto_block_publish'; goal = 'Draft the cluster join; a person approves it'; }
-  else if (/Publish/.test(label)) { cmd = `pacto block check ${bk}/${name} && pacto block publish ${bk}/${name}`; mcp = 'pacto_block_check, then pacto_block_publish'; goal = `Get ${name} ready to publish 0.1.0`; }
-  else if (/golden path/i.test(label) && /Accept|accept/.test(label)) { const g = (host?.querySelector('h3')?.textContent || name).trim().split(' ')[0]; cmd = `pacto block plan golden-path/${g} --start inferred`; mcp = 'pacto_block_plan {start: {inferred}}, then pacto_block_publish'; goal = `Prepare the decision: accept ${g} as a golden path`; }
-  else if (/Create service/.test(label)) { const [g, gv] = (seg[0] === 'golden-paths' ? seg[1] : (host?.querySelector('h3')?.textContent || '').trim()).split(' '); cmd = `pacto init --from <oci reference of ${g}${gv ? ' ' + gv : ''}> <new-service>`; mcp = 'pacto_block_plan {kind: golden-path, start: {golden_path}}'; goal = `Create a new service from the golden path ${g}`; }
-  else if (/Create infrastructure|^(Set parameters|Plan|Check impact|Apply|See evidence)$/.test(label)) { const off = seg[1] || '<offering>'; cmd = `pacto block plan service/<service> --environment-values <environment>=${off}.yaml`; mcp = 'pacto_block_plan {kind: service, edit}, then pacto_block_publish'; goal = `Request the offering ${off} for a service, plan first`; }
-  else if (/Review and accept|Accept/.test(label) && (seg[0] === 'offerings' || /offering/i.test(ctxT))) { cmd = `pacto block plan offering/${name} --start inferred`; mcp = 'pacto_block_plan {start: {inferred}}, then pacto_block_publish'; goal = `Review the inferred offering ${name} and draft its acceptance`; }
-  else if (/Claim/.test(label)) { cmd = `pacto block plan service/${name} --start external`; mcp = 'pacto_block_plan {kind: service, start: {external}}, then pacto_block_publish'; goal = `Claim the external system ${name} for ${myTeam()}`; }
-  else if (/Declare/.test(label)) { cmd = `pacto block plan service/${name} --start workload`; mcp = 'pacto_block_plan {start: {workload}}, then pacto_check'; goal = `Declare ${name} 0.1.0 from what Pacto observed`; }
-  else if (/badges on/i.test(label)) { cmd = `pacto fleet get repository:${seg.slice(1).join('/')}`; goal = `Enable the Pacto badges in the README of ${seg.slice(1).join('/')}`; steps = ['Copy the badge Markdown shown on the repository page into README.md.', 'Open a pull request; badges read the same answers as the dashboard and unknown is never green.']; }
-  else if (/Confirm placement|Confirm/.test(label)) { cmd = 'pacto delivery inbox'; mcp = 'pacto_delivery_inbox, then pacto_delivery_operation_propose'; goal = `Prepare the decision: ${label.toLowerCase()} for ${name}`; }
+  const fix = () => { tpl ??= 'fix_problem'; }, decide = () => { tpl = 'prepare_decision'; };
+  if (seg[0] === 'sources' && /Approve/.test(label)) { decide(); cmd = 'pacto cluster list'; mcp = 'pacto_fleet_clusters'; goal = 'Prepare the decision: approve the member cluster'; }
+  else if (/^Join/.test(label)) { fix(); cmd = `pacto block plan cluster-member/${q().get('cl') || '<cluster>'}`; mcp = 'pacto_block_plan {kind: cluster-member}, then pacto_block_publish'; goal = 'Draft the cluster join; a person approves it'; }
+  else if (/Publish/.test(label)) { fix(); cmd = `pacto block check ${bk}/${name} && pacto block publish ${bk}/${name}`; mcp = 'pacto_block_check, then pacto_block_publish'; goal = `Get ${name} ready to publish 0.1.0`; }
+  else if (/golden path/i.test(label) && /Accept|accept/.test(label)) { decide(); const g = (host?.querySelector('h3')?.textContent || name).trim().split(' ')[0]; cmd = `pacto block plan golden-path/${g} --start inferred`; mcp = 'pacto_block_plan {start: {inferred}}, then pacto_block_publish'; goal = `Prepare the decision: accept ${g} as a golden path`; }
+  else if (/Create service/.test(label)) { fix(); const [g, gv] = (seg[0] === 'golden-paths' ? seg[1] : (host?.querySelector('h3')?.textContent || '').trim()).split(' '); cmd = `pacto init --from <oci reference of ${g}${gv ? ' ' + gv : ''}> <new-service>`; mcp = 'pacto_block_plan {kind: golden-path, start: {golden_path}}'; goal = `Create a new service from the golden path ${g}`; }
+  else if (/Create infrastructure|^(Set parameters|Plan|Check impact|Apply|See evidence)$/.test(label)) { fix(); const off = seg[1] || '<offering>'; cmd = `pacto block plan service/<service> --environment-values <environment>=${off}.yaml`; mcp = 'pacto_block_plan {kind: service, edit}, then pacto_block_publish'; goal = `Request the offering ${off} for a service, plan first`; }
+  else if (/Review and accept|Accept/.test(label) && (seg[0] === 'offerings' || /offering/i.test(ctxT))) { decide(); cmd = `pacto block plan offering/${name} --start inferred`; mcp = 'pacto_block_plan {start: {inferred}}, then pacto_block_publish'; goal = `Review the inferred offering ${name} and draft its acceptance`; }
+  else if (/Claim/.test(label)) { fix(); cmd = `pacto block plan service/${name} --start external`; mcp = 'pacto_block_plan {kind: service, start: {external}}, then pacto_block_publish'; goal = `Claim the external system ${name} for ${myTeam()}`; }
+  else if (/Declare/.test(label)) { fix(); cmd = `pacto block plan service/${name} --start workload`; mcp = 'pacto_block_plan {start: {workload}}, then pacto_check'; goal = `Declare ${name} 0.1.0 from what Pacto observed`; }
+  else if (/badges on/i.test(label)) { fix(); cmd = `pacto fleet get repository:${seg.slice(1).join('/')}`; goal = `Enable the Pacto badges in the README of ${seg.slice(1).join('/')}`; steps = ['Copy the badge Markdown shown on the repository page into README.md.', 'Open a pull request; badges read the same answers as the dashboard and unknown is never green.']; }
+  else if (/Confirm placement|Confirm/.test(label)) { decide(); cmd = 'pacto delivery inbox'; mcp = 'pacto_delivery_inbox, then pacto_delivery_operation_propose'; goal = `Prepare the decision: ${label.toLowerCase()} for ${name}`; }
+  if (!tpl) return null;
   return { person, personAct: label, kind, name, goal, ev: [ctxT], codes: apCodes(ctxT), cmd, mcp, steps: steps || (person ? ['Gather the evidence and check it is current.', 'Run the plan and the impact.', `Draft the reason for ${actor()}, who takes the action.`] : ['Run the next command as a draft or plan first and read what it would change.', 'Verify with pacto_check or the matching read.', 'Stop and ask a person before any signing or approval.']) };
 }
 
