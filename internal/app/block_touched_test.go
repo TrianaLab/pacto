@@ -44,22 +44,26 @@ func touchedFixture() []runtime.Object {
 		touchedObj("helm.toolkit.fluxcd.io/v2", "HelmRelease", "web", map[string]any{block.LabelManagedBy: block.ManagedBy, block.LabelBlock: "web",
 			block.LabelService: "web", block.LabelEnvironment: "prod"}, nil),
 		touchedObj("kustomize.toolkit.fluxcd.io/v1", "Kustomization", "api", map[string]any{block.LabelManagedBy: "pacto-operator"}, nil),
-		touchedObj("source.toolkit.fluxcd.io/v1", "OCIRepository", "db", map[string]any{delivery.ManagedLabel: "pacto"}, map[string]any{AnnotationRelation: "adopted"}),
+		touchedObj("source.toolkit.fluxcd.io/v1", "OCIRepository", "db", map[string]any{delivery.ManagedLabel: "pacto"}, map[string]any{block.AnnotationRelation: "adopted"}),
 		touchedObj("helm.toolkit.fluxcd.io/v2", "HelmRelease", "theirs", map[string]any{block.LabelManagedBy: "helm"}, nil),
 	}
 }
 
 // TestTouchedRelations: each object Pacto wrote is listed with its block,
-// service, environment and relation; the legacy managed-by value is marked
+// service, environment and relation (a wrapped object reads as wrapped,
+// not managed); the legacy managed-by value is marked
 // and a relation filter keeps only its relation.
 func TestTouchedRelations(t *testing.T) {
-	svc, _ := touchedWorld(t, touchedFixture()...)
+	wrapped := touchedObj("kustomize.toolkit.fluxcd.io/v1", "Kustomization", "wrapped", map[string]any{block.LabelManagedBy: block.ManagedBy},
+		map[string]any{block.AnnotationWrapPhase: "observe"})
+	svc, _ := touchedWorld(t, append(touchedFixture(), wrapped)...)
 	k := svc.BlockKernel()
 	page, err := k.Touched(t.Context(), block.ListQuery{})
 	want := []block.TouchedObject{
 		{GVK: block.GVK{Group: "helm.toolkit.fluxcd.io", Version: "v2", Kind: "HelmRelease"}, Namespace: "team", Name: "web", Relation: block.RelationManaged,
 			Block: "web", Service: "web", Environment: "prod"},
 		{GVK: block.GVK{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Kind: "Kustomization"}, Namespace: "team", Name: "api", Relation: block.RelationManaged, Legacy: true},
+		{GVK: block.GVK{Group: "kustomize.toolkit.fluxcd.io", Version: "v1", Kind: "Kustomization"}, Namespace: "team", Name: "wrapped", Relation: block.RelationWrapped},
 		{GVK: block.GVK{Group: "source.toolkit.fluxcd.io", Version: "v1", Kind: "OCIRepository"}, Namespace: "team", Name: "db", Relation: block.RelationAdopted},
 	}
 	if err != nil || !slices.Equal(page.Objects, want) {
