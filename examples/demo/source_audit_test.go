@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/examples/story"
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
@@ -59,6 +60,20 @@ func TestDemoAuditKeepsEachCatalogObject(t *testing.T) {
 		}
 		if p.Total < 6 {
 			t.Errorf("%s: %d events, want its own history", o, p.Total)
+		}
+	}
+}
+
+// TestDemoAuditHasTheSignedInPersonsDay: each persona the demo signs in as
+// did something today, so Home's Done today fold has what it lists.
+func TestDemoAuditHasTheSignedInPersonsDay(t *testing.T) {
+	now := time.Now()
+	rd, _ := demoAudit(now, auditServices(fleet.NewQuery(demoFleet(t))))
+	day := now.UTC().Truncate(24 * time.Hour)
+	for actor, want := range map[string]int{story.Alice.User: 2, story.PayAgent.User: 1, story.Carol.User: 1} {
+		p, err := rd.Read(auditlog.Filter{Actors: []string{actor}, Since: day, Limit: auditlog.MaxLimit}, nil)
+		if err != nil || p.Total != want {
+			t.Errorf("%d events by %s today (%v), want %d", p.Total, actor, err, want)
 		}
 	}
 }

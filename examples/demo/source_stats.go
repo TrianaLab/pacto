@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"time"
 
 	"github.com/trianalab/pacto/v4/examples/story"
@@ -30,6 +31,7 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 	if coverage != nil {
 		records = append(records, story.CoverageRecords(now, *coverage)...)
 	}
+	records = withCIRuns(records)
 	var set stats.RecordSet
 	for _, r := range records {
 		data, err := runrecord.Encode(r)
@@ -55,4 +57,15 @@ func demoStats(now time.Time, coverage *runrecord.Coverage) (func(context.Contex
 		}
 		return named, nil
 	}, nil
+}
+
+// withCIRuns stamps each diff, impact and publish record with the URL of the
+// CI run that wrote it, as pacto-actions does: those run in the service's CI.
+func withCIRuns(records []runrecord.Record) []runrecord.Record {
+	for i, r := range records {
+		if r.CIRunURL == "" && (r.Kind == runrecord.KindDiff || r.Kind == runrecord.KindImpact || r.Kind == runrecord.KindPublish) {
+			records[i].CIRunURL = fmt.Sprintf("https://github.com/acme/%s/actions/runs/%d", r.Service, 7700000+i)
+		}
+	}
+	return records
 }
