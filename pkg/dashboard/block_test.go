@@ -431,11 +431,6 @@ func TestBlockWriteSubject(t *testing.T) {
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusForbidden, nil)
 }
 
-// Head and Previous read no history: no version precedes another here.
-func (*testBlocks) Head(context.Context, string) (string, error) { return "", nil }
-
-func (*testBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
-
 // TestPlanErrorCarriesRefusals: a refused plan answers every refusal it holds
 // on the API's refusal.
 func TestPlanErrorCarriesRefusals(t *testing.T) {
