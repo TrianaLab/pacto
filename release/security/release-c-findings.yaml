@@ -1084,3 +1084,53 @@
   # merges: the source dials only through a client a person configured and
   # refuses a redirect off its host; add the case beside the source's tests;
   # mutation: follow the redirect, the test goes red.
+- id: SEC-C-037
+  source: threat-model:A10
+  severity: medium
+  actor: A10
+  scenario: An outbound fetch used the shared http.DefaultClient (no timeout, any redirect followed) or a new fetch landed with no guard on record -> a configured or contract-named URL reaching an internal address unnoticed, or a hung caller.
+  owner: '#600'
+  files: [tests/architecture/outbound_guard_test.go, pkg/doc/swaggerproxy.go, pkg/signing/signing.go, pkg/ocireferrer/probe.go]
+  status: fixed
+  fix: 9fd590340
+  tests:
+    - tests/architecture.TestOutboundFetchesAreListed
+    - tests/architecture.TestOutboundScannerFlags
+  mutation: githubToken switched back to http.DefaultClient.Do; TestOutboundFetchesAreListed went red (pkg/signing/signing.go uses http.DefaultClient).
+  # outboundFetches lists all 29 production files that build a request, each
+  # with its guard (netguard, a fixed endpoint, or the person-set setting
+  # naming the address, plus timeout and read cap); a new or stale file fails
+  # the test. defaultClientAllowed keeps two: the golden-path skeleton (the
+  # person's own service code) and the ocireferrer /v2/ probe, which mirrors
+  # ORAS's nil-Client fallback (registry exception). OIDC discovery
+  # (internal/authn) is the other listed exception. The fleetsrc sources'
+  # dial-time guard stays S-01's re-check after 515-S14. Re-check after
+  # 515-S14 (OpenCost and pacto-installation sources), 515-S13 (Helm https
+  # repositories) and 511-S9 merge: rerun
+  # go test ./tests/architecture -run TestOutboundFetchesAreListed; each new
+  # fetching file must be listed with netguard.Transport as its guard unless
+  # a person-set setting names the address.
+- id: SEC-C-038
+  source: threat-model:A8
+  severity: low
+  actor: A8
+  scenario: The doc Try-it proxy followed an allowed upstream's redirect with http.DefaultClient -> the browser's request and headers carried to an address the --target allowlist never named, cloud metadata included.
+  owner: '#600'
+  files: [pkg/doc/swaggerproxy.go]
+  status: fixed
+  fix: fdddc6090
+  tests:
+    - pkg/doc.TestProxyHandler_RedirectIsNotFollowed
+  mutation: proxyClient.Do reverted to http.DefaultClient.Do; TestProxyHandler_RedirectIsNotFollowed went red (redirect target reached).
+- id: SEC-C-039
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The GitHub OIDC token request (runner bearer token attached) used http.DefaultClient and followed a redirect -> the request sent on to an address the runner never named.
+  owner: '#600'
+  files: [pkg/signing/signing.go]
+  status: fixed
+  fix: caf338070
+  tests:
+    - pkg/signing.TestGitHubTokenRefusesARedirect
+  mutation: tokenClient.Do reverted to http.DefaultClient.Do; TestGitHubTokenRefusesARedirect went red (redirect target reached).
