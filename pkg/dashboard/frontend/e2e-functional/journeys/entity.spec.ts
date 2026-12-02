@@ -12,11 +12,12 @@ test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: an inferred service shows what Pacto saw and what a contract would say, with its drafts', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
     await expect(view(page)).toContainText('What did Pacto see, and what would a contract say?');
-    await known('D-24', async () => expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible({ timeout: 3000 }));
+    await known('D-24.1', async () => expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible({ timeout: 3000 }));
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     await expect(ctl(page, /^Declare legacy-billing/)).toBeVisible();
     await expect(ctl(page, 'Save draft')).toBeVisible();
-    await known('D-24', async () => { await expect(ctl(page, 'Withdraw draft'), 'saved drafts can be withdrawn').toBeVisible({ timeout: 3000 }); await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible({ timeout: 3000 }); });
+    await expect(ctl(page, 'Withdraw draft'), 'saved drafts can be withdrawn').toBeVisible({ timeout: 3000 });
+    await expect(ctl(page, /^Accept$/), 'a draft can be accepted').toBeVisible({ timeout: 3000 });
   });
   test('[UC-DECLARE] edge: declaring an unknown workload or accepting without the planned intent is refused', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
@@ -36,12 +37,8 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
   });
   test('[UC-SERVICE-LIFECYCLE] edge: deleting a claim shows what it removes and can be cancelled', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
-    const del = view(page).getByRole('button', { name: /^Delete claim/ }).or(view(page).getByRole('link', { name: /^Delete claim/ })).first();
-    await known('D-10', async () => {
-      await expect(del, 'the service lists its claims with Delete claim').toBeVisible({ timeout: 3000 });
-      await del.click(); await expect(dialog(page)).toBeVisible();
-      await dialog(page).getByRole('button', { name: 'Cancel' }).click(); await expect(dialog(page)).toHaveCount(0);
-    });
+    await act(page, /^Delete claim/); await expect(dialog(page), 'Delete claim (in More actions) asks first').toBeVisible();
+    await known('D-10.3', async () => { await dialog(page).getByRole('button', { name: 'Cancel' }).click({ timeout: 3000 }); await expect(dialog(page)).toHaveCount(0); });
   });
 });
 
@@ -55,10 +52,8 @@ test.describe('UC-ASK-OWNER', () => {
   test('[UC-ASK-OWNER] edge: message owner gives a real contact route, never a dead button', async ({ page }) => {
     await open(page, `#/owners/payments-team`);
     const m = btn(page, 'Message owner');
-    await known('D-11', async () => {
-      await expect(m).toBeVisible({ timeout: 3000 });
-      await m.click(); await expect(dialog(page).or(page.locator('#toast')).first()).toBeVisible();
-    });
+    await expect(m).toBeVisible({ timeout: 3000 });
+    await known('D-11.2', async () => expect(m, 'Message owner opens the owning team (the mockup), not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 }));
   });
 });
 
@@ -81,13 +76,13 @@ test.describe('UC-CONTRACT', () => {
     await open(page, `#/services/${SVC}/contract`);
     await expect(view(page)).toContainText('How has this contract changed over time?');
     await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
-    await known('D-30', async () => expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from/, { timeout: 3000 }));
+    await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from/, { timeout: 3000 });
   });
   test('[UC-CONTRACT] edge: an unknown version gives an honest answer; sections page', async ({ page }) => {
     await unknownEntity(page, '#/services/shipping-rates/v/99.0.0');
     await open(page, `#/services/${SVC}/contract`);
     const next = btn(page, 'keys ›');
-    await known('D-13', async () => { await expect(next).toBeVisible({ timeout: 3000 }); const b = await view(page).innerText(); await next.click(); await expect.poll(() => view(page).innerText()).not.toBe(b); });
+    await known('D-13.1', async () => { await expect(next).toBeVisible({ timeout: 3000 }); const b = await view(page).innerText(); await next.click(); await expect.poll(() => view(page).innerText()).not.toBe(b); });
   });
 });
 
@@ -140,13 +135,11 @@ test.describe('UC-EVIDENCE', () => {
 test.describe('UC-REPO-BADGE', () => {
   test('[UC-REPO-BADGE] happy: a repository shows what it publishes and its badges', async ({ page }) => {
     await open(page, '#/repositories/github.com/trianalab/payments-service');
-    await known('D-14', async () => {
-      await expect(view(page)).toContainText('What does', { timeout: 3000 });
-      await expect(btn(page, /Turn badges (off|on)/)).toBeVisible({ timeout: 3000 });
-    });
+    await known('D-14.1', async () => expect(view(page)).toContainText('What does', { timeout: 3000 }));
+    await known('D-14.4', async () => expect(btn(page, /Turn badges (off|on)/)).toBeVisible({ timeout: 3000 }));
   });
   test('[UC-REPO-BADGE] edge: an unknown repository is said so', async ({ page }) => {
-    await known('D-14', async () => unknownEntity(page, '#/repositories/github.com/nobody/no-such-repo-e2e'));
+    await known('D-14.6', async () => unknownEntity(page, '#/repositories/github.com/nobody/no-such-repo-e2e'));
   });
 });
 
@@ -155,13 +148,11 @@ test.describe('UC-SECURITY-LENS', () => {
     await open(page, '#/?show=all&lens=security');
     await expect(view(page)).toContainText('Now live');
     await open(page, '#/vulnerabilities/CVE-2026-48213');
-    await known('D-15', async () => {
-      await expect(view(page)).toContainText(/Who does .* affect/, { timeout: 3000 });
-      await expect(btn(page, 'Plan the upgrade')).toBeVisible({ timeout: 3000 });
-    });
+    await known('D-15.4', async () => expect(view(page)).toContainText(/VulnerabilityBlocksPromotion|SbomMissing/, { timeout: 3000 }));
+    await known('D-15.5', async () => expect(btn(page, 'Plan the upgrade')).toBeVisible({ timeout: 3000 }));
   });
   test('[UC-SECURITY-LENS] edge: an unknown advisory is said so', async ({ page }) => {
-    await known('D-15', async () => unknownEntity(page, '#/vulnerabilities/CVE-0000-00000'));
+    await known('D-15.9', async () => unknownEntity(page, '#/vulnerabilities/CVE-0000-00000'));
   });
 });
 

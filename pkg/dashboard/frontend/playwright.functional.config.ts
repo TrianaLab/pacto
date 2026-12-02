@@ -19,6 +19,7 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: BASE,
+    actionTimeout: 5_000, // a missing control fails its known() check in seconds, not at the test timeout
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     ...(process.env.PACTO_TOKEN ? { extraHTTPHeaders: { Authorization: `Bearer ${process.env.PACTO_TOKEN}` } } : {}),

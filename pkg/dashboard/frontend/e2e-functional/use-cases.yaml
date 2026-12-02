@@ -47,8 +47,8 @@ usecases:
     actions: [Request (preview), Use in a service, Use an offering, See the contract change, Back, Details of]
     sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
     ops: [fleet-providers, fleet-entities]
-    cli: [pacto claim, pacto block plan]
-    mcp: [pacto_catalog_revision]
+    cli: [pacto block plan]
+    mcp: [pacto_catalog_revision, pacto_create_infrastructure]
     stories: [461, 462, 515-S5, 515-S9, 515-S10, 515-S11]
     docs: [Create infrastructure]
   - id: UC-OFFER-ACCEPT
@@ -58,8 +58,6 @@ usecases:
     actions: [Review and accept, Accept and sign, Cancel]
     sections: ['Wrap as an offering', 'Touched by Pacto']
     ops: [fleet-accept, fleet-accept-execute]
-    cli: [pacto accept]
-    mcp: [pacto_accept]
     stories: [515-S3, 515-S4]
   - id: UC-OFFER-AUTHOR
     title: Create, retire or delete an offering and its producer from the Build area
@@ -67,7 +65,9 @@ usecases:
     routes: [build-new, build-goal-offer]
     actions: [+ New offering, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
+    ops: [block-check, block-get, block-list, block-plan, block-publish]
     cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block test]
+    mcp: [pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish, pacto_block_test]
     stories: [463, 515-S5b, 515-S8, 512-S7b, 515-S13]
     docs: [Create infrastructure]
   - id: UC-GP-CREATE
@@ -78,7 +78,7 @@ usecases:
     sections: ['Golden paths']
     ops: [fleet-create-service, fleet-create-service-accept]
     cli: [pacto init]
-    mcp: [pacto_create_service]
+    mcp: [pacto_block_plan, pacto_block_publish]
     stories: [465, 515-S6]
     docs: [Describe a service]
   - id: UC-GP-ACCEPT
@@ -94,8 +94,6 @@ usecases:
     routes: [service-inferred, service-declare]
     actions: [Save draft, Accept, Declare it, Withdraw draft]
     ops: [fleet-declare, fleet-declare-accept]
-    cli: [pacto declare]
-    mcp: [pacto_declare]
     stories: [508-S2, 508-S2a, 509-S1, 509-S3, 509-S4, 513-S3, 513-S5, 513-S6, 513-S7, 513-S8]
     docs: [Describe a service]
   - id: UC-CHECK-CHANGE
@@ -117,7 +115,7 @@ usecases:
     sections: ['Delivery:', 'Delivery, redesigned', 'Delivery as a live map', 'Stage page']
     ops: [delivery-plan, delivery-propose, delivery-progress, delivery-inflight]
     cli: [pacto delivery, pacto delivery plan, pacto delivery propose, pacto delivery ladder, pacto delivery ladder confirm, pacto delivery status, pacto delivery types, pacto delivery candidates, pacto delivery targets, pacto delivery targets publish]
-    mcp: [pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_operation_types, pacto_delivery_status, pacto_delivery_candidates]
+    mcp: [pacto_promote, pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_operation_types, pacto_delivery_status, pacto_delivery_candidates]
     stories: [466, 511-S1, 511-S5, 511-S6, 514-S6, 511-S4]
     docs: [Deliver a change]
   - id: UC-APPROVE
@@ -170,13 +168,30 @@ usecases:
     title: Lay out environments and gates on the Build map, reorder and remove them, read the generated Code
     kind: write
     routes: [build, build-code, build-envs]
-    actions: [Visual, '{ } Code', + New gate, Public web service, Database for a service, postgresql, bucket, queue, certificate, cache, observability, Form, Move, Remove dev]
+    actions: [Visual, '{ } Code', + New gate, Public web service, Database for a service, postgresql, bucket, queue, certificate, cache, observability, Form, Move, Remove dev, Remove test]
     sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
     ops: [delivery-environments, delivery-lifecycle]
     cli: [pacto delivery environments, pacto delivery lifecycle]
     mcp: [pacto_delivery_environments, pacto_delivery_lifecycle]
     stories: [467, 511-S5]
     docs: [Deliver a change]
+  - id: UC-BUILD-WRITE
+    title: Build writes on the Build map - drag a gate onto a line, create an offering, golden path, environment, ladder or gate through the block plan and publish
+    kind: write
+    routes: [build, build-new, build-goal-offer]
+    stories: [510-S10]
+  - id: UC-VERSION-HISTORY
+    title: Read a contract's version history - filter by signer, range, jump and breaking, page its keys and environments, compare two revisions with ?compare=
+    kind: read
+    routes: [contract, revision, compare]
+  - id: UC-EXPLAIN-CAUSE
+    title: Every problem mark (the ▲ ? ✕ explain-cause glyphs) opens the drill or the explanation of its cause
+    kind: read
+    routes: [service, contract, revision, compare, cluster, external, golden-path, offering, owner, domain, person, target, repository, service-inferred, home-drill]
+  - id: UC-SEARCH-SUGGEST
+    title: Every input the mockup suggests on (the top search, revision pickers, service pickers) lists matches for a prefix and says when nothing matches
+    kind: read
+    routes: [home, home-team, home-cluster, home-security, home-externals, me, graph, changes, contract, revision, offering-create]
   - id: UC-ADD-CLUSTER
     title: Add a cluster (the install command for a member) and read what Pacto found on it
     kind: write
@@ -184,7 +199,7 @@ usecases:
     actions: [Add a cluster, What Pacto found at install, hubcontrol plane]
     ops: [get-fleet-clusters, get-fleet-clusters-install]
     cli: [pacto cluster, pacto cluster approve, pacto cluster install, pacto cluster list, pacto cluster map-groups, pacto cluster remove]
-    mcp: [pacto_cluster_list]
+    mcp: [pacto_cluster_list, pacto_fleet_clusters]
     stories: [510-S5, 514-S1, 514-S2, 514-S3, 514-S4, 514-S5, 514-S7]
     docs: [Several clusters]
   - id: UC-CONNECT-SOURCE
@@ -241,7 +256,7 @@ usecases:
     routes: [repository]
     actions: [Turn badges off]
     sections: ['Repositories:']
-    cli: [pacto ci init]
+    cli: [pacto ci init, pacto ci comment]
     stories: [508-S8, 508-S9, 515-S13a]
     docs: [Check a change in CI]
   - id: UC-WELCOME
@@ -273,7 +288,7 @@ usecases:
     actions: [Agent prompt, '{ } Code']
     sections: ['Agent prompts', 'Agents:', 'One page header for every route']
     cli: [pacto agent, pacto mcp]
-    mcp: [pacto_capabilities, pacto_skill, pacto_schema]
+    mcp: [pacto_capabilities, pacto_skill, pacto_schema, pacto_feedback]
     stories: [473, 510-S9, 510-S10, 515-S12]
   - id: UC-PUBLISH
     title: Publish contract versions (from CI or the CLI) and read what was published
@@ -288,8 +303,8 @@ usecases:
     title: Write, validate and document a contract with the CLI or an agent
     kind: parity
     routes: [contract]
-    cli: [pacto validate, pacto generate, pacto doc, pacto explain, pacto graph, pacto tui, pacto version, pacto completion, pacto run]
-    mcp: [pacto_create, pacto_edit, pacto_check, pacto_schema]
+    cli: [pacto validate, pacto generate, pacto doc, pacto explain, pacto graph, pacto skills, pacto version, pacto completion, pacto run]
+    mcp: [pacto_edit, pacto_check, pacto_schema]
     stories: [508-S1, 508-S4, 508-S5, 513-S1, 513-S2]
     docs: [Describe a service]
   - id: UC-EVIDENCE
@@ -332,7 +347,7 @@ usecases:
     routes: [delivery-history]
     ops: [delivery-refusals]
     cli: [pacto delivery refusals, pacto delivery explain]
-    mcp: [pacto_delivery_refusals, pacto_delivery_explain]
+    mcp: [pacto_delivery_refusals, pacto_delivery_explain, pacto_investigate]
     stories: [512-S7]
     docs: [Troubleshooting and limits]
   # ---- read paths ----

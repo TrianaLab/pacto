@@ -69,7 +69,7 @@ test.describe('UC-BREAK-GLASS', () => {
     await expect(bg, 'the service offers break-glass').toBeVisible();
     await bg.click();
     await expect(dialog(page)).toContainText(/approv/i);
-    await known('D-08', async () => { await expect(dialog(page).locator('textarea, input').first(), 'break-glass asks for its reason').toBeVisible({ timeout: 3000 }); });
+    await known('D-08.14', async () => { await expect(dialog(page).locator('textarea, input').first(), 'break-glass asks for its reason').toBeVisible({ timeout: 3000 }); });
   });
   test('[UC-BREAK-GLASS] edge: break-glass without a reason is refused', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
@@ -92,7 +92,7 @@ test.describe('UC-DAY2-OP', () => {
   test('[UC-DAY2-OP] edge: an operation the dashboard cannot run yet says so instead of pretending, and runs nothing', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
     await view(page).getByRole('button', { name: 'Restart', exact: true }).first().click();
-    await known('D-08', async () => {
+    await known('D-08.4', async () => {
       await expect(dialog(page), 'Restart plans a governed operation (the mockup: plan, impact, who may run it, confirm)').not.toContainText('does not run this operation yet', { timeout: 3000 });
     });
     const r = await api(page, 'POST', '/api/delivery/operations', { namespace: NS, type: 'no-such-type-e2e', service: 'legacy-billing' });

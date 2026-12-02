@@ -16,23 +16,23 @@ test.describe('UC-OFFER-REQUEST', () => {
     await open(page, `#/offerings/${OFFER}/create?step=1`);
     const svc = view(page).locator('input[name=svc]');
     await expect(svc).toBeEditable();
-    await known('D-01', async () => { const s = await suggest(page, svc, 'pa'); expect(s.length, 'the service field suggests services for a prefix').toBeGreaterThan(0); expect(s.join(' ')).toMatch(/payments/); });
-    await known('D-02', async () => {
+    { const s = await suggest(page, svc, 'pa'); expect(s.length, 'the service field suggests services for a prefix').toBeGreaterThan(0); expect(s.join(' ')).toMatch(/payments/); }
+    {
       const v = view(page).locator('fieldset.ci-envv :is(input, select)').first();
       await expect(v, 'an offering parameter is editable').toBeEnabled({ timeout: 3000 });
-    });
-    await known('D-03', async () => {
+    }
+    {
       await svc.fill('payments-service'); await svc.press('Enter');
       await view(page).getByRole('link', { name: 'See the contract change' }).click();
       await expect(view(page).locator('[data-arrives]')).toHaveCount(0, { timeout: 3000 });
-      await expect(view(page).locator('pre, .code').first(), 'the plan preview shows the contract change').toContainText(/payments-service|claims|offering/);
-    });
+      await expect(view(page).locator('pre, .code').filter({ visible: true }).first(), 'the plan preview shows the contract change').toContainText(/payments-service|claims|offering/);
+    }
   });
   test('[UC-OFFER-REQUEST] edge: an unknown offering is said so, a value outside its range is refused with its code', async ({ page }) => {
     await open(page, '#/offerings/no-such-offering-e2e/create?step=1');
     await expect(view(page)).toContainText('No offering named no-such-offering-e2e');
     await open(page, `#/offerings/${OFFER}/create?step=1`);
-    await known('D-02', async () => {
+    await known('D-02.3', async () => {
       const n = view(page).locator('fieldset.ci-envv input[type=number]').first();
       await expect(n).toBeEnabled({ timeout: 3000 });
       await n.fill('999999'); await n.blur();
@@ -50,8 +50,8 @@ test.describe('UC-OFFER-ACCEPT', () => {
   });
   test('[UC-OFFER-ACCEPT] edge: accepting an unknown service or executing without the planned intent is refused with a code', async ({ page }) => {
     await open(page, '#/offerings');
-    await known('D-28', async () => refusedWithReason(await api(page, 'POST', '/api/fleet/accept', { serviceKey: 'service:no-such-e2e' })));
-    await known('D-28', async () => refusedWithReason(await api(page, 'POST', '/api/fleet/accept/execute', { serviceKey: 'service:no-such-e2e', intentDigest: 'sha256:00', mode: 'sign' })));
+    await known('D-28.1', async () => refusedWithReason(await api(page, 'POST', '/api/fleet/accept', { serviceKey: 'service:no-such-e2e' })));
+    await known('D-28.2', async () => refusedWithReason(await api(page, 'POST', '/api/fleet/accept/execute', { serviceKey: 'service:no-such-e2e', intentDigest: 'sha256:00', mode: 'sign' })));
   });
 });
 
@@ -67,11 +67,12 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: retiring or deleting an offering shows who it affects first, and its history pages', async ({ page }) => {
     await open(page, `#/offerings/${OFFER}`);
     await act(page, 'Delete offering');
-    await known('D-04', async () => {
-      const d = page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
-      await expect(d, 'Delete offering opens a confirm with its impact').toBeVisible({ timeout: 3000 });
-      await expect(d).toContainText(/consumer|uses|affect|impact|cannot|refus/i);
-    });
+    const d = page.locator('[role=dialog]:visible, dialog[open], .dlg:visible').last();
+    await known('D-04.1', async () => expect(d, 'Delete offering opens a confirm').toBeVisible({ timeout: 3000 }));
+    await known('D-04.2', async () => expect(d, 'the confirm names its impact').toContainText(/consumer|uses|affect|impact|cannot|refus/i, { timeout: 3000 }));
+    await open(page, `#/offerings/${OFFER}`);
+    await act(page, 'Retire offering');
+    await expect(d, 'Retire offering opens a confirm').toBeVisible({ timeout: 3000 });
   });
 });
 

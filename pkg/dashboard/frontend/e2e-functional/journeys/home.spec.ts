@@ -88,7 +88,7 @@ test.describe('UC-CHECK-CHANGE', () => {
 test.describe('UC-GLOSSARY', () => {
   test('[UC-GLOSSARY] happy: the glossary defines terms', async ({ page }) => {
     await page.goto('?live=0#/glossary');
-    await known('D-25', async () => { await expect(view(page).locator('h1')).toBeVisible({ timeout: 10_000 }); await expect(view(page).locator('dt, dfn, h2, h3').first()).toBeVisible({ timeout: 3000 }); });
+    { await expect(view(page).locator('h1')).toBeVisible({ timeout: 10_000 }); await expect(view(page).locator('dt, dfn, h2, h3').first()).toBeVisible({ timeout: 3000 }); }
   });
   test('[UC-GLOSSARY] edge: a term link on a page opens its definition', async ({ page }) => {
     await open(page, '#/offerings');
@@ -134,10 +134,10 @@ test.describe('UC-LEGACY-READS', () => {
   test('[UC-LEGACY-READS] happy: the service list and sources reads answer', async ({ page }) => {
     await open(page, '#/');
     const s = await api(page, 'GET', '/api/sources'); expect(s.status).toBe(200);
-    await known('D-27', async () => { const r = await api(page, 'GET', '/api/services'); expect(r.status, '/api/services is served').toBe(200); });
+    await known('D-27.1', async () => { const r = await api(page, 'GET', '/api/services'); expect(r.status, '/api/services is served').toBe(200); });
   });
   test('[UC-LEGACY-READS] edge: an unknown service read is a 404 problem', async ({ page }) => {
     await open(page, '#/');
-    await known('D-27', async () => { const r = await api(page, 'GET', '/api/services/no-such-e2e'); expect(r.status).toBe(404); expect(typeof r.body, 'a problem document, not the router 404').toBe('object'); });
+    await known('D-27.2', async () => { const r = await api(page, 'GET', '/api/services/no-such-e2e'); expect(r.status).toBe(404); expect(typeof r.body, 'a problem document, not the router 404').toBe('object'); });
   });
 });

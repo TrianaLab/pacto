@@ -12,19 +12,19 @@ test.describe('UC-ENVIRONMENTS', () => {
     await open(page, '#/build');
     await expect(view(page)).toContainText('Platform map');
     await open(page, '#/build?mode=code');
-    await known('D-26', async () => expect(view(page).locator('pre, .code, textarea').first(), '?mode=code shows the YAML').toBeVisible({ timeout: 3000 }));
+    await expect(view(page).getByLabel('Platform map declarations, YAML'), '?mode=code shows the YAML').toBeVisible();
     await open(page, '#/build/environments');
     await expect(view(page)).toContainText('Ladders');
     await expect(view(page)).toContainText('Environments');
   });
   test('[UC-ENVIRONMENTS] edge: reordering an environment changes the ladder and removing one asks first', async ({ page }) => {
     await open(page, '#/build/environments');
-    await known('D-16', async () => {
+    {
       const mv = view(page).getByRole('button', { name: /^Move .* later$/ }).first();
       await expect(mv).toBeEnabled({ timeout: 3000 });
       const before = await view(page).innerText(); await mv.click();
       await expect.poll(() => view(page).innerText()).not.toBe(before);
-    });
+    }
     const env = await api(page, 'GET', '/api/delivery/environments');
     expect(env.status).toBe(200);
   });
@@ -37,7 +37,7 @@ test.describe('UC-SHARE-CATALOG', () => {
   });
   test('[UC-SHARE-CATALOG] edge: removing an imported catalog asks first', async ({ page }) => {
     await open(page, '#/build/registry');
-    await known('D-17', async () => { await btn(page, 'Remove imported catalog').click({ timeout: 3000 }); await expect(dialog(page)).toBeVisible({ timeout: 3000 }); });
+    await known('D-17.1', async () => { await btn(page, 'Remove imported catalog').click({ timeout: 3000 }); await expect(dialog(page)).toBeVisible({ timeout: 3000 }); });
   });
 });
 
@@ -50,7 +50,8 @@ test.describe('UC-WELCOME', () => {
   test('[UC-WELCOME] edge: choosing the production gate is reflected, and copy-as-Markdown answers', async ({ page }) => {
     await open(page, '#/welcome');
     const use = btn(page, 'Use Production gate');
-    await known('D-18', async () => { await expect(use).toBeVisible({ timeout: 3000 }); const b = await view(page).innerText(); await use.click(); await expect.poll(() => view(page).innerText()).not.toBe(b); });
+    await expect(use).toBeVisible({ timeout: 3000 });
+    { const b = await view(page).innerText(); await use.click({ timeout: 3000 }); await expect.poll(() => view(page).innerText()).not.toBe(b); }
   });
 });
 
@@ -104,7 +105,7 @@ test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: settings show the installation and edit a value through the form', async ({ page }) => {
     await open(page, '#/settings');
     await expect(view(page)).toContainText('Pacto governs itself');
-    await known('D-20', async () => {
+    await known('D-20.1', async () => {
       const f = view(page).locator('input:not([type=hidden]):not([type=checkbox]):not([readonly]):not([disabled])').first();
       await expect(f, 'a setting is editable').toBeVisible({ timeout: 3000 });
       await f.fill('7'); await expect(f).toHaveValue('7');

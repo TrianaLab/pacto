@@ -35,7 +35,9 @@ async function toolsOf(mode: string[]): Promise<string[]> {
   const a = (await mcp(mode, [{ jsonrpc: '2.0', id: 2, method: 'tools/list' }])).get(2);
   const names = (a?.result?.tools || []).map((t: { name: string }) => t.name); listed.set(k, names); return names;
 }
-const MODE_OF = (t: string): string | null => (/^pacto_(publish|publish_plan)$/.test(t) ? '--publish' : /^pacto_fleet_|^pacto_impact$|^pacto_stats$|^pacto_cluster_list$/.test(t) ? '--fleet' : /^pacto_delivery_/.test(t) ? '--delivery' : /^pacto_catalog/.test(t) ? '--root' : /^pacto_skill$/.test(t) ? 'bundle' : /^pacto_create_service$/.test(t) ? 'http' : null); // pacto_create_service is registered over HTTP only (internal/mcp/server.go)
+const PROMPTS = /^pacto_(create_infrastructure|promote|investigate)$/; // MCP prompts (prompts/list), not tools
+async function promptsOf(): Promise<string[]> { const a = (await mcp([], [{ jsonrpc: '2.0', id: 3, method: 'prompts/list' }])).get(3); return (a?.result?.prompts || []).map((t: { name: string }) => t.name); }
+const MODE_OF = (t: string): string | null => (PROMPTS.test(t) ? 'prompt' : /^pacto_(publish|publish_plan)$/.test(t) ? '--publish' : /^pacto_fleet_|^pacto_impact$|^pacto_stats$|^pacto_cluster_list$/.test(t) ? '--fleet' : /^pacto_delivery_/.test(t) ? '--delivery' : /^pacto_catalog/.test(t) ? '--root' : /^pacto_skill$/.test(t) ? 'bundle' : /^pacto_create_service$/.test(t) ? 'http' : null); // pacto_create_service is registered over HTTP only (internal/mcp/server.go)
 
 for (const uc of CAT.usecases.filter((u) => u.cli?.length || u.mcp?.length)) {
   test.describe(`${uc.id} parity`, () => {
@@ -45,7 +47,8 @@ for (const uc of CAT.usecases.filter((u) => u.cli?.length || u.mcp?.length)) {
       const help = (uc.mcp || []).length ? run(['mcp', '--help']).stdout : '';
       for (const t of uc.mcp || []) {
         const mode = MODE_OF(t);
-        if (mode === null || mode === '--publish') expect(await toolsOf(mode ? [mode] : []), `pacto mcp ${mode || ''} lists ${t}`).toContain(t);
+        if (mode === 'prompt') expect(await promptsOf(), `pacto mcp serves the prompt ${t}`).toContain(t);
+        else if (mode === null || mode === '--publish') expect(await toolsOf(mode ? [mode] : []), `pacto mcp ${mode || ''} lists ${t}`).toContain(t);
         else if (mode === 'bundle') expect(help, `pacto mcp --help documents the bundle tools (${t})`).toContain(t);
         else expect(help, `pacto mcp --help has the ${mode} mode that serves ${t}`).toContain(mode);
       }
