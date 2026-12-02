@@ -9,7 +9,6 @@ crawler:
   - { defect: D-08, match: '^service(-inferred|-declare)?@\d+ (text:Replicas|toggle:Restart the)' }
   - { defect: D-16, match: '^build-envs@\d+ ' }
   - { defect: D-20, match: '^settings@\d+ ' }
-  - { defect: D-24, match: '^service-declare@\d+ toggle:Accept (\*\.\*|service\.\*)$' }
   - { defect: D-26, match: '^build-code@\d+ text:Platform map declarations' }
   - { defect: D-31, match: '^(service|contract|revision|compare|cluster|external|golden-path|offering|owner|source|stage)@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-32, match: '^(home(-[a-z]+)?|me|graph)@\d+ text:Search$', got: 'no suggestions' }

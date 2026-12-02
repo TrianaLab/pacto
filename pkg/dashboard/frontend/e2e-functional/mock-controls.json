@@ -6,11 +6,11 @@
   },
   "button:Action: * ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Actor: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: List every production promotion ap": {
    "kind": "button",
@@ -28,7 +28,7 @@
   },
   "button:Digest": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:NDJSON": {
    "kind": "button",
@@ -40,7 +40,7 @@
   },
   "button:Object: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Previous (k)": {
    "kind": "button",
@@ -48,7 +48,7 @@
   },
   "button:Registry: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Save this *": {
    "kind": "button",
@@ -56,25 +56,25 @@
   },
   "button:Service or block: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Signature: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Time: Oct # – Nov # ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:digest": {
    "kind": "button",
    "eff": "dom+scroll"
   },
-  "button:subject hidden by the filtersit exists; * a filt": {
+  "button:subject hidden by the filtersit exists; clear a ": {
    "kind": "button",
    "eff": "nav+dom+scroll+focus"
   },
@@ -130,7 +130,7 @@
   },
   "button:Agent prompt: List every production promotion ap": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: List every production promotion ap > text:Prompt text, editable": {
    "kind": "text",
@@ -168,7 +168,7 @@
   },
   "button:Save this *": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Service or block: Everything ▾": {
    "kind": "button",
@@ -184,19 +184,19 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:digest": {
    "kind": "button",
    "eff": "dom+scroll"
   },
-  "button:subject hidden by the filtersit exists; * a filt": {
+  "button:subject hidden by the filtersit exists; clear a ": {
    "kind": "button",
    "eff": "nav+dom+scroll+focus"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "link:Chain": {
    "kind": "link",
@@ -234,11 +234,11 @@
  "audit@1440": {
   "button:Action: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Actor: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: List every production promotion ap": {
    "kind": "button",
@@ -252,7 +252,7 @@
   },
   "button:CSV": {
    "kind": "button",
-   "eff": "dom+download"
+   "eff": "dom+scroll+download"
   },
   "button:Copy digest sha#a#b": {
    "kind": "button",
@@ -352,11 +352,11 @@
   },
   "button:Digest": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:NDJSON": {
    "kind": "button",
-   "eff": "dom+download"
+   "eff": "dom+scroll+download"
   },
   "button:Next page": {
    "kind": "button",
@@ -364,7 +364,7 @@
   },
   "button:Object: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Previous page": {
    "kind": "button",
@@ -372,7 +372,7 @@
   },
   "button:Registry: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Save this *": {
    "kind": "button",
@@ -380,23 +380,23 @@
   },
   "button:Service or block: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Signature: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Time: Oct # – Nov # ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:digest": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -478,7 +478,7 @@
   },
   "button:Agent prompt: List every production promotion ap": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: List every production promotion ap > text:Prompt text, editable": {
    "kind": "text",
@@ -612,7 +612,7 @@
   },
   "button:Save this *": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Service or block: Everything ▾": {
    "kind": "button",
@@ -628,7 +628,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:digest": {
    "kind": "button",
@@ -636,7 +636,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "link:*@#": {
    "kind": "link",
@@ -706,7 +706,7 @@
  "build-code@1440": {
   "button:*": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Build the platform map with me: wh": {
    "kind": "button",
@@ -742,15 +742,15 @@
   },
   "button:Gates #": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Offerings #": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Recipes": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Starter catalog #": {
    "kind": "button",
@@ -762,15 +762,15 @@
   },
   "button:XRD *": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:a database and an optional cache: # slots, fille": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:a route with TLS and a DNS record: # slots, fill": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -780,7 +780,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:everything Pacto *": {
+  "link:everything Pacto found": {
    "kind": "link",
    "eff": "nav"
   },
@@ -812,7 +812,7 @@
   },
   "button:Agent prompt: Help me build the first blocks of ": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Help me build the first blocks of  > text:Prompt text, editable": {
    "kind": "text",
@@ -822,11 +822,11 @@
   },
   "button:Create▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Expose the dashboard": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Found, not accepted #": {
    "kind": "button",
@@ -850,7 +850,7 @@
   },
   "button:Visual": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:XRD *": {
    "kind": "button",
@@ -872,7 +872,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:everything Pacto *": {
+  "link:everything Pacto found": {
    "kind": "link",
    "eff": "nav"
   },
@@ -890,7 +890,7 @@
  "build-envs@1440": {
   "button:*": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:* > text:Find a target or environment in *": {
    "kind": "text",
@@ -1012,43 +1012,43 @@
   },
   "button:Gate into *: check": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into *: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into audit: person": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into edge: budget": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into edge: waves": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: person": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: readiness #": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into staging: check": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into staging: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Move * earlier": {
    "kind": "button",
@@ -1156,7 +1156,7 @@
   },
   "button:Why *?": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why *? > text:Find a target or environment in *": {
    "kind": "text",
@@ -1166,7 +1166,7 @@
   },
   "button:Why audit?": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why audit? > text:Find a target or environment in audit": {
    "kind": "text",
@@ -1176,7 +1176,7 @@
   },
   "button:Why dev?": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why dev? > text:Find a target or environment in *": {
    "kind": "text",
@@ -1196,7 +1196,7 @@
   },
   "button:Why production?": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why production? > text:Find a target or environment in *": {
    "kind": "text",
@@ -1206,7 +1206,7 @@
   },
   "button:Why staging?": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why staging? > text:Find a target or environment in *": {
    "kind": "text",
@@ -1216,7 +1216,7 @@
   },
   "button:audit": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:audit > text:Find a target or environment in audit": {
    "kind": "text",
@@ -1226,7 +1226,7 @@
   },
   "button:dev": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:dev > text:Find a target or environment in *": {
    "kind": "text",
@@ -1246,7 +1246,7 @@
   },
   "button:production": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:production > text:Find a target or environment in *": {
    "kind": "text",
@@ -1256,7 +1256,7 @@
   },
   "button:staging": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:staging > text:Find a target or environment in *": {
    "kind": "text",
@@ -1646,7 +1646,7 @@
   },
   "button:Why dev?": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why dev? > text:Find a target or environment in *": {
    "kind": "text",
@@ -1696,7 +1696,7 @@
   },
   "button:dev": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:dev > text:Find a target or environment in *": {
    "kind": "text",
@@ -1736,7 +1736,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "link:#Choices": {
    "kind": "link",
@@ -2168,7 +2168,7 @@
  "build-registry@390": {
   "button:Agent prompt: Remove imported catalog: *": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Remove imported catalog: * > text:Prompt text, editable": {
    "kind": "text",
@@ -2178,11 +2178,11 @@
   },
   "button:Remove imported catalog": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "link:#-#-# · * production": {
    "kind": "link",
@@ -2244,15 +2244,15 @@
  "build@1440": {
   "button:*": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:*# offerings · # ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:*# offerings · # ladder✕ refusal": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:+ New *": {
    "kind": "button",
@@ -2260,7 +2260,7 @@
   },
   "button:+ New ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Agent prompt: Help me build the first blocks of ": {
    "kind": "button",
@@ -2286,15 +2286,15 @@
   },
   "button:Gates #": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Golden paths # · bundle offerings for * services": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:List": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Map": {
    "kind": "button",
@@ -2302,51 +2302,51 @@
   },
   "button:More for *": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:More for audit": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:More for dev": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:More for edge": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:More for production": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:More for staging": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Offerings #": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Open the data ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Open the edge ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the regulated ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the web ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Recipes": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Starter catalog #": {
    "kind": "button",
@@ -2358,51 +2358,51 @@
   },
   "button:XRD *": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:a database and an optional cache: # slots, fille": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:a route with TLS and a DNS record: # slots, fill": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:audit# offerings · # ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:data: * · would hold #": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:dev# offerings · # ladders": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:edge# offerings · # ladder✕ refusal": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:edge: * · would hold #": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:production# offerings · # ladders✕ refusal": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:regulated: *, * · would hold #": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:regulated: *, readiness-# *, *": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:staging# offerings · # ladders✕ refusal": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -2436,7 +2436,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:everything Pacto *": {
+  "link:everything Pacto found": {
    "kind": "link",
    "eff": "nav"
   },
@@ -2464,11 +2464,11 @@
   },
   "button:+ New ladder": {
    "kind": "button",
-   "eff": "nav+dom+scroll"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Agent prompt: Help me build the first blocks of ": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Help me build the first blocks of  > text:Prompt text, editable": {
    "kind": "text",
@@ -2478,11 +2478,11 @@
   },
   "button:Create▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Expose the dashboard": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Found, not accepted #": {
    "kind": "button",
@@ -2498,7 +2498,7 @@
   },
   "button:List": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Map": {
    "kind": "button",
@@ -2510,19 +2510,19 @@
   },
   "button:Open the data ladder": {
    "kind": "button",
-   "eff": "nav+dom+scroll+focus"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the edge ladder": {
    "kind": "button",
-   "eff": "nav+dom+scroll"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Open the regulated ladder": {
    "kind": "button",
-   "eff": "nav+dom+scroll+focus"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the web ladder": {
    "kind": "button",
-   "eff": "nav+dom+scroll"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Recipes": {
    "kind": "button",
@@ -2550,11 +2550,11 @@
   },
   "button:audit# offerings · regulated": {
    "kind": "button",
-   "eff": "nav+dom+scroll+focus"
+   "eff": "nav+dom+scroll"
   },
   "button:dev# offerings · web, data, regulated": {
    "kind": "button",
-   "eff": "nav+dom+scroll+focus"
+   "eff": "nav+dom+scroll"
   },
   "button:edge# offerings · edge": {
    "kind": "button",
@@ -2570,7 +2570,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:New *": {
    "kind": "link",
@@ -2600,7 +2600,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:everything Pacto *": {
+  "link:everything Pacto found": {
    "kind": "link",
    "eff": "nav"
   },
@@ -2640,7 +2640,7 @@
   },
   "button:Coverage by kind of evidenceworkloads, edges, tr": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Why?": {
    "kind": "button",
@@ -2658,7 +2658,7 @@
    "kind": "button",
    "eff": "nav+dom"
   },
-  "button:subject hidden by the filtersit exists; * a filt": {
+  "button:subject hidden by the filtersit exists; clear a ": {
    "kind": "button",
    "eff": "nav+dom"
   },
@@ -2668,11 +2668,11 @@
   },
   "button:▲ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:✕ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:# services✕ # ▲ #✕ # ▲ # services · ✕ # ▲": {
    "kind": "link",
@@ -2718,7 +2718,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:changed without a *#dd#adb": {
    "kind": "button",
@@ -2732,17 +2732,17 @@
    "kind": "button",
    "eff": "nav+dom"
   },
-  "button:subject hidden by the filtersit exists; * a filt": {
+  "button:subject hidden by the filtersit exists; clear a ": {
    "kind": "button",
    "eff": "nav+dom"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:▲ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:✕ explain cause": {
    "kind": "button",
@@ -2856,7 +2856,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Workload, state and capabilitiesservice * · Depl": {
    "kind": "button",
@@ -2868,7 +2868,7 @@
   },
   "button:⌕Search / table view # changes": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -2888,7 +2888,7 @@
   },
   "button:✕ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:#x › # patches · #-#-# – #-#-#Collapse": {
    "kind": "link",
@@ -2982,11 +2982,19 @@
    "kind": "link",
    "eff": "nav"
   },
+  "link:domain": {
+   "kind": "link",
+   "eff": "nav"
+  },
   "link:interfaces": {
    "kind": "link",
    "eff": "nav"
   },
   "link:introduced in *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:owner": {
    "kind": "link",
    "eff": "nav"
   },
@@ -3082,11 +3090,11 @@
   },
   "button:Copy https://*/*/*/.*": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy sha#f#d#b#d#c#a#e#f#c#d#b#a#e#c#f#a#b#d#e#f": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Dependencies# · # * · # *": {
    "kind": "button",
@@ -3110,7 +3118,7 @@
   },
   "button:More actions": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Provenance, signature and software inventoryveri": {
    "kind": "button",
@@ -3138,7 +3146,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # changes": {
    "kind": "button",
@@ -3154,11 +3162,11 @@
   },
   "button:✕ Runtime conforms: # conformance checks fail: e": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:✕ Runtime conforms: no, # conformance checks fai": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:✕ explain cause": {
    "kind": "button",
@@ -3256,11 +3264,19 @@
    "kind": "link",
    "eff": "nav"
   },
+  "link:domain": {
+   "kind": "link",
+   "eff": "nav"
+  },
   "link:interfaces": {
    "kind": "link",
    "eff": "nav"
   },
   "link:introduced in *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:owner": {
    "kind": "link",
    "eff": "nav"
   },
@@ -3400,7 +3416,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Workload, state and capabilitiesservice * · Depl": {
    "kind": "button",
@@ -3424,7 +3440,7 @@
   },
   "button:▲ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:#x › # patches · #-#-# – #-#-#Expand": {
    "kind": "link",
@@ -3494,7 +3510,15 @@
    "kind": "link",
    "eff": "nav"
   },
+  "link:domain": {
+   "kind": "link",
+   "eff": "nav"
+  },
   "link:interfaces": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:owner": {
    "kind": "link",
    "eff": "nav"
   },
@@ -3586,11 +3610,11 @@
   },
   "button:Copy https://*/*/*/.*": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy sha#b#b#d#c#a#e#f#c#d#b#a#e#c#f#a#b#d#e#f#a": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Dependencies# · # * · # *": {
    "kind": "button",
@@ -3614,7 +3638,7 @@
   },
   "button:More actions": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Provenance, signature and software inventoryveri": {
    "kind": "button",
@@ -3642,7 +3666,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -3650,11 +3674,11 @@
   },
   "button:▲ Runtime conforms: PROBE_MISSING in *: explain ": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:▲ Runtime conforms: with warnings, PROBE_MISSING": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:▲ explain cause": {
    "kind": "button",
@@ -3736,7 +3760,15 @@
    "kind": "link",
    "eff": "nav"
   },
+  "link:domain": {
+   "kind": "link",
+   "eff": "nav"
+  },
   "link:interfaces": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:owner": {
    "kind": "link",
    "eff": "nav"
   },
@@ -3808,7 +3840,7 @@
  "delivery-autonomy@1440": {
   "button:*": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Agent prompt: Prepare the decision: Promote bill": {
    "kind": "button",
@@ -3864,19 +3896,19 @@
   },
   "button:Gate into *: check": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into *: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into audit: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into audit: person": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into edge: budget": {
    "kind": "button",
@@ -3888,23 +3920,23 @@
   },
   "button:Gate into production: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: person": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: readiness #": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: soak #h": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: vulnerabilities": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Hold": {
    "kind": "button",
@@ -3912,19 +3944,19 @@
   },
   "button:Open the data ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the edge ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the regulated ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the web ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Temporary": {
    "kind": "button",
@@ -3956,11 +3988,11 @@
   },
   "button:edge": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:production": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -4034,7 +4066,7 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Proposed from namespaces *-perf (# *). One signe": {
+  "link:Proposed from namespaces *-perf (# found). One s": {
    "kind": "link",
    "eff": "nav"
   },
@@ -4126,19 +4158,19 @@
   },
   "button:Open the data ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the edge ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the regulated ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the web ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Temporary": {
    "kind": "button",
@@ -4166,7 +4198,7 @@
   },
   "button:dev# change · # target": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:edge# changes · # targets": {
    "kind": "button",
@@ -4216,7 +4248,7 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Proposed from namespaces *-perf (# *). One signe": {
+  "link:Proposed from namespaces *-perf (# found). One s": {
    "kind": "link",
    "eff": "nav"
   },
@@ -4312,7 +4344,7 @@
   },
   "button:Agent prompt: Withdraw request: *": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Withdraw request: * > text:Prompt text, editable": {
    "kind": "text",
@@ -4334,11 +4366,11 @@
   },
   "button:Withdraw request": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "link:Back to Delivery": {
    "kind": "link",
@@ -4368,23 +4400,23 @@
   },
   "button:Copy oci://*/*:#@sha#b#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy oci://*/*:#@sha#b#a#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy oci://*/*:#@sha#bbebaf#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy oci://*/*:#@sha#c#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy oci://*/*:#@sha#ca#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy oci://*/*:#@sha#cbc#a#": {
    "kind": "button",
@@ -4494,7 +4526,7 @@
   },
   "button:Copy oci://*/*:#@sha#c#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy oci://*/*:#@sha#ca#": {
    "kind": "button",
@@ -4592,7 +4624,7 @@
   },
   "button:Copy oci://*/*:#@sha#a#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy oci://*/*:#@sha#aebf#fe": {
    "kind": "button",
@@ -4612,11 +4644,11 @@
   },
   "button:Copy oci://*/*:#@sha#d#d#f#f": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy oci://*/*:#@sha#df": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy oci://*/*:#@sha#dfe#": {
    "kind": "button",
@@ -4640,7 +4672,7 @@
   },
   "button:Copy oci://*/*:#@sha#fc#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Next page": {
    "kind": "button",
@@ -4768,7 +4800,7 @@
  "delivery-stages@1440": {
   "button:*": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Agent prompt: Prepare the decision: Promote bill": {
    "kind": "button",
@@ -4824,19 +4856,19 @@
   },
   "button:Gate into *: check": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into *: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into audit: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into audit: person": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into edge: budget": {
    "kind": "button",
@@ -4848,23 +4880,23 @@
   },
   "button:Gate into production: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: person": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: readiness #": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: soak #h": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: vulnerabilities": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Hold": {
    "kind": "button",
@@ -4872,19 +4904,19 @@
   },
   "button:Open the data ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the edge ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the regulated ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the web ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Temporary": {
    "kind": "button",
@@ -4916,11 +4948,11 @@
   },
   "button:edge": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:production": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -4994,7 +5026,7 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Proposed from namespaces *-perf (# *). One signe": {
+  "link:Proposed from namespaces *-perf (# found). One s": {
    "kind": "link",
    "eff": "nav"
   },
@@ -5086,19 +5118,19 @@
   },
   "button:Open the data ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the edge ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the regulated ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Open the web ladder": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Temporary": {
    "kind": "button",
@@ -5126,7 +5158,7 @@
   },
   "button:dev# change · # target": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:edge# changes · # targets": {
    "kind": "button",
@@ -5176,7 +5208,7 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Proposed from namespaces *-perf (# *). One signe": {
+  "link:Proposed from namespaces *-perf (# found). One s": {
    "kind": "link",
    "eff": "nav"
   },
@@ -5264,19 +5296,19 @@
   },
   "button:Gate into *: check": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into *: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into audit: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into audit: person": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into edge: budget": {
    "kind": "button",
@@ -5288,23 +5320,23 @@
   },
   "button:Gate into production: impact": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: person": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: readiness #": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: soak #h": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Gate into production: vulnerabilities": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Hold": {
    "kind": "button",
@@ -5312,21 +5344,21 @@
   },
   "button:Open the data ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Open the edge ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Open the regulated ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Open the web ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
-  "button:Showing: * (your *) ▾": {
+  "button:Showing: * (your team) ▾": {
    "kind": "button",
    "eff": "dom+focus"
   },
@@ -5438,7 +5470,7 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Proposed from namespaces *-perf (# *). One signe": {
+  "link:Proposed from namespaces *-perf (# found). One s": {
    "kind": "link",
    "eff": "nav"
   },
@@ -5534,21 +5566,21 @@
   },
   "button:Open the data ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Open the edge ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Open the regulated ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Open the web ladder": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
-  "button:Showing: * (your *) ▾": {
+  "button:Showing: * (your team) ▾": {
    "kind": "button",
    "eff": "dom+focus"
   },
@@ -5594,7 +5626,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "link:# need you": {
    "kind": "link",
@@ -5628,7 +5660,7 @@
    "kind": "link",
    "eff": "current"
   },
-  "link:Proposed from namespaces *-perf (# *). One signe": {
+  "link:Proposed from namespaces *-perf (# found). One s": {
    "kind": "link",
    "eff": "nav"
   },
@@ -5656,11 +5688,11 @@
  "domain@1440": {
   "button:Services with errors# shown of #": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Teams that carry it# teams": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Why?": {
    "kind": "button",
@@ -5672,7 +5704,7 @@
   },
   "button:✕ *: # dependencies: explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:Home": {
    "kind": "link",
@@ -5730,15 +5762,15 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:✕ *: # dependencies: explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:*→ # calls · ✕ # broken→ # calls · ✕ # brokenide": {
    "kind": "link",
@@ -5818,11 +5850,11 @@
  "external-changes@390": {
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "link:*": {
    "kind": "link",
@@ -5878,7 +5910,7 @@
   },
   "button:✕ outage drill: what if it fails: explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:* v# (possible)* v# (possible": {
    "kind": "link",
@@ -5916,7 +5948,7 @@
  "external@390": {
   "button:Agent prompt: Claim the external system * for pa": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Claim the external system * for pa > text:Prompt text, editable": {
    "kind": "text",
@@ -5930,15 +5962,15 @@
   },
   "button:Take ownership of *": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -6194,7 +6226,7 @@
   },
   "button:Agent prompt: Retire golden path, Delete golden ": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Retire golden path, Delete golden  > text:Prompt text, editable": {
    "kind": "text",
@@ -6204,7 +6236,7 @@
   },
   "button:Delete golden path": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Download zip": {
    "kind": "button",
@@ -6216,7 +6248,7 @@
   },
   "button:Retire golden path": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Start from your terminal instead": {
    "kind": "button",
@@ -6224,11 +6256,11 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "link:Golden paths": {
    "kind": "link",
@@ -6340,7 +6372,7 @@
    "kind": "button",
    "eff": "dom+focus"
   },
-  "button:Every service it created# services, * square eac": {
+  "button:Every service it created# services, one square e": {
    "kind": "button",
    "eff": "dom+scroll"
   },
@@ -6370,15 +6402,15 @@
   },
   "button:▲ *: * · # explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:▲ readiness section: missing in the template: ex": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:✓ *: * · # explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:# services on *": {
    "kind": "link",
@@ -6476,7 +6508,7 @@
   },
   "button:Agent prompt: Retire golden path, Delete golden ": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Retire golden path, Delete golden  > text:Prompt text, editable": {
    "kind": "text",
@@ -6496,7 +6528,7 @@
   },
   "button:Agent prompt: Use in a service for golden path *": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Use in a service for golden path * > text:Prompt text, editable": {
    "kind": "text",
@@ -6510,15 +6542,15 @@
   },
   "button:Delete golden path": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
-  "button:Every service it created# services, * square eac": {
+  "button:Every service it created# services, one square e": {
    "kind": "button",
    "eff": "dom+scroll"
   },
   "button:Retire golden path": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:What Pacto writes": {
    "kind": "button",
@@ -6526,7 +6558,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:evidence recordedagent:claude#b": {
    "kind": "button",
@@ -6538,7 +6570,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:▲ *: * · # explain cause": {
    "kind": "button",
@@ -6628,11 +6660,11 @@
   },
   "button:Accept as golden path": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Agent prompt: Create a * service from the golden": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Create a * service from the golden > text:Prompt text, editable": {
    "kind": "text",
@@ -6642,7 +6674,7 @@
   },
   "button:Agent prompt: Prepare the decision: accept *": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Prepare the decision: accept * > text:Prompt text, editable": {
    "kind": "text",
@@ -6742,7 +6774,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:evidence *#b#fca": {
    "kind": "button",
@@ -6804,11 +6836,11 @@
   },
   "button:Cluster": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Colour services by their highest open vulnerabil": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Coverage and matchwhat runs vs its contract": {
    "kind": "button",
@@ -6816,7 +6848,7 @@
   },
   "button:Details": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Domain": {
    "kind": "button",
@@ -6824,7 +6856,7 @@
   },
   "button:Environment": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Fit the whole fleet": {
    "kind": "button",
@@ -6836,7 +6868,7 @@
   },
   "button:Names": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Needs attention ✕#▲#": {
    "kind": "button",
@@ -6844,23 +6876,23 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Only what contracts declare": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Services": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Team": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:What contracts declare and what runs, with the d": {
    "kind": "button",
@@ -6920,7 +6952,7 @@
   },
   "button:Details": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Domain": {
    "kind": "button",
@@ -6940,7 +6972,7 @@
   },
   "button:Names": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Needs attention ✕#▲#": {
    "kind": "button",
@@ -6960,7 +6992,7 @@
   },
   "button:Services": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Team": {
    "kind": "button",
@@ -6984,7 +7016,7 @@
   },
   "button:← Exit full screen": {
    "kind": "button",
-   "eff": "nav+dom+scroll"
+   "eff": "nav+dom"
   },
   "canvas:Fleet map grouped by *. The section under the ma": {
    "kind": "canvas",
@@ -7090,7 +7122,7 @@
   },
   "button:Colour services by their highest open vulnerabil": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Confirm placement": {
    "kind": "button",
@@ -7098,11 +7130,11 @@
   },
   "button:Details": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Domain": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Done today #": {
    "kind": "button",
@@ -7122,7 +7154,7 @@
   },
   "button:Groups": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Names": {
    "kind": "button",
@@ -7134,7 +7166,7 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
@@ -7146,7 +7178,7 @@
   },
   "button:Prompt to fix * of these": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Prompt to fix * of these > text:Prompt text, editable": {
    "kind": "text",
@@ -7160,7 +7192,7 @@
   },
   "button:Services": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Showing: * (your *) ▾": {
    "kind": "button",
@@ -7168,7 +7200,7 @@
   },
   "button:Team": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:What contracts declare and what runs, with the d": {
    "kind": "button",
@@ -7176,15 +7208,15 @@
   },
   "button:Whole fleet": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "error"
   },
   "button:Zoom in": {
    "kind": "button",
-   "eff": "scroll"
+   "eff": "dom+scroll"
   },
   "button:Zoom out": {
    "kind": "button",
-   "eff": "scroll"
+   "eff": "dom+scroll"
   },
   "button:⌕Listfine search over # services": {
    "kind": "button",
@@ -7192,7 +7224,7 @@
   },
   "canvas:Fleet map grouped by *. The section under the ma": {
    "kind": "canvas",
-   "eff": "none"
+   "eff": "dom"
   },
   "link:# critical advisory affects # services, # in *": {
    "kind": "link",
@@ -7266,7 +7298,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Use an offering in * of your services": {
+  "link:Use an offering in one of your services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -7444,7 +7476,7 @@
   },
   "button:Showing: * (your *) ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Team": {
    "kind": "button",
@@ -7460,11 +7492,11 @@
   },
   "button:Zoom in": {
    "kind": "button",
-   "eff": "scroll"
+   "eff": "dom+scroll"
   },
   "button:Zoom out": {
    "kind": "button",
-   "eff": "scroll"
+   "eff": "dom+scroll"
   },
   "button:⌕Listfine search over # services": {
    "kind": "button",
@@ -7472,7 +7504,7 @@
   },
   "canvas:Fleet map grouped by *. The section under the ma": {
    "kind": "canvas",
-   "eff": "none"
+   "eff": "dom"
   },
   "link:# critical advisory affects # services, # in *": {
    "kind": "link",
@@ -7546,7 +7578,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Use an offering in * of your services": {
+  "link:Use an offering in one of your services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -7746,11 +7778,11 @@
   },
   "button:Cluster": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Colour services by their highest open vulnerabil": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Confirm placement": {
    "kind": "button",
@@ -7758,7 +7790,7 @@
   },
   "button:Details": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Domain": {
    "kind": "button",
@@ -7786,7 +7818,7 @@
   },
   "button:Names": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Needs someone# services in this view": {
    "kind": "button",
@@ -7794,7 +7826,7 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
@@ -7806,7 +7838,7 @@
   },
   "button:Prompt to fix * of these": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Prompt to fix * of these > text:Prompt text, editable": {
    "kind": "text",
@@ -7820,7 +7852,7 @@
   },
   "button:Services": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Showing: * (your *) ▾": {
    "kind": "button",
@@ -7828,7 +7860,7 @@
   },
   "button:Team": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:What contracts declare and what runs, with the d": {
    "kind": "button",
@@ -7990,7 +8022,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Use an offering in * of your services": {
+  "link:Use an offering in one of your services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -8168,7 +8200,7 @@
   },
   "button:Showing: * (your *) ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Team": {
    "kind": "button",
@@ -8334,7 +8366,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Use an offering in * of your services": {
+  "link:Use an offering in one of your services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -8370,7 +8402,7 @@
   },
   "button:Agent prompt: Prepare the decision: Promote * # ": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Prepare the decision: Promote * #  > text:Prompt text, editable": {
    "kind": "text",
@@ -8380,7 +8412,7 @@
   },
   "button:Agent prompt: Prepare the decision: Raise * to a": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Prepare the decision: Raise * to a > text:Prompt text, editable": {
    "kind": "text",
@@ -8640,7 +8672,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:· *": {
+  "link:· clear": {
    "kind": "link",
    "eff": "nav"
   },
@@ -8788,7 +8820,7 @@
   },
   "button:Showing: Everything ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Team": {
    "kind": "button",
@@ -8950,7 +8982,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:· *": {
+  "link:· clear": {
    "kind": "link",
    "eff": "nav"
   },
@@ -9054,11 +9086,11 @@
   },
   "button:Cluster": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Colour services by their highest open vulnerabil": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Confirm placement": {
    "kind": "button",
@@ -9066,11 +9098,11 @@
   },
   "button:Details": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Domain": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Done today #": {
    "kind": "button",
@@ -9090,7 +9122,7 @@
   },
   "button:Groups": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Names": {
    "kind": "button",
@@ -9102,7 +9134,7 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
@@ -9114,7 +9146,7 @@
   },
   "button:Prompt to fix * of these": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Prompt to fix * of these > text:Prompt text, editable": {
    "kind": "text",
@@ -9128,7 +9160,7 @@
   },
   "button:Services": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Showing: * (your *) ▾": {
    "kind": "button",
@@ -9144,7 +9176,7 @@
   },
   "button:Whole fleet": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "error"
   },
   "button:Zoom in": {
    "kind": "button",
@@ -9152,7 +9184,7 @@
   },
   "button:Zoom out": {
    "kind": "button",
-   "eff": "scroll"
+   "eff": "dom+scroll"
   },
   "button:⌕Listfine search over # services": {
    "kind": "button",
@@ -9160,7 +9192,7 @@
   },
   "canvas:Fleet map grouped by *. The section under the ma": {
    "kind": "canvas",
-   "eff": "none"
+   "eff": "dom"
   },
   "link:# critical advisory affects # services, # in *": {
    "kind": "link",
@@ -9230,7 +9262,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Use an offering in * of your services": {
+  "link:Use an offering in one of your services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -9412,7 +9444,7 @@
   },
   "button:Showing: * (your *) ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Team": {
    "kind": "button",
@@ -9424,15 +9456,15 @@
   },
   "button:Whole fleet": {
    "kind": "button",
-   "eff": "dom+scroll"
+   "eff": "error"
   },
   "button:Zoom in": {
    "kind": "button",
-   "eff": "scroll"
+   "eff": "dom+scroll"
   },
   "button:Zoom out": {
    "kind": "button",
-   "eff": "scroll"
+   "eff": "dom+scroll"
   },
   "button:⌕Listfine search over # services": {
    "kind": "button",
@@ -9440,7 +9472,7 @@
   },
   "canvas:Fleet map grouped by *. The section under the ma": {
    "kind": "canvas",
-   "eff": "none"
+   "eff": "dom"
   },
   "link:# critical advisory affects # services, # in *": {
    "kind": "link",
@@ -9510,7 +9542,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Use an offering in * of your services": {
+  "link:Use an offering in one of your services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -9614,11 +9646,11 @@
   },
   "button:Cluster": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Colour services by their highest open vulnerabil": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Confirm placement": {
    "kind": "button",
@@ -9626,7 +9658,7 @@
   },
   "button:Details": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Domain": {
    "kind": "button",
@@ -9650,7 +9682,7 @@
   },
   "button:Groups": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Names": {
    "kind": "button",
@@ -9662,7 +9694,7 @@
   },
   "button:Only *": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:Only what Pacto sees running and calling: observ": {
    "kind": "button",
@@ -9674,7 +9706,7 @@
   },
   "button:Prompt to fix * of these": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Prompt to fix * of these > text:Prompt text, editable": {
    "kind": "text",
@@ -9688,7 +9720,7 @@
   },
   "button:Services": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Showing: * (your *) ▾": {
    "kind": "button",
@@ -9696,7 +9728,7 @@
   },
   "button:Team": {
    "kind": "button",
-   "eff": "nav+dom"
+   "eff": "nav+dom+scroll"
   },
   "button:What contracts declare and what runs, with the d": {
    "kind": "button",
@@ -9704,15 +9736,15 @@
   },
   "button:Whole fleet": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "error"
   },
   "button:Zoom in": {
    "kind": "button",
-   "eff": "scroll"
+   "eff": "dom+scroll"
   },
   "button:Zoom out": {
    "kind": "button",
-   "eff": "scroll"
+   "eff": "dom+scroll"
   },
   "button:⌕Listfine * over # services": {
    "kind": "button",
@@ -9798,7 +9830,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Use an offering in * of your services": {
+  "link:Use an offering in one of your services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -9976,295 +10008,11 @@
   },
   "button:Showing: * (your *) ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Team": {
    "kind": "button",
    "eff": "nav+dom+scroll"
-  },
-  "button:What contracts declare and what runs, with the d": {
-   "kind": "button",
-   "eff": "current"
-  },
-  "button:Whole fleet": {
-   "kind": "button",
-   "eff": "dom+scroll"
-  },
-  "button:Zoom in": {
-   "kind": "button",
-   "eff": "scroll"
-  },
-  "button:Zoom out": {
-   "kind": "button",
-   "eff": "scroll"
-  },
-  "button:⌕Listfine * over # services": {
-   "kind": "button",
-   "eff": "dom+scroll"
-  },
-  "canvas:Fleet map grouped by *. The section under the ma": {
-   "kind": "canvas",
-   "eff": "none"
-  },
-  "link:# critical advisory affects # services, # in *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# more to fix": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# need you": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:*": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:* # → *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:* # → dev": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:* → *: # with *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:* → platform: # with *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Approve to let * reach * on its own after each ": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Check a change": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Confirm to ship * # to * for its # consum": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Connect them so every push is checked before it ": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Explain cause": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Fix this so * can publish again and its # cal": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Fix this so what runs matches what * agr": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Fix this so what runs matches what * agreed wi": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Fix this to ship * # without breaking shi": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Open Delivery": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Security *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Use an offering in * of your services": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:✓# * went through the gate": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:✓# services requested * through its offering": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "text:Search": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": true
-  }
- },
- "me@1440": {
-  "button:* the whole fleet": {
-   "kind": "button",
-   "eff": "nav+dom+scroll"
-  },
-  "button:Agent prompt: Connect Pacto CI in # repositories": {
-   "kind": "button",
-   "eff": "dom+scroll+focus"
-  },
-  "button:Agent prompt: Connect Pacto CI in # repositories > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Agent prompt: Fix the contract of * so it val": {
-   "kind": "button",
-   "eff": "dom+scroll+focus"
-  },
-  "button:Agent prompt: Fix the contract of * so it val > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Agent prompt: Make the running * conform": {
-   "kind": "button",
-   "eff": "dom+scroll+focus"
-  },
-  "button:Agent prompt: Make the running * conform > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Agent prompt: Make the running * conform to it": {
-   "kind": "button",
-   "eff": "dom+scroll+focus"
-  },
-  "button:Agent prompt: Make the running * conform to it > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Agent prompt: Prepare the decision: Promote * # ": {
-   "kind": "button",
-   "eff": "dom+scroll+focus"
-  },
-  "button:Agent prompt: Prepare the decision: Promote * #  > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Agent prompt: Prepare the decision: Raise * to a": {
-   "kind": "button",
-   "eff": "dom+scroll+focus"
-  },
-  "button:Agent prompt: Prepare the decision: Raise * to a > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Agent prompt: Unblock * # to * w": {
-   "kind": "button",
-   "eff": "dom+scroll+focus"
-  },
-  "button:Agent prompt: Unblock * # to * w > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Approve": {
-   "kind": "button",
-   "eff": "dom+scroll+focus"
-  },
-  "button:Cluster": {
-   "kind": "button",
-   "eff": "nav+dom"
-  },
-  "button:Colour services by their highest open vulnerabil": {
-   "kind": "button",
-   "eff": "nav+dom"
-  },
-  "button:Confirm placement": {
-   "kind": "button",
-   "eff": "dom+scroll+focus"
-  },
-  "button:Details": {
-   "kind": "button",
-   "eff": "dom"
-  },
-  "button:Domain": {
-   "kind": "button",
-   "eff": "current"
-  },
-  "button:Done today #": {
-   "kind": "button",
-   "eff": "dom+scroll"
-  },
-  "button:External systems# outside systems and who owns t": {
-   "kind": "button",
-   "eff": "dom+scroll"
-  },
-  "button:Fit the whole fleet": {
-   "kind": "button",
-   "eff": "dom+scroll"
-  },
-  "button:Full screen": {
-   "kind": "button",
-   "eff": "nav+dom+scroll"
-  },
-  "button:Groups": {
-   "kind": "button",
-   "eff": "dom"
-  },
-  "button:Names": {
-   "kind": "button",
-   "eff": "dom"
-  },
-  "button:Needs someone# services in this view": {
-   "kind": "button",
-   "eff": "dom+scroll"
-  },
-  "button:Only *": {
-   "kind": "button",
-   "eff": "nav+dom"
-  },
-  "button:Only what Pacto sees running and calling: observ": {
-   "kind": "button",
-   "eff": "nav+dom+scroll"
-  },
-  "button:Only what contracts declare": {
-   "kind": "button",
-   "eff": "nav+dom+scroll"
-  },
-  "button:Prompt to fix * of these": {
-   "kind": "button",
-   "eff": "dom+focus"
-  },
-  "button:Prompt to fix * of these > text:Prompt text, editable": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": false
-  },
-  "button:Repositories# publish contracts; CI status": {
-   "kind": "button",
-   "eff": "dom+scroll"
-  },
-  "button:Services": {
-   "kind": "button",
-   "eff": "current"
-  },
-  "button:Showing: * (your *) ▾": {
-   "kind": "button",
-   "eff": "dom+focus"
-  },
-  "button:Team": {
-   "kind": "button",
-   "eff": "nav+dom"
   },
   "button:What contracts declare and what runs, with the d": {
    "kind": "button",
@@ -10366,7 +10114,291 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Use an offering in * of your services": {
+  "link:Use an offering in one of your services": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:✓# * went through the gate": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:✓# services requested * through its offering": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "text:Search": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": true
+  }
+ },
+ "me@1440": {
+  "button:* the whole fleet": {
+   "kind": "button",
+   "eff": "nav+dom+scroll"
+  },
+  "button:Agent prompt: Connect Pacto CI in # repositories": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Agent prompt: Connect Pacto CI in # repositories > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Fix the contract of * so it val": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Agent prompt: Fix the contract of * so it val > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Make the running * conform": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Agent prompt: Make the running * conform > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Make the running * conform to it": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Agent prompt: Make the running * conform to it > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Prepare the decision: Promote * # ": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Agent prompt: Prepare the decision: Promote * #  > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Prepare the decision: Raise * to a": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Agent prompt: Prepare the decision: Raise * to a > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Agent prompt: Unblock * # to * w": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Agent prompt: Unblock * # to * w > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Approve": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Cluster": {
+   "kind": "button",
+   "eff": "nav+dom+scroll"
+  },
+  "button:Colour services by their highest open vulnerabil": {
+   "kind": "button",
+   "eff": "nav+dom+scroll"
+  },
+  "button:Confirm placement": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Details": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:Domain": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:Done today #": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:External systems# outside systems and who owns t": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:Fit the whole fleet": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:Full screen": {
+   "kind": "button",
+   "eff": "nav+dom+scroll"
+  },
+  "button:Groups": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:Names": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:Needs someone# services in this view": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:Only *": {
+   "kind": "button",
+   "eff": "nav+dom+scroll"
+  },
+  "button:Only what Pacto sees running and calling: observ": {
+   "kind": "button",
+   "eff": "nav+dom+scroll"
+  },
+  "button:Only what contracts declare": {
+   "kind": "button",
+   "eff": "nav+dom+scroll"
+  },
+  "button:Prompt to fix * of these": {
+   "kind": "button",
+   "eff": "dom+scroll+focus"
+  },
+  "button:Prompt to fix * of these > text:Prompt text, editable": {
+   "kind": "text",
+   "eff": "value",
+   "editable": true,
+   "suggest": false
+  },
+  "button:Repositories# publish contracts; CI status": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:Services": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:Showing: * (your *) ▾": {
+   "kind": "button",
+   "eff": "dom+focus"
+  },
+  "button:Team": {
+   "kind": "button",
+   "eff": "nav+dom+scroll"
+  },
+  "button:What contracts declare and what runs, with the d": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:Whole fleet": {
+   "kind": "button",
+   "eff": "error"
+  },
+  "button:Zoom in": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:Zoom out": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "button:⌕Listfine * over # services": {
+   "kind": "button",
+   "eff": "dom+scroll"
+  },
+  "canvas:Fleet map grouped by *. The section under the ma": {
+   "kind": "canvas",
+   "eff": "dom"
+  },
+  "link:# critical advisory affects # services, # in *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# more to fix": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# need you": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:*": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:* # → *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:* # → dev": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:* → *: # with *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:* → platform: # with *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Approve to let * reach * on its own after each ": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Check a change": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Confirm to ship * # to * for its # consum": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Connect them so every push is checked before it ": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Explain cause": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Fix this so * can publish again and its # cal": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Fix this so what runs matches what * agr": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Fix this so what runs matches what * agreed wi": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Fix this to ship * # without breaking shi": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Open Delivery": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Security *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:Use an offering in one of your services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -10544,7 +10576,7 @@
   },
   "button:Showing: * (your *) ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Team": {
    "kind": "button",
@@ -10556,7 +10588,7 @@
   },
   "button:Whole fleet": {
    "kind": "button",
-   "eff": "error"
+   "eff": "dom+scroll"
   },
   "button:Zoom in": {
    "kind": "button",
@@ -10650,7 +10682,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Use an offering in * of your services": {
+  "link:Use an offering in one of your services": {
    "kind": "link",
    "eff": "nav"
   },
@@ -10680,11 +10712,11 @@
   },
   "button:Copy *#e#b#…": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *#e#eb#…": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *#ed#e#e…": {
    "kind": "button",
@@ -10692,7 +10724,7 @@
   },
   "button:Copy *#ef#b#…": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *-#@sha#a#ce#b#c…": {
    "kind": "button",
@@ -10700,7 +10732,7 @@
   },
   "button:Copy *-#@sha#a#db#…": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *-#@sha#adc#cd…": {
    "kind": "button",
@@ -10716,7 +10748,7 @@
   },
   "button:Copy *-#@sha#cdd#e#f#…": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *-#@sha#d#aa#…": {
    "kind": "button",
@@ -10728,7 +10760,7 @@
   },
   "button:Copy *-#@sha#d#e#…": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *-#@sha#d#e…": {
    "kind": "button",
@@ -10736,7 +10768,7 @@
   },
   "button:Copy *-#@sha#dc#…": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *-#@sha#e#d#b…": {
    "kind": "button",
@@ -10772,7 +10804,7 @@
   },
   "button:Copy https://*/*": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy https://*/*/": {
    "kind": "button",
@@ -10780,7 +10812,7 @@
   },
   "button:Copy https://*/*/#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Next page": {
    "kind": "button",
@@ -10834,11 +10866,11 @@
   },
   "button:Copy *#e#b#…": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *#e#eb#…": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *#ed#e#e…": {
    "kind": "button",
@@ -10934,7 +10966,7 @@
   },
   "button:Copy https://*/*/#": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Next page": {
    "kind": "button",
@@ -10946,7 +10978,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -10978,13 +11010,13 @@
   }
  },
  "metrics@1440": {
-  "button:Showing: * (your *) ▾": {
+  "button:Showing: * (your team) ▾": {
    "kind": "button",
    "eff": "dom+focus"
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -11020,7 +11052,7 @@
   }
  },
  "metrics@390": {
-  "button:Showing: * (your *) ▾": {
+  "button:Showing: * (your team) ▾": {
    "kind": "button",
    "eff": "dom+focus"
   },
@@ -11066,7 +11098,7 @@
    "kind": "button",
    "eff": "dom"
   },
-  "button:Agent prompt: Review the * offering * and d": {
+  "button:Agent prompt: Review the inferred offering * and": {
    "kind": "button",
    "eff": "error"
   },
@@ -11156,7 +11188,7 @@
    "kind": "button",
    "eff": "dom"
   },
-  "button:Agent prompt: Review the * offering * and d": {
+  "button:Agent prompt: Review the inferred offering * and": {
    "kind": "button",
    "eff": "error"
   },
@@ -11240,7 +11272,7 @@
  "offering-create@1440": {
   "button:Environments: staging ▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:claim": {
    "kind": "button",
@@ -11311,7 +11343,7 @@
   },
   "button:claim": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -11438,7 +11470,7 @@
   },
   "button:▲ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:* · #* · #": {
    "kind": "link",
@@ -11534,7 +11566,7 @@
   },
   "button:Agent prompt: Use in a service for offering *": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Use in a service for offering * > text:Prompt text, editable": {
    "kind": "text",
@@ -11544,7 +11576,7 @@
   },
   "button:More actions": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:What Pacto writes": {
    "kind": "button",
@@ -11556,7 +11588,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:evidence *#b#fca": {
    "kind": "button",
@@ -11572,7 +11604,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -11652,11 +11684,11 @@
    "kind": "button",
    "eff": "nav+dom"
   },
-  "button:Agent prompt: Review the * offering Offerings an": {
+  "button:Agent prompt: Review the inferred offering Offer": {
    "kind": "button",
    "eff": "dom+scroll+focus"
   },
-  "button:Agent prompt: Review the * offering Offerings an > text:Prompt text, editable": {
+  "button:Agent prompt: Review the inferred offering Offer > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -11668,7 +11700,7 @@
   },
   "button:XRD": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:evidence *#b#fca": {
    "kind": "button",
@@ -11732,11 +11764,11 @@
    "kind": "button",
    "eff": "nav+dom"
   },
-  "button:Agent prompt: Review the * offering Offerings an": {
+  "button:Agent prompt: Review the inferred offering Offer": {
    "kind": "button",
    "eff": "dom+scroll+focus"
   },
-  "button:Agent prompt: Review the * offering Offerings an > text:Prompt text, editable": {
+  "button:Agent prompt: Review the inferred offering Offer > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -11744,11 +11776,11 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:XRD": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:evidence *#b#fca": {
    "kind": "button",
@@ -11874,11 +11906,11 @@
    "editable": true,
    "suggest": false
   },
-  "button:Agent prompt: Review the * policy of * and p": {
+  "button:Agent prompt: Review the owner policy of * and p": {
    "kind": "button",
    "eff": "dom+scroll+focus"
   },
-  "button:Agent prompt: Review the * policy of * and p > text:Prompt text, editable": {
+  "button:Agent prompt: Review the owner policy of * and p > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -11898,7 +11930,7 @@
   },
   "button:Copy *@*": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy *@*.io": {
    "kind": "button",
@@ -11974,7 +12006,7 @@
    "kind": "button",
    "eff": "nav+dom+scroll+focus"
   },
-  "link:(no *)teamteam(no *) · * · # calls": {
+  "link:(no owner)teamteam(no owner) · * · # calls": {
    "kind": "link",
    "eff": "nav"
   },
@@ -12038,7 +12070,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Message *": {
+  "link:Message owner": {
    "kind": "link",
    "eff": "self"
   },
@@ -12180,11 +12212,11 @@
    "editable": true,
    "suggest": false
   },
-  "button:Agent prompt: Review the * policy of * and p": {
+  "button:Agent prompt: Review the owner policy of * and p": {
    "kind": "button",
    "eff": "dom+scroll+focus"
   },
-  "button:Agent prompt: Review the * policy of * and p > text:Prompt text, editable": {
+  "button:Agent prompt: Review the owner policy of * and p > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -12208,7 +12240,7 @@
   },
   "button:Copy *@*.io": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Delivery# Stages · # held": {
    "kind": "button",
@@ -12246,7 +12278,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -12280,7 +12312,7 @@
    "kind": "button",
    "eff": "nav+dom+scroll+focus"
   },
-  "link:(no *)→ # calls→ # calls(no *) · * · # calls": {
+  "link:(no owner)→ # calls→ # calls(no owner) · * · # c": {
    "kind": "link",
    "eff": "nav"
   },
@@ -12360,7 +12392,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Message *": {
+  "link:Message owner": {
    "kind": "link",
    "eff": "self"
   },
@@ -12444,7 +12476,7 @@
    "kind": "button",
    "eff": "nav+dom+focus"
   },
-  "link:* · * policyowner · * policypayment": {
+  "link:* · owner policyowner · owner policypayment": {
    "kind": "link",
    "eff": "nav"
   },
@@ -12472,15 +12504,15 @@
  "person@390": {
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:▲ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:*: ledger ^#accepted rangeNov # # · signed r": {
    "kind": "link",
@@ -12490,7 +12522,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:*→ *→ * · * · * pol": {
+  "link:*→ owner→ * · owner · owner pol": {
    "kind": "link",
    "eff": "nav"
   },
@@ -12550,7 +12582,7 @@
   },
   "button:Publish and CI runs# *": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Why?": {
    "kind": "button",
@@ -12562,9 +12594,9 @@
   },
   "button:▲ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
-  "link:* · * · owns": {
+  "link:* · team · owns": {
    "kind": "link",
    "eff": "nav"
   },
@@ -12602,7 +12634,7 @@
   },
   "button:Agent prompt: Connect */*/* to Pac": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Connect */*/* to Pac > text:Prompt text, editable": {
    "kind": "text",
@@ -12620,7 +12652,7 @@
   },
   "button:Copy https://*/*/*": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Next page": {
    "kind": "button",
@@ -12636,7 +12668,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:jobs: pacto: uses: */.*": {
    "kind": "button",
@@ -12650,7 +12682,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:*→ owns→ * · * · owns": {
+  "link:*→ owns→ * · team · owns": {
    "kind": "link",
    "eff": "nav"
   },
@@ -12742,7 +12774,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Workload, state and capabilitiesservice * · Depl": {
    "kind": "button",
@@ -12758,7 +12790,7 @@
   },
   "button:▲ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:✕ Runtime conforms: # conformance checks fail: e": {
    "kind": "button",
@@ -12860,7 +12892,15 @@
    "kind": "link",
    "eff": "nav"
   },
+  "link:domain": {
+   "kind": "link",
+   "eff": "nav"
+  },
   "link:interfaces": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:owner": {
    "kind": "link",
    "eff": "nav"
   },
@@ -12956,11 +12996,11 @@
   },
   "button:Copy https://*/*/*/.*": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy not published": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Dependencies# · # * · # *": {
    "kind": "button",
@@ -13008,7 +13048,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -13020,11 +13060,11 @@
   },
   "button:✕ Runtime conforms: # conformance checks fail: e": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:✕ Runtime conforms: no, # conformance checks fai": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:#x › # patches · #-#-# – #-#-#Collapse": {
    "kind": "link",
@@ -13118,7 +13158,15 @@
    "kind": "link",
    "eff": "nav"
   },
+  "link:domain": {
+   "kind": "link",
+   "eff": "nav"
+  },
   "link:interfaces": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:owner": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13190,11 +13238,11 @@
  "service-changes@1440": {
   "button:What changed (# # breaking)": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -13208,15 +13256,15 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:* / *, * *": {
+  "link:* / *, owner *": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:* / *, * *, cluster ": {
+  "link:* / *, owner *, cluster ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:* / *, * *, cluster *": {
+  "link:* / *, owner *, cluster *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13232,7 +13280,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:hub / *, * *": {
+  "link:hub / *, owner *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13263,11 +13311,11 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -13277,15 +13325,15 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:* / *, * *": {
+  "link:* / *, owner *": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:* / *, * *, cluster ": {
+  "link:* / *, owner *, cluster ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:* / *, * *, cluster *": {
+  "link:* / *, owner *, cluster *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13301,7 +13349,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:hub / *, * *": {
+  "link:hub / *, owner *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13343,7 +13391,7 @@
   },
   "button:? explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Accept": {
    "kind": "button",
@@ -13395,9 +13443,9 @@
   },
   "button:Declare this servicepublish a contract as yourse": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
-  "button:Drafts# waiting · * from an agent, unsigned": {
+  "button:Drafts# waiting · one from an agent, unsigned": {
    "kind": "button",
    "eff": "dom+scroll"
   },
@@ -13520,16 +13568,6 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
-  },
-  "toggle:Accept *.*": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "toggle:Accept service.*": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
   }
  },
  "service-declare@390": {
@@ -13588,7 +13626,7 @@
   },
   "button:Agent prompt: Withdraw draft: draft-#": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Withdraw draft: draft-# > text:Prompt text, editable": {
    "kind": "text",
@@ -13604,7 +13642,7 @@
    "kind": "button",
    "eff": "dom+scroll"
   },
-  "button:Drafts# waiting · * from an agent, unsigned": {
+  "button:Drafts# waiting · one from an agent, unsigned": {
    "kind": "button",
    "eff": "dom+scroll"
   },
@@ -13681,11 +13719,11 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Withdraw draft": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:claim": {
    "kind": "button",
@@ -13693,13 +13731,13 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
-  "link:Backstage→ *→ inferredBackstage · system billing": {
+  "link:Backstage→ inferred→ inferredBackstage · system ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:CODEOWNERS→ *→ inferredCODEOWNERS · line # in *": {
+  "link:CODEOWNERS→ inferred→ inferredCODEOWNERS · line ": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13707,7 +13745,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Istio→ *→ inferredIstio · * → *": {
+  "link:Istio→ inferred→ inferredIstio · * → *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -13724,16 +13762,6 @@
    "eff": "nav"
   },
   "toggle:Accept *": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "toggle:Accept *.*": {
-   "kind": "toggle",
-   "eff": "value",
-   "editable": true
-  },
-  "toggle:Accept service.*": {
    "kind": "toggle",
    "eff": "value",
    "editable": true
@@ -13757,7 +13785,7 @@
   },
   "button:? explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:Agent prompt: Restart * in production through P": {
    "kind": "button",
@@ -13771,11 +13799,11 @@
   },
   "button:Declare this servicepublish a contract as yourse": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
-  "button:Drafts# waiting · * from an agent, unsigned": {
+  "button:Drafts# waiting · one from an agent, unsigned": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Pause delivery": {
    "kind": "button",
@@ -13919,7 +13947,7 @@
    "kind": "button",
    "eff": "dom+scroll"
   },
-  "button:Drafts# waiting · * from an agent, unsigned": {
+  "button:Drafts# waiting · one from an agent, unsigned": {
    "kind": "button",
    "eff": "dom+scroll"
   },
@@ -13992,7 +14020,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:claim": {
    "kind": "button",
@@ -14000,13 +14028,13 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
-  "link:Backstage→ *→ inferredBackstage · system billing": {
+  "link:Backstage→ inferred→ inferredBackstage · system ": {
    "kind": "link",
    "eff": "nav"
   },
-  "link:CODEOWNERS→ *→ inferredCODEOWNERS · line # in *": {
+  "link:CODEOWNERS→ inferred→ inferredCODEOWNERS · line ": {
    "kind": "link",
    "eff": "nav"
   },
@@ -14014,7 +14042,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Istio→ *→ inferredIstio · * → *": {
+  "link:Istio→ inferred→ inferredIstio · * → *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -14221,11 +14249,11 @@
   },
   "button:▲ Runtime conforms: PROBE_MISSING in *: explain ": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:▲ Runtime conforms: with warnings, PROBE_MISSING": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "button:✓ *: * · *: explain cause": {
    "kind": "button",
@@ -14291,7 +14319,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Message *": {
+  "link:Message owner": {
    "kind": "link",
    "eff": "nav"
   },
@@ -14396,7 +14424,7 @@
   },
   "button:More actions": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Observed runtimeservice declared · * observed": {
    "kind": "button",
@@ -14502,15 +14530,15 @@
   },
   "button:claims": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:digest": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -14600,7 +14628,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:Message *": {
+  "link:Message owner": {
    "kind": "link",
    "eff": "nav"
   },
@@ -14710,7 +14738,7 @@
   },
   "button:Expose the dashboard": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Form": {
    "kind": "button",
@@ -14718,7 +14746,7 @@
   },
   "button:History": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Historyversion # is current · # versions": {
    "kind": "button",
@@ -14734,13 +14762,13 @@
   },
   "button:LevelHow much Pacto writes · # settings": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Owner policy and badgesOwnership rules and what ": {
    "kind": "button",
    "eff": "dom+scroll"
   },
-  "button:Registries and OCIWhere state lives and * it is ": {
+  "button:Registries and OCIWhere state lives and how it i": {
    "kind": "button",
    "eff": "dom+scroll"
   },
@@ -14764,7 +14792,7 @@
    "kind": "button",
    "eff": "dom"
   },
-  "button:SecurityWhich vulnerabilities count and * fresh ": {
+  "button:SecurityWhich vulnerabilities count and how fres": {
    "kind": "button",
    "eff": "dom+scroll"
   },
@@ -14883,7 +14911,7 @@
   },
   "button:Agent prompt: Reset overrides to default: overri": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Reset overrides to default: overri > text:Prompt text, editable": {
    "kind": "text",
@@ -14949,7 +14977,7 @@
    "kind": "button",
    "eff": "dom+scroll"
   },
-  "button:Registries and OCIWhere state lives and * it is ": {
+  "button:Registries and OCIWhere state lives and how it i": {
    "kind": "button",
    "eff": "dom+scroll"
   },
@@ -14959,7 +14987,7 @@
   },
   "button:Reset overrides to default": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Revoke * scope": {
    "kind": "button",
@@ -14971,9 +14999,9 @@
   },
   "button:Schema": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
-  "button:SecurityWhich vulnerabilities count and * fresh ": {
+  "button:SecurityWhich vulnerabilities count and how fres": {
    "kind": "button",
    "eff": "dom+scroll"
   },
@@ -14983,7 +15011,7 @@
   },
   "button:digest": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:refusedagent:claude#b#b#e#d": {
    "kind": "button",
@@ -14995,7 +15023,7 @@
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "link:*": {
    "kind": "link",
@@ -15078,7 +15106,7 @@
   },
   "button:Statelast successful sync #": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:What Pacto cannot seenone": {
    "kind": "button",
@@ -15136,11 +15164,11 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "link:# servicesfeedsfeeds# services · evidence about ": {
    "kind": "link",
@@ -15270,7 +15298,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:What Pacto * at install": {
+  "link:What Pacto found at install": {
    "kind": "link",
    "eff": "nav"
   }
@@ -15298,7 +15326,7 @@
   },
   "button:Agent prompt: Prepare the decision: approve memb": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Prepare the decision: approve memb > text:Prompt text, editable": {
    "kind": "text",
@@ -15382,7 +15410,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:What Pacto * at install": {
+  "link:What Pacto found at install": {
    "kind": "link",
    "eff": "nav"
   }
@@ -15494,7 +15522,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:What Pacto * at install": {
+  "link:What Pacto found at install": {
    "kind": "link",
    "eff": "nav"
   }
@@ -15522,7 +15550,7 @@
   },
   "button:Agent prompt: Prepare the decision: approve memb": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Prepare the decision: approve memb > text:Prompt text, editable": {
    "kind": "text",
@@ -15606,7 +15634,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:What Pacto * at install": {
+  "link:What Pacto found at install": {
    "kind": "link",
    "eff": "nav"
   }
@@ -15628,11 +15656,11 @@
   },
   "button:History# promotions up to * · # refused or rolle": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -15682,7 +15710,7 @@
   },
   "button:Agent prompt: Plan and request the promotion of ": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Plan and request the promotion of  > text:Prompt text, editable": {
    "kind": "text",
@@ -15696,11 +15724,11 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -15742,7 +15770,7 @@
  "target@1440": {
   "button:Conformance findings# · * #": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Copy */*/*/*": {
    "kind": "button",
@@ -15750,7 +15778,7 @@
   },
   "button:Coverage# of # checks evaluated": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Observed runtimeDeployment · # replicas · as of ": {
    "kind": "button",
@@ -15770,7 +15798,7 @@
   },
   "button:▲ explain cause": {
    "kind": "button",
-   "eff": "nav+dom+focus"
+   "eff": "nav+dom+scroll+focus"
   },
   "link:*": {
    "kind": "link",
@@ -15796,7 +15824,7 @@
   },
   "button:Copy */*/*/*": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Coverage# of # checks evaluated": {
    "kind": "button",
@@ -15812,7 +15840,7 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Workload labels#": {
    "kind": "button",
@@ -15924,7 +15952,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:? * SBOM: Unknown, never safehub · no * d": {
+  "link:? * SBOM: Unknown, never safehub · no owner d": {
    "kind": "link",
    "eff": "nav"
   },
@@ -16044,11 +16072,11 @@
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:⌕Search / table view # rows": {
    "kind": "button",
@@ -16154,7 +16182,7 @@
  "welcome@1440": {
   "button:Agent prompt: Build the block * for me": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Build the block * for me > text:Prompt text, editable": {
    "kind": "text",
@@ -16164,7 +16192,7 @@
   },
   "button:Agent prompt: Build the block Authoring scope fo": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Build the block Authoring scope fo > text:Prompt text, editable": {
    "kind": "text",
@@ -16174,7 +16202,7 @@
   },
   "button:Agent prompt: Build the block Production * for m": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Agent prompt: Build the block Production * for m > text:Prompt text, editable": {
    "kind": "text",
@@ -16182,11 +16210,11 @@
    "editable": true,
    "suggest": false
   },
-  "button:Agent prompt: Create▾ for welcome Pacto * your p": {
+  "button:Agent prompt: Create▾ for welcome Pacto found yo": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
-  "button:Agent prompt: Create▾ for welcome Pacto * your p > text:Prompt text, editable": {
+  "button:Agent prompt: Create▾ for welcome Pacto found yo > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -16198,15 +16226,15 @@
   },
   "button:Create▾": {
    "kind": "button",
-   "eff": "dom+focus"
+   "eff": "dom+scroll+focus"
   },
   "button:Move your Argo CD and Flux objects to OCI# read ": {
    "kind": "button",
    "eff": "dom+scroll"
   },
-  "button:Who would a real change break?* # previe": {
+  "button:Who would a real change break?*-# # previe": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:Why?": {
    "kind": "button",
@@ -16272,11 +16300,11 @@
    "editable": true,
    "suggest": false
   },
-  "button:Agent prompt: Create▾ for welcome Pacto * your p": {
+  "button:Agent prompt: Create▾ for welcome Pacto found yo": {
    "kind": "button",
    "eff": "dom+scroll+focus"
   },
-  "button:Agent prompt: Create▾ for welcome Pacto * your p > text:Prompt text, editable": {
+  "button:Agent prompt: Create▾ for welcome Pacto found yo > text:Prompt text, editable": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -16294,13 +16322,13 @@
    "kind": "button",
    "eff": "dom+scroll"
   },
-  "button:Who would a real change break?* # previe": {
+  "button:Who would a real change break?*-# # previe": {
    "kind": "button",
    "eff": "dom+scroll"
   },
   "button:Why?": {
    "kind": "button",
-   "eff": "dom"
+   "eff": "dom+scroll"
   },
   "button:{ } Code": {
    "kind": "button",
