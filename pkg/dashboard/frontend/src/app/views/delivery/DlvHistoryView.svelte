@@ -7,7 +7,7 @@
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import { fmt, withQ, pathOf } from '../../kit/kit.ts';
+  import { fmt, withQ, pathOf, localStamp } from '../../kit/kit.ts';
   import type { HEntry } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
@@ -18,7 +18,7 @@
   const pages = $derived(Math.max(1, Math.ceil(H.length / per)));
   const pg = $derived(Math.min(pages, Math.max(1, +(route.query.get('hp') || 1))));
   const days = $derived.by(() => { const out: [string, HEntry[]][] = []; for (const h of H.slice((pg - 1) * per, pg * per)) { const d = h.at.slice(0, 10); if (out.at(-1)?.[0] !== d) out.push([d, []]); out.at(-1)![1].push(h); } return out; });
-  const today = new Date().toISOString().slice(0, 10), yday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const today = localStamp(new Date().toISOString()).slice(0, 10), yday = localStamp(new Date(Date.now() - 864e5).toISOString()).slice(0, 10);
   const dayName = (d: string) => { const m = new Date(d + 'T00:00:00Z').toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); return d === today ? `Today, ${m}` : d === yday ? `Yesterday, ${m}` : d; };
   const c = (o: string) => all.filter((h) => h.outcome === o).length;
 </script>

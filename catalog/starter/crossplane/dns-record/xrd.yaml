@@ -1,0 +1,50 @@
+# A DNS record for one name under the installation's allowed domains,
+# published by external-dns in the zone the platform team runs. Status
+# names the record external-dns publishes.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: dnsrecords.catalog.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: dns-record
+spec:
+  group: catalog.pacto.trianalab.io
+  names: {kind: DNSRecord, plural: dnsrecords}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          description: A DNS record for one name under the installation's allowed domains.
+          properties:
+            spec:
+              type: object
+              required: [name, type, target]
+              properties:
+                name:
+                  type: string
+                  description: The record's name, set once.
+                  pattern: "^[a-z0-9_]([-a-z0-9_]*[a-z0-9])?(\\.[a-z0-9_]([-a-z0-9_]*[a-z0-9])?)+$"
+                  maxLength: 253
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: name is set once}
+                type:
+                  type: string
+                  description: The record type, set once.
+                  enum: [A, AAAA, CNAME, TXT]
+                  x-kubernetes-validations:
+                    - {rule: self == oldSelf, message: type is set once}
+                target:
+                  type: string
+                  description: The address, host or text the record points to.
+                  pattern: "^[!-~]+( [!-~]+)*$"
+                  maxLength: 255
+            status:
+              type: object
+              properties:
+                record:
+                  type: string
+                  description: The record external-dns publishes, as name type target.

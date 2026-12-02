@@ -10,9 +10,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-	"github.com/spf13/viper"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
@@ -23,132 +21,9 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
-func newDeclareCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
-	var req app.DeclareRequest
-	var yes bool
-	cmd := &cobra.Command{
-		Use:   "declare <service>",
-		Short: "Declare a running service: publish its contract as a version you sign",
-		Long: `Declares a workload the cluster runs as a service with a contract. The
-workload is name, namespace/name, namespace/Kind/name or k8s:namespace/Kind/name.
-Its contract is drafted from the cluster with your kubeconfig credentials, as
-pacto init --cluster does, or read from --dir, a folder pacto init --cluster
-wrote (its cluster facts are read again).
-
-Without --yes it prints the plan and writes nothing: the version (0.1.0 for a
-first declaration, else the published baseline raised by the change), contract
-only with the baseline's deploy artifact reused or none, every dependency range
-and who signs. Proposed ranges stay unknown unless you name the dependency with
---accept. The plan ends with its intent digest.
-
---yes prints the plan, then publishes it: a contract-only bundle signed keyless
-by you through an interactive Sigstore login (a browser, or a device code with
---device). Nothing is built, no deploy tag is written and no Git access is
-needed. Only that login writes a declared version: a key, an ambient OIDC token
-(SIGSTORE_ID_TOKEN included) or a CI identity writes the next draft-<n> tag
-instead, and the output names the command a person runs to accept it with
---from-draft. --intent refuses the run when the plan differs from the one you
-reviewed.
-
-The plan is drafted by the same kernel as pacto block plan service --start
-workload:<name>, so both print the same declarations and intent digest. An
-inferred offering, a golden path and an external system are planned with
-pacto block plan (see pacto block plan --help).
-
-Setting, changing or removing service.owner (in a --dir folder or an
-accepted draft) takes a person who belongs to the current owner, declared or
-attested, or a default approver of the installation's owner policy; anyone
-else is refused before anything is pushed. The owner policy is read from
-the signed target snapshots in <registry>/pacto-targets, verified with
---delivery-trust. An owner read from the workload's team label stays in
-pacto.inferred.yaml as inferred.`,
-		Example: `  # What declaring invoices would publish
-  pacto declare billing/invoices --registry ghcr.io/acme
-
-  # Accept the proposed range of ledger and publish, signed by you
-  pacto declare billing/invoices --registry ghcr.io/acme --accept ledger --yes
-
-  # Accept a draft an agent wrote
-  pacto declare invoices --registry ghcr.io/acme --from-draft draft-3 --yes`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := declareSubject(&req, args[0]); err != nil {
-				return err
-			}
-			if req.Draft && req.FromDraft != "" {
-				return errDraftAndFromDraft
-			}
-			dyn, err := declareDynamic(req)
-			if err != nil {
-				return err
-			}
-			req.Dynamic = dyn
-			return declareRun(cmd, svc, v, d, req, yes)
-		},
-	}
-	f := cmd.Flags()
-	f.StringVarP(&req.Namespace, "namespace", "n", "", "the namespace of the workload (default: every namespace the name is found in)")
-	f.StringVar(&req.Dir, "dir", "", "a folder pacto init --cluster wrote, declared instead of a new draft")
-	f.StringSliceVar(&req.Accept, "accept", nil, "a dependency whose proposed range you accept as declared; repeat it for more")
-	f.IntVar(&req.MaxItems, "max-items", 0, "the most items read per kind of object; a kind cut short reads as partial (default 10000)")
-	f.DurationVar(&req.CallWindow, "call-window", 0, "how far back a call counts as a dependency (at least 1m, default 24h)")
-	f.BoolVar(&req.PR, "pr", false, "open a pull request with your own Git token after the bundle is written; needs --yes to write")
-	f.StringVar(&req.Repository, "repository", "", "the service's source repository URL, used over every source Pacto reads; confirms an image label for --pr")
-	f.StringVar(&req.Folder, "folder", "", "the folder of the repository the contract lives in (default: the folder a source names, else the root)")
-	f.StringVar(&req.RepoMap, "repo-map", "", "a YAML file mapping service names to {repository, folder}; read only with --pr")
-	f.StringVar(&req.GitHost, "git-host", "", "the Git host API that serves the repository, when its URL does not say: github, gitlab, bitbucket (Cloud) or gitea (Forgejo too)")
-	declareFlags(f, &req, &yes)
-	return cmd
-}
-
 // errDraftAndFromDraft refuses a run that would both write and accept a
 // draft.
 var errDraftAndFromDraft = errors.New("--draft writes a new draft and --from-draft accepts one: pass only one of them")
-
-// declareRun plans req, or with yes carries it out, and prints the answer.
-func declareRun(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, req app.DeclareRequest, yes bool) error {
-	asJSON := v.GetString(outputFormatKey) == "json"
-	req.Signing.Prompt = func(s string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), s) }
-	req.Signing.FreshLogin = d.freshLogin
-	pr := &exportPR{d: d, req: req, gitHost: req.GitHost}
-	if !yes {
-		p, err := d.planDeclare(svc, cmd.Context(), req)
-		if err == nil && req.PR {
-			err = pr.resolve(cmd.Context(), p)
-		}
-		return printDeclare(cmd, asJSON, p, nil, err)
-	}
-	if !asJSON || req.PR {
-		req.OnPlan = func(p *app.DeclarePlan) error {
-			if req.PR {
-				if err := pr.resolve(cmd.Context(), p); err != nil {
-					return err
-				}
-			}
-			if !asJSON {
-				printDeclarePlan(cmd.OutOrStdout(), p)
-			}
-			return nil
-		}
-	}
-	res, err := d.declare(svc, cmd.Context(), req)
-	if err == nil && req.PR {
-		err = pr.export(cmd.Context(), res)
-	}
-	return printDeclare(cmd, asJSON, nil, res, err)
-}
-
-// declareFlags registers the flags pacto declare and pacto claim share:
-// where the contract is published, who signs it and how a draft is written
-// or accepted.
-func declareFlags(f *pflag.FlagSet, req *app.DeclareRequest, yes *bool) {
-	f.StringVar(&req.Registry, "registry", "", "the registry the contract is published to, as host/path")
-	f.BoolVar(yes, "yes", false, "publish the plan (or write a draft) after printing it")
-	f.StringVar(&req.IntentDigest, "intent", "", "the intent digest of the plan you reviewed: a different plan is refused")
-	f.BoolVar(&req.Draft, "draft", false, "write a draft-<n> a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
-	f.StringVar(&req.FromDraft, "from-draft", "", "accept this draft-<n> tag, signed by you (a workload draft reads the workload again)")
-	signerFlags(f, req)
-}
 
 // signerFlags registers who signs a declared version or a draft, and the
 // trust the owner policy is verified with.
@@ -163,47 +38,6 @@ func signerFlags(f *pflag.FlagSet, req *app.DeclareRequest) {
 	f.StringVar(&req.Signing.TrustedRoot, "trusted-root", "", "Sigstore trusted root JSON to verify with (default: public-good Sigstore)")
 	f.StringVar(&req.DeliveryTrust, "delivery-trust", "", "the trust config the target snapshots that carry the owner policy are verified with: "+
 		"a YAML file with a key scoped to each cluster (default $"+app.TrustEnv+")")
-}
-
-// declareSubject reads the workload argument into req: name, ns/name,
-// ns/Kind/name or k8s:ns/Kind/name. Any other <kind>: subject is refused,
-// naming the pacto block plan start that plans it.
-func declareSubject(req *app.DeclareRequest, arg string) error {
-	if kind, rest, ok := strings.Cut(arg, ":"); ok {
-		if kind != "k8s" {
-			return refusal.New(refusal.ArgumentInvalid, "<service>", "pacto declare reads a workload (name, namespace/name or k8s:namespace/Kind/name), not "+kind+":").
-				WithCLI(subjectStart(kind, rest))
-		}
-		arg = rest
-	}
-	req.Service = arg
-	return nil
-}
-
-// subjectStart is the pacto block plan command that plans what a removed
-// declare subject named.
-func subjectStart(kind, rest string) string {
-	switch kind {
-	case "offering":
-		return "pacto block plan offering/" + rest + " --start inferred:<ref>"
-	case "template":
-		return "pacto block plan golden-path/<name> --start inferred:" + rest
-	case "external":
-		return "pacto block plan service/<name> --start external:" + rest
-	}
-	return "pacto block plan --help"
-}
-
-// declareDynamic is the kubeconfig client the declaration reads the cluster
-// with. A run without a registry is refused before any read, so it builds
-// none; a --dir run or a claim whose client fails declares with its cluster
-// facts dropped (a claim reads only the installation signer policy there).
-func declareDynamic(req app.DeclareRequest) (dynamic.Interface, error) {
-	need := ""
-	if req.Dir == "" && !strings.HasPrefix(req.Service, fleet.ExternalSubjectPrefix) {
-		need = "declaring a workload"
-	}
-	return clusterDynamic(req.Registry, need)
 }
 
 // clusterDynamic is the kubeconfig client a plan reads the cluster with:
@@ -221,47 +55,6 @@ func clusterDynamic(registry, need string) (dynamic.Interface, error) {
 		return nil, nil
 	}
 	return dyn, nil
-}
-
-// printDeclare prints a plan (p) or what a run did (res), then returns err:
-// main prints a refusal with its next step, and it exits 1 whatever its code.
-func printDeclare(cmd *cobra.Command, json bool, p *app.DeclarePlan, res *app.DeclareResult, err error) error {
-	if json {
-		return printDeclareJSON(cmd, p, res, err)
-	}
-	w := cmd.OutOrStdout()
-	switch {
-	case p != nil && p.Service != "":
-		printDeclarePlan(w, p)
-		if err == nil && p.Unchanged == "" {
-			_, _ = fmt.Fprintf(w, "nothing was written: run again with --yes --intent %s to carry out this plan\n", p.IntentDigest)
-		}
-	case res != nil:
-		printDeclareResult(w, res)
-	}
-	return err
-}
-
-// printDeclareJSON prints the plan or the result as one document; a refusal
-// adds its code, message and command, and the exit.
-func printDeclareJSON(cmd *cobra.Command, p *app.DeclarePlan, res *app.DeclareResult, err error) error {
-	var rf *app.DeclareError
-	errors.As(err, &rf)
-	if res != nil {
-		return printJSONExit(cmd, struct {
-			*app.DeclareResult
-			Refusal *app.DeclareError `json:"refusal,omitempty"`
-		}{res, rf}, err)
-	}
-	var pr *app.PRPlan
-	if p != nil {
-		pr = p.PullRequest
-	}
-	return printJSONExit(cmd, struct {
-		*app.DeclarePlan
-		PullRequest *app.PRPlan       `json:"pullRequest,omitempty"`
-		Refusal     *app.DeclareError `json:"refusal,omitempty"`
-	}{p, pr, rf}, err)
 }
 
 // printDeclarePlan prints the plan block: what is published where, every
@@ -456,7 +249,7 @@ func printDeclareResult(w io.Writer, res *app.DeclareResult) {
 	}
 }
 
-// exportPR opens the pull request of a declare --pr run with the person's
+// exportPR opens the pull request of a block publish --pr run with the person's
 // own Git token: the host kind and the token are resolved before anything
 // is written, and the files committed are the exact ones written.
 type exportPR struct {
@@ -523,7 +316,7 @@ func (x *exportPR) export(ctx context.Context, res *app.DeclareResult) error {
 		Confirmed: r.Rung == contract.RepositoryRungGiven && !x.req.Agent, Declaration: dec, Transport: x.d.gitTransport})
 	if e != nil {
 		res.PullRequestError = refusal.New(e.Code, "--pr", e.Message)
-		return fmt.Errorf("%s; the pull request failed: %s; rerun with --pr --yes to retry", what, e.Message)
+		return fmt.Errorf("%s; the pull request failed: %s; rerun pacto block publish with --pr to retry", what, e.Message)
 	}
 	res.PullRequest = &app.PullRequestResult{URL: opened.URL, Login: opened.Login, Branch: opened.Branch, TokenSource: p.PullRequest.TokenSource}
 	return nil
@@ -535,7 +328,7 @@ func (x *exportPR) export(ctx context.Context, res *app.DeclareResult) error {
 func printClaimResult(w io.Writer, res *app.DeclareResult, id string) {
 	p := res.Plan
 	if res.Draft {
-		_, _ = fmt.Fprintf(w, "wrote %s of %s%s (%s): a person accepts it with %s --yes\n", res.Tag, fleet.ExternalSubjectPrefix, id, res.Published, p.AcceptCLI)
+		_, _ = fmt.Fprintf(w, "wrote %s of %s%s (%s): a person accepts it with %s\n", res.Tag, fleet.ExternalSubjectPrefix, id, res.Published, p.AcceptCLI)
 		return
 	}
 	_, _ = fmt.Fprintf(w, "claimed %s%s -> oci://%s:%s\n", fleet.ExternalSubjectPrefix, id, p.BundleRepo, p.Version)

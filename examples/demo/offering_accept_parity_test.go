@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -8,15 +10,18 @@ import (
 	"github.com/trianalab/pacto/v4/internal/testutil"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/dashboard"
+	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // TestDemoAcceptMatchesApp: the tab's offering planner refuses what the
 // app's planner refuses, with the same code and in the same order, for
 // every input the app judges before it reads a registry: no version, a
-// version that is no release, a source that is no contribution.
+// version that is no release, a source that is no contribution. The app's
+// declare registry holds nothing, so the kernel's name check passes offline.
 func TestDemoAcceptMatchesApp(t *testing.T) {
 	k := app.NewService(&testutil.MockBundleStore{}, nil).BlockKernel()
+	ctx := app.WithBlockCaller(t.Context(), app.BlockCaller{Declare: app.DeclareRequest{Store: emptyRegistry{}}})
 	xbucket := demoOfferingRepository + "@" + demoXBucket.digest()
 	elsewhere := "ghcr.io/acme/elsewhere@sha256:" + strings.Repeat("a", 64)
 	for _, c := range []struct{ version, from, want string }{
@@ -26,12 +31,39 @@ func TestDemoAcceptMatchesApp(t *testing.T) {
 		{"1.0.0", elsewhere, "OfferingSourceInvalid"},
 	} {
 		from := block.ParseRef(c.from)
-		_, err := k.PlanChange(t.Context(), block.Change{Kind: block.KindOffering, Name: "xbucket", Registry: demoDeclareRegistry, Version: c.version, Owner: "team-storage",
+		_, err := k.PlanChange(ctx, block.Change{Kind: block.KindOffering, Name: "xbucket", Registry: demoDeclareRegistry, Version: c.version, Owner: "team-storage",
 			Start: &block.Start{Inferred: &from}})
 		r, _ := refusal.As(err)
 		demo := planOffering(dashboard.DeclareWorkload{Offering: "xbucket", From: c.from}, &dashboard.OfferingInput{Version: c.version, Owner: "team-storage"})
 		if r == nil || string(r.Code) != c.want || code(demo.Refusal) != c.want {
 			t.Errorf("%+v: app %v, demo %s", c, err, code(demo.Refusal))
 		}
+	}
+}
+
+// emptyRegistry is a declare registry with no repository: every other
+// method panics, so a check that reads more fails the test.
+type emptyRegistry struct{ publish.Registry }
+
+func (emptyRegistry) Tags(context.Context, string) ([]string, error) { return nil, nil }
+
+// TestDemoBlockWriterPlansAndRefusesThePublish: Build's create flow plans an
+// inferred offering in the tab through the block routes, and a publish of the
+// reviewed plan answers that the tab signs nothing; a moved plan is stale.
+func TestDemoBlockWriterPlansAndRefusesThePublish(t *testing.T) {
+	w := demoBlockWriter{demoBlocks(nil)}
+	var r *http.Request // the tab's handler records no request
+	from := block.ParseRef(demoOfferingRepository + "@" + demoXBucket.digest())
+	c := block.Change{Kind: block.KindOffering, Name: "xbucket", Version: "0.1.0", Owner: "team-storage", Start: &block.Start{Inferred: &from}}
+	p, _, err := w.Plan(r, nil, c)
+	if err != nil || p.IntentDigest == "" || !strings.Contains(string(p.Declarations), "name: xbucket") {
+		t.Fatalf("plan: %v %+v", err, p)
+	}
+	codeOf := func(err error) refusal.Code { x, _ := refusal.As(err); return x.Code }
+	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: "sha256:old"}); codeOf(err) != refusal.PlanStale {
+		t.Errorf("a moved plan: %v", err)
+	}
+	if _, _, err := w.Publish(r, nil, block.Plan{Kind: c.Kind, Change: c, IntentDigest: p.IntentDigest}); codeOf(err) != refusal.PersonSigningUnavailable {
+		t.Errorf("publish: %v", err)
 	}
 }

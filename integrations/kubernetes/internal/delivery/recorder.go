@@ -717,11 +717,12 @@ func (w *writer) applyRefusal(ctx context.Context, op *dv1.Operation, rec *store
 	return nil
 }
 
-// provision writes what a concluded provision owes after its record rec:
-// the signed intent of a succeeded one, the only thing the provider's
-// adapter acts on, or the signed refusal of one its gates rejected.
+// provision writes what a concluded provision or restore owes after its
+// record rec: the signed intent of a succeeded one, the only thing the
+// provider's adapter acts on, or the signed refusal of a provision its gates
+// rejected. A restore's intent is its one restore change.
 func (w *writer) provision(ctx context.Context, op *dv1.Operation, rec *stored) error {
-	if op.Spec.Type != delivery.TypeProvision {
+	if !delivery.HandsOffIntent(op.Spec.Type) {
 		return nil
 	}
 	obj := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: op.Name, Namespace: op.Namespace, UID: string(op.UID)},
@@ -756,7 +757,13 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 		return err
 	}
 	var to delivery.Revision
-	if op.Spec.Params.To != "" {
+	if sb := op.Spec.Params.Sandbox; sb != nil {
+		offering := planSources{w.Cluster}.Contract(ctx, stageObject(w.stage), sb.Ref())
+		if offering.Err != "" {
+			return fmt.Errorf("read %s for the intent of %s: %s", sb.Ref(), op.Metadata.Name, offering.Err)
+		}
+		to = delivery.SandboxRevision(ctx, sb, offering)
+	} else if op.Spec.Params.To != "" {
 		to = planSources{w.Cluster}.Contract(ctx, stageObject(w.stage), op.Spec.Params.To)
 		if to.Err != "" {
 			return fmt.Errorf("read %s for the intent of %s: %s", op.Spec.Params.To, op.Metadata.Name, to.Err)

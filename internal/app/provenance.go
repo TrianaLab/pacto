@@ -72,6 +72,11 @@ type ProvenanceChecker struct {
 	rootAt  time.Time
 	trust   *installTrust
 
+	// TrustedRoot, when set, is the Sigstore trusted_root.json file the
+	// signatures are verified with instead of public-good Sigstore's, as an
+	// installation with a private Sigstore sets delivery.publishers.trustedRoot.
+	TrustedRoot string
+
 	// Trust reads what the installation trusts (Delivery.InstallationTrust):
 	// its publisher trust config and a reader of a service's pins. nil, or a
 	// config it cannot read, judges against the rule inferred from the
@@ -269,18 +274,19 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 	}
 	service.Domain = contract.OCIDomain(repo)
 	pins, why, cut := t.pinsOf(ctx, service)
-	v, signers, commit, err := publish.CheckPublisherRead(ctx, p.reg, tm, rekorURL != "", repo, digest, service, "", t.rules, t.source, pins, t.operator)
-	invalid := false
+	v, signers, commit, err := publish.CheckPublisherRead(ctx, p.reg, tm, needsTLog(tm), repo, digest, service, "", t.rules, t.source, pins, t.operator)
+	invalid, keyHint := false, ""
 	if len(signers) == 0 && v.Verdict == delivery.VerdictUnknown {
-		// No keyless signer verified: the operator's key may be the only one.
-		id, ok := p.operatorKeySigned(ctx, t.operator, repo, digest)
-		if ok {
-			v = delivery.OperatorRefusal(id)
-		}
-		invalid = !ok && errors.Is(err, publish.ErrSignatureInvalid)
+		v, invalid, keyHint = p.keySigned(ctx, t.operator, repo, digest, v, err)
 	}
 	sig = signatureOf(v, t.expect, commit, sig)
 	sig.Invalid = invalid
+	if keyHint != "" {
+		// Named so the publisher reads as the key, still unknown: without the
+		// key the signature cannot be checked, so nothing accepts it.
+		sig.Signer = keyHint
+		sig.Reason = capReason(fmt.Sprintf("Signed with the public key %s, which this installation does not hold, so the signature was not verified.", keyHint[:12]))
+	}
 	switch {
 	case v.Source == delivery.PublisherSourcePin:
 		sig.Reason = capReason(pinReason(v, service, pins, t.rules))
@@ -297,6 +303,18 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 		sig.Reason = strings.TrimSuffix(sig.Reason, ".") + ". " + capReason(upperFirst(note)+".")
 	}
 	return sig, verifiedSigners(signers, t.classes)
+}
+
+// keySigned judges repo@digest when no keyless signer verified: the
+// operator's key may be the only one, else a key this installation does not
+// hold may have signed (keyHint names it). invalid says the signature read
+// but failed to verify.
+func (p *ProvenanceChecker) keySigned(ctx context.Context, k *delivery.TrustedKey, repo, digest string, v delivery.PublisherVerdict, err error) (_ delivery.PublisherVerdict, invalid bool, keyHint string) {
+	id, ok := p.operatorKeySigned(ctx, k, repo, digest)
+	if ok {
+		return delivery.OperatorRefusal(id), false, ""
+	}
+	return v, errors.Is(err, publish.ErrSignatureInvalid), publish.KeyHint(ctx, p.reg, repo, digest)
 }
 
 // operatorKeySigned reports whether the installation operator's key k
@@ -576,7 +594,7 @@ func upperFirst(s string) string {
 // verifySigner verifies the bundles against one fixed keyless identity and
 // issuer, under public-good Sigstore.
 func (p *ProvenanceChecker) verifySigner(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature, identity, issuer string) fleet.BundleSignature {
-	err := publish.VerifyDigest(ctx, p.reg, publish.PolicyVerifier(signing.Policy{Identity: identity, Issuer: issuer, Root: tm, Tlog: rekorURL != ""}), repo, digest)
+	err := publish.VerifyDigest(ctx, p.reg, publish.PolicyVerifier(signing.Policy{Identity: identity, Issuer: issuer, Root: tm, Tlog: needsTLog(tm)}), repo, digest)
 	switch {
 	case err == nil:
 		sig.Status, sig.Source, sig.Signer, sig.Issuer = fleet.SignatureVerified, sourceRelease, identity, issuer
@@ -593,8 +611,8 @@ func (p *ProvenanceChecker) verifySigner(ctx context.Context, repo, digest strin
 	return sig
 }
 
-// trustedRoot is public-good Sigstore's trusted root, remembered for
-// provenanceTTL, or a failure to fetch it for provenanceFailTTL.
+// trustedRoot is the TrustedRoot file's root, else public-good Sigstore's,
+// remembered for provenanceTTL, or a failure to fetch it for provenanceFailTTL.
 func (p *ProvenanceChecker) trustedRoot() (root.TrustedMaterial, error) {
 	p.mu.Lock()
 	tm, err, at := p.root, p.rootErr, p.rootAt
@@ -602,7 +620,11 @@ func (p *ProvenanceChecker) trustedRoot() (root.TrustedMaterial, error) {
 	if !at.IsZero() && p.now().Before(at.Add(ttlFor(err == nil))) {
 		return tm, err
 	}
-	tm, err = publicGoodRoot(signing.PublicTUF)
+	if p.TrustedRoot != "" {
+		tm, err = declareRoot(p.TrustedRoot)
+	} else {
+		tm, err = publicGoodRoot(signing.PublicTUF)
+	}
 	p.mu.Lock()
 	p.root, p.rootErr, p.rootAt = tm, err, p.now()
 	p.mu.Unlock()
@@ -656,4 +678,13 @@ func capReason(s string) string {
 		return string(r[:provenanceMaxReason]) + "…"
 	}
 	return s
+}
+
+// needsTLog says whether a signature must carry a transparency log entry:
+// with a Rekor configured and a root that names a log, as public-good
+// Sigstore's does. A private root that names none (signed through a
+// timestamp authority only) could never verify otherwise; the promoter
+// applies the same rule.
+func needsTLog(tm root.TrustedMaterial) bool {
+	return rekorURL != "" && len(tm.RekorLogs()) > 0
 }

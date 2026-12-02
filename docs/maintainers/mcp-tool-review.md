@@ -1,0 +1,149 @@
+---
+# Contributor-internal: the record behind the MCP tool names.
+search:
+  boost: 0.5
+---
+
+# MCP tool review
+
+This page records the decision on every tool a Pacto MCP server registers:
+keep, merge or rename, with the reason. The tests in
+`internal/mcp/review_test.go` read it. A tool or alias that a server
+registers and this page does not list fails `TestToolReviewListsEveryTool`.
+
+The count comes from `tools/list` over the widest composition: a stdio
+server with the fleet, delivery, building-block, stats and cluster modes, a
+server over HTTP, the publish server and the catalog server. Tools a bundle's interfaces generate are the service's own and are
+not counted.
+
+| Count | Tools | Aliases |
+|---|---|---|
+| Before the review | 49 | 0 |
+| After the review | 53 | 1 |
+
+## Naming pattern
+
+Every tool name matches
+`^pacto_(fleet|delivery|catalog|cluster|publish|stats|feedback)(_[a-z]+)*$`
+(an area, then an optional object and verb), is a contract-file verb
+(`pacto_edit`, `pacto_check`, `pacto_schema`), is one of the building-block
+tools (`pacto_block_list`, `pacto_block_get`, `pacto_block_check`,
+`pacto_block_plan`, `pacto_block_publish`, `pacto_block_test`) or is listed
+under naming exceptions. `TestToolNamesFollowPattern` checks it.
+
+## Naming exceptions
+
+- `pacto_impact`: the drill out of every problem names it as the one impact
+  authority, and agents already call it by this name.
+- `pacto_capabilities`: it spans every area; it says what this server serves.
+- `pacto_skill`: bundle servers only; it serves one bundle's domain skills.
+  Pacto's own agent context is a separate resource.
+
+## Descriptions
+
+Every description ends with when to use the tool and which tool to use
+instead: "Use it when ... Use `pacto_<other>` instead when ...". The text
+lives in `internal/mcp/tooluse.go`, and
+`TestToolDescriptionsSayWhenAndInstead` checks that the other tool is
+registered. A deprecated alias says only which tool it aliases.
+
+## Paging exemptions
+
+- `pacto_delivery_inbox`: sectioned paging, one offset per section (held,
+  frozen and errored), which one cursor cannot carry.
+- `pacto_fleet_graph`: a traversal; its node cap keeps a deterministic
+  breadth-first prefix, narrowed with `max_depth` or a revision root.
+- `pacto_fleet_neighborhood`: a bounded walk whose nodes and edges answer
+  together; raise `max_nodes` and `max_edges`.
+- `pacto_fleet_versions`: one offering's versions, bounded per provider and
+  narrowed with `provider` and `range`.
+
+## Aliases
+
+A renamed tool keeps its old name for one minor release. The alias answers
+with the same handler and annotations, and its description reads
+"Deprecated alias of `<new name>`; removed in the next minor release."
+
+| Alias | Tool | Removed in |
+|---|---|---|
+| `pacto_cluster_list` | `pacto_fleet_clusters` | 5.1.0 |
+
+## Decisions
+
+| Tool | Decision | Reason |
+|---|---|---|
+| `pacto_block_check` | keep | Checks a consumer's values against a block's closed parameters, one code per mistake. |
+| `pacto_block_get` | keep | Reads one pinned block: its parameters, input schema, setup steps, declarations, graph or suite. |
+| `pacto_block_list` | keep | Lists the blocks a registry's organization index holds, one cursor page at a time. |
+| `pacto_block_plan` | keep | Plans any block change through the kernel and writes nothing. |
+| `pacto_block_publish` | keep | Writes the draft of the plan a person reviewed, by its intent digest. |
+| `pacto_block_test` | keep | Runs a block's conformance suite. |
+| `pacto_capabilities` | keep | Says what this server serves; an agent reads it before it plans. |
+| `pacto_catalog_revision` | keep | Reads one revision by its full identity on the catalog server. |
+| `pacto_check` | keep | Validates a contract file as CI does. |
+| `pacto_cluster_list` | rename to `pacto_fleet_clusters` | It lists fleet clusters: the fleet area plus a plural object, as `pacto_fleet_entities` reads. |
+| `pacto_fleet_clusters` | keep | The new name of `pacto_cluster_list`. |
+| `pacto_fleet_audit` | keep | Reads the Audit log across the connected registries, one cursor page at a time. |
+| `pacto_delivery_autonomy` | keep | Reports how much delivery runs without a person. |
+| `pacto_delivery_blame` | keep | Says who put a version in place on a Stage. |
+| `pacto_delivery_caller` | keep | Says who the API server says the caller is. |
+| `pacto_delivery_cancel` | keep | Stops an operation that has not moved the pointer. |
+| `pacto_delivery_candidates` | keep | Lists the versions one Stage may be promoted to. |
+| `pacto_delivery_environments` | keep | Lists what each Stage runs and the actions the caller may take. |
+| `pacto_delivery_explain` | keep | Explains an operation gate by gate. |
+| `pacto_delivery_get` | keep | Reads back an operation; the read-back of every delivery write. |
+| `pacto_delivery_history` | keep | Lists what happened on one Stage. |
+| `pacto_delivery_inbox` | keep | Lists the held operations a person may decide. |
+| `pacto_delivery_lifecycle` | keep | Follows one version through every Stage. |
+| `pacto_delivery_operation_plan` | keep | Plans an operation; the first step of every delivery write. |
+| `pacto_delivery_operation_propose` | keep | Proposes a reviewed plan. |
+| `pacto_delivery_operation_types` | keep | Lists the operation types and what each checks. |
+| `pacto_delivery_published` | keep | Lists published versions across services. |
+| `pacto_delivery_record_get` | keep | Reads one signed record. |
+| `pacto_delivery_record_verify` | keep | Verifies a whole record stream. |
+| `pacto_delivery_refusals` | keep | Lists recent refusals. |
+| `pacto_delivery_status` | keep | Says why each Stage of one service stands where it does. |
+| `pacto_delivery_trust` | keep | Says who may publish a service. |
+| `pacto_delivery_undo_plan` | keep | Plans undoing an operation. |
+| `pacto_edit` | keep | Changes a contract file. |
+| `pacto_feedback` | keep | Added after the review: an agent reports a tool or prompt that failed or confused it; optional, rate limited and size bounded. |
+| `pacto_fleet_attention` | keep | Triage across the fleet, most severe first. |
+| `pacto_fleet_entities` | keep | Lists entities of every kind with filters and totals. |
+| `pacto_fleet_entity` | keep | One entity's full detail. |
+| `pacto_fleet_explain` | keep | Why an entity is in its state, with everything related to it. |
+| `pacto_fleet_get` | keep | Kept apart from `pacto_fleet_entity`: it answers another shape (a service view or a target), which `pacto fleet get` mirrors and the refusal catalog names; folding it would change the answer agents read. |
+| `pacto_fleet_graph` | keep | Walks the dependency tree. |
+| `pacto_fleet_map` | keep | The fleet grouped by domain, owner or environment. |
+| `pacto_fleet_neighborhood` | keep | The services around one service. |
+| `pacto_fleet_overview` | keep | One summary of the organization. |
+| `pacto_fleet_revision_document` | keep | Reads a document a revision publishes. |
+| `pacto_fleet_search` | keep | Looks services up by text. |
+| `pacto_fleet_status` | keep | The services and targets that fail a check, each with its code. |
+| `pacto_fleet_versions` | keep | The provider versions of an offering against a range. |
+| `pacto_impact` | keep | The one impact authority. |
+| `pacto_publish` | keep | Publishes the contract's version. |
+| `pacto_publish_plan` | keep | Plans the publish. |
+| `pacto_schema` | keep | Serves the contract format. |
+| `pacto_skill` | keep | One bundle's domain skills. |
+| `pacto_stats` | keep | Totals over run records; with `metric`, the records behind one number. |
+
+## Removed in 5.0.0
+
+The building-block tools replaced every per-kind write tool in the core
+major. None keeps an alias.
+
+| Tool | Decision | Replaced by |
+|---|---|---|
+| `pacto_create` | removed | `pacto_block_plan` with kind `service` and start `scratch` (with `dir`, a folder read as `pacto init` reads it) |
+| `pacto_declare` | removed | `pacto_block_plan` with start `workload`, `external` or `inferred`, then `pacto_block_publish` |
+| `pacto_accept` | removed | `pacto_block_plan` with `accept`, then `pacto_block_publish` |
+| `pacto_create_service` | removed | `pacto_block_plan` with kind `golden-path` and start `golden_path`, then `pacto_block_publish` |
+
+`pacto_platform_blocks`, `pacto_settings_plan`, `pacto_settings_apply` and
+`pacto_adopt_plan` were folded into the building-block tools before any
+release and never shipped.
+
+| Count | Tools |
+|---|---|
+| Before the removal | 56 |
+| After the removal | 52 |

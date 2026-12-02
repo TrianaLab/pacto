@@ -21,7 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
-// The Sigstore login `pacto declare` runs by default: public-good Sigstore's
+// The Sigstore login `pacto block publish` runs by default: public-good Sigstore's
 // issuer and the client whose tokens Fulcio accepts.
 const (
 	sigstoreIssuer = "https://oauth2.sigstore.dev/auth"

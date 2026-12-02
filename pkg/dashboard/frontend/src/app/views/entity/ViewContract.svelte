@@ -24,11 +24,13 @@
   import AsOf from './AsOf.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import AudMini from './AudMini.svelte';
+  import AggDiff from '../changes/AggDiff.svelte';
+  import type { RevisionCompare } from '../../../lib/api.ts';
   import DelMenu, { svcDelItems } from './DelMenu.svelte';
   import { plural, fmt, detailHref, q, withQ, pathOf, G, asOfText } from '../../kit/kit.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
   import type { ContractModel } from '../../data/api/entity.ts';
-  let { m }: { m: ContractModel } = $props();
+  let { m }: { m: ContractModel & { cmp?: RevisionCompare } } = $props();
 
   const p = $derived(q());
   const anyQ = (...ks: string[]) => ks.some((k) => p.get(k));
@@ -76,6 +78,7 @@
 <Strip4 name={m.name} status={m.status} />
 <div class="hchips">{#if m.digest}<Copyable full={m.digest} shown={m.digest.slice(0, 23) + '…'} />{/if}{#if m.pactoVersion}<span class="more">pactoVersion {m.pactoVersion}</span>{/if}</div>
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> {plural(errs.length, 'error')}. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
+{#if m.cmp}<AggDiff name={m.name} cmp={m.cmp} page={+(p.get('page') || 1)} />{/if}
 <Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
   <Focus {spec} />
   {#snippet aside()}<div class="ringwrap"><Ring parts={m.completeness} /></div><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-meta'}">{k}</a> <Pmk prov={s === 'declared' ? 'declared' : 'inferred'} worded={false} /><span class="more">{s}</span></li>{/each}</ul><p class="more">{declared} of {m.completeness.length} sections declared. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}

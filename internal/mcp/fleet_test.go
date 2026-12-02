@@ -87,7 +87,7 @@ func buildFleetQuery(t *testing.T) *fleet.Query {
 // an error instead of a zero value, so the tests would not exercise it.
 func callHandler[In any](t *testing.T, tool *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[In, any], args map[string]any) *mcpsdk.CallToolResult {
 	t.Helper()
-	server := newBareServer("test", "")
+	server := newBareServer("test", mcpsdk.ServerOptions{})
 	mcpsdk.AddTool(server, tool, h)
 	return callToolOn(t, server, tool.Name, args)
 }
@@ -293,7 +293,7 @@ func TestFleetStatusHandler_EmptyInputMeansAll(t *testing.T) {
 
 func TestFleetExplainHandler(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "orders"})
+	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "orders"})
 	var out fleet.ExplainResult
 	decode(t, res, &out)
 	if out.Subject != "orders" || out.Kind != "service" {
@@ -306,7 +306,7 @@ func TestFleetExplainHandler(t *testing.T) {
 
 func TestFleetExplainHandler_NotFound(t *testing.T) {
 	q := buildFleetQuery(t)
-	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "ghost"})
+	res := callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "ghost"})
 	if !res.IsError {
 		t.Error("expected error result for unknown explain subject")
 	}
@@ -348,7 +348,7 @@ func connectFleetServer(t *testing.T, q *fleet.Query, provideImpact impactProvid
 func TestNoFleetMode_OnlyAuthoringTools(t *testing.T) {
 	session := connectFleetServer(t, nil, nil)
 	names := toolNames(t, session)
-	if !names["pacto_create"] {
+	if !names["pacto_edit"] {
 		t.Error("expected authoring tools to be registered")
 	}
 	for _, ft := range fleetToolNames {
@@ -364,7 +364,7 @@ func TestNoFleetMode_OnlyAuthoringTools(t *testing.T) {
 func TestFleetMode_WithQuery_RegistersFleetTools(t *testing.T) {
 	session := connectFleetServer(t, buildFleetQuery(t), nil)
 	names := toolNames(t, session)
-	if !names["pacto_create"] {
+	if !names["pacto_edit"] {
 		t.Error("expected authoring tools alongside fleet tools")
 	}
 	for _, ft := range fleetToolNames {
@@ -412,7 +412,7 @@ func TestSafety_ReadOnly(t *testing.T) {
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "orders", "transitive": true})
 	_ = callHandler(t, fleetGraphTool(), fleetGraphHandler(q), map[string]any{"service": "payments", "direction": "dependents"})
 	_ = callHandler(t, fleetStatusTool(), fleetStatusHandler(q), map[string]any{"needs_attention": true})
-	_ = callHandler(t, fleetExplainTool(), fleetExplainHandler(q), map[string]any{"subject": "orders"})
+	_ = callHandler(t, fleetExplainTool(), fleetExplainHandler(q, nil), map[string]any{"subject": "orders"})
 
 	after, err := json.Marshal(q.Snapshot())
 	if err != nil {
@@ -693,7 +693,7 @@ func TestFleetVersionsToolLinks(t *testing.T) {
 func TestFleetEntitiesConsumes(t *testing.T) {
 	q := offeringFleet(t)
 	var out fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"consumes": "postgresql"}), &out)
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"consumes": "postgresql"}), &out)
 	var keys []string
 	for _, e := range out.Entities {
 		keys = append(keys, e.Key)
@@ -701,7 +701,7 @@ func TestFleetEntitiesConsumes(t *testing.T) {
 	if !slices.Equal(keys, []string{"app", "vault"}) {
 		t.Errorf("consumes = %v, want app and vault", keys)
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"consumes": "Not A Slug"}); !res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"consumes": "Not A Slug"}); !res.IsError {
 		t.Errorf("a bad slug = %s, want an error result", resultText(t, res))
 	}
 }
@@ -770,7 +770,7 @@ func listedKeys(t *testing.T, res *mcpsdk.CallToolResult) []string {
 func TestFleetEntitiesTemplateArgs(t *testing.T) {
 	q := goldenPathFleet(t)
 	call := func(args map[string]any) []string {
-		return listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), args))
+		return listedKeys(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), args))
 	}
 	if got := call(map[string]any{"template": "only"}); !slices.Equal(got, []string{"service/http-service"}) {
 		t.Errorf("template=only = %v, want only the golden path", got)
@@ -784,7 +784,7 @@ func TestFleetEntitiesTemplateArgs(t *testing.T) {
 	if got := call(map[string]any{"consumes": "postgresql"}); !slices.Equal(got, []string{"service/app"}) {
 		t.Errorf("consumes = %v, the golden path is never a consumer", got)
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"template": "bogus"}); !res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"template": "bogus"}); !res.IsError {
 		t.Errorf("template=bogus = %s, want an error result", resultText(t, res))
 	}
 	if !strings.Contains(fleetInstructions, "template=only") {
@@ -814,16 +814,16 @@ func TestFleetEntitiesEnvironmentArg(t *testing.T) {
 	}
 	q := offeringFleet(t)
 	for _, args := range []map[string]any{{"environment": "production"}, {"kind": "service", "consumes": "postgresql", "environment": "production"}} {
-		res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), args)
+		res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), args)
 		if text := resultText(t, res); !res.IsError || !strings.Contains(text, "needs consumes and phase") || strings.Contains(text, "target") {
 			t.Errorf("%v = %s, want the consumes and phase error without a target hint this tool cannot follow", args, text)
 		}
 	}
-	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false), map[string]any{"kind": "target", "environment": "production"}); res.IsError {
+	if res := callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil), map[string]any{"kind": "target", "environment": "production"}); res.IsError {
 		t.Errorf("kind=target environment = %s, want the targets in that environment", resultText(t, res))
 	}
 	var out fleet.EntityList
-	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false),
+	decode(t, callHandler(t, fleetEntitiesTool(), fleetEntitiesHandler(q, false, nil),
 		map[string]any{"consumes": "postgresql", "phase": "unknown", "environment": "production"}), &out)
 	if !slices.ContainsFunc(out.Meta.Limitations, func(l fleet.Limitation) bool { return l.Code == fleet.LimitationProvisioningEnvironmentScoped }) {
 		t.Errorf("meta = %+v, want the environment-scoped limitation", out.Meta.Limitations)
@@ -870,7 +870,7 @@ func TestFleetToolsDescribeInferredEdgesAndReplacements(t *testing.T) {
 // The attention and status tools name the provisioning category and its codes.
 func TestFleetAttentionToolDescribesProvisioning(t *testing.T) {
 	for _, d := range []string{fleetAttentionTool().Description, fleetStatusTool().Description} {
-		for _, want := range []string{"provisioning", "PROVISIONING_FAILED", "PROVISIONING_STALE"} {
+		for _, want := range []string{"provisioning", "PROVISIONING_FAILED", "PROVISIONING_STALE", "PROVISIONING_EXPIRING"} {
 			if !strings.Contains(d, want) {
 				t.Errorf("description lacks %s:\n%s", want, d)
 			}
@@ -883,13 +883,14 @@ func TestFleetAttentionToolDescribesProvisioning(t *testing.T) {
 
 // TestFleetStatusToolNeverRecords pins that pacto_fleet_status has no
 // run-record path: only pacto fleet status, with its own flag, writes coverage.
+// pacto_stats reads records and pacto_feedback writes only feedback ones.
 func TestFleetStatusToolNeverRecords(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("glob: %v", err)
 	}
 	for _, f := range files {
-		if f == "stats.go" || strings.HasSuffix(f, "_test.go") {
+		if f == "stats.go" || f == "feedback.go" || strings.HasSuffix(f, "_test.go") {
 			continue
 		}
 		src, err := os.ReadFile(f)

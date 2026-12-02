@@ -1,33 +1,64 @@
 <script lang="ts">
-  // The mockup's viewWelcome() (#600, M10): what Pacto found at install, before any contract. The counts come from the
-  // fleet overview and the detected providers; the first block to build and moving GitOps objects to OCI arrive with
-  // their stories.
+  // The mockup's viewWelcome() (#600, M10b): what Pacto found at install, before any contract. The counts come from the
+  // fleet overview and the detected providers; Build your first block opens the create flow; the suggestions start from
+  // what Pacto found; Who would a real change break previews the service most others call and its callers. Moving GitOps
+  // objects to OCI arrives with its story.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
+  import Focus from '../../kit/Focus.svelte';
   import Arrives from './Arrives.svelte';
+  import CodeBtn from '../entity/CodeBtn.svelte';
+  import { toYaml } from '../../data/api/delivery.ts';
   import { fmt, plural, asOfText } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import type { Found } from '../../data/api/arrives.ts';
+  import { CF_GOALS, cfHref, type Found, type Breaks } from '../../data/api/arrives.ts';
+  import type { Catalog } from '../../data/api/offerings.ts';
 
-  let { found = null }: { found?: Found } = $props();
+  let { found = null, breaks = null, cat = null }: { found?: Found; breaks?: Breaks; cat?: Catalog | null } = $props();
   // the report as Markdown, from the same answer the page shows
   const report = (f: NonNullable<Found>) => `## What Pacto reads and what it gives our teams\n\n- Services Pacto reads: ${fmt(f.services)}\n- Services with no contract yet: ${fmt(f.inferred)}\n- Golden paths: ${fmt(f.goldenPaths)}\n\nAs of ${asOfText(f.asOf)}; completeness: ${f.completeness}. Counts come from Pacto's contract records.`;
+  // the Code view: what Pacto found, as the overview, the providers read and the catalog answer it (nothing written yet)
+  const code = $derived(found ? { title: 'what Pacto found', ref: 'not published yet', cmd: 'pacto fleet overview -o yaml', mcp: 'pacto_fleet_overview',
+    files: [{ name: 'found.yaml', kind: 'what Pacto read, before any contract', text: `# What Pacto found; nothing is written yet${toYaml({ asOf: found.asOf, completeness: found.completeness, services: found.services, servicesWithNoContract: found.inferred, goldenPaths: found.goldenPaths,
+      providers: found.providers.map((p) => ({ name: p.name, status: p.status })), inferredOfferings: (cat?.offerings ?? []).filter((o) => o.prov === 'inferred').map((o) => ({ name: o.n, readFrom: o.src || undefined, ref: o.ref })) })}\n` }] } : null);
   const spec = promptOf({ kind: 'platform', name: 'what Pacto found', goal: 'Propose which services to describe with a contract first', cmd: 'pacto fleet overview', mcp: 'pacto_fleet_overview', scope: 'read-only',
     steps: ['Read the overview and the services with no contract yet.', 'Propose which to describe first and why; change nothing.'] });
+
+  // the suggestions: an offering Pacto found running, a production gate and agent authoring, each opening its create goal
+  const offer = $derived(cat?.offerings.find((o) => o.prov === 'inferred' && o.ref));
+  const breakText = $derived(breaks ? `A change like ${breaks.name} ${breaks.next} stops before it breaks ${breaks.consumers.slice(0, 3).map((c) => c.name).join(', ') || plural(breaks.total, 'consumer')}` : 'A breaking change stops before production');
+  const sug = $derived<[id: string, t: string, pay: string, use: string, href: string, kind: string][]>([
+    ...(offer ? [[offer.n, `Offer ${offer.n} to your teams`, 'Teams request it with closed parameters through a plan; no ticket', offer.n, cfHref('offer', 1) + '&use=' + encodeURIComponent(offer.n), 'offering'] as [string, string, string, string, string, string]] : []),
+    ['prod-gate', 'Put a gate on production', breakText, 'Production gate', cfHref('gate', 1), 'policy'],
+    ['mcp-author', 'Let agents build through Pacto', 'Agents read the contract map and draft blocks under their own identity; people approve', 'Authoring scope', cfHref('agent', 1), 'agent-access'],
+  ]);
+  const sugSpec = (t: string, kind: string, name: string) => promptOf({ kind, name, goal: t, cmd: `pacto block plan ${kind}`, mcp: 'pacto_block_plan', steps: [`Plan the ${kind} with pacto_block_plan: it writes nothing.`, 'Show who it affects.', 'Stop before publishing: a person publishes it.'] });
+
+  // the Create menu, the mockup's createMenu(): every goal, anchored under its button
+  let menu = $state<DOMRect | null>(null);
+  const vw = () => document.documentElement.clientWidth;
 </script>
 
-<PageHeader title="Pacto found your platform's raw materials" asOf={found?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader><p class="purpose">Read from what runs; nothing is written yet.</p>
+<svelte:window onclick={(e) => { if (menu && !(e.target as Element).closest('.menu-pop, [data-createm]')) menu = null; }} onkeydown={(e) => { if (e.key === 'Escape') menu = null; }} />
+<PageHeader title="Pacto found your platform's raw materials" asOf={found?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} />{#if code}<CodeBtn {code} />{/if}{/snippet}</PageHeader><p class="purpose">Read from what runs; nothing is written yet.</p>
 <Fig question="What can you build from?" answer="Found at install, before any contract." key={false}>
   {#if found}<div class="flow"><Station name="{fmt(found.services)} running workloads" sub="{fmt(found.inferred)} with no contract yet" state="inferred" />{#each found.providers.slice(0, 3) as p, i (i)}<span class="arrow dash" aria-hidden="true"></span><Station name={p.name} sub={p.status} state={p.status === 'available' ? 'inferred' : 'unknown'} />{/each}{#if found.providers.length > 3}<span class="arrow dash" aria-hidden="true"></span><Station name="{fmt(found.providers.length - 3)} more providers" sub="in Data sources" state="inferred" />{/if}<span class="arrow dash" aria-hidden="true"></span><Station name="Templates" sub={plural(found.goldenPaths, 'golden path')} state="inferred" /></div>
     {#if found.completeness !== 'complete'}<p class="more">Partial: what Pacto did not read is unknown, not absent.</p>{/if}
   {:else}<p class="more">Pacto could not read what runs: unknown, not empty.</p>{/if}
 </Fig>
-<section class="welcome-cta" aria-labelledby="wc-h"><h2 class="h2" id="wc-h">Build your first block</h2><Arrives a="create" /></section>
+<section class="welcome-cta" aria-labelledby="wc-h"><h2 class="h2" id="wc-h">Build your first block</h2><div class="actions"><button type="button" class="btn primary create-btn" aria-haspopup="menu" aria-expanded={!!menu} data-createm="1" onclick={(e) => (menu = menu ? null : e.currentTarget.getBoundingClientRect())}><span>Create</span><span class="chev" aria-hidden="true">▾</span></button></div></section>
+{#if menu}{@const w = Math.min(352, vw() - 16)}<div class="menu-pop create-l" role="menu" aria-label="Create" style:position="fixed" style:top="{menu.bottom + 4}px" style:left="{Math.max(8, Math.min(menu.right - w, vw() - 8 - w))}px" style:inline-size="{w}px">{#each CF_GOALS as [k, l, w2] (k)}<a class="create-i" role="menuitem" tabindex="-1" href={k === 'source' ? '#/sources/connect?step=1' : cfHref(k, 1)} onclick={() => (menu = null)}><b>{l}</b> <span class="more">{w2}</span></a>{/each}<div class="create-sep" role="separator"></div><a class="create-i" role="menuitem" tabindex="-1" href="#/settings" onclick={() => (menu = null)}><b>Change settings</b> <span class="more">how this installation behaves</span></a></div>{/if}
+<h3 class="h4">Suggested from what Pacto found</h3>
+<div class="cards welcome-sug">{#each sug as [id, t, pay, use, href, kind] (id)}<article class="dcard"><h3>{t}</h3><span class="payoff pay-i" title={pay}><span aria-hidden="true">ⓘ why</span><span class="visually-hidden">{pay}</span></span><div class="actions"><a class="btn" {href}>Use {use}</a><AgentPrompt spec={sugSpec(t, kind, use)} /></div></article>{/each}</div>
 <div class="folds">
-  <section class="card report" aria-labelledby="vr-h"><h2 id="vr-h">What you built and what it gives your teams</h2>{#if found}<dl class="kv"><dt>Services Pacto reads</dt><dd>{fmt(found.services)}</dd><dt>Services with no contract yet</dt><dd>{fmt(found.inferred)}</dd><dt>Golden paths</dt><dd>{fmt(found.goldenPaths)}</dd></dl>{:else}<p class="more">Unknown: Pacto could not read the fleet.</p>{/if}<p class="more">From contract records.</p>{#if found}<div class="actions"><button type="button" class="btn" onclick={() => copyText(report(found!), 'Report copied')}>Copy as Markdown</button></div>{/if}</section>
+  {#if breaks}<details class="fold"><summary><b>Who would a real change break?</b><span class="more">{breaks.name} {breaks.next}, previewed before it ships</span></summary><div class="fold-b">
+    <Fig question="Who would a real change break?" answer="{breaks.name} {breaks.next} would reach {plural(breaks.total, 'service')} that call it. With a production gate it stops here." key={false}>
+      <Focus spec={{ center: { label: `${breaks.name} ${breaks.next}`, sub: 'a breaking change', tone: 'err', href: '#/services/' + encodeURIComponent(breaks.name) }, lt: 'Would break', rt: '', left: breaks.consumers.slice(0, 5).map((c) => ({ label: c.name, href: c.href, edge: { label: 'calls it', tone: 'err' } })), right: [{ label: 'production', sub: 'a gate would hold it here', tone: 'err', edge: { label: 'stopped', tone: 'err' } }] }} />
+    </Fig></div></details>{/if}
+  <section class="card report" aria-labelledby="vr-h"><h2 id="vr-h">What you built and what it gives your teams</h2>{#if found}<dl class="kv"><dt>Services Pacto reads</dt><dd>{fmt(found.services)}</dd><dt>Services with no contract yet</dt><dd>{fmt(found.inferred)}</dd><dt>Golden paths</dt><dd>{fmt(found.goldenPaths)}</dd></dl>{:else}<p class="more">Unknown: Pacto could not read the fleet.</p>{/if}<p class="more">From contract records{found ? `, ${asOfText(found.asOf)}` : ''}.</p>{#if found}<div class="actions"><button type="button" class="btn" data-copyreport="1" onclick={() => copyText(report(found!), 'Report copied')}>Copy as Markdown</button></div>{/if}</section>
 </div>
-<details class="fold"><summary><b>Move your Argo CD and Flux objects to OCI</b><span class="more">read from Git today</span></summary><div class="fold-b"><Arrives a="adoption" /></div></details>
+<details class="fold"><summary><b>Move your Argo CD and Flux objects to OCI</b><span class="more">read from Git today</span></summary><div class="fold-b"><section class="card adopt2" aria-labelledby="ad-h"><h2 id="ad-h">Your Argo CD Applications and Flux objects</h2><Arrives a="adoption" /><div class="actions"><a class="btn" href="#/build/registry">Where your platform lives</a></div></section></div></details>
 <p class="more"><a href="#/">Open the contract map of every service</a> · <a href="#/build">Open your platform</a> · <a href="#/build/registry">Where your platform lives</a></p>

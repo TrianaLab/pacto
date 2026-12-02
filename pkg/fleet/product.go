@@ -264,6 +264,16 @@ type EntityRef struct {
 	// Unclaimed is, on an EXTERNAL list row, that no declared contract claims
 	// it (a claim the viewer may not see still counts as claimed).
 	Unclaimed bool `json:"unclaimed,omitempty" doc:"On an external list row: no declared contract claims it; a claim the viewer may not see counts as claimed"`
+	// Publishers is, on an OFFERING list row, who signed its visible
+	// providers' current revisions (see [PublisherLabel]), distinct and sorted,
+	// at most MaxRowPublishers; PublishersMore counts the rest. Its Signature
+	// is then the worst signature status among them, so a row reads verified
+	// only when every one is.
+	Publishers     []string `json:"publishers,omitempty" doc:"On an offering list row: who signed its visible providers' current revisions, at most 3. Never says whether an offering is accepted"`
+	PublishersMore int      `json:"publishersMore,omitempty" doc:"On an offering list row: how many more publishers than Publishers lists"`
+	// NoReadiness marks a golden path row whose newest revision declares no
+	// readiness checks.
+	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`
 }
 
 // SourceCounts is the fleet's source population tallied by health, over EVERY
@@ -1226,7 +1236,7 @@ type AttentionItem struct {
 // own permissions still decide whether the operation happens.
 type NextAction struct {
 	Verb string `json:"verb" enum:"edit-contract,declare,accept,claim,approve-cluster" doc:"The operation. edit-contract changes the contract of the item's service. declare writes a declared contract for a workload only an inferred one describes. accept accepts the proposed ranges of a service. claim declares a contract for an external system. approve-cluster approves a pending cluster"`
-	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_declare,pacto_accept" doc:"The MCP tool that performs the operation, set only when the server answering registers it"`
+	Tool string `json:"tool,omitempty" enum:"pacto_edit,pacto_block_plan" doc:"The MCP tool that performs the operation, set only when the server answering registers it"`
 	CLI  string `json:"cli" doc:"The CLI command a person runs for this step"`
 }
 
@@ -1298,11 +1308,11 @@ func declareAction(name, namespace string) *NextAction {
 	if len(name) > 253 || !k8sObjectName.MatchString(name) || len(namespace) > 63 || namespace != "" && !k8sNamespace.MatchString(namespace) {
 		return nil
 	}
-	cli := "pacto declare " + name
+	cli := "pacto block plan service --start workload:" + name
 	if namespace != "" {
 		cli += " --namespace " + namespace
 	}
-	return &NextAction{Verb: "declare", Tool: "pacto_declare", CLI: cli}
+	return &NextAction{Verb: "declare", Tool: "pacto_block_plan", CLI: cli}
 }
 
 // uncontractedAction is the action of an uncontracted caller: declare the
@@ -1719,8 +1729,10 @@ func (q *Query) dependencyProblem(rel Relationship, svc *ServiceRecord) (code, r
 	return "", "", "", false
 }
 
-// attentionMatches applies the filter's guards to one item. An empty filter field
-// matches anything (via optEq), so only set fields constrain the result.
+// attentionMatches applies the filter's guards on one item's own fields. An
+// empty filter field matches anything (via optEq), so only set fields
+// constrain the result; attentionServiceMatches asks the rest of the item's
+// service.
 func (q *Query) attentionMatches(it AttentionItem, f AttentionFilter) bool {
 	fields := [][2]string{
 		{f.Category, it.Category},
@@ -1797,7 +1809,7 @@ func sortAttention(items []AttentionItem) {
 			return a.rank > b.rank
 		}
 		return cmp.Or(cmp.Compare(a.Label, b.Label),
-			cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason)) < 0
+			cmp.Compare(a.Entity.Kind, b.Entity.Kind), cmp.Compare(a.Entity.Key, b.Entity.Key), cmp.Compare(a.Code, b.Code), cmp.Compare(a.Reason, b.Reason)) < 0
 	})
 }
 

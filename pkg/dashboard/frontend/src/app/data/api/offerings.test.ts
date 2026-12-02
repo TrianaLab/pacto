@@ -19,12 +19,16 @@ describe('the catalog read', () => {
   beforeEach(() => { resetCore(); for (const f of [entities, detail, audit, providers, doc]) f.mockReset(); });
 
   it('turns closed parameters into what a consumer may set, never into fixed parts', () => {
-    expect(shapeOf([
+    const ps = [
       param({ path: 'size', type: 'string', enum: ['small', 'large'], default: 'small' }),
       param({ path: 'ha', type: 'boolean', tier: 'tunable' }),
       param({ path: 'storageGi', type: 'integer', minimum: 10, maximum: 1000 }),
       param({ path: 'note', type: 'string' }),
-    ] as never)).toEqual({ fixed: [], tune: [
+    ];
+    const sh = shapeOf(ps as never);
+    // each parameter keeps its schema field: the request form checks values against it
+    expect(sh.tune.map((t) => t.p)).toEqual(ps);
+    expect({ ...sh, tune: sh.tune.map(({ p: _p, ...t }) => t) }).toEqual({ fixed: [], tune: [
       { k: 'size', kind: 'enum', vals: ['small', 'large'], def: 'small' },
       { k: 'ha', kind: 'enum', vals: ['true', 'false'], def: undefined },
       { k: 'storageGi', kind: 'range', range: [10, 1000], def: undefined },
@@ -48,7 +52,12 @@ describe('the catalog read', () => {
       ]);
       return list([pg, { kind: 'offering', key: 'redis', label: 'redis', owner: 'infra' }]);
     });
+    const use = (label: string, status: string) => ({ consumer: { key: label, label, status } });
+    detail.mockImplementation(async (_k: string, key: string) => (key === 'postgresql' ? { entity: { kind: 'offering' }, offering: { consumers: { items: [use('a', 'Compliant'), use('a', 'Compliant'), use('b', 'NonCompliant')] } } } : Promise.reject(new Error('404'))));
     const c = await catalog();
+    // the card's squares: each service once, in its state; a detail Pacto could not read draws none
+    expect(c.offerings[0].cs).toEqual([{ n: 'a', st: 'ok' }, { n: 'b', st: 'err' }]);
+    expect(c.offerings[1].cs).toBeUndefined();
     expect(c.offerings.map((o) => [o.n, o.prov, o.requestable, o.pub])).toEqual([['postgresql', 'declared', true, 'ci@acme'], ['redis', 'declared', false, 'infra'], ['xbucket', 'inferred', false, 'crossplane']]);
     expect(c.offerings[0]).toMatchObject({ v: '17.0.0', src: 'provided by postgresql', consumers: 8, hidden: 2, life: 'deprecated', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql', digest: 'sha256:ab' } });
     expect(c.offerings[2]).toMatchObject({ xrd: true, src: 'xbuckets.acme.io', _muted: true, tune: [{ k: 'class', kind: 'enum', vals: ['small'] }] });

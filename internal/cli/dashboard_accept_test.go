@@ -77,7 +77,7 @@ func TestDashboardAcceptPlanCommand(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ans.Command != "pacto accept oci://"+e.repo+" --proposed --intent "+want.IntentDigest || ans.Plan == nil || ans.Refusal != nil {
+		if ans.Command != "pacto block publish service/oci://"+e.repo+" --proposed --intent "+want.IntentDigest || ans.Plan == nil || ans.Refusal != nil {
 			t.Errorf("answer = %+v", ans)
 		}
 		if p := ans.Plan; p.IntentDigest != want.IntentDigest || len(p.Ranges) != 1 || p.Ranges[0].Proposed != "^2.3.0" || p.WhoMayAccept == "" {

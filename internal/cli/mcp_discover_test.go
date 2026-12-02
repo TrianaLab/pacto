@@ -38,7 +38,7 @@ func TestMCPFleetEntitiesTemplateOnlyFromDiscovery(t *testing.T) {
 		t.Fatalf("pacto_fleet_entities: %v %+v", err, res)
 	}
 	text := res.Content[0].(*mcpsdk.TextContent).Text
-	for _, want := range []string{"go-http-postgres", "node-worker", "REGISTRY_LISTING_INDEX_ONLY", `"asOf"`, `"completeness": "partial"`} {
+	for _, want := range []string{"go-http-postgres", "node-worker", "REGISTRY_LISTING_INDEX_ONLY", `"asOf"`, `"completeness":"partial"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
 		}

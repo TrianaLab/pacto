@@ -115,7 +115,7 @@
   {/snippet}
 
   <!-- No declaration behind a cluster yet: the drawer says so (#600 P37c, one header action row). -->
-  {#snippet tools()}<CodeDrawer title={label} cli="pacto cluster list" tool="pacto_cluster_list" />{/snippet}
+  {#snippet tools()}<CodeDrawer title={label} cli="pacto cluster list" tool="pacto_fleet_clusters" />{/snippet}
 
   {#snippet figure()}
     <!-- The figure and the Audit log side by side where there is room, so both are on the first screen (#600 P37c). -->

@@ -29,6 +29,9 @@ export function userOf(s: Session | null, me: MeAnswer | null): { email: string;
   return { email, name: s.name || email };
 }
 
+// The frame draws "v" before the version; the host may already send one ("v4.6.1"), so it is stripped once here.
+export const versionOf = (v: string | undefined | null) => (v ?? '').replace(/^v/i, '');
+
 // The portal entity pages link to, by its host; a template that is no URL names no host, so the frame leaves it out.
 export function portalOf(c: Caps | null): { name: string; host: string } | null {
   if (!c?.portal?.name || !c.portal.entityURL) return null;
@@ -60,7 +63,7 @@ export async function loadFrame() {
     api.me().catch(() => null),
     api.capabilities().catch(() => null),
   ]);
-  frame.version = health?.version ?? '';
+  frame.version = versionOf(health?.version);
   frame.user = userOf(session, me);
   frame.caps = caps;
   frame.level = levelOf(caps);

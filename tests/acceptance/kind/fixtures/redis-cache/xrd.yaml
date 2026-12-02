@@ -1,0 +1,28 @@
+# A user-authored offering with no starter catalog behind it: a Redis-
+# compatible cache, named redis-cache through the offering annotation. The
+# operator infers an offering from it; idp-starter-extend.sh accepts it and a
+# service consumes it.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: rediscaches.cache.acme.io
+  annotations: {pacto.trianalab.io/offering: redis-cache}
+spec:
+  group: cache.acme.io
+  names: {kind: RedisCache, plural: rediscaches}
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              maxMemoryMi:
+                type: integer
+                minimum: 64
+                maximum: 1024

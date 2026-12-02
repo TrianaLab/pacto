@@ -17,6 +17,7 @@
   import Sw from './Sw.svelte';
   import AudSection from './AudSection.svelte';
   import KdHist from './KdHist.svelte';
+  import SetupPanel from '../../kit/SetupPanel.svelte';
   import BuiltBy from './BuiltBy.svelte';
   import DelActions, { type DelItem } from './DelActions.svelte';
   import { plural, withQ, pathOf, detailHref, asOfText } from '../../kit/kit.ts';
@@ -121,6 +122,7 @@
   {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}" data-arrives="515-S14"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each envs as e (e.environment)}<li><span class="t1">{e.environment} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}</ul><p class="more">Cost arrives with the OpenCost read (515-S14): until then every figure is Unknown, and Pacto never estimates one.</p></section>
   <section class="card off-gone" aria-labelledby="og-h" data-arrives="510-S10"><h2 class="h4" id="og-h">Fields the next <Term k="provider" text="provider" /> version drops</h2><p class="more">Which fields the next version drops is unknown: Pacto compares the installed and the next version once producer upgrades arrive with the platform builder (510-S10). Requests keep working on the installed version.</p></section>{/if}
   <AudSection page={page!.audit} objs={[name]} ref="offering/{name}" />
+  {#if !inferred && ref}<SetupPanel {ref} tool={name} />{/if}
   <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {#if accept}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

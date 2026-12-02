@@ -35,4 +35,3 @@
 {:else if model?.kind === 'domains'}<ViewDomains m={model as never} />
 {:else if candidates.length}<Crumb parts={[[name]]} /><div class="ph"><h1>{candidates.length} entities named {name}</h1></div><ul class="rows" aria-label="Entities named {name}">{#each candidates as e (e.key)}<li><a class="t1" href={href(e)}>{e.label}</a><span class="s">{e.secondary ?? e.kind}</span></li>{/each}</ul>
 {:else}<Crumb parts={[[name]]} /><div class="ph"><h1>{noun[0].toUpperCase() + noun.slice(1)} not found</h1></div><div class="empty"><b>No {noun} named {name}</b>It may have been removed, or your permissions hide it. Check the name, or search for it from the top bar.</div>{/if}
-

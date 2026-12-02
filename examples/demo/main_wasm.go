@@ -137,8 +137,13 @@ func main() {
 	// A claim of an external system is signed with the simulated sign-in and
 	// refolds the narrative fleet with every claimed revision of the tab.
 	declarer := newDemoDeclarer(func(r *http.Request) string { return d.State(r).User })
+	declarer.drafts = seededDrafts() // legacy-billing opens with a draft waiting for its owner
 	declarer.claimed = refold(src, partners, byRef, &cur, refresh)
 	opts.Declare = declarer
+	// Plan and publish building blocks from Build (source_offering.go): the
+	// offering kind plans in the tab; a publish is refused, nobody signs.
+	opts.Blocks = demoBlocks(byRef)
+	opts.BlockWrites = demoBlockWriter{opts.Blocks}
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.
 	opts.CreateService = newDemoCreator(func(r *http.Request) string { return d.State(r).User })

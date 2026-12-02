@@ -61,13 +61,13 @@ jobs:
           (cd integrations/kubernetes && govulncheck -format sarif -tags kms ./...) > govulncheck-k8s.sarif
       - name: Upload SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           sarif_file: govulncheck.sarif
           category: govulncheck
       - name: Upload operator module SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           sarif_file: govulncheck-k8s.sarif
           category: govulncheck-k8s
@@ -115,10 +115,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build image
         run: docker build -t local/scan:${{ github.sha }} ${{ matrix.build }}
+      # The release tarball, pinned by checksum and cached; curl retries the
+      # transient download failures the upstream install.sh exits 1 on silently.
+      - name: Cache Trivy binary
+        id: trivy-bin
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/trivy-bin
+          key: trivy-bin-0.72.0-bbb64b9695866ce4
       - name: Install Trivy
+        env:
+          TRIVY_VERSION: 0.72.0
+          TRIVY_SHA256: bbb64b9695866ce4a7a8f5c9592002c5961cab378577fa3f8a040df362b9b2ea
+          BIN: ${{ runner.temp }}/trivy-bin
         run: |
-          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/v0.72.0/contrib/install.sh \
-            | sh -s -- -b /usr/local/bin v0.72.0
+          set -euo pipefail
+          if [ ! -x "$BIN/trivy" ]; then
+            mkdir -p "$BIN"
+            tgz="$RUNNER_TEMP/trivy.tar.gz"
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$tgz" \
+              "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+            echo "$TRIVY_SHA256  $tgz" | sha256sum -c -
+            tar -xzf "$tgz" -C "$BIN" trivy
+          fi
+          sudo install -m 0755 "$BIN/trivy" /usr/local/bin/trivy
+          trivy --version
       # Rolling cache: the unique key always saves a fresh DB, restore-keys
       # restores the most recent one so Trivy skips the full DB download.
       - name: Cache Trivy vulnerability DB
@@ -139,7 +160,7 @@ jobs:
             "local/scan:${{ github.sha }}"
       - name: Upload SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           sarif_file: trivy.sarif
           category: ${{ matrix.image == 'cli' && 'trivy-image' || format('trivy-image-{0}', matrix.image) }}

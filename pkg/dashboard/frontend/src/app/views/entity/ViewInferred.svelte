@@ -63,5 +63,5 @@
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />
 <AudMini aud={m.aud} ref="service/{m.name}" />
-<Cli s={m.declare?.command || `pacto declare ${m.name}`} mcp="pacto_fleet_explain" />
+<Cli s={m.declare?.command || `pacto block plan service --start workload:${m.name}`} mcp="pacto_fleet_explain" />
 <OpsGroup svc={m.name} />

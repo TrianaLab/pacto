@@ -90,7 +90,7 @@ func TestDemoDeclarePlanRows(t *testing.T) {
 		drafts                                 int
 	}
 	got := view{p.Version, p.Deploy, a.Signing.Mode, a.Signing.Reason, a.Command, a.Write.Available, len(a.Drafts)}
-	want := view{"0.1.0", "none", "none", demoNoSignIn, "pacto declare legacy-billing --namespace shop --registry demo.pacto.local --intent " + p.IntentDigest, true, 0}
+	want := view{"0.1.0", "none", "none", demoNoSignIn, "pacto block publish service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --intent " + p.IntentDigest, true, 0}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
@@ -111,7 +111,7 @@ func TestDemoLegacyBillingPlanRepository(t *testing.T) {
 	if !reflect.DeepEqual(a.Plan.Repository, want) || !strings.Contains(a.Plan.Record.Text, "folder: deploy/legacy") {
 		t.Fatalf("repository %+v\n%s", a.Plan.Repository, a.Plan.Record.Text)
 	}
-	if a.PRCLI != "pacto declare legacy-billing --namespace shop --registry demo.pacto.local --pr" {
+	if a.PRCLI != "pacto block plan service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --pr" {
 		t.Fatalf("prCli %q", a.PRCLI)
 	}
 	d := saveDraft(t, h, nil)
@@ -152,7 +152,7 @@ func TestDemoDeclareAcceptRange(t *testing.T) {
 	if !r.Accepted || r.Compatibility != "^2.1.0" || a.Plan.IntentDigest == before.Plan.IntentDigest {
 		t.Fatalf("%+v", a.Plan)
 	}
-	if want := "pacto declare legacy-billing --namespace shop --registry demo.pacto.local --accept payments-service --intent " + a.Plan.IntentDigest; a.Command != want {
+	if want := "pacto block publish service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --accept payments-service --intent " + a.Plan.IntentDigest; a.Command != want {
 		t.Fatalf("command %q, want %q", a.Command, want)
 	}
 	if refused := plan(t, h, dashboard.DeclareInput{Accept: []string{"orders-service"}}); code(refused.Refusal) != "RangeNotProposed" || refused.Plan != nil {
@@ -175,7 +175,7 @@ func TestDemoDeclareDraftNumbering(t *testing.T) {
 	h := declareDemo(t, &who)
 	first := saveDraft(t, h, []string{"payments-service"})
 	if want := (dashboard.DeclareAcceptAnswer{Tag: "draft-1", Draft: true, Published: first.Published,
-		Command: "pacto declare legacy-billing --registry demo.pacto.local --from-draft draft-1"}); first != want {
+		Command: "pacto block plan service --start workload:legacy-billing --registry demo.pacto.local --from-draft draft-1"}); first != want {
 		t.Fatalf("got %+v, want %+v", first, want)
 	}
 	tags := []string{saveDraft(t, h, []string{"payments-service"}).Tag, saveDraft(t, h, nil).Tag}
@@ -327,7 +327,7 @@ func (f *claimFlow) planInferredFrom() *dashboard.DeclarePlan {
 	p := a.Plan
 	got := []string{p.Service, p.Version, p.BundleRepo, p.State, p.InferredFrom, p.Owner, a.Signing.Mode, a.Signing.Identity, a.Command}
 	want := []string{"stripe", "0.1.0", "demo.pacto.local/stripe", contract.DeclarationDeclared, "external:stripe", "team-platform", "fresh-login", f.who,
-		"pacto claim stripe --owner team-platform --registry demo.pacto.local --intent " + p.IntentDigest}
+		"pacto block publish service --start external:stripe --owner team-platform --registry demo.pacto.local --intent " + p.IntentDigest}
 	if !slices.Equal(got, want) || a.SignTicket == "" || a.SignedIn || a.NoDraft == "" || !a.Write.Available {
 		t.Fatalf("got %v %+v, want %v", got, a, want)
 	}
@@ -428,7 +428,7 @@ func TestDemoClaimEdges(t *testing.T) {
 	d := newDemoDeclarer(nil)
 	a, _ := d.planClaim(who, "stripe", in, "")
 	if a.Plan.Service != "payments-stripe" || a.Plan.BundleRepo != "demo.pacto.local/payments-stripe" ||
-		a.Command != "pacto claim stripe --owner team-platform --name payments-stripe --registry demo.pacto.local --intent "+a.Plan.IntentDigest {
+		a.Command != "pacto block publish service/payments-stripe --start external:stripe --owner team-platform --registry demo.pacto.local --intent "+a.Plan.IntentDigest {
 		t.Fatalf("%+v %s", a.Plan, a.Command)
 	}
 	if r, err := d.acceptClaim(who, "stripe", dashboard.DeclareAcceptInput{Mode: "sign"}); err != nil || code(r.Refusal) != "OwnerRequired" {
@@ -506,5 +506,22 @@ func TestDemoDeclareTemplateDraft(t *testing.T) {
 	a, _ = d.Plan(r, w, dashboard.DeclareInput{ServiceKey: w.Key, FromDraft: &dashboard.DraftRef{Tag: "draft-1", Digest: digest}})
 	if a.Command != accept || a.PRCLI != "" {
 		t.Fatalf("from draft %q %q", a.Command, a.PRCLI)
+	}
+}
+
+// TestDemoSeededDraft: the demo opens with legacy-billing's draft-1 waiting
+// for alice, unsigned, requesting the proposed range on payments-service.
+func TestDemoSeededDraft(t *testing.T) {
+	who := demoApprover
+	q := fleet.NewQuery(demoFleet(t))
+	state := func(*http.Request) dashboard.AuthState {
+		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who}
+	}
+	dec := newDemoDeclarer(func(r *http.Request) string { return state(r).User })
+	dec.drafts = seededDrafts()
+	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Auth: &dashboard.Auth{Login: true, State: state}, Declare: dec})
+	a := plan(t, h, dashboard.DeclareInput{})
+	if a.DraftsTotal != 1 || a.Drafts[0].Tag != "draft-1" || a.Drafts[0].OnBehalfOf != demoApprover || a.Drafts[0].Signed || !slices.Equal(a.Drafts[0].Requested, []string{"payments-service ^2.1.0"}) {
+		t.Fatalf("%+v", a.Drafts)
 	}
 }

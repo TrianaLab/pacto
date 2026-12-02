@@ -162,7 +162,7 @@ type DeclareBaseline struct {
 }
 
 // DeclarePlan is what a declaration would publish, signed by whom, as
-// pacto declare plans it.
+// pacto block plan plans it.
 type DeclarePlan struct {
 	Service           string                             `json:"service"`
 	Version           string                             `json:"version"`
@@ -253,8 +253,8 @@ type DeclareAnswer struct {
 	Signing     DeclareSigning  `json:"signing"`
 	Write       DeclareWrite    `json:"write"`
 	NoDraft     string          `json:"noDraft,omitempty" doc:"Why this host saves no draft of this plan: a shared dashboard claims an external system only with the person's own signature"`
-	Command     string          `json:"command,omitempty" doc:"The exact pacto declare (pacto claim) command a person runs in a terminal"`
-	PRCLI       string          `json:"prCli,omitempty" doc:"The pacto declare command that opens the repository pull request with the person's own Git token; the dashboard never opens it"`
+	Command     string          `json:"command,omitempty" doc:"The exact pacto block command a person runs in a terminal"`
+	PRCLI       string          `json:"prCli,omitempty" doc:"The pacto block command that opens the repository pull request with the person's own Git token; the dashboard never opens it"`
 	SignTicket  string          `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present only with signing mode fresh-login"`
 	SignedIn    bool            `json:"signedIn,omitempty" doc:"Back from a signing login: the login for the intentDigest asked about is still live, unused and unexpired"`
 	Refusal     *DeclareRefusal `json:"refusal,omitempty"`
@@ -288,7 +288,7 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 		Method:      http.MethodPost,
 		Path:        "/api/fleet/declare",
 		Summary:     "Plan declaring an inferred service",
-		Description: "Plans what pacto declare would publish for an inferred service, read with the person's own cluster " +
+		Description: "Plans what pacto block publish would publish for an inferred service, read with the person's own cluster " +
 			"credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether " +
 			"the person can sign here. It writes nothing. Signed-in and local viewers only.",
 		Tags: []string{"Fleet"},

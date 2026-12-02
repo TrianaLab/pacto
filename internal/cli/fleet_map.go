@@ -48,6 +48,7 @@ func newFleetMapCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.Int("limit", 0, fmt.Sprintf("with --group, services a page (0 = %d, at most %d)", fleet.DefaultMapNodes, fleet.MaxMapNodes))
 	f.String("focus", "", "list this service's callers and callees: a name, or its key when the name is used in more than one domain")
 	f.Int("hops", 0, "with --focus, hops out on each side (0 = 1, at most 2)")
+	addPageFlags(cmd)
 	_ = cmd.RegisterFlagCompletionFunc("group-by", staticCompletions(fleet.MapGroupByDomain, fleet.MapGroupByTeam, fleet.MapGroupByEnvironment))
 	return cmd
 }
@@ -57,6 +58,8 @@ func newFleetMapCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 type mapRequest struct {
 	groupBy, environment, group, focus string
 	hops, offset, limit                int
+	// paged: --cursor or --page-size was given.
+	paged bool
 }
 
 func mapRequestFromFlags(cmd *cobra.Command) (mapRequest, error) {
@@ -69,6 +72,7 @@ func mapRequestFromFlags(cmd *cobra.Command) (mapRequest, error) {
 	r.hops, _ = f.GetInt("hops")
 	r.offset, _ = f.GetInt("offset")
 	r.limit, _ = f.GetInt("limit")
+	r.paged = f.Changed("cursor") || f.Changed("page-size")
 	return r, r.check()
 }
 
@@ -79,8 +83,8 @@ func (r mapRequest) check() error {
 		return errors.New("--focus reads every environment and no grouping: drop --group, --group-by and --environment")
 	case r.focus == "" && r.hops != 0:
 		return errors.New("--hops needs --focus")
-	case r.group == "" && (r.offset != 0 || r.limit != 0):
-		return errors.New("--offset and --limit need --group")
+	case r.group == "" && (r.offset != 0 || r.limit != 0 || r.paged):
+		return errors.New("--offset, --limit, --cursor and --page-size need --group")
 	case r.group == "" && r.environment != "":
 		return errors.New("--environment needs --group: the groups read every environment")
 	case r.environment != "" && r.groupBy == fleet.MapGroupByEnvironment:
@@ -98,11 +102,17 @@ func runFleetMap(cmd *cobra.Command, q *fleet.Query, r mapRequest, format string
 		}
 		return formatResult(cmd, format, res, func() error { printMapFocus(cmd, res); return nil }, nil)
 	case r.group != "":
-		res, err := q.MapNodes(fleet.MapNodesQuery{GroupBy: r.groupBy, Group: r.group, Environment: r.environment, Offset: r.offset, Limit: r.limit})
+		nq := fleet.MapNodesQuery{GroupBy: r.groupBy, Group: r.group, Environment: r.environment}
+		p, offset, limit, err := cliPage(cmd, q, nq, r.offset, r.limit)
 		if err != nil {
 			return err
 		}
-		return formatResult(cmd, format, res, func() error { printMapNodes(cmd, res); return nil }, nil)
+		nq.Offset, nq.Limit = offset, limit
+		res, err := q.MapNodes(nq)
+		if err != nil {
+			return err
+		}
+		return formatResult(cmd, format, p.answer(res, offset+len(res.Nodes), res.Truncated), func() error { printMapNodes(cmd, res); return nil }, nil)
 	}
 	res, err := q.Map(fleet.MapQuery{GroupBy: r.groupBy})
 	if err != nil {

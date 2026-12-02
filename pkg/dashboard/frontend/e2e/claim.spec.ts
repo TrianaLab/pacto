@@ -64,7 +64,7 @@ test.describe('claim an external system', () => {
     await panel.getByTestId('claim-owner').fill('team-platform');
     await panel.getByTestId('claim-plan').click();
     await expect(panel.getByTestId('declare-signer')).toContainText('alice@example.com', { timeout: T });
-    await expect(panel.getByTestId('declare-command')).toContainText('pacto claim stripe --owner team-platform --registry demo.pacto.local --intent sha256:');
+    await expect(panel.getByTestId('declare-command')).toContainText('pacto block publish service --start external:stripe --owner team-platform --registry demo.pacto.local --intent sha256:');
     await panel.getByTestId('declare-record').locator('> summary').click();
     await expect(panel.getByTestId('declare-record')).toContainText('inferredFrom: external:stripe');
     await expect(panel.getByTestId('declare-save-draft')).toHaveCount(0);

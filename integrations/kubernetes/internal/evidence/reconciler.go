@@ -15,6 +15,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/record"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -40,6 +41,10 @@ type Reconciler struct {
 	// Adapter, when set (--crossplane-adapter-auto), runs the provider
 	// adapter while the Evidence Server runs and its own gate is on.
 	Adapter *Adapter
+
+	// Recorder reports the PactoRelabeled Event; nil leaves the log line as the
+	// only record.
+	Recorder record.EventRecorder
 
 	// tickInterval overrides the periodic reconciliation interval (default 5m).
 	// Exposed for testing only.
@@ -92,6 +97,7 @@ func (r *Reconciler) syncAuto(ctx context.Context) error {
 func (r *Reconciler) applyAll(ctx context.Context) error {
 	log := logf.FromContext(ctx).WithName("evidence")
 	log.Info("Reconciling Evidence Server resources", "image", r.Config.Image, "namespace", r.Config.Namespace)
+	component.Relabel(ctx, "evidence", r.APIReader, r.Client, r.Recorder, ComponentValue, workload(r.Config.Namespace))
 
 	managed, err := r.syncAdapter(ctx, true, detect.Entry{})
 	if err != nil {
@@ -142,11 +148,14 @@ func (r *Reconciler) cleanup(ctx context.Context, why detect.Entry) error {
 	if _, err := r.syncAdapter(ctx, false, why); err != nil {
 		return fmt.Errorf("provider adapter: %w", err)
 	}
-	ns := r.Config.Namespace
-	return component.Prune(ctx, "evidence", r.APIReader, r.Client,
-		component.Owned(ComponentValue),
-		[]component.Resource{
-			{Kind: "Service", Obj: &corev1.Service{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
-			{Kind: "Deployment", Obj: &appsv1.Deployment{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
-		})
+	return component.Prune(ctx, "evidence", r.APIReader, r.Client, component.Owned(ComponentValue), workload(r.Config.Namespace))
+}
+
+// workload is the server's Service and Deployment in ns, in reverse order of
+// creation.
+func workload(ns string) []component.Resource {
+	return []component.Resource{
+		{Kind: "Service", Obj: &corev1.Service{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
+		{Kind: "Deployment", Obj: &appsv1.Deployment{}, Key: client.ObjectKey{Namespace: ns, Name: Name}},
+	}
 }

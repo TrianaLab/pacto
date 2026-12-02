@@ -20,6 +20,10 @@
 #      and the link NOTES prints signs in as pacto-viewer, which reads the fleet.
 #   1c. the NOTES MCP snippet and token reach /mcp on the same port: fleet
 #      reads, no delivery tool, no approve tool, fleet-only capabilities.
+#   1e. with the same token an agent opens an MCP session, lists the change
+#      topics and the flow prompts, subscribes to the fleet topic and is notified when a Pacto for
+#      a service new to the fleet is applied; another token cannot continue
+#      the session.
 #   1d. dashboard.backstage.url pointed at a stub catalog -> the dashboard shows
 #      it as an available advisory source, then unavailable once the stub is
 #      gone, and the answer's completeness never moves.
@@ -172,7 +176,7 @@ mcp_mint="$(grep -oE "export PACTO_TOKEN=\\\$\(kubectl -n $NS create token pacto
 mcp_mint="${mcp_mint#export PACTO_TOKEN=\$(}"
 read -ra mcp_cmd <<<"${mcp_mint%)}"
 PACTO_TOKEN="$("${mcp_cmd[@]}")"
-hdr="$(curl -s -D - -o /dev/null -X POST "$MCP" | tr -d '\r')"
+hdr="$(curl -s --max-time 60 -D - -o /dev/null -X POST "$MCP" | tr -d '\r')"
 grep -q '^HTTP/[0-9.]* 401' <<<"$hdr" && grep -qi '^www-authenticate: Bearer .*resource_metadata=' <<<"$hdr" \
   || fail "an MCP call without a token is not a 401 that names its metadata: $hdr"
 curl -fsS http://127.0.0.1:3000/.well-known/oauth-protected-resource/mcp | jq -e --arg r "$MCP" '.resource == $r' >/dev/null \
@@ -191,6 +195,37 @@ other="$(kubectl -n "$NS" create token pacto-viewer --duration 10m)"
   || fail "a pacto-viewer token minted for another audience reached /mcp"
 kill "$DASH_PF" 2>/dev/null || true
 pass "/mcp asks for a token and names its metadata; the NOTES token lists the fleet reads, no delivery and no approve, and is fleet-only; a token for another audience is refused"
+
+echo
+echo "== SCENARIO 1e: an agent subscribes on /mcp and is notified of a new service =="
+DASH_PF="$(pf 3000 svc/pacto-dashboard 3000)" || fail "could not port-forward the dashboard"
+sid="$(mcp_session "$MCP" "$PACTO_TOKEN")"
+[ -n "$sid" ] || fail "an initialize with the NOTES token opened no MCP session"
+mcp_rpc_session "$MCP" "$PACTO_TOKEN" "$sid" notifications/initialized '{}' >/dev/null
+topics="$(mcp_rpc_session "$MCP" "$PACTO_TOKEN" "$sid" resources/list '{}')"
+jq -e '[.result.resources[].uri] as $u | ["fleet","attention","delivery","clusters"] | all("pacto://changes/\(.)" as $t | $u | index($t) != null)' \
+  <<<"$topics" >/dev/null || fail "the session lists no change topics: $topics"
+prompts="$(mcp_rpc_session "$MCP" "$PACTO_TOKEN" "$sid" prompts/list '{}')"
+jq -e '[.result.prompts[].name] as $p | ["pacto_create_infrastructure","pacto_promote","pacto_investigate"] | all(. as $n | $p | index($n) != null)' \
+  <<<"$prompts" >/dev/null || fail "the session lists no flow prompts: $prompts"
+sub="$(mcp_rpc_session "$MCP" "$PACTO_TOKEN" "$sid" resources/subscribe '{"uri":"pacto://changes/fleet"}')"
+jq -e '.result and (.error | not)' <<<"$sub" >/dev/null || fail "the session could not subscribe to pacto://changes/fleet: $sub"
+events="$(mktemp)"
+LISTEN_PID="$(mcp_listen "$MCP" "$PACTO_TOKEN" "$sid" "$events")"
+sed "s#__NS__#${NS}#" "$(dirname "$0")/fixtures/dashboard-modes/ledger-pacto.yaml" | kubectl apply -f - >/dev/null
+notified() {
+  grep '^data: ' "$events" | sed 's/^data: //' |
+    jq -e 'select(.method == "notifications/resources/updated" and .params.uri == "pacto://changes/fleet") |
+      .params._meta["pacto/changes"].changes[] | select(.entity.name == "modes-ledger")' >/dev/null 2>&1
+}
+eventually 40 notified || { cat "$events" >&2; fail "no notification about modes-ledger reached the session within 120 s"; }
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $other" -H "Mcp-Session-Id: $sid" "${mcp_session_headers[@]}" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' "$MCP")"
+[[ "$code" = 401 || "$code" = 404 ]] || fail "a token for another audience continued the session: $code"
+kill "$LISTEN_PID" "$DASH_PF" 2>/dev/null || true
+kubectl -n "$NS" delete pacto modes-ledger --wait=false >/dev/null
+rm -f "$events"
+pass "the NOTES token opens an MCP session, lists the change topics and the flow prompts, subscribes to the fleet and is notified of a new service; another token cannot continue it"
 echo "== SCENARIO 1d: the dashboard reads a Backstage catalog as an advisory source =="
 # A stub catalog: python's http.server serves one canned by-query page (it
 # ignores the query string). It is no Backstage image, so detection never

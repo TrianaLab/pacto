@@ -1,0 +1,234 @@
+package validation
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// routeSchema is an exposure offering: a host under the installation's
+// domains, an issuer and an identity provider from its lists, a
+// certificate named by another configuration and TLS required on a public
+// route by a coded rule. The rule sits at the root, never in an allOf: a
+// junction hides every tier below it (see [schemax.TierAt]).
+const routeSchema = `{"type":"object","additionalProperties":false,"properties":{
+"host":{"type":"string","maxLength":253,"x-pacto-allowed":"domains"},
+"issuer":{"type":"string","x-pacto-allowed":"issuers"},
+"identityProvider":{"type":"string","x-pacto-allowed":"identity-providers"},
+"clientSecret":{"type":"string","writeOnly":true,"x-pacto-allowed":"issuers"},
+"visibility":{"type":"string","enum":["public","internal"],"x-pacto-tier":"tunable"},
+"tls":{"type":"object","additionalProperties":false,"x-pacto-tier":"tunable","properties":{"certificate":{"type":"string","x-pacto-dependency":"certificate"}}}},
+"if":{"properties":{"visibility":{"const":"public"}},"required":["visibility"]},
+"then":{"required":["tls"],"x-pacto-refusal":"PublicRouteWithoutTLS","description":"name a certificate configuration in tls.certificate, or make the route internal"}}`
+
+var acme = &AllowedLists{Domains: []string{"apps.acme.io"}, Issuers: []string{"letsencrypt"}, IdentityProviders: []string{"corp"}}
+
+// rules is checkOfferingRules over routeSchema as "<code> <path>" lines.
+func rules(t *testing.T, values map[string]any, refs ConfigRefs, lists *AllowedLists) []string {
+	t.Helper()
+	var out []string
+	for _, f := range checkOfferingRules(decodeSchema(t, routeSchema), values, refs, lists) {
+		out = append(out, string(f.Code)+" "+strings.Join(f.Path, "."))
+	}
+	return out
+}
+
+func TestHostAllowedSubdomainAndExact(t *testing.T) {
+	for host, want := range map[string]bool{
+		"invoices.apps.acme.io": true, "apps.acme.io": true, "APPS.acme.io.": true, "a.b.apps.acme.io": true,
+		"evilapps.acme.io": false, "*.apps.acme.io": false, "acme.io": false, "": false, ".": false,
+	} {
+		if got := hostAllowed(host, []string{"Apps.Acme.io.", ""}); got != want {
+			t.Errorf("hostAllowed(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
+
+func TestHostNotAllowedCode(t *testing.T) {
+	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"host": "invoices.example.com"}, nil, acme)
+	if len(f) != 1 || f[0].Code != refusal.HostNotAllowed || f[0].Message != "invoices.example.com is outside the installation's allowed domains (apps.acme.io)" ||
+		f[0].Next != "use a host under apps.acme.io, or ask the platform team to add it to idp.allowed.domains" {
+		t.Fatalf("%+v", f)
+	}
+	if got := rules(t, map[string]any{"host": "invoices.apps.acme.io", "visibility": "internal"}, nil, acme); got != nil {
+		t.Fatalf("an allowed host refused: %v", got)
+	}
+	// Through block.Check's bridge: a refusal takes the field, so a
+	// contract field set per environment reports it once; a note refuses
+	// nothing, so the tier refusal still lands beside it.
+	schema := decodeSchema(t, routeSchema)
+	got := short(BlockFindings(schema, map[string]any{"host": "x.example.com"}, map[string]map[string]any{"prod": {"host": "y.example.com"}}, nil, acme))
+	if len(got) != 2 || got[0].code != "HostNotAllowed" || got[0].field != "environments[prod].values.host" || got[1].code != "HostNotAllowed" || got[1].field != "values.host" {
+		t.Fatalf("%+v", got)
+	}
+	got = short(BlockFindings(schema, nil, map[string]map[string]any{"prod": {"host": "y.apps.acme.io"}}, nil, nil))
+	if len(got) != 2 || got[0].code != "ALLOWED_LIST_UNCHECKED" || got[1].code != "TierNotTunable" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestIssuerNotAllowedCode(t *testing.T) {
+	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"issuer": "self-signed"}, nil, acme)
+	if len(f) != 1 || f[0].Code != refusal.IssuerNotAllowed || !strings.HasPrefix(f[0].Next, "use one of letsencrypt, or ask the platform team to add it to idp.allowed.issuers") {
+		t.Fatalf("%+v", f)
+	}
+	if got := rules(t, map[string]any{"issuer": "letsencrypt"}, nil, acme); got != nil {
+		t.Fatal(got)
+	}
+}
+
+func TestIdentityProviderNotAllowedCode(t *testing.T) {
+	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"identityProvider": "github"}, nil, acme)
+	if len(f) != 1 || f[0].Code != refusal.IdentityProviderNotAllowed || !strings.Contains(f[0].Next, "idp.allowed.identityProviders") {
+		t.Fatalf("%+v", f)
+	}
+}
+
+// TestEmptyAllowedListRefuses: a list read empty allows nothing.
+func TestEmptyAllowedListRefuses(t *testing.T) {
+	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"host": "apps.acme.io"}, nil, &AllowedLists{})
+	if len(f) != 1 || f[0].Code != refusal.HostNotAllowed || !strings.HasSuffix(f[0].Message, "(none)") || f[0].Next != "ask the platform team to add it to idp.allowed.domains" {
+		t.Fatalf("%+v", f)
+	}
+}
+
+// TestAllowedListUnknownNeverPasses: with no list read each closed field
+// set is one note, never a refusal and never silence; a value that is no
+// string is left to the schema.
+func TestAllowedListUnknownNeverPasses(t *testing.T) {
+	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"host": "a.apps.acme.io", "issuer": "letsencrypt", "identityProvider": "corp", "visibility": 3}, nil, nil)
+	if len(f) != 3 {
+		t.Fatalf("%+v", f)
+	}
+	for _, x := range f {
+		if x.Code != refusal.AllowedListUnchecked || !x.note() || !strings.HasPrefix(x.Message, "checked at plan against the allowed") {
+			t.Errorf("%+v", x)
+		}
+	}
+	if got := rules(t, map[string]any{"host": 7, "issuer": nil}, nil, nil); got != nil {
+		t.Fatalf("a non-string or null value judged: %v", got)
+	}
+}
+
+// TestDependencyKeywordNamesConfiguration: the value names a configuration
+// of the consumer whose resolved offering is the slug; another
+// configuration is refused with the candidates; an unresolved one, or no
+// refs read, is a note.
+func TestDependencyKeywordNamesConfiguration(t *testing.T) {
+	offering := func(slug string) *contract.Contract {
+		return &contract.Contract{Service: contract.Service{Name: slug, Offering: slug}}
+	}
+	refs := ConfigRefs{"cert": {Offering: offering("certificate")}, "cert2": {Offering: offering("certificate")}, "db": {Offering: offering("postgresql")},
+		"svc": {}, "broken": {Err: errors.New("registry down")}}
+	tls := func(name any) map[string]any { return map[string]any{"tls": map[string]any{"certificate": name}} }
+	if got := rules(t, tls("cert"), refs, acme); got != nil {
+		t.Fatal(got)
+	}
+	f := checkOfferingRules(decodeSchema(t, routeSchema), tls("db"), refs, acme)
+	if len(f) != 1 || f[0].Code != refusal.ParameterOutOfRange || f[0].Next != "name one of cert, cert2" || strings.Join(f[0].Path, ".") != "tls.certificate" {
+		t.Fatalf("%+v", f)
+	}
+	if f := checkOfferingRules(decodeSchema(t, routeSchema), tls("svc"), ConfigRefs{"svc": {}}, acme); len(f) != 1 || !strings.HasPrefix(f[0].Next, "add a configuration whose ref is a certificate offering") {
+		t.Fatalf("%+v", f)
+	}
+	for _, r := range []ConfigRefs{refs, nil} {
+		if got := rules(t, tls("broken"), r, acme); !slices.Equal(got, []string{"DEPENDENCY_OFFERING_UNCHECKED tls.certificate"}) {
+			t.Fatalf("%v", got)
+		}
+	}
+	if got := rules(t, tls(5), refs, acme); got != nil {
+		t.Fatal(got)
+	}
+}
+
+// TestRefusalKeywordMapsThen: a public route without tls fails the coded
+// rule with its code, its description the next step, inline and per
+// environment; an internal route passes.
+func TestRefusalKeywordMapsThen(t *testing.T) {
+	schema := decodeSchema(t, routeSchema)
+	got := BlockFindings(schema, map[string]any{"visibility": "public"}, nil, nil, acme)
+	if len(got) != 1 || got[0].Code != "PublicRouteWithoutTLS" || got[0].Field != "values.tls" ||
+		got[0].Message != "values.tls is required by a rule of this offering: name a certificate configuration in tls.certificate, or make the route internal" {
+		t.Fatalf("%+v", got)
+	}
+	got = BlockFindings(schema, map[string]any{"visibility": "public"}, map[string]map[string]any{"prod": {"tls": map[string]any{"certificate": "cert"}}}, nil, acme)
+	if len(got) != 1 || got[0].Code != "DEPENDENCY_OFFERING_UNCHECKED" {
+		t.Fatalf("judged on the merged values, where prod names a certificate: %+v", got)
+	}
+	if got := BlockFindings(schema, map[string]any{"visibility": "internal"}, nil, nil, acme); got != nil {
+		t.Fatalf("%+v", got)
+	}
+	// A rule whose failing keyword is no required one names the value.
+	rule := decodeSchema(t, `{"type":"object","additionalProperties":false,"properties":{"visibility":{"type":"string"},"port":{"type":"integer"}},
+"allOf":[{"if":{"required":["visibility"]},"then":{"properties":{"port":{"const":443}},"x-pacto-refusal":"PublicRouteWithoutTLS"}}]}`)
+	got = BlockFindings(rule, map[string]any{"visibility": "public", "port": 80}, nil, nil, nil)
+	if len(got) != 1 || got[0].Code != "PublicRouteWithoutTLS" || got[0].Field != "values.port" ||
+		got[0].Message != "values.port fails a rule of this offering: name a certificate configuration in tls.certificate, or make the route internal" {
+		t.Fatalf("a rule with no description takes the catalog's next step: %+v", got)
+	}
+}
+
+// TestRefusalKeywordUnknownCodeIgnoredAtCheck: validation never invents a
+// code: a rule naming no parameters code keeps the generic one (OpenPaths
+// refuses such a schema where it is accepted).
+func TestRefusalKeywordUnknownCodeIgnoredAtCheck(t *testing.T) {
+	doc := decodeSchema(t, strings.Replace(routeSchema, `"x-pacto-refusal":"PublicRouteWithoutTLS"`, `"x-pacto-refusal":"MadeUpCode"`, 1))
+	if c, _, ok := refusalCode(doc, "mem:///config-schema.json#/then"); ok {
+		t.Fatalf("invented %s", c)
+	}
+	if c, next, ok := refusalCode(decodeSchema(t, routeSchema), "mem:///config-schema.json#/then"); !ok || c != refusal.PublicRouteWithoutTLS || !strings.HasPrefix(next, "name a certificate") {
+		t.Fatalf("%s %q", c, next)
+	}
+	for _, u := range []string{"mem:///config-schema.json", "mem:///config-schema.json#/properties/visibility/enum/9", "mem:///config-schema.json#/properties/visibility/enum/x", "mem:///config-schema.json#/properties/a~1b~0c"} {
+		if _, _, ok := refusalCode(decodeSchema(t, routeSchema), u); ok {
+			t.Errorf("%s read a rule", u)
+		}
+	}
+}
+
+// TestWriteOnlyAllowedValueNotEchoed: a refused secret value is never in
+// the message.
+func TestWriteOnlyAllowedValueNotEchoed(t *testing.T) {
+	f := checkOfferingRules(decodeSchema(t, routeSchema), map[string]any{"clientSecret": "s3cr3t-value"}, nil, acme)
+	if len(f) != 1 || strings.Contains(f[0].Message+f[0].Next, "s3cr3t") || !strings.HasPrefix(f[0].Message, "the value is outside") {
+		t.Fatalf("%+v", f)
+	}
+}
+
+// TestEnvironmentValuesApplyOfferingRules: the environment and inline
+// stages apply the rules: a coded rule refuses, an unread list is a
+// warning that never fails the stage.
+func TestEnvironmentValuesApplyOfferingRules(t *testing.T) {
+	bundle := offeringBundle("http-route", "http-route", routeSchema, nil)
+	c, fsys := offeringConsumer(map[string]any{"host": "a.apps.acme.io"}, "{}\n", "database:\n  visibility: public\n")
+	env, inline := runOffering(t, c, fsys, bundle)
+	if len(env.Errors) != 1 || env.Errors[0].Code != "PublicRouteWithoutTLS" ||
+		!strings.HasSuffix(env.Errors[0].Message, "fails a rule of offering http-route 16.1.0. Next: name a certificate configuration in tls.certificate, or make the route internal") {
+		t.Fatalf("environments %+v", env.Errors)
+	}
+	if inline.Status != StagePass || len(inline.Warnings) != 1 || inline.Warnings[0].Code != "ALLOWED_LIST_UNCHECKED" ||
+		!strings.HasPrefix(inline.Warnings[0].Message, "configuration database: host: checked at plan") {
+		t.Fatalf("inline %+v", inline)
+	}
+	c, fsys = offeringConsumer(nil, "{}\n", "database:\n  host: b.apps.acme.io\n")
+	env, _ = runOffering(t, c, fsys, bundle)
+	if len(env.Warnings) != 1 || env.Warnings[0].Code != "ALLOWED_LIST_UNCHECKED" || slices.ContainsFunc(env.Errors, func(e contract.ValidationError) bool { return e.Code == "ALLOWED_LIST_UNCHECKED" }) {
+		t.Fatalf("environments %+v", env)
+	}
+}
+
+func TestAllowedListsNamed(t *testing.T) {
+	l := &AllowedLists{Domains: []string{"d"}, Issuers: []string{"i"}, IdentityProviders: []string{"p"}}
+	for name, want := range map[string]string{"domains": "d", "issuers": "i", "identity-providers": "p"} {
+		if got := l.Named(name); len(got) != 1 || got[0] != want {
+			t.Errorf("Named(%s) = %v", name, got)
+		}
+	}
+	if got := l.Named("zones"); got != nil {
+		t.Errorf("an unknown list = %v", got)
+	}
+}

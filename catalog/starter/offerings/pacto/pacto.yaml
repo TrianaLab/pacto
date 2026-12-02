@@ -1,0 +1,52 @@
+# The pacto offering: a child Pacto installation, provisioned by its parent
+# through the normal offering path. Flux installs the Pacto operator chart,
+# pinned by digest, into the cluster a kubeconfig Secret names (the pacto
+# package in the same catalog). The child inherits the parent's publisher
+# rule and then governs itself: once it is Ready the parent stops
+# reconciling it. Outputs are the child's endpoint, the repository its
+# signed target snapshots are published to and the read-only credential
+# Secret the parent reads them with, never a credential value.
+pactoVersion: "2.6"
+service:
+  name: pacto
+  version: 1.0.0
+  offering: pacto
+  summary: A child Pacto installation that inherits its parent's publishers and then governs itself
+  owner:
+    team: platform
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-flux readiness claim checks it.
+  - name: flux
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 90
+      description: What the parent and the child each get, what the child inherits and when the parent stops reconciling it
+    - id: setup-flux
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: Flux's source and helm controllers run and the parent's publisher rule is set; the check at the end of the setup steps passes

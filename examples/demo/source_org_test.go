@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -18,6 +19,32 @@ import (
 func TestDemoOrgIsAsFullAsTheMockup(t *testing.T) {
 	snap := demoFleet(t)
 	q := fleet.NewQuery(snap)
+	checkOrgDensity(t, snap)
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetPersona("alice", false); err != nil {
+		t.Fatal(err)
+	}
+	w := d.orgDelivery(time.Now())
+	stats, err := demoStats(time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Stats: stats}
+	d.wire(&opts)
+	h := demoHandler(opts)
+
+	checkTeamWork(t, h)
+	checkInflight(t, h, w)
+	checkFeedAndWins(t, h)
+	checkOrgAudit(t, q)
+}
+
+// checkOrgDensity: about 90 services over about 18 domains and 3+ clusters.
+func checkOrgDensity(t *testing.T, snap *fleet.FleetSnapshot) {
+	t.Helper()
 	domains, behind := map[string]bool{}, 0
 	for _, s := range snap.Services {
 		domains[s.BusinessDomain] = true
@@ -37,23 +64,11 @@ func TestDemoOrgIsAsFullAsTheMockup(t *testing.T) {
 	if n := len(snap.Clusters); n < 3 {
 		t.Errorf("%d clusters, want 3 or more", n)
 	}
+}
 
-	d, err := newDemoDelivery(time.Now, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.SetPersona("alice", false); err != nil {
-		t.Fatal(err)
-	}
-	w := d.orgDelivery(time.Now())
-	stats, err := demoStats(time.Now(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Stats: stats}
-	d.wire(&opts)
-	h := demoHandler(opts)
-
+// checkTeamWork: alice's team has errors to fix.
+func checkTeamWork(t *testing.T, h http.Handler) {
+	t.Helper()
 	var att dashboard.ProductAttentionList
 	if code := call(t, h, "GET", "/api/fleet/attention?scope=teams&teams=team:payments&limit=200", "", &att); code != 200 {
 		t.Fatalf("attention: %d", code)
@@ -67,7 +82,11 @@ func TestDemoOrgIsAsFullAsTheMockup(t *testing.T) {
 	if errs < 2 {
 		t.Errorf("team payments has %d errors to fix, want the two failing services", errs)
 	}
+}
 
+// checkInflight: changes stay moving, at a gate, held and waiting on alice as the demo ticks.
+func checkInflight(t *testing.T, h http.Handler, w *orgWorld) {
+	t.Helper()
 	var inf struct {
 		Moving, AtGate, Held, NeedYou int
 	}
@@ -80,7 +99,11 @@ func TestDemoOrgIsAsFullAsTheMockup(t *testing.T) {
 		}
 		w.tick(time.Now())
 	}
+}
 
+// checkFeedAndWins: the feed pages, the team promoted in the last day and has wins.
+func checkFeedAndWins(t *testing.T, h http.Handler) {
+	t.Helper()
 	var feed dashboard.FeedAnswer
 	if code := call(t, h, "GET", "/api/fleet/feed?window=7d&pageSize=200", "", &feed); code != 200 {
 		t.Fatalf("feed: %d", code)
@@ -107,7 +130,11 @@ func TestDemoOrgIsAsFullAsTheMockup(t *testing.T) {
 	if st.Totals.BreakingCaught.Distinct == 0 || st.Totals.Gates.Clear == 0 {
 		t.Errorf("team payments' last day has no wins: %+v", st.Totals)
 	}
+}
 
+// checkOrgAudit: Audit events on services, sources and clusters.
+func checkOrgAudit(t *testing.T, q *fleet.Query) {
+	t.Helper()
 	rd, _ := demoAudit(time.Now(), auditServices(q), orgAudit(q)...)
 	for _, o := range []string{"payments-reconciler", "k8s-production", "teams-registry", "eu-prod"} {
 		p, err := rd.Read(auditlog.Filter{Objects: []string{o}, Limit: auditlog.MaxLimit}, nil)

@@ -24,9 +24,12 @@ type statsCall struct {
 // stubStats answers st or err and records each call.
 func stubStats(st *stats.Stats, err error) (StatsProvider, *[]statsCall) {
 	var calls []statsCall
-	return func(_ context.Context, caller *auth.TokenInfo, full, view *fleet.Query, req StatsRequest) (*stats.Stats, error) {
+	return func(_ context.Context, caller *auth.TokenInfo, full, view *fleet.Query, req StatsRequest) (*StatsAnswer, error) {
 		calls = append(calls, statsCall{caller, full, view, req})
-		return st, err
+		if err != nil {
+			return nil, err
+		}
+		return &StatsAnswer{Stats: st}, nil
 	}, &calls
 }
 

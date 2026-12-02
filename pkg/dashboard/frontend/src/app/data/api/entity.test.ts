@@ -210,13 +210,16 @@ describe('the entity pages', () => {
   });
 
   it('cluster: by its name, never its uid, and an unreachable member reads so', () => {
-    const m = { kind: 'cluster', name: 'eu-prod', role: 'member', state: 'approved', status: 'unavailable', asOf: AS_OF, environments: ['production'], services: [{ name: 'payments-service', state: 'ok' }], servicesTotal: 1, meta: {}, code, aud: { page: { events: [], total: 132, hidden: 0, registries: [] }, objs: ['payments-service'], label: 'eu-prod' } };
+    const m = { kind: 'cluster', name: 'eu-prod', role: 'member', state: 'approved', status: 'unavailable', asOf: AS_OF, environments: ['production'], services: [{ name: 'payments-service', state: 'ok' }], servicesTotal: 1, meta: {}, code, aud: { page: { events: [], total: 132, hidden: 0, registries: [] }, objs: ['payments-service'], label: 'eu-prod' }, srcs: [{ id: 'targets-eu', kind: 'target-snapshot', status: 'available', lastSuccessfulSync: '' }] };
     app = mount(ViewCluster, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(text('h1')).toBe('eu-prod');
     expect(text('.ph .st')).toContain('Unreachable');
     expect(text('#audm-h')).toBe('Audit log 132 events about eu-prod');
     expect(document.body.textContent).not.toContain(UID);
+    // the sources that report it, folded in from the Data sources cluster page
+    expect(text('.fold summary')).toContain('target-snapshot');
+    expect(document.querySelector('.fold a[href="#/sources/targets-eu"]')).not.toBeNull();
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
 

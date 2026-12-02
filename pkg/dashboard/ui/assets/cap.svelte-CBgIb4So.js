@@ -1,1 +1,0 @@
-import{Dt as e,Tt as t,ut as n}from"./preload-helper-1BbHnMl7.js";function r(r=25){let i=e(!1);return{get all(){return n(i)},max:r,toggle(){t(i,!n(i))},slice(e){let t=e??[];return n(i)?t:t.slice(0,r)}}}export{r as t};

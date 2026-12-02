@@ -61,6 +61,16 @@ describe('home data: sections', () => {
     expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null });
   });
 
+  it('asks again for Now and what is in flight on every read, as they move without a new snapshot', async () => {
+    const inf = vi.spyOn(api, 'deliveryInflight').mockResolvedValue({ moving: 1 } as never);
+    const feed = vi.spyOn(api, 'fleetFeed').mockResolvedValue({ events: [] } as never);
+    for (const k of ['stats', 'fleetEntities', 'fleetClusters'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
+    await homeExtra('2026-11-22T09:40:00Z');
+    await homeExtra('2026-11-22T09:40:00Z');
+    expect(inf).toHaveBeenCalledTimes(2);
+    expect(feed).toHaveBeenCalledTimes(2);
+  });
+
   it('labels a decision by its operation type, never by how a change ended', () => {
     expect(decisionAction('delivery.pacto.trianalab.io/promote')).toBe('Confirm placement');
     expect(decisionAction('delivery.pacto.trianalab.io/trust')).toBe('Approve');

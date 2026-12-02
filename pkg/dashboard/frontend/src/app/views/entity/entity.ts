@@ -3,6 +3,7 @@
 // state until that phase lands.
 import type { Route } from '../../router.ts';
 import { legacyHref } from '../../router.ts';
+import { compareOf } from '../../data/api/changes.ts';
 import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster, loadOwners, loadDomains } from '../../data/api/entity.ts';
 export { default } from './EntityPage.svelte';
 
@@ -19,7 +20,13 @@ export async function load(r: Route): Promise<Record<string, unknown>> {
   if (!name && area === 'domains') return { ...base, ...(await loadDomains()) };
   if (!name || sub === 'changes' || sub === 'upgrade-origin') return notyet;
   switch (area) {
-    case 'services': return { ...base, ...(sub === 'contract' ? await loadContract(name) : sub === 'v' && ver ? await loadContract(name, ver) : sub ? notyet : await loadService(name)) };
+    case 'services': {
+      if (sub !== 'contract' && !(sub === 'v' && ver)) return { ...base, ...(sub ? notyet : await loadService(name)) };
+      // the mockup's diffFor: ?compare=a..b opens What changed from a to b at the top of the contract page
+      const [a, b] = (r.query.get('compare') ?? '').split('..');
+      const [c, cmp] = await Promise.all([loadContract(name, sub === 'v' ? ver : undefined), a && b ? compareOf(name, a, b).catch(() => null) : null]);
+      return { ...base, ...('model' in c && cmp ? { ...c, model: { ...c.model, cmp } } : c) };
+    }
     case 'targets': return { ...base, name: r.seg.slice(1).join('/'), ...(await loadTarget(r.seg.slice(1))) };
     case 'externals': return { ...base, ...(sub ? notyet : await loadExternal(name)) };
     case 'owners': return { ...base, ...(await loadOwner(name)) };

@@ -1,22 +1,25 @@
 <script lang="ts">
-  // The mockup's viewRegistry() (#600, M10): where your platform lives, read-only from the Audit log's registry index:
-  // each connected registry, whether Pacto read all of it, and the kinds of artifact it holds. A registry Pacto could not
-  // read is unknown, never empty. Removing a catalog and the signed block history arrive with the platform builder.
+  // The mockup's viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure
+  // forks the registry into one repository per kind of artifact it holds, and the records and evidence that attach as
+  // referrers; the card under it is the picked repository's newest signed versions, each opening its events in the Audit
+  // log. A registry Pacto could not read is unknown, never empty.
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
-  import Arrives from './Arrives.svelte';
   import AgentLine from './AgentLine.svelte';
   import OpsCard from './OpsCard.svelte';
-  import { plural, fmt } from '../../kit/kit.ts';
+  import { plural, asOfText, short } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import type { RegistryData } from '../../data/api/arrives.ts';
+  import { repoPath, kindWord, type RegistryData, type Repo, type RepoEvents } from '../../data/api/arrives.ts';
 
-  let { registry = null }: { registry?: RegistryData } = $props();
+  let { registry = null, repos = [], cur = null, events = null }: { registry?: RegistryData; repos?: Repo[]; cur?: Repo | null; events?: RepoEvents } = $props();
   const regs = $derived(registry?.registries ?? []);
-  const n = $derived(registry ? plural(regs.length, 'registry', 'registries') : 'registries unknown');
+  const reg = $derived(regs.find((r) => r.state === 'read')?.registry ?? regs[0]?.registry ?? '');
+  const n = $derived(registry ? `registry ${reg || 'unknown'}` : 'registry unknown');
+  const href = (k: string) => '#/build/registry?' + new URLSearchParams({ repo: k }).toString();
+  const audHref = (e: { kind: string; object?: string }) => '#/audit?' + new URLSearchParams({ type: e.kind, ...(e.object ? { obj: e.object } : {}) }).toString();
   const spec = promptOf({ kind: 'registry', name: 'the connected registries', goal: 'Summarize what the registries hold and what Pacto could not read', cmd: 'pacto fleet audit', mcp: 'pacto_fleet_audit', scope: 'read-only',
     steps: ['Read the registry index with pacto_fleet_audit.', 'Name each registry Pacto could not read and why: its events are unknown, never none.'] });
 </script>
@@ -24,11 +27,16 @@
 <Crumb parts={[['Your platform', '#/build'], ['Where your platform lives']]} /><PageHeader title="Where your platform lives" {n} asOf={registry?.asOf || undefined}>{#snippet actions()}<AgentPrompt {spec} />{/snippet}</PageHeader>
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What does your registry hold?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach as referrers." key={false}>
-  {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}<Station name={r.registry} sub={r.state === 'read' ? `source of truth · ${plural(r.events, 'event')}` : 'unknown: Pacto could not read every repository'} state={r.state === 'read' ? 'ok' : 'unknown'} />{:else}<p class="more">No registry is connected.</p>{/each}
-    {#if registry.kinds.length}<span class="arrow" aria-hidden="true"></span><span class="fork">{#each registry.kinds as c (c.value)}<span class="stn st-unknown"><b>{c.value}</b><span class="sub">{fmt(c.count)}</span></span>{/each}</span>{/if}</div>
+  {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}<Station name={r.registry} sub={r.state === 'read' ? 'source of truth' : 'unknown: Pacto could not read every repository'} state={r.state === 'read' ? 'ok' : 'unknown'} />{:else}<p class="more">No registry is connected.</p>{/each}
+    {#if repos.length}<span class="arrow" aria-hidden="true"></span><span class="fork">{#each repos as r (r.k)}<a class="stn st-{cur?.k === r.k ? 'ok' : 'unknown'} reglink" href={href(r.k)} aria-current={cur?.k === r.k ? 'true' : undefined}><b>{r.t}</b><span class="sub">{r.k === 'records' ? 'referrers' : plural(r.count, 'signed version')}</span></a>{/each}</span>{/if}</div>
     {#if registry.completeness !== 'complete'}<p class="more">Partial: an artifact Pacto did not read is unknown, not missing.</p>{/if}
     {#if registry.hidden}<p class="more">{plural(registry.hidden, 'event')} name a service outside your view.</p>{/if}
   {:else}<p class="more">Pacto could not read the registry index: unknown, not empty.</p>{/if}
 </Fig>
-<section class="card"><h2>Artifacts <span class="more">every artifact and referrer</span></h2><p class="more">{registry ? plural(registry.total, 'artifact') : 'Unknown: Pacto could not read the registry index.'} · <a href="#/audit">newest first, in the Audit log</a></p><Arrives a="history" /><AgentLine tools={['pacto_fleet_audit']} note="reads the same registry index" /></section>
+{#if cur}<section class="card"><h2>{cur.t} <span class="more mono">{cur.k === 'records' ? 'referrers of every artifact' : events?.events.length ? repoPath(events.events) : 'unknown'}</span></h2>
+  {#if !events}<p class="more">Pacto could not read its versions: unknown, not none.</p>
+  {:else if cur.k === 'records'}<p class="more">Records and evidence attach to the artifacts above as referrers: {[...new Set(cur.kinds.map(kindWord))].join(', ')}. Open any version to see them.</p>
+  {:else if events.events.length}<ol class="vtrack">{#each events.events as e (e.digest + e.repository)}<li class="vstep"><a href={audHref(e)}><b>{e.object || (e.tags ?? [])[0] || e.repository}</b><span class="more">{asOfText(e.time)} · {e.actor || 'signer unknown'}</span><span class="more">{(e.tags ?? []).join(', ') || short(e.digest, 14)}</span></a></li>{/each}</ol>{#if events.total > events.events.length}<p class="more">{plural(events.total, 'version')} in all · <a href={audHref({ kind: cur.kinds.join(',') })}>every one, in the Audit log</a></p>{/if}
+  {:else}<p class="more">No signed version yet.</p>{/if}
+  <AgentLine tools={['pacto_fleet_audit']} note="reads the same signed history" /></section>{/if}
 <OpsCard />

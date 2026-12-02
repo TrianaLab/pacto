@@ -130,27 +130,3 @@ describe('Source page', async () => {
     expect(connectCheck('https://argocd.example')).toBeNull();
   });
 });
-
-describe('Cluster page', async () => {
-  const { default: ViewCluster } = await import('./ViewCluster.svelte');
-  let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
-  const src = (clusters: unknown[]) => ({ providers: { meta: { asOf: '2026-11-30T10:00:00Z', clusters, sources: [{ id: 'targets-eu', kind: 'target-snapshot', status: 'available', cluster: { id: 'u1' } }] } }, clusters: { hub: { name: 'production', uid: 'h' }, clusters: [{ uid: 'u1', name: 'eu-prod', state: 'approved' }] } });
-
-  it('reads which services run there as unknown when Pacto cannot list them, never 0', () => {
-    location.hash = '#/clusters/eu-prod';
-    app = mount(ViewCluster, { target: document.body, props: { name: 'eu-prod', cl: { src: src([{ id: 'u1', name: 'eu-prod', status: 'partial', targets: 2 }]), summary: { id: 'u1', name: 'eu-prod', status: 'partial', targets: 2 }, svcs: null, names: [], aud: null } as never } });
-    flushSync();
-    expect(document.querySelector('h1')?.textContent).toBe('eu-prod');
-    expect(document.querySelector('.ph .st')?.textContent).toBe('Partial');
-    expect(document.querySelector('[data-code]')).not.toBeNull();
-    expect(document.body.textContent).toMatch(/Which services run here is unknown/);
-    expect(document.querySelector('#audm-h')?.textContent).toBe('Audit log about eu-prod');
-  });
-
-  it('says a cluster the snapshot does not report is not there', () => {
-    app = mount(ViewCluster, { target: document.body, props: { name: 'nowhere', cl: { src: src([]), summary: null, svcs: null, names: [], aud: null } as never } });
-    flushSync();
-    expect(document.querySelector('.empty b')?.textContent).toBe('No cluster nowhere');
-  });
-});

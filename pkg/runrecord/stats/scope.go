@@ -203,6 +203,10 @@ func visibleEntries(entries []Entry, skipped map[string]Skipped, service string,
 		case sc.NoDelivery != "" && r.Kind == runrecord.KindOperation:
 		case sc.Restricted && r.Kind == runrecord.KindCoverage:
 			coverage = true
+		case sc.Restricted && r.Kind == runrecord.KindFeedback:
+			// A report names a tool, never a service of the fleet, and a
+			// restricted read lists only its services' anchors: it counts
+			// for readers of the whole repository only.
 		case sc.Restricted && sc.otherCluster(r):
 			if _, ok := sc.place(recordService(r)); ok {
 				other = append(other, e)

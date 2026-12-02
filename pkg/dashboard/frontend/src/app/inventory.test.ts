@@ -41,8 +41,10 @@ describe('mockup inventory', () => {
     const targets = new Set(rows.map((r) => r.target));
     const kit = readdirSync(join(ROOT, 'src/app/kit')).filter((f) => f.endsWith('.svelte')).map((f) => `src/app/kit/${f}`);
     // GlossTip is the glossary's page-level tooltip, which the mockup builds once at boot instead of in a function;
-    // ActionConfirm is the confirm dialog the mockup builds inline in its data-act click handler
-    expect(kit.filter((f) => !targets.has(f) && !f.endsWith('/GlossTip.svelte') && !f.endsWith('/ActionConfirm.svelte'))).toEqual([]);
+    // ActionConfirm is the confirm dialog the mockup builds inline in its data-act click handler; SchemaForm is the parameter
+    // form the mockup's viewCreateInfra builds inline (its ci-envv fieldset), drawn from an input_schema
+    const INLINE = ['/GlossTip.svelte', '/ActionConfirm.svelte', '/SchemaForm.svelte'];
+    expect(kit.filter((f) => !targets.has(f) && !INLINE.some((x) => f.endsWith(x)))).toEqual([]);
   });
 
   it('ports every M2 builder of the figure kit, the focus diagram, the status strip, the listbox and the range selector', () => {

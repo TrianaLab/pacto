@@ -1,0 +1,24 @@
+# The installation lists, judged once. Each case is a value of a field
+# closed with x-pacto-allowed: <list>, the installation's list (absent: no
+# list was read) and what follows: pass, or the code that refuses it. The
+# Go checker and the reference compositions both read this table: a case
+# with a code composes nothing, a pass composes the object.
+cases:
+  - {name: host under an allowed domain, list: domains, allowed: [apps.acme.io], value: invoices.apps.acme.io, want: pass}
+  - {name: host equal to an allowed domain, list: domains, allowed: [apps.acme.io], value: apps.acme.io, want: pass}
+  - {name: host case and trailing dot, list: domains, allowed: [apps.acme.io], value: Invoices.Apps.Acme.IO., want: pass}
+  - {name: host outside the domains, list: domains, allowed: [apps.acme.io], value: invoices.example.com, want: HostNotAllowed}
+  - {name: host that only ends like a domain, list: domains, allowed: [apps.acme.io], value: invoicesapps.acme.io, want: HostNotAllowed}
+  - {name: wildcard host, list: domains, allowed: [apps.acme.io], value: "*.apps.acme.io", want: HostNotAllowed}
+  - {name: empty domain list, list: domains, allowed: [], value: invoices.apps.acme.io, want: HostNotAllowed}
+  - {name: unread domain list, list: domains, value: invoices.apps.acme.io, want: ALLOWED_LIST_UNCHECKED}
+  - {name: allowed issuer, list: issuers, allowed: [letsencrypt], value: letsencrypt, want: pass}
+  - {name: issuer outside the list, list: issuers, allowed: [letsencrypt], value: self-signed, want: IssuerNotAllowed}
+  - {name: empty issuer list, list: issuers, allowed: [], value: letsencrypt, want: IssuerNotAllowed}
+  - {name: allowed identity provider, list: identity-providers, allowed: [corp], value: corp, want: pass}
+  - {name: identity provider outside the list, list: identity-providers, allowed: [corp], value: github, want: IdentityProviderNotAllowed}
+  - {name: identity provider case differs, list: identity-providers, allowed: [corp], value: Corp, want: IdentityProviderNotAllowed}
+  - {name: allowed model, list: models, allowed: [granite-3-1-8b], value: granite-3-1-8b, want: pass}
+  - {name: model outside the list, list: models, allowed: [granite-3-1-8b], value: gpt-oss-20b, want: ClassNotOffered}
+  - {name: empty model list, list: models, allowed: [], value: granite-3-1-8b, want: ClassNotOffered}
+  - {name: unread model list, list: models, value: granite-3-1-8b, want: ALLOWED_LIST_UNCHECKED}

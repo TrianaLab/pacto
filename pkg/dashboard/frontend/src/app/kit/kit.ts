@@ -10,6 +10,8 @@ export const fmt = (x: number) => x.toLocaleString('en-US');
 export const plural = (n: number, one: string, many?: string) => `${fmt(n)} ${n === 1 ? one : many || one + 's'}`;
 // The mockup's asOfText for a server asOf: "Nov 22, 2026, 09:40"; no asOf, no text.
 export const asOfText = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '');
+// A time as the reader's clock reads it, "YYYY-MM-DD HH:MM", like the header's as-of; what is no time comes back as is.
+export const localStamp = (iso?: string) => { const t = Date.parse(iso ?? ''); return Number.isNaN(t) ? (iso ?? '') : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 16).replace('T', ' '); };
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));
 export const short = (s: string, n = 12) => (s.length > n + 7 ? s.slice(0, 7 + n) + '…' : s);
 
@@ -89,7 +91,7 @@ export const GLOSS: Record<string, [string, string]> = {
   group: ['Group by', 'The Home map groups the fleet by domain, team, cluster or environment. Search finds a service, team or domain; the List fold is a paged table for fine search. Open any group for its own page.'],
   canvas: ['Canvas', 'The drafting surface in Build: drag or add blocks, connect them, switch to Code to edit the same draft as YAML. Nothing applies until you preview the impact and publish.'],
   code: ['Code view', 'The exact declarations Pacto generates or reconciles, one click away on every page that has them: copy, download, diff against what runs, and the OCI reference they were published as.'],
-  block: ['Block', 'The internal name for anything you define in Pacto; the CLI and agent tools use it (pacto block …, pacto_block_*). An offering is one kind of block; so are golden paths, environments, ladders, gates, agent access, data sources and settings. People see the concrete kind: Create ▾ in Build lists them, or with Ctrl K: start from what Pacto found, from the starter catalog or from scratch. Every block is published to OCI and shown as code.'],
+  block: ['Block', 'The internal name for anything you define in Pacto; the CLI and agent tools use it (pacto block …, pacto_block_list, pacto_block_plan …). An offering is one kind of block; so are golden paths, environments, ladders, gates, agent access, data sources and settings. People see the concrete kind: Create ▾ in Build lists them, or with Ctrl K: start from what Pacto found, from the starter catalog or from scratch. Every block is published to OCI and shown as code.'],
   builder: ['Platform builder', 'Build in the navigation: where the platform team composes blocks (environments, offerings, golden paths, gates, agent access and integrations) that teams and agents consume. The same builder runs in this dashboard and over MCP (pacto_block_list, pacto_block_plan, pacto_block_publish); publishing needs the authoring scope and records who published.'],
   prompt: ['Agent prompt', 'Connect your agent to Pacto once (Agents in the top bar: the MCP configuration, signed in as the agent itself, no token). Then any Agent prompt gives a task to paste into it: the goal, the evidence, the next command and what it must not do. A person still takes approvals.'],
   exact: ['Exact match', 'The running image digest is the one the revision published.'],

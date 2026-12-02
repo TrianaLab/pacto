@@ -448,4 +448,15 @@ func TestRemotePausedNeverReadsHomeHeartbeat(t *testing.T) {
 	_, far = rows()
 	p, _ = far["paused"].(map[string]any)
 	expect(t, p["reason"] == delivery.PausedPromoterUnknown && p["message"] == "you can't see eu-prod's promoter status", "denied: %v", far)
+	// A member read from its records, with no heartbeat of its own, is heard
+	// from when its records were.
+	remote.heartbeatErr = errors.New("no lease")
+	asOf := time.Now().Add(-6 * time.Minute)
+	recorded := eu(remote)
+	recorded.AsOf = &asOf
+	base = startRemotes(t, home, recorded)
+	_, far = rows()
+	p, _ = far["paused"].(map[string]any)
+	expect(t, p["reason"] == delivery.PausedPromoterUnknown && p["asOf"] == asOf.UTC().Format(time.RFC3339),
+		"records six minutes old are a quiet promoter: %v", far)
 }

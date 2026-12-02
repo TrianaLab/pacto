@@ -194,7 +194,7 @@ func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServic
 			if r.Closest != "" {
 				closest := demoTyped(r.Closest)
 				rf = rf.WithClosest(r.Closest).WithCLI(initCLI + " --set " + shellquote.Quote(fmt.Sprintf("configurations[%s].values.%s=%s", cfg, key, r.Closest)))
-				data, _ := json.Marshal(map[string]any{"offerings": []dashboard.CreateServiceOffering{{Offering: pick.Offering, Values: map[string]any{key: closest}}}}) // ponytail: decoded values always marshal
+				data, _ := json.Marshal(map[string]any{"values": map[string]any{pick.Offering: map[string]any{key: closest}}}) // ponytail: decoded values always marshal
 				rf = rf.WithMCP(string(data))
 			}
 			out = append(out, dashboard.CreateRefused(rf))

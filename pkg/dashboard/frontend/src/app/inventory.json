@@ -3988,7 +3988,7 @@
   "target": "src/app/views/arrives/ViewGlossary.svelte",
   "seed": false,
   "uses": 1,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "touching",
@@ -7372,10 +7372,10 @@
   "kind": "builder",
   "phase": "M9",
   "area": "ops",
-  "target": "src/app/views/ops/SetupPanel.svelte",
+  "target": "src/app/kit/SetupPanel.svelte",
   "seed": false,
   "uses": 7,
-  "status": "pending"
+  "status": "ported"
  },
  {
   "name": "withSetup",

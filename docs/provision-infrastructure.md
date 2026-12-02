@@ -56,7 +56,8 @@ published version.
 Developers find the offering on the Offerings page or with
 `pacto fleet versions postgresql --range '^16.0.0'` and `pacto_fleet_versions`.
 Each version shows its lifecycle and whether it satisfies the range. The list
-comes from the fleet, and the registry may publish others. The Offerings page also gives a snippet to copy.
+comes from the fleet, and the registry may publish others. The Offerings page
+also gives a snippet to copy.
 
 A consumer uses both forms:
 
@@ -102,13 +103,12 @@ digest in `pacto.lock`, which the fleet needs to resolve the reference.
 
 ## Request provisioning
 
-Publish the consumer contract. That published revision is the request: it
-names the provider version, the selected configuration and the values for each
-environment. An adapter reads it and provisions the resource. The core holds
-no provider code: the Crossplane mapper behind
-[inferred offerings](inferred-offerings.md) and the
-[first-party adapter](first-party-adapter.md) are optional parts of the
-operator.
+The published consumer revision is the request: it names the provider
+version, configuration and values per environment, and an adapter provisions
+the resource from it. The core holds no provider code: the Crossplane mapper
+behind [inferred offerings](inferred-offerings.md) and the
+[first-party adapter](first-party-adapter.md) are optional operator parts,
+and the [starter catalog](starter-catalog.md) is one optional offering source.
 
 The request takes three steps: edit the contract, publish it and promote it.
 `pacto_edit` with `add_configuration_refs` returns them before anything else
@@ -261,10 +261,10 @@ untrusted report's figures sit under `reported`, disagreeing producers under
 
 A resource's phase is its lifecycle, never the service's health: a Failed
 resource leaves the service's compliance unchanged. It raises an item in the
-`provisioning` attention category instead: `PROVISIONING_FAILED` when a
-provider reports Failed and `PROVISIONING_STALE` when the last report about
-the current revision is older than the freshness window. A resource that no
-provider ever reported on stays Unknown and raises nothing.
+`provisioning` attention category instead: `PROVISIONING_FAILED`,
+`PROVISIONING_STALE` (the last report on the current revision is past the
+freshness window) or `PROVISIONING_EXPIRING` (it expires within 14
+days). A resource no provider reported on stays Unknown and raises nothing.
 
 A restricted viewer never sees a provider it may not read. The service's
 `hiddenProviders` says at least that many resources come from such providers,
@@ -300,7 +300,7 @@ See [Configuration and policy](contract-reference/configuration-and-policy.md#wh
 - To retire it, remove the configuration reference with
   `remove_configuration_refs` and publish.
 
-Both edits return the same `impact`, `chain` and `executor`, also with
+Both edits return `impact`, `chain` and `executor`, also with
 `dry_run`. pacto_edit refuses a request the provider's schema rejects, and
 pacto validate and push fail on it. Where the first-party adapter runs, a
 resize or delete follows the new revision through a `provision` Operation,
@@ -311,5 +311,7 @@ When the platform team ships a new provider version, `pacto impact` and
 `pacto_impact` list every consumer by dependency and by configuration
 reference. Impact checks a reference consumer's values against the new schema,
 also when it declares a dependency, so a breaking change never clears on its
-behalf and values the new schema rejects block it where the consumer runs. Pacto shows the declared
-lifecycle and the provider's latest report.
+behalf and values the new schema rejects block it where the consumer runs. Pacto
+shows the declared lifecycle and the provider's latest report.
+
+See [Restore a backup](restore-a-backup.md).

@@ -452,7 +452,7 @@ func TestDetectorOwnerAndLabels(t *testing.T) {
 	if len(cm.OwnerReferences) != 1 || cm.OwnerReferences[0].Kind != "Deployment" || cm.OwnerReferences[0].Name != deploy || cm.OwnerReferences[0].UID != "deploy-uid" {
 		t.Errorf("owner = %+v", cm.OwnerReferences)
 	}
-	want := map[string]string{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/component": "detection", "app.kubernetes.io/managed-by": "pacto-operator"}
+	want := map[string]string{"app.kubernetes.io/part-of": "pacto", "app.kubernetes.io/component": "detection", "app.kubernetes.io/managed-by": "pacto"}
 	if !reflect.DeepEqual(cm.Labels, want) {
 		t.Errorf("labels = %v", cm.Labels)
 	}

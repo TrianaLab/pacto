@@ -182,4 +182,3 @@ export function df(payload: string, ...paths: string[]): string {
 export function previewFields(payload: string, name: string): string {
   return df(payload, `${name}.count`, `${name}.items`, `${name}.total`, `${name}.truncated`);
 }
-

@@ -41,6 +41,8 @@ type fakeSources struct {
 	lastProvisioned string
 	lastErr         error
 	read            []string
+	// namespace is what Namespace answers.
+	namespace NamespaceView
 }
 
 func (f *fakeSources) LastProvisioned(context.Context, StageObject) (string, error) {
@@ -67,6 +69,10 @@ func (f *fakeSources) Provisioned(context.Context) ([]fleet.RawProvisioning, str
 func (f *fakeSources) Members(_ context.Context, env string, known map[string]bool) Members {
 	f.membersEnv, f.membersKnown = env, known
 	return f.members
+}
+
+func (f *fakeSources) Namespace(context.Context, string) NamespaceView {
+	return f.namespace
 }
 
 func (f *fakeSources) Revisions(context.Context, StageObject, string, string) (Revision, Revision) {

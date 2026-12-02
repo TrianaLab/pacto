@@ -1,4 +1,4 @@
-// Package pactify is what `pacto init` and the pacto_create MCP tool do to a
+// Package pactify is what `pacto init` and the pacto_block_plan scratch start do to a
 // folder. An empty folder gets a blank contract with the owner, domain and
 // registry the caller gave. A folder that already
 // holds a service gets a contract read from its Dockerfile and Kubernetes
@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v4/internal/discover"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -29,6 +30,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/override"
 	"github.com/trianalab/pacto/v4/pkg/plugin"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -116,6 +118,17 @@ type Template struct {
 	// Find resolves a plugin name to the binary Run executes. Nil is
 	// plugin.Find.
 	Find func(name string) (string, error)
+	// Now dates the readiness the created service starts with. Zero is the
+	// time of the run.
+	Now time.Time
+	// ConfirmSensitive asks a person to confirm the sensitive files the
+	// creation writes (CI, code owners, a Dockerfile or a secret reference)
+	// before they are written. Nil, or false, writes nothing:
+	// TemplateFileSensitive, a code only a person clears.
+	ConfirmSensitive func(files []string) bool
+	// Skeleton is the skeleton id (--language) the caller picked among the
+	// path's skeletons, set to the one picked.
+	Skeleton string
 }
 
 // Inferred is a service this one was seen calling at runtime.
@@ -191,6 +204,13 @@ type Result struct {
 	// Steps say how far creating from a golden path got, and what Pacto
 	// cannot tell yet.
 	Steps []fleet.CreationStep `json:"steps,omitempty"`
+	// Sensitive are the files a golden path or a plugin writes that only a
+	// person approves (block.SensitiveTemplateFile), listed apart.
+	Sensitive []string `json:"sensitive,omitempty"`
+	// Ladder is the ladder the golden path assigns, and Bundles the
+	// offerings it bundles, by name.
+	Ladder  string   `json:"ladder,omitempty"`
+	Bundles []string `json:"bundles,omitempty"`
 	// Inferred is what the folder shows beyond pacto.yaml: in complete mode
 	// beyond the one it holds, for a new contract beyond the one init plans
 	// to write. pacto pack and pacto publish put it in the bundle as
@@ -213,6 +233,9 @@ var nameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
 func Init(ctx context.Context, opts Options, writeFile func(string, []byte, os.FileMode) error) (*Result, error) {
 	r, err := plan(ctx, opts)
 	if err != nil || opts.Plan {
+		return r, err
+	}
+	if err := confirmSensitive(r, opts.Template); err != nil {
 		return r, err
 	}
 	if err := apply(r, writeFile); err != nil {
@@ -412,4 +435,14 @@ func apply(r *Result, writeFile func(string, []byte, os.FileMode) error) error {
 	}
 	r.Applied = true
 	return nil
+}
+
+// confirmSensitive refuses writing the sensitive files a golden path gives
+// unless a person confirms them.
+func confirmSensitive(r *Result, t *Template) error {
+	if len(r.Sensitive) == 0 || t.ConfirmSensitive != nil && t.ConfirmSensitive(r.Sensitive) {
+		return nil
+	}
+	return refusal.New(refusal.TemplateFileSensitive, strings.Join(r.Sensitive, ", "),
+		"the golden path writes files only a person approves (CI, code owners, a Dockerfile or a secret reference): "+strings.Join(r.Sensitive, ", ")+"; nothing was written")
 }

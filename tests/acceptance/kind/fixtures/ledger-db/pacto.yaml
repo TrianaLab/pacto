@@ -1,0 +1,22 @@
+# ledger-db: an offering the organization writes itself, with no starter
+# catalog behind it. idp-starter-extend.sh checks it, pushes it signed with
+# the organization's key and lists it beside the copied starter offerings.
+pactoVersion: "2.6"
+service:
+  name: ledger-db
+  version: 1.0.0
+  offering: ledger-db
+  summary: An append-only ledger database per service, run by the platform team
+  owner:
+    team: team-platform
+workload: service
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true

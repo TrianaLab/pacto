@@ -80,7 +80,7 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 				}})
 			}
 			reads := mcpDeliveryReads(id, nil, ns)(c, "")
-			body, err := reads(cmd.Context(), route, viewQuery(cmd, params))
+			body, err := readDeliveryView(cmd, reads, route, viewQuery(cmd, params))
 			if err != nil {
 				return err
 			}
@@ -90,6 +90,9 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 	}
 	if help, ok := memberViews[route]; ok {
 		cmd.Flags().String("registry", "", help)
+	}
+	if pactomcp.DeliveryReadPaged(route) {
+		addPageFlags(cmd)
 	}
 	if positionalService[route] {
 		cmd.Use, cmd.Args = route+" [service]", cobra.MaximumNArgs(1)
@@ -109,6 +112,21 @@ func newDeliveryViewCommand(svc *app.Service, d deps, route, short string) *cobr
 		}
 	}
 	return cmd
+}
+
+// readDeliveryView runs route with q; a paged view reads the page --cursor
+// and --page-size name, as pacto_delivery_<route> does.
+func readDeliveryView(cmd *cobra.Command, reads pactomcp.DeliveryReads, route string, q url.Values) (json.RawMessage, error) {
+	if !pactomcp.DeliveryReadPaged(route) {
+		return reads(cmd.Context(), route, q)
+	}
+	if cur, _ := cmd.Flags().GetString("cursor"); cur != "" {
+		q.Set("cursor", cur)
+	}
+	if size, _ := cmd.Flags().GetInt("page-size"); cmd.Flags().Changed("page-size") {
+		q.Set("page_size", strconv.Itoa(size))
+	}
+	return pactomcp.ReadDeliveryPage(cmd.Context(), reads, route, q)
 }
 
 // viewQuery is the route query of the flags set on cmd.

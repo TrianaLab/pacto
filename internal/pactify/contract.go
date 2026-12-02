@@ -19,6 +19,7 @@ import (
 	"testing/fstest"
 
 	"github.com/Masterminds/semver/v3"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/internal/discover"
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
@@ -62,18 +63,22 @@ capabilities:
   - type: metrics
 `
 
-const blankOpenAPI = `openapi: "3.0.0"
-info:
-  title: %s
-  version: 0.1.0
-paths:
-  /health:
-    get:
-      summary: Health check
-      responses:
-        "200":
-          description: OK
-`
+// blankOpenAPI is the placeholder OpenAPI document of service: a health
+// check. It is marshalled, never formatted, so no service name can break
+// out of its quoting.
+func blankOpenAPI(service string) string {
+	type op struct {
+		Summary   string                       `yaml:"summary"`
+		Responses map[string]map[string]string `yaml:"responses"`
+	}
+	data, _ := yaml.Marshal(struct {
+		OpenAPI string                   `yaml:"openapi"`
+		Info    map[string]string        `yaml:"info"`
+		Paths   map[string]map[string]op `yaml:"paths"`
+	}{"3.0.0", map[string]string{"title": service, "version": "0.1.0"},
+		map[string]map[string]op{"/health": {"get": {"Health check", map[string]map[string]string{"200": {"description": "OK"}}}}}}) // ponytail: plain values always marshal
+	return string(data)
+}
 
 const blankSchema = `{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -170,7 +175,7 @@ func (p *planner) blankContract() error {
 		data, _ := contract.ReadBounded(os.DirFS(p.r.Dir), p.openapi) // ponytail: discovery read it a moment ago; unreadable now fails validation
 		files[p.openapi] = string(data)
 	} else {
-		files["interfaces/openapi.yaml"] = fmt.Sprintf(blankOpenAPI, p.r.Service)
+		files["interfaces/openapi.yaml"] = blankOpenAPI(p.r.Service)
 	}
 	if err := validate(text, files); err != nil {
 		return fmt.Errorf("the contract pacto init would write is not valid: %w", err)

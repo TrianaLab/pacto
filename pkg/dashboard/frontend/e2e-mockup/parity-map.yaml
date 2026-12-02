@@ -150,6 +150,30 @@ routes:
       - id: externals
         mock: h2:Which outside systems do the services depend on, and who owns them?
         aboveFold: false
+    # the mockup's cluster named hub is the demo's hub id in names.mjs, which would rewrite the word hub in the heading:
+    # the same landmarks, read literally
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: now-live
+        mock: h2:Now live
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+        aboveFold: true
+      - id: waiting
+        mock: h2:Waiting for you
+        aboveFold: true
+      - id: by-cluster
+        mock: h2:Clusters hub, members · Add a cluster
+        aboveFold: false
+      - id: repositories
+        mock: h2:Which repositories publish contracts, and is their CI connected?
+        aboveFold: false
+      - id: externals
+        mock: h2:Which outside systems do the services depend on, and who owns them?
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - Check a change
@@ -407,6 +431,25 @@ routes:
       - id: cost
         mock: h2:Cost last days · from OpenCost · as of Nov
         aboveFold: false
+    # the demo's payments-service claims one offering, has events in its Audit log and is costed this month: the same blocks
+    # in the demo's counts and date, each where its data puts it
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: infrastructure-claims
+        mock: h2:Infrastructure claim
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+      - id: needs-attention
+        mock: h2:Needs attention
+      - id: around-every-version
+        mock: h2:What is around payments-service, and does every version fit?
+      - id: audit-log
+        mock: h2:Audit log events about payments-service
+      - id: cost
+        mock: 'h2:Cost last days · from OpenCost · as of {mon}'
     actions:
       - 'Agent prompt: …'
       - Use an offering
@@ -576,6 +619,28 @@ routes:
       - id: audit-log
         mock: h2:Audit log about
         aboveFold: false
+    # the mockup's shipping-quote-3 has digits, which the probe drops from its headings; the demo's shipping-rates keeps its
+    # name: the same landmarks in the demo's words
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: changed-from
+        mock: h2:What changed from to
+        aboveFold: true
+      - id: offer-need
+        mock: h2:What does shipping-rates offer, and what does it need?
+        aboveFold: false
+        anyFold: true # the demo's 1.1.0..2.0.0 compare lists fewer changes than the mockup's, so its figure is shorter
+      - id: version-history
+        mock: h2:How has this contract changed over time?
+        aboveFold: false
+      - id: compare
+        mock: h2:Compare two revisions
+        aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log about shipping-rates
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - Deprecate service
@@ -727,6 +792,16 @@ routes:
       - id: audit-log
         mock: h2:Audit log about shipping
         aboveFold: false
+    # the demo's payments domain has events in its Audit log, where the mockup's shipping has none: the heading counts them
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: domains-serve-rely
+        mock: h2:Which domains does payments serve and rely on?
+        aboveFold: true
+      - id: audit-log
+        mock: h2:Audit log events about payments, newest
     actions:
       - See each service
       - '{ } Code'
@@ -786,6 +861,26 @@ routes:
         aboveFold: true
       - id: cost
         mock: h2:Cost last days · from OpenCost · as of Nov
+        aboveFold: false
+      - id: fields-next-provider
+        mock: h2:Fields the next provider version drops
+        aboveFold: false
+      - id: audit-log
+        mock: 'h2:Audit log events about postgresql, newest'
+        aboveFold: false
+      - id: history
+        mock: h2:History and what Pacto writes offering/postgresql
+        aboveFold: false
+    # the demo's cost source answers this month
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: uses-where-resources
+        mock: h2:Who uses postgresql, and where do its resources run?
+        aboveFold: true
+      - id: cost
+        mock: 'h2:Cost last days · from OpenCost · as of {mon}'
         aboveFold: false
       - id: fields-next-provider
         mock: h2:Fields the next provider version drops
@@ -1054,6 +1149,39 @@ routes:
       - Move dev later
       - Remove dev from web
       - Move staging earlier
+    # the demo's environments and ladders (its Stages name each ladder by its path) and the platform-map ladder it plans
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: combined-graph-ladders
+        mock: h2:Combined graph ladders · environments
+        aboveFold: true
+      - id: ladders
+        mock: h2:Ladders
+        aboveFold: false
+      - id: environments
+        mock: h2:Environments
+        aboveFold: false
+      - id: group-targets-delivery
+        mock: h2:Group targets on Delivery by
+        aboveFold: false
+      - id: history
+        mock: h2:History and what Pacto writes ladder/platform-map
+        aboveFold: false
+    dashboardActions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - test
+      - prod-eu
+      - prod-us
+      - prod
+      - edge-cluster/staging
+      - Form
+      - Move test earlier
+      - Move test later
+      - Remove test from test → prod
+      - Move prod earlier
   - id: welcome
     mock: '#/welcome'
     dashboard: '#/welcome'

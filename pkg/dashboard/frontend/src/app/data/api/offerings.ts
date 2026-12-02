@@ -6,14 +6,19 @@
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { stateOf } from './entity.ts';
+import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 
 type Param = components['schemas']['Fleet.OfferingParameter'];
-export type Tune = { k: string; kind: 'enum' | 'range' | 'any'; vals?: string[]; range?: [number, number]; def?: string; type?: string };
+// p is the schema field the parameter comes from (bounds, pattern, tier, sensitive); an inferred offering's classes have none
+export type Tune = { k: string; kind: 'enum' | 'range' | 'any'; vals?: string[]; range?: [number, number]; def?: string; type?: string; p?: Param };
 export type Off = {
   n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; src: string; xrd: boolean;
   fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
   // what a service adds to its contract to consume it, as the server writes it
-  snippet?: { yaml: string; ref: string; digest: string };
+  snippet?: { yaml: string; ref: string; digest: string; entries?: components['schemas']['Fleet.ConsumeEntries'] };
+  // the services that use it, each in its state, as the card's squares draw them (a preview: at most USERS_SHOWN)
+  cs?: { n: string; st: string }[];
   _muted?: boolean;
 };
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; url?: string; acceptable?: boolean; _muted?: boolean };
@@ -25,6 +30,16 @@ export type Catalog = {
 
 // ponytail: one page of 100 per list; the page says how many more there are, a paged catalog when a fleet needs it
 export const LIMIT = 100;
+export const USERS_SHOWN = 48;
+
+// The services that use an offering, once each, in their state: its detail's consumer preview. Not read: undefined.
+export async function usersOf(key: string): Promise<{ n: string; st: string }[] | undefined> {
+  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).catch(() => null);
+  if (d?.entity.kind !== 'offering') return undefined;
+  const seen = new Map<string, string>();
+  for (const u of (d as OfferingEntityDetail).offering.consumers.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, stateOf(u.consumer.status));
+  return [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st }));
+}
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
 // set, with its values or range (contract tier: once for every environment; tunable: per environment). The API names no
@@ -34,12 +49,89 @@ export function shapeOf(ps: readonly Param[] | null | undefined): { fixed: strin
   for (const p of ps ?? []) {
     const def = p.default == null ? undefined : String(p.default);
     const lo = p.minimum ?? p.exclusiveMinimum, hi = p.maximum ?? p.exclusiveMaximum;
-    if (p.enum?.length) tune.push({ k: p.path, kind: 'enum', vals: [...new Set(p.enum.map(String))], def });
-    else if (p.type === 'boolean') tune.push({ k: p.path, kind: 'enum', vals: ['true', 'false'], def });
-    else if (lo != null && hi != null && hi > lo) tune.push({ k: p.path, kind: 'range', range: [lo, hi], def });
-    else tune.push({ k: p.path, kind: 'any', type: p.type || 'any value', def });
+    if (p.enum?.length) tune.push({ k: p.path, kind: 'enum', vals: [...new Set(p.enum.map(String))], def, p });
+    else if (p.type === 'boolean') tune.push({ k: p.path, kind: 'enum', vals: ['true', 'false'], def, p });
+    else if (lo != null && hi != null && hi > lo) tune.push({ k: p.path, kind: 'range', range: [lo, hi], def, p });
+    else tune.push({ k: p.path, kind: 'any', type: p.type || 'any value', def, p });
   }
   return { fixed: [], tune };
+}
+
+// A parameter a team may not set from the request form, and why: a sensitive (writeOnly) field's value comes from a
+// secret the platform supplies, so the form never sets or shows it.
+export const lockedWhy = (t: Tune) => (t.p?.sensitive ? 'sensitive: its value comes from a secret the platform supplies, never from the request' : '');
+
+// An offering's parameters as the input_schema SchemaForm draws (#600, M10b): every field of its providers' closed
+// configuration schemas by dotted path, with its type, values, bounds, default, tier and writeOnly as the API reads them.
+// The form judges nothing from it: POST /api/block/check does.
+export function inputSchemaOf(tune: readonly Tune[]): JsonSchema {
+  const root: JsonSchema = { type: 'object', additionalProperties: false, properties: {} };
+  for (const t of tune) {
+    const ks = t.k.split('.'); let m = root;
+    for (const k of ks.slice(0, -1)) m = (m.properties![k] ??= { type: 'object', additionalProperties: false, properties: {} });
+    const p = t.p, leaf: JsonSchema = {
+      type: p?.type || (t.kind === 'range' ? 'number' : 'string'),
+      ...(t.vals && p?.type !== 'boolean' ? { enum: t.vals } : {}),
+      ...(p?.minimum != null ? { minimum: p.minimum } : {}), ...(p?.maximum != null ? { maximum: p.maximum } : {}),
+      ...(p?.exclusiveMinimum != null ? { exclusiveMinimum: p.exclusiveMinimum } : {}), ...(p?.exclusiveMaximum != null ? { exclusiveMaximum: p.exclusiveMaximum } : {}),
+      ...(t.def != null ? { default: t.def } : {}), ...(p?.sensitive ? { writeOnly: true } : {}), ...(p?.tier === 'tunable' || !p ? { 'x-pacto-tier': 'tunable' } : {}),
+    };
+    m.properties![ks.at(-1)!] = leaf;
+    if (p?.required) (m.required ??= []).push(ks.at(-1)!);
+  }
+  return root;
+}
+
+// The configurations a request sets values on, each with the pinned reference POST /api/block/check judges them against
+// and the parameters that belong to it; one with no pinned reference cannot be checked here.
+export function configsOf(o: Pick<Off, 'tune' | 'snippet'>): { name: string; ref: string; tune: Tune[] }[] {
+  const cfgs = o.snippet?.entries?.configurations ?? [];
+  if (cfgs.length <= 1) return [{ name: cfgs[0]?.name ?? '', ref: cfgs[0]?.ref ?? '', tune: o.tune }];
+  return cfgs.map((c) => ({ name: c.name, ref: c.ref ?? '', tune: o.tune.filter((t) => !t.p?.configuration || t.p.configuration === c.configuration) }));
+}
+
+// What POST /api/block/check answers for values set once on the block ref pins.
+export const checkValues = (ref: string, values: Record<string, unknown>): Promise<Refusal[]> =>
+  api.blockCheck({ ref, values }).then((c) => (c.refusals ?? []).map((r) => ({ code: r.code, path: r.path, message: r.message })));
+
+// The contract change a request makes, previewed from the server's snippet: its text up to the configurations block, then
+// each configuration entry with the server's values skeleton and the chosen values set at their paths. Pacto writes
+// nothing from it; the block plan (510-S10) is what checks and publishes a request.
+// ponytail: scalar values only (the request form sets scalars); a list or object parameter keeps the server's skeleton.
+export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<string, string>): string {
+  const sn = o.snippet; if (!sn) return '';
+  const cfgs = sn.entries?.configurations ?? [];
+  const at = sn.yaml.search(/^(# values and configuration.*\n)?configurations:/m);
+  const head = at < 0 ? sn.yaml : sn.yaml.slice(0, at);
+  if (!cfgs.length) return head;
+  const scalar = (t: Tune, v: string): unknown => (t.p?.type === 'boolean' ? v === 'true' : t.p?.type === 'integer' || t.p?.type === 'number' || t.kind === 'range' ? Number(v) : v);
+  const lines = [...head.trimEnd().split('\n').filter(Boolean), '# values and configuration need pactoVersion "2.4"; run pacto lock to pin the reference', 'configurations:'];
+  for (const c of cfgs) {
+    const values: Record<string, unknown> = JSON.parse(JSON.stringify(c.values ?? {})); // a copy (the page hands in a state proxy, which structuredClone refuses)
+    for (const t of o.tune) {
+      if (lockedWhy(t) || (cfgs.length > 1 && t.p?.configuration && t.p.configuration !== c.configuration)) continue;
+      const v = (vals[t.k] ?? t.def ?? '').trim(); if (!v) continue;
+      const ks = t.k.split('.'); let m = values;
+      for (const k of ks.slice(0, -1)) m = (m[k] && typeof m[k] === 'object' ? m[k] : (m[k] = {})) as Record<string, unknown>;
+      m[ks.at(-1)!] = scalar(t, v);
+    }
+    lines.push(`  - name: ${c.name}`, ...(c.ref ? [`    ref: ${c.ref}`] : []), ...(c.configuration ? [`    configuration: ${c.configuration}`] : []), `    required: ${c.required}`);
+    const emit = (m: Record<string, unknown>, ind: string) => { for (const [k, v] of Object.entries(m)) { if (v && typeof v === 'object' && !Array.isArray(v)) { lines.push(`${ind}${k}:`); emit(v as Record<string, unknown>, ind + '  '); } else lines.push(`${ind}${k}: ${JSON.stringify(v)}`); } };
+    if (Object.keys(values).length) { lines.push('    values:'); emit(values, '      '); }
+  }
+  return lines.join('\n') + '\n';
+}
+
+// The services a person may request an offering for, as they type: their own teams' first, then any other declared
+// service they may change, prefix matches before the rest. A failed read of their own is only a shorter list.
+export type SvcChoice = { n: string; team: string; mine: boolean };
+export async function serviceChoices(text: string): Promise<SvcChoice[]> {
+  const q = { kinds: ['service' as const], declaration: 'declared' as const, template: 'exclude' as const, text: text.trim() || undefined, limit: 20 };
+  const [me, all] = await Promise.all([api.fleetEntities({ ...q, viewScope: 'me' }).catch(() => null), api.fleetEntities({ ...q, viewScope: 'fleet' })]);
+  const t = text.trim().toLowerCase(), seen = new Set<string>(), out: SvcChoice[] = [];
+  for (const [l, mine] of [[me, true], [all, false]] as const) for (const r of l?.entities ?? []) if (!seen.has(r.label)) { seen.add(r.label); out.push({ n: r.label, team: r.owner ?? '', mine }); }
+  const rank = (c: SvcChoice) => (c.mine ? 0 : 2) + (c.n.toLowerCase().startsWith(t) ? 0 : 1);
+  return out.sort((a, b) => rank(a) - rank(b) || a.n.localeCompare(b.n));
 }
 
 // The signature of a golden path in the mockup's words: only a verified one is signed; anything else is not fine.
@@ -53,7 +145,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || r.owner || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
-    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined,
+    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest, entries: p.snippet.entries } : undefined,
   };
 }
 
@@ -96,7 +188,11 @@ export function catalog(): Promise<Catalog> {
     const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
     // an inferred offering a person already accepted is the declared one: listed once, as declared
     const waiting = (inf?.entities ?? []).filter((r) => !r.inferredOffering?.acceptedAs).map(inferredOf);
-    const offerings = (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))).concat(waiting);
+    const declared = await Promise.all((all.entities ?? []).map(async (r) => {
+      const o = offOf(r, byKey.get(r.key));
+      return o.consumers ? { ...o, cs: await usersOf(o.key) } : o;
+    }));
+    const offerings = declared.concat(waiting);
     const answers = [all, gps, cons, inf].filter((x): x is ProductEntityList => !!x);
     const limits = answers.flatMap((a) => (a.meta?.limitations ?? []).map((l) => l.message || l.code)).concat((gps.inferredTemplates?.limitations ?? []).map((l) => l.message || l.code));
     return {

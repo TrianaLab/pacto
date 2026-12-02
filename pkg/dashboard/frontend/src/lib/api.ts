@@ -93,6 +93,14 @@ export type CreateServiceAnswer = JSON200<'fleet-create-service'>;
 /** What accepting a create plan wrote and the person's own handover, or why nothing was. */
 export type CreateServiceAcceptAnswer = JSON200<'fleet-create-service-accept'>;
 type CreateServiceBody = operations['fleet-create-service']['requestBody']['content']['application/json'];
+type BlockChangeBody = operations['block-plan']['requestBody']['content']['application/json'];
+type BlockPublishBody = operations['block-publish']['requestBody']['content']['application/json'];
+export type BlockPlan = components['schemas']['BlockPlan'];
+export type BlockPublished = components['schemas']['BlockPublished'];
+export type BlockList = components['schemas']['BlockList'];
+export type BlockCheck = components['schemas']['BlockCheck'];
+export type BlockDetail = components['schemas']['BlockDetail'];
+export type BlockCheckBody = operations['block-check']['requestBody']['content']['application/json'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
@@ -602,7 +610,7 @@ export const api = {
   fleetImpactByIdentity: (body: FleetImpactInput): Promise<ProductImpact> =>
     productGet(client.POST('/api/fleet/impact', { body })),
   /** Plans "Accept all proposed ranges" for a service, or accepting one of its
-   *  acceptance drafts: the plan, the exact pacto accept command a person runs and
+   *  acceptance drafts: the plan, the exact pacto block plan service/<repository> command a person runs and
    *  what they can do with it here. The plan never signs and never writes. */
   fleetAccept: (serviceKey: string, fromDraft?: string): Promise<AcceptPlanAnswer> =>
     unwrap(client.POST('/api/fleet/accept', { body: fromDraft ? { serviceKey, fromDraft } : { serviceKey } })),
@@ -615,6 +623,21 @@ export const api = {
   /** Signs a reviewed declaration plan, saves it as a draft or accepts a draft, by its intent digest. */
   fleetDeclareAccept: (body: DeclareAcceptBody): Promise<DeclareAcceptAnswer> =>
     unwrap(client.POST('/api/fleet/declare/accept', { body })),
+  /** Lists the blocks the registry's organization index holds, one cursor page at a time. */
+  blockList: (query: operations['block-list']['parameters']['query'] = {}): Promise<BlockList> =>
+    unwrap(client.GET('/api/block/list', { params: { query } })),
+  /** Reads one pinned block: its summary, or with detail one view (its setup steps for one provider, its schema, ...). */
+  blockGet: (query: operations['block-get']['parameters']['query']): Promise<BlockDetail> =>
+    unwrap(client.GET('/api/block/get', { params: { query } })),
+  /** Checks the values a consumer gives a pinned block, once and per environment: one refusal per mistake. Writes nothing. */
+  blockCheck: (body: BlockCheckBody): Promise<BlockCheck> =>
+    unwrap(client.POST('/api/block/check', { body })),
+  /** Plans a change to any block through the kernel: the exact declarations it would publish. It writes nothing. */
+  blockPlan: (body: BlockChangeBody): Promise<BlockPlan> =>
+    unwrap(client.POST('/api/block/plan', { body })),
+  /** Publishes the plan a person reviewed, bound to its intent digest. */
+  blockPublish: (body: BlockPublishBody): Promise<BlockPublished> =>
+    unwrap(client.POST('/api/block/publish', { body })),
   /** Plans creating a service from a declared golden path. It writes nothing. */
   fleetCreateService: (body: CreateServiceBody): Promise<CreateServiceAnswer> =>
     unwrap(client.POST('/api/fleet/services', { body })),

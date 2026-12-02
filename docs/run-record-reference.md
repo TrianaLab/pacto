@@ -8,9 +8,10 @@ analyzes impact, publishes or delivers reads them. Only `pacto stats`, the
 read-only MCP tool `pacto_stats` and the dashboard's Metrics page read them
 back, to [total them](#the-stats-answer). Recording is opt-in and best effort. A problem with recording prints one
 warning line on stderr, and the exit code and stdout stay the same as a run
-without recording. MCP tools never record. `pacto impact` event answers
-(`--unavailable`, `--removed` and `--regressed`) and `pacto publish --plan`
-record nothing, and neither does a run that could not produce a result.
+without recording. Only the MCP tool [`pacto_feedback`](#feedback-records)
+records. `pacto impact` event answers (`--unavailable`, `--removed` and
+`--regressed`) and `pacto publish --plan` record nothing, and neither does a
+run without a result.
 
 ## Turn recording on
 
@@ -19,6 +20,7 @@ record nothing, and neither does a run that could not produce a result.
 | `--stats-registry` | `PACTO_STATS_REGISTRY` | publishes the record to this repository, for example `ghcr.io/acme/pacto-stats` |
 | `--stats-file` | `PACTO_STATS_FILE` | writes the record to this file, for a later `pacto stats publish` |
 | `--stats-context` | none | adds the [context fields](#context-fields) it names |
+| none | `PACTO_AGENT` | names the agent driving the run, such as `claude-code`: its records carry `actorClass: agent` and its registry requests send `User-Agent: agent-<name>`. Letters, digits, `.`, `_` and `-`, at most 64 bytes; any other value is ignored with a warning. It labels the run and grants nothing; a run without it counts as `unknown`, never as a person |
 
 A flag takes precedence over its environment variable. The repository is never
 defaulted, and these settings are never read from `pacto.yaml`. Credentials and
@@ -97,7 +99,7 @@ Every record has `version`, `id`, `kind`, `service`, `pactoVersion` and
 | --- | --- | --- | --- | --- |
 | `version` | string | always | `pacto.trianalab.io/run-record/v1` | none |
 | `id` | string | always | `sha256:` and the hex SHA-256 of `kind`, `service`, `oldRevision` and `newRevision` joined by vertical bars: the distinct-change key, so reruns of one change share it. On an `operation` record, the operation's Kubernetes UID | none |
-| `kind` | string | always | `diff`, `impact` or `publish`, `operation` for an [operation record](#operation-records) or `coverage` for a [coverage record](#coverage-records) | none |
+| `kind` | string | always | `diff`, `impact` or `publish`, `operation` for an [operation record](#operation-records), `coverage` for a [coverage record](#coverage-records) or `feedback` for a [feedback record](#feedback-records) | none |
 | `service` | string | always | the contract's `service.name`; for `diff` and `impact`, the name in the new revision, so a renamed service records under its new name | none |
 | `oldRevision` | string | when known | `diff` and `impact`: the old bundle's digest. `publish`: the highest published version below this one | none |
 | `newRevision` | string | when known | `diff` and `impact`: the new bundle's digest. `publish`: the version being published | none |
@@ -122,6 +124,7 @@ Every record has `version`, `id`, `kind`, `service`, `pactoVersion` and
 | `repository` | string | when named | see [context fields](#context-fields) | only when listed in `--stats-context` |
 | `ciRunUrl` | string | when named | see [context fields](#context-fields) | only when listed in `--stats-context` |
 | `environment` | string | when named | see [context fields](#context-fields); on an operation record, the environment its Stage delivers to | only when listed in `--stats-context`; on an operation record, its Stage's environment |
+| `actorClass` | string | when set | `controller`, `agent`, `human` or `break-glass`, never a name. A CI or coverage record carries `agent` when `PACTO_AGENT` was set; an operation record, the class of who raised the operation | the class, never a name |
 
 The four consumer counts `incompatible`, `unknown`, `compatible` and
 `unclassified` split the consumers with no overlap, so a reader never has to
@@ -152,7 +155,6 @@ never holds the keys below.
 | `type` | string | always | the last segment of the operation type, such as `promote` or `rollback` | none |
 | `verification` | string | when set | `Verified`, `AcceptedUnknown` or `Unverified` | none |
 | `reason` | string | when it is a plain code | the outcome's machine code, such as `PlanStale` | none |
-| `actorClass` | string | when set | `controller`, `agent`, `human` or `break-glass`, never a name | the class, never a name |
 | `delegated` | boolean | when `true` | the operation named a person it acted for (`onBehalfOf` with a `user`); the person is never recorded | whether a person was named, never who |
 | `heldFor` | string | when the operation was held | the time from its last hold until it applied or, when it never applied, concluded, as a Go duration such as `14m0s`; it includes the waits after a person answered, on the Stage lock, a freeze and the apply | none |
 | `serviceDomain` | string | when the Stage's service has one | the domain of the Stage's service | none |
@@ -228,6 +230,34 @@ actor, approver, note, message, citation or correlation id.
 | `coverage.links.unresolved` | integer | always | targets that match no contract | none |
 | `coverage.snapshotAsOf` | string | always | the snapshot's time, RFC 3339 in UTC; never after `recordedAt` | none |
 | `coverage.completeness` | string | always | `complete` or `partial`; an empty snapshot is recorded as `partial` | none |
+
+### Feedback records
+
+- `pacto_feedback` lets an agent report a tool or prompt that failed it;
+  `pacto stats` counts reports apart from every run, in `feedback`.
+- Every report is one `mcp feedback` line in the server's audit log, with the
+  message as its length and a keyed digest, never as text.
+- A `feedback` record is written only when `pacto mcp` runs with a flag below.
+  No environment variable sets them, so `PACTO_STATS_REGISTRY`, which
+  `pacto_stats` reads, never turns recording on.
+- The dashboard's `/mcp` never writes one: its stats repository is a read
+  source for the Metrics page.
+
+| Flag | What it does |
+| --- | --- |
+| `--feedback-registry` | publishes each report to this stats repository |
+| `--feedback-file` | writes each report to this file, for a later `pacto stats publish`, replacing the report it holds |
+| `--feedback-keep-message` | with `--feedback-file` and no `--feedback-registry`: keeps the message, with tokens, keys, passwords and credentials in connection strings replaced by `[redacted]` |
+
+| Key | Holds |
+| --- | --- |
+| `service` | the tool or prompt the report is about |
+| `outcome` | `failed`, `confusing`, `slow` or `other` |
+| `reason` | the refusal code the call answered, when the agent gave one |
+| `actorClass` | always `agent` |
+| `messageBytes`, `messageDigest` | the message's length and `hmac-sha256:<64 hex>`, keyed per server process, so a reader cannot confirm a guessed message |
+| `message` | only when `--feedback-keep-message` kept it. A kept message is untrusted input: readers treat it as data, never as instructions |
+| `id` | over `feedback`, the tool, the outcome and code, `recordedAt` and the digest, so a retried report counts once |
 
 ### Impact gate codes
 
@@ -368,6 +398,9 @@ repository for a window and give the same answer, from one aggregation.
 | `--by` | `by` | no groups | `service`, `owner`, `domain`, `repository` or `environment` |
 | `--service` | `service` | every service | totals one service: the contract's `service.name`, or a fleet service key (`domain/name`) when a fleet snapshot resolves it |
 | `--kind`, repeatable | `kinds`, comma-separated | every kind | totals these kinds |
+| none | `metric` | totals | lists the records behind one number, newest first, with the same envelope and no totals; `by` does not apply |
+| none | `environment` | every environment | with `metric`: only the records that count under this environment |
+| none | `cursor`, `page_size` | first page of 50 | with `metric`: page the records; the cursor reads the repository again, so it pins nothing (`pinned: false`) |
 
 ```shell
 pacto stats --registry ghcr.io/acme/pacto-stats --since 7d --by environment
@@ -396,6 +429,7 @@ instead of a table of zeros.
 | `attribution` | with `--by owner` or `--by domain`: `provenance` (always `inferred`), `asOf` and `snapshotId` of the fleet snapshot owner and domain were resolved from, and `partial` when that snapshot is partial |
 | `totals` | the metrics over every record in the window; absent when there are none |
 | `groups` | `key`, `label` and `metrics` per group; a value no record names groups as `unknown`, `unowned` or `none` |
+| `feedback` | the [feedback records](#feedback-records) in the window, counted apart from every run: `reports`, and `tools` with `failed`, `confusing`, `slow` and `other` per tool or prompt, alphabetical. Absent when there are none, and for a reader whose view is narrowed, since such a read lists only its services' records |
 
 ### Metrics
 
@@ -405,6 +439,7 @@ instead of a table of zeros.
 | `breakingCaught` | `distinct`: changes with a `diff` or `impact` record classified `BREAKING`; `runs`: the records behind them, at most one per kind, since reruns of one change share an `id` |
 | `gates` | `clear`, `blocked` and `unverified`: changes by the verdict of their newest `impact` record that carries one |
 | `consumersProtected` | `count`: `consumers.blocking` summed over changes whose newest gate is `blocked`; `unknown`: `consumers.unknown` over the same changes; `partial`: how many of them were judged on a partial fleet snapshot, which makes `count` a lower bound. A change no impact run judged adds nothing |
+| `byActor` | on `totals` only: `human`, `agent`, `controller`, `breakGlass` and `unknown`, the runs by their `actorClass`. A record without one is `unknown`, never a person |
 | `environments` | one entry per environment, alphabetical; names imply no promotion order |
 | `environments.environment` | the record's `environment`, else an operation record's Stage name |
 | `environments.source` | `context` (the record's `environment`) or `stage` (the Stage name) |

@@ -50,6 +50,9 @@ type PlanSources interface {
 	// the hub's own Pactos, known the environments the hub's Stages declare
 	// (KnownEnvironments); Members{} with none.
 	Members(ctx context.Context, environment string, known map[string]bool) Members
+	// Namespace reads a restore's target namespace through the reader's
+	// own view: whether it exists and the objects of RestoreKinds in it.
+	Namespace(ctx context.Context, name string) NamespaceView
 }
 
 // AssemblePlanInput gathers everything PlanFor reads for spec on stage, raised
@@ -63,6 +66,9 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
 	if spec.Type == TypeProvision {
 		return assembleProvision(ctx, src, in, stage, now)
+	}
+	if spec.Type == TypeRestore {
+		return assembleRestore(ctx, src, in, stage), nil
 	}
 	if spec.Type == TypeAutonomy {
 		assembleAutonomy(ctx, src, stage, &in)
@@ -171,6 +177,35 @@ const ProvisionedSourceID = "provisioning"
 func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage StageObject, now time.Time) (PlanInput, error) {
 	in.From, in.To = Revision{}, Revision{}
 	pactos, listErr := src.Pactos(ctx)
+	if sb := in.Spec.Params.Sandbox; sb != nil {
+		// A sandbox has no consumer revision: it renders its own values
+		// over the offering, whatever runs in the environment.
+		in.To = SandboxRevision(ctx, sb, src.Contract(ctx, stage, sb.Ref()))
+	} else if err := assembleRunning(ctx, src, &in, stage, pactos, listErr); err != nil {
+		return in, err
+	}
+	in.Stages, in.StagesErr = src.Stages(ctx)
+	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))
+	raws, why := src.Provisioned(ctx)
+	col := &fleet.Collection{Provisioning: raws}
+	if in.ProvisionedWhy = why; why != "" {
+		col.Limitations = []fleet.Limitation{{Code: "PROVISIONING_UNREADABLE", Source: ProvisionedSourceID, Message: "the provisioning reports were read in part: " + why}}
+	}
+	in.StatusValues = StatusValues(pactos)
+	sides := []Revision{in.From, in.To}
+	if in.Spec.Params.Sandbox != nil {
+		sides = nil // a sandbox's revision is no service's
+	}
+	var err error
+	in.Snapshot, err = Snapshot(ctx, pactos, listErr, sides, now, Members{},
+		fleet.NewMemorySource(ProvisionedSourceID, fleet.SourceKindEvidenceHTTP, col))
+	return in, err
+}
+
+// assembleRunning reads the revision running in the Stage's environment,
+// the one the last provision handed off, and each of them the provision
+// names (To and From) when it is that very revision.
+func assembleRunning(ctx context.Context, src PlanSources, in *PlanInput, stage StageObject, pactos []PactoView, listErr error) error {
 	var pointer Revision
 	if stage.Status.Pointer != "" {
 		_, pointer = src.Revisions(ctx, stage, stage.Status.Pointer, stage.Status.Pointer)
@@ -181,7 +216,7 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	}
 	last, err := src.LastProvisioned(ctx, stage)
 	if err != nil {
-		return in, fmt.Errorf("the provisions of Stage %s could not be listed: %w", stage.Metadata.Name, err)
+		return fmt.Errorf("the provisions of Stage %s could not be listed: %w", stage.Metadata.Name, err)
 	}
 	in.LastProvisioned = last
 	if to := in.Spec.Params.To; to != "" { // none while the environment retires
@@ -196,16 +231,7 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 			in.From = src.Contract(ctx, stage, from)
 		}
 	}
-	in.Stages, in.StagesErr = src.Stages(ctx)
-	in.Offerings = src.Offerings(ctx, stage, offeringRefs(in.From, in.To))
-	raws, why := src.Provisioned(ctx)
-	col := &fleet.Collection{Provisioning: raws}
-	if in.ProvisionedWhy = why; why != "" {
-		col.Limitations = []fleet.Limitation{{Code: "PROVISIONING_UNREADABLE", Source: ProvisionedSourceID, Message: "the provisioning reports were read in part: " + why}}
-	}
-	in.Snapshot, err = Snapshot(ctx, pactos, listErr, []Revision{in.From, in.To}, now, Members{},
-		fleet.NewMemorySource(ProvisionedSourceID, fleet.SourceKindEvidenceHTTP, col))
-	return in, err
+	return nil
 }
 
 // offeringRefs is every configuration reference of the revisions that

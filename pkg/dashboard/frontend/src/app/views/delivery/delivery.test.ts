@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
 import { ui } from '../../ui.svelte.ts';
@@ -271,7 +272,7 @@ describe('a decision and a Stage', () => {
 
   it('reads the running artifact lifecycle on a Stage in words, and nothing when it is not read', () => {
     const L = { version: '1.5.0', digest: 'sha256:a', signature: 'signed', completeness: 'complete', stages: [{ namespace: 'pay', stage: 'pay-prod', verified: 'Verified', offered: true, completeness: 'complete', events: [{ role: 'arrived', finished: '2026-11-30T09:00:00Z' }] }] } as never;
-    expect(lifeOf(L, 'pay', 'pay-prod')).toBe('1.5.0: arrived 2026-11-30 09:00, verification verified, offered downstream, signed');
+    expect(lifeOf(L, 'pay', 'pay-prod')).toBe(`1.5.0: arrived ${localStamp('2026-11-30T09:00:00Z')}, verification verified, offered downstream, signed`);
     expect(lifeOf(null, 'pay', 'pay-prod')).toBe('');
     expect(lifeOf(L, 'pay', 'other')).toBe('');
   });

@@ -148,7 +148,7 @@ export function decorateAP(root: ParentNode = document) {
       continue;
     }
     const label = (b.textContent || '').trim(); if (AP_SKIP.test(label) || b.parentElement!.querySelector(':scope > .ap')) continue;
-    apAfter(b.parentElement!, b.nextSibling, btnSpec(b, decorate));
+    const s = btnSpec(b, decorate); if (s) apAfter(b.parentElement!, b.nextSibling, s);
   }
   // rows of write actions that do not go through data-act (kernel deletes, rename, ladder edits, settings drift): one prompt per row
   for (const w of root.querySelectorAll<HTMLElement>(WRITE_SEL)) {

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/trianalab/pacto/v4/pkg/strictjson"
 )
@@ -195,6 +196,13 @@ type ProvisionedObservation struct {
 	// (Mismatches holds the paths) or has matched fewer times than the
 	// provider needs, WrapReadyToManage once it matched every time.
 	Wrap string `json:"wrap,omitempty"`
+	// ExpiresAt is when the provider says the resource stops being usable
+	// unless renewed, such as a certificate's end of validity.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// Reason is the provider's own words on why the resource is not Ready: at
+	// most [MaxProvisionReasonBytes] printable bytes, never a URL with
+	// credentials.
+	Reason string `json:"reason,omitempty"`
 }
 
 // The wrap states of a provisioning report about a wrapped workload.
@@ -205,6 +213,30 @@ const (
 
 // MaxProvisionMismatches bounds the mismatch paths of one provisioning report.
 const MaxProvisionMismatches = 20
+
+// MaxProvisionReasonBytes bounds the reason of one provisioning report.
+const MaxProvisionReasonBytes = 256
+
+// BoundProvisionReason makes text a valid provisioning reason: control and
+// format characters become spaces, the result is trimmed and cut to
+// [MaxProvisionReasonBytes] on a rune boundary, and text that carries URL
+// credentials is dropped.
+func BoundProvisionReason(text string) string {
+	if credentialURL.MatchString(text) {
+		return ""
+	}
+	s := strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, text))
+	for len(s) > MaxProvisionReasonBytes {
+		_, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
+	}
+	return s
+}
 
 // mismatchPath is one mismatch entry: a dot path with optional indexes, so a
 // value (after a colon, an equals sign or a space) never fits.
@@ -257,6 +289,12 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 		return fmt.Errorf("%d mismatches exceed the limit of %d", len(p.Mismatches), MaxProvisionMismatches)
 	case p.Wrap != "" && p.Wrap != WrapObserve && p.Wrap != WrapReadyToManage:
 		return fmt.Errorf("unknown wrap state %q", p.Wrap)
+	case len(p.Reason) > MaxProvisionReasonBytes:
+		return fmt.Errorf("reason exceeds %d bytes", MaxProvisionReasonBytes)
+	case strings.ContainsFunc(p.Reason, func(r rune) bool { return !unicode.IsPrint(r) }):
+		return errors.New("reason must be printable text")
+	case credentialURL.MatchString(p.Reason):
+		return errors.New("reason must not carry URL credentials")
 	}
 	for _, m := range p.Mismatches {
 		if !mismatchPath.MatchString(m) {

@@ -87,7 +87,7 @@
             <span class="nd-a">
               <Button size="sm" variant="primary" disabled={!d.mayDecide} title={d.mayDecide ? '' : `Only a person in ${d.owners?.length ? d.owners.join(', ') : 'a team the question names'} may decide`}
                 onclick={() => { deciding = d; }}>Approve</Button>
-              <AgentPrompt goal={`Prepare the decision on ${title(d)}`} cli={`pacto delivery decide ${d.namespace}/${d.name}`} tool="pacto_delivery_decide" person />
+              <AgentPrompt goal={`Prepare the decision on ${title(d)}`} cli={`pacto delivery approve ${d.name} -n ${d.namespace}`} tool="pacto_delivery_get" person />
             </span>
           </li>
         {/each}

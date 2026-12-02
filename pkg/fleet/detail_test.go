@@ -649,7 +649,7 @@ func TestServiceRelationshipsNeighborhoodError(t *testing.T) {
 		t.Errorf("relationships = %+v, want an empty preview of unknown total", rels)
 	}
 	want := AttributedLimitation{Entity: self, Limitation: Limitation{Code: LimitationNeighborhoodUnavailable, Message: "The relationships of this service could not be computed: boom"}}
-	if len(lims) != 1 || lims[0] != want {
+	if len(lims) != 1 || !reflect.DeepEqual(lims[0], want) {
 		t.Fatalf("limitations = %+v", lims)
 	}
 	var targets []*TargetRecord
@@ -657,7 +657,7 @@ func TestServiceRelationshipsNeighborhoodError(t *testing.T) {
 		targets = append(targets, &TargetRecord{Key: TargetKey(fmt.Sprint("t", i)), Limitations: []Limitation{{Code: "X"}}})
 	}
 	got := serviceLimitations(lims, targets)
-	if got.Total != 251 || got.Count != MaxDetailPreview || !got.Truncated || got.Items[0] != want {
+	if got.Total != 251 || got.Count != MaxDetailPreview || !got.Truncated || !reflect.DeepEqual(got.Items[0], want) {
 		t.Errorf("limitations preview = total %d count %d first %+v", got.Total, got.Count, got.Items[0])
 	}
 }

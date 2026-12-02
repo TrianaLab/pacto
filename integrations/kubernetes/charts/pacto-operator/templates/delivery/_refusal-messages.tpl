@@ -13,7 +13,7 @@ ControllerOutOfBounds: {{ . }}. Next: pacto delivery status, then read the logs 
 FreshLoginRequired: {{ . }}. Next: pacto login
 {{- end }}
 {{- define "pacto-operator.refusal.NamespaceNotOwned" -}}
-NamespaceNotOwned: {{ . }}. Next: list the offerings you may consume with pacto fleet offerings --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>
+NamespaceNotOwned: {{ . }}. Next: list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>
 {{- end }}
 {{- define "pacto-operator.refusal.NoPrincipal" -}}
 NoPrincipal: {{ . }}. Next: propose again with --on-behalf-of <person>

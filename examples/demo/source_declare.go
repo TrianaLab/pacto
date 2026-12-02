@@ -19,7 +19,7 @@ import (
 )
 
 // demoDeclareRegistry is the registry the demo's declarations would be
-// published to, as pacto declare --registry names it.
+// published to, as pacto block plan --registry names it.
 const demoDeclareRegistry = "demo.pacto.local"
 
 // demoNoSignIn is why nobody signs a declaration in the demo.
@@ -38,7 +38,7 @@ var demoProposals = map[string][]demoProposal{
 }
 
 // demoDeclarer is the demo's dashboard.Declarer, held in the tab: it plans
-// what pacto declare would publish for an inferred service, nobody signs,
+// what pacto block plan would publish for an inferred service, nobody signs,
 // and Save draft adds a draft-<n> to an in-memory list the next plan lists.
 // Nothing reaches a registry.
 type demoDeclarer struct {
@@ -60,6 +60,16 @@ type demoDraft struct {
 
 func newDemoDeclarer(who func(*http.Request) string) *demoDeclarer {
 	return &demoDeclarer{who: who, drafts: map[string][]demoDraft{}, claims: map[fleet.ExternalKey]demoClaim{}}
+}
+
+// seededDrafts is the draft waiting for its owner when the demo opens: an
+// agent's unsigned draft of legacy-billing for alice, requesting the range
+// Pacto proposes on payments-service.
+func seededDrafts() map[string][]demoDraft {
+	key := string(fleet.NewServiceKey(fleet.K8sCaller(prodClusterID, "shop", "Deployment", "legacy-billing")))
+	dr := demoDraft{tag: "draft-1", onBehalfOf: demoApprover, accept: []string{"payments-service"}}
+	dr.digest = digestOf(dr.tag + "\n" + key)
+	return map[string][]demoDraft{key: {dr}}
 }
 
 // CanWrite implements dashboard.Declarer: the demo saves drafts in the tab.
@@ -155,7 +165,7 @@ func (d *demoDeclarer) Accept(r *http.Request, w dashboard.DeclareWorkload, in d
 
 func draftAnswer(w dashboard.DeclareWorkload, dr demoDraft) *dashboard.DeclareAcceptAnswer {
 	repo := demoDeclareRegistry + "/" + w.Name
-	cmd := "pacto declare " + w.Name + " --registry " + demoDeclareRegistry
+	cmd := "pacto block plan service --start workload:" + w.Name + " --registry " + demoDeclareRegistry
 	if w.Template != nil {
 		cmd = templateCommand(w, "")
 	}
@@ -221,13 +231,17 @@ func requested(accept []string, props []demoProposal) []string {
 	return out
 }
 
-// demoCommand is the pacto declare a person runs for w with accept and
+// demoCommand is the pacto block command a person runs for w with accept and
 // intent: a golden path is a pacto block command on its template.
 func demoCommand(w dashboard.DeclareWorkload, accept []string, intent string) string {
 	if w.Template != nil {
 		return templateCommand(w, intent)
 	}
-	cmd := "pacto declare " + w.Name + " --namespace " + w.Namespace + " --registry " + demoDeclareRegistry
+	verb := "plan"
+	if intent != "" {
+		verb = "publish"
+	}
+	cmd := "pacto block " + verb + " service --start workload:" + w.Name + " --namespace " + w.Namespace + " --registry " + demoDeclareRegistry
 	for _, a := range accept {
 		cmd += " --accept " + a
 	}

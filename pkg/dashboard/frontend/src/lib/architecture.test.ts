@@ -1220,6 +1220,25 @@ describe('the ported dashboard (#600)', () => {
   it('renders no raw HTML', () => expect(port.filter((f) => /\{@html\b/.test(f.body)).map((f) => f.rel)).toEqual([]));
 });
 
+// noHandWrittenBlockValidation (#600, M10b; the building-block system): a block parameter's control comes from its
+// input_schema through SchemaForm, and POST /api/block/check judges its value. No other port file gives a control a bound
+// or reads one to judge a value; the catalog's adapter (offerings.ts) only turns the API's parameters into that schema
+// and the cards' figures.
+describe('noHandWrittenBlockValidation', () => {
+  const port = files.filter((f) => PORT.test(f.rel) && !/\.test\.ts$/.test(f.rel));
+  const OWN = new Set(['app/kit/SchemaForm.svelte', 'app/data/api/offerings.ts']);
+  const BOUND_ATTR = /<(?:input|select|textarea)\b[^>]*\s(?:min|max|pattern|minlength|maxlength)=/;
+  const BOUND_READ = /\.(?:minimum|maximum|exclusiveMinimum|exclusiveMaximum|minLength|maxLength)\b|\.p\??\.pattern\b/;
+  const bad = (body: string) => BOUND_ATTR.test(body) || BOUND_READ.test(body);
+  it('catches a bound on a control and a bound read to judge a value', () => {
+    expect([bad('<input name="p.x" min={t.range?.[0]}>'), bad('if (n > p.maximum) return out()'), bad('<input name="q">')]).toEqual([true, true, false]);
+  });
+  it('gives no control a bound and reads none outside SchemaForm and the catalog adapter', () => {
+    expect(port.some((f) => f.rel === 'app/kit/SchemaForm.svelte' && bad(f.body))).toBe(true);
+    expect(port.filter((f) => !OWN.has(f.rel) && bad(f.body)).map((f) => f.rel)).toEqual([]);
+  });
+});
+
 describe('the ported dashboard data layer (#600, M3)', () => {
   const port = files.filter((f) => PORT.test(f.rel));
   // the raw network and backend path rules of the first describe scan every file under src/, the port's data layer included
@@ -1239,5 +1258,34 @@ describe('the ported dashboard data layer (#600, M3)', () => {
   it('holds no seed data', () => {
     const SEED = /\brng\(|Math\.random|\.id %|\bgenerate\(|acme\.io|alice@|\b(?:invoices|payments-reconciler-2|shipping-quote-3|github-2|payments-edge|sven\.T|us-west|team-billing|kafka-topic|go-http-postgres|promote-billing)\b/;
     expect(port.filter((f) => SEED.test(f.body)).map((f) => f.rel)).toEqual([]);
+  });
+});
+
+/**
+ * Agent parity (Amendment A11): every operation a view calls through the
+ * generated SDK has an agent path in internal/cli/testdata/agent-paths.yaml,
+ * the map TestEveryUIOperationHasAnAgentPath holds to the dashboard OpenAPI
+ * and the MCP tools. A view cannot call an endpoint the map does not know.
+ */
+describe('agent parity', () => {
+  const spec = JSON.parse(readFileSync(join(SRC, 'lib/generated/openapi.json'), 'utf8')) as {
+    paths: Record<string, Record<string, { operationId?: string }>>;
+  };
+  const mapped = new Set(
+    readFileSync(join(process.cwd(), '../../../internal/cli/testdata/agent-paths.yaml'), 'utf8')
+      .split('\n')
+      .map((l) => /^([a-z][a-z-]*):/.exec(l)?.[1])
+      .filter((id): id is string => !!id),
+  );
+  const CALL = /\.(GET|POST|PUT|PATCH|DELETE)\(\s*['"`]([^'"`]+)['"`]/g;
+
+  it('uiCallsOnlyMappedOperations', () => {
+    const calls = files.flatMap((f) => [...f.body.matchAll(CALL)].map((m) => ({ rel: f.rel, method: m[1].toLowerCase(), path: m[2] })));
+    expect(calls.length).toBeGreaterThan(20);
+    const offenders = calls
+      .map((c) => ({ ...c, id: spec.paths[c.path]?.[c.method]?.operationId }))
+      .filter((c) => !c.id || !mapped.has(c.id))
+      .map((c) => `${c.rel}: ${c.method.toUpperCase()} ${c.path} (${c.id ?? 'no operation'})`);
+    expect(offenders, 'operations a view calls with no agent path in internal/cli/testdata/agent-paths.yaml').toEqual([]);
   });
 });

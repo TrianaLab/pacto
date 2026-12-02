@@ -114,10 +114,10 @@ func TestProductOwnersAreCanonicalKeys(t *testing.T) {
 	rev := &fleet.ContractRevision{Key: "auth@1", ServiceKey: svc, Service: "auth-service", Version: "1.0.0"}
 	p := BuildProduct(fleet.ProductMeta{}, snap, svc, rev, rev, res, 0, 0)
 	want := fleet.EntityRef{Kind: fleet.KindOwner, Key: "team:gateway-team", Label: "gateway-team", Secondary: "Team"}
-	if len(p.Owners.Items) != 1 || p.Owners.Items[0] != want {
+	if len(p.Owners.Items) != 1 || !reflect.DeepEqual(p.Owners.Items[0], want) {
 		t.Errorf("owners = %+v", p.Owners.Items)
 	}
-	if c := p.Consumers.Items[0]; c.OwnerRef == nil || *c.OwnerRef != want || c.OwnerKey != "team:gateway-team" {
+	if c := p.Consumers.Items[0]; c.OwnerRef == nil || !reflect.DeepEqual(*c.OwnerRef, want) || c.OwnerKey != "team:gateway-team" {
 		t.Errorf("consumer owner = %+v %q", c.OwnerRef, c.OwnerKey)
 	}
 	if p.ChangedOwner == nil || p.ChangedOwner.Key != "team:platform" {
