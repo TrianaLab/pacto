@@ -371,7 +371,7 @@ func TestTestPlanDraft(t *testing.T) {
 	}
 	// A draft composed of a producer by digest resolves it.
 	pg := pinned("reg.io/producers/pg")
-	b.Files[ProducersFile] = []byte("producers:\n  - name: pg\n    ref: " + pg.String() + "\n")
+	b.Files[ProducersFile] = []byte("producers:\n  staging: " + pg.String() + "\n")
 	off.err, off.files = nil, b.Files
 	k = NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}, Registry: (&fakeRegistry{}).add(Block{Ref: pg, Kind: KindProducer})})
 	rep = k.TestPlan(t.Context(), Plan{Kind: KindOffering, Name: "postgresql", Change: c, IntentDigest: "sha256:intent"}, TestOptions{})
@@ -445,7 +445,7 @@ func TestSandboxUnknownCostNeedsPerson(t *testing.T) {
 	if sb.Operation != "" || sb.Refusals[0].Code != refusal.AgentsMayNotApprove || !expires.IsZero() {
 		t.Fatalf("%+v", sb)
 	}
-	reqs, err := ReadProducers([]byte("producers:\n  - name: pg\n    ref: reg.io/p@sha256:p\n    cost: none\n"))
+	reqs, err := ReadProducers([]byte("producers:\n  staging: reg.io/p@sha256:p\ncost: none\n"))
 	if err != nil || reqs[0].Cost != CostNone {
 		t.Fatalf("%v %+v", err, reqs)
 	}

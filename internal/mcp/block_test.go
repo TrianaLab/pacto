@@ -195,7 +195,7 @@ func TestToolInputMirrorsBlockSchema(t *testing.T) {
 // provider and an unreadable block are refused.
 func TestBlockGetDetails(t *testing.T) {
 	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
-	for detail, key := range map[string]string{"": "setup", "schema": "fields", "setup": "providers", "code": "declarations", "graph": "produces", "suite": "suite"} {
+	for detail, key := range map[string]string{"": "setup", "schema": "schemaFields", "setup": "providers", "code": "declarations", "graph": "produces", "suite": "suite"} {
 		args := map[string]any{"ref": pgRef}
 		if detail != "" {
 			args["detail"] = detail
@@ -209,6 +209,23 @@ func TestBlockGetDetails(t *testing.T) {
 		t.Errorf("setup aws: %v", m)
 	}
 	for _, args := range []map[string]any{{"ref": pgRef, "detail": "setup", "provider": "gcp"}, {"ref": "oci://reg.io/acme/gone:1@sha256:x"}} {
+		if res := blockCall(t, s, "pacto_block_get", args); !res.IsError || structuredRefusal(t, res) == nil {
+			t.Errorf("%v: %s", args, contentText(res))
+		}
+	}
+}
+
+// TestBlockGetInstallAndSchemaFields: detail schema also answers a page of
+// field details; detail install refuses what is no producer; cluster
+// narrows only install, path and cursor only schema.
+func TestBlockGetInstallAndSchemaFields(t *testing.T) {
+	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "path": "storageGi"}))
+	if f, _ := m["schemaFields"].(map[string]any); f == nil || len(f["fields"].([]any)) != 1 || f["completeness"] != "complete" {
+		t.Fatalf("schema fields: %v", m)
+	}
+	for _, args := range []map[string]any{{"ref": pgRef, "detail": "install"}, {"ref": pgRef, "detail": "schema", "cluster": "hub"},
+		{"ref": pgRef, "cursor": "1"}} {
 		if res := blockCall(t, s, "pacto_block_get", args); !res.IsError || structuredRefusal(t, res) == nil {
 			t.Errorf("%v: %s", args, contentText(res))
 		}
@@ -497,32 +514,32 @@ func TestBlockPlanShowsRender(t *testing.T) {
 }
 
 // TestBlockGetSchemaFieldPage: detail schema answers the field page (C45):
-// each field's path, binding and reference, narrowed by path and paged by
-// a cursor tied to the same arguments; path outside detail schema is
-// refused.
+// schemaFields, each field's path, binding and reference, narrowed by path
+// and paged by a cursor tied to the same arguments; path outside detail
+// schema is refused.
 func TestBlockGetSchemaFieldPage(t *testing.T) {
 	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
 	res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "page_size": 1})
-	m := blockAnswer(t, res)
+	m, _ := blockAnswer(t, res)["schemaFields"].(map[string]any)
 	fields, _ := m["fields"].([]any)
-	if res.IsError || len(fields) != 1 || m["nextCursor"] == nil || m["completeness"] != "complete" || m["asOf"] == nil {
+	if res.IsError || len(fields) != 1 || m["next"] == nil || m["completeness"] != "complete" || m["asOf"] == nil {
 		t.Fatalf("first page: %s", contentText(res))
 	}
 	f := fields[0].(map[string]any)
 	if _, ok := f["reference"]; !ok || f["path"] == nil {
 		t.Errorf("field: %v", f)
 	}
-	next := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "page_size": 1, "cursor": m["nextCursor"]}))
+	next, _ := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "page_size": 1, "cursor": m["next"]}))["schemaFields"].(map[string]any)
 	if got, _ := next["fields"].([]any); len(got) != 1 || got[0].(map[string]any)["path"] == f["path"] {
 		t.Errorf("second page: %v", next)
 	}
-	one := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "path": "storageGi"}))
+	one, _ := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "path": "storageGi"}))["schemaFields"].(map[string]any)
 	if got, _ := one["fields"].([]any); len(got) != 1 || got[0].(map[string]any)["path"] != "storageGi" {
 		t.Errorf("path storageGi: %v", one)
 	}
 	for _, args := range []map[string]any{
 		{"ref": pgRef, "detail": "code", "path": "storageGi"},
-		{"ref": pgRef, "detail": "schema", "cursor": m["nextCursor"], "path": "region"},
+		{"ref": pgRef, "detail": "schema", "cursor": m["next"], "path": "region"},
 		{"ref": pgRef, "detail": "schema", "page_size": -1},
 		{"ref": "oci://reg.io/acme/gone:1@sha256:x", "detail": "schema"},
 	} {
@@ -705,7 +722,7 @@ func TestBlockReadsSayWhatTheyCouldNotRead(t *testing.T) {
 		return ctx, nil
 	}}
 	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: bm}))
-	if m := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema"})); m["completeness"] != "partial" || m["partial"] == nil {
+	if m, _ := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema"}))["schemaFields"].(map[string]any); m["completeness"] != "partial" || m["partial"] == nil {
 		t.Errorf("schema read in part: %v", m)
 	}
 	if res := blockCall(t, s, "pacto_block_list", map[string]any{"touched": true}); !res.IsError || !strings.Contains(contentText(res), "apiserver down") {

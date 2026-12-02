@@ -106,6 +106,19 @@ spec:
     served: true
     storage: true
     schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: {name: providers.pkg.crossplane.io}
+spec:
+  group: pkg.crossplane.io
+  names: {kind: Provider, plural: providers, singular: provider, listKind: ProviderList}
+  scope: Cluster
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    schema: {openAPIV3Schema: {type: object, x-kubernetes-preserve-unknown-fields: true}}
 `
 
 // everyoneMayWrite lets every authenticated user do anything: RBAC is not
@@ -121,6 +134,16 @@ subjects:
 apiVersion: v1
 kind: Namespace
 metadata: {name: prod}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: pacto-system}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: d-pacto-operator-producer-installer-accepted, namespace: pacto-system}
+data:
+  packages: "xpkg.example/provider-aws@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 `
 
 func TestMain(m *testing.M) {
@@ -198,6 +221,9 @@ func setup() error {
 	if err := apply(ctx, out); err != nil {
 		return err
 	}
+	if err := applyProducerPolicies(ctx); err != nil {
+		return err
+	}
 	// The policies reach the admission plugin through an informer: wait for
 	// one that denies, then give the rest the same moment.
 	for {
@@ -213,6 +239,26 @@ func setup() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+// producerInstaller is the producer installer's ServiceAccount the chart
+// renders under profile idp in release d, namespace pacto-system.
+const producerInstaller = "system:serviceaccount:pacto-system:d-pacto-operator-producer-installer"
+
+// applyProducerPolicies renders and applies the producer installer's two
+// admission policies (profile idp with a registry).
+func applyProducerPolicies(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, "helm", "template", "d", filepath.Join("..", "..", "charts", "pacto-operator"),
+		"-n", "pacto-system", "-s", "templates/idp/producer-installer-admission.yaml",
+		"--set", "profile=idp", "--set", "registry=reg.example",
+		"--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("helm template: %w: %s", err, stderr.String())
+	}
+	return apply(ctx, out)
 }
 
 func apply(ctx context.Context, docs []byte) error {

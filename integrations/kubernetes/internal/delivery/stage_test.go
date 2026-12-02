@@ -389,7 +389,7 @@ func TestNeverACandidateUnlessPublished(t *testing.T) {
 		{Type: delivery.ConditionDeliveryPaused, Status: "False", Reason: delivery.PausedRunning, Message: "the promoter reaches the registry and its watches"}}
 	e := newEnv(t, s, ociRepo("payments", dA, "latest@"+dA, false), verifiedRepo("payments-candidates", "latest@"+dB))
 	a, _ := e.st.Cluster.applier(context.Background(), ns, e.getStage().Spec.ApplyRef)
-	med, _ := e.st.Cluster.mediated(context.Background(), ns, "prod", a)
+	med, _ := e.st.Cluster.mediated(context.Background(), ns, delivery.StageSpec{Environment: "prod"}, a)
 	ap, _ := e.st.nextApplier(context.Background(), e.getStage())
 	e.setStage(func(s *delivery.StageStatus) { s.Conditions, s.Applier = append(s.Conditions, med), &ap })
 	e.fails["status/Stage"] = true

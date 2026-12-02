@@ -143,6 +143,13 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-node-agent-namespace` | `string` | `pacto-node-agent` | always on | Dedicated namespace the node agent runs and publishes in. The operator labels it privileged for Pod Security, so it must not be the operator namespace. |
 | `-node-agent-publish-interval` | `duration` | `30s` | chart value | How often each node agent publishes its node's NodeRuntimeObservation. |
 | `-owner-policy` | `string` |  | chart value | File holding the owner policy (policy.json from the chart's declare block): who may set a service owner. Published in the target snapshot; empty publishes none. |
+| `-producer-installer-auto` | `bool` |  | chart value | Profile idp: run the producer installer Deployment only while pkg.crossplane.io/v1 is served. It installs the verified producers that name this cluster. Off removes the Deployment, never a package. |
+| `-producer-installer-cpu-limit` | `string` |  | chart value | CPU limit for the producer installer container. Empty uses the built-in default. |
+| `-producer-installer-cpu-request` | `string` |  | chart value | CPU request for the producer installer container. Empty uses the built-in default. |
+| `-producer-installer-image` | `string` |  | chart value | The delivery image the installer runs (/producer-installer). Required with --producer-installer-auto. |
+| `-producer-installer-memory-limit` | `string` |  | chart value | Memory limit for the producer installer container. Empty uses the built-in default. |
+| `-producer-installer-memory-request` | `string` |  | chart value | Memory request for the producer installer container. Empty uses the built-in default. |
+| `-producer-installer-publishers` | `string` |  | chart value | The ConfigMap, in the operator's namespace, the chart renders with the signers trusted for producer. Required with --producer-installer-auto. |
 | `-profile` | `string` | `default` | chart value | Installation profile the chart rendered (default, hardened, idp or hardened,idp); advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway, cert-manager and external-dns installer. |
 | `-publishers-default-branch` | `string` | `main` | chart value | The default branch whose CI the derived publisher rule accepts. |
 | `-publishers-policy` | `string` |  | chart value | The signed delivery policy's tag reference (delivery.publishers.policy): once verified, its publisher rules replace the derived rule and its signer class rules classify who signed an owner change, as the fleet does. |

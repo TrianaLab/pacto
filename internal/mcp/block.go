@@ -79,7 +79,7 @@ func blockToolNames(b *BlockMode) []string {
 }
 
 // blockGetDetails are the views pacto_block_get answers besides its summary.
-var blockGetDetails = []string{"schema", "input_schema", "setup", "code", "graph", "suite"}
+var blockGetDetails = []string{"schema", "input_schema", "setup", "code", "graph", "suite", "install"}
 
 // blockView is a block as the block tools answer it, the shape pacto block
 // list and pacto block get print with -o json.
@@ -120,6 +120,7 @@ type blockGetArgs struct {
 	Ref      string `json:"ref"`
 	Detail   string `json:"detail"`
 	Provider string `json:"provider"`
+	Cluster  string `json:"cluster"`
 	Path     string `json:"path"`
 	pageArgs
 }
@@ -235,12 +236,18 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"deprecation, the field it binds to and its reference page; path narrows the page to one field and the fields under it, and a page's " +
 			"nextCursor passed as cursor with the same ref and path reads the next), input_schema (the JSON Schema of the values a consumer " +
 			"sends, every sensitive value a Secret reference), setup (the providers, or with provider that provider's steps), " +
-			"code (its declarations as published), graph (what it produces and requires) or suite (its own checks).",
+			"code (its declarations as published), graph (what it produces and requires), suite (its own checks) or, for a producer, " +
+			"install: per member (cluster narrows to one) whether it holds the producer, what installing it takes at this installation's " +
+			"level and the cloud identity it runs under with the generated least-privilege policy. It never returns a credential; at the " +
+			"platform level the producer installer installs a producer once it is published. schema also answers schemaFields, one page " +
+			"of field details (type, enum, bounds, default, description, deprecation, reference) from the kind's schema at the block's version, " +
+			"in field order; schemaFields.next is the nextCursor: pass it as cursor, with the same ref and path, for the next page; page_size sets the fields per page.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"ref":      {Type: "string", Description: "The block's reference, oci://repo:version@digest"},
 			"detail":   {Type: "string", Enum: blockGetDetails, Description: "The one view to answer; the summary when absent"},
 			"provider": {Type: "string", Description: "With detail setup: the provider whose setup steps to answer"},
-			"path":     {Type: "string", Description: "With detail schema: the field to explain and the fields under it, such as storageGi"},
+			"cluster":  {Type: "string", Description: "With detail install: the one member to read"},
+			"path":     {Type: "string", Description: "With detail schema: the field to explain and the fields under it"},
 		}), []string{"ref"}),
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockGetArgs) (*mcpsdk.CallToolResult, any, error) {
 		return blockGet(ctx, req, b, a)
@@ -406,30 +413,6 @@ func livePage(a pageArgs, digest string) (block.Page, error) {
 	return p, err
 }
 
-// blockSchemaPage is one page of the fields of the block r pins (C45):
-// each field's type, bounds, default, the field it binds to and its
-// reference page, narrowed to a.path and the fields under it.
-func blockSchemaPage(ctx context.Context, k *block.Kernel, r block.Ref, a blockGetArgs) (any, error) {
-	digest := fleet.QueryDigest(a)
-	p, err := livePage(a.pageArgs, digest)
-	if err != nil {
-		return nil, err
-	}
-	page, err := k.Schema(ctx, r, a.Path, p)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]any{"ref": r.String(), "fields": page.Fields, "schemaVersion": page.Version, "asOf": time.Now().UTC().Format(time.RFC3339),
-		"completeness": fleet.CompletenessComplete}
-	if page.Partial != "" {
-		out["partial"], out["completeness"] = page.Partial, fleet.CompletenessPartial
-	}
-	if page.Next != "" {
-		out["nextCursor"] = fleet.EncodeCursor(page.Next, 0, digest)
-	}
-	return out, nil
-}
-
 // blockTouched is one page of the objects Pacto touches. A server whose
 // callers' views narrow the blocks (over HTTP) lists none: the inventory
 // reads with this server's own cluster credentials, which a caller would
@@ -465,44 +448,54 @@ func blockGet(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, a
 	if err != nil {
 		return nil, nil, err
 	}
-	switch {
-	case a.Detail == "schema":
-		out, err := blockSchemaPage(ctx, bm.Kernel, r, a)
-		if err != nil {
-			return nil, nil, err
-		}
-		res, err := jsonResult(out)
-		return res, nil, err
-	case a.Path != "" || a.Cursor != "" || a.PageSize != 0:
-		return nil, nil, refusal.New(refusal.ArgumentInvalid, "path", "path, cursor and page_size page the fields of detail schema")
+	if a.Cluster != "" && a.Detail != "install" || (a.Path != "" || a.Cursor != "" || a.PageSize != 0) && a.Detail != "schema" {
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "detail", "cluster narrows detail install; path, cursor and page_size page detail schema")
 	}
 	b, idx, err := bm.Kernel.Get(ctx, r)
 	if err != nil {
 		return nil, nil, err
 	}
-	ref := b.Ref.String()
-	var out any
-	switch a.Detail {
-	case "input_schema":
-		out = map[string]any{"ref": ref, "inputSchema": json.RawMessage(block.InputSchema(b))}
-	case "setup":
-		out, err = blockSetup(b, idx, a.Provider)
-	case "code":
-		out = map[string]any{"ref": ref, "declarations": string(b.Files["pacto.yaml"])}
-	case "graph":
-		out = map[string]any{"ref": ref, "produces": b.Produces, "requires": b.Requires}
-	case "suite":
-		out = map[string]any{"ref": ref, "suite": b.Suite}
-	default:
-		v := viewOfBlock(b)
-		v.Setup = idx.Providers
-		out = v
-	}
+	out, err := blockDetail(ctx, bm, r, b, idx, a)
 	if err != nil {
 		return nil, nil, err
 	}
 	res, err := jsonResult(out)
 	return res, nil, err
+}
+
+// blockDetail is the one view a.detail names of block b, read at r: its
+// summary when a names none.
+func blockDetail(ctx context.Context, bm *BlockMode, r block.Ref, b block.Block, idx block.SetupIndex, a blockGetArgs) (any, error) {
+	ref := b.Ref.String()
+	switch a.Detail {
+	case "schema":
+		digest := fleet.QueryDigest(a) // a cursor pages only the ref and path it came from
+		p, err := livePage(a.pageArgs, digest)
+		if err != nil {
+			return nil, err
+		}
+		page, err := bm.Kernel.SchemaDetail(ctx, r, a.Path, p, time.Now())
+		if page.Next != "" {
+			page.Next = fleet.EncodeCursor(page.Next, 0, digest)
+		}
+		return map[string]any{"ref": ref, "schema": b.Params, "schemaFields": page}, err
+	case "install":
+		in, err := bm.Kernel.Install(ctx, r, a.Cluster, time.Now())
+		return map[string]any{"ref": ref, "install": in}, err
+	case "input_schema":
+		return map[string]any{"ref": ref, "inputSchema": json.RawMessage(block.InputSchema(b))}, nil
+	case "setup":
+		return blockSetup(b, idx, a.Provider)
+	case "code":
+		return map[string]any{"ref": ref, "declarations": string(b.Files["pacto.yaml"])}, nil
+	case "graph":
+		return map[string]any{"ref": ref, "produces": b.Produces, "requires": b.Requires}, nil
+	case "suite":
+		return map[string]any{"ref": ref, "suite": b.Suite}, nil
+	}
+	v := viewOfBlock(b)
+	v.Setup = idx.Providers
+	return v, nil
 }
 
 // blockSetup is a block's setup providers, or with provider that

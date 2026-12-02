@@ -100,7 +100,7 @@ func appendNew(list []string, s string) []string {
 // five gates, the floor and the question.
 func planProvisionOp(in PlanInput, p *Plan) {
 	plan := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: in.From, To: in.To, Snapshot: in.Snapshot})
+		From: in.From, To: in.To, Snapshot: in.Snapshot, Place: in.Place})
 	target := provisionTargetGate
 	if sb := in.Spec.Params.Sandbox; sb != nil {
 		for i := range plan.Changes {
@@ -173,11 +173,18 @@ func planned(in PlanInput, plan ProvisionPlan) []validation.ResolvedConfigRef {
 // offeringGate admits each offering a change renders only when the
 // reference pins a digest, the offering is declared rather than inferred,
 // the installation accepts it, its version is inside the dependency's range
-// and it meets what the dependency requires.
+// and it meets what the dependency requires; and, for an offering that names
+// its producers, only once the cluster it renders on holds the producer for
+// the Stage's environment (producerNotes).
 func offeringGate(in PlanInput, plan ProvisionPlan) Verdict {
 	var notes []note
 	for _, r := range planned(in, plan) {
 		notes = append(notes, offeringNotes(in, r)...)
+	}
+	for _, c := range plan.Changes {
+		if c.Action != ProvisionDelete && c.RendersOn != "" {
+			notes = append(notes, producerNotes(in, c, in.To.ConfigRefs[c.Configuration].OfferingFS)...)
+		}
 	}
 	return gateVerdict(GateOffering, "every offering is pinned, accepted and in range", notes)
 }
@@ -272,12 +279,15 @@ func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 	refs := planned(in, plan)
 	var notes []note
 	if len(refs) > 0 {
-		given, _ := environmentValues(in.To, in.Stage.Environment) // read by PlanProvision already: an error left it no change
+		claims, _ := contract.ClaimsOf(in.To.Bundle.Contract, in.To.Bundle.FS) // read by PlanProvision already: an error left it no change
 		for _, r := range refs {
-			i := slices.IndexFunc(in.To.Bundle.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == r.Name })
-			defaults := in.To.Bundle.Contract.Configurations[i].Values
-			notes = append(notes, parameterNotes(r, in.To.ConfigRefs, defaults, given[r.Name], in.Stage.Environment, in.Allowed)...)
-			notes = append(notes, heldNotes(in, r, validation.EffectiveValues(defaults, given[r.Name]))...)
+			c := claims[slices.IndexFunc(claims, func(c contract.Claim) bool { return c.Configuration == r.Name })]
+			var given any
+			if v, ok := c.Environments[in.Stage.Environment]; ok {
+				given = v
+			}
+			notes = append(notes, parameterNotes(r, in.To.ConfigRefs, c.Values, given, in.Stage.Environment, in.Allowed)...)
+			notes = append(notes, heldNotes(in, r, validation.EffectiveValues(c.Values, given))...)
 		}
 	}
 	return gateVerdict(GateParameters, "every value is inside its offering's parameters", notes)

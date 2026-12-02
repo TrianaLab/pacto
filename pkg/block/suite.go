@@ -3,7 +3,6 @@ package block
 import (
 	"context"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
@@ -99,7 +98,7 @@ func (k *Kernel) Test(ctx context.Context, r Ref, opts TestOptions) Report {
 // about the plan a person reviewed. A plan with no intent digest, refused,
 // or moved since fails check 1 and runs no other.
 func (k *Kernel) TestPlan(ctx context.Context, p Plan, opts TestOptions) Report {
-	r := Ref{Repo: path.Join(p.Change.Registry, p.Name)}
+	r := Ref{Repo: repoOf(p.Kind, p.Change.Registry, p.Name)}
 	if p.IntentDigest == "" {
 		return k.test(ctx, r, Block{}, refusal.New(refusal.IntentRequired, "plan", "testing a plan takes its intent digest: plan the change first"), opts)
 	}

@@ -981,3 +981,20 @@ func TestPrintPlanProvisionNamesAdapterKindWhenEmpty(t *testing.T) {
 		}
 	}
 }
+
+// TestSnippetOutsidePlatform: the plan prints what the workload adds to
+// read the connection Secret of a resource it creates on the workload's
+// cluster, and nothing for a control-plane one or another action.
+func TestSnippetOutsidePlatform(t *testing.T) {
+	var b strings.Builder
+	printPlan(&b, delivery.PlanAnswer{Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{
+		{Action: "create", Namespace: "team-billing", Name: "invoices-database-staging", Offering: "postgresql"},
+		{Action: "create", Namespace: "team-billing", Name: "invoices-queue-staging", Offering: "queue", RendersOn: "control-plane"},
+		{Action: "update", Namespace: "team-billing", Name: "invoices-cache-staging", Offering: "redis"},
+	}}}})
+	out := b.String()
+	if !strings.Contains(out, "provision: wire: envFrom: [{secretRef: {name: invoices-database-staging}}] on the workload's container in team-billing") ||
+		strings.Count(out, "provision: wire:") != 1 {
+		t.Fatalf("got:\n%s", out)
+	}
+}

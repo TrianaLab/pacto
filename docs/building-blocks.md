@@ -72,7 +72,7 @@ Pacto checks each parameter against its bound field:
 When the schema a parameter binds to cannot be read, every parameter is
 unknown and the block is refused with `RegistryUnreadable` or
 `ClusterUnreachable`. An offering whose bundle names no producer is refused
-with `OfferingWithoutProducer`.
+with `OfferingWithoutProducer`; [Producers](producers.md) describes the file.
 
 ## Deleting a block in use
 

@@ -589,6 +589,24 @@ Controller arguments derived from values
 - --idp-namespace-guard-binding={{ include "pacto-operator.delivery.fullname" . }}-offering-only
 {{- end }}
 {{- end }}
+{{- if include "pacto-operator.producerInstaller" . }}
+{{- $p := dig "installer" dict (.Values.producers | default dict) }}
+- --producer-installer-auto
+- --producer-installer-image={{ (include "pacto-operator.image" (dict "ctx" . "image" .Values.delivery.image) | fromYaml).image }}
+- --producer-installer-publishers={{ include "pacto-operator.producerInstaller.serviceAccountName" . }}-publishers
+{{- with dig "resources" "requests" "cpu" "" $p }}
+- --producer-installer-cpu-request={{ . }}
+{{- end }}
+{{- with dig "resources" "requests" "memory" "" $p }}
+- --producer-installer-memory-request={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "cpu" "" $p }}
+- --producer-installer-cpu-limit={{ . }}
+{{- end }}
+{{- with dig "resources" "limits" "memory" "" $p }}
+- --producer-installer-memory-limit={{ . }}
+{{- end }}
+{{- end }}
 {{- if include "pacto-operator.crossplaneAdapter" . }}
 {{- $a := dig "adapter" dict (.Values.crossplane | default dict) }}
 - --crossplane-adapter-auto
@@ -1129,6 +1147,24 @@ Evidence Server runs.
 */}}
 {{- define "pacto-operator.crossplaneAdapter" -}}
 {{- if and (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) (dig "adapter" "enabled" true (.Values.crossplane | default dict)) (include "pacto-operator.recorderEnabled" .) }}true{{ end }}
+{{- end }}
+
+{{/*
+The producer installer (KB-S5-2): profile idp (the platform level), the
+registry set and producers.installer.enabled (a missing key reads as true),
+never under hardened. The operator still runs it only while Crossplane's
+package API is served.
+*/}}
+{{- define "pacto-operator.producerInstaller" -}}
+{{- if and (include "pacto-operator.idp" .) (not (include "pacto-operator.hardened" .)) .Values.registry (dig "installer" "enabled" true (.Values.producers | default dict)) }}true{{ end }}
+{{- end }}
+
+{{/*
+The producer installer's ServiceAccount (release namespace): the only
+identity that may write Crossplane packages and compositions.
+*/}}
+{{- define "pacto-operator.producerInstaller.serviceAccountName" -}}
+{{- include "pacto-operator.fullname" . }}-producer-installer
 {{- end }}
 
 {{/*

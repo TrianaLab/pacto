@@ -388,6 +388,47 @@ func (r *EnvironmentReconciler) confirmPlacement(ctx context.Context, op *dv1.Op
 	return mergePatch(ctx, r.Client, stage, map[string]any{"metadata": map[string]any{"annotations": map[string]string{delivery.PlacementConfirmedByAnnotation: by}}})
 }
 
+// wireConnections sets the patches of the Kustomization Pacto created for
+// the managed Stage to the connection patch of the revision a, its applier,
+// now points at: none when that revision gives no Secret or cannot be read.
+// Only a Kustomization whose UID the private state records is written, so a
+// hand-written one is never touched, and outside platform mode Pacto created
+// none: there the plan prints the patch instead.
+func (r *EnvironmentReconciler) wireConnections(ctx context.Context, stage *dv1.Stage, a applier) error {
+	if r == nil || r.Off || stage.Labels[delivery.ManagedLabel] != delivery.ManagedBy {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s, _, err := r.readPrivate(ctx)
+	if err != nil {
+		return err
+	}
+	for _, o := range s.fluxObjects(stage.Namespace, stage.Name) {
+		if o.Kind != "Kustomization" {
+			continue
+		}
+		u := &unstructured.Unstructured{}
+		u.SetGroupVersionKind(fluxGVK(o.Kind))
+		if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: o.Namespace, Name: o.Name}, u); err != nil || u.GetUID() != o.UID {
+			return fmt.Errorf("the Kustomization %s in %s Pacto created could not be read as created: %v", o.Name, o.Namespace, err)
+		}
+		patch := r.Cluster.connectionPatch(ctx, a.src(), stage.Spec)
+		cur, _, _ := unstructured.NestedFieldNoCopy(u.Object, "spec", "patches")
+		if onlyPatch(u, patch) || patch == nil && empty(cur) {
+			continue
+		}
+		var patches any
+		if patch != nil {
+			patches = []any{patch}
+		}
+		if err := mergePatch(ctx, r.Client, u, map[string]any{"spec": map[string]any{"patches": patches}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // unlock creates the deployer identity of the managed Stage's service and
 // unsuspends appliers, the Flux objects Pacto created for it.
 func (r *EnvironmentReconciler) unlock(ctx context.Context, s *managedState, stage *dv1.Stage, appliers []managedObject) error {

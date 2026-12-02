@@ -467,12 +467,12 @@ rows:
   - name: block in use
     kinds: [producer]
     fixture: ""
-    input: "deleting a producer an offering names in producers.yaml"
+    input: "deleting a producer an offering names in producers.yaml (Kernel.PlanChange, and again at Kernel.Publish)"
     form: n/a
     mcp: n/a
     check: n/a
-    plan: "pending: 515-S5b"
-    publish: "pending: 515-S5b"
+    plan: BlockInUse
+    publish: BlockInUse
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -524,6 +524,75 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: producer package not digest pinned
+    kinds: [producer]
+    fixture: ""
+    input: "a producer declaration whose spec.package names a tag and no sha256 digest (the producer kind's own check at Kernel.PlanChange and in pacto block test; at admission the installer's write of a tag-only package is refused because the accepted list holds only digests of verified producers)"
+    form: "pending: #600"
+    mcp: BlockRefNotPinned
+    check: n/a
+    plan: BlockRefNotPinned
+    admission: BlockSignatureUnverified
+    after_apply: n/a
+    kind: BlockSignatureUnverified
+  - name: producer resource not allowed
+    kinds: [offering]
+    fixture: ""
+    input: "an offering whose Composition composes a provider-kubernetes Object wrapping a ClusterRole, a kind outside its creates list that grants access (Kernel.PlanChange, and again at Kernel.Publish)"
+    form: "pending: #600"
+    mcp: ProducerResourceNotAllowed
+    check: n/a
+    plan: ProducerResourceNotAllowed
+    publish: ProducerResourceNotAllowed
+    admission: ProducerResourceNotAllowed
+    after_apply: ProducerResourceNotAllowed
+    kind: ProducerResourceNotAllowed
+  - name: offering without producer for an environment
+    kinds: [offering]
+    fixture: ""
+    input: "producers.yaml names a producer for production only and the offering is available in staging too (OfferingWithoutProducer at producers.staging)"
+    form: "pending: #600"
+    mcp: OfferingWithoutProducer
+    check: n/a
+    plan: OfferingWithoutProducer
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: producer change on a production member
+    kinds: [producer]
+    fixture: ""
+    input: "a producer plan that installs on, upgrades on or removes from a member advertising an environment named production, or advertising none (ProducerNeedsPerson in the plan's needsPerson)"
+    form: "pending: #600"
+    mcp: ProducerNeedsPerson
+    check: n/a
+    plan: ProducerNeedsPerson
+    publish: ProducerNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: ProducerNeedsPerson
+  - name: producer not installed on a member
+    kinds: [producer]
+    fixture: ""
+    input: "pacto block get <producer> --detail install against a member whose producer inventory was read and lists no package of the producer's digest (TestProducerNotInstalledPerCluster); an unread inventory reads unread, never installed (TestProducerNotInstalledUnreadIsUnknown)"
+    form: "pending: #600"
+    mcp: ProducerNotInstalled
+    check: n/a
+    plan: ProducerNotInstalled
+    publish: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: ProducerNotInstalled
+  - name: producer publisher not trusted
+    kinds: [producer]
+    fixture: ""
+    input: "a Helm https import (--start import:https://<repo>/<chart>@<version>) whose .prov verifies the chart but is signed by a key no blocks.publishers entry listing producer holds, or the trusted publishers could not be read (BlockPublisherNotTrusted in the plan's needsPerson)"
+    form: "pending: #600"
+    mcp: BlockPublisherNotTrusted
+    check: n/a
+    plan: BlockPublisherNotTrusted
+    admission: n/a
+    after_apply: n/a
+    kind: BlockPublisherNotTrusted
   - name: golden path upgrade conflict
     kinds: [golden-path]
     fixture: ""

@@ -95,7 +95,7 @@ type fakePlanner struct {
 }
 
 // observed is a producers file naming a producer a detection observed.
-var observed = map[string][]byte{ProducersFile: []byte("producers:\n  - name: pg\n    observed: k8s:db/pg\n")}
+var observed = map[string][]byte{ProducersFile: []byte("observed:\n  name: pg\n  detection: k8s:db/pg\n")}
 
 func (f *fakePlanner) Plan(_ context.Context, c Change) (Plan, error) {
 	f.changes = append(f.changes, c)

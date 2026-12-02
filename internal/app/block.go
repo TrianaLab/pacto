@@ -11,24 +11,28 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/internal/producerpkg"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
-// planners (service, offering, golden path), its registry, who uses a
-// block in the caller's fleet view, the render of an offering that hosts
-// its producer, the objects Pacto wrote and the sandbox instances a test
-// starts.
+// planners (service, offering, golden path, producer), its registry, who
+// uses a block in the caller's fleet view, the reader of producer schemas,
+// the render of an offering that hosts its producer, the objects Pacto
+// wrote and the sandbox instances a test starts.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, Availability: s.availability,
-		Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}})
+	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
+		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
+		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation})
 }
 
 // errNoPlatformMap is why availability is unknown: the platform map, which
@@ -48,9 +52,12 @@ func (s *Service) availability(ctx context.Context) (block.Availability, error) 
 }
 
 // blockPlanners are the planners of the kinds this service plans, each a
-// thin caller of the engine that planned the kind before the kernel.
-func (s *Service) blockPlanners() map[block.Kind]block.Planner {
-	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s}}
+// thin caller of the engine that planned the kind before the kernel; the
+// producer planner reads package schemas through schema.
+func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block.Target) (producer.Schema, error)) map[block.Kind]block.Planner {
+	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
+		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
+			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -65,6 +72,9 @@ type BlockCaller struct {
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
+	// Joins, when set, is how the hub's members are read, which a producer
+	// change resolves its install members against; nil reads none.
+	Joins *JoinOptions
 	// Sandbox is where a test's sandbox instance lands.
 	Sandbox BlockSandbox
 }
@@ -140,16 +150,45 @@ func declareBlock(ctx context.Context, s *Service, req DeclareRequest, p block.P
 // and lists them from the organization index.
 type blockRegistry struct{ s *Service }
 
-// Resolve reads the bundle r pins as a block.
+// Resolve reads the bundle r pins as a block, or the producer artifact
+// when r is a producer repository.
 func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, error) {
-	b, err := g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
-	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
-		return block.Block{}, fmt.Errorf("%w: %w", block.ErrNotFound, err)
+	if producer.IsRepository(r.Repo) {
+		return g.producer(ctx, r)
 	}
+	b, err := g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
 	if err != nil {
-		return block.Block{}, err
+		return block.Block{}, notFound(err)
 	}
 	return blockOf(r, b), nil
+}
+
+// producer reads the producer artifact r pins, through the registry the
+// caller's declare engine writes to: its declaration and hosted files,
+// bounded before any is read. An artifact of another type, or whose
+// declaration does not parse, is no producer.
+func (g blockRegistry) producer(ctx context.Context, r block.Ref) (block.Block, error) {
+	mt, files, err := g.s.store(BlockCallerOf(ctx).Declare).Files(ctx, r.Repo, r.Digest, producer.MaxBytes+producer.MaxHostedBytes)
+	if err != nil {
+		return block.Block{}, notFound(err)
+	}
+	d, err := producer.Parse(files[producer.File])
+	if err == nil && mt != producer.MediaType {
+		err = errors.New("it is a " + mt + " artifact")
+	}
+	if err != nil {
+		return block.Block{}, fmt.Errorf("%s holds no producer: %w", r, err)
+	}
+	return block.Block{Ref: r, Kind: block.KindProducer, Name: d.Name, Version: d.Version, Files: files}, nil
+}
+
+// notFound is err wrapping block.ErrNotFound when the registry answered
+// the artifact is missing.
+func notFound(err error) error {
+	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
+		return fmt.Errorf("%w: %w", block.ErrNotFound, err)
+	}
+	return err
 }
 
 // Head is the digest of repo's newest version, "" when the registry holds

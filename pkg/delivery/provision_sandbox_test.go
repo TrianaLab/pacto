@@ -133,7 +133,7 @@ func TestSandboxIntentOfCarriesExpiresAndValues(t *testing.T) {
 	op := OperationObject{Metadata: ObjectMeta{Name: "invoices-staging-provision-1", Namespace: "team-billing"}, Spec: in.Spec}
 	op.Spec.Params.PlanDigest = ProvisionPlanDigest(p.Provision.Changes)
 	op.Status.Plan = &p
-	got, err := ProvisionIntentOf("c1", ServiceRef{Name: "invoices"}, op, in.To)
+	got, err := ProvisionIntentOf("c1", ServiceRef{Name: "invoices"}, op, in.To, "")
 	if err != nil {
 		t.Fatal(err)
 	}

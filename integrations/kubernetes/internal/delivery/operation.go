@@ -543,7 +543,7 @@ func (r *OperationReconciler) running(ctx context.Context, op *dv1.Operation, st
 		}
 		return r.requeue()
 	}
-	if err := r.Environments.confirmPlacement(ctx, op, stage); err != nil {
+	if err := errors.Join(r.Environments.confirmPlacement(ctx, op, stage), r.Environments.wireConnections(ctx, stage, a)); err != nil {
 		op.Status.Message = err.Error()
 		return r.save(ctx, op)
 	}

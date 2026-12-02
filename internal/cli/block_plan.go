@@ -16,9 +16,11 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"gopkg.in/yaml.v3"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -165,8 +167,8 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		return c, err
 	}
 	edit, err := a.edit()
-	if edit != nil && edit.Block == nil && start.Name() != "golden-path" {
-		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path; the other starts read theirs from the cluster or the ref")
+	if !valuesFillHere(edit, start, c.Kind) {
+		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path or plan a producer; the other starts read theirs from the cluster or the ref")
 	}
 	c.Edit = edit
 	err = cmp.Or(err, a.paths(&c))
@@ -174,6 +176,12 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 		a.accepts(&c) // no start: the change accepts on the service the name names
 	}
 	return c, err
+}
+
+// valuesFillHere says the values of e fill something here: no values, a
+// block --block names, a golden-path start or a producer.
+func valuesFillHere(e *block.Edit, start *block.Start, k block.Kind) bool {
+	return e == nil || e.Block != nil || start.Name() == "golden-path" || k == block.KindProducer
 }
 
 // goldenPathOptions sets the skeleton (--language) and the template
@@ -314,18 +322,12 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 // keys cat.Trust names and the allowed lists of req.Detected, a detection
 // not read whole said on warn. pacto block and pacto_block_plan share it.
 func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareRequest, c block.Change, cat app.CatalogSource, warn io.Writer) (app.BlockCaller, error) {
-	need := ""
-	switch {
-	case c.Start.Name() == "workload" && req.Dir == "":
-		need = "planning a workload"
-	case c.Start.Name() == "inferred" && strings.HasPrefix(req.Detected, "k8s:"):
-		need = "reading the detection " + req.Detected
-	}
-	dyn, err := clusterDynamic(req.Registry, need)
+	dyn, err := clusterDynamic(req.Registry, clusterNeed(c, req))
 	if err != nil {
 		return app.BlockCaller{}, err
 	}
 	req.Dynamic = dyn
+	joins := producerJoins(c, dyn, req.Registry)
 	if n := c.Start.Name(); n == "golden-path" || n == "upgrade-origin" {
 		if req.Create, err = goldenPathCreate(ctx, warn, svc, cat.Trust, req.Detected); err != nil {
 			return app.BlockCaller{}, err
@@ -337,7 +339,32 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 			return app.BlockCaller{}, err
 		}
 	}
-	return app.BlockCaller{Declare: req, Catalog: cat, Seen: &app.BlockSeen{}}, nil
+	return app.BlockCaller{Declare: req, Catalog: cat, Seen: &app.BlockSeen{}, Joins: joins}, nil
+}
+
+// clusterNeed is why change c reads the ambient cluster, "" when it reads
+// none.
+func clusterNeed(c block.Change, req app.DeclareRequest) string {
+	switch {
+	case c.Start.Name() == "workload" && req.Dir == "":
+		return "planning a workload"
+	case c.Start.Name() == "inferred" && strings.HasPrefix(req.Detected, "k8s:"):
+		return "reading the detection " + req.Detected
+	case c.Kind == block.KindProducer:
+		return "resolving the producer's members"
+	}
+	return ""
+}
+
+// producerJoins is how a producer change c reads the hub's members through
+// dyn, nil for any other change or with no cluster.
+func producerJoins(c block.Change, dyn dynamic.Interface, registry string) *app.JoinOptions {
+	if c.Kind != block.KindProducer || dyn == nil {
+		return nil
+	}
+	return &app.JoinOptions{Resolve: func(ctx context.Context) (app.JoinOptions, error) {
+		return joinsOn(ctx, dyn, registry, "", delivery.PolicyNamespace)
+	}}
 }
 
 // goldenPathCreate is what a golden-path start creates with: the template
@@ -423,8 +450,12 @@ func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Short: "Plan a change to a block: the exact declarations it would publish, writing nothing",
 		Long: `Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering or
-golden-path; the name is the block's.
+digest pacto block publish binds to. The kind is service, offering,
+golden-path or producer; the name is the block's.
+
+A producer takes its spec fields as values (type, package pinned by digest,
+dependencies, install, identity, hosted) and resolves each member it installs
+on to that member's installation key on the hub the current context reaches.
 
 Starts: workload:<name> declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -487,6 +518,9 @@ block get --detail schema --path does.`,
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Plan installing provider-aws on the member eu-prod
+  pacto block plan producer/provider-aws --registry ghcr.io/acme --values-json '{"package":"ghcr.io/acme/packages/provider-aws:v1.14.0@sha256:...","install":[{"member":"eu-prod"}]}'
 
   # Plan moving the service in this folder to the newest revision of its golden path
   pacto block plan golden-path --upgrade-origin --dir .

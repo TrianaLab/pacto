@@ -53,7 +53,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	known, _, err := (&deliveryrecord.Reader{}).ListProvisionIntents(ctx, repo, f.cluster, deliveryrecord.Unchecked, 0)
+	known, _, err := (&deliveryrecord.Reader{}).ListProvisionIntents(ctx, repo, delivery.ProvisionIntentStream(f.cluster), deliveryrecord.Unchecked, 0)
 	if err != nil {
 		log.Fatal(err)
 	}

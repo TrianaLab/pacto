@@ -261,6 +261,26 @@ func TestBudgetedStatusShapeEnds(t *testing.T) {
 	}
 }
 
+// TestBudgetedEndsWhenThePageDoesNotShrink: a list that ignores the smaller
+// page it is asked for is read once more and then left as it is, never
+// re-read forever.
+func TestBudgetedEndsWhenThePageDoesNotShrink(t *testing.T) {
+	calls := 0
+	stubborn := func(_ context.Context, _ *mcpsdk.CallToolRequest, a synthArgs) (*mcpsdk.CallToolResult, any, error) {
+		calls++
+		items := make([]string, 200)
+		for i := range items {
+			items[i] = fmt.Sprintf("item-%04d-%s", i, strings.Repeat("s", 200))
+		}
+		r, err := jsonResult(map[string]any{"total": 200, "count": 200, "items": items})
+		return r, nil, err
+	}
+	callHandler(t, synthTool("synth_list"), budgeted("synth_list", stubborn, pagedSpec[synthArgs]()), map[string]any{})
+	if calls != 2 {
+		t.Errorf("a page that does not shrink: %d calls", calls)
+	}
+}
+
 // TestBudgetedPassesThrough: an error, a refusal and an answer that is no
 // JSON object pass through as they are; an empty delivery page is a page.
 func TestBudgetedPassesThrough(t *testing.T) {

@@ -166,6 +166,10 @@ func runPromoter(args []string) error {
 		"The members' target snapshot repository (<registry>/pacto-targets). A rung whose upstream rung runs on "+
 			"another member follows that member's Stage stream once this cluster's own approvers vouch for it. "+
 			"Empty follows none.")
+	handoffCM := fs.String("handoff-configmap", "",
+		"On a hub, the recorder's identity ConfigMap (namespace/name) the promoter writes the recorder keys of the "+
+			"members it approved into, each scoped to its hand-off stream, for the provider adapter. Empty, on a "+
+			"member or without --targets-repository: none.")
 	ladderRepo := fs.String("ladder-repository", "",
 		"The approvals repository (host/path) people push signed installation ladder confirmations to. "+
 			"Empty reads none, so only the declared installation ladder holds.")
@@ -236,10 +240,15 @@ func runPromoter(args []string) error {
 	if cluster.Infra, cluster.Discovery, err = infra(mgr); err != nil {
 		return err
 	}
+	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient())
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
 		keychain, insecure))
 	peers, err := followUpstream(&cluster, mgr, *targetsRepo, *upstreamTrust, clusterID, policy, keychain, insecure)
 	if err != nil {
+		return err
+	}
+	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
+		mgr.GetClient(), keychain, insecure)); err != nil {
 		return err
 	}
 	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
@@ -418,6 +427,21 @@ func promoterPolicy(user, identities string) (string, core.ClassPolicy, error) {
 	}
 	policy, err := delivery.LoadClassPolicy(identities, user)
 	return user, policy, err
+}
+
+// addMemberHandoff keeps the approved members' hand-off keys in ref (the
+// --handoff-configmap, namespace/name) on a hub that reads joins; nothing
+// on a member, without a targets repository or with no ref.
+func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.PeerOptions) error {
+	ns, name, ok := strings.Cut(ref, "/")
+	if !ok || member || o.Repository == "" {
+		return nil
+	}
+	c, err := client.New(mgr.GetConfig(), client.Options{})
+	if err != nil {
+		return err
+	}
+	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name})
 }
 
 // peerOptions read the members that joined this cluster from targets, the

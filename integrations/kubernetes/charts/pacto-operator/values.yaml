@@ -176,6 +176,26 @@ crossplane:
     # built-in defaults.
     resources: {}
 
+producers:
+  installer:
+    # -- Run Pacto's producer installer under profile idp (the platform level): a
+    # separate Deployment under its own ServiceAccount that installs the verified
+    # producer declarations naming this cluster (Crossplane providers, functions,
+    # configurations and hosted compositions, pinned by digest, dependency
+    # resolution off). Its ClusterRole holds exactly six resources and two
+    # ValidatingAdmissionPolicies bound it (see the chart README, Privileges).
+    # Needs registry. The operator runs it only while pkg.crossplane.io/v1 is served.
+    # Turning it off removes the Deployment, never a package.
+    enabled: true
+    # -- The signers trusted for the kind producer, each `{name, issuer, subject}`
+    # with an anchored subject pattern. Empty trusts none, so nothing installs.
+    # Their signatures chain to declare.trustedRoot, else
+    # delivery.publishers.trustedRoot, else public-good Sigstore.
+    publishers: []
+    # -- Resource requests and limits for the installer container. Empty uses the
+    # built-in defaults.
+    resources: {}
+
 # -- namespace/name of an existing Secret that authenticates to `registry`, for
 # a registry without workload identity. Pacto proposes one it saw running pods
 # use (helm upgrade notes and Data sources) and never uses it until you name it

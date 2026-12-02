@@ -72,6 +72,15 @@ var mcpElsewhere = map[string]string{
 	// pacto_delivery_operation_plan answers a restore.
 	"restore over a non-empty namespace": "internal/mcp TestMCPPlanRestore",
 	"restore into another namespace":     "internal/mcp TestMCPPlanRestore",
+	// pacto_block_plan is Kernel.PlanChange: the producer rows reach it as
+	// the plan column answers them.
+	"producer package not digest pinned":           "pkg/block TestProducerPlanChecksTheDeclaration",
+	"producer resource not allowed":                "pkg/block TestOfferingInventoryAtPlanAndPublish",
+	"offering without producer for an environment": "pkg/block TestProducersKeyedByEnvironment",
+	"producer change on a production member":       "internal/app TestProducerPlanProductionNeedsPerson",
+	"producer publisher not trusted":               "internal/app TestProducerUntrustedPublisherHeld",
+	// pacto_block_get with detail install reads it per member.
+	"producer not installed on a member": "internal/cli TestBlockGetInstallParity",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

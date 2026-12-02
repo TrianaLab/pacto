@@ -42,7 +42,7 @@ var planElsewhere = map[string]string{
 	"ladder in use":                                        "pending 511-S9",
 	"placement in use":                                     "pending 511-S9",
 	"catalog in use":                                       "pending 515-S14",
-	"block in use":                                         "pending 515-S5b",
+	"block in use":                                         "pkg/block TestProducerDeleteInUseIsBlockInUse",
 	"unbound parameter":                                    "pkg/block TestUnboundParameterNotDeclared",
 	"parameter wider than its field":                       "pkg/block TestWiderThanBoundIsOutOfRange",
 	"privileged field tunable":                             "pkg/block TestPrivilegedTunableIsTierNotTunable",
@@ -50,6 +50,12 @@ var planElsewhere = map[string]string{
 	"offering reference not pinned":                        "TestUnpinnedRefSameCodeCheckAndGate",
 	"restore over a non-empty namespace":                   "TestRestoreOverNonEmptyNamespaceNeedsPersonAndListsObjects",
 	"restore into another namespace":                       "TestRestoreTargetBounds",
+	"producer package not digest pinned":                   "pkg/block TestProducerPlanChecksTheDeclaration",
+	"producer resource not allowed":                        "pkg/block TestOfferingInventoryAtPlanAndPublish",
+	"offering without producer for an environment":         "pkg/block TestOfferingProducersFallbackWithoutAvailability",
+	"producer change on a production member":               "internal/app TestProducerPlanProductionNeedsPerson",
+	"producer publisher not trusted":                       "internal/app TestProducerUntrustedPublisherHeld",
+	"producer not installed on a member":                   "TestProvisionProducerNotInstalledFails",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

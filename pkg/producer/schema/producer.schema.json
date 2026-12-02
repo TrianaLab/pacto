@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pacto.trianalab.io/schemas/producer.v1.json",
+  "title": "Producer",
+  "description": "A signed declaration of what makes an offering: a package or chart pinned by digest, the members it installs on and the cloud identity each runs under. It never holds a credential.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "name", "version", "spec"],
+  "properties": {
+    "kind": {"type": "string", "const": "Producer"},
+    "name": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "description": "The producer's name, a DNS label unique across producers."},
+    "version": {"type": "string", "maxLength": 128, "description": "The declaration's semver version."},
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"type": "string", "enum": ["provider", "function", "configuration", "chart", "hosted"]},
+        "package": {"type": "string", "maxLength": 512, "description": "The OCI reference of the package or chart, pinned with @sha256; absent only for a hosted producer."},
+        "dependencies": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "package"],
+            "properties": {
+              "type": {"type": "string", "enum": ["provider", "function", "configuration"]},
+              "package": {"type": "string", "maxLength": 512}
+            }
+          }
+        },
+        "install": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["member"],
+            "properties": {
+              "member": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"},
+              "identity": {"type": "string", "maxLength": 253, "description": "The member's installation key name, resolved at plan time."}
+            }
+          }
+        },
+        "identity": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["member", "cloud", "source"],
+            "properties": {
+              "member": {"type": "string", "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"},
+              "cloud": {"type": "string", "enum": ["aws", "gcp", "azure"]},
+              "source": {"type": "string", "enum": ["IRSA", "PodIdentity", "InjectedIdentity", "OIDCTokenFile", "Secret"]},
+              "principal": {"type": "string", "maxLength": 512, "description": "The cloud principal the provider runs as: a role, a service account or a managed identity, never a credential."},
+              "secretRef": {"type": "string", "maxLength": 512, "description": "The secrets-store path of a static credential, for source Secret only: a reference, never the value."}
+            }
+          }
+        },
+        "hosted": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["base"],
+          "properties": {
+            "base": {"type": "string", "enum": ["composition", "chart", "own"]},
+            "files": {"type": "array", "maxItems": 32, "items": {"type": "string", "maxLength": 253}}
+          }
+        }
+      }
+    }
+  }
+}

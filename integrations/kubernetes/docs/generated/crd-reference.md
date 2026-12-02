@@ -194,6 +194,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes` | `[]object` | no |  |  |  |
 | `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore` |  |
 | `status.plan.provision.changes[].class` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].cluster` | `string` | no |  |  | Cluster is the uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub. |
 | `status.plan.provision.changes[].configuration` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].deletionPolicy` | `string` | yes |  | `Orphan`, `Delete` |  |
 | `status.plan.provision.changes[].destructive` | `boolean` | no |  |  |  |
@@ -205,6 +206,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].offering` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].offeringDigest` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].offeringRepository` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].rendersOn` | `string` | no |  | `workload`, `control-plane` | RendersOn is where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub). Empty for an offering that ships no producers file, so the plan digests of those are unchanged. |
 | `status.plan.provision.changes[].replaces` | `[]string` | no |  |  | Replaces lists, on a restore, the objects in the target namespace the restore would replace. |
 | `status.plan.provision.changes[].restore` | `object` | no |  |  | Restore is what a restore change brings back; nil on every other change, so their plan digests are unchanged. |
 | `status.plan.provision.changes[].restore.configuration` | `string` | yes |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql). |

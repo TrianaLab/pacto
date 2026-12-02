@@ -5,13 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/diff"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -231,6 +232,15 @@ type Options struct {
 	// Inventory lists the objects Pacto touches; nil answers a partial
 	// empty page (unknown, never "touches nothing").
 	Inventory Inventory
+	// ProducerSchema reads a producer's schema at the exact package its
+	// declaration pins, from the member t.Cluster names first; nil reads
+	// none, so a packaged producer's schema is unknown.
+	ProducerSchema func(ctx context.Context, d producer.Doc, t Target) (producer.Schema, error)
+	// Installation reads the live installation facts the install detail
+	// needs (Producers, Profile) where Facts carries none; nil reads none.
+	// Only the install detail reads it, so no plan's intent depends on live
+	// cluster state.
+	Installation func(context.Context) Facts
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
@@ -399,15 +409,14 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
-	planned.NeedsPerson = uniqueCodes(append(p.NeedsPerson, planned.NeedsPerson...))
+	planned.NeedsPerson = uniqueCodes(append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...)) // the planner adds, never drops
 	planned.Notes = append(p.Notes, planned.Notes...)
 	if err != nil {
 		return planned, err
 	}
+	k.producerImpact(ctx, &planned)
 	if !removes(c) {
-		if draftsOffering(c) {
-			planned.Refusals = append(planned.Refusals, k.producersOf(ctx, &planned)...)
-		}
+		planned.Refusals = append(planned.Refusals, k.producerRules(ctx, &planned)...)
 		planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, &planned)...)
 		var refused []refusal.Refusal
 		planned.Render, refused = k.render(ctx, draftOf(planned))
@@ -426,7 +435,7 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 	if c.Start == nil || c.Registry == "" || c.Name == "" || k.o.Registry == nil {
 		return nil
 	}
-	repo := path.Join(c.Registry, c.Name)
+	repo := repoOf(c.Kind, c.Registry, c.Name)
 	head, err := k.o.Registry.Head(ctx, repo)
 	if err != nil {
 		return []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; whether the name is free is unknown")}
@@ -445,6 +454,18 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 	return nil
 }
 
+// producerRules is what a plan p checks of producers: what produces an
+// offering it drafts, or what a producer change upgrades.
+func (k *Kernel) producerRules(ctx context.Context, p *Plan) []refusal.Refusal {
+	switch {
+	case draftsOffering(p.Change):
+		return k.producersOf(ctx, p)
+	case p.Change.Kind == KindProducer:
+		return k.producerUpgrade(ctx, *p)
+	}
+	return nil
+}
+
 // draftsOffering reports whether c drafts one offering, whose producer
 // producersOf checks: a catalog start copies signed blocks whose producers
 // were checked where they were published.
@@ -452,53 +473,116 @@ func draftsOffering(c Change) bool {
 	return c.Kind == KindOffering && (c.Start == nil || c.Start.Catalog == nil)
 }
 
-// producersOf checks what produces the offering plan p drafts: the
-// producers its producers file names, each pinned and held by the
-// registry, or a producer the draft hosts itself (a file of patches that
-// set the composed objects from the offering's parameters). An offering
-// with neither is OfferingWithoutProducer.
+// producersOf checks what produces the offering plan p drafts, through
+// its producers file: a producer per environment the offering is available
+// in (with the availability unread, at least one producer by ref or one
+// the draft hosts, the plan says availability unread and producers keyed
+// by environment leave the plan to a person), each pinned and held by the
+// registry; nothing that grants access in creates; and every object kind
+// the draft's hosted files and the named producers' files can create, at
+// any depth, inside creates. An offering naming no producer and hosting
+// none is OfferingWithoutProducer.
 func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
-	reqs, err := ReadProducers(p.Files[ProducersFile])
+	b, err := producer.ParseBinding(p.Files[ProducersFile])
 	if err != nil {
 		return []refusal.Refusal{*refusal.New(refusal.ContractInvalid, ProducersFile, err.Error())}
 	}
-	if len(reqs) == 0 && !hostsProducer(p.Files) {
-		return []refusal.Refusal{*refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
-			" and hosts none, so nothing would make what a consumer asks for")}
+	available, unread := k.availability(ctx, p.Name)
+	if unread != nil {
+		p.Gates = append(p.Gates, GateResult{Gate: "producers", Verdict: availabilityUnread})
+		if len(b.Producers) > 0 { // keyed by environment over a map not read: a person decides
+			n := availabilityNote(ProducersFile, unread)
+			p.Notes, p.NeedsPerson = append(p.Notes, n), append(p.NeedsPerson, n.Code)
+		}
 	}
-	var out []refusal.Refusal
+	reqs := requirements(b)
+	out := producer.CheckBinding(b, available)
+	if len(reqs) == 0 && !hostsProducer(p.Files) && len(out) == 0 {
+		out = append(out, *refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
+			" and hosts none, so nothing would make what a consumer asks for"))
+	}
+	files := maps.Clone(p.Files)
 	for _, q := range reqs {
-		out = append(out, k.producerRule(ctx, q)...)
+		got, refused := k.producerRule(ctx, q)
+		out = append(out, refused...)
+		for name, data := range got.Files {
+			files["producers/"+q.Name+"/"+name] = data
+		}
 	}
-	covered, notes := ProducersCover(p.Name, reqs, func() (Availability, error) { return k.availability(ctx) })
-	// Producers keyed by environment over a map not read: unknown, so a
-	// person decides.
-	for _, n := range notes {
-		p.Notes, p.NeedsPerson = append(p.Notes, n), append(p.NeedsPerson, n.Code)
-	}
-	return append(out, covered...)
+	inv, refused := producer.Inventory(files, k.chartFiles(ctx))
+	return slices.Concat(out, refused, producer.Allowed(inv, b))
 }
 
-// availability is the platform map the kernel reads, an error when it
+// availabilityUnread is the producers gate's verdict when the environments
+// an offering is available in were not read: Unknown, never a pass.
+const availabilityUnread = "availability unread"
+
+// availability is the environments the offering named name is available
+// in: the installation facts' when they hold them, else the environments
+// of the platform map's ladders that offer it; an error when neither was
+// read, which leaves an environment without a producer unknown.
+func (k *Kernel) availability(ctx context.Context, name string) ([]string, error) {
+	if a := k.facts(ctx).Availability; a != nil {
+		return slices.Clone(a[name]), nil
+	}
+	av, err := k.platformMap(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, ladder := range sortedLadders(av) {
+		for _, e := range av[ladder] {
+			if slices.Contains(e.Offerings, name) && !slices.Contains(out, e.Name) {
+				out = append(out, e.Name)
+			}
+		}
+	}
+	return out, nil
+}
+
+// platformMap is the platform map the kernel reads, an error when it
 // reads none: what each environment offers is then unknown.
-func (k *Kernel) availability(ctx context.Context) (Availability, error) {
+func (k *Kernel) platformMap(ctx context.Context) (Availability, error) {
 	if k.o.Availability == nil {
 		return nil, errors.New("no reader of the platform map is configured")
 	}
 	return k.o.Availability(ctx)
 }
 
-// checkDraft holds the parameters plan p drafts to the suite's parameter
-// checks, bindings included, and adds ParameterPrivileged to the codes that
-// need a person when one exposes a field that grants access.
+// chartFiles reads the files of the chart a ref pins by digest, through
+// the registry.
+func (k *Kernel) chartFiles(ctx context.Context) producer.ChartReader {
+	return func(ref string) (map[string][]byte, error) {
+		r := ParseRef(strings.TrimPrefix(ref, "oci://"))
+		switch {
+		case r.Digest == "":
+			return nil, errors.New("the chart ref names no digest")
+		case k.o.Registry == nil:
+			return nil, noRegistry()
+		}
+		b, err := k.o.Registry.Resolve(ctx, r)
+		return b.Files, err
+	}
+}
+
+// checkDraft holds the draft plan p would publish to its kind's own suite
+// checks that need no port, and the parameters it drafts to the suite's
+// parameter checks, bindings included; it adds ParameterPrivileged to the
+// codes that need a person when one exposes a field that grants access.
 func (k *Kernel) checkDraft(ctx context.Context, spec KindSpec, p *Plan) []refusal.Refusal {
 	draft := draftOf(*p)
+	var out []refusal.Refusal
+	for _, c := range spec.Suite {
+		if c.run != nil {
+			out = append(out, c.run(ctx, k, draft)...)
+		}
+	}
 	if draft.Params == nil {
-		return nil
+		return out
 	}
 	_, person := checkBindings(ctx, k, spec, draft)
 	p.NeedsPerson = append(p.NeedsPerson, person...)
-	return CheckParams(ctx, k, draft)
+	return append(out, CheckParams(ctx, k, draft)...)
 }
 
 // checkEdit is [Checked] over the values c's edit gives the block they
@@ -565,12 +649,13 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 }
 
 // recheck refuses publishing p when the producers of an offering it drafts
-// no longer resolve, or when an object its draft renders lacks the block's
+// no longer resolve, when the producer version it moves to drops a field
+// an offering binds or strands a stored version, or when an object its draft renders lacks the block's
 // labels. The draft is planned again, never read from p, so a plan cannot
 // carry a producers file or a render of its own; with no renderer nothing
 // is rendered.
 func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan) error {
-	if k.o.Renderer == nil && !draftsOffering(p.Change) || removes(p.Change) {
+	if k.o.Renderer == nil && !draftsOffering(p.Change) && p.Kind != KindProducer || removes(p.Change) {
 		return nil
 	}
 	fresh, err := pl.Plan(ctx, p.Change)
@@ -578,10 +663,7 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 		return err
 	}
 	fresh.Change, fresh.Name = p.Change, cmp.Or(fresh.Name, p.Name)
-	var refused []refusal.Refusal
-	if draftsOffering(p.Change) {
-		refused = k.producersOf(ctx, &fresh)
-	}
+	refused := k.producerRules(ctx, &fresh)
 	if k.o.Renderer != nil {
 		draft := draftOf(fresh)
 		objs, r := k.render(ctx, draft)

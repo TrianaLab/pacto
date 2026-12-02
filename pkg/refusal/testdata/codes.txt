@@ -91,6 +91,9 @@ ProvisionNotRunning
 EnvironmentNotDeclared
 WrapWouldChangeWorkload
 NamespaceNotOwned
+ProducerResourceNotAllowed
+ProducerNeedsPerson
+ProducerNotInstalled
 SandboxInProduction
 RestoreNotAllowed
 ParameterNotDeclared
@@ -101,6 +104,7 @@ TierNotTunable
 OfferingAcceptanceUnknown
 ParameterRequired
 BlockSignatureUnverified
+BlockPublisherNotTrusted
 OfferingWithoutProducer
 ProducerNotFound
 ProducerVersionMissing

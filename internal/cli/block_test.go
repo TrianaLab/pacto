@@ -35,7 +35,7 @@ func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error)
 	*f.planned = c
 	var files map[string][]byte
 	if c.Kind == block.KindOffering { // an inferred offering names the producer its detection observed
-		files = map[string][]byte{block.ProducersFile: []byte("producers:\n  - {name: " + c.Name + ", observed: k8s:db/" + c.Name + "}\n")}
+		files = map[string][]byte{block.ProducersFile: []byte("observed: {name: " + c.Name + ", detection: k8s:db/" + c.Name + "}\n")}
 	}
 	return block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), Files: files, IntentDigest: "sha256:i"}, f.refuse
 }
@@ -55,7 +55,7 @@ var fakeOffering = block.Block{Ref: block.Ref{Repo: "r/acme/offerings/pg", Versi
 	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready", Provider: "aws"}},
 	Provenance: block.Provenance{Signer: "ana@acme.com"},
 	Files: map[string][]byte{"docs/setup/aws.md": []byte("# Set up DNS on AWS\n"), "docs/setup/agent-prompt.md": []byte("Set up DNS.\n"),
-		block.ProducersFile: []byte("producers:\n  - {name: pg, ref: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
+		block.ProducersFile: []byte("producers: {staging: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
 
 func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
 	if r.Repo != fakeOffering.Ref.Repo {
@@ -100,9 +100,9 @@ func (w *blockWorld) deps() deps {
 				return block.Facts{Read: true, Trust: &block.Trust{Signers: []string{"ana@acme.com"}}}
 			}})
 	}
-	d.blockSchema = func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (app.BlockSchemaPage, error) {
+	d.blockSchema = func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (block.SchemaDetail, error) {
 		page, err := d.blockKernel(svc).Schema(ctx, block.ParseRef(ref), path, block.Page{Cursor: cursor, Limit: limit})
-		return app.BlockSchemaPage{Fields: page.Fields, Next: page.Next, AsOf: "2026-11-28T00:00:00Z", Completeness: "complete", Partial: page.Partial}, err
+		return block.SchemaDetail{Fields: page.Fields, Next: page.Next, AsOf: "2026-11-28T00:00:00Z", Completeness: "complete", Partial: page.Partial}, err
 	}
 	return d
 }
@@ -380,6 +380,29 @@ func TestBlockCaller(t *testing.T) {
 	}
 }
 
+// A producer resolves its members on the hub the cluster client reaches.
+func TestBlockCallerProducer(t *testing.T) {
+	noKube(t)
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	cmd.SetErr(&strings.Builder{})
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	initDynamic = func() (dynamic.Interface, error) { return dyn, nil }
+	a := &blockArgs{req: app.DeclareRequest{Registry: "r", Detected: "detected.json"}}
+	prod := block.Change{Kind: block.KindProducer, Name: "provider-aws"}
+	bc, err := a.caller(cmd, app.NewService(nil, nil), defaultDeps(), prod)
+	if err != nil || bc.Joins == nil || bc.Joins.Resolve == nil {
+		t.Fatal(err, bc.Joins)
+	}
+	if _, err = bc.Joins.Resolve(t.Context()); err == nil {
+		t.Fatal("a fake cluster names no hub id")
+	}
+	pa := &blockArgs{valuesJSON: `{"package":"p"}`}
+	if c, err := pa.change("producer/provider-aws"); err != nil || c.Edit == nil || c.Edit.Values["package"] != "p" {
+		t.Fatal(err, c)
+	}
+}
+
 func TestBlockList(t *testing.T) {
 	w := &blockWorld{}
 	out, _, err := w.run(t, "list", "--registry", "r/acme", "--kind", "offering", "--limit", "5")
@@ -575,7 +598,7 @@ func TestBlockSchemaPrintsPartial(t *testing.T) {
 	cmd := &cobra.Command{}
 	var out strings.Builder
 	cmd.SetOut(&out)
-	if err := printBlockSchema(cmd, viper.New(), "text", app.BlockSchemaPage{Partial: "a ref"}, "--cursor "); err != nil || out.String() != "partial: a ref\n" {
+	if err := printBlockSchema(cmd, viper.New(), "text", block.SchemaDetail{Partial: "a ref"}, "--cursor "); err != nil || out.String() != "partial: a ref\n" {
 		t.Fatalf("%v %q", err, out.String())
 	}
 }
@@ -635,8 +658,8 @@ func TestBlockPlanExplainNextPage(t *testing.T) {
 	cmd.SetOut(&out)
 	w := &blockWorld{}
 	d := w.deps()
-	d.blockSchema = func(*app.Service, context.Context, string, string, string, int) (app.BlockSchemaPage, error) {
-		return app.BlockSchemaPage{Next: "50"}, nil
+	d.blockSchema = func(*app.Service, context.Context, string, string, string, int) (block.SchemaDetail, error) {
+		return block.SchemaDetail{Next: "50"}, nil
 	}
 	a := &blockArgs{start: "catalog:" + fakeRef}
 	c := block.Change{Start: &block.Start{Catalog: &block.Ref{}}}
@@ -826,6 +849,38 @@ func TestBlockLanguageGoesWithAGoldenPathStart(t *testing.T) {
 	a.start = "revision:sha256:v"
 	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "--language picks a golden path's skeleton") {
 		t.Fatal(err)
+	}
+}
+
+func TestBlockGetInstallDetail(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	d := w.deps()
+	var gotCluster string
+	d.producerInstall = func(_ *app.Service, _ context.Context, ref, cluster string) (block.InstallDetail, error) {
+		gotCluster = cluster
+		if strings.Contains(ref, "missing") {
+			return block.InstallDetail{}, refusal.New(refusal.ArgumentInvalid, "ref", "no producer")
+		}
+		return block.InstallDetail{Producer: ref, Completeness: "complete", Clusters: []block.ClusterInstall{
+			{Member: "eu-prod", State: "missing", Code: "ProducerNotInstalled", Identity: &block.CloudIdentity{Source: "IRSA", Principal: "arn", CloudPolicy: block.CloudPolicy{Cloud: "aws"}}, Manifests: "kind: Provider\n"},
+			{Member: "hub", State: "unread", Manifests: "kind: Provider\n"}}}, nil
+	}
+	ref := "oci://r/acme/platform/producers/provider-aws:1.14.0@sha256:a"
+	out, _, err := runRoot(t, d, nil, "block", "get", ref, "--detail", "install", "--cluster", "eu-prod")
+	if err != nil || gotCluster != "eu-prod" || !strings.Contains(out, "# eu-prod: missing ProducerNotInstalled") || !strings.Contains(out, "# cloud identity: aws IRSA arn") {
+		t.Fatalf("text %q, %v", out, err)
+	}
+	for format, want := range map[string]string{"json": `"state": "missing"`, "yaml": "state: missing"} {
+		if out, _, err := runRoot(t, d, nil, "block", "get", ref, "--detail", "install", "-o", format); err != nil || !strings.Contains(out, want) {
+			t.Fatalf("%s: %q, %v", format, out, err)
+		}
+	}
+	if _, _, err := runRoot(t, d, nil, "block", "get", "oci://r/missing@sha256:a", "--detail", "install"); err == nil {
+		t.Fatal("a refused read printed")
+	}
+	if _, _, err := runRoot(t, d, nil, "block", "get", ref, "--cluster", "eu-prod"); err == nil || !strings.Contains(err.Error(), "--detail install") {
+		t.Fatalf("--cluster without --detail install: %v", err)
 	}
 }
 

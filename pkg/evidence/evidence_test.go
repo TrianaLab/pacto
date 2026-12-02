@@ -669,6 +669,21 @@ func TestProvisionedWrapState(t *testing.T) {
 	}
 }
 
+// TestProvisionedConnectionSecret: the connection Secret is a Kubernetes
+// object name or nothing, never a value.
+func TestProvisionedConnectionSecret(t *testing.T) {
+	for _, s := range []string{"", "orders-db-production", "a.b"} {
+		if err := ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, ConnectionSecret: s}); err != nil {
+			t.Errorf("secret %q refused: %v", s, err)
+		}
+	}
+	for _, s := range []string{"Orders", "a=b", "-a", strings.Repeat("a", 254)} {
+		if ValidateProvisioned(ProvisionedObservation{Provider: "acme-db", Phase: PhaseReady, ConnectionSecret: s}) == nil {
+			t.Errorf("secret %q accepted", s)
+		}
+	}
+}
+
 // TestConfigurationMismatchesRoundTrip: parameter mismatches survive the
 // strict decode, and a conformant observation carries none on the wire.
 func TestConfigurationMismatchesRoundTrip(t *testing.T) {

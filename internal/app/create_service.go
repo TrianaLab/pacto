@@ -998,26 +998,18 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 // pacto.yaml and environment files: per offering its configurations' values
 // and each environment's values for them.
 func draftPicks(b *contract.Bundle, consumable map[string]CreateOffering) ([]OfferingPick, error) {
-	d := &createDoc{c: CreateFrom{Consumable: consumable}, envFiles: map[string]map[string]any{}}
-	_ = contract.DecodeYAML(b.RawYAML, &d.doc) // ponytail: the pulled bundle parsed
-	if err := d.readEnvFiles(b.FS); err != nil {
+	d := &createDoc{c: CreateFrom{Consumable: consumable}}
+	claims, err := contract.ClaimsOf(b.Contract, b.FS)
+	if err != nil {
 		return nil, err
 	}
 	byName := map[string]*OfferingPick{}
-	for _, cfg := range d.configurations() {
-		values, _ := cfg["values"].(map[string]any)
-		cfgName, _ := cfg["name"].(string)
-		envs := map[string]map[string]any{}
-		for env, file := range d.envFiles {
-			if v, ok := file[cfgName].(map[string]any); ok {
-				envs[env] = v
-			}
-		}
+	for _, c := range claims {
 		// Every configuration of a consumable offering is a pick, a pick with
 		// no values included, so an offering the agent added with nothing set
 		// is added again. Any other ref is the golden path's own, or content
 		// it never had, which the regenerated folder leaves out.
-		name := d.offeringOf(cfg)
+		name := d.offeringOf(map[string]any{"ref": c.Ref})
 		if name == "" {
 			continue
 		}
@@ -1026,8 +1018,8 @@ func draftPicks(b *contract.Bundle, consumable map[string]CreateOffering) ([]Off
 			p = &OfferingPick{Offering: name, Values: map[string]any{}, Environments: map[string]map[string]any{}}
 			byName[name] = p
 		}
-		maps.Copy(p.Values, values)
-		for env, v := range envs {
+		maps.Copy(p.Values, c.Values)
+		for env, v := range c.Environments {
 			if p.Environments[env] == nil {
 				p.Environments[env] = map[string]any{}
 			}

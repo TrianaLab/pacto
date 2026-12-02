@@ -122,8 +122,11 @@ func TestBlockGetRoute(t *testing.T) {
 		getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusOK, &d)
 		return d
 	}
-	if d := get(""); d.Name != "pg" || len(d.Setup) != 1 || d.Fields != nil {
+	if d := get(""); d.Name != "pg" || len(d.Setup) != 1 || d.SchemaFields != nil {
 		t.Errorf("summary = %+v", d)
+	}
+	if d := get("&detail=schema"); d.Schema["type"] != "object" || d.SchemaFields == nil || d.SchemaFields.Completeness != "complete" {
+		t.Errorf("schema = %+v %+v", d.Schema, d.SchemaFields)
 	}
 	want := map[string]any{}
 	_ = json.Unmarshal(block.InputSchema(testBlock(t, "x")), &want)
@@ -147,29 +150,51 @@ func TestBlockGetRoute(t *testing.T) {
 	expectStatus(t, blockHost(t, false)+"/api/block/get?ref="+url.QueryEscape("oci://reg.io/acme/gone:1.0.0@sha256:d"), http.StatusNotFound)
 }
 
-// TestBlockGetSchemaRoute: detail schema answers one page of fields,
+// TestBlockGetNarrowsItsDetail: detail schema answers one page of fields,
 // paged by a cursor tied to the same ref and path and narrowed by path;
-// path outside detail schema, a cursor of another path and a path that
-// names no field are refused (C45).
-func TestBlockGetSchemaRoute(t *testing.T) {
+// install reads a producer only; cluster narrows install, and path, cursor
+// and limit page schema. A cursor of another path and a path that names no
+// field are refused (C45).
+func TestBlockGetNarrowsItsDetail(t *testing.T) {
 	base := blockHost(t, true)
-	get := func(q string) BlockDetail {
+	get := func(q string) *block.SchemaDetail {
 		var d BlockDetail
 		getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusOK, &d)
-		return d
+		if d.SchemaFields == nil {
+			t.Fatalf("%s: no schemaFields", q)
+		}
+		return d.SchemaFields
 	}
-	first := get("&detail=schema&pageSize=1")
-	if len(first.Fields) != 1 || first.NextCursor == "" {
+	first := get("&detail=schema&limit=1")
+	if len(first.Fields) != 1 || first.Next == "" {
 		t.Errorf("schema = %+v", first)
 	}
-	if d := get("&detail=schema&pageSize=1&cursor=" + first.NextCursor); len(d.Fields) != 1 || d.Fields[0].Path == first.Fields[0].Path || d.NextCursor != "" {
+	if d := get("&detail=schema&limit=1&cursor=" + url.QueryEscape(first.Next)); len(d.Fields) != 1 || d.Fields[0].Path == first.Fields[0].Path || d.Next != "" {
 		t.Errorf("schema page 2 = %+v", d)
 	}
-	if d := get("&detail=schema&path=storageGi"); len(d.Fields) != 1 || d.Fields[0].Path != "storageGi" {
+	if d := get("&detail=schema&path=storageGi&limit=5"); len(d.Fields) != 1 || d.Fields[0].Path != "storageGi" {
 		t.Errorf("schema storageGi = %+v", d)
 	}
-	for _, q := range []string{"&detail=code&path=storageGi", "&detail=schema&path=region&cursor=" + first.NextCursor, "&detail=schema&path=nope"} {
+	for _, q := range []string{"&detail=install", "&detail=schema&cluster=hub", "&path=storageGi", "&detail=code&path=storageGi",
+		"&detail=schema&path=region&cursor=" + url.QueryEscape(first.Next), "&detail=schema&path=nope"} {
 		expectStatus(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+q, http.StatusUnprocessableEntity)
+	}
+}
+
+// TestBlockViewNamesProducersPerEnvironment: an offering's producer
+// requirements carry the environments they make it in, or the detection
+// that observed them, and the view says where its claims render.
+func TestBlockViewNamesProducersPerEnvironment(t *testing.T) {
+	b := testBlock(t, "reg.io/acme/pg")
+	b.Requires = []block.Requirement{{Kind: block.RequirementProducer, Name: "production", Ref: "reg.io/p@sha256:a", Environments: []string{"production"}},
+		{Kind: block.RequirementProducer, Name: "cnpg", Observed: "k8s:db/cnpg"}}
+	b.Files[block.ProducersFile] = []byte("producers: {production: \"reg.io/p@sha256:a\"}\nrendersOn: control-plane\n")
+	v := blockViewOf(b)
+	if v.RendersOn != "control-plane" || v.Requires[0].Environments[0] != "production" || v.Requires[1].Observed != "k8s:db/cnpg" {
+		t.Fatalf("%+v", v)
+	}
+	if blockViewOf(testBlock(t, "reg.io/acme/pg")).RendersOn != "" {
+		t.Fatal("a block with no producers file renders somewhere")
 	}
 }
 

@@ -753,10 +753,13 @@ tests:
       - matchRegex:
           path: 'spec.validations[?(@.message == "PointerGuarded: the delivery.pacto.trianalab.io/apply-ref label marks what applies a Pacto delivery pointer: only break-glass or the GitOps controller creates or deletes one. Next: pacto delivery propose --stage <stage> --to <digest>, or use break-glass")].expression'
           pattern: "request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && \\(request.operation != 'DELETE' && has\\(object.metadata.labels\\) && 'delivery.pacto.trianalab.io/managed-by' in object.metadata.labels"
-      # Only suspend, and only on an object it created, besides break-glass.
+      # Only suspend and at most one connection patch, and only on an object it created, besides break-glass.
       - matchRegex:
           path: spec.validations[2].expression
           pattern: "variables.guarded.all\\(f, \\(f == 'suspend' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && has\\(oldObject.metadata.labels\\)"
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "\\(f == 'patches' && request.userInfo.username == 'system:serviceaccount:pacto-delivery:d-pacto-operator-delivery' && request.operation != 'CREATE' && .* && \\(!\\('patches' in object.spec\\) \\|\\| size\\(object.spec.patches\\) <= 1\\)\\)"
 
   - it: outside idp the applier policy admits no promoter lifecycle write
     documentSelector:

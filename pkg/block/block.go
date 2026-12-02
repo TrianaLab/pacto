@@ -180,10 +180,21 @@ type Facts struct {
 	// Trust is whose signatures are accepted; nil when no trust policy was
 	// read, which leaves every signature unknown.
 	Trust *Trust
+	// Producers is the packages installed on each member, by member name;
+	// nil when unread, which leaves whether a producer is installed unknown.
+	Producers map[string][]InstalledProducer
+	// Availability is the environments each offering is available in, by
+	// offering name; nil when unread (the platform map, 511-S9), which
+	// leaves an environment without a producer unknown.
+	Availability map[string][]string
 	// Allowed are the lists of the installation the values target; nil when
 	// none was read, which leaves every field closed against one unchecked.
 	Allowed *validation.AllowedLists
 }
+
+// InstalledProducer is one package a member's inventory reports installed,
+// Pacto's or not: its name, package, digest and health.
+type InstalledProducer struct{ Name, Package, Digest, Health string }
 
 // Input is everything one check needs: the block, the values a consumer
 // sets once and per environment, the facts and the consumer's other

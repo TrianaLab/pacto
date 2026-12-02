@@ -212,6 +212,9 @@ type PlanInput struct {
 	// an eval provider. A client plans with ClassPolicy.PlanGates, the types
 	// the chart publishes; nil sees none.
 	Gates map[string]Gate
+	// Place is where the Stage's claims can render and the producers each
+	// cluster holds (PlanSources.Place), read for a provision and a promote.
+	Place RenderPlace
 }
 
 // PlanFor predicts what the promoter will do with an operation: its intent digest,
@@ -288,7 +291,7 @@ func previewProvision(in PlanInput) *ProvisionPlan {
 		from = *in.ProvisionBase
 	}
 	p := PlanProvision(ProvisionInput{Environment: in.Stage.Environment, Namespace: in.Namespace, Service: in.Stage.Service,
-		From: from, To: in.To, Snapshot: in.Snapshot})
+		From: from, To: in.To, Snapshot: in.Snapshot, Place: in.Place})
 	if in.ProvisionBaseWhy != "" && len(offeringRefs(in.To)) > 0 {
 		p.Unknown = append(p.Unknown, "the revision the last provision handed off is unknown, so these are the changes from the running one: "+in.ProvisionBaseWhy)
 	}

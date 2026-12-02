@@ -1,0 +1,12 @@
+# A templating function step and a step with no input that is not
+# function-auto-ready: neither can be inventoried.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: templated}
+spec:
+  pipeline:
+  - step: render
+    functionRef: {name: function-go-templating}
+    input: {apiVersion: gotemplating.fn.crossplane.io/v1beta1, kind: GoTemplate}
+  - step: mystery
+    functionRef: {name: function-mystery}

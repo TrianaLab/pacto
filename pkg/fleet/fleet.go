@@ -1881,6 +1881,11 @@ type FleetSnapshot struct {
 	// with a hidden replacement whose link is not a Pacto target, so it keeps
 	// the field provenance the unrestricted view gives it.
 	hiddenHandovers map[ServiceKey]bool
+	// secretReaders is, per service, what Build read of the Secrets its
+	// workloads reference (see indexSecretReaders); secretRefsCapped says a
+	// reader kept only some refs, so a missing one is unknown.
+	secretReaders    map[ServiceKey]*secretReading
+	secretRefsCapped bool
 	// UncontractedCallers are observed callers with no contract of a service
 	// that has one. Sorted by (ToService, Caller).
 	UncontractedCallers []UncontractedCaller `json:"uncontractedCallers,omitempty"`
@@ -2063,6 +2068,9 @@ type ProvisioningRecord struct {
 	// Wrap is the report's wrap state for a wrapped workload adopted
 	// read-only (evidence.WrapObserve or WrapReadyToManage).
 	Wrap string `json:"wrap,omitempty"`
+	// ConnectionSecret is the Secret the report says the connection keys
+	// land in, for an offering that gives its keys to the workload.
+	ConnectionSecret string `json:"connectionSecret,omitempty"`
 	// ExpiresAt and Reason are the report's own statements: when the resource
 	// stops being usable unless renewed, and why it is not Ready.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`

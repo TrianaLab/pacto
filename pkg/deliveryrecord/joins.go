@@ -164,9 +164,14 @@ func (jr *joinRead) read(ctx context.Context) {
 	default:
 		jr.note(fleet.LimitationSourcePartial, jr.in.PolicyWhy, false)
 	}
-	uids, ok := jr.listClusters(ctx)
+	uids, hub, ok := jr.listClusters(ctx)
 	if !ok {
 		return
+	}
+	if hub {
+		if c := jr.candidate(ctx, jr.in.Hub); c.SelfSigned {
+			jr.list.HubKeyID, jr.list.Hub.Name = c.Join.KeyID, cmp.Or(jr.list.Hub.Name, c.Join.Name)
+		}
 	}
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(joinReadsAtOnce)
@@ -201,8 +206,8 @@ func (jr *joinRead) read(ctx context.Context) {
 }
 
 // listClusters lists the cluster UIDs that publish to the repository, the
-// hub's own left out.
-func (jr *joinRead) listClusters(ctx context.Context) ([]string, bool) {
+// hub's own left out, and whether the hub publishes there too.
+func (jr *joinRead) listClusters(ctx context.Context) ([]string, bool, bool) {
 	path := jr.in.Repository
 	repo, err := jr.in.Open(path)
 	var tags []string
@@ -213,24 +218,27 @@ func (jr *joinRead) listClusters(ctx context.Context) ([]string, bool) {
 	switch {
 	case denied(err):
 		jr.note(fleet.LimitationSourceUnavailable, "no pull credential reads "+path+": on a hub dashboard, add a pull-only Secret for it to dashboard.ociSecrets", true)
-		return nil, false
+		return nil, false, false
 	case err != nil:
 		jr.note(fleet.LimitationSourceUnavailable, "the clusters in "+path+" could not be listed: "+err.Error(), true)
-		return nil, false
+		return nil, false, false
 	case truncated:
 		jr.note(fleet.LimitationTargetSnapshotBound, path+" holds more tags than a read lists; the clusters past them are unknown", true)
 	}
 	jr.repo = repo
 	var uids []string
+	hub := false
 	for _, t := range tags {
 		if uid := strings.TrimPrefix(t, delivery.TargetSnapshotTagPrefix); uid != jr.in.Hub {
 			uids = append(uids, uid)
+		} else {
+			hub = true
 		}
 	}
 	if in := jr.in.Include; in != "" && in != jr.in.Hub && !slices.ContainsFunc(uids, func(u string) bool { return strings.HasPrefix(u, in) }) {
 		uids = append(uids, in) // its tag may be gone, its records not
 	}
-	return uids, true
+	return uids, hub, true
 }
 
 // denied reports whether err is a registry's 401 or 403.

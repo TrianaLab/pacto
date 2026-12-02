@@ -41,6 +41,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
 // Defaults of a Runner's durations.
@@ -51,7 +52,8 @@ const (
 )
 
 // StateKey is the key of the state ConfigMap that holds the seq of the last
-// intent the adapter applied.
+// intent the adapter applied from the cluster's own intent stream; the seq
+// of a hand-off stream is under StateKey.<member uid> (stateKey).
 const StateKey = "lastSeq"
 
 // maxPending bounds the reports kept for the next tick while the Evidence
@@ -77,8 +79,12 @@ type Runner struct {
 	// Repo is the records repository the recorder pushes intents to.
 	Repo *remote.Repository
 	// Verify verifies an intent as a record of the cluster's intent stream
-	// (LoadVerifier): only provision-scoped keys.
+	// or of one of its Handoffs (LoadVerifier): only provision-scoped keys.
 	Verify delivery.Verifier
+	// Handoffs are the streams members hand this cluster, a hub, their
+	// control-plane changes on (delivery.ProvisionHandoffStream), each one
+	// a member recorder key in Verify is scoped to.
+	Handoffs []string
 	// Cluster is this cluster's uid.
 	Cluster string
 	// Dynamic reads the XRDs and reads and writes the objects.
@@ -110,9 +116,9 @@ type Runner struct {
 	// applied is what the adapter last reported of each object it applied,
 	// by namespace/name: its phase, reason and expiry, and when.
 	applied map[string]appliedTrack
-	// failedSeq is the intent the last ticks failed on, failedTries how
-	// many in a row.
-	failedSeq   int64
+	// failed is the intent (stream and seq) the last ticks failed on,
+	// failedTries how many in a row.
+	failed      string
 	failedTries int
 }
 
@@ -165,13 +171,26 @@ func (r *Runner) Tick(ctx context.Context) error {
 	return nil
 }
 
-// applyIntents applies the intents above the last applied seq.
+// applyIntents applies the intents above the last applied seq of the
+// cluster's own intent stream and of each hand-off stream. A failed stream
+// never holds back the others.
 func (r *Runner) applyIntents(ctx context.Context) error {
-	last, err := r.lastSeq(ctx)
+	streams := append([]string{delivery.ProvisionIntentStream(r.Cluster)}, r.Handoffs...)
+	errs := make([]error, 0, len(streams))
+	for _, stream := range streams {
+		errs = append(errs, r.applyStream(ctx, stream))
+	}
+	return errors.Join(errs...)
+}
+
+// applyStream applies the intents of stream above its last applied seq,
+// each change only where it renders: here.
+func (r *Runner) applyStream(ctx context.Context, stream string) error {
+	last, err := r.lastSeq(ctx, stream)
 	if err != nil {
 		return err
 	}
-	intents, gap, err := r.reader.ListProvisionIntents(ctx, r.Repo, r.Cluster, r.Verify, last)
+	intents, gap, err := r.reader.ListProvisionIntents(ctx, r.Repo, stream, r.Verify, last)
 	if err != nil {
 		return err
 	}
@@ -180,44 +199,56 @@ func (r *Runner) applyIntents(ctx context.Context) error {
 	}
 	if gap {
 		r.Log.Error(nil, "provision intents are missing: they are unreadable or past the listing bound, and are not applied",
-			"cluster", r.Cluster, "after", last, "next", intents[0].Intent.Seq)
+			"stream", stream, "after", last, "next", intents[0].Intent.Seq)
 	}
 	xrds, err := r.xrds(ctx)
 	if err != nil {
 		return err
 	}
 	for _, si := range intents {
-		outcomes := make([]outcome, len(si.Intent.Changes))
-		done := make([]bool, len(si.Intent.Changes))
-		// Every change is written before any is waited on: one may need an
-		// object a later change writes (a route needs its certificate's
-		// Secret), and waiting on it first would hold the intent for
-		// ReadyBound. A delete, or a change that may not run, ends here.
-		for _, wait := range []bool{false, true} {
-			for i, c := range si.Intent.Changes {
-				if done[i] {
-					continue
-				}
-				o, err := r.change(ctx, si.Intent, c, xrds, wait)
-				if err != nil {
-					if o, err = r.giveUp(si.Intent.Seq, err); err != nil {
-						return err
-					}
-				}
-				outcomes[i] = o
-				done[i] = wait || o.why != "" || c.Action == delivery.ProvisionDelete
-			}
+		outcomes, err := r.runIntent(ctx, stream, si.Intent, xrds)
+		if err != nil {
+			return err
 		}
 		// Reported once the whole intent ran, so a retried intent never
 		// reports the changes that already ran twice.
 		for i, c := range si.Intent.Changes {
-			r.report(si.Intent, c, outcomes[i])
+			if si.Intent.RendersAt(c.ProvisionChange, r.Cluster) {
+				r.report(si.Intent, c, outcomes[i])
+			}
 		}
-		if err := r.setLastSeq(ctx, si.Intent.Seq); err != nil {
+		if err := r.setLastSeq(ctx, stream, si.Intent.Seq); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// runIntent runs the changes of p that render here and says how each
+// came out; an error is a change to retry on the next tick.
+func (r *Runner) runIntent(ctx context.Context, stream string, p delivery.ProvisionIntent, xrds []unstructured.Unstructured) ([]outcome, error) {
+	outcomes := make([]outcome, len(p.Changes))
+	done := make([]bool, len(p.Changes))
+	// Every change is written before any is waited on: one may need an
+	// object a later change writes (a route needs its certificate's
+	// Secret), and waiting on it first would hold the intent for
+	// ReadyBound. A delete, or a change that may not run, ends here.
+	for _, wait := range []bool{false, true} {
+		for i, c := range p.Changes {
+			if done[i] || !p.RendersAt(c.ProvisionChange, r.Cluster) {
+				continue
+			}
+			o, err := r.change(ctx, p, c, xrds, wait)
+			if err != nil {
+				if o, err = r.giveUp(stream, p.Seq, err); err != nil {
+					return nil, err
+				}
+			}
+			outcomes[i] = o
+			done[i] = wait || o.why != "" || c.Action == delivery.ProvisionDelete
+		}
+	}
+	return outcomes, nil
 }
 
 // MaxIntentTries is how many ticks in a row one intent may fail before the
@@ -227,11 +258,11 @@ func (r *Runner) applyIntents(ctx context.Context) error {
 const MaxIntentTries = 10
 
 // giveUp is what a change that failed with err comes to: retried (err
-// returned) until the intent at seq failed MaxIntentTries ticks in a row,
-// or at once when the API refused the request itself, and then why.
-func (r *Runner) giveUp(seq int64, err error) (outcome, error) {
-	if r.failedSeq != seq {
-		r.failedSeq, r.failedTries = seq, 0
+// returned) until the intent at seq of stream failed MaxIntentTries ticks
+// in a row, or at once when the API refused the request itself, and then why.
+func (r *Runner) giveUp(stream string, seq int64, err error) (outcome, error) {
+	if key := stream + "@" + strconv.FormatInt(seq, 10); r.failed != key {
+		r.failed, r.failedTries = key, 0
 	}
 	r.failedTries++
 	switch {
@@ -288,10 +319,10 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	}
 	expires, unreadExpiry := statusExpiry(obj)
 	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
+	r.track(c.Namespace+"/"+c.Name, o) // observeApplied reports it again only once its phase, reason or expiry changes
 	if o.phase == evidence.PhaseReady {
-		o.mismatches = Mismatches(c.Values, obj, sch.sensitive)
+		return r.ready(o, c, obj, sch), nil
 	}
-	r.track(c.Namespace+"/"+c.Name, o)
 	return o, nil
 }
 
@@ -363,6 +394,24 @@ func (r *Runner) observeApplied(ctx context.Context) {
 	}
 }
 
+// ready is what the Ready object obj of c comes to: the paths where it
+// differs from the declared values, and each composed kind outside the
+// offering's allowlist as a resources. path; unknown when what it composed
+// cannot be read.
+func (r *Runner) ready(o outcome, c delivery.ProvisionIntentChange, obj *unstructured.Unstructured, sch offeringSchema) outcome {
+	extra, known := ComposedOutsideAllowlist(obj, c.Creates)
+	if !known {
+		return outcome{why: "the composed resources of " + o.ref + " cannot be read, so whether they stay inside the offering's allowlist is unknown"}
+	}
+	if len(extra) > 0 {
+		r.Log.Info("composed resources outside the offering's allowlist", "resource", o.ref, "code", refusal.ProducerResourceNotAllowed, "kinds", extra)
+	}
+	o.mismatches = append(Mismatches(c.Values, obj, sch.sensitive), extra...)
+	slices.Sort(o.mismatches)
+	o.mismatches = o.mismatches[:min(len(o.mismatches), evidence.MaxProvisionMismatches)]
+	return o
+}
+
 // renderedBy names the object each configuration of p's consumer renders
 // in p's environment (delivery.ResourceName), none for one p deletes.
 func renderedBy(p delivery.ProvisionIntent) func(string) (string, bool) {
@@ -383,7 +432,11 @@ func (r *Runner) write(ctx context.Context, ri dynamic.ResourceInterface, existi
 	if ok, why := Writable(existing, c.Action, c.ProvisionChange, p.Service, p.Environment, p.Seq); !ok {
 		return why, nil
 	}
-	obj, err := Render(c.ProvisionChange, c.Values, sch.classes, p.Service, p.Environment, p.Seq, p.Record, xrds)
+	values, why := BindIdentity(c.Values, sch.identityField, c.ServiceAccount)
+	if why != "" {
+		return why, nil
+	}
+	obj, err := Render(c.ProvisionChange, values, sch.classes, p.Service, p.Environment, p.Seq, p.Record, xrds)
 	if err != nil {
 		return err.Error(), nil
 	}
@@ -552,7 +605,7 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
 			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
-			ExpiresAt: o.expiresAt, Reason: o.reason}, prov)
+			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error
@@ -655,13 +708,28 @@ func (r *Runner) state(ctx context.Context) (*corev1.ConfigMap, error) {
 	return cm, nil
 }
 
-// lastSeq is the seq of the last intent applied, 0 for none.
-func (r *Runner) lastSeq(ctx context.Context) (int64, error) {
+// stateKey is the state ConfigMap key of the seq of stream: StateKey for the
+// cluster's own intent stream, StateKey.<member uid> for a hand-off stream.
+func (r *Runner) stateKey(stream string) string {
+	member, ok := strings.CutPrefix(stream, delivery.ProvisionIntentStream(r.Cluster)+"/")
+	if !ok {
+		return StateKey
+	}
+	return StateKey + "." + strings.Map(func(c rune) rune {
+		if c == '-' || c == '.' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
+			return c
+		}
+		return '_'
+	}, member)
+}
+
+// lastSeq is the seq of the last intent of stream applied, 0 for none.
+func (r *Runner) lastSeq(ctx context.Context, stream string) (int64, error) {
 	cm, err := r.state(ctx)
 	if err != nil {
 		return 0, err
 	}
-	v, ok := cm.Data[StateKey]
+	v, ok := cm.Data[r.stateKey(stream)]
 	if !ok {
 		return 0, nil
 	}
@@ -672,8 +740,8 @@ func (r *Runner) lastSeq(ctx context.Context) (int64, error) {
 	return seq, nil
 }
 
-// setLastSeq records seq as the last intent applied.
-func (r *Runner) setLastSeq(ctx context.Context, seq int64) error {
+// setLastSeq records seq as the last intent of stream applied.
+func (r *Runner) setLastSeq(ctx context.Context, stream string, seq int64) error {
 	cm, err := r.state(ctx)
 	if err != nil {
 		return err
@@ -681,7 +749,7 @@ func (r *Runner) setLastSeq(ctx context.Context, seq int64) error {
 	if cm.Data == nil {
 		cm.Data = map[string]string{}
 	}
-	cm.Data[StateKey] = strconv.FormatInt(seq, 10)
+	cm.Data[r.stateKey(stream)] = strconv.FormatInt(seq, 10)
 	if err := r.Client.Update(ctx, cm); err != nil {
 		return fmt.Errorf("record the adapter state: %w", err)
 	}

@@ -90,7 +90,7 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 	consumer := q.snap.Services[k.from]
 	it := AttentionItem{Entity: serviceEntityRef(consumer), Service: string(k.from), Category: categoryProvisioning, Source: st.Source}
 	var state string
-	it.Severity, it.Code, it.Summary, state = provisioningItemKind(st, current, q.snap.GeneratedAt)
+	it.Severity, it.Code, it.Summary, state = provisioningItemKind(st, current, consumer.Name, q.snap.GeneratedAt)
 	if it.Code == "" {
 		return AttentionItem{}, false
 	}
@@ -108,8 +108,9 @@ func (q *Query) provisioningItem(k provisioningUseKey, st ProvisioningStatus, cu
 }
 
 // provisioningItemKind is the severity, code, summary and label state of the
-// attention item st needs; an empty code when it needs none.
-func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, now time.Time) (severity, code, summary, state string) {
+// attention item st of consumer's resource needs; an empty code when it
+// needs none.
+func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, consumer string, now time.Time) (severity, code, summary, state string) {
 	switch {
 	case st.Phase == "Failed":
 		return severityError, codeProvisioningFailed, "Resource failed to provision", " is Failed"
@@ -120,6 +121,11 @@ func provisioningItemKind(st ProvisioningStatus, current *ContractRevision, now 
 		}
 		return severityWarning, codeProvisioningNonconformant, "Resource differs from its request",
 			" differs from its request at " + strings.Join(st.Mismatches, ", ")
+	case st.Wired == wiredNo:
+		// No new code: an unwired Secret is the provisioning family's
+		// nonconformance, with its own reason line.
+		return severityWarning, codeProvisioningNonconformant, "Workload does not read its connection Secret",
+			" is Ready, and no workload of " + consumer + " references its connection Secret"
 	case st.Stale && current != nil && st.Revision != nil && st.Revision.Key == string(current.Key):
 		return severityWarning, codeProvisioningStale, "Resource status is stale", " has a stale report"
 	case st.ExpiresAt != nil && !st.ExpiresAt.After(now):

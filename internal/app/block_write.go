@@ -11,9 +11,11 @@ import (
 
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/signing"
@@ -175,4 +177,52 @@ func (s *Service) draftAcceptance(ctx context.Context, res *AcceptResult, r deli
 // applyBundle is pacto publish's write of a service's own bundle.
 func applyBundle(ctx context.Context, reg publish.Registry, tools publish.Tools, in publish.Input) (*publish.Result, error) {
 	return publish.Apply(ctx, reg, tools, in)
+}
+
+// publishProducer pushes a producer's files to repo as one artifact (the
+// declaration typed producer.MediaType, each hosted file a layer of its
+// own) signed by the person who logged in, and tags it version only once
+// it carries exactly that person's verified signature. A signer that names
+// no person (a key, an ambient token, an agent) publishes no producer, and
+// a version repo already holds is VersionConflict.
+func (s *Service) publishProducer(ctx context.Context, repo, version string, files map[string][]byte, a block.Approval) (block.Ref, error) {
+	req := BlockCallerOf(ctx).Declare
+	reg := s.store(req)
+	c, err := s.declareSigner(ctx, req.Signing, a.Agent)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	if !c.MayDeclare {
+		return block.Ref{}, refusal.New(refusal.PersonSigningUnavailable, "--sign-key", "a producer is published signed by a person: "+c.Why)
+	}
+	switch head, err := reg.Head(ctx, repo+":"+version); {
+	case err != nil:
+		return block.Ref{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+":"+version+": "+err.Error())
+	case head != nil:
+		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", repo+" already holds version "+version+": set the next version")
+	}
+	img := publish.FilesArtifact(producer.MediaType, files, func(p string) string {
+		if p == producer.File {
+			return producer.MediaType
+		}
+		return producer.FileMediaType
+	})
+	digest, err := reg.Write(ctx, repo, img)
+	if err == nil {
+		err = publish.SignDigest(ctx, reg, c.Signer, repo, digest)
+	}
+	if err != nil {
+		return block.Ref{}, fmt.Errorf("writing %s: %w", repo, err)
+	}
+	got, err := publish.SignersOf(ctx, reg, c.Signer.Root, req.Signing.RekorURL != "", repo, digest)
+	if err == nil {
+		err = sameSigner(c.Identity, got)
+	}
+	if err != nil {
+		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "nothing was tagged: "+err.Error())
+	}
+	if err := reg.Tag(ctx, repo, digest, version); err != nil {
+		return block.Ref{}, fmt.Errorf("tagging %s@%s %s: %w", repo, digest, version, err)
+	}
+	return block.Ref{Repo: repo, Version: version, Digest: digest}, nil
 }

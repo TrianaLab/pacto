@@ -31,6 +31,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/tuf"
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -67,6 +68,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/nodeagent"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/offeringpublish"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/scope"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/targetsnapshot"
@@ -185,6 +187,7 @@ type options struct {
 	allowed              *pvalidation.AllowedLists
 	crossplaneOfferings  bool
 	adapter              adapterOptions
+	producerInstaller    installerOptions
 	idpInstalls          idpinstalls.Installer
 	registryPullSecret   string
 	registryPushPrefixes []string
@@ -545,6 +548,7 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services. "+
 			"Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions.")
 	bindAdapterFlags(fs, &o.adapter)
+	bindInstallerFlags(fs, &o.producerInstaller)
 	bindIdpInstallFlags(fs, &o.idpInstalls)
 	fs.BoolVar(&o.memberRequests, "member-requests", false,
 		"Take member requests: the elected leader reads this cluster's request stream in <registry>/pacto-targets and "+
@@ -1008,7 +1012,88 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		return fmt.Errorf("failed to add evidence reconciler: %w", err)
 	}
 
+	if err := addProducerInstaller(mgr, o, namespace, evidenceCfg); err != nil {
+		return err
+	}
 	return addNodeAgent(mgr, o, namespace)
+}
+
+// installerOptions are the producer installer flags (profile idp).
+type installerOptions struct {
+	auto       bool
+	image      string
+	publishers string
+	resources  component.Resources
+}
+
+func bindInstallerFlags(fs *flag.FlagSet, p *installerOptions) {
+	fs.BoolVar(&p.auto, "producer-installer-auto", false,
+		"Profile idp: run the producer installer Deployment only while "+evidence.PackagesAPI+" is served. It installs the "+
+			"verified producers that name this cluster. Off removes the Deployment, never a package.")
+	fs.StringVar(&p.image, "producer-installer-image", "",
+		"The delivery image the installer runs (/producer-installer). Required with --producer-installer-auto.")
+	fs.StringVar(&p.publishers, "producer-installer-publishers", "",
+		"The ConfigMap, in the operator's namespace, the chart renders with the signers trusted for producer. "+
+			"Required with --producer-installer-auto.")
+	bindResourceFlags(fs, &p.resources, "producer-installer", "producer installer")
+}
+
+// addProducerInstaller adds the producer installer gate: on under --producer-installer-auto, else an Off one that
+// removes the Deployment an earlier configuration applied (none without OPERATOR_DEPLOYMENT_NAME). The operator
+// reads the trusted publishers and the verified producers, and writes the accepted ConfigMap; the installer writes
+// neither.
+func addProducerInstaller(mgr ctrl.Manager, o *options, namespace string, cfg evidence.Config) error {
+	p, fullname := o.producerInstaller, os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	in := &evidence.Installer{Reader: mgr.GetAPIReader(), Client: mgr.GetClient(), Config: cfg, Fullname: fullname,
+		Image: p.image, Registry: o.registry, Served: detection.ServedFor(mgr.GetConfig()), Resources: p.resources,
+		Off: !p.auto}
+	switch {
+	case !p.auto && fullname == "":
+		return nil
+	case !p.auto:
+		return mgr.Add(in)
+	case p.image == "" || p.publishers == "" || o.registry == "" || fullname == "":
+		return errors.New("--producer-installer-auto needs --producer-installer-image, --producer-installer-publishers, " +
+			"--registry and OPERATOR_DEPLOYMENT_NAME")
+	case component.HasLatestTag(p.image):
+		return fmt.Errorf("producer installer image must not use 'latest' tag: %s", p.image)
+	}
+	if err := p.resources.Validate("producer installer"); err != nil {
+		return err
+	}
+	key, err := installkey.Read(context.Background(), mgr.GetAPIReader(), namespace, installkey.SecretName(fullname))
+	if err != nil {
+		return err
+	}
+	in.Key = key
+	publicGood, err := signing.PublicGoodRootReadOnly(tuf.DefaultMirror)
+	if err != nil {
+		return err
+	}
+	runner := &producerinstaller.Runner{Log: ctrl.Log.WithName("producer-installer")}
+	in.Packages = func(ctx context.Context, id string) ([]string, error) {
+		cm := &corev1.ConfigMap{}
+		if err := mgr.GetAPIReader().Get(ctx, client.ObjectKey{Namespace: namespace, Name: p.publishers}, cm); err != nil {
+			return nil, err
+		}
+		rules, err := producerinstaller.ParsePublishers([]byte(cm.Data[evidence.PublishersFile]))
+		if err != nil {
+			return nil, err
+		}
+		// The installer verifies with the same root: the chart's trusted root, else public-good Sigstore.
+		tm := publicGood
+		if raw := strings.TrimSpace(cm.Data[evidence.TrustedRootFile]); raw != "" {
+			if tm, err = root.NewTrustedRootFromJSON([]byte(raw)); err != nil {
+				return nil, fmt.Errorf("the producer trusted root: %w", err)
+			}
+		}
+		if err := runner.UseRegistry(o.registry, authn.DefaultKeychain, oci.EnvInsecureRegistries(), tm); err != nil {
+			return nil, err
+		}
+		runner.Publishers = rules
+		return runner.Packages(ctx, id)
+	}
+	return mgr.Add(in)
 }
 
 // newDetector is the operator's detector, nil without OPERATOR_DEPLOYMENT_NAME. It sets lastDetected to the

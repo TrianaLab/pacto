@@ -224,7 +224,10 @@ its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
 (none when it declares none). --path narrows the answer to one field and
-the fields under it.
+the fields under it. --detail install, for a producer, answers per member it
+installs on (--cluster narrows to one) whether the member holds it, the
+manifests the installer applies there and the cloud identity it runs under,
+never a credential.
 
 ```
 pacto block get <oci://repo:version@digest | kind/name> [flags]
@@ -238,16 +241,20 @@ pacto block get <oci://repo:version@digest | kind/name> [flags]
 
   # The setup steps of the dns-record offering on AWS
   pacto block get offering/dns-record --registry ghcr.io/acme --setup aws
+
+  # Read what installing a producer takes on one member
+  pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... --detail install --cluster eu-prod -o yaml
 ```
 
 **Flags:**
 
 ```
+      --cluster string      with --detail install, the one member to read
       --cursor string       with --detail schema, the cursor the previous page printed
-      --detail string       what to read: block (the block) or schema (its fields, explained) (default "block")
+      --detail string       what to read: block (the block), schema (its fields, explained) or install (for a producer, what installing it takes per member) (default "block")
   -h, --help[=true|false]   help for get
       --limit int           with --detail schema, the most fields on one page (at most 50)
-  -o, --output string       output: text or json; with --detail schema also yaml (default "text")
+  -o, --output string       output: text or json; with --detail schema or install also yaml (default "text")
       --path string         with --detail schema, the field to explain and the fields under it
       --registry string     the registry whose organization index a kind/name is looked up in, as host/path
       --setup string        print the block's setup steps for this provider (aws, azure, gcp, generic)
@@ -304,8 +311,12 @@ pacto block list [flags]
 
 Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
-digest pacto block publish binds to. The kind is service, offering or
-golden-path; the name is the block's.
+digest pacto block publish binds to. The kind is service, offering,
+golden-path or producer; the name is the block's.
+
+A producer takes its spec fields as values (type, package pinned by digest,
+dependencies, install, identity, hosted) and resolves each member it installs
+on to that member's installation key on the hub the current context reaches.
 
 Starts: workload:&lt;name&gt; declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -376,6 +387,9 @@ pacto block plan <kind>[/<name>] [flags]
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
+
+  # Plan installing provider-aws on the member eu-prod
+  pacto block plan producer/provider-aws --registry ghcr.io/acme --values-json '{"package":"ghcr.io/acme/packages/provider-aws:v1.14.0@sha256:...","install":[{"member":"eu-prod"}]}'
 
   # Plan moving the service in this folder to the newest revision of its golden path
   pacto block plan golden-path --upgrade-origin --dir .
@@ -554,6 +568,12 @@ of a published offering on that Stage, never in production: a provision
 operation, proposed with your identity, that the adapter deletes once it
 expires.
 
+With --attached-policy and --cluster, it checks a producer's cloud policy
+instead: the policy you exported, with your own cloud tools, from the identity
+the producer runs under on that member, against the least-privilege policy
+Pacto generates from the offerings that use it. An action beyond it fails the
+check; one it lacks is reported. Pacto never reads your cloud account.
+
 A check that does not run, or cannot be judged on what was read (a signature
 nobody verified), keeps the verdict incomplete, never passed. A failed check
 exits 1.
@@ -573,6 +593,9 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 
   # Test the plan you reviewed
   pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:...
+
+  # Check the policy attached to provider-aws's identity on eu-prod
+  pacto block test producer/provider-aws --registry ghcr.io/acme --cluster eu-prod --attached-policy attached.json
 ```
 
 **Flags:**
@@ -580,11 +603,13 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 ```
       --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
       --action string                    what the change does to the block: edit (the default), delete or retire
+      --attached-policy string           a producer's cloud policy you exported from its identity, to check against the generated one
       --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
       --break string                     with no start, accept the break this provider version announces, as <provider>@<version>
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
       --class string                     with --sandbox, the class the test instance asks for; needed when the offering declares no default class
+      --cluster string                   with --attached-policy, the member whose identity the policy is attached to
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file

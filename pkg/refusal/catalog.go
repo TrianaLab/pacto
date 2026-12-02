@@ -96,16 +96,19 @@ const (
 	ObjectNotLabeled       Code = "ObjectNotLabeled"
 
 	// Provision family: the provision gate.
-	OfferingNotAccepted     Code = "OfferingNotAccepted"
-	DestructiveNeedsPerson  Code = "DestructiveNeedsPerson"
-	ProviderCannotSatisfy   Code = "ProviderCannotSatisfy"
-	ProvisionTooLarge       Code = "ProvisionTooLarge"
-	ProvisionNotRunning     Code = "ProvisionNotRunning"
-	EnvironmentNotDeclared  Code = "EnvironmentNotDeclared"
-	WrapWouldChangeWorkload Code = "WrapWouldChangeWorkload"
-	NamespaceNotOwned       Code = "NamespaceNotOwned"
-	SandboxInProduction     Code = "SandboxInProduction"
-	RestoreNotAllowed       Code = "RestoreNotAllowed"
+	OfferingNotAccepted        Code = "OfferingNotAccepted"
+	DestructiveNeedsPerson     Code = "DestructiveNeedsPerson"
+	ProviderCannotSatisfy      Code = "ProviderCannotSatisfy"
+	ProvisionTooLarge          Code = "ProvisionTooLarge"
+	ProvisionNotRunning        Code = "ProvisionNotRunning"
+	EnvironmentNotDeclared     Code = "EnvironmentNotDeclared"
+	WrapWouldChangeWorkload    Code = "WrapWouldChangeWorkload"
+	NamespaceNotOwned          Code = "NamespaceNotOwned"
+	ProducerResourceNotAllowed Code = "ProducerResourceNotAllowed"
+	ProducerNeedsPerson        Code = "ProducerNeedsPerson"
+	ProducerNotInstalled       Code = "ProducerNotInstalled"
+	SandboxInProduction        Code = "SandboxInProduction"
+	RestoreNotAllowed          Code = "RestoreNotAllowed"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -116,6 +119,7 @@ const (
 	OfferingAcceptanceUnknown Code = "OfferingAcceptanceUnknown"
 	ParameterRequired         Code = "ParameterRequired"
 	BlockSignatureUnverified  Code = "BlockSignatureUnverified"
+	BlockPublisherNotTrusted  Code = "BlockPublisherNotTrusted"
 	OfferingWithoutProducer   Code = "OfferingWithoutProducer"
 	ProducerNotFound          Code = "ProducerNotFound"
 	ProducerVersionMissing    Code = "ProducerVersionMissing"
@@ -379,6 +383,9 @@ var catalog = []Entry{
 	{Code: EnvironmentNotDeclared, Family: FamilyProvision, Meaning: "Pacto checked the environments the contract declares and the one named is not among them", Next: "declare the environment in the contract", MCP: "pacto_edit"},
 	{Code: WrapWouldChangeWorkload, Family: FamilyProvision, Meaning: "Pacto checked the wrapped workload's render against what runs and managing it would change the workload", Next: "align the wrap's values with what runs; the workload stays observe-only until then", MCP: explain},
 	{Code: NamespaceNotOwned, Family: FamilyProvision, Meaning: "Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply", Next: "list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/<name>", MCP: "pacto_fleet_entities"},
+	{Code: ProducerResourceNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked every object kind the offering's producer can create, at any depth, against the offering's creates list, and one is outside it, grants access or cannot be inventoried", Next: "add the kind to the creates list of the offering, or remove it from the producer", MCP: "pacto_block_get"},
+	{Code: ProducerNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the members the producer change installs on, upgrades or removes from, and one hosts production or its environments cannot be told, which only a person decides", Next: "a person publishes the plan: pacto block publish producer/<name> --intent <digest>", MCP: "pacto_block_get", Person: true},
+	{Code: ProducerNotInstalled, Family: FamilyProvision, Meaning: "Pacto checked the packages a member reports installed and the producer it needs there is not among them", Next: "pacto block get <producer> --detail install --cluster <member>", MCP: "pacto_block_get"},
 	{Code: SandboxInProduction, Family: FamilyProvision, Meaning: "Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs", Next: "start the sandbox on a Stage of a development, staging or temporary environment: pacto block test <ref> --sandbox --stage <namespace>/<name>", MCP: explain},
 	{Code: RestoreNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the restore and it targets an existing namespace other than the one the backup came from, names a configuration whose offering keeps no backup or asks a snapshot or point in time the offering does not offer", Next: "restore into the namespace the backup came from, or into a new namespace a person names: pacto delivery plan --type restore", MCP: opPlan},
 
@@ -391,7 +398,8 @@ var catalog = []Entry{
 	{Code: OfferingAcceptanceUnknown, Family: FamilyParameters, Meaning: "Pacto checked the offerings you may consume and the list it read was partial: the offering may exist", Next: "pacto fleet offerings", MCP: "pacto_fleet_search"},
 	{Code: ParameterRequired, Family: FamilyParameters, Meaning: "Pacto checked the values against the offering's parameter schema and a required parameter is missing", Next: "set the parameter the path names", MCP: "pacto_check"},
 	{Code: BlockSignatureUnverified, Family: FamilyParameters, Meaning: "Pacto checked the block's signature and could not verify it, so a person decides whether to use it", Next: "add a template key that signs the block to the trust config (pacto init --from <ref> --trust <file>)", MCP: "pacto_block_get", Person: true},
-	{Code: OfferingWithoutProducer, Family: FamilyParameters, Meaning: "Pacto checked what produces the offering and its bundle neither names a producer in producers.yaml nor hosts one", Next: "create it here or pick an existing one: name the producer in producers.yaml as {name, ref} pinned to a digest, then plan again", MCP: "pacto_block_get"},
+	{Code: BlockPublisherNotTrusted, Family: FamilyParameters, Meaning: "Pacto checked the block's signer against the publishers this installation trusts", Next: "a person adds the publisher to blocks.publishers or imports once with --trust-publisher and --trust-issuer, or --trust-key", MCP: "pacto_block_get", Person: true},
+	{Code: OfferingWithoutProducer, Family: FamilyParameters, Meaning: "Pacto checked what produces the offering and its bundle neither names a producer in producers.yaml nor hosts one", Next: "create it here or pick an existing one: name a producer per environment in producers.yaml, each ref pinned to a digest, then plan again", MCP: "pacto_block_get"},
 	{Code: ProducerNotFound, Family: FamilyParameters, Meaning: "Pacto checked the registry for the producer the block names and it holds no such repository", Next: "point the producer ref at a published producer, pinned to its digest", MCP: "pacto_block_get"},
 	{Code: ProducerVersionMissing, Family: FamilyParameters, Meaning: "Pacto checked the producer the block names and its repository holds no such version", Next: "pin the producer ref to a version its repository holds", MCP: "pacto_block_get"},
 	{Code: SlotRequired, Family: FamilyParameters, Meaning: "Pacto checked the slots the block declares and a required one is empty", Next: "fill the slot with a block of the kind it names, pinned to its digest", MCP: "pacto_block_get"},

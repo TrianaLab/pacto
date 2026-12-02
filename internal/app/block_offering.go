@@ -58,7 +58,7 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 // inferred contribution: the installation the detection observed, which
 // Pacto never installs.
 func observedProducer(name, detection string) []byte {
-	return fmt.Appendf(nil, "producers:\n  - name: %q\n    observed: %q\n", name, detection)
+	return fmt.Appendf(nil, "observed:\n  name: %q\n  detection: %q\n", name, detection)
 }
 
 // offeringRequest is the caller's declare request accepting the offering c
