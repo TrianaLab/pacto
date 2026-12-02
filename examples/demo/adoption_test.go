@@ -26,7 +26,7 @@ func TestDemoShowsAdoption(t *testing.T) {
 	d.adoption()
 	var opts dashboard.Options
 	opts.Fleet = func(context.Context) (*fleet.Query, error) { return fleet.NewQuery(demoFleet(t)), nil }
-	d.wire(&opts)
+	d.wireFor("", &opts)
 	h := demoHandler(opts)
 
 	oci := wantAdoptionRows(t, h)
@@ -117,7 +117,7 @@ func TestDemoObserveClusterShowsFirstValue(t *testing.T) {
 	d.adoption()
 	q := fleet.NewQuery(demoFleet(t))
 	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}
-	d.wireObserve(&opts)
+	d.wireFor(demoObserveCluster, &opts)
 	if opts.InstallationConfig, err = demoInstallationConfig(demoObserveCluster); err != nil {
 		t.Fatal(err)
 	}

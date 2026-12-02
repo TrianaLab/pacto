@@ -180,6 +180,16 @@ func (d *demoDelivery) wireObserve(opts *dashboard.Options) {
 	opts.Adoptions = d.adoptions(false)
 }
 
+// wireFor serves cluster from opts: the observe cluster gets wireObserve,
+// every other one the full delivery of wire.
+func (d *demoDelivery) wireFor(cluster string, opts *dashboard.Options) {
+	if cluster == demoObserveCluster {
+		d.wireObserve(opts)
+		return
+	}
+	d.wire(opts)
+}
+
 // switchSource is what the promoter does once a person approved an adopt:
 // it switches the Application's source to the bundle digest, and Argo CD
 // keeps applying.

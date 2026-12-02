@@ -123,11 +123,7 @@ func main() {
 	// second demo cluster, which runs profile observe: no delivery, and the
 	// Overview's First value card.
 	cluster := js.Global().Get("__pactoCluster").String()
-	if cluster == demoObserveCluster {
-		d.wireObserve(&opts)
-	} else {
-		d.wire(&opts)
-	}
+	d.wireFor(cluster, &opts)
 	// Declare an inferred service from its page (source_declare.go): nobody
 	// signs in the demo, so Save draft keeps a draft-<n> in the tab.
 	// A claim of an external system is signed with the simulated sign-in and
