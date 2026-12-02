@@ -407,6 +407,25 @@ routes:
       - id: cost
         mock: h2:Cost last days · from OpenCost · as of Nov
         aboveFold: false
+    # the demo's payments-service claims one offering, has events in its Audit log and is costed this month: the same blocks
+    # in the demo's counts and date, each where its data puts it
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: infrastructure-claims
+        mock: h2:Infrastructure claim
+        aboveFold: true
+      - id: pacto-did
+        mock: h2:What Pacto did for you last hours
+      - id: needs-attention
+        mock: h2:Needs attention
+      - id: around-every-version
+        mock: h2:What is around payments-service, and does every version fit?
+      - id: audit-log
+        mock: h2:Audit log events about payments-service
+      - id: cost
+        mock: 'h2:Cost last days · from OpenCost · as of {mon}'
     actions:
       - 'Agent prompt: …'
       - Use an offering
@@ -727,6 +746,16 @@ routes:
       - id: audit-log
         mock: h2:Audit log about shipping
         aboveFold: false
+    # the demo's payments domain has events in its Audit log, where the mockup's shipping has none: the heading counts them
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: domains-serve-rely
+        mock: h2:Which domains does payments serve and rely on?
+        aboveFold: true
+      - id: audit-log
+        mock: h2:Audit log events about payments, newest
     actions:
       - See each service
       - '{ } Code'
@@ -786,6 +815,26 @@ routes:
         aboveFold: true
       - id: cost
         mock: h2:Cost last days · from OpenCost · as of Nov
+        aboveFold: false
+      - id: fields-next-provider
+        mock: h2:Fields the next provider version drops
+        aboveFold: false
+      - id: audit-log
+        mock: 'h2:Audit log events about postgresql, newest'
+        aboveFold: false
+      - id: history
+        mock: h2:History and what Pacto writes offering/postgresql
+        aboveFold: false
+    # the demo's cost source answers this month
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: uses-where-resources
+        mock: h2:Who uses postgresql, and where do its resources run?
+        aboveFold: true
+      - id: cost
+        mock: 'h2:Cost last days · from OpenCost · as of {mon}'
         aboveFold: false
       - id: fields-next-provider
         mock: h2:Fields the next provider version drops

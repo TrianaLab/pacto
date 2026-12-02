@@ -9,49 +9,14 @@
 #             skips the fold check where the block above it is shorter than the mockup's content
 #   relations and actions as written in the map
 waivers:
-  # Home, the fleet map and the feed (phase M4) draw every block and action of the mockup; these rows are the demo
-  # organization's data, which is smaller than the mockup's and immutable once published. The M11 demo profile at scale
-  # gives the demo these shapes and deletes the rows.
-  # The demo reads as alice of team payments, whose two services have no problem: Waiting for you reads "Nothing to fix."
-  # with no problem row, so no Explain cause. The mockup's reader team has problems; Home showing everything draws them.
-  - route: home
-    owner: 600-M11 the demo profile gives the reader's team a problem to explain
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Explain cause]
-  - route: home-team
-    owner: 600-M11 the demo profile gives the reader's team a problem to explain
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Explain cause]
-  - route: home-cluster
-    owner: 600-M11 the demo profile gives the reader's team a problem to explain
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Explain cause]
-  - route: home-externals
-    owner: 600-M11 the demo profile gives the reader's team a problem to explain
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Explain cause]
-  - route: me
-    owner: 600-M11 the demo profile gives the reader's team a problem to explain
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Explain cause]
-  # The demo's two decisions are a new signer and a service-wide raise (Approve). Its one held promote (payments 2.4.1 to
-  # prod) is rejected by its team in the story, so no promote waits for a person to confirm its placement.
+  # Home and the feed (phase M4) draw every block and action of the mockup on the rich default demo. Its decisions for
+  # alice are promotes held for a person (Confirm placement); no trust or autonomy raise waits in her scope, so Home
+  # showing security has no Approve.
   - route: home-security
-    owner: 600-M11 the demo profile holds a promote for a person to confirm its placement
-    added: 2026-12-01
+    owner: 600-M11 the demo profile holds a trust or autonomy raise for the reader to approve
+    added: 2026-12-02
     expires: 2026-12-31
-    actions: [Confirm placement]
-  # The demo's feed lists 16 changes, fewer than one page of 30, so the feed draws no pager.
-  - route: feed
-    owner: 600-M11 the demo profile at scale gives the feed more than one page of changes
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Previous page, Next page]
+    actions: [Approve]
   # Cross-phase: the compare is the contract page (phase M5, ViewContract) with the changes area's AggDiff (What changed
   # from a to b) at its top and HistorySection (the history strip and Compare two revisions) in place of its short
   # history figure. Each phase's branch holds one half; the M11 merge mounts both and deletes this row.
@@ -135,30 +100,16 @@ waivers:
     expires: 2026-12-31
     landmarks:
       - {id: audit-log, anyFold: true}
-  # The mockup's go-http-postgres created seven services, the demo's http-service one, so the figure is shorter and How a
-  # developer uses it rises above the fold. The header and every block above it match the mockup's markup.
-  - route: golden-path
-    owner: 600-M11 the demo profile at scale gives a golden path more created services
-    added: 2026-11-30
-    expires: 2026-12-31
-    landmarks:
-      - {id: developer-uses, anyFold: true}
   # The entity pages (phase M5) draw every block and action of the mockup; these rows are the demo organization's data,
   # which is smaller than the mockup's and immutable once published. Each part is proven on a richer answer by the entity
   # pages' vitest (src/app/data/api/entity.test.ts, "the mockup frame on every entity page"). The M11 demo profile at scale
   # gives the demo these shapes and deletes the rows.
-  # payments-service claims one offering (postgresql), not three: "Infrastructure 1 claim", a shorter block, so What Pacto
-  # did and Needs attention sit above the fold. It runs on fewer than 12 targets (no pager), no runtime problem reaches
-  # its attention list (no Message owner) and it claims no bucket. The as-of month is the demo's read time, not Nov 22.
+  # payments-service runs on fewer than 12 targets (no pager), no runtime problem reaches its attention list (no Message
+  # owner) and it claims no bucket. Its blocks in the demo's counts are parity-map.yaml dashboardLandmarks.
   - route: service
     owner: 600-M11 the demo profile at scale gives a service the mockup's claims, targets and runtime problems
     added: 2026-12-01
     expires: 2026-12-31
-    landmarks:
-      - { id: infrastructure-claims, real: 'h2:Infrastructure claim' }
-      - { id: pacto-did, anyFold: true }
-      - { id: needs-attention, anyFold: true }
-      - { id: cost, real: 'h2:Cost last days · from OpenCost · as of Dec' }
     actions: [Delete claim bucket, Message owner, Previous page, Next page]
   # legacy-billing has no declaration draft in the demo, so the Drafts fold has no Accept and nothing to withdraw; its
   # Declare fold lists fewer proposed fields, so the Audit log sits above the fold.
@@ -205,11 +156,5 @@ waivers:
     landmarks:
       - { id: pacto-did, anyFold: true }
       - { id: needs-attention, anyFold: true }
-      - { id: audit-log, real: 'h2:Audit log about payments-team' }
+      - { id: audit-log, real: 'h2:Audit log events about payments-team, newest' }
     actions: [Approve, Details, Confirm placement, Previous page, Next page]
-  # The demo's payments domain has fewer services with errors than the mockup's shipping, so its Audit log sits above the fold.
-  - route: domain
-    owner: 600-M11 the demo profile at scale gives a domain the mockup's services
-    added: 2026-12-01
-    expires: 2026-12-31
-    landmarks: [{ id: audit-log, anyFold: true }]
