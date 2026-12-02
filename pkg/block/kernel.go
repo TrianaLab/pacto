@@ -239,7 +239,16 @@ type ListQuery struct {
 	Limit      int
 	Touched    bool
 	Relation   Relation
+	// Visible is the bundle repositories a caller with a view may see (nil:
+	// a caller with no view, which sees every block). Such a caller lists
+	// only a registry that holds one of them, and a registry reads no entry
+	// outside them, so a shared host never reads an index or a bundle
+	// elsewhere for it.
+	Visible map[string]bool
 }
+
+// Sees reports whether q's caller may see a block of repo.
+func (q ListQuery) Sees(repo string) bool { return q.Visible == nil || q.Visible[repo] }
 
 // State is how far a listed block got: built (a published version), draft
 // (written for a person to accept) or inferred (read from what runs).
@@ -273,6 +282,9 @@ type ListPage struct {
 	Blocks  []Block
 	Next    string
 	Partial string
+	// Hidden counts the blocks of the page the caller's view hides, never
+	// naming them.
+	Hidden int
 }
 
 // SetupIndex names the providers a block has setup steps for
@@ -565,13 +577,47 @@ func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
 	case k.o.Registry == nil:
 		return ListPage{}, noRegistry()
 	}
+	if !holdsVisible(q) {
+		return ListPage{}, refusal.New(refusal.NotFound, "registry", "no block of your view is published under "+q.Registry)
+	}
 	if q.Consumable {
 		q.Kind = KindOffering
 	}
 	if q.Limit <= 0 || q.Limit > MaxListPage {
 		q.Limit = MaxListPage
 	}
-	return k.o.Registry.List(ctx, q)
+	page, err := k.o.Registry.List(ctx, q)
+	return keepVisible(q, page), err
+}
+
+// keepVisible is page with the blocks q's caller may not see counted
+// hidden, whatever the registry returned.
+func keepVisible(q ListQuery, page ListPage) ListPage {
+	blocks := page.Blocks[:0:0]
+	for _, b := range page.Blocks {
+		if q.Sees(b.Ref.Repo) {
+			blocks = append(blocks, b)
+		} else {
+			page.Hidden++
+		}
+	}
+	page.Blocks = blocks
+	return page
+}
+
+// holdsVisible reports whether q's registry ("" is the host's own) holds a
+// repository q's caller may see; always for a caller with no view.
+func holdsVisible(q ListQuery) bool {
+	reg := strings.TrimSuffix(contract.TrimOCIScheme(q.Registry), "/")
+	if q.Visible == nil || reg == "" {
+		return true
+	}
+	for repo := range q.Visible {
+		if repo == reg || strings.HasPrefix(repo, reg+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // Get is the block r pins and the providers it has setup steps for.

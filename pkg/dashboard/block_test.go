@@ -103,6 +103,9 @@ func TestBlockListRoute(t *testing.T) {
 	if len(shared.Blocks) != 1 || shared.Blocks[0].Ref != "reg.io/acme/seen:1.0.0@sha256:d" || shared.Hidden != 1 {
 		t.Fatalf("shared = %+v", shared)
 	}
+	// A viewer never makes a shared dashboard read an index outside its
+	// view (sec-c SEC-C-071).
+	expectStatus(t, blockHost(t, true)+"/api/block/list?registry=169.254.169.254/x", http.StatusNotFound)
 	down := mapServer(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Blocks: block.NewKernel(block.Options{Registry: &testBlocks{err: errors.New("down")}})})
 	expectStatus(t, down+"/api/block/list", http.StatusServiceUnavailable)
 	none := mapServer(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Blocks: block.NewKernel(block.Options{})})

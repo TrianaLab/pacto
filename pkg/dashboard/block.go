@@ -367,7 +367,7 @@ func (s *Server) blockList(ctx context.Context, k *block.Kernel, in *blockListIn
 		return nil, err
 	}
 	digest := fleet.QueryDigest(map[string]string{"kind": in.Kind, "registry": in.Registry})
-	q := block.ListQuery{Kind: block.Kind(in.Kind), Registry: in.Registry}
+	q := block.ListQuery{Kind: block.Kind(in.Kind), Registry: in.Registry, Visible: scope}
 	if q.Limit, err = fleet.PageSize(in.PageSize); err == nil && in.Cursor != "" {
 		if q.Cursor, err = fleet.CursorSnapshot(in.Cursor); err == nil {
 			_, err = fleet.DecodeCursor(in.Cursor, q.Cursor, digest)
@@ -380,12 +380,8 @@ func (s *Server) blockList(ctx context.Context, k *block.Kernel, in *blockListIn
 	if err != nil {
 		return nil, blockError(err)
 	}
-	out := BlockList{Blocks: []BlockView{}, Partial: page.Partial}
+	out := BlockList{Blocks: []BlockView{}, Partial: page.Partial, Hidden: page.Hidden}
 	for _, b := range page.Blocks {
-		if scope != nil && !scope[b.Ref.Repo] {
-			out.Hidden++
-			continue
-		}
 		out.Blocks = append(out.Blocks, blockViewOf(b))
 	}
 	if page.Next != "" {

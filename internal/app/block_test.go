@@ -555,6 +555,12 @@ func testBlockRegistryListFailures(t *testing.T, e *idxEnv, k *block.Kernel) {
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme/x"}); len(page.Blocks) != 0 || !strings.Contains(page.Partial, "registry down") {
 		t.Fatalf("%+v", page)
 	}
+	// A caller with a view never makes the host pull a listed bundle its
+	// view hides: hidden, with no read to fail (sec-c SEC-C-071).
+	seen := map[string]bool{e.ir.host + "/acme/elsewhere": true}
+	if page, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/acme", Visible: seen}); err != nil || len(page.Blocks) != 0 || page.Hidden != 2 || page.Partial != "" {
+		t.Fatalf("hidden entries were read: %+v %v", page, err)
+	}
 	if page, _ := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other/x"}); page.Partial == "" {
 		t.Fatalf("absent index: %+v", page)
 	}

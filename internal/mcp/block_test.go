@@ -440,6 +440,11 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 	if blocks := page["blocks"].([]any); len(blocks) != 1 || page["hidden"] != float64(1) {
 		t.Fatalf("list: %v", page)
 	}
+	// A caller never makes the server read an index outside its view
+	// (sec-c SEC-C-071).
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{"registry": "169.254.169.254/x"}); !res.IsError || !strings.Contains(contentText(res), "NotFound") {
+		t.Fatalf("list outside the view: %s", contentText(res))
+	}
 	hiddenRef := "oci://reg.io/acme/hidden:1.0.0@sha256:pg"
 	for _, tool := range []string{"pacto_block_get", "pacto_block_check", "pacto_block_test"} {
 		if res := blockCall(t, s, tool, map[string]any{"ref": hiddenRef}); !res.IsError || !strings.Contains(contentText(res), "your view") {

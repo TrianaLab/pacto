@@ -310,7 +310,7 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		}
 	}
 	digest := fleet.QueryDigest(a)
-	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry}
+	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry, Visible: scope}
 	var err error
 	if q.Limit, err = fleet.PageSize(a.PageSize); err != nil {
 		return nil, nil, err
@@ -338,12 +338,8 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		// Total is null: a live index says no total. Its presence makes the
 		// answer a list page budgeted can shrink.
 		Total *int `json:"total"`
-	}{Blocks: []blockView{}, Partial: page.Partial}
+	}{Blocks: []blockView{}, Partial: page.Partial, Hidden: page.Hidden}
 	for _, b := range page.Blocks {
-		if scope != nil && !scope[b.Ref.Repo] {
-			out.Hidden++
-			continue
-		}
 		out.Blocks = append(out.Blocks, viewOfBlock(b))
 	}
 	if page.Next != "" {
