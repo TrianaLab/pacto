@@ -65,14 +65,6 @@ const NOT_HERE: Record<string, string> = {
 
 // Routes whose route change may pass the budget, each with why. Every route fits today.
 const KNOWN_SLOW: Record<string, string> = {};
-// Layout problems the generated fleet's long names still cause, each with the follow-up that fixes it. A problem of a
-// route listed here is reported, not failed; any other problem fails.
-const KNOWN_LAYOUT: Record<string, string> = {
-  contract: 'the version history figure overlaps a long service name with its version (#600 M11 follow-up)',
-  owner: 'the owner figure overlaps a long team name with its suffix (#600 M11 follow-up)',
-  person: 'the person figure overlaps a long identity with its domain (#600 M11 follow-up)',
-  metrics: 'a KPI label that wraps to two lines overlaps its value (#600 M11 follow-up)',
-};
 
 // The reads after which every view may ask again: the live poll (src/app/data/live.svelte.ts) and the demo engine's
 // pacto:refresh, which re-reads the page and the Delivery count (frame.svelte.ts loadInbox) as a new snapshot does.
@@ -250,10 +242,7 @@ for (const n of SIZES) {
         if (sideways > 1) problems.push(`the page scrolls sideways by ${sideways}px at 390px`);
         await page.setViewportSize({ width: 1440, height: 900 });
         report.push(`${e.id}: route change ${took} ms, ${paths.length} reads${slowest ? `, slowest ${slowest.path} ${Math.round(slowest.end - slowest.start)} ms` : ''}`);
-        for (const p of problems) {
-          if (KNOWN_LAYOUT[e.id] && /^text overlaps text/.test(p)) report.push(`${e.id}: ${p}, a known exception: ${KNOWN_LAYOUT[e.id]}`);
-          else failures.push(`${e.id} (${url}): ${p}`);
-        }
+        for (const p of problems) failures.push(`${e.id} (${url}): ${p}`);
       });
     }
     const timing = report.join('\n');
