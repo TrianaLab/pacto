@@ -10,11 +10,11 @@
     const sub = r.seg[1] ?? '';
     if (sub === 'decisions') { const id = r.seg.slice(2).join('/'); return { sub, id, D: await readDecision(id) }; }
     if (sub === 'history') {
-      const [h, m] = await Promise.all([readHistory(), readModel().catch(() => null)]);
-      return { sub, H: withDecided(historyOf(h)), envs: m ? m.model.rungs.map((x) => x.id) : [], asOf: h.asOf, code: m ? ladderCode(m.model) : null };
+      const [h, m] = await Promise.all([readHistory(Math.max(1, +(r.query.get('hp') || 1))), readModel().catch(() => null)]);
+      return { sub, H: withDecided(historyOf(h)), page: h.page, envs: m ? m.model.rungs.map((x) => x.id) : [], asOf: h.asOf, code: m ? ladderCode(m.model) : null };
     }
     if (sub === 'published') {
-      const [P, refused, m] = await Promise.all([readPublished(), readRefusals(), readModel().catch(() => null)]);
+      const [P, refused, m] = await Promise.all([readPublished(Math.max(1, +(r.query.get('pbp') || 1))), readRefusals(), readModel().catch(() => null)]);
       return { sub, P, refused, code: m ? ladderCode(m.model) : null };
     }
     // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage, as the mockup's
@@ -31,4 +31,4 @@
   let props: Record<string, any> = $props();
 </script>
 
-{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} />{:else}<DlvNow M={props.M} recent={props.recent} route={props.route} teams={props.teams} />{/if}
+{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} page={props.page} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} />{:else}<DlvNow M={props.M} recent={props.recent} route={props.route} teams={props.teams} />{/if}

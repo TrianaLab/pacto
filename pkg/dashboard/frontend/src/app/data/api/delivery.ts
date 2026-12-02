@@ -40,6 +40,8 @@ export type NeedsYou = { key: string; title: string; ev: string; acts: [string, 
 const approveVerb = (type?: string) => (type === 'delivery.pacto.trianalab.io/promote' ? 'Confirm placement' : 'Approve');
 export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
+  // the environments the promoter proposes from what it found, not confirmed yet (none while its ladder records are unread)
+  proposed: { name: string; source: string }[];
   movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
   hidden: number; unreadable: string[];
   // the in-flight read's counts over every Stage the caller can read (the map draws only the changes it can place); null when unread
@@ -182,6 +184,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
   const needs = [...needsOf(inbox?.held ?? []), ...(lad ? [lad] : [])];
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
+    proposed: inbox?.ladder && !inbox.ladder.unread ? (inbox.ladder.proposal ?? []).map((r) => ({ name: r.name, source: r.source })) : [],
     toks: toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), movingTotal: env.movingTotal ?? 0, needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
@@ -282,8 +285,11 @@ const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.u
 // The Audit log section of a Delivery view: the newest events about one object; null when the log cannot be read.
 export const readAudit = (object: string) => cached(`dlv:aud:${object}`, () => api.audit({ object: [object], limit: 5 })).catch(() => null);
 export type { AuditPage };
-export const readHistory = () => cached('dlv:history', () => api.deliveryHistory());
-export const readPublished = () => cached('dlv:published', () => api.deliveryPublished());
+// History and Published page on the server: History by Stage (each with its newest change), Published by service. A page
+// number past the end reads the last page (the server's pageOf).
+export const HIST_PER = 25, PUB_PER = 15;
+export const readHistory = (pg = 1) => cached(`dlv:history:${pg}`, () => api.deliveryHistory('', '', { offset: (pg - 1) * HIST_PER, limit: HIST_PER }));
+export const readPublished = (pg = 1) => cached(`dlv:published:${pg}`, () => api.deliveryPublished({ offset: (pg - 1) * PUB_PER, limit: PUB_PER }));
 // the refused publishes and promotes; null when they cannot be read (unknown, never "none")
 export const readRefusals = () => cached('dlv:refusals', () => api.deliveryRefusals()).then((x) => x.refusals ?? [], () => null);
 export type { DeliveryHistory, DeliveryPublished, DeliveryInbox };

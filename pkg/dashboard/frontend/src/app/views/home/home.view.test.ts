@@ -7,6 +7,7 @@ import { FleetMapStore } from '../../data/api/map.ts';
 import { mapAnswer } from '../../../lib/fleetMap/testkit.ts';
 import type { FleetMapAnswer, ProductAttentionList } from '../../../lib/api.ts';
 import { route } from '../../router.ts';
+import { scope } from '../../kit/scope.ts';
 import type { HomeExtra } from '../../data/api/home.ts';
 
 const none: HomeExtra = { inflight: null, now: null, wins: null, externals: null, teams: [], clusters: null };
@@ -134,5 +135,25 @@ describe('Home', () => {
     q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(location.hash).toBe('#/?group=domain&domain=commerce');
     vi.restoreAllMocks();
+  });
+  it('ends the whole fleet on the pillars with their links and More details, and leaves Both unpressed', () => {
+    const items = [{ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
+    show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', full);
+    const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
+    expect(links['Compare revisions']).toBe('#/services/orders/changes');
+    expect(links['What if it changes?']).toBe('#/externals/stripe/changes');
+    expect(links['Open Inbox']).toBe('#/delivery');
+    expect(links['Review']).toBe('#/offerings?tab=offerings');
+    expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
+    expect(document.querySelector('#seg-lens [data-v="both"]')?.getAttribute('aria-pressed')).toBe('false');
+    expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Show everything');
+  });
+
+  it('folds what the signed-in person did today under the queue', () => {
+    scope.teams = ['payments'];
+    try {
+      show(mapAnswer(), attention(), '#/', { ...full, done: [{ t: 'requested payments', at: '2026-11-22T08:10:00Z' }] });
+      expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today 1');
+    } finally { scope.teams = []; }
   });
 });

@@ -388,4 +388,13 @@ describe('Delivery pages', () => {
     expect(document.querySelector('.hl3 li.h-err .stw')!.textContent).toBe('✕refused');
     expect(document.querySelector('.segb[aria-current="true"]')!.textContent).toBe('prod');
   });
+
+  it('pages History by the server\'s page of Stages', async () => {
+    const H = [{ at: '2026-01-05 09:30', text: 'a 1.0.0 → prod', svc: 'a', env: 'prod', outcome: 'verified' as const, by: '', auto: true, ref: '', digest: '', cls: '', href: '#/stages/a/prod' }];
+    app = mount(DlvHistoryView, { target: document.body, props: { H, page: { total: 40, offset: 25, limit: 25 }, envs: [], asOf: '', route: route('/delivery/history?hp=2') } });
+    await settle();
+    expect(document.querySelector('.pager span')!.textContent).toBe('26–40 of 40 Stages');
+    expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Next page"]')!.disabled).toBe(true);
+    expect(document.querySelector<HTMLButtonElement>('.pager [aria-label="Previous page"]')!.disabled).toBe(false);
+  });
 });
