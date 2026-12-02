@@ -105,7 +105,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-33.1 | contracts | The revision picker `input[name=a]` suggests only for a version prefix (`1.` works); for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
 | D-33.2 | contracts | The revision picker `input[name=b]` suggests only for a version prefix; for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
 | D-33.3 | changes | "Service or service@version" on Changes suggests nothing. | crawl; gaps |
-| D-37 | build | On Build > Environments, a pointer click on "Move <env> earlier" never lands (Playwright's actionability wait never settles). | crawl build-envs |
 | D-38.1 | contracts | Version history has no "Signed by" filter (contract, revision, compare). | crawl; gaps UC-VERSION-HISTORY |
 | D-38.2 | contracts | Version history has no range slider ("Start of the range"). | crawl; gaps UC-VERSION-HISTORY |
 | D-38.3 | contracts | Version history has no "j" jump field. | crawl; gaps UC-VERSION-HISTORY |
@@ -127,7 +126,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-44 | home | The Repositories fold on Home, every Home variant and Me is an "arrive with 508-S9" stub; the mockup's "Repositories N publish contracts; CI status" and its "Connect them so every push is checked before it merges" link are missing. | asym home* |
 | D-45 | home | Home has no "Done today N" fold. | asym home* |
 | D-46 | home | Grouped by cluster, the map's place line has no "Whole fleet" button: the fitted view centres between clusters, so no group is under the middle. | asym home-cluster |
-| D-47 | home | Waiting for you has no inline "Approve" (button on Home and its variants, link on the security lens). | asym home* |
+| D-47 | home | Waiting for you has no inline "Approve" (button on Home and its variants, link on the security lens, and Delivery's Needs you shown for the payments team): the demo asks that team no non-promote decision. | asym home* |
 | D-49 | map | The map's detail level starts on a different choice: the mockup starts on Names (Groups on the externals fold), the demo on Services. | asym home* |
 | D-52 | home | The drill draws no problem mark on its failing checks (its finding links are there; a mark needs the problem-mark click the D-31 rows wire). | asym home-drill |
 | D-53 | home | The security lens's lists differ from the mockup: missing Create▾, More details, Approve, Compare revisions, Open Inbox, Review, Show everything, What if it changes?; extra Open, Open Offerings, See what Pacto found in your clusters, "· clear"; and "What contracts declare and what runs" is the pressed choice where the mockup navigates. | asym home-security |
@@ -154,7 +153,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-78 | declare | The inferred service has no evidence links to its Backstage system and its observed workload. | asym service-inferred, service-declare |
 | D-79 | targets | The target page's "Observed runtime" summary has no replica count, and it has an extra "{ } Code" the mockup does not. | asym target |
 | D-80 | stages | The Stage page has extra "Request promotion" and "Values: no values file read" controls and lacks "<x>, same artifact verified". | asym stage |
-| D-81 | delivery | Delivery (and its tabs) has no "Showing: <team> (your team) ▾" scope (the delivery reads take no team), and its scope reads "<x> itself · N Stages" without the hub and production. | asym delivery* |
 | D-82 | delivery | The ladders carry fewer gate types than the mockup: no readiness minimum, soak, vulnerabilities, waves or budget markers on Delivery or Build > Environments (demo data or gate support). | asym delivery*, build-envs |
 | D-85 | delivery | Delivery's environment chips are not links, and the narrow layout has no "<env> N changes · N targets" rows (Delivery, History). | asym delivery*, delivery-history |
 | D-86 | delivery | History and Published have no "Copy oci://…" and no pager. | asym delivery-history, delivery-published |

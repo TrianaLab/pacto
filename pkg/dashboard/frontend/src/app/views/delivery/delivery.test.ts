@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, locate, decisionOf, stageOf, refused, toYaml, pactoLine, reachOf, lifeOf, undoPlan, needsYou, withDecided, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -299,8 +299,26 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#nu-n')!.textContent).toBe('1');
     expect(document.querySelector('.nu [data-act="approve:pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
-    expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 Stage');
+    expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
     expect(document.querySelector('#jh-h + ol + p.more')!.textContent).toBe('No change recorded yet.');
+  });
+
+  it('names the Pacto itself fold by its hub, services and the version they run', () => {
+    const st = (service: string, version: string, verified = true) => ({ service, environment: 'prod', version, verified });
+    expect(pactoLine({ namespace: 'pacto-system', hub: 'production', stages: [st('a', '5.0.0'), st('b', '5.0.0')] })).toBe('Pacto itself, on hub production · 2 services, 5.0.0 applied');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '5.0.0', false)] })).toBe('Pacto itself · 2 services, 5.0.0 not verified yet');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '4.9.0')] })).toBe('Pacto itself · 2 services, 2 versions');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '')] })).toBe('Pacto itself · 1 service, version unknown');
+  });
+
+  it('draws the Showing filter and the Pacto itself fold on Now only, never on the Stages and autonomy tabs', async () => {
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery'), teams: ['payments'] } });
+    await settle();
+    expect(document.querySelectorAll('#show-row .show-btn, .pself').length).toBe(2);
+    unmount(app); document.body.innerHTML = '';
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), recent: [], route: route('/delivery/stages'), teams: ['payments'] } });
+    await settle();
+    expect(document.querySelectorAll('#show-row, .pself').length).toBe(0);
   });
 
   it('zooms to one ladder: only its stations lit and its steps in order in the card', async () => {

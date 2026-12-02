@@ -255,11 +255,13 @@ type inboxInput struct {
 	// Service and Domain narrow everything, byEnvironment included.
 	Service string `query:"service" doc:"Keep only the Stages of the service with exactly this name and the changes on them; it narrows byEnvironment too, and a change on a Stage the caller cannot read is left out"`
 	Domain  string `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
+	ShowingInput
 }
 
 type inboxOutput struct {
 	Body struct {
 		Listing
+		Showing
 		Held        []InboxItem      `json:"held" doc:"Held operations whose decision by the caller the promoter would count: the caller is a person who may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names; for break-glass also those that name no team. A change whose update rights could not be checked is left out and marks the answer partial"`
 		HeldPage    Page             `json:"heldPage"`
 		HeldShared  int              `json:"heldShared" doc:"How many held changes, over every page, more than one team may answer"`
@@ -272,6 +274,19 @@ type inboxOutput struct {
 		ByEnvironment []InboxEnvironment `json:"byEnvironment" doc:"What waits to enter each environment, over every page after q, service and domain (environment and except do not narrow it), in the promotion order the Stages declare (candidates.upstreamStage), then by name; only environments where something waits"`
 		Ladder        *InboxLadder       `json:"ladder,omitempty" doc:"The installation ladder proposal waiting for a person to confirm it; absent when there is none. No query narrows it"`
 	}
+}
+
+// byEnvironment narrows the three lists to environment and away from except.
+func (in *inboxInput) byEnvironment(held, errored []InboxItem, frozen []delivery.StageObject, byStage map[string]*delivery.StageObject) ([]InboxItem, []InboxItem, []delivery.StageObject) {
+	if in.Environment != "" {
+		held, errored = inEnvironment(held, byStage, in.Environment), inEnvironment(errored, byStage, in.Environment)
+		frozen = slices.DeleteFunc(frozen, func(st delivery.StageObject) bool { return st.Spec.Environment != in.Environment })
+	}
+	if len(in.Except) > 0 {
+		held, errored = outsideEnvironments(held, byStage, in.Except), outsideEnvironments(errored, byStage, in.Except)
+		frozen = slices.DeleteFunc(frozen, func(st delivery.StageObject) bool { return slices.Contains(in.Except, st.Spec.Environment) })
+	}
+	return held, errored, frozen
 }
 
 func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutput, error) {
@@ -288,6 +303,10 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 		return nil, err
 	}
 	stages, ops = ofService(stages, ops, in.Service, in.Domain)
+	stages, ops, sh, err := s.showing(ctx, in.ShowingInput, stages, ops)
+	if err != nil {
+		return nil, err
+	}
 	owners := s.serviceOwners(ctx)
 	// A service whose owner the snapshot does not know is shown: an inbox
 	// that hides what it cannot attribute hides work.
@@ -306,17 +325,10 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	f.readOnlyItems(errored)
 	out := &inboxOutput{}
 	b := &out.Body
-	b.Listing = uncheckedPartial(l, caller, unchecked)
+	b.Listing, b.Showing = uncheckedPartial(l, caller, unchecked), sh
 	b.Ladder = inboxLadder(ctx, api, caller, &b.Listing)
 	b.ByEnvironment = inboxByEnvironment(stages, held, errored, frozenStages)
-	if in.Environment != "" {
-		held, errored = inEnvironment(held, byStage, in.Environment), inEnvironment(errored, byStage, in.Environment)
-		frozenStages = slices.DeleteFunc(frozenStages, func(st delivery.StageObject) bool { return st.Spec.Environment != in.Environment })
-	}
-	if len(in.Except) > 0 {
-		held, errored = outsideEnvironments(held, byStage, in.Except), outsideEnvironments(errored, byStage, in.Except)
-		frozenStages = slices.DeleteFunc(frozenStages, func(st delivery.StageObject) bool { return slices.Contains(in.Except, st.Spec.Environment) })
-	}
+	held, errored, frozenStages = in.byEnvironment(held, errored, frozenStages, byStage)
 	// Only the page is described and drawn: an artifact read per held item
 	// and per frozen Stage is the expensive part.
 	b.Held, b.HeldPage = pageOf(held, in.Held, in.Limit, inboxPage)
@@ -382,6 +394,57 @@ func ofService(stages []delivery.StageObject, ops []delivery.OperationObject, se
 	return stages, filter(ops, func(o delivery.OperationObject) bool {
 		return byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)] != nil
 	})
+}
+
+// ShowingInput is the Showing filter of Delivery's Now page, as Home and
+// Metrics take it: the Stages of the services of the person looking, of
+// their teams or of the teams the reader chose.
+type ShowingInput struct {
+	Scope string `query:"scope" enum:"me,teams,fleet" doc:"Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers"`
+	Teams string `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership"`
+}
+
+// Showing is what a delivery read's Showing filter covered.
+type Showing struct {
+	Scope       *fleet.ViewScope   `json:"scope,omitempty" doc:"The scope the answer covers; absent when none was asked"`
+	Limitations []fleet.Limitation `json:"limitations,omitempty" doc:"Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told"`
+}
+
+// showing narrows stages to those of the services the Showing filter keeps,
+// and ops to the changes on them. A change on a Stage the caller cannot read
+// stays: whose it is is unknown, and hiding it would hide work. Pacto's own
+// Stages are the installation's, never a team's, so they stay too.
+func (s *Server) showing(ctx context.Context, in ShowingInput, stages []delivery.StageObject, ops []delivery.OperationObject) ([]delivery.StageObject, []delivery.OperationObject, Showing, error) {
+	if in.Scope == "" {
+		return stages, ops, Showing{}, nil
+	}
+	q := s.publishedQuery(ctx)
+	if q == nil {
+		return stages, ops, Showing{Scope: scopeEcho(fleet.ScopeFleet), Limitations: []fleet.Limitation{{Code: fleet.LimitationScopeUnresolved,
+			Message: "This dashboard has no fleet snapshot, so whose each service is could not be told and this answer covers every Stage"}}}, nil
+	}
+	aud, vs, lim, err := s.scopeOf(ctx, q, in.Scope, in.Teams)
+	sh := Showing{Scope: vs}
+	if lim != nil {
+		sh.Limitations = []fleet.Limitation{*lim}
+	}
+	if err != nil || aud == nil {
+		return stages, ops, sh, err
+	}
+	keep, names := q.AudienceHas(aud), map[string]bool{}
+	for k, sv := range q.SnapshotForSerialization().Services {
+		names[sv.Name] = names[sv.Name] || keep(k)
+	}
+	all := delivery.StagesByName(stages)
+	self := s.opts.SelfNamespace
+	stages = filter(stages, func(st delivery.StageObject) bool {
+		return names[st.Spec.Service.Name] || self != "" && st.Metadata.Cluster == "" && st.Metadata.Namespace == self
+	})
+	kept := delivery.StagesByName(stages)
+	return stages, filter(ops, func(o delivery.OperationObject) bool {
+		k := delivery.StageKey(o.Metadata, o.Spec.Stage)
+		return kept[k] != nil || all[k] == nil
+	}), sh, nil
 }
 
 // frozenOf returns the caller's frozen Stages by namespace/name, and those
@@ -710,6 +773,7 @@ type environmentsInput struct {
 	Service     string   `query:"service" doc:"Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo"`
 	Domain      string   `query:"domain" doc:"With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any"`
 	Except      []string `query:"except,explode" doc:"Leave out the Stages in these environments (repeat the parameter), and the services left with none: the figure's folded station lists every environment but the ones it draws"`
+	ShowingInput
 }
 
 // envTiers are name prefixes and the tier a name like it is inferred to be.
@@ -734,6 +798,7 @@ func envTier(env string) string {
 type environmentsOutput struct {
 	Body struct {
 		Listing
+		Showing
 		Environments []EnvironmentRow `json:"environments" doc:"The Stages of the services on this page"`
 		// Page counts services, not Stages: a page is whole rows of the board.
 		Page Page `json:"page" doc:"Which services this page holds; offset and limit count services"`
@@ -769,6 +834,7 @@ type environmentsOutput struct {
 // them: observed, as of the answer's asOf and with its completeness.
 type PactoSelf struct {
 	Namespace string           `json:"namespace" doc:"The namespace Pacto itself runs in"`
+	Hub       string           `json:"hub,omitempty" doc:"This cluster's name when it is a hub at least one member cluster joined (an approved clusterjoin); absent otherwise or when the members could not be read"`
 	Stages    []EnvironmentRow `json:"stages" nullable:"false" doc:"Each Stage there, by service"`
 }
 
@@ -805,6 +871,10 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	if err != nil {
 		return nil, err
 	}
+	stages, ops, sh, err := s.showing(ctx, in.ShowingInput, stages, ops)
+	if err != nil {
+		return nil, err
+	}
 	inst := installationOf(ctx, api, &l)
 	held, heldName := map[string]int{}, map[string]string{}
 	for _, o := range ops {
@@ -817,10 +887,10 @@ func (s *Server) deliveryEnvironments(ctx context.Context, in *environmentsInput
 	byStage := delivery.StagesByName(stages)
 	self, stages := s.selfApart(in, stages)
 	out := &environmentsOutput{}
-	out.Body.Listing, out.Body.Environments = l, []EnvironmentRow{}
+	out.Body.Listing, out.Body.Showing, out.Body.Environments = l, sh, []EnvironmentRow{}
 	out.Body.EnvironmentNames, out.Body.EnvironmentTiers = environmentsListed(stages)
 	paused := pausesOf(ctx, api, &out.Body.Listing, append(slices.Clip(stages), self...))
-	out.Body.Pacto = pactoSelf(ctx, f, s.opts.SelfNamespace, self, held, paused, caller)
+	out.Body.Pacto = pactoSelf(ctx, f, s.opts.SelfNamespace, s.hubName, self, held, paused, caller)
 	byEnv := countByEnvironment(stages, held, paused)
 	out.Body.Ladders, out.Body.Moving, out.Body.MovingTotal = liveMap(ctx, f, stages, ops, inst.view)
 	out.Body.Temporary = s.temporaryEnvironments(ctx, in, &out.Body.Listing)
@@ -888,7 +958,7 @@ func (s *Server) selfApart(in *environmentsInput, stages []delivery.StageObject)
 
 // pactoSelf is the board rows of Pacto's own Stages, by service; nil when
 // there is none.
-func pactoSelf(ctx context.Context, f fanned, ns string, stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused, caller delivery.Caller) *PactoSelf {
+func pactoSelf(ctx context.Context, f fanned, ns string, hub func(context.Context) string, stages []delivery.StageObject, held map[string]int, paused map[string]*delivery.Paused, caller delivery.Caller) *PactoSelf {
 	if len(stages) == 0 {
 		return nil
 	}
@@ -897,13 +967,26 @@ func pactoSelf(ctx context.Context, f fanned, ns string, stages []delivery.Stage
 		on = append(on, digestsOn{&stages[i], []string{stages[i].Status.Pointer}})
 	}
 	read := describedAll(ctx, f, nil, on...)
-	out := &PactoSelf{Namespace: ns}
+	out := &PactoSelf{Namespace: ns, Hub: hub(ctx)}
 	for _, st := range stages {
 		out.Stages = append(out.Stages, environmentRowOf(st, held, paused, caller, read, false))
 	}
 	narrowRows(ctx, f, out.Stages, caller.Class, f.access(stages)(""))
 	slices.SortFunc(out.Stages, func(a, b EnvironmentRow) int { return cmp.Compare(a.Service, b.Service) })
 	return out
+}
+
+// hubName is this cluster's name when at least one member cluster joined it,
+// read only when there is a Pacto itself to name it on.
+func (s *Server) hubName(ctx context.Context) string {
+	if s.opts.ClusterJoins == nil {
+		return ""
+	}
+	l, err := s.opts.ClusterJoins(ctx)
+	if err != nil || !slices.ContainsFunc(l.Clusters, func(c delivery.ClusterJoinState) bool { return c.State == delivery.JoinApproved }) {
+		return ""
+	}
+	return l.Hub.Name
 }
 
 // countStages is the sorted services of stages and how many of the stages

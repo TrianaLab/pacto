@@ -3,6 +3,7 @@
   // addresses open the map. The page's data loads before it renders.
   import { readModel, readHistory, readPublished, readRefusals, historyOf, readDecision, withDecided } from '../../data/api/delivery.ts';
   import { ladderCode } from './delivery.ts';
+  import { readTeams } from '../../data/api/home.ts';
   import type { Route } from '../../router.ts';
 
   export async function load(r: Route): Promise<Record<string, unknown>> {
@@ -16,8 +17,9 @@
       const [P, refused, m] = await Promise.all([readPublished(), readRefusals(), readModel().catch(() => null)]);
       return { sub, P, refused, code: m ? ladderCode(m.model) : null };
     }
-    const [{ model }, h] = await Promise.all([readModel(), readHistory().catch(() => null)]);
-    return { sub: '', M: model, recent: withDecided(h ? historyOf(h) : []).slice(0, 3) };
+    // Now (no tab) follows the Showing filter it draws; the Stages and autonomy tabs show every Stage, as the mockup's
+    const [{ model }, h, teams] = await Promise.all([readModel(!sub), readHistory().catch(() => null), sub ? null : readTeams()]);
+    return { sub: '', M: model, recent: withDecided(h ? historyOf(h) : []).slice(0, 3), teams };
   }
 </script>
 
@@ -29,4 +31,4 @@
   let props: Record<string, any> = $props();
 </script>
 
-{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} />{:else}<DlvNow M={props.M} recent={props.recent} route={props.route} />{/if}
+{#if props.sub === 'decisions'}<DlvDecision D={props.D} id={props.id} />{:else if props.sub === 'history'}<DlvHistoryView H={props.H} envs={props.envs} asOf={props.asOf} code={props.code} route={props.route} />{:else if props.sub === 'published'}<DlvPublished P={props.P} refused={props.refused} code={props.code} route={props.route} />{:else}<DlvNow M={props.M} recent={props.recent} route={props.route} teams={props.teams} />{/if}

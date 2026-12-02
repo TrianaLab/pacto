@@ -13,6 +13,7 @@ test.describe('UC-PROMOTE', () => {
     await open(page, '#/delivery');
     await expect(view(page)).toContainText('Environments in promotion order');
     await expect(view(page)).toContainText('Needs you');
+    await expect(view(page).getByRole('button', { name: /^Showing: / }), 'Now follows the Showing filter, your team first').toContainText('(your team)');
     await expect(view(page).getByText(/^(dev|test|staging)$/).first()).toBeVisible();
     const act = view(page).locator('[data-act]').first();
     await expect(act, 'Delivery offers an action a person can take').toBeVisible();

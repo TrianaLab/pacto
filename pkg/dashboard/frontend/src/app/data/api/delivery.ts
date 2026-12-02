@@ -6,10 +6,11 @@ import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistor
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
 import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
+import { scopeQuery } from './home.ts';
 import { cached, forget } from '../core.ts';
 import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
-import { localStamp } from '../../kit/kit.ts';
+import { localStamp, plural } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 
 type Env = DeliveryEnvironments;
@@ -39,7 +40,7 @@ export type NeedsYou = { key: string; title: string; ev: string; acts: [string, 
 const approveVerb = (type?: string) => (type === 'delivery.pacto.trianalab.io/promote' ? 'Confirm placement' : 'Approve');
 export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
-  movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
+  movingTotal: number; needs: NeedsYou[]; pacto: { namespace: string; hub: string; stages: { service: string; environment: string; version: string; verified: boolean }[] } | null;
   hidden: number; unreadable: string[];
   // the in-flight read's counts over every Stage the caller can read (the map draws only the changes it can place); null when unread
   counts: { moving: number; atGate: number; held: number; needYou: number } | null;
@@ -182,10 +183,19 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
   return {
     asOf: env.asOf, completeness: env.completeness, flat: !ladders.length, rungs, ladders, temp: tempOf(env),
     toks: toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), movingTotal: env.movingTotal ?? 0, needs,
-    pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
+    pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
     hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [],
     counts: fl ? { moving: fl.moving, atGate: fl.atGate, held: fl.held, needYou: fl.needYou } : null,
   };
+}
+
+// The Pacto itself fold's line (the mockup's "Pacto itself, on hub production · 4 services, 5.0.0 applied"): the hub when
+// a member cluster joined this one, the services and the one version they all run, applied once
+// every Stage verified it.
+export function pactoLine(p: NonNullable<DlvModel['pacto']>): string {
+  const svcs = new Set(p.stages.map((s) => s.service)).size, vers = [...new Set(p.stages.map((s) => s.version || '?'))];
+  const ver = vers.length > 1 ? plural(vers.length, 'version') : vers[0] === '?' ? 'version unknown' : `${vers[0]} ${p.stages.every((s) => s.verified) ? 'applied' : 'not verified yet'}`;
+  return `Pacto itself${p.hub ? `, on hub ${p.hub}` : ''} · ${plural(svcs, 'service')}, ${ver}`;
 }
 
 // History newest first: every Stage's records, each named by its service, the version it moved to and the environment.
@@ -206,12 +216,14 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
 }
 
 // The reads, cached per fleet snapshot (the poll empties the cache when the snapshot changes, so live updates re-read).
-const readRaw = () => cached('dlv:model', async () => {
-  const [env, inbox, inflight, autonomy] = await Promise.all([api.deliveryEnvironments(), api.deliveryInbox().catch(() => null), api.deliveryInflight().catch(() => null), api.deliveryAutonomy({ limit: 500 }).catch(() => null), readCaller()]);
+// Scoped, they follow the address's Showing as Home and Metrics do (Delivery's Now page, the one that draws the chip);
+// every other page reads every Stage.
+const readRaw = (scoped: boolean) => { const sq = scoped ? scopeQuery() : {}; return cached(`dlv:model:${sq.scope ?? ''}:${sq.teams ?? ''}`, async () => {
+  const [env, inbox, inflight, autonomy] = await Promise.all([api.deliveryEnvironments(sq), api.deliveryInbox(sq).catch(() => null), api.deliveryInflight(sq).catch(() => null), api.deliveryAutonomy({ limit: 500, ...sq }).catch(() => null), readCaller()]);
   return { env, inbox, inflight, autonomy };
-});
-export const readModel = async () => {
-  const { env, inbox, inflight, autonomy } = await readRaw();
+}); };
+export const readModel = async (scoped = false) => {
+  const { env, inbox, inflight, autonomy } = await readRaw(scoped);
   setHeld(inbox?.held ?? []);
   last = needsYou(modelOf(env, inbox, { inflight, autonomy }));
   return { model: last, inbox, env };

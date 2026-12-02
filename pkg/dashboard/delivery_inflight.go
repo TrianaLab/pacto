@@ -37,9 +37,12 @@ type InflightDecision struct {
 	MayDecide bool `json:"mayDecide" doc:"The promoter would count the caller's decision on it (the inbox lists it)"`
 }
 
+type inflightInput struct{ ShowingInput }
+
 type inflightOutput struct {
 	Body struct {
 		Listing
+		Showing
 		Moving    int                `json:"moving" doc:"Changes the promoter is carrying out now: pending, running or verifying"`
 		AtGate    int                `json:"atGate" doc:"Changes held at a gate for a person"`
 		Held      int                `json:"held" doc:"Stages that stopped promoting: frozen or on auto-hold"`
@@ -51,7 +54,7 @@ type inflightOutput struct {
 
 // deliveryInflight is the fleet-wide summary of what moves through delivery
 // now: Home's Now strip.
-func (s *Server) deliveryInflight(ctx context.Context, _ *struct{}) (*inflightOutput, error) {
+func (s *Server) deliveryInflight(ctx context.Context, in *inflightInput) (*inflightOutput, error) {
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
 		return nil, err
@@ -64,11 +67,15 @@ func (s *Server) deliveryInflight(ctx context.Context, _ *struct{}) (*inflightOu
 	if err != nil {
 		return nil, err
 	}
+	stages, ops, sh, err := s.showing(ctx, in.ShowingInput, stages, ops)
+	if err != nil {
+		return nil, err
+	}
 	// The held changes the caller's inbox lists (errored ones are not asked).
 	need, _, unchecked := inboxQueues(ctx, ops, "", nil, caller, f.access(stages))
 	out := &inflightOutput{}
 	b := &out.Body
-	b.Listing, b.NeedYou = uncheckedPartial(l, caller, unchecked), len(need)
+	b.Listing, b.Showing, b.NeedYou = uncheckedPartial(l, caller, unchecked), sh, len(need)
 	for _, st := range stages {
 		b.Held += b2n(st.Status.Frozen || st.Status.AutoHold)
 	}

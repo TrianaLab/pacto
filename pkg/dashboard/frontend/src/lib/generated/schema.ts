@@ -1815,10 +1815,14 @@ export interface components {
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
             hiddenClusters?: number;
+            /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
+            limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Which Stages this page holds */
             page: components["schemas"]["Page"];
             /** @description Counted over every Stage, not only this page */
             promotionsWithoutPerson: components["schemas"]["PromotionCount"];
+            /** @description The scope the answer covers; absent when none was asked */
+            scope?: components["schemas"]["Fleet.ViewScope"];
             stages: components["schemas"]["AutonomyStage"][] | null;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
@@ -4355,6 +4359,8 @@ export interface components {
             hiddenClusters?: number;
             /** @description The ladders the services that match q, service and domain follow, over every page: the installation ladder first, then the chains their Stages' upstream links declare, most services first; each step with its gates */
             ladders: components["schemas"]["DeliveryLadder"][] | null;
+            /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
+            limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description With service, on a hub with approved members: per environment of the service (its Stages' in promotion order, then those a member takes requests for), the members a promote there is placed on, where that placement came from and the newest request a person signed for each member with what the member answered; only environments placed on a member. Absent on a hub with no members */
             members?: components["schemas"]["Delivery.MemberPlan"][] | null;
             /** @description The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200 */
@@ -4372,6 +4378,8 @@ export interface components {
             promotion?: components["schemas"]["PromotionGraph"];
             /** @description The products whose promoter Pacto found in the cluster (unknown when it could not check); Pacto then only gates and creates no Stage. Absent when none or the promoter publishes no installation ladder */
             promotionOwnedBy?: string[] | null;
+            /** @description The scope the answer covers; absent when none was asked */
+            scope?: components["schemas"]["Fleet.ViewScope"];
             /** @description The environments the running revisions of the services that match q and service declare temporary (pactoVersion 2.4), soonest to expire first; they sit beside the ladders */
             temporary: components["schemas"]["Fleet.TemporaryEnvironment"][] | null;
             /** @description The environments of services Pacto delivers that have no Stage, over every page, after q, service, domain, environment, except and tier (state keeps none); absent when there is none or the promoter publishes no installation ladder */
@@ -9068,6 +9076,10 @@ export interface components {
             hiddenClusters?: number;
             /** @description The installation ladder proposal waiting for a person to confirm it; absent when there is none. No query narrows it */
             ladder?: components["schemas"]["InboxLadder"];
+            /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
+            limitations?: components["schemas"]["Fleet.Limitation"][] | null;
+            /** @description The scope the answer covers; absent when none was asked */
+            scope?: components["schemas"]["Fleet.ViewScope"];
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
         };
@@ -9153,6 +9165,8 @@ export interface components {
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
             hiddenClusters?: number;
+            /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
+            limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description At most 3 changes on Stages the caller can read, moving now or concluded in the last 24 hours, newest first */
             moves: components["schemas"]["InflightMove"][] | null;
             /**
@@ -9165,6 +9179,8 @@ export interface components {
              * @description Of the changes at a gate, those whose decision by the caller the promoter would count; a change whose update rights could not be checked is left out and marks the answer partial
              */
             needYou: number;
+            /** @description The scope the answer covers; absent when none was asked */
+            scope?: components["schemas"]["Fleet.ViewScope"];
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
         };
@@ -9464,6 +9480,8 @@ export interface components {
             };
         };
         PactoSelf: {
+            /** @description This cluster's name when it is a hub at least one member cluster joined (an approved clusterjoin); absent otherwise or when the members could not be read */
+            hub?: string;
             /** @description The namespace Pacto itself runs in */
             namespace: string;
             /** @description Each Stage there, by service */
@@ -12898,6 +12916,10 @@ export interface operations {
                 service?: string;
                 /** @description With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any */
                 domain?: string;
+                /** @description Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
             };
             header?: never;
             path?: never;
@@ -13139,6 +13161,10 @@ export interface operations {
                 domain?: string;
                 /** @description Leave out the Stages in these environments (repeat the parameter), and the services left with none: the figure's folded station lists every environment but the ones it draws */
                 except?: string[] | null;
+                /** @description Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
             };
             header?: never;
             path?: never;
@@ -13335,6 +13361,10 @@ export interface operations {
                 service?: string;
                 /** @description With service: the service's registry domain, empty for the default. A Stage that names another domain is left out; one that names none matches any */
                 domain?: string;
+                /** @description Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
             };
             header?: never;
             path?: never;
@@ -13409,7 +13439,12 @@ export interface operations {
     };
     "delivery-inflight": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers */
+                scope?: "me" | "teams" | "fleet";
+                /** @description With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership */
+                teams?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -13454,6 +13489,15 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

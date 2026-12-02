@@ -94,7 +94,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
   const day = (asOf || new Date().toISOString()).slice(0, 10) + 'T00:00:00Z';
   const [inf, stats, feed, ext, owners, cl, aud] = await Promise.all([
     // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
-    soft(api.deliveryInflight()),
+    soft(api.deliveryInflight(sq)),
     soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
     soft(api.fleetFeed({ window: '24h', pageSize: 3, ...sq })),
     soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),

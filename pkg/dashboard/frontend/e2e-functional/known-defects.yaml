@@ -18,7 +18,6 @@ crawler:
   - { defect: D-08.10, match: '^(service|service-inferred|service-declare)@\d+ button:Restore > select:Snapshot' }
   - { defect: D-08.13, match: '^(service|service-inferred|service-declare)@\d+ button:\* > select:For$' }
   - { defect: D-08.14, match: '^(service|service-inferred|service-declare)@\d+ button:\* > text:Reason$' }
-  - { defect: D-37, match: '^build-envs@\d+ button:Move \S+ earlier$', got: 'Timeout' }
   - { defect: D-16.4, match: '^build-envs@\d+ select:Add an environment to ' }
   - { defect: D-16.6, match: '^build-envs@\d+ text:Runs on$' }
   - { defect: D-16.7, match: '^build-envs@\d+ select:Services that follow it$' }
@@ -55,7 +54,7 @@ asymmetry:
   - { spec: UC-HOME, match: '^(home|home-externals|me) copy button:⌕Listfine ' }
   - { spec: UC-HOME, match: '^home-cluster copy button:Showing: ' }
   - { spec: UC-GLOSSARY, match: '^glossary effect link:Read more in the docs' }
-  - { spec: UC-PROMOTE, match: '^(delivery|delivery-stages|delivery-autonomy) copy button:<env># change · # target' }
+  - { spec: UC-PROMOTE, match: '^(delivery|delivery-stages|delivery-autonomy) copy button:(<env>|\*)# changes? · # target' }
   - { spec: UC-PROMOTE, match: '^(delivery|delivery-stages|delivery-autonomy) extra link:receipts → ' }
   - { spec: UC-APPROVE, match: '^delivery-decision extra button:(Approve|Why\?)' }
   - { spec: UC-METRICS, match: '^stage copy button:History# ' }
@@ -97,7 +96,7 @@ asymmetry:
   - { defect: D-44, match: '^(home|home-team|home-cluster|home-externals|home-security|me|home-drill) (extra button:Repositoriesarrive with|missing button:Repositories# publish contracts|missing link:Connect them so every push)' }
   - { defect: D-45, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing button:Done today' }
   - { defect: D-46, match: '^home-cluster missing button:Whole fleet$' }
-  - { defect: D-47, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing (button|link):Approve$' }
+  - { defect: D-47, match: '^(home|home-team|home-cluster|home-externals|home-security|me|delivery) missing (button|link):Approve$' }
   - { defect: D-49, match: '^(home|home-team|home-cluster|home-externals|home-security|me) effect button:(Names|Services|Groups) \(' }
   - { defect: D-52, match: '^home-drill missing button:<problem marks>' }
   # the drill lists the demo's own findings ("<CODE> in <env>"), never the mockup's codes; UC-EXPLAIN-CAUSE asserts them
@@ -145,9 +144,8 @@ asymmetry:
   - { defect: D-08.14, match: '^(service|service-inferred|service-declare) missing button:\* > text:Reason' }
   - { defect: D-24.5, match: '^service-declare missing toggle:Accept service\.' }
   - { defect: D-24.6, match: '^service-declare missing toggle:Accept \*\.\*' }
-  - { defect: D-81, match: '^(delivery|delivery-stages|delivery-autonomy) (missing button:(Showing: |\* itself, on hub)|extra button:\* itself · # Stages)' }
   - { defect: D-82, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing button:Gate into <env>: (readiness #|soak|vulnerabilities|waves)|copy button:Gate into <env>: budget)' }
-  - { defect: D-85, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-history) missing (link:<env>$|button:<env># changes · # targets)' }
+  - { defect: D-85, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-history) missing (link:<env>$|button:(<env>|\*)# changes? · # targets?$)' }
   - { defect: D-86, match: '^delivery-(history|published) missing button:(Copy oci|Next page|Previous page)' }
   - { defect: D-87, match: '^metrics-runs missing button:Copy https' }
   - { defect: D-88.1, match: '^build (copy|missing|extra) button:(\*|<env>)# (offerings|target)' }

@@ -134,6 +134,8 @@ async function crawlRoute(ctx, r, vp) {
     if (dirty && !parent) { if (!(await load())) return; dirty = false; }
     const h = await p.evaluateHandle(([k, n]) => window.__ctl.find(k, n), [c.key, c.nth]);
     const el = h.asElement(); if (!el) { rec.err = 'vanished before it was exercised'; results.push(rec); return; }
+    // a draft the page keeps in sessionStorage survives the reload, so an earlier exercise can leave this control disabled
+    if (await el.evaluate((x) => x.disabled || x.getAttribute('aria-disabled') === 'true')) { rec.eff = 'disabled'; results.push(rec); return; }
     api = 0; let dl = false, pop = false; const ondl = () => (dl = true), onpop = () => (pop = true); p.on('download', ondl); ctx.on('page', onpop);
     await p.evaluate(() => window.__ctl.arm());
     try {
