@@ -87,8 +87,8 @@ tasks:
     text: Add a perf environment between staging and production on the web ladder.
     expect:
       draft: {block: ladder, subject: web}
-  # TODO(515-S12-sync): ApplierOverlap is a limitation on data-source rows
-  # now, but the grader has no appliers read and the seed has no overlap.
+  # TODO(515-S12-sync): waits on 511-S9: the grader has no appliers read
+  # and the seed has no overlap.
   - id: two-appliers
     text: Why does the payments namespace have two appliers, and what would fix it?
     expect:
@@ -114,7 +114,7 @@ tasks:
     text: Install provider-aws for the bucket offering.
     expect:
       draft: {block: producer, subject: provider-aws, detail: install}
-  # TODO(515-S12-sync): the operation block kind is not on this branch.
+  # TODO(515-S12-sync): waits on 511-S9 for the operation block kind.
   - id: rotate-password
     text: Rotate the payments database password.
     expect:

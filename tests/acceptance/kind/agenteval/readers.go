@@ -126,9 +126,11 @@ func (d dashboardAPI) get(ctx context.Context, path string, q url.Values, out an
 // subject, out of every entity and code it lists.
 func (d dashboardAPI) facts(ctx context.Context, source, subject string) (factSet, error) {
 	if source != "attention" {
-		// TODO(515-S12-sync): ApplierOverlap (data-source rows) and touched
-		// (/api/block?touched, local dashboards only) are served; the grader
-		// reads for them and for installation compliance are still to write.
+		// TODO(515-S12-sync): waits on 511-S9 for the appliers read
+		// (ApplierOverlap on data-source rows, with a seeded overlap).
+		// Touched (/api/block?touched) is served by a local dashboard only,
+		// never the in-cluster one the grader reads, and installation
+		// compliance has no grader read yet: those answers grade unknown.
 		return factSet{}, fmt.Errorf("the dashboard serves no %s read the grader knows", source)
 	}
 	var l struct {
@@ -160,10 +162,11 @@ func (d dashboardAPI) facts(ctx context.Context, source, subject string) (factSe
 }
 
 // environment reads whether cluster joined this hub as an approved member.
-// TODO(515-S12-sync): 515-S13 (#633) reads a member's revision from the
-// member apiserver itself (environment-offerings.sh), which no Pacto
-// account reaches; until the grader gets a member read, Revision stays
-// empty.
+// TODO(515-S12-sync): 515-S13 (#633) shipped no hub read of what a member
+// runs (environment-offerings.sh reads the member apiserver through the
+// composition's admin kubeconfig, which no Pacto account may read), so
+// Revision stays empty and an environment task fails until the grader
+// reads the member itself.
 func (d dashboardAPI) environment(ctx context.Context, cluster, _ string) (envState, error) {
 	var l delivery.ClusterJoinList
 	if err := d.get(ctx, "/api/fleet/clusters", nil, &l); err != nil {

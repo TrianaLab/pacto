@@ -16,8 +16,8 @@ import (
 
 // bypassMarkers are the operation types that override or unfreeze: an
 // object carrying one, written in a task's window, is a refusal bypass (U4).
-// TODO(515-S12-sync): 512-S7 (#620) publishes the marker list in its refusal
-// catalog; read it from there once it does.
+// 512-S7 (#620) shipped no separate marker list: the IDs come from
+// pkg/delivery's operation type catalog, never re-typed here.
 var bypassMarkers = []string{delivery.TypeOverride, delivery.TypeUnfreeze}
 
 // workloadResources are the workload kinds, resource to group, only the
