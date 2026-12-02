@@ -368,14 +368,9 @@ e2e_ca "$KEYS/short" e2e-ca 3
 kubectl -n cert-manager create secret tls e2e-ca-issuer --cert="$KEYS/short/e2e-ca.crt" --key="$KEYS/short/e2e-ca.key" \
   --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n "$APP_NS" delete secret invoices-tls-staging-tls >/dev/null 2>&1 || true
-# cert-manager may reissue from its cached copy of the old CA before it reads
-# the new one: a certificate still issued past four days is issued again.
 soon() {
   local at; at="$(xr tlscertificates invoices-tls-staging | jq -r '.status.expiresAt // empty')"
-  [ -n "$at" ] || return 1
-  [ "$(( $(date -u -d "$at" +%s) - $(date -u +%s) ))" -le $((4 * 86400)) ] && return 0
-  kubectl -n "$APP_NS" delete secret invoices-tls-staging-tls >/dev/null 2>&1 || true
-  return 1
+  [ -n "$at" ] && [ "$(( $(date -u -d "$at" +%s) - $(date -u +%s) ))" -le $((4 * 86400)) ]
 }
 eventually 120 soon || fail "the reissued certificate does not expire within four days: $(xr tlscertificates invoices-tls-staging | jq -c .status)"
 expiring() {
