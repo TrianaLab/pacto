@@ -121,13 +121,25 @@ test.describe('UC-VERSION-HISTORY', () => {
       await open(page, hash);
       await expect(view(page)).toContainText('How has this contract changed over time?');
       const sec = view(page).locator('figure').filter({ hasText: 'How has this contract changed over time?' }).first();
-      await known('D-38.1', async () => { const s = fld(view(page), 'Signed by'); await selects(s); });
-      await known('D-38.2', async () => { const s = view(page).getByRole('slider', { name: 'Start of the range' }); await expect(s).toBeVisible({ timeout: 3000 }); const v = await s.inputValue(); await s.focus(); await page.keyboard.press('ArrowRight'); await expect(s).not.toHaveValue(v); });
+      await expect(view(page).getByRole('button', { name: /^Copy https:\/\/github\.com\// }).first(), 'the header names the signer, copyable').toBeVisible();
+      await selects(view(page).getByRole('combobox', { name: 'Signed by' }));
+      const s = view(page).getByRole('slider', { name: 'Start of the range' }); await expect(s).toBeVisible({ timeout: 3000 }); const v = await s.getAttribute('aria-valuenow'); await s.focus(); await page.keyboard.press('ArrowRight'); await expect(s).not.toHaveAttribute('aria-valuenow', v ?? ''); await expect.poll(() => page.evaluate(() => location.hash)).toContain('hw=');
+      await expect(view(page).getByRole('slider', { name: 'End of the range' }), 'the window has an end grip').toBeVisible();
       await edits(view(page).locator('input[name=j]'), '1.');
       await changes(page, sec, () => toggles(view(page).getByRole('checkbox', { name: /^Only breaking and/ })));
       for (const l of ['from', 'to']) await expect(view(page).locator(`input[type=date][data-hd=${l}]`), `the window has a ${l} date`).toBeEditable();
     });
   }
+  test('[UC-VERSION-HISTORY] edge: "Since my last visit" jumps to the first revision read after this browser last looked, and a first visit draws none', async ({ page }) => {
+    await open(page, `#/services/${SVC}/contract`);
+    await expect(view(page)).toContainText('How has this contract changed over time?');
+    await expect(view(page).getByRole('link', { name: 'Since my last visit', exact: true }), 'a first visit has no last visit').toHaveCount(0);
+    await page.evaluate(() => localStorage.setItem('pacto.lastVisit', new Date(Date.now() - 60 * 864e5).toISOString()));
+    await open(page, `#/services/${SVC}/contract`);
+    const chip = view(page).getByRole('link', { name: 'Since my last visit', exact: true });
+    await expect(chip, 'a returning reader gets the chip').toBeVisible({ timeout: 3000 });
+    await expect(chip).toHaveAttribute('href', /[?&]j=\d/);
+  });
   test('[UC-VERSION-HISTORY] edge: the contract pages its keys and its environments', async ({ page }) => {
     await open(page, `#/services/${SVC}/contract`);
     // the pagers sit in a fold; a contract whose keys fit one page links each pager to page 1

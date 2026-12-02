@@ -1,44 +1,71 @@
 package main
 
 import (
+	"slices"
+	"strings"
+	"time"
+
 	"github.com/Masterminds/semver/v3"
 
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
-// provenanced are the services whose newest revision the demo registry
-// checked, and what accepted its signer: payments-service publishes from a
-// workflow the installation's rule covers, orders-service from one a person
+// provenanced are the services whose revisions the demo registry checked, and
+// what accepted their signer: payments-service and shipping-rates publish from
+// a workflow the installation's rule covers, orders-service from one a person
 // pinned, postgresql (an offering) from one the rule covers too. Every other
 // revision is not checked.
-var provenanced = map[string]string{"payments-service": "rule", "orders-service": "pin", "postgresql": "rule"}
+var provenanced = map[string]string{"payments-service": "rule", "orders-service": "pin", "postgresql": "rule", "shipping-rates": "rule"}
 
-// withProvenance sets the signature check on the newest revision of each
+// withProvenance sets the signature check on every revision of each
 // provenanced service, as the registry source's ProvenanceFunc would.
 func withProvenance(revs []fleet.RawRevision, source string) {
-	newest := map[string]int{}
 	for i, r := range revs {
 		name := r.Bundle.Contract.Service.Name
 		if provenanced[name] == "" {
 			continue
 		}
-		if j, ok := newest[name]; !ok || newer(r, revs[j]) {
-			newest[name] = i
-		}
-	}
-	for name, i := range newest {
 		subject := "https://github.com/trianalab/" + name + "/.github/workflows/publish.yml@refs/heads/main"
 		reason := "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"
 		if provenanced[name] == "pin" {
 			subject = "https://github.com/trianalab/" + name + "/.github/workflows/release.yml@refs/heads/release"
 			reason = "signed by " + subject + ", which bob@example.com pinned for " + name
 		}
+		const issuer = "https://token.actions.githubusercontent.com"
 		revs[i].Provenance = &fleet.BundleProvenance{
 			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: provenanced[name], Signer: subject,
-				Issuer: "https://token.actions.githubusercontent.com", Bundles: 1, Reason: reason},
+				Issuer: issuer, Bundles: 1, Reason: reason},
+			Signers: []fleet.VerifiedSigner{{Subject: subject, Issuer: issuer}},
 			Referrers: fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json",
-				Digest: recordID("sigstore " + revs[i].Digest)}}),
+				Digest: recordID("sigstore " + r.Digest)}}),
 			Source: source, CheckedAt: demoNow(),
+		}
+	}
+}
+
+// withFetchDates dates every revision as a registry read of its tag push: a
+// service's versions a week apart in semver order, the newest a week before
+// the demo loaded, so version history draws its strip and can anchor what a
+// returning reader has not seen.
+func withFetchDates(revs []fleet.RawRevision) {
+	by := map[string][]int{}
+	for i, r := range revs {
+		n := r.Bundle.Contract.Service.Name
+		by[n] = append(by[n], i)
+	}
+	for _, idx := range by {
+		slices.SortStableFunc(idx, func(a, b int) int {
+			switch {
+			case newer(revs[a], revs[b]):
+				return 1
+			case newer(revs[b], revs[a]):
+				return -1
+			}
+			return strings.Compare(revs[a].Digest, revs[b].Digest)
+		})
+		for k, i := range idx {
+			at := demoNow().Add(-time.Duration(len(idx)-k) * 7 * 24 * time.Hour)
+			revs[i].FetchedAt = &at
 		}
 	}
 }

@@ -39,7 +39,6 @@ crawler:
   - { defect: D-34, match: ' route:pageerror$', got: 'each_key_duplicate' }
   - { defect: D-35, match: '^home-drill@\d+ ', got: 'cannot click: covered by' }
   - { defect: D-36, match: '^(home(-[a-z]+)?|me)@\d+ canvas:Fleet map', got: 'nothing happened' }
-  - { defect: D-38.2, match: '^(contract|revision|compare)@\d+ slider:Start of the range$' }
   - { defect: D-39, match: '^golden-path-create@\d+ select:Language' }
   - { defect: D-40, match: '^domain@\d+ link-target:#/domains/Domain%20unknown' }
   - { defect: D-41, match: '^source@\d+ link-target:#/services/k8s-production-mesh' }
@@ -97,19 +96,18 @@ asymmetry:
   - { defect: D-54, match: '^home-externals missing button:⌕Search / \* view' }
   - { defect: D-55, match: '^(contract|revision|compare) copy button:Accepted ranges and breaks' }
   # the contract page draws the mockup's sections and summaries from the revision answer; where the demo's data differs
-  # (no signature, no field provenance for an earlier revision, a readiness score, the crawler's own word folding)
+  # (the demo's own signer, no field provenance for an earlier revision, a readiness score, the crawler's own word folding)
   # UC-CONTRACT asserts each summary and that every completeness row links to its fold
-  - { spec: UC-CONTRACT, match: '^(contract|revision|compare) (copy button:(Provenance, signature|Workload, state and capabilities)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness)|extra link:(domain|owner)$)' }
+  - { spec: UC-CONTRACT, match: '^(contract|revision|compare) (copy button:(Provenance, signature|Workload, state and capabilities|Copy https://.*)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness)|extra link:(domain|owner)$)' }
   # what runs, the last breaking and the first version are the history's chips; a service that runs nowhere has no Running now
   # the crawler folds the word compare on the mockup's revision page only; UC-VERSION-HISTORY presses the A/B buttons
   - { spec: UC-VERSION-HISTORY, match: '^(contract extra link:Running in \S+ vs latest|(revision|compare) missing link:Running now|revision copy button:\*: pick \* for \*.*)$' }
   # the mockup's delMenu: two lifecycle actions are buttons with one row prompt, three or more fold under More actions
   - { spec: UC-SERVICE-LIFECYCLE, match: '^compare extra button:(<agent prompts>|Deprecate service|Retire version)|^compare missing button:More actions' }
-  - { defect: D-57, match: '^(contract|revision|compare) missing button:Copy (https|not published)' }
-  - { defect: D-38.1, match: '^(contract|revision|compare) (missing|effect) select:Signed by' }
-  - { defect: D-38.2, match: '^(contract|revision|compare) missing slider:Start of the range' }
-  - { defect: D-38.5, match: '^(contract|revision|compare) missing link:Since my last visit$' }
-  - { defect: D-38.7, match: '^(contract|revision|compare) missing slider:End of the range' }
+  - { defect: D-57, match: '^revision missing button:Copy not published' }
+  # the crawler opens every route in a fresh browser, a first visit: no last visit, so no "Since my last visit" chip;
+  # UC-VERSION-HISTORY sets a last visit and presses the chip
+  - { spec: UC-VERSION-HISTORY, match: '^(contract|revision|compare) missing link:Since my last visit$' }
   - { defect: D-64, match: '^cluster (copy|extra|missing) button:Coverage by kind of' }
   - { defect: D-65, match: '^(cluster|golden-path|golden-paths|offering|offerings|repository|settings|metrics-runs|source) missing (button|link):<data rows>' }
   - { defect: D-66, match: '^(cluster|audit-chain) missing button:subject hidden by the filters' }
