@@ -45,7 +45,7 @@ func withKeyProvenance(revs []fleet.RawRevision, source string) {
 	}
 	revs[i].Provenance = &fleet.BundleProvenance{
 		Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified, Source: "none", Signer: demoOrgKeyHint, Bundles: 1,
-			Reason: "Signed by the organization key " + demoOrgKeyHint[:12] + ", which no publisher rule, pin or policy of this installation names yet."},
+			Reason: "Claims a signature by the organization key " + demoOrgKeyHint[:12] + ", not verified: no publisher rule, pin or policy of this installation names it yet."},
 		Source: source, CheckedAt: demoNow(),
 	}
 }

@@ -242,10 +242,14 @@ const githubSignerPrefix = "https://github.com/"
 
 // PublisherLabel is who signed, in one short label: the lowercased GitHub
 // owner of a workflow identity, an email or any other identity as it is,
-// key:<first 12 hex> for a public key, unsigned, signature invalid for a
-// signature checked that names no signer it verifies, or not checked when
-// no signer was read. It names the signer whatever the status: whether an
-// installation accepts it is the signature's status, never the label.
+// key:<first 12 hex> for a public key a verified signature names, unsigned,
+// signature invalid for a signature checked that names no signer it
+// verifies, or not checked when no signer was read. A key hint no signature
+// verified is the bundle's own unverified claim, which anyone can write, so
+// it reads "claims key:<first 12 hex>, not verified" on every surface. It
+// names the signer whatever the status: whether an installation accepts it
+// is the signature's status, never the label, and no rule, pin, policy or
+// gate matches a label.
 func PublisherLabel(sig BundleSignature) string {
 	s := sig.Signer
 	switch {
@@ -258,6 +262,8 @@ func PublisherLabel(sig BundleSignature) string {
 	case strings.HasPrefix(s, githubSignerPrefix):
 		owner, _, _ := strings.Cut(strings.TrimPrefix(s, githubSignerPrefix), "/")
 		return strings.ToLower(owner)
+	case isKeyHint(s) && sig.Status != SignatureVerified:
+		return "claims key:" + s[:12] + ", not verified"
 	case isKeyHint(s):
 		return "key:" + s[:12]
 	}

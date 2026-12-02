@@ -26,4 +26,16 @@ describe('publisher mark words', () => {
     expect(rowPublisherTip(['acme', 'signature invalid'], 0, 'unverified')).toMatch(/^Signed by acme; some providers signature invalid\. Signature unverified: checked against /);
     expect(publisherTip({ status: 'unknown' })).toMatch(/^No signer read\. Signature unknown: no source checked/);
   });
+
+  it('says a key hint no signature verified is a claim, on the row and on the provider', () => {
+    const hint = 'ab12'.repeat(16);
+    const row = rowPublisherTip(['claims key:ab12ab12ab12, not verified'], 0, 'unknown');
+    expect(row).toMatch(/^Providers claims key:ab12ab12ab12, not verified\. Signature unknown: /);
+    expect(rowPublisherTip(['acme', 'claims key:ab12ab12ab12, not verified'], 0, 'unknown')).toMatch(/^Signed by acme; some providers claims key:ab12ab12ab12, not verified\. /);
+    const tip = publisherTip({ status: 'unknown', signer: hint });
+    expect(tip).toMatch(/^Claims a signature by the public key ab12ab12ab12, not verified: /);
+    for (const t of [row, tip]) expect(t).not.toContain('Signed by claims');
+    expect(publisherTip({ status: 'unknown', signer: hint })).not.toContain(`Signed by ${hint}`);
+    expect(publisherTip({ status: 'verified', signer: hint })).toMatch(/^Signed by ab12/);
+  });
 });
