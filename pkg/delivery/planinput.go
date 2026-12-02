@@ -197,7 +197,7 @@ func assembleProvision(ctx context.Context, src PlanSources, in PlanInput, stage
 	if in.ProvisionedWhy = why; why != "" {
 		col.Limitations = []fleet.Limitation{{Code: "PROVISIONING_UNREADABLE", Source: ProvisionedSourceID, Message: "the provisioning reports were read in part: " + why}}
 	}
-	in.StatusValues = StatusValues(pactos)
+	in.StatusValues, in.Provisioned = StatusValues(pactos), raws
 	sides := []Revision{in.From, in.To}
 	if in.Spec.Params.Sandbox != nil {
 		sides = nil // a sandbox's revision is no service's

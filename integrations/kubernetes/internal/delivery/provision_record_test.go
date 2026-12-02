@@ -187,6 +187,21 @@ func TestRecorderRetriesAnUnreadProvisionRevision(t *testing.T) {
 	}
 }
 
+// TestRecorderRetriesAnUnreadSandboxOffering: a sandbox whose offering the
+// registry does not answer for when the intent is due holds the record too.
+func TestRecorderRetriesAnUnreadSandboxOffering(t *testing.T) {
+	re := provisionRecEnv(t)
+	sb := sandboxParams(re.now)
+	sb.OfferingDigest = "sha256:" + strings.Repeat("9", 64)
+	s1 := re.concluded("s1", 1, delivery.Succeeded, func(o *dv1.Operation) {
+		o.Spec.Type, o.Spec.Facet, o.Spec.Params = delivery.TypeProvision, delivery.FacetProvision, delivery.Params{Sandbox: sb}
+	})
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	if err := w.provision(context.Background(), s1, &stored{ID: "rec"}); err == nil || !strings.Contains(err.Error(), "for the intent of s1") || len(re.intents()) != 0 {
+		t.Fatalf("an unread offering was no error: %v", err)
+	}
+}
+
 // TestRecorderPushesProvisionRefusal: a provision a gate rejected leaves one
 // signed refusal on the service's stream citing its record; a person's
 // reject leaves none, and a restart pushes none again.

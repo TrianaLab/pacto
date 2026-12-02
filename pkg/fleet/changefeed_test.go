@@ -221,3 +221,21 @@ func TestChangeFilter(t *testing.T) {
 		}
 	}
 }
+
+// A service new to the fleet that only runs (an inline contract a Kubernetes
+// target carries, no published revision) is a fleet change too.
+func TestChangesServiceAppearedWithoutRevision(t *testing.T) {
+	prev := feedQuery(t, fixedNow(), nil, feedTarget("shop", "pay", "1.0.0", "", StatusCompliant))
+	ledger := RawTarget{Scope: "shop", Kind: SourceKindKubernetes, Name: "ledger", Service: "ledger"}
+	next := feedQuery(t, fixedNow().Add(time.Minute), nil, feedTarget("shop", "pay", "1.0.0", "", StatusCompliant), ledger)
+	got := slices.DeleteFunc(Changes(prev, next), func(c Change) bool { return c.Topic != TopicFleet })
+	if len(got) != 1 || got[0].Kind != ChangeAppeared || got[0].Entity.Label != "ledger" || got[0].Revision != "" ||
+		!slices.Equal(got[0].Scope, []ClusterNamespace{{"", "shop"}}) {
+		t.Fatalf("fleet changes %+v", got)
+	}
+	// A new service with a published revision is reported once, as published.
+	next = feedQuery(t, fixedNow().Add(time.Minute), []RawRevision{feedRev("ledger", "1.0.0")}, feedTarget("shop", "pay", "1.0.0", "", StatusCompliant), feedTarget("shop", "ledger", "1.0.0", "", StatusCompliant))
+	if k := kinds(slices.DeleteFunc(Changes(prev, next), func(c Change) bool { return c.Topic != TopicFleet })); !slices.Equal(k, []string{"fleet/published"}) {
+		t.Fatalf("fleet changes %v", k)
+	}
+}

@@ -125,6 +125,28 @@ func TestGateRefusesHostHeldByAnotherService(t *testing.T) {
 	}
 }
 
+// TestGateHeldHostReportedUnderAnEarlierRevision: billing moved to a new
+// revision whose provision left its route alone, so the route's report names
+// the earlier revision, which the snapshot does not hold (it drops the
+// report); the host is still held, with the values the running revision sets.
+func TestGateHeldHostReportedUnderAnEarlierRevision(t *testing.T) {
+	in := exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+	holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
+	rep := in.Snapshot.Provisioning[0]
+	in.Snapshot.Provisioning = nil
+	in.Provisioned = []fleet.RawProvisioning{{Service: rep.Service, Digest: c3, Kind: rep.Kind, Name: rep.Name, Environment: rep.Environment,
+		Provider: rep.Provider, ExternalRef: rep.ExternalRef, Outcome: rep.Outcome, ObservedAt: rep.ObservedAt, Verified: true}}
+	v := parametersOf(t, in)
+	if v.Result != Fail || v.Citation["code"] != string(refusal.HostNotAllowed) || !strings.Contains(v.Message, "is held by billing in staging") {
+		t.Fatalf("got %+v", v)
+	}
+	// An unverified report holds nothing.
+	in.Provisioned[0].Verified = false
+	if v := parametersOf(t, in); v.Result != Pass {
+		t.Fatalf("unverified: %+v", v)
+	}
+}
+
 // TestGateHeldHostNeverNamesAHiddenHolder: a holder outside the caller's
 // view or the Stage's namespace refuses unnamed, one whose values cannot be
 // read or whose report is stale is Unknown, and unread evidence is Unknown.

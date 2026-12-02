@@ -173,7 +173,7 @@ settle() {
   local i question approved=""
   for i in $(seq 1 80); do
     concluded "$APP_NS" "$1" && return 0
-    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" plan.question)" && [ "$question" != "$approved" ]; then
+    if held "$APP_NS" "$1" && question="$(field "$APP_NS" "$1" question)" && [ "$question" != "$approved" ]; then
       echo "  $1 is held ($question): carol approves"
       approve "$1"
       approved="$question"
@@ -195,7 +195,7 @@ wait_prov() {
   eventually 120 has_prov "$1" "$2" || fail "no provision of $1 to $2 appeared: $(ops "$APP_NS" | jq -c '[.items[] | {n: .metadata.name, t: .spec.type, to: .spec.params.to, p: .status.phase}]')"
   prov "$1" "$2" | head -1
 }
-plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status.plan | {provision, verdicts, floor, question}'; }
+plan_of() { kubectl -n "$APP_NS" get operation "$1" -o json | jq -c '.status | {provision: .plan.provision, verdicts: .plan.verdicts, floor: .plan.floor, question}'; }
 
 # The coordinates every starter scenario shares: the team namespaces, the
 # promoter's namespace, the allowed domain and its demo host, Dex's issuer,
@@ -525,9 +525,37 @@ artifact() {
 # each contract reference and deploy artifact digest; c and d read them.
 c() { local n="C_$1_${2//./_}"; echo "${!n}"; }
 d() { local n="D_$1_${2//./_}"; echo "${!n}"; }
+# break_glass — kubectl flags that keep the admin's own user and groups for
+# RBAC and add pacto:break-glass.
+break_glass() {
+  local who g
+  who="$(kubectl auth whoami -o json)"
+  echo "--as=$(jq -r .status.userInfo.username <<<"$who")"
+  echo "--as-group=pacto:break-glass"
+  for g in $(jq -r '.status.userInfo.groups[]? | select(. != "system:authenticated")' <<<"$who"); do echo "--as-group=$g"; done
+}
 # flux NAME — the deployer account, the OCIRepository the Stage NAME-staging
 # moves and the Kustomization that applies it, in $APP_NS, and the Stage.
+# The apply-ref label makes the OCIRepository a delivery pointer, which
+# admission lets only the GitOps controller or break-glass create; the
+# harness stands in for the organization's GitOps repository under
+# break-glass.
 flux() {
+  local bg
+  mapfile -t bg < <(break_glass)
+  kubectl "${bg[@]}" apply -f - >/dev/null <<YAML || fail "creating the delivery pointer OCIRepository $1 under break-glass was refused"
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: $1
+  namespace: $APP_NS
+  labels: {delivery.pacto.trianalab.io/apply-ref: $1-staging}
+spec:
+  interval: 1m
+  url: oci://$REG_HOST/acme/apps/$1
+  insecure: true
+  ref: {tag: unreleased}
+YAML
   kubectl apply -f - >/dev/null <<YAML
 apiVersion: v1
 kind: ServiceAccount
@@ -548,18 +576,6 @@ kind: RoleBinding
 metadata: {name: $1-deployer, namespace: $APP_NS}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: $1-deployer}
 subjects: [{kind: ServiceAccount, name: $1-deployer}]
----
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: OCIRepository
-metadata:
-  name: $1
-  namespace: $APP_NS
-  labels: {delivery.pacto.trianalab.io/apply-ref: $1-staging}
-spec:
-  interval: 1m
-  url: oci://$REG_HOST/acme/apps/$1
-  insecure: true
-  ref: {tag: unreleased}
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -606,12 +622,12 @@ deliver() {
   runs "$APP_NS" "$1-staging" "$(d "$1" "$2")" || fail "$1-staging points at $(pointer "$APP_NS" "$1-staging"), want $(d "$1" "$2")"
 }
 # provisioned NAME VERSION — the provision Operation of NAME VERSION
-# concludes Succeeded/Unknown (handed to the adapter); prints it.
+# concludes Succeeded/Unverified (handed to the adapter); prints it.
 provisioned() {
   local p
   p="$(wait_prov "$1-staging" "$(c "$1" "$2")")"
   settle "$p" >&2 || true
-  wait_concluded "$APP_NS" "$p" Succeeded/Unknown >&2
+  wait_concluded "$APP_NS" "$p" Succeeded/Unverified >&2
   echo "$p"
 }
 xr() { kubectl -n "$APP_NS" get "$1.$GROUP" "$2" -o json 2>/dev/null; }

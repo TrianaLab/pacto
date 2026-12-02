@@ -148,3 +148,18 @@ func TestTierAtRuleOnlyAllOfIsNoReference(t *testing.T) {
 		}
 	}
 }
+
+// TestRestores: only the known restore sources under RestoreKeyword count;
+// a schema that is no object or lists none restores nothing.
+func TestRestores(t *testing.T) {
+	doc := decode(t, `{"x-pacto-restore":["snapshot","bogus",3,"pointInTime","namespace"]}`)
+	if got := Restores(doc); !slices.Equal(got, []string{RestoreSnapshot, RestorePointInTime, RestoreNamespace}) {
+		t.Fatalf("got %v", got)
+	}
+	if got := Restores(decode(t, `{"type":"object"}`)); got != nil {
+		t.Fatalf("no keyword: got %v", got)
+	}
+	if got := Restores("not an object"); got != nil {
+		t.Fatalf("no object: got %v", got)
+	}
+}

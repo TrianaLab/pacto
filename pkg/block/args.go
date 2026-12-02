@@ -103,6 +103,24 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	return s, nil
 }
 
+// goldenPathOptions sets the skeleton (language) and the template variables
+// a golden-path start creates with; either one on another start is
+// ArgumentInvalid.
+func (a ChangeArgs) goldenPathOptions(start *Start) error {
+	for _, o := range []struct {
+		path, why string
+		set       bool
+	}{{"language", "language picks a golden path's skeleton", a.Language != ""}, {"variables", "variables set a golden path's template variables", a.Variables != nil}} {
+		if o.set && start.Name() != "golden-path" {
+			return refusal.New(refusal.ArgumentInvalid, o.path, o.why+": they go with start golden_path")
+		}
+	}
+	if start != nil {
+		start.Skeleton, start.Variables = a.Language, a.Variables
+	}
+	return nil
+}
+
 // Change is the kernel change a names; a refusal for a start that names
 // no known key or more than one.
 func (a ChangeArgs) Change() (Change, error) {
@@ -113,17 +131,8 @@ func (a ChangeArgs) Change() (Change, error) {
 		return c, err
 	}
 	c.Start = start
-	if a.Language != "" {
-		if start.Name() != "golden-path" {
-			return c, refusal.New(refusal.ArgumentInvalid, "language", "language picks a golden path's skeleton: it goes with start golden_path")
-		}
-		start.Skeleton = a.Language
-	}
-	if a.Variables != nil {
-		if start.Name() != "golden-path" {
-			return c, refusal.New(refusal.ArgumentInvalid, "variables", "variables set a golden path's template variables: they go with start golden_path")
-		}
-		start.Variables = a.Variables
+	if err := a.goldenPathOptions(start); err != nil {
+		return c, err
 	}
 	if start != nil && start.Revision != nil {
 		start.Revision.Repo = path.Join(a.Registry, a.Name) // a revision pins a digest of the subject's repository, as pacto block plan names it

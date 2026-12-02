@@ -109,6 +109,11 @@ type PlanInput struct {
 	// records, by revision digest and configuration name (see
 	// [StatusValues]): another service's revision in Snapshot carries none.
 	StatusValues map[string]map[string]map[string]any
+	// Provisioned is every provisioning report a provision plan read,
+	// including those Snapshot drops because they name a revision it does
+	// not hold: a resource a service's earlier revision provisioned, and no
+	// later provision changed, still holds its host.
+	Provisioned []fleet.RawProvisioning
 	// Class is the actor class of whoever raises the operation.
 	Class ActorClass
 	// RequireOwnerTeam is the promoter's ClassPolicy.RequireOwnerTeam: the

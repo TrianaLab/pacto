@@ -71,7 +71,8 @@ func TestVClusterExposesIdentity(t *testing.T) {
 			t.Errorf("%s: kubeconfig exported to %v", c, secrets)
 		}
 		args := values["controlPlane"].(map[string]any)["distro"].(map[string]any)["k8s"].(map[string]any)["apiServer"].(map[string]any)["extraArgs"].([]any)
-		if !slices.Contains(args, any("--service-account-issuer=https://preview-env.team-a.svc")) {
+		if !slices.Contains(args, any("--service-account-issuer=https://preview-env.team-a.svc")) ||
+			!slices.Contains(args, any("--api-audiences=https://kubernetes.default.svc.cluster.local,https://kubernetes.default.svc,https://kubernetes.default,https://preview-env.team-a.svc")) {
 			t.Errorf("%s: API server args %v", c, args)
 		}
 		pvc := values["controlPlane"].(map[string]any)["statefulSet"].(map[string]any)["persistence"].(map[string]any)["volumeClaim"].(map[string]any)
@@ -123,6 +124,11 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 	}
 	if u := r.byName("Usage", "preview-env-member-uses-vcluster"); u == nil {
 		t.Error("no Usage keeps the vcluster until the member release is gone")
+	}
+	for _, part := range []string{"installer", "installer-role", "installer-binding"} {
+		if u := r.byName("Usage", "preview-env-vcluster-uses-"+part); u == nil {
+			t.Errorf("no Usage keeps the %s until the vcluster release, which uninstalls as it, is gone", part)
+		}
 	}
 
 	digest := "sha256:" + strings.Repeat("a", 64)

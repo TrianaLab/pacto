@@ -21,6 +21,8 @@ spec:
         source: Inline
         inline:
           template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
             {{- $name := $xr.metadata.name }}
             {{- $ns := $xr.metadata.namespace }}
@@ -42,6 +44,7 @@ spec:
             metadata:
               name: {{ printf "%s-%s" $ns $name }}
               namespace: velero
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: schedule
                 gotemplating.fn.crossplane.io/ready: {{ if eq $phase "Enabled" }}"True"{{ else }}"False"{{ end }}
@@ -86,6 +89,7 @@ spec:
             metadata:
               name: {{ $restore }}
               namespace: velero
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: restore
                 gotemplating.fn.crossplane.io/ready: {{ if eq $rphase "Completed" }}"True"{{ else }}"False"{{ end }}

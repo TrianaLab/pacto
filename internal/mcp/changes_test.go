@@ -525,7 +525,11 @@ func TestSessionIDIsTheGuardsChoice(t *testing.T) {
 	server := mustNew("test", Authoring{}, Modes{SessionID: "picked"})
 	ts := httptest.NewServer(mcpsdk.NewStreamableHTTPHandler(func(*http.Request) *mcpsdk.Server { return server }, nil))
 	defer ts.Close()
-	s, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(context.Background(), &mcpsdk.StreamableClientTransport{Endpoint: ts.URL}, nil)
+	// Sessions are the 2025-11-25 protocol's. A newer client first discovers
+	// the server, and with a fixed id the session that discovery opened can,
+	// closing late, delete the one the client continues.
+	s, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "c", Version: "1"}, nil).Connect(context.Background(), &mcpsdk.StreamableClientTransport{Endpoint: ts.URL},
+		&mcpsdk.ClientSessionOptions{ProtocolVersion: "2025-11-25"})
 	if err != nil {
 		t.Fatal(err)
 	}

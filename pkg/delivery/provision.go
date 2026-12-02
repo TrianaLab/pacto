@@ -222,8 +222,11 @@ func labelledRevision(stage StageObject, pactos []PactoView) (ref, why string) {
 		if p.Status.EvaluatedRevision == nil || p.Status.EvaluatedRevision.ContractDigest == "" {
 			return "", "Pacto " + ns + "/" + p.Metadata.Name + " of " + svc + " has not evaluated a revision yet"
 		}
+		// The operator writes resolvedRef with no scheme; the pointer path
+		// names oci:// refs, and one revision must read the same either way or
+		// each spelling raises, and supersedes, its own provision.
 		repo, _ := contract.SplitOCIDigest(p.Status.Contract.ResolvedRef)
-		refs[repo+"@"+p.Status.EvaluatedRevision.ContractDigest] = true
+		refs["oci://"+strings.TrimPrefix(repo, "oci://")+"@"+p.Status.EvaluatedRevision.ContractDigest] = true
 	}
 	switch len(refs) {
 	case 0:

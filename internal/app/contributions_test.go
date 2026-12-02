@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -37,7 +38,7 @@ type countingReads struct {
 	publish.Registry
 	extraTags        []string
 	tagsErr, headErr error
-	heads, referrers int
+	heads, referrers atomic.Int64 // the reader reads services concurrently
 }
 
 func (c *countingReads) Tags(ctx context.Context, repo string) ([]string, error) {
@@ -55,7 +56,7 @@ func (c *countingReads) Tags(ctx context.Context, repo string) ([]string, error)
 }
 
 func (c *countingReads) Head(ctx context.Context, ref string) (*publish.Remote, error) {
-	c.heads++
+	c.heads.Add(1)
 	if c.headErr != nil {
 		return nil, c.headErr
 	}
@@ -63,7 +64,7 @@ func (c *countingReads) Head(ctx context.Context, ref string) (*publish.Remote, 
 }
 
 func (c *countingReads) Referrers(ctx context.Context, repo, digest, artifactType string) ([]string, error) {
-	c.referrers++
+	c.referrers.Add(1)
 	return c.Registry.Referrers(ctx, repo, digest, artifactType)
 }
 
@@ -264,7 +265,7 @@ func TestContributionReaderRefusesForeignRepository(t *testing.T) {
 		c.Repository = repo
 		e.reg.tagsErr = errors.New("listed")
 		revs, f, lims := e.read(c)
-		if len(revs) != 0 || len(lims) != 1 || lims[0].Code != fleet.LimitationContributionUnread || f.Unread == "" || e.reg.heads != 0 {
+		if len(revs) != 0 || len(lims) != 1 || lims[0].Code != fleet.LimitationContributionUnread || f.Unread == "" || e.reg.heads.Load() != 0 {
 			t.Errorf("%s: revs = %+v lims = %+v facts = %+v", name, revs, lims, f)
 		}
 	}
@@ -324,10 +325,10 @@ func TestContributionReaderBounds(t *testing.T) {
 	r := &contributionReader{Registry: reg, Roots: []string{"ghcr.io/acme"}, Now: readNow}
 	f := fleet.ProducerFacts{Producer: "my-idp"}
 	_, lims := r.Read(context.Background(), "ev", evidenceingest.ProducerContributor{Producer: "my-idp", Repository: contract.ContributionRepository("ghcr.io/acme", "my-idp")}, &f)
-	if reg.heads != maxContributedServices || !hasProblem(f, "201 services contributed, at most 200 are read") || len(lims) != 2 ||
+	if reg.heads.Load() != maxContributedServices || !hasProblem(f, "201 services contributed, at most 200 are read") || len(lims) != 2 ||
 		lims[0].Code != fleet.LimitationContributionUnread || !strings.Contains(lims[0].Message, "201 services contributed, at most 200 are read") ||
 		!strings.Contains(lims[1].Message, "200 records could not be read: the source is unavailable") {
-		t.Errorf("heads = %d facts = %+v lims = %+v", reg.heads, f, lims)
+		t.Errorf("heads = %d facts = %+v lims = %+v", reg.heads.Load(), f, lims)
 	}
 
 	var cs []evidenceingest.ProducerContributor
@@ -380,9 +381,9 @@ func TestContributionReaderMemoisesVerified(t *testing.T) {
 	if revs, _, _ := e.read(e.contributor()); len(revs) != 1 {
 		t.Fatal(revs)
 	}
-	before := e.reg.referrers
-	if revs, _, _ := e.read(e.contributor()); len(revs) != 1 || e.reg.referrers != before {
-		t.Errorf("revs = %d, referrers %d then %d", len(revs), before, e.reg.referrers)
+	before := e.reg.referrers.Load()
+	if revs, _, _ := e.read(e.contributor()); len(revs) != 1 || e.reg.referrers.Load() != before {
+		t.Errorf("revs = %d, referrers %d then %d", len(revs), before, e.reg.referrers.Load())
 	}
 	var m verifiedMemo
 	for i := range fleetsrc.MaxContributors*maxContributedServices + 1 {
@@ -463,7 +464,7 @@ func TestContributionAgingUnreadHeadIsNotAging(t *testing.T) {
 	t.Parallel()
 	reg := &countingReads{headErr: errors.New("boom")}
 	svc := &Service{sys: sysDeps{publishRegistry: func() publish.Registry { return reg }}}
-	if svc.contributionAging(context.Background(), "host/acme/x:y") || reg.heads != 1 {
-		t.Errorf("an unread head reads aging (heads = %d)", reg.heads)
+	if svc.contributionAging(context.Background(), "host/acme/x:y") || reg.heads.Load() != 1 {
+		t.Errorf("an unread head reads aging (heads = %d)", reg.heads.Load())
 	}
 }

@@ -210,10 +210,11 @@ func TestTokenMCPCacheBoundedByExpiry(t *testing.T) {
 		name  string
 		token string
 		ttl   time.Duration
+		exp   time.Duration // the token's expiry, which sessions over it last until
 	}{
-		{"exp in 10s", fakeJWT(fmt.Sprintf(`{"exp":%d}`, start.Add(10*time.Second).Unix())), 10 * time.Second},
-		{"exp in 1h", fakeJWT(fmt.Sprintf(`{"exp":%d}`, start.Add(time.Hour).Unix())), 30 * time.Second},
-		{"opaque", "k8s-aws-v1.opaque", 30 * time.Second},
+		{"exp in 10s", fakeJWT(fmt.Sprintf(`{"exp":%d}`, start.Add(10*time.Second).Unix())), 10 * time.Second, 10 * time.Second},
+		{"exp in 1h", fakeJWT(fmt.Sprintf(`{"exp":%d}`, start.Add(time.Hour).Unix())), 30 * time.Second, time.Hour},
+		{"opaque", "k8s-aws-v1.opaque", 30 * time.Second, 30 * time.Second},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var n atomic.Int32
@@ -221,7 +222,7 @@ func TestTokenMCPCacheBoundedByExpiry(t *testing.T) {
 			m := NewTokenMCP(countingReview(&n))
 			m.now = func() time.Time { return now }
 			info, err := m.Verify(context.Background(), c.token, nil)
-			expect(t, err == nil && !info.Expiration.IsZero() && info.Expiration.Equal(start.Add(c.ttl)), "deadline %v %v", info, err)
+			expect(t, err == nil && !info.Expiration.IsZero() && info.Expiration.Equal(start.Add(c.exp)), "deadline %v %v", info, err)
 			now = start.Add(c.ttl - time.Second)
 			_, _ = m.Verify(context.Background(), c.token, nil)
 			expect(t, n.Load() == 1, "cached before the deadline: %d", n.Load())

@@ -122,7 +122,8 @@ all_listed() {
     '([.offerings[] | select(.declaration != "inferred") | .label] | sort) as $got
      | ($want - $got) == [] and all(.offerings[] | select(.declaration != "inferred"); (.publishers | length) > 0 and all(.publishers[]; startswith("key:")))' >/dev/null
 }
-eventually 60 all_listed || fail "pacto fleet offerings does not list every starter offering declared with its publisher: $(offerings | jq -c '[.offerings[] | {label, declaration, publishers}]')"
+# Fifteen offerings: the fleet reads each copied row before it lists it.
+eventually 180 all_listed || fail "pacto fleet offerings does not list every starter offering declared with its publisher: $(offerings | jq -c '[.offerings[] | {label, declaration, publishers}]')"
 pass "every starter offering is declared, publisher $(offerings | jq -r '[.offerings[] | select(.label == "postgresql") | .publishers[]][0]')"
 not_consumable() { offerings --consumable | jq -e '.count == 0 and any(.limitations[]?; .code == "OfferingNotAccepted")' >/dev/null; }
 eventually 20 not_consumable || fail "--consumable did not leave the copied offerings out as not accepted: $(offerings --consumable | jq -c '{count, limitations}')"
@@ -239,11 +240,11 @@ fleet() { (cd "$WORK" && reg "$PACTO" fleet "$@" --local "" --k8s --evidence-url
 entity() { fleet entity service invoices --oci "$(c invoices "$1")"; }
 all_reported() {
   local out; out="$(entity 0.1.0)"
-  for n in database backups route tls login; do grep -Eq "staging +$n +Ready" <<<"$out" || return 1; done
-  grep -q 'crossplane-adapter' <<<"$out" && grep -Eq "staging +tls +Ready.*expires " <<<"$out"
+  for n in database backups route tls login; do grep -Eq "staging +Ready +.* $APP_NS/invoices-$n-staging( |$)" <<<"$out" || return 1; done
+  grep -q 'crossplane-adapter' <<<"$out" && grep -Eq "staging +Ready +.* $APP_NS/invoices-tls-staging .*expires " <<<"$out"
 }
 eventually 90 all_reported || fail "pacto fleet entity does not read the five resources Ready, reported by crossplane-adapter, with the certificate's expiry: $(entity 0.1.0)"
-pass "pacto fleet entity: $(entity 0.1.0 | grep -E 'staging +tls +Ready' | head -1 | sed 's/^ *//')"
+pass "pacto fleet entity: $(entity 0.1.0 | grep -E "staging +Ready +.* $APP_NS/invoices-tls-staging" | head -1 | sed 's/^ *//')"
 PUBLIC_SVC="$(kubectl -n "$GWNS" get svc -l gateway.envoyproxy.io/owning-gatewayclass=pacto -o jsonpath='{.items[0].metadata.name}')"
 [ -n "$PUBLIC_SVC" ] || fail "Envoy Gateway runs no proxy Service for the GatewayClass pacto"
 PUB_PF_PID="$(pf_tcp "$GWNS" "svc/$PUBLIC_SVC" "$LOCAL_PUBLIC_PORT" 443)"
@@ -388,7 +389,7 @@ SB_OP="$(jq -r '.Sandbox.Operation // empty' <<<"$sandbox_out" 2>/dev/null || tr
 SB_EXPIRES="$(jq -r '.Sandbox.Expires // empty' <<<"$sandbox_out" 2>/dev/null || true)"
 [ -n "$SB_OP" ] && [ -n "$SB_EXPIRES" ] || fail "pacto block test --sandbox started no sandbox: $(jq -c '.Sandbox // .' <<<"$sandbox_out" 2>/dev/null || echo "$sandbox_out")"
 settle "$SB_OP" || fail "the sandbox $SB_OP never concluded: $(field "$APP_NS" "$SB_OP" phase) $(field "$APP_NS" "$SB_OP" reason)"
-wait_concluded "$APP_NS" "$SB_OP" Succeeded/Unknown
+wait_concluded "$APP_NS" "$SB_OP" Succeeded/Unverified
 SB_XR="$(kubectl -n "$APP_NS" get operation "$SB_OP" -o json | jq -r '.status.plan.provision.changes[0].name')"
 sb_labelled() { xr postgresqls "$SB_XR" | jq -e '.metadata.labels["pacto.trianalab.io/expires"] // empty' >/dev/null 2>&1; }
 eventually 200 sb_labelled || fail "the sandbox XR $SB_XR was not created with pacto.trianalab.io/expires: $(xr postgresqls "$SB_XR" | jq -c .metadata)"

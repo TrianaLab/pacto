@@ -167,8 +167,8 @@ func pickVersion(xrd *unstructured.Unstructured) (map[string]any, error) {
 const adapterRestoreKey = "restore"
 
 // mapSchema is a closed copy of the XRD's spec schema: every x-kubernetes-*
-// keyword is dropped (provider hints stay out of the contract) but
-// x-kubernetes-preserve-unknown-fields, which schemax.Close reads: a node
+// keyword is dropped (provider hints stay out of the contract), a set list
+// becomes uniqueItems, but x-kubernetes-preserve-unknown-fields, which schemax.Close reads: a node
 // that preserves unknown fields keeps its type (object when it has none)
 // and is closed like every object, so it takes no value Pacto cannot name;
 // one Close cannot close keeps the keyword and acceptance names it open.
@@ -186,6 +186,11 @@ func mapSchema(spec any) map[string]any {
 			if p, ok := p.(map[string]any); ok {
 				p[schemax.TierKeyword] = schemax.TierContract
 			}
+		}
+		// A set list is the structural schema's spelling of unique items,
+		// which Kubernetes refuses as uniqueItems.
+		if m["x-kubernetes-list-type"] == "set" {
+			m["uniqueItems"] = true
 		}
 		for k := range m {
 			if strings.HasPrefix(k, "x-kubernetes-") && k != "x-kubernetes-preserve-unknown-fields" {

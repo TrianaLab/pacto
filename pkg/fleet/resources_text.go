@@ -69,7 +69,8 @@ func revisionText(r *EntityRef) string {
 
 // Text renders one provisioning status with its provenance: the environment
 // and entry, the phase (and the phase a stale or foreign report said), the
-// adapter and external reference, signed or unsigned, asOf and, when set, why.
+// adapter and external reference, signed or unsigned, asOf, when the
+// provider says it expires and, when set, why.
 func (st ProvisioningStatus) Text() string {
 	phase := st.Phase
 	if st.ReportedPhase != "" && st.ReportedPhase != st.Phase {
@@ -86,6 +87,9 @@ func (st ProvisioningStatus) Text() string {
 	}
 	if st.AsOf != nil {
 		parts = append(parts, "asOf "+st.AsOf.UTC().Format(time.RFC3339))
+	}
+	if st.ExpiresAt != nil {
+		parts = append(parts, "expires "+st.ExpiresAt.UTC().Format(time.RFC3339))
 	}
 	if st.Conformance != "" {
 		parts = append(parts, "conformance: "+st.Conformance+" ("+strings.Join(st.Mismatches, ", ")+")")

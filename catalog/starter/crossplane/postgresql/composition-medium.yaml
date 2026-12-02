@@ -87,6 +87,7 @@ spec:
             kind: Secret
             metadata:
               name: {{ $name }}-app
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: secret
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -102,6 +103,7 @@ spec:
             kind: Instance
             metadata:
               name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: instance
                 gotemplating.fn.crossplane.io/ready: {{ $instanceReady | quote }}
@@ -132,6 +134,7 @@ spec:
             kind: Instance
             metadata:
               name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: restored
             spec:
@@ -209,6 +212,7 @@ spec:
             kind: Cluster
             metadata:
               name: {{ $name }}-restore-{{ sha256sum (toJson .) | trunc 8 }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: restored
             spec:

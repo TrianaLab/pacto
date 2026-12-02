@@ -1520,7 +1520,8 @@ func TestConfigRefVerdictInferredOfferingIsUnknown(t *testing.T) {
 	pc := pgContract("16.2.0", "provisioning", false)
 	pc.Service.Offering = "postgresql"
 	fsys := pgSchema("small", "large")
-	fsys[contract.InferredRecordFile] = &fstest.MapFile{Data: []byte("format: pacto.inferred/v1\n")}
+	fsys[contract.InferredRecordFile] = &fstest.MapFile{Data: (&contract.InferredRecord{Format: contract.InferredRecordFormat,
+		Fields: []contract.Inferred{{Field: "service.offering", Value: "postgresql", Source: "xrd.yaml", Confidence: contract.ConfidenceLikely}}}).Marshal()}
 	v, note := revisionConfigRefVerdict(rev, []string{"db"}, &contract.Bundle{Contract: pc, FS: fsys})
 	if v != CompatibilityUnknown || !strings.Contains(note, "inferred") {
 		t.Fatalf("got %s %q", v, note)

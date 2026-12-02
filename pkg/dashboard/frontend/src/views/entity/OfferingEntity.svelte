@@ -139,7 +139,7 @@
                       {#each x.slots ?? [] as s (s.slot)}
                         <li data-testid="expose-ui-slot">
                           <span class="oe-name">{s.slot}</span> <span class="oe-note">{s.offering} as {s.configuration}:</span> {s.adds}
-                          {#if !s.ref}<span class="oe-note">(no provider of {s.offering} in the fleet: name one)</span>{/if}
+                          {#if !s.ref}<span class="oe-note">(no published provider of {s.offering}: name one)</span>{/if}
                           <HelpTip label={`Labels of ${s.slot}`} text={Object.entries(s.labels ?? {}).map(([k, v]) => `${k}=${v}`).join(', ')} ariaLabel={`Labels of the ${s.slot} slot`} />
                         </li>
                       {/each}

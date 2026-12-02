@@ -741,6 +741,21 @@ func TestRequestFromCorrelationID(t *testing.T) {
 	}
 }
 
+// TestRequestFromRestore: a restore carries the backup it names.
+func TestRequestFromRestore(t *testing.T) {
+	cmd := &cobra.Command{}
+	addRequestFlags(cmd)
+	for k, v := range map[string]string{"type": "restore", "stage": "orders-prod", "configuration": "backup", "snapshot": "snap-1",
+		"point-in-time": "2026-11-30T10:00:00Z", "target-namespace": "orders-restore"} {
+		_ = cmd.Flags().Set(k, v)
+	}
+	req, err := requestFrom(cmd, "prod")
+	want := delivery.RestoreParams{Configuration: "backup", Snapshot: "snap-1", PointInTime: "2026-11-30T10:00:00Z", TargetNamespace: "orders-restore"}
+	if err != nil || req.Type != delivery.TypeRestore || req.Restore == nil || *req.Restore != want {
+		t.Fatalf("request %+v, err %v", req, err)
+	}
+}
+
 // mayUpdateWorkloads allows every SelfSubjectAccessReview that asks to
 // update a workload and leaves the rest to the next reactor.
 func mayUpdateWorkloads(a k8stesting.Action) (bool, runtime.Object, error) {

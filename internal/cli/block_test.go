@@ -727,6 +727,11 @@ func TestBlockTestSandboxStageCLI(t *testing.T) {
 			t.Errorf("%v: %v", args, err)
 		}
 	}
+	// With no cluster to reach, --stage says so.
+	d := deps{newDynamic: func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }}
+	if _, err := blockSandboxOn(&cobra.Command{}, d, true, "team-a/pg-dev"); err == nil || err.Error() != "no kubeconfig" {
+		t.Errorf("no cluster: %v", err)
+	}
 }
 
 // TestBlockTestIntentCLI: with --intent the draft of the reviewed plan is
@@ -853,5 +858,18 @@ func TestBlockGetInstallDetail(t *testing.T) {
 	}
 	if _, _, err := runRoot(t, d, nil, "block", "get", ref, "--cluster", "eu-prod"); err == nil || !strings.Contains(err.Error(), "--detail install") {
 		t.Fatalf("--cluster without --detail install: %v", err)
+	}
+}
+
+// TestBlockVariablesGoWithAGoldenPathStart: --variables is refused with any
+// other start, and a file it cannot read names the file.
+func TestBlockVariablesGoWithAGoldenPathStart(t *testing.T) {
+	a := blockArgs{start: "revision:sha256:v", variables: "/nope.yaml"}
+	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "--variables sets a golden path's template variables") {
+		t.Fatal(err)
+	}
+	a.start = "golden-path:oci://r/p:1.0.0@sha256:p"
+	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "reading /nope.yaml") {
+		t.Fatal(err)
 	}
 }

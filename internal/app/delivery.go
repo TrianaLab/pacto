@@ -791,17 +791,8 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 		if req.From != "" {
 			p.From = req.From
 		}
-	case t.Facet == delivery.FacetProvision && req.Sandbox != nil:
-		if req.From != "" || req.To != "" {
-			return delivery.Params{}, errors.New("a sandbox provisions no consumer revision: name neither from nor to")
-		}
-		return delivery.Params{Sandbox: req.Sandbox}, nil
 	case t.Facet == delivery.FacetProvision:
-		p, err := d.runningParams(ctx, req, stage)
-		if err == nil && p.From == "" {
-			p.From, err = planSources{d}.LastProvisioned(ctx, *stage)
-		}
-		return p, err
+		return d.provisionParams(ctx, req, stage)
 	case t.Facet == delivery.FacetRestore:
 		p, err := d.runningParams(ctx, delivery.Request{To: req.To}, stage)
 		p.Restore = req.Restore
@@ -817,6 +808,23 @@ func (d *Delivery) params(ctx context.Context, req delivery.Request, stage *deli
 		}
 	}
 	return p, nil
+}
+
+// provisionParams are a provision's parameters: a sandbox names no
+// revision; otherwise from defaults to the revision the Stage's last
+// succeeded provision handed off.
+func (d *Delivery) provisionParams(ctx context.Context, req delivery.Request, stage *delivery.StageObject) (delivery.Params, error) {
+	if req.Sandbox != nil {
+		if req.From != "" || req.To != "" {
+			return delivery.Params{}, errors.New("a sandbox provisions no consumer revision: name neither from nor to")
+		}
+		return delivery.Params{Sandbox: req.Sandbox}, nil
+	}
+	p, err := d.runningParams(ctx, req, stage)
+	if err == nil && p.From == "" {
+		p.From, err = planSources{d}.LastProvisioned(ctx, *stage)
+	}
+	return p, err
 }
 
 // runningParams are a provision's or restore's from and to: to defaults to

@@ -201,18 +201,9 @@ func (r *Runner) applyStream(ctx context.Context, stream string) error {
 		return err
 	}
 	for _, si := range intents {
-		outcomes := make([]outcome, len(si.Intent.Changes))
-		for i, c := range si.Intent.Changes {
-			if !si.Intent.RendersAt(c.ProvisionChange, r.Cluster) {
-				continue
-			}
-			o, err := r.change(ctx, si.Intent, c, xrds)
-			if err != nil {
-				if o, err = r.giveUp(stream, si.Intent.Seq, err); err != nil {
-					return err
-				}
-			}
-			outcomes[i] = o
+		outcomes, err := r.runIntent(ctx, stream, si.Intent, xrds)
+		if err != nil {
+			return err
 		}
 		// Reported once the whole intent ran, so a retried intent never
 		// reports the changes that already ran twice.
@@ -226,6 +217,33 @@ func (r *Runner) applyStream(ctx context.Context, stream string) error {
 		}
 	}
 	return nil
+}
+
+// runIntent runs the changes of p that render here and says how each
+// came out; an error is a change to retry on the next tick.
+func (r *Runner) runIntent(ctx context.Context, stream string, p delivery.ProvisionIntent, xrds []unstructured.Unstructured) ([]outcome, error) {
+	outcomes := make([]outcome, len(p.Changes))
+	done := make([]bool, len(p.Changes))
+	// Every change is written before any is waited on: one may need an
+	// object a later change writes (a route needs its certificate's
+	// Secret), and waiting on it first would hold the intent for
+	// ReadyBound. A delete, or a change that may not run, ends here.
+	for _, wait := range []bool{false, true} {
+		for i, c := range p.Changes {
+			if done[i] || !p.RendersAt(c.ProvisionChange, r.Cluster) {
+				continue
+			}
+			o, err := r.change(ctx, p, c, xrds, wait)
+			if err != nil {
+				if o, err = r.giveUp(stream, p.Seq, err); err != nil {
+					return nil, err
+				}
+			}
+			outcomes[i] = o
+			done[i] = wait || o.why != "" || c.Action == delivery.ProvisionDelete
+		}
+	}
+	return outcomes, nil
 }
 
 // MaxIntentTries is how many ticks in a row one intent may fail before the
@@ -251,10 +269,11 @@ func (r *Runner) giveUp(stream string, seq int64, err error) (outcome, error) {
 	return outcome{}, err
 }
 
-// change applies one change of p, or says why it may not. An error is one
-// the next tick may not meet: the API or the registry failed.
+// change applies one change of p, or says why it may not; with wait it then
+// waits for the object to read Ready or Failed and reports it. An error is
+// one the next tick may not meet: the API or the registry failed.
 func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c delivery.ProvisionIntentChange,
-	xrds []unstructured.Unstructured) (outcome, error) {
+	xrds []unstructured.Unstructured, wait bool) (outcome, error) {
 	if c.Action != delivery.ProvisionDelete && c.OfferingDigest == "" {
 		return outcome{why: "the intent pins no offering digest"}, nil
 	}
@@ -285,6 +304,9 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 		if why, err := r.write(ctx, ri, existing, p, c, sch, xrds, kind); why != "" || err != nil {
 			return outcome{why: why}, err
 		}
+	}
+	if !wait {
+		return outcome{}, nil
 	}
 	obj, err := r.waitReady(ctx, ri, c.Name)
 	if err != nil {

@@ -236,6 +236,31 @@ func TestBudgetedKeepsWhatItCannotShrink(t *testing.T) {
 	}
 }
 
+// TestBudgetedStatusShapeEnds: a list that says no count (pacto_fleet_status)
+// pages its items, never a larger array beside them, so a providers list no
+// page size shrinks is left out and the read ends; a re-read whose page did
+// not shrink ends it too.
+func TestBudgetedStatusShapeEnds(t *testing.T) {
+	calls := 0
+	status := func(_ context.Context, _ *mcpsdk.CallToolRequest, a synthArgs) (*mcpsdk.CallToolResult, any, error) {
+		calls++
+		providers := make([]string, 200)
+		for i := range providers {
+			providers[i] = fmt.Sprintf("provider-%04d-%s", i, strings.Repeat("p", 60))
+		}
+		r, err := jsonResult(map[string]any{"meta": map[string]any{"asOf": "2026-12-01T00:00:00Z"}, "total": 2,
+			"items": []string{"a", "b"}, "providers": providers})
+		return r, nil, err
+	}
+	res := callHandler(t, synthTool("synth_list"), budgeted("synth_list", status, pagedSpec[synthArgs]()), map[string]any{})
+	if _, c := cappedOf(t, res); c.Omitted["providers"] != 200 || calls > 2 || answerBytes(res) > fleet.Budgets().Defaults.AnswerBytes {
+		t.Errorf("status shape: %d calls, %d bytes, capped %+v", calls, answerBytes(res), c)
+	}
+	if k, n, _ := pageOf(res); k != "items" || n != 2 {
+		t.Errorf("page of a list with no count: %q %d", k, n)
+	}
+}
+
 // TestBudgetedPassesThrough: an error, a refusal and an answer that is no
 // JSON object pass through as they are; an empty delivery page is a page.
 func TestBudgetedPassesThrough(t *testing.T) {
