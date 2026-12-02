@@ -58,6 +58,11 @@ REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
 # Run records (unsigned statistics): the story's publishes, the promoter's
 # operations and the seeded history all go here; the dashboard reads them.
 STATS_REPO="$REG_HOST/pacto-stats"
+# The organization around the story, the WebAssembly demo's own teams and
+# services (go run ./examples/demo export-fleet), is published under demo/,
+# and pacto push indexes each revision here; the dashboard reads every
+# service the index lists.
+ORG_INDEX="$REG_HOST/demo/pacto-index"
 LOCAL_REG_PORT=5602
 MIRA_PORT=5603
 FLUX_VERSION=v2.9.5
@@ -210,7 +215,7 @@ servers() {
     -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" \
     "$DASH_IMG" dashboard --host 0.0.0.0 --port 3300 --oidc-issuer-url "$DEX_ISSUER" --oidc-client-id pacto-dashboard \
     --oidc-redirect-url "$DASH_URL/auth/callback" --oidc-extra-scopes audience:server:client_id:pacto-cli \
-    --delivery-namespace "$DNS" --delivery-trust /trust/recorder.pub --stats-registry "$STATS_REPO"
+    --delivery-namespace "$DNS" --delivery-trust /trust/recorder.pub --stats-registry "$STATS_REPO" --index "$ORG_INDEX"
   in_node pacto-e2e-mcp -e KUBECONFIG=/kube/config -e SSL_CERT_FILE=/ca/tls.crt -e HOME=/tmp -v "$IDP_DIR/resolv.conf:/etc/resolv.conf:ro" \
     -e PACTO_MCP_EXCHANGE_CLIENT_SECRET=mcp-secret -e PACTO_INSECURE_REGISTRIES="$REG_HOST" -v "$mcpkc:/kube/config:ro" \
     -v "$IDP_DIR/tls.crt:/ca/tls.crt:ro" -v "$IDP_DIR/recorder.pub:/trust/recorder.pub:ro" \
@@ -492,7 +497,8 @@ cmd_up() {
     infra "build the Pacto images" build_images & build=$!
   fi
   ( go build -o "$PACTO" "$ROOT/cmd/pacto" && cd "$ROOT" && go build -o "$OIDC_BIN" ./tests/acceptance/kind/oidclogin \
-    && go build -o "$BIN/storystats" ./tests/acceptance/kind/storystats ) > "$DEMO/go-build.log" 2>&1 &
+    && go build -o "$BIN/storystats" ./tests/acceptance/kind/storystats \
+    && rm -rf "$DEMO/org-fleet" && go run ./examples/demo export-fleet "$DEMO/org-fleet" ) > "$DEMO/go-build.log" 2>&1 &
   local gobuild=$!
   local flux; flux="$(mktemp)"
   infra "download the Flux $FLUX_VERSION install manifest" \
@@ -598,6 +604,7 @@ cmd_up() {
   section "the story's starting point"
   registry_pf
   bootstrap
+  org_fleet
   # Spans flow once payments runs; the agent shard seeds no service.
   [ "${DEMO_SEED:-all}" = none ] || mira_map
   stats_seed
@@ -796,6 +803,22 @@ bootstrap_orders() {
   eventually 60 published_in prod orders "$d" || fail "prod never offered orders 1.4.0"
   owner_propose orders -n prod --stage orders --to "$d" --name orders-1-4-0 --reason "the demo's starting point"
   wait_concluded prod orders-1-4-0 Succeeded/Verified
+}
+
+# org_fleet — the organization the WebAssembly demo shows around the story:
+# its generated teams and services, every revision of each, published with
+# pacto push so each lands in ORG_INDEX. Only the full seed publishes it: a
+# shard that seeds less shows less.
+org_fleet() {
+  [ "${DEMO_SEED:-all}" = all ] || return 0
+  local tsv="$DEMO/org-fleet/fleet.tsv" s v n
+  [ -s "$tsv" ] || fail "go run ./examples/demo export-fleet wrote no fleet: $(tail -5 "$DEMO/go-build.log")"
+  while IFS=$'\t' read -r s v; do
+    reg "$PACTO" push "oci://$REG_HOST/demo/$s" -p "$DEMO/org-fleet/$s/$v" >"$DEMO/org-push.log" 2>&1 \
+      || { cat "$DEMO/org-push.log" >&2; fail "could not publish the organization's $s $v"; }
+  done <"$tsv"
+  n="$(cut -f1 "$tsv" | sort -u | wc -l | tr -d ' ')"
+  pass "published the organization's $n services, every revision indexed in $ORG_INDEX"
 }
 
 # --- story -------------------------------------------------------------------
@@ -1104,6 +1127,20 @@ browser_ready() {
 b7() { beat B7; journeys B7; }
 history_beat() { echo; echo "== moment 5 in Chromium: History reads the steps from signed records"; journeys History; }
 metrics_beat() { echo; echo "== in Chromium: Metrics totals the run records a signed-in reader may see"; journeys Metrics; }
+# rich_fleet_beat — the dashboard opens on a fleet as full as the browser
+# demo's (e2e-live/rich-fleet.spec.ts), signed in as alice, while payments
+# 3.0.0 waits for a decision. What this cluster cannot produce is named, never
+# quietly absent: nothing moves between beats, the feed holds only the story's
+# promotions, the dashboard reads no audit repository and the organization's
+# services run nowhere, so nothing of theirs fails a runtime check to fix.
+rich_fleet_beat() {
+  echo; echo "== in Chromium: the dashboard shows the organization the browser demo shows"
+  browser_ready
+  ( cd "$ROOT/pkg/dashboard/frontend" && PW_BASE_URL="$DASH_URL/" PW_RICH_LOGIN=alice PW_RICH_SKIP=moving,feed,audit,fix \
+    timeout 600 npx playwright test --config playwright.live.config.ts e2e-live/rich-fleet.spec.ts ) \
+    || fail "the dashboard does not show the organization's fleet"
+  pass "the dashboard shows the organization's services and domains, and the decisions waiting"
+}
 
 # seed_held — the state B5 leaves, for a shard that does not play B3 to B5:
 # publishing 2.4.3 refused (B7 shows the refusal), 3.0.0 verified in test (on
@@ -1346,6 +1383,7 @@ cmd_browser() {
   { [ -n "$p3" ] && held prod "$p3" && [ "$(field prod "$p3" applied)" != true ]; } \
     || fail "the browser step already ran on this cluster: 'make e2e-delivery-demo-down' and up again to replay it"
   b6
+  rich_fleet_beat
   b7
   b8
   b9
@@ -1737,7 +1775,7 @@ SHARDS="story browser rollback reach freeze agent"
 shard() {
   case "$1" in
     story) echo "all story_pactify story_b3 story_b4 story_b5 story_records story_stats story_readiness" ;;
-    browser) echo "all seed_held b6 b7 b8 b9 history_beat metrics_beat" ;;
+    browser) echo "all seed_held b6 rich_fleet_beat b7 b8 b9 history_beat metrics_beat" ;;
     rollback) echo "payments story_b1 story_b2 story_records b10 story_stats" ;;
     reach) echo "payments us_bg story_b1 story_b2 reach_follow" ;;
     freeze) echo "payments us_bg seed_240 reach_freeze freeze_paused" ;;

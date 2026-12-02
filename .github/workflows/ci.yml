@@ -272,6 +272,9 @@ jobs:
               # server.go wires the approval guard the journeys run against.
               - 'pkg/dashboard/server.go'
               - 'examples/story/**'
+              # delivery-demo.sh publishes the organization export-fleet writes.
+              - 'examples/demo/main_host.go'
+              - 'examples/demo/source_org.go'
               # delivery-demo.sh sources lib.sh, delivery-identity.sh and
               # delivery-lib.sh, and delivery-demo.yml runs it through kind-run.sh.
               - 'tests/acceptance/kind/lib.sh'
