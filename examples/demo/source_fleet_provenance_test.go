@@ -26,3 +26,23 @@ func TestDemoHistoryIsDatedAndSigned(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoRevisionsReadNoAcceptance: the registry read every checked
+// revision's referrers and found no acceptance record, so the contract page
+// says 0 breaks; a revision the demo registry did not check is not asserted.
+func TestDemoRevisionsReadNoAcceptance(t *testing.T) {
+	checked, unchecked := 0, 0
+	for _, r := range demoFleet(t).Revisions {
+		switch a := r.Provenance; {
+		case provenanced[r.Service] == "":
+			unchecked++
+		case a.Acceptances == nil || len(a.Acceptances.Ranges)+len(a.Acceptances.Breaks) != 0:
+			t.Errorf("%s %s acceptances = %+v", r.Service, r.Version, a.Acceptances)
+		default:
+			checked++
+		}
+	}
+	if checked == 0 || unchecked == 0 {
+		t.Fatalf("checked %d, unchecked %d", checked, unchecked)
+	}
+}

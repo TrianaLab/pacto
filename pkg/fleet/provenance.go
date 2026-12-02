@@ -92,6 +92,53 @@ type BundleProvenance struct {
 	// bundle signed by anyone but an accepted CI identity that changes the
 	// owner, nil when no check ran.
 	OwnerRight *OwnerRightCheck `json:"ownerRight,omitempty" doc:"The owner rule's verdict on the owner this revision sets; absent when no check ran"`
+	// Acceptances are the signed acceptance records attached to the digest,
+	// as the registry source read and judged them; nil when no source read
+	// them, so nil is unknown, never none.
+	Acceptances *RevisionAcceptances `json:"acceptances,omitempty" doc:"The signed acceptance records attached to this revision's bundle, judged; absent when no source read them"`
+}
+
+// RevisionAcceptances are the acceptance records attached to one bundle:
+// the ranges and the breaks its service's owner accepted. Unavailable says
+// why they could not all be read, so the lists may be short.
+type RevisionAcceptances struct {
+	Ranges      []RevisionAcceptance `json:"ranges" doc:"Records accepting proposed dependency fields"`
+	Breaks      []RevisionAcceptance `json:"breaks" doc:"Records accepting a break a provider announced"`
+	Unavailable string               `json:"unavailable,omitempty" doc:"Why the records could not all be read; the lists may be incomplete"`
+	// HiddenBreaks counts the breaks of providers hidden from this view.
+	HiddenBreaks int `json:"hiddenBreaks,omitempty" doc:"Accepted breaks of providers hidden by your permissions"`
+}
+
+// RevisionAcceptance is one judged acceptance record. State is how it was
+// judged: only counted accepts.
+type RevisionAcceptance struct {
+	Record   string     `json:"record" doc:"Where the record is: <repository>@sha256:<hex>"`
+	State    string     `json:"state" enum:"counted,routed,proposal,expired,ignored" doc:"How the record was judged; only counted accepts"`
+	Reason   string     `json:"reason,omitempty" doc:"Why the record does not count, or the route to the owner who may accept"`
+	Signer   string     `json:"signer,omitempty" doc:"Who signed the record: the certificate's subject"`
+	SignedAt *time.Time `json:"signedAt,omitempty" doc:"When a timestamp authority or the transparency log saw the record signed"`
+	// Fields are the accepted dependency fields of a ranges record.
+	Fields []string `json:"fields,omitempty" doc:"The dependency fields a ranges record accepts"`
+	// Provider and Version name the break of a break record.
+	Provider ServiceKey `json:"provider,omitempty" doc:"The provider whose break a break record accepts"`
+	Version  string     `json:"version,omitempty" doc:"The provider version the accepted break ships in"`
+}
+
+func cloneAcceptances(a *RevisionAcceptances) *RevisionAcceptances {
+	if a == nil {
+		return nil
+	}
+	c := *a
+	c.Ranges, c.Breaks = cloneAcceptanceList(a.Ranges), cloneAcceptanceList(a.Breaks)
+	return &c
+}
+
+func cloneAcceptanceList(in []RevisionAcceptance) []RevisionAcceptance {
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].SignedAt, out[i].Fields = copyTime(out[i].SignedAt), slices.Clone(out[i].Fields)
+	}
+	return out
 }
 
 // OwnerRightCheck is the owner rule's verdict on a published revision's
@@ -187,6 +234,7 @@ func cloneProvenance(p *BundleProvenance) *BundleProvenance {
 	}
 	c := *p
 	c.Signers = slices.Clone(p.Signers)
+	c.Acceptances = cloneAcceptances(p.Acceptances)
 	if p.OwnerRight != nil {
 		o := *p.OwnerRight
 		c.OwnerRight = &o

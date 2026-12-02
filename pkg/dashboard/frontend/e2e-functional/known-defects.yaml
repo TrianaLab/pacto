@@ -94,7 +94,6 @@ asymmetry:
   - { defect: D-52, match: '^home-drill missing (button:<problem marks>|link:[A-Z_]+ in)' }
   - { defect: D-53, match: '^home-security (missing (button|link):(Create▾|More details|Compare revisions|Open Inbox|Review|Show everything|What if it changes\?)|extra link:(Open|Open Offerings|See what Pacto found in your clusters|· clear)$|effect button:What contracts declare and what runs)' }
   - { defect: D-54, match: '^home-externals missing button:⌕Search / \* view' }
-  - { defect: D-55, match: '^(contract|revision|compare) copy button:Accepted ranges and breaks' }
   # the contract page draws the mockup's sections and summaries from the revision answer; where the demo's data differs
   # (the demo's own signer, no field provenance for an earlier revision, a readiness score, the crawler's own word folding)
   # UC-CONTRACT asserts each summary and that every completeness row links to its fold

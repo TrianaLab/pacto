@@ -539,9 +539,25 @@ func restrictRevisions(s *FleetSnapshot, hiddenSvc, offeringOnly map[ServiceKey]
 			if offeringOnly[r.ServiceKey] {
 				out[k] = withoutOwnerRightMessage(out[k])
 			}
+			out[k] = withoutHiddenBreaks(out[k], hiddenSvc)
 		}
 	}
 	return out
+}
+
+// withoutHiddenBreaks is r without the accepted breaks of hidden providers,
+// counted in HiddenBreaks; r itself when it accepts none.
+func withoutHiddenBreaks(r *ContractRevision, hiddenSvc map[ServiceKey]bool) *ContractRevision {
+	if r.Provenance == nil || r.Provenance.Acceptances == nil || !slices.ContainsFunc(r.Provenance.Acceptances.Breaks, func(b RevisionAcceptance) bool { return hiddenSvc[b.Provider] }) {
+		return r
+	}
+	c := *r
+	c.Provenance = cloneProvenance(r.Provenance)
+	a := c.Provenance.Acceptances
+	n := len(a.Breaks)
+	a.Breaks = slices.DeleteFunc(a.Breaks, func(b RevisionAcceptance) bool { return hiddenSvc[b.Provider] })
+	a.HiddenBreaks += n - len(a.Breaks)
+	return &c
 }
 
 // gitopsRepositoryHidden reports whether rev's declaration records a

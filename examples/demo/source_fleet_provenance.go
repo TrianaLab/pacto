@@ -38,7 +38,9 @@ func withProvenance(revs []fleet.RawRevision, source string) {
 			Signers: []fleet.VerifiedSigner{{Subject: subject, Issuer: issuer}},
 			Referrers: fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json",
 				Digest: recordID("sigstore " + r.Digest)}}),
-			Source: source, CheckedAt: demoNow(),
+			// Only the signature is attached, so the registry read finds no acceptance record.
+			Acceptances: &fleet.RevisionAcceptances{Ranges: []fleet.RevisionAcceptance{}, Breaks: []fleet.RevisionAcceptance{}},
+			Source:      source, CheckedAt: demoNow(),
 		}
 	}
 }

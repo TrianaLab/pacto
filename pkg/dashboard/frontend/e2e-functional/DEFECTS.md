@@ -122,7 +122,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-52 | home | The drill lists no finding links ("CONFIG_KEY_UNKNOWN in staging", "IMAGE_DIGEST_MISMATCH in production") and no problem marks. | asym home-drill |
 | D-53 | home | The security lens's lists differ from the mockup: missing Create▾, More details, Approve, Compare revisions, Open Inbox, Review, Show everything, What if it changes?; extra Open, Open Offerings, See what Pacto found in your clusters, "· clear"; and "What contracts declare and what runs" is the pressed choice where the mockup navigates. | asym home-security |
 | D-54 | home | The externals fold (`#/?fold=externals`) has no "Search / table view". | asym home-externals |
-| D-55 | contracts | "Accepted ranges and breaks" has no breaks count: the revision answer carries the accepted fields but no accepted breaks (contract, revision, compare). | asym contract, revision, compare |
 | D-57 | contracts | No revision draws "Copy: not published": the mockup's revision page is a held release CI proposed and never published, and the demo has no unpublished held revision (a held revision here is published, so it has a digest). | asym revision |
 | D-63 | detail pages | Stage and source pages draw problem marks the mockup does not have there. | asym stage, source (extra) |
 | D-64 | clusters | The cluster page's "Coverage by kind of evidence" fold summary is cut ("Coverage by kind of *") without "workloads, edges, traces…". | asym cluster |

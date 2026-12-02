@@ -125,7 +125,7 @@ test.describe('UC-CONTRACT sections', () => {
       await expect(sum('Workload, state and capabilities')).toContainText(/ declared · .+ observed · state /);
       await expect(sum('What Pacto cannot see')).toContainText(/\d+ limitations?/);
       await expect(sum('Provenance, signature and software inventory')).toContainText(/^Provenance, signature and software inventory(verified|unverified|unsigned|unknown) · /);
-      await expect(sum('Accepted ranges and breaks')).toContainText(/\d+ accepted fields/);
+      await expect(sum('Accepted ranges and breaks')).toContainText(/\d+ ranges · \d+ breaks/);
       await expect(sum('Field provenance')).toContainText(/\d+ fields · \d+ declared|unknown for this revision/);
       await expect(sum('Readiness')).toContainText(/score \d+ of min \d+|not declared/);
       await sum('Workload, state and capabilities').click();

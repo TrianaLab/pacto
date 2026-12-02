@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/name"
 	v1 "github.com/google/go-containerregistry/pkg/v1"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/sigstore/sigstore-go/pkg/root"
 
 	"github.com/trianalab/pacto/v4/pkg/auditlog"
@@ -82,6 +83,10 @@ type ProvenanceChecker struct {
 	// config it cannot read, judges against the rule inferred from the
 	// revision's own registry, which never reads verified.
 	Trust func(ctx context.Context) (Installation, error)
+
+	// acceptances reads the acceptance records attached to repo@digest, a
+	// bundle of c; nil reads none. Set once under mu (withAcceptances).
+	acceptances func(ctx context.Context, repo, digest string, c *contract.Contract) *fleet.RevisionAcceptances
 }
 
 // NewProvenanceChecker returns a checker over the CLI's registry credentials
@@ -113,7 +118,7 @@ func (p *ProvenanceChecker) Check(ctx context.Context, source, ref string, c *co
 	if c != nil {
 		service.Name = c.Service.Name
 	}
-	return p.check(ctx, source, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
+	return p.check(ctx, source, ref, c, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.judgeSignature(ctx, repo, digest, tm, sig, service)
 	})
 }
@@ -122,12 +127,12 @@ func (p *ProvenanceChecker) Check(ctx context.Context, source, ref string, c *co
 // Pacto release signer of the default external catalog: a match is verified
 // with source release.
 func (p *ProvenanceChecker) CheckSigner(ctx context.Context, source, ref, identity, issuer string) *fleet.BundleProvenance {
-	return p.check(ctx, source, ref, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
+	return p.check(ctx, source, ref, nil, func(ctx context.Context, repo, digest string, tm root.TrustedMaterial, sig fleet.BundleSignature) (fleet.BundleSignature, []fleet.VerifiedSigner) {
 		return p.verifySigner(ctx, repo, digest, tm, sig, identity, issuer), nil
 	})
 }
 
-func (p *ProvenanceChecker) check(ctx context.Context, source, ref string, judge signatureJudge) *fleet.BundleProvenance {
+func (p *ProvenanceChecker) check(ctx context.Context, source, ref string, c *contract.Contract, judge signatureJudge) *fleet.BundleProvenance {
 	if hit := p.recall(ref); hit != nil {
 		return hit
 	}
@@ -136,7 +141,7 @@ func (p *ProvenanceChecker) check(ctx context.Context, source, ref string, judge
 		res.Signature.Reason, res.ReferrersUnavailable = reasonBudgetSpent, reasonBudgetSpent
 		return res // the next refresh checks again
 	}
-	res := p.compute(ctx, source, ref, judge)
+	res := p.compute(ctx, source, ref, c, judge)
 	p.remember(ref, res)
 	return cloneProvenance(res)
 }
@@ -175,7 +180,7 @@ func (p *ProvenanceChecker) result(source string) *fleet.BundleProvenance {
 	}
 }
 
-func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, judge signatureJudge) *fleet.BundleProvenance {
+func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, c *contract.Contract, judge signatureJudge) *fleet.BundleProvenance {
 	res := p.result(source)
 	repo, digest, ok := strings.Cut(contract.TrimOCIScheme(ref), "@")
 	if _, err := v1.NewHash(digest); !ok || err != nil {
@@ -209,7 +214,39 @@ func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, jud
 			res.Signature = fleet.BundleSignature{Status: fleet.SignatureUnknown, Reason: reasonPartial}
 		}
 	}
+	res.Acceptances = p.readAcceptances(ctx, repo, digest, c, refs, tagged || partial)
 	return res
+}
+
+// readAcceptances is what the acceptances reader says of repo@digest, a
+// bundle of c: read only when an acceptance is listed among refs or the
+// listing cannot tell (unlisted), else none. nil without a reader or a
+// contract, so it reads unknown.
+func (p *ProvenanceChecker) readAcceptances(ctx context.Context, repo, digest string, c *contract.Contract, refs []fleet.OCIReferrer, unlisted bool) *fleet.RevisionAcceptances {
+	p.mu.Lock()
+	read := p.acceptances
+	p.mu.Unlock()
+	if read == nil || c == nil {
+		return nil
+	}
+	// A registry that ignores artifactType lists an ocireferrer artifact's
+	// empty JSON config: it may be an acceptance.
+	if unlisted || slices.ContainsFunc(refs, func(r fleet.OCIReferrer) bool {
+		return r.ArtifactType == delivery.AcceptanceArtifactType || r.ArtifactType == ocispec.MediaTypeEmptyJSON
+	}) {
+		return read(ctx, repo, digest, c)
+	}
+	return &fleet.RevisionAcceptances{Ranges: []fleet.RevisionAcceptance{}, Breaks: []fleet.RevisionAcceptance{}}
+}
+
+// withAcceptances makes p read the acceptance records attached to each
+// bundle it checks with read, unless it already does.
+func (p *ProvenanceChecker) withAcceptances(read func(ctx context.Context, repo, digest string, c *contract.Contract) *fleet.RevisionAcceptances) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.acceptances == nil {
+		p.acceptances = read
+	}
 }
 
 // listReferrers lists every referrer of repo@digest and says whether they

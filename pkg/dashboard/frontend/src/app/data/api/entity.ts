@@ -263,6 +263,8 @@ export type ContractModel = {
   metadata: { key: string; value: string }[]; history: HistoryWindow | null; code: CodeSpec;
   envs: Env[]; envTotal: number; keys: CfgKey[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number;
   accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number;
+  // the breaks accepted on this bundle; null when no source read its acceptance records (unknown, never none)
+  acceptedBreaks: { provider: string; version: string; signer: string; state: string; reason: string }[] | null; acceptedBreaksHidden: number; acceptedWhy: string;
   // the Audit log about this revision (name@version) and the service's consumers (a retire refuses while one accepts it)
   aud: Aud; consumers: number;
   // workload and state as declared, the workload kind the targets running this revision report, the capabilities and
@@ -288,6 +290,7 @@ export function fieldsOf(f?: components['schemas']['Fleet.FieldsPreview']): Fiel
 export function contractModel(d: RevisionDetail, name: string, history: HistoryWindow | null, code: CodeSpec, fields?: components['schemas']['Fleet.FieldsPreview'], aud: Aud = { page: null, objs: [name], label: name }): ContractModel {
   const r = d.revision, revKey = d.entity.key;
   const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: c?.rangeStatus ?? 'unknown', recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status, offering: x.to?.offering }; });
+  const acc = r.provenance?.bundle?.acceptances;
   const rd = r.readiness as { score?: number; minScore?: number; expires?: string; expired?: boolean } | undefined;
   return {
     kind: 'contract', name, version: r.version ?? '', revKey, current: !!r.current, valid: !!r.valid, meta: metaOf(d.meta), status: statusOf(d.entityStatus),
@@ -304,7 +307,10 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     keys: (r.configurations?.items ?? []).flatMap((c) => (c.values?.items ?? []).map((v) => ({ key: v.key ?? '', block: c.name, value: v.value ?? '', secretRef: isSecretRef(v.value ?? '') }))),
     prov: provOf(r),
     breaks: (r.breaks?.items ?? []).map((b) => ({ reason: b.reason, consumer: b.consumer, expires: b.expires ?? '' })), breaksHidden: r.breaks?.hidden ?? 0,
-    accepted: (r.declaration?.accepted ?? []).map((f) => ({ field: f, signer: r.declaration?.signer?.subject ?? 'unsigned', state: r.declaration?.signatureChecked ? 'verified' : 'unverified' })),
+    accepted: [...(r.declaration?.accepted ?? []).map((f) => ({ field: f, signer: r.declaration?.signer?.subject ?? 'unsigned', state: r.declaration?.signatureChecked ? 'verified' : 'unverified' })),
+      ...(acc?.ranges ?? []).flatMap((a) => (a.fields ?? []).map((f) => ({ field: f, signer: a.signer ?? 'unsigned', state: a.state })))],
+    acceptedBreaks: acc ? (acc.breaks ?? []).map((a) => ({ provider: lastStep(a.provider ?? ''), version: a.version ?? '', signer: a.signer ?? 'unsigned', state: a.state, reason: a.reason ?? '' })) : null,
+    acceptedBreaksHidden: acc?.hiddenBreaks ?? 0, acceptedWhy: acc?.unavailable ?? '',
     fields: fieldsOf(fields), fieldsHidden: fields?.hidden ?? 0, aud, consumers: 0,
     workload: r.workload ?? '', observed: [...new Set((r.exactTargets?.items ?? []).map((t) => targetParts(t.key, t.label).kind).filter(Boolean))],
     state: r.state?.type ? { type: r.state.type, scope: r.state.persistenceScope ?? '', durability: r.state.persistenceDurability ?? '', criticality: r.state.dataCriticality ?? '' } : null,

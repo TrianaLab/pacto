@@ -122,6 +122,27 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
 
+  it('contract: accepted ranges and breaks count the signed records read; unread breaks say unknown, never 0', () => {
+    const base = { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] } };
+    const draw = (provenance: unknown) => {
+      if (app) unmount(app);
+      const m = contractModel({ meta, entityStatus: es, entity: { kind: 'revision', key: 'k', label: 'reports 2.1.0' }, revision: { ...base, provenance } } as never, 'reports', null, { ...code, files: [] });
+      app = mount(ViewContract, { target: document.body, props: { m } });
+      flushSync();
+      return text('#c-acc');
+    };
+    const acc = { ranges: [{ record: 'r', state: 'counted', signer: 'ana@acme.com', fields: ['dependencies[ledger].compatibility'] }],
+      breaks: [{ record: 'b', state: 'expired', signer: 'ana@acme.com', provider: 'ghcr.io/acme/ledger', version: '3.0.0', reason: 'expiry unknown' }], hiddenBreaks: 2 };
+    const read = draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] }, acceptances: acc } });
+    expect(read).toContain('1 ranges · 1 breaks');
+    expect(read).toContain('Accepted breaks');
+    expect(read).toContain('ledger 3.0.0');
+    expect(read).toContain('2 more accepted breaks are hidden');
+    const unread = draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] } } });
+    expect(unread).toContain('0 ranges · breaks unknown');
+    expect(unread).not.toContain('Accepted breaks');
+  });
+
   it('contract: the values matrix shows which file sets a key, never a secret\'s value; the Source fold is the server\'s document', () => {
     const rev = { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] },
       configurations: { items: [{ name: 'app', required: true, values: { items: [{ key: 'LOG_LEVEL', value: 'info' }, { key: 'STRIPE_SECRET_KEY', value: '${STRIPE_SECRET_KEY}' }] } }] },
