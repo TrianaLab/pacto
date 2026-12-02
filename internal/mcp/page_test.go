@@ -1,11 +1,14 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -289,4 +292,38 @@ func callFull(t *testing.T, server *mcpsdk.Server, tool string, args map[string]
 		full[k] = v
 	}
 	return callToolOn(t, server, tool, full)
+}
+
+// TestStatusPagesProviders (A5): pacto_fleet_status pages its provider rows
+// with the cursor, so a walk reads every data source instance once.
+func TestStatusPagesProviders(t *testing.T) {
+	rows := make([]fleet.Provider, fleet.MaxProviders+7)
+	for i := range rows {
+		rows[i] = fleet.Provider{ID: "source:i" + strconv.Itoa(1000+i), Name: "flux", Status: fleet.SourceAvailable, Evidence: "e", UsedFor: []string{"data-source"}}
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return pinNow }},
+		fleet.NewMemorySource("sources", "data-sources", &fleet.Collection{Advisory: true, Providers: rows}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(fleet.NewQuery(snap))}})
+	seen := map[string]bool{}
+	args := map[string]any{"page_size": 50}
+	for range 20 {
+		var p struct {
+			Providers  []fleet.Provider `json:"providers"`
+			NextCursor string           `json:"nextCursor"`
+		}
+		decode(t, callFull(t, server, "pacto_fleet_status", args), &p)
+		for _, r := range p.Providers {
+			seen[r.ID] = true
+		}
+		if p.NextCursor == "" {
+			break
+		}
+		args = map[string]any{"page_size": 50, "cursor": p.NextCursor}
+	}
+	if len(seen) != len(rows) {
+		t.Fatalf("a cursor walk read %d of %d provider rows", len(seen), len(rows))
+	}
 }

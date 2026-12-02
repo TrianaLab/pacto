@@ -487,7 +487,7 @@ func fleetStatusTool() *mcpsdk.Tool {
 			"when it probed; it is separate from the operator's inferred registry row. 'contractCompleteness' is how completely " +
 			"the contracts describe their services: the mean percentComplete over the judged services, how many were judged, how " +
 			"many could not be judged (unknown, never complete), how many declare every section and the most missing sections. " +
-			"Items are ordered most severe first, then by code, name, kind and reason; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
+			"Items are ordered most severe first, then by code, name, kind and reason; page with cursor and page_size: pass nextCursor, with the same arguments, for the next page. Providers page with the items, page_size rows at the same cursor, so a fleet with many data source instances lists every one. Read-only.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"needs_attention":      {Type: "boolean", Description: "Report every attention category"},
 			"non_compliant":        {Type: "boolean", Description: "Non-compliant targets"},
@@ -532,8 +532,9 @@ func fleetStatusHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetStatusArgs, a
 		if err != nil {
 			return nil, nil, err
 		}
+		limit := cmp.Or(pg.limit, fleet.DefaultStatusLimit)
 		res := q.Status(fleet.StatusQuery{
-			Offset:         pg.offset,
+			Offset: pg.offset, ProvidersLimit: limit,
 			NeedsAttention: a.NeedsAttention, NonCompliant: a.NonCompliant,
 			Unknown: a.Unknown, Invalid: a.Invalid,
 			StaleEvidence: a.Stale, MissingReadiness: a.MissingReadiness,
@@ -545,7 +546,9 @@ func fleetStatusHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetStatusArgs, a
 		for i := range res.Providers {
 			res.Providers[i].Hint = ""
 		}
-		r, err := jsonResult(withNextCursor(res, pg, pg.offset+len(res.Items), res.Truncated))
+		// The items and the provider rows page at one offset: the cursor
+		// continues while either has more.
+		r, err := jsonResult(withNextCursor(res, pg, pg.offset+limit, res.Truncated || res.ProvidersTruncated))
 		return r, nil, err
 	}
 }

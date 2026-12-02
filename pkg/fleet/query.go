@@ -1296,6 +1296,9 @@ type StatusQuery struct {
 	Limit              int
 	// Offset is where the page starts in the ordered list.
 	Offset int
+	// ProvidersLimit, when positive, pages the provider rows at the same
+	// Offset, ProvidersLimit at a time, instead of the first MaxProviders.
+	ProvidersLimit int
 }
 
 // StatusItem is one attention-worthy finding.
@@ -1401,6 +1404,9 @@ func (q *Query) Status(sq StatusQuery) *StatusResult {
 	end := min(max(sq.Offset, 0)+limit, total)
 	items = items[min(max(sq.Offset, 0), end):end]
 	providers, providersTruncated := boundProviders(q.snap.Providers)
+	if sq.ProvidersLimit > 0 {
+		providers, providersTruncated = pageProviders(q.snap.Providers, sq.Offset, sq.ProvidersLimit)
+	}
 	return &StatusResult{Meta: q.meta(), Total: total, Truncated: end < total, Items: items, Providers: providers, ProvidersTruncated: providersTruncated,
 		ContractCompleteness: q.fleetCompleteness()}
 }
