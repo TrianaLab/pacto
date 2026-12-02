@@ -34,7 +34,12 @@ func TestProvenanceReadsRevisionAcceptances(t *testing.T) {
 	if got := reader().Check(t.Context(), "oci", "oci://"+e.subject, nil).Acceptances; got != nil {
 		t.Fatalf("no contract read %+v", got)
 	}
-	got := reader().Check(t.Context(), "oci", "oci://"+e.subject, c).Acceptances
+	assertJudgedAcceptances(t, reader().Check(t.Context(), "oci", "oci://"+e.subject, c).Acceptances, e.key("ledger"))
+	assertNoneAttached(t, c)
+}
+
+func assertJudgedAcceptances(t *testing.T, got *fleet.RevisionAcceptances, ledger string) {
+	t.Helper()
 	if got == nil || got.Unavailable != "" || len(got.Ranges) != 1 || len(got.Breaks) != 1 {
 		t.Fatalf("acceptances = %+v", got)
 	}
@@ -42,10 +47,13 @@ func TestProvenanceReadsRevisionAcceptances(t *testing.T) {
 		t.Fatalf("range = %+v", r)
 	}
 	// The page reads no provider's announcement, so the expiry is unknown: never counted.
-	if b := got.Breaks[0]; b.Provider != fleet.ServiceKey(e.key("ledger")) || b.Version != "3.0.0" || b.State != impact.AcceptExpired {
+	if b := got.Breaks[0]; b.Provider != fleet.ServiceKey(ledger) || b.Version != "3.0.0" || b.State != impact.AcceptExpired {
 		t.Fatalf("break = %+v", b)
 	}
+}
 
+func assertNoneAttached(t *testing.T, c *contract.Contract) {
+	t.Helper()
 	bare := newAcceptEnv(t, true)
 	pc := checkerFor(bare.prov)
 	pc.withAcceptances(func(context.Context, string, string, *contract.Contract) *fleet.RevisionAcceptances {
