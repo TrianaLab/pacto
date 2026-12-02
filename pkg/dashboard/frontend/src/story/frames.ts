@@ -19,8 +19,8 @@ const PERSON = 'alice@acme.io';
 // What the routes name, read from the engine as the world grows: the revision that runs
 // (base), the agent's proposal (a reference no fleet source names yet), the revision the
 // agent published (published) and the production decision the agent could not make.
-export interface StoryFacts { base: string; proposal: string; published: string; decision: string }
-export const facts: StoryFacts = { base: '', proposal: '', published: '', decision: '' };
+interface StoryFacts { base: string; proposal: string; published: string; decision: string }
+const facts: StoryFacts = { base: '', proposal: '', published: '', decision: '' };
 
 export async function readFacts(f: StoryFacts = facts): Promise<void> {
   const [detail, page, history] = await Promise.all([

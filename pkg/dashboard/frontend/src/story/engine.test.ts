@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ACTS, STORAGE_KEY, createStory, parseDeepLink, persist, progress, resume, type StoryFrame, type StoryStorage } from './engine.ts';
+import { ACTS, STORAGE_KEY, createStory, parseDeepLink, progress, resume, type StoryFrame, type StoryStorage } from './engine.ts';
 
 // A frame table shaped like the real one (P6): the opening, eight story frames, frame 4 optional.
 function table(): StoryFrame[] & { flags: Record<string, boolean>; skipped: string[] } {
@@ -166,7 +166,7 @@ describe('story engine', () => {
     expect(resume(storage)).toEqual({ frame: 'request', short: true });
     s.next();
     expect(resume(storage)).toEqual({ frame: 'request', short: true }); // Next waits for the detection
-    persist(storage, { ...s.state, frame: 'approve' });
+    storage.setItem(STORAGE_KEY, JSON.stringify({ frame: 'approve', short: true }));
     expect(resume(storage)).toEqual({ frame: 'approve', short: true });
     storage.setItem(STORAGE_KEY, '{broken');
     expect(resume(storage)).toBeNull();

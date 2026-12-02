@@ -1,7 +1,7 @@
 // The frame contract of the demo story (plan #640, Decision 3). The table itself
 // lives in frames.ts; the engine only needs the DOM-free subset (StoryFrame).
 export type Act = 'open' | 'see' | 'gate' | 'deliver' | 'end';
-export type Pace = 'settle' | 'hold' | 'button';
+type Pace = 'settle' | 'hold' | 'button';
 
 export interface Frame {
   id: 'open' | 'proposal' | 'callers' | 'refused' | 'why' | 'published' | 'request' | 'approve' | 'explore';

@@ -69,7 +69,7 @@ func demoHrefs(t *testing.T) []string {
 }
 
 // publishedBefore514S3 are hrefs the demo published before it became a hub
-// with members (the released guided tours and the layout gate's routes): they
+// with members (the retired in-browser walkthroughs and the layout gate's routes): they
 // carry 3-part target keys and keep resolving to their one target.
 var publishedBefore514S3 = []string{
 	"#/fleet/targets/prod%2FDeployment%2Fpayments?correlationID=CHG-2077",

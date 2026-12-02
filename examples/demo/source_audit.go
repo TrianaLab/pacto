@@ -71,16 +71,6 @@ type auditDemoObject struct {
 	revisions        int
 }
 
-// demoAudit is the Audit log of the browser demo: a deterministic history of
-// the services and offerings it shows over the last 30 days, in three
-// registries (one unreachable, so its part reads unknown), with exactly one
-// referrer whose subject is gone, one invalid signature, one signer the
-// installation does not trust and one unsigned revision.
-func demoAudit(now time.Time, services []string) (*auditlog.Reader, auditlog.Checker) {
-	a := newDemoAudit(now, services)
-	return a.reader, a.check
-}
-
 // demoAuditStore is the demo's Audit log with its registry: append writes a
 // manifest to it as a push does, and the index reads it back.
 type demoAuditStore struct {
@@ -115,7 +105,11 @@ func (a *demoAuditStore) check(ctx context.Context, e auditlog.Event) (bool, str
 	return true, a.verdicts[e.Digest], nil
 }
 
-// newDemoAudit is demoAudit's store.
+// newDemoAudit is the Audit log of the browser demo: a deterministic history of
+// the services and offerings it shows over the last 30 days, in three
+// registries (one unreachable, so its part reads unknown), with exactly one
+// referrer whose subject is gone, one invalid signature, one signer the
+// installation does not trust and one unsigned revision.
 func newDemoAudit(now time.Time, services []string) *demoAuditStore {
 	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
 	verdicts := map[string]string{}

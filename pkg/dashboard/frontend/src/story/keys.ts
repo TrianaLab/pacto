@@ -1,7 +1,7 @@
 // Keyboard for the demo story: → next, ← back, Esc leaves. The story never takes
 // a key from a control that uses it or has already handled it, nor while a dialog or
 // the palette is open.
-export type StoryKey = 'next' | 'back' | 'leave';
+type StoryKey = 'next' | 'back' | 'leave';
 
 const OWNS_KEYS = 'input, textarea, select, canvas, [contenteditable]:not([contenteditable="false"]), [role=listbox], [role=grid], [role=tree], [role=slider], [role=application]';
 

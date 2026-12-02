@@ -4,7 +4,7 @@
 import type { Act, Frame } from './frames.types.ts';
 
 export type StoryFrame = Pick<Frame, 'act' | 'pace' | 'done' | 'skip'> & { id: string; optional?: boolean };
-export type Phase = 'acting' | 'settling' | 'holding' | 'done';
+type Phase = 'acting' | 'settling' | 'holding' | 'done';
 export interface State { frame: string; phase: Phase; detected: boolean; short: boolean }
 export interface StoryStorage { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
@@ -17,7 +17,7 @@ export function parseDeepLink(search: string): { frame: string | null; short: bo
   return { frame: q.get('frame'), short: q.get('short') === '1' };
 }
 
-export function persist(storage: StoryStorage, s: State): void {
+function persist(storage: StoryStorage, s: State): void {
   storage.setItem(STORAGE_KEY, JSON.stringify({ frame: s.frame, short: s.short }));
 }
 
@@ -43,7 +43,7 @@ export function progress(s: State, frames: StoryFrame[]) {
   };
 }
 
-export interface StoryOptions {
+interface StoryOptions {
   frames: StoryFrame[];
   short?: boolean;
   frame?: string | null;
