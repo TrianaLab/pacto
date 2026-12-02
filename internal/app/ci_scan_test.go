@@ -14,14 +14,15 @@ import (
 )
 
 // scannedService publishes payments 1.0.0 with syft and grype on PATH and
-// returns the service, wired to the same stubs, and its folder.
+// returns the service, wired to the same stubs, and its folder. grype dates
+// its scan now, so it is fresh.
 func scannedService(t *testing.T) (*Service, string, publish.Registry) {
 	t.Helper()
 	host, reg := publishRegistry(t)
 	dir := writePublishBundle(t, host, "")
 	signingKey(t, dir)
 	svc := publishService(&fakeRun{}, reg)
-	svc.sys.scanPath = stubTools(t, map[string]string{"syft": `cat $TESTDATA/spdx/payments.spdx.json`, "grype": `cat $TESTDATA/grype/report.json`})
+	svc.sys.scanPath = stubTools(t, map[string]string{"syft": `cat $TESTDATA/spdx/payments.spdx.json`, "grype": `sed "s/2026-11-20T10:00:00Z/$(date -u +%Y-%m-%dT%H:%M:%SZ)/" $TESTDATA/grype/report.json`})
 	if _, err := svc.Publish(context.Background(), PublishOptions{Path: dir, Revision: "r1"}); err != nil {
 		t.Fatal(err)
 	}

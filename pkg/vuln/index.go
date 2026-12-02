@@ -31,6 +31,10 @@ var evidenceKinds = map[string]bool{
 	"application/vnd.openvex+json":       true,
 }
 
+// IsEvidence reports whether artifactType is one a Reader reads as
+// evidence.
+func IsEvidence(artifactType string) bool { return evidenceKinds[artifactType] }
+
 // ImageRef is one image a revision deploys, by repository and digest.
 type ImageRef struct{ Repository, Digest string }
 

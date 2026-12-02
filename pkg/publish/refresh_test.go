@@ -47,6 +47,16 @@ func TestRefreshSkipsFreshScan(t *testing.T) {
 	expect(t, len(out.Notes) == 1 && strings.Contains(out.Notes[0], "within --max-scan-age"), "notes: %v", out.Notes)
 }
 
+// TestRefreshAgesByScannerTime: a scan attached just now whose scanner
+// dated it a month ago is old, as the gate reads it, and is rescanned.
+func TestRefreshAgesByScannerTime(t *testing.T) {
+	scan := generated(t)
+	scan.Scan = []byte(strings.Replace(string(scan.Scan), "2026-11-20T10:00:00Z", "2026-10-01T10:00:00Z", 1))
+	reg, tools, _, in := published(t, scan)
+	out, err := Refresh(context.Background(), reg, tools, in)
+	expect(t, err == nil && len(tools.scans) == 1 && len(out.Actions) == 2, "refresh: %v %v", err, out)
+}
+
 // TestRefreshAttachesMissingVEX: a VEX document the image lacks is attached
 // and signed once; the next run finds it.
 func TestRefreshAttachesMissingVEX(t *testing.T) {

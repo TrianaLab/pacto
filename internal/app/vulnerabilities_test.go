@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/ociindex"
 	ociregistry "github.com/trianalab/pacto/v4/pkg/ociindex/registry"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/publish"
@@ -151,5 +152,16 @@ func TestDeliveryVulnerabilities(t *testing.T) {
 	d.checkOfferings(newProvenanceChecker(nil))
 	if ev, _ := (planSources{d: d}).Vulnerabilities(t.Context(), delivery.StageObject{}, delivery.Revision{Err: "gone"}); !strings.Contains(ev.Err, "gone") {
 		t.Fatalf("%+v", ev)
+	}
+}
+
+// TestEvidenceVerdictOnlyForEvidence: the index's walk judges evidence
+// documents only; an image or a signature costs no signature check.
+func TestEvidenceVerdictOnlyForEvidence(t *testing.T) {
+	pc := newProvenanceChecker(nil)
+	for _, at := range []string{"application/vnd.oci.image.manifest.v1+json", "application/vnd.dev.sigstore.bundle.v0.3+json", publish.ImagesType} {
+		if v := pc.evidenceVerdict(t.Context(), "r.example/acme/x", ociindex.Descriptor{ArtifactType: at}); v != "" {
+			t.Errorf("%s: %q", at, v)
+		}
 	}
 }

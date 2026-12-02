@@ -284,3 +284,9 @@ func TestSummaryCountsSharedPackagesOnce(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestIsEvidence(t *testing.T) {
+	if !IsEvidence("application/vnd.pacto.scan.v1+json") || IsEvidence("application/vnd.pacto.images.v1+json") {
+		t.Fatal("IsEvidence")
+	}
+}

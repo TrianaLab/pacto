@@ -271,11 +271,12 @@ func (f *refresher) optedOut(name string) bool {
 }
 
 // rescan scans img from its signed SBOM unless its newest signed scan is
-// younger than MaxScanAge.
+// younger than MaxScanAge. A scan's time is the scanner's own timestamp, as
+// the gate and the fleet read it, and never later than when it was attached.
 func (f *refresher) rescan(version string, img ImageRecord, ref string) error {
 	var newest time.Time
-	_, _ = f.signedLayer(img.Repository, img.Digest, ScanType, func(_ []byte, ann map[string]string) bool {
-		if t, err := time.Parse(time.RFC3339, ann[AnnotationCreated]); err == nil && t.After(newest) {
+	_, _ = f.signedLayer(img.Repository, img.Digest, ScanType, func(body []byte, ann map[string]string) bool {
+		if t := scanTime(body, ann); t.After(newest) {
 			newest = t
 		}
 		return false // read them all
@@ -301,6 +302,17 @@ func (f *refresher) rescan(version string, img ImageRecord, ref string) error {
 	r := referrer{artifactType: ScanType, what: "the scan", body: body, keep: func(string) bool { return false },
 		ann: evidenceAnnotations(f.in.Publish, f.in.Service, ActionScanAttached, out.Tool)}
 	return f.attach(r, version, img)
+}
+
+// scanTime is when a scan was made: the scanner's timestamp in body, or the
+// attachment time in ann when it is earlier or the body has none.
+func scanTime(body []byte, ann map[string]string) time.Time {
+	t, _ := time.Parse(time.RFC3339, ann[AnnotationCreated])
+	v, _, _ := vuln.Parse(body)
+	if r, ok := v.(*vuln.Report); ok && !r.ScannedAt.IsZero() && (t.IsZero() || r.ScannedAt.Before(t)) {
+		return r.ScannedAt
+	}
+	return t
 }
 
 // sbom is img's first SBOM signed by the configured identity, nil when it

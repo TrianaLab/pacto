@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"sync"
@@ -41,8 +42,13 @@ func (p *ProvenanceChecker) reader() vuln.Reader {
 
 // evidenceVerdict is the signature verdict of one evidence document: its
 // own signature judged as a bundle's (vuln.Verified only when a publisher
-// the installation trusts signed it).
+// the installation trusts signed it). Every other manifest the index walks
+// (images, signatures, records) gets none: the reader never reads it, and
+// verifying each one spent the provenance budget of a refresh.
 func (p *ProvenanceChecker) evidenceVerdict(ctx context.Context, path string, d ociindex.Descriptor) string {
+	if !vuln.IsEvidence(cmp.Or(d.ArtifactType, d.MediaType)) {
+		return ""
+	}
 	return p.Check(ctx, "evidence", contract.OCIScheme+path+"@"+d.Digest, nil).Signature.Status
 }
 

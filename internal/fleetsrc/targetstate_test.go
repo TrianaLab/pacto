@@ -448,3 +448,13 @@ usage:
 		t.Errorf("usage %+v limitations %+v, want the entry skipped with a limitation", col.Usage, col.Limitations)
 	}
 }
+
+// TestTargetStateFileSource_Domain: a target names its service's registry
+// domain, so it runs a revision a registry source read.
+func TestTargetStateFileSource_Domain(t *testing.T) {
+	body := `{"schemaVersion":"pacto.dev/fleet-targets/v1","targets":[{"service":"payments","domain":"ghcr.io/acme","name":"n"}]}`
+	col, err := NewTargetStateFileSource("", writeFixture(t, "t.json", body)).Collect(context.Background())
+	if err != nil || len(col.Targets) != 1 || col.Targets[0].Domain != "ghcr.io/acme" {
+		t.Fatalf("%v %+v", err, col.Targets)
+	}
+}
