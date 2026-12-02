@@ -38,6 +38,9 @@ func TestControlRefusesInternalAddresses(t *testing.T) {
 		"[2002:a9fe:a9fe::1]:80":      true,  // 6to4 of 169.254.169.254
 		"[2002:a00:7::1]:80":          true,  // 6to4 of 10.0.0.7
 		"[2002:808:808::1]:80":        false, // 6to4 of 8.8.8.8
+		"[::a9fe:a9fe]:80":            true,  // IPv4-compatible 169.254.169.254
+		"[::a00:7]:80":                true,  // IPv4-compatible 10.0.0.7
+		"[::808:808]:80":              false, // IPv4-compatible 8.8.8.8
 		"[fc00::1]:80":                true,  // unique local (fc00::/7)
 		"[fdff::1]:80":                true,
 		"8.8.8.8:443":                 false,
@@ -73,21 +76,45 @@ func TestTransportRefusesAResolvedInternalAddress(t *testing.T) {
 	if err := get(Transport(nil, errRefused, []string{named})); err != nil {
 		t.Errorf("dial of an open host:port: %v", err)
 	}
-	if err := get(Transport(nil, errRefused, []string{"localhost"})); err != nil {
-		t.Errorf("dial of an open host: %v", err)
+	// A host listed alone opens ports 80 and 443 only, never the test
+	// server's port; a proxy opens its own host:port only.
+	if err := get(Transport(nil, errRefused, []string{"localhost"})); !errors.Is(err, errRefused) {
+		t.Errorf("dial of an open host on another port: error = %v, want %v", err, errRefused)
+	}
+	// The proxy is localhost:80; the request bypasses it (NO_PROXY) to the
+	// proxy's host on another port.
+	bypass := func(r *http.Request) (*url.URL, error) {
+		if r.URL.Host == "proxy.invalid" {
+			return &url.URL{Scheme: "http", Host: "localhost"}, nil
+		}
+		return nil, nil
+	}
+	proxied := &http.Transport{Proxy: bypass}
+	if err := get(Transport(proxied, errRefused, nil)); !errors.Is(err, errRefused) {
+		t.Errorf("dial through a proxy host on another port: error = %v, want %v", err, errRefused)
+	}
+	proxied.Proxy = http.ProxyURL(&url.URL{Scheme: "http", Host: named})
+	if err := get(Transport(proxied, errRefused, nil)); err != nil {
+		t.Errorf("dial of the proxy's own host:port: %v", err)
 	}
 }
 
 func TestProxyHosts(t *testing.T) {
 	proxy, _ := url.Parse("http://proxy.corp:3128")
-	if got := proxyHosts(http.ProxyURL(proxy)); !slices.Equal(got, []string{"proxy.corp", "proxy.corp"}) {
-		t.Errorf("proxyHosts = %v", got)
+	if got := proxyAddrs(http.ProxyURL(proxy)); !slices.Equal(got, []string{"proxy.corp:3128", "proxy.corp:3128"}) {
+		t.Errorf("proxyAddrs = %v", got)
 	}
-	if got := proxyHosts(nil); got != nil {
-		t.Errorf("proxyHosts(nil) = %v", got)
+	for raw, want := range map[string]string{"http://proxy.corp": "proxy.corp:80", "https://[fd00::1]": "[fd00::1]:443", "socks5://s.corp": "s.corp:1080"} {
+		u, _ := url.Parse(raw)
+		if got := proxyAddrs(http.ProxyURL(u)); got[0] != want {
+			t.Errorf("proxyAddrs(%s) = %v, want %s", raw, got, want)
+		}
+	}
+	if got := proxyAddrs(nil); got != nil {
+		t.Errorf("proxyAddrs(nil) = %v", got)
 	}
 	none := func(*http.Request) (*url.URL, error) { return nil, nil }
-	if got := proxyHosts(none); got != nil {
-		t.Errorf("proxyHosts(no proxy) = %v", got)
+	if got := proxyAddrs(none); got != nil {
+		t.Errorf("proxyAddrs(no proxy) = %v", got)
 	}
 }

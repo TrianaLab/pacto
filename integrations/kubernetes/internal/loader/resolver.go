@@ -144,8 +144,9 @@ func internalHost(host string) bool {
 }
 
 // publicOnlyTransport dials public addresses only, so a name that resolves to an internal address,
-// a registry's token realm and a redirect all stay out of the cluster network. It dials the hosts
-// allowed lists (PACTO_INSECURE_REGISTRIES) and the proxy the environment names as they are.
+// a registry's token realm and a redirect all stay out of the cluster network. It dials as they are
+// the host:port entries allowed lists (PACTO_INSECURE_REGISTRIES; a host alone on ports 80 and 443
+// only) and the proxy's host:port the environment names.
 func publicOnlyTransport(allowed []string) http.RoundTripper {
 	t := netguard.Transport(nil, errInternalConfigRef, allowed)
 	t.DisableKeepAlives = true // ponytail: one transport per pull, so no idle connection outlives it
