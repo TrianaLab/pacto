@@ -62,6 +62,16 @@ func newDemoDeclarer(who func(*http.Request) string) *demoDeclarer {
 	return &demoDeclarer{who: who, drafts: map[string][]demoDraft{}, claims: map[fleet.ExternalKey]demoClaim{}}
 }
 
+// seededDrafts is the draft waiting for its owner when the demo opens: an
+// agent's unsigned draft of legacy-billing for alice, requesting the range
+// Pacto proposes on payments-service.
+func seededDrafts() map[string][]demoDraft {
+	key := string(fleet.NewServiceKey(fleet.K8sCaller(prodClusterID, "shop", "Deployment", "legacy-billing")))
+	dr := demoDraft{tag: "draft-1", onBehalfOf: demoApprover, accept: []string{"payments-service"}}
+	dr.digest = digestOf(dr.tag + "\n" + key)
+	return map[string][]demoDraft{key: {dr}}
+}
+
 // CanWrite implements dashboard.Declarer: the demo saves drafts in the tab.
 func (*demoDeclarer) CanWrite() bool { return true }
 

@@ -508,3 +508,20 @@ func TestDemoDeclareTemplateDraft(t *testing.T) {
 		t.Fatalf("from draft %q %q", a.Command, a.PRCLI)
 	}
 }
+
+// TestDemoSeededDraft: the demo opens with legacy-billing's draft-1 waiting
+// for alice, unsigned, requesting the proposed range on payments-service.
+func TestDemoSeededDraft(t *testing.T) {
+	who := demoApprover
+	q := fleet.NewQuery(demoFleet(t))
+	state := func(*http.Request) dashboard.AuthState {
+		return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Method: "oidc", User: who}
+	}
+	dec := newDemoDeclarer(func(r *http.Request) string { return state(r).User })
+	dec.drafts = seededDrafts()
+	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Auth: &dashboard.Auth{Login: true, State: state}, Declare: dec})
+	a := plan(t, h, dashboard.DeclareInput{})
+	if a.DraftsTotal != 1 || a.Drafts[0].Tag != "draft-1" || a.Drafts[0].OnBehalfOf != demoApprover || a.Drafts[0].Signed || !slices.Equal(a.Drafts[0].Requested, []string{"payments-service ^2.1.0"}) {
+		t.Fatalf("%+v", a.Drafts)
+	}
+}

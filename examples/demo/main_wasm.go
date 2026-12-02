@@ -137,6 +137,7 @@ func main() {
 	// A claim of an external system is signed with the simulated sign-in and
 	// refolds the narrative fleet with every claimed revision of the tab.
 	declarer := newDemoDeclarer(func(r *http.Request) string { return d.State(r).User })
+	declarer.drafts = seededDrafts() // legacy-billing opens with a draft waiting for its owner
 	declarer.claimed = refold(src, partners, byRef, &cur, refresh)
 	opts.Declare = declarer
 	// Plan and publish building blocks from Build (source_offering.go): the
