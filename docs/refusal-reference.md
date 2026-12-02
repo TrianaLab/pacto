@@ -145,6 +145,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
 | `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
 | `UIExposedWithoutLogin` | Pacto checked the offering's rule for exposed web UIs and the UI is exposed outside the cluster with no login slot | name an oidc-auth configuration in ui.login, or leave ui.expose off | `pacto_check` |
+| `ParameterNotBelow` | Pacto checked a parameter the offering keeps below another, such as a certificate's renewBeforeDays below its durationDays, and with the values and defaults it is not below it | set the parameter below the one the message names, or raise that one | `pacto_check` |
 
 ## Delivery
 

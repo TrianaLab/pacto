@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/finding"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -230,5 +231,43 @@ func TestAllowedListsNamed(t *testing.T) {
 	}
 	if got := l.Named("zones"); got != nil {
 		t.Errorf("an unknown list = %v", got)
+	}
+}
+
+// TestBelowKeywordReadsDefaults: x-pacto-below refuses a value not below its
+// sibling with ParameterNotBelow, each side read with its default when
+// unset, at the field the values set; a nested object's pair is judged too,
+// and a pair neither side of which is set refuses nothing.
+func TestBelowKeywordReadsDefaults(t *testing.T) {
+	doc := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"duration": map[string]any{"type": "integer", "default": 90.0},
+		"renew":    map[string]any{"type": "integer", "default": 30.0, "x-pacto-below": "duration"},
+		"nested": map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+			"max": map[string]any{"type": "integer"},
+			"min": map[string]any{"type": "integer", "x-pacto-below": "max"},
+		}},
+	}}
+	for name, tc := range map[string]struct {
+		values map[string]any
+		want   []string
+	}{
+		"nothing set":         {map[string]any{}, nil},
+		"below":               {map[string]any{"duration": 7, "renew": 2}, nil},
+		"under the default":   {map[string]any{"duration": 20}, []string{"values.duration"}},
+		"equal":               {map[string]any{"renew": 90}, []string{"values.renew"}},
+		"nested not below":    {map[string]any{"nested": map[string]any{"min": 5, "max": 5}}, []string{"values.nested.min"}},
+		"nested missing side": {map[string]any{"nested": map[string]any{"min": 5}}, nil},
+	} {
+		var got []string
+		for _, f := range BlockFindings(doc, tc.values, nil, nil, nil) {
+			if f.Code != finding.Code(refusal.ParameterNotBelow) {
+				t.Errorf("%s: %s %s", name, f.Code, f.Message)
+				continue
+			}
+			got = append(got, f.Field)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
 }
