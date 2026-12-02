@@ -1305,3 +1305,172 @@
   # cases) and, for the settings declaration and verdict, a case to
   # TestSignedRecordBindsSubjectAndEnvironment (another subject, environment
   # or kind refused); mutation: skip the verify call, the row goes red.
+- id: SEC-C-050
+  source: threat-model:A3
+  severity: high
+  actor: A3
+  scenario: The UI rebuild's workflow_run half took the pull request number from the artifact of the run that triggered it and pushed that artifact's tar, with contents write, to the named pull request's branch; any run that produced a rebuilt-ui artifact (one whose actor read as Dependabot on a fork included) could name another same-repository branch and get a crafted dashboard bundle, links or paths outside ui/ included, committed there.
+  owner: 515-S13
+  files: [.github/workflows/ui-rebuild-commit.yml, .github/workflows/ui-rebuild.yml]
+  status: fixed
+  fix: 6a37be77b
+  tests:
+    - tests/release.TestUIRebuildCommitPushesOnlyTheBuiltCommit
+    - tests/release.TestWorkflowsNeverCheckoutPRHeadUnderPullRequestTarget
+  mutation: ui-rebuild-commit.yml restored to its previous text; TestUIRebuildCommitPushesOnlyTheBuiltCommit (branch read from the artifact) and TestWorkflowsNeverCheckoutPRHeadUnderPullRequestTarget (acts on a workflow_run from any repository) went red.
+  # The job now runs only for a successful pull_request run from this
+  # repository on a dependabot/ branch, takes the branch and commit from the
+  # event, pushes only when the branch tip is still the commit that run built,
+  # refuses a tar holding a link or a path outside ui/ and holds actions: read
+  # (the cross-run artifact download needs it) and contents: write on the job.
+- id: SEC-C-051
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: dependabot-auto-merge.yml and ui-rebuild-commit.yml granted contents write (and pull-requests write) at workflow level, and 27 job-level write grants carried no reason -> a job or step added later inherited a write token nobody chose, and a reviewer could not tell which write a job needs.
+  owner: 515-S13
+  files: [.github/workflows/dependabot-auto-merge.yml, .github/workflows/ui-rebuild-commit.yml, .github/workflows/release.yml, .github/workflows/ci.yml, .github/workflows/delivery-demo.yml, .github/workflows/docs.yml, .github/workflows/pacto.yml, .github/workflows/security.yml]
+  status: fixed
+  fix: 6a37be77b
+  tests:
+    - tests/release.TestEveryJobDeclaresLeastPermissions
+  mutation: 'dependabot-auto-merge.yml and ui-rebuild-commit.yml restored to their workflow-level write maps; TestEveryJobDeclaresLeastPermissions went red (workflow-level permissions grant contents: write). The test''s own copies with no permissions map, write-all and an uncommented job write are refused.'
+- id: SEC-C-052
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The auto-merge and UI rebuild jobs were gated on github.actor alone -> a pull request another author opened, on which Dependabot pushed, armed auto-merge or ran the privileged rebuild path as if Dependabot had authored it.
+  owner: 515-S13
+  files: [.github/workflows/dependabot-auto-merge.yml, .github/workflows/ui-rebuild.yml]
+  status: fixed
+  fix: 6a37be77b
+  tests:
+    - tests/release.TestDependabotGatedJobsCheckAuthorAndPusher
+  mutation: both workflows restored to the actor-only gate; TestDependabotGatedJobsCheckAuthorAndPusher went red for auto-merge and build.
+- id: SEC-C-053
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: release.yml pasted step and job outputs (buildx cache flags, an image digest, versions, the source SHA), github.actor and secrets.GITHUB_TOKEN into run scripts, and the injection gate looked only for inputs and github.event -> a value an earlier step read became shell code in a job with packages or contents write, and the token was written into the script text.
+  owner: 515-S13
+  files: [.github/workflows/release.yml, tests/release/run_injection_test.go]
+  status: fixed
+  fix: 452054a39
+  tests:
+    - tests/release.TestNoUntrustedExpressionInRunBlocks
+    - tests/release.TestRunInjectionsCases
+    - tests/release.TestActionHasNoExpressionInRunSteps
+  mutation: release.yml restored to its previous text; TestNoUntrustedExpressionInRunBlocks went red on 7 run blocks (dashboard-contract-bundle, demo-compose, both image builds, demo-bundles, operator-chart login and verify). The gate now also reads github-script script bodies and refuses github.head_ref, actor names, step and job outputs, secrets and env values.
+- id: SEC-C-054
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: A third-party step in a workflow or the CI composite actions followed a tag or branch, or the action's installer fetched a moving release -> whoever moves that tag runs code in jobs that hold release write tokens and the OIDC token.
+  owner: 515-S13
+  files: [.github/workflows, .github/actions, action.yml, integrations/github-action/install.sh]
+  status: refuted
+  tests:
+    - tests/release.TestEveryActionIsPinnedByCommitSHA
+    - tests/release.TestActionUsesArePinnedByCommitSHA
+    - tests/release.TestInstallVerifiesChecksumAndAttestation
+    - tests/release.TestInstallRefusesLatest
+  mutation: the test's copies with uses actions/checkout@v7, a SHA with no release comment, a reusable workflow at @main, docker://alpine:3 and a releases/latest download are each refused.
+  refuter: 'Every uses: in the 15 workflows, the 3 CI composite actions and action.yml was already a 40-hex commit with its release as a comment or a local path, and install.sh downloads a pinned version checked against checksums.txt and its provenance attestation; the rule held only for action.yml before and now holds for every CI file.'
+- id: SEC-C-055
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The crossplane CLI's per-binary .sha256 never matches the shipped binary and crossplane publishes no signature -> an installer that trusted the per-binary checksum failed, and one that skipped it would run an unverified CLI that builds the starter catalog packages Pacto signs.
+  owner: 515-S8
+  files: [.github/actions/setup-crossplane/action.yml, tests/release/workflow_security_test.go]
+  status: fixed
+  fix: 763e55864
+  tests:
+    - tests/release.TestCrossplaneCLIBundleChecksumIsPinnedPerVersion
+  mutation: CROSSPLANE_BUNDLE_SHA256_AMD64 changed by one hex digit; TestCrossplaneCLIBundleChecksumIsPinnedPerVersion went red.
+  # Supply-chain ceiling, documented in the test: the bundle checksum pinned
+  # in this repository is all that is checked until crossplane signs its CLI;
+  # a version bump fails the test until its bundle checksum is checked on
+  # cli.crossplane.io and recorded beside the version.
+- id: SEC-C-056
+  source: threat-model:A3
+  severity: high
+  actor: A3
+  scenario: An artifact signed by a CI identity other than the one a Stage trusts (another OIDC issuer, owner, an owner sharing the prefix, another workflow under a pin, or a pull request ref) was accepted as the publisher -> a compromised or foreign CI published to the Stage.
+  owner: 512-S7
+  files: [pkg/delivery/publisher.go]
+  status: refuted
+  tests:
+    - pkg/delivery.TestStageRefusesUntrustedCIIdentity
+    - pkg/delivery.TestJudgeCIOutsideRuleIsNewSigner
+    - pkg/delivery.TestJudgeSourceMismatchRefused
+    - pkg/delivery.TestSignedRecordBindsSubjectAndEnvironment
+  mutation: the issuer comparison dropped from the pin match (pkg/delivery/publisher.go, p.Issuer != id.Issuer); TestStageRefusesUntrustedCIIdentity went red (another issuer accepted by the pin).
+  refuter: JudgePublisher matches a pin on issuer, repository and the exact subject and the derived rule on issuer, an anchored owner/repository pattern and the default-branch ref; each foreign identity reads NewSigner or Refused. The derived rule covers every workflow of the repository on its default branch, as docs/github-actions.md states. Replay onto another subject or environment is pinned by SEC-C-042.
+- id: SEC-C-057
+  source: threat-model:A3
+  severity: medium
+  actor: A3
+  scenario: A pull request title, branch name or body holding backticks, $(...), </details>, mermaid directives, click calls or @mentions reached the sticky comment, the check run or a workflow command -> markup or a mention under the action's identity, or a forged pacto-ci marker.
+  owner: 515-S13
+  files: [internal/ci/github.go, internal/ci/comment_text.go, internal/ci/testdata/events/hostile.json]
+  status: refuted
+  tests:
+    - internal/ci.TestPostNeverEchoesTitleOrBranch
+    - internal/ci.TestCommentGoldenHostile
+    - internal/ci.TestWorkflowCommandEscaping
+  mutation: mdCode made to return its input unescaped; TestCommentGoldenHostile went red (@octocat and $( outside code).
+  refuter: pacto ci reads only the pull request number, head SHA and fork flag from the event, so the title, branch and body never reach a request (the hostile event now carries backticks, a team mention, </details>, a mermaid init directive and a click call); text a contract shapes reaches the comment only inside code spans, fences longer than any run it holds and mermaid labels limited to [A-Za-z0-9 ._/:-].
+- id: SEC-C-058
+  source: threat-model:A3
+  severity: high
+  actor: A3
+  scenario: The action's major tag moved from a job other than the release job, at a commit other than the transaction's source_sha, or before the GitHub Release was final -> every uses trianalab/pacto@v5 caller ran an unreleased commit.
+  owner: 515-S13
+  files: [.github/workflows/release.yml, release/orchestrator/move-major-tag.sh, action.yml, release/README.md]
+  status: refuted
+  tests:
+    - tests/release.TestTheMajorTagMovesOnlyOnRelease
+    - tests/release.TestMoveMajorTagRefusesWrongCommit
+    - tests/release.TestMoveMajorTagNeverMovesBackwards
+    - tests/release.TestActionMetadataIsMarketplaceReady
+    - tests/release.TestEveryJobDeclaresLeastPermissions
+  mutation: the test's copies with the tag step moved to the docs job, reading github.sha, and pushing the tag from another workflow are each refused.
+  refuter: move-major-tag.sh runs only as the last step of the release job (contents write on that job only, the workflow grants contents read), after finalize-release.sh, with the tag and source_sha from detect; it refuses a release tag naming another commit and never moves the tag backwards. The Marketplace listing steps (agreement, publish tick on 5.0.0) are in release/README.md.
+- id: SEC-C-059
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: The docs supply-chain check's mutation for the operator image row looked for " and SLSA build provenance", which the SBOM row text of SEC-C-044 no longer holds, so the mutation changed nothing -> the check that the docs promise provenance for the operator image no longer bit.
+  owner: 515-S13
+  files: [tests/release/k8s_shared_steps_test.go]
+  status: fixed
+  fix: a77cee9ae
+  tests:
+    - tests/release.TestDocsSupplyChainCheckBitesOnAMissingClaim
+  mutation: the mutation restored to replace only " and SLSA build provenance"; TestDocsSupplyChainCheckBitesOnAMissingClaim went red (operator row without provenance changed nothing).
+- id: SEC-C-060
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: A golden path wrote a workflow with pull_request_target (or any CI file) into a created service -> a privileged trigger that checks out pull request code landed with no person reading it.
+  owner: 515-S8
+  files: [pkg/block/template.go, internal/app/ci_goldenpath.go]
+  status: refuted
+  tests:
+    - pkg/block.TestSensitiveTemplateFile
+  mutation: .github/workflows/ dropped from ciDirs in pkg/block/template.go; TestSensitiveTemplateFile went red.
+  refuter: every file under .github/workflows/ and .github/actions/ is a sensitive template file whatever it holds, so creation and upgrade hold it for a person (TemplateFileSensitive); a pull_request_target workflow is never written without one.
+- id: SEC-C-061
+  source: threat-model:A3
+  severity: low
+  actor: A3
+  scenario: A repository still calling TrianaLab/pacto-actions@* read as current -> callers kept a retired action with its own pinned CLI and nobody saw it.
+  owner: 508-S9
+  files: [pkg/fleet]
+  status: open
+  # Absent on the branch: the repositories view (508-S9) is not merged.
+  # Re-check after 508-S9 merges: a case in its repositories view test where
+  # a caller of TrianaLab/pacto-actions/.github/workflows/ci.yml@<sha> reads
+  # old (never current) on the dashboard, CLI and MCP; mutation: treat
+  # pacto-actions as current, the case goes red.
