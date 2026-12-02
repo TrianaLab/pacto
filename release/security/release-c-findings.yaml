@@ -1638,6 +1638,20 @@
   mutation: holdsVisible made to answer true for every caller; TestKernelListKeepsAViewedCallerInItsView went red (169.254.169.254/x read once); before the fix the TestBlockRegistryList hidden-entry case went red (the hidden ledger bundle was pulled and its failure made the page partial).
   # A caller with no view (pacto block list, a local dashboard, stdio MCP)
   # still lists any registry: that is the user's own process and network.
+# P10 (kind attack scenario): tests/acceptance/kind/security-attacks.sh, run by
+# `make test-acceptance-kind-security-attacks` in the ci-e2e-kind matrix.
+# Docker Desktop cannot run kind on the audit host, so it runs in CI on the
+# batch (PR #641); P10 is accepted only on that green run with one `ok` line
+# per case. Cases on this branch: operator_creates_only_its_dashboard_rbac_by_name
+# (SEC-C-002 live), pacto_identities_never_write_workloads,
+# dashboard_anonymous_write_refused, spec_verify_edit_refused, no_canary_in_logs.
+# Groups another scenario already runs live (Decision 5, not duplicated):
+# forged operation actors, the digest pointer and an agent's squat in
+# delivery.sh; agents and forged groups approving in delivery-identity.sh;
+# the promoter's spec.verify writes in delivery-environments.sh; the MCP 401 in
+# dashboard-modes.sh. Groups whose story is not on this branch are named in the
+# re-check rows below (SEC-C-072 to SEC-C-076): their cases join
+# security-attacks.sh when the story merges, before P12.
 # Re-check rows: the stories below were not on this branch when P9 ran.
 # Each names the scans P12 reruns over its diff after the wave-8 sync; a
 # finding there becomes its own row and this row closes on the rerun.

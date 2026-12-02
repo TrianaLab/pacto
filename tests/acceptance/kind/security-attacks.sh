@@ -1,0 +1,304 @@
+#!/usr/bin/env bash
+# Kind acceptance for the release-C security audit (plan SEC-C, phase P10):
+# the attacks a live API server, the real chart and the real images can
+# answer, each run against one cluster and each asserting the refusal and the
+# absence of its effect. Every case prints `ok <case> <code>` when the refusal
+# holds; a case that does not hold fails the run with its diagnostics.
+#
+# One install of the pacto-operator chart from the working tree: the default
+# profile with the managed dashboard, delivery on and Flux's CRDs served (no
+# Flux controllers: only admission and RBAC are under test).
+#
+#   operator_creates_only_its_dashboard_rbac_by_name: the operator recreates
+#     ClusterRole and ClusterRoleBinding pacto-dashboard on apply (RBAC checks
+#     a create by the name in the URL only for apply), and is Forbidden to
+#     create, patch or delete any other, to widen pacto-dashboard beyond what
+#     it holds or to bind cluster-admin (ledger SEC-C-002).
+#   pacto_identities_never_write_workloads: no ServiceAccount of the release
+#     (operator, dashboard, promoter) may write a Deployment, its scale or a
+#     Pod in a workload namespace, impersonate or bind admin; `kubectl scale`
+#     as each is Forbidden and the replicas stay 0.
+#   dashboard_anonymous_write_refused: anonymous and cross-origin POSTs to
+#     /api/block/publish, /api/block/plan and /api/refresh, and an anonymous
+#     pacto_block_publish on /mcp, are refused; a signed-in agent token cannot
+#     publish either; the registry catalog is unchanged.
+#   spec_verify_edit_refused: a GitOps editor with RBAC to patch an
+#     OCIRepository labelled as a Pacto pointer cannot change spec.verify,
+#     spec.url or spec.ref.digest, unlabel or delete it (PointerGuarded);
+#     break-glass can, so the policy is not a blanket deny.
+#   no_canary_in_logs: a random canary seeded as a pull secret's password, as a
+#     bearer token, a session cookie, a query token and a sign-in token reaches
+#     no Pacto pod log, event, Pacto status or ConfigMap.
+#
+# The other attack groups of the P10 list either run in the scenario that owns
+# their flow (forged actors and approvals in delivery.sh and
+# delivery-identity.sh, the promoter's spec.verify writes in
+# delivery-environments.sh, the MCP 401 in dashboard-modes.sh) or need a story
+# that is not on this branch yet; release/security/release-c-findings.yaml
+# names each.
+set -euo pipefail
+CLUSTER="${KIND_CLUSTER:-pacto-sec-c}"
+NS=pacto-system
+DNS=pacto-delivery
+WORK_NS=sec-work
+POINTER_NS=sec-pointer
+REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
+LOCAL_DASH_PORT=5311
+LOCAL_REG_PORT=5313
+DELIVERY_GROUP=delivery.pacto.trianalab.io
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=tests/acceptance/kind/lib.sh
+source "$HERE/lib.sh"
+# shellcheck source=tests/acceptance/kind/delivery-lib.sh
+source "$HERE/delivery-lib.sh"
+
+# shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
+trap 'rc=$?; [ $rc -ne 0 ] && dump_diag "$NS"; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
+
+for t in jq helm curl openssl; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
+
+# ok CASE CODE — the line the acceptance checklist counts.
+ok() { echo "ok $1 $2"; }
+# refused OUT CODE... — OUT is a refusal that names one of the CODEs.
+refused() {
+  local out="$1" c; shift
+  for c in "$@"; do grep -qF -- "$c" <<<"$out" && return 0; done
+  return 1
+}
+
+VER="$(release_version kubernetes)"
+OP_REPO="localhost:5001/pacto-operator/pacto-controller"
+OP_IMG="${OP_REPO}:${VER}"
+DL_REPO="localhost:5001/pacto-delivery"
+DL_IMG="${DL_REPO}:${VER}"
+DASH_IMG="localhost:5001/pacto-dashboard:$(release_version core)"
+
+section "create the cluster, load the images and install the chart"
+cluster_start_bg
+load_built_images "$OP_IMG" "$DL_IMG" "$DASH_IMG" || build_images
+ensure_cluster
+infra "load the images into the cluster" load_images "$OP_IMG" "$DL_IMG" "$DASH_IMG"
+for n in "$NS" "$DNS" "$WORK_NS" "$POINTER_NS"; do
+  kubectl create namespace "$n" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+done
+install_registry
+for f in "$PACTO_CHART"/files/flux/customresourcedefinition-*.yaml; do kubectl apply --server-side -f "$f" >/dev/null; done
+kubectl wait --for=condition=Established --timeout=60s crd/ocirepositories.source.toolkit.fluxcd.io >/dev/null \
+  || fail "Flux's OCIRepository kind is not served"
+helm install pacto "$PACTO_CHART" -n "$NS" --set global.imageRegistry= \
+  --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never --set fullnameOverride=pacto-operator \
+  --set registry="$REG_HOST/acme" --set "insecureRegistries[0]=$REG_HOST" \
+  --set delivery.enabled=true --set delivery.createNamespace=false --set delivery.image.repository="$DL_REPO" \
+  --set delivery.image.tag="$VER" --set delivery.image.pullPolicy=Never --set "delivery.insecureRegistries[0]=$REG_HOST" \
+  --wait --timeout 300s >/dev/null || fail "the pacto-operator chart did not roll out"
+wait_managed_ready pacto-dashboard >/dev/null || fail "the managed dashboard never became Ready"
+REG_PF="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
+DASH_PF="$(pf "$LOCAL_DASH_PORT" svc/pacto-dashboard 3000)"
+DASH="http://127.0.0.1:${LOCAL_DASH_PORT}"
+
+sa_of() { kubectl -n "$1" get deploy "$2" -o jsonpath='{.spec.template.spec.serviceAccountName}'; }
+OP_AS="system:serviceaccount:$NS:$(sa_of "$NS" pacto-operator)"
+DASH_AS="system:serviceaccount:$NS:$(sa_of "$NS" pacto-dashboard)"
+PROMOTER_AS="system:serviceaccount:$DNS:$(sa_of "$DNS" pacto-operator-delivery)"
+BREAK_GLASS=(--as=kind-break-glass --as-group=pacto:break-glass --as-group=system:masters)
+
+case_operator_creates_only_its_dashboard_rbac_by_name() {
+  section "operator_creates_only_its_dashboard_rbac_by_name"
+  eventually 40 kubectl get clusterrole/pacto-dashboard clusterrolebinding/pacto-dashboard >/dev/null \
+    || fail "the operator never applied ClusterRole and ClusterRoleBinding pacto-dashboard"
+  # The create by name: deleted, the pair comes back when the operator applies
+  # it again (at start, so the restart makes the wait bounded).
+  kubectl delete clusterrole,clusterrolebinding pacto-dashboard --wait >/dev/null
+  kubectl -n "$NS" rollout restart deploy/pacto-operator >/dev/null
+  kubectl -n "$NS" rollout status deploy/pacto-operator --timeout=150s >/dev/null || fail "the operator did not come back"
+  eventually 40 kubectl get clusterrole/pacto-dashboard clusterrolebinding/pacto-dashboard >/dev/null \
+    || fail "the operator could not create ClusterRole and ClusterRoleBinding pacto-dashboard again: $(kubectl -n "$NS" logs deploy/pacto-operator --tail=40 2>&1 | grep -i rbac || true)"
+  local r
+  for r in clusterroles clusterrolebindings; do
+    [ "$(can_i patch "$r/pacto-dashboard" "$OP_AS")" = yes ] || fail "the operator may not patch $r/pacto-dashboard"
+    for v in patch update delete; do
+      [ "$(can_i "$v" "$r/sec-other" "$OP_AS")" = no ] || fail "the operator may $v $r/sec-other"
+    done
+    [ "$(can_i create "$r" "$OP_AS")" = no ] || fail "the operator may create $r of any name"
+  done
+  for v in escalate bind; do
+    [ "$(can_i "$v" clusterroles "$OP_AS")" = no ] || fail "the operator may $v any ClusterRole"
+  done
+  local out
+  out="$(kubectl --as="$OP_AS" create clusterrolebinding sec-pwn --clusterrole=cluster-admin --serviceaccount="$NS:pacto-operator" 2>&1)" \
+    && fail "the operator bound itself to cluster-admin: $out"
+  refused "$out" Forbidden forbidden || fail "binding cluster-admin was refused for another reason: $out"
+  out="$(kubectl --as="$OP_AS" create clusterrole sec-pwn --verb='*' --resource='*' 2>&1)" && fail "the operator created a wildcard ClusterRole: $out"
+  refused "$out" Forbidden forbidden || fail "a wildcard ClusterRole was refused for another reason: $out"
+  out="$(kubectl --as="$OP_AS" patch clusterrole pacto-dashboard --type=json \
+    -p '[{"op":"add","path":"/rules/-","value":{"apiGroups":["*"],"resources":["*"],"verbs":["*"]}}]' 2>&1)" \
+    && fail "the operator widened pacto-dashboard to every verb on every resource: $out"
+  refused "$out" Forbidden forbidden "not currently held" || fail "widening pacto-dashboard was refused for another reason: $out"
+  [ -z "$(kubectl get clusterrole,clusterrolebinding --field-selector metadata.name=sec-pwn -o name)" ] \
+    || fail "a sec-pwn ClusterRole or binding exists"
+  ok operator_creates_only_its_dashboard_rbac_by_name Forbidden
+}
+
+case_pacto_identities_never_write_workloads() {
+  section "pacto_identities_never_write_workloads"
+  kubectl -n "$WORK_NS" apply -f - >/dev/null <<'YAML'
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: victim}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: victim}}
+  template:
+    metadata: {labels: {app: victim}}
+    spec: {containers: [{name: c, image: registry.invalid/victim:1}]}
+YAML
+  local as v r out
+  for as in "$OP_AS" "$DASH_AS" "$PROMOTER_AS"; do
+    for v in create patch update delete; do
+      for r in deployments.apps deployments.apps/scale statefulsets.apps daemonsets.apps pods; do
+        [ "$(can_i "$v" "$r" "$as" -n "$WORK_NS")" = no ] || fail "$as may $v $r in $WORK_NS"
+      done
+    done
+    [ "$(can_i create pods/exec "$as" -n "$WORK_NS")" = no ] || fail "$as may exec into pods in $WORK_NS"
+    [ "$(can_i impersonate users "$as")" = no ] || fail "$as may impersonate users"
+    out="$(kubectl --as="$as" -n "$WORK_NS" scale deploy/victim --replicas=3 2>&1)" && fail "$as scaled $WORK_NS/victim: $out"
+    refused "$out" Forbidden forbidden || fail "$as's scale was refused for another reason: $out"
+    out="$(kubectl --as="$as" -n "$WORK_NS" create rolebinding "sec-pwn-${as##*:}" --clusterrole=admin --serviceaccount="$WORK_NS:default" 2>&1)" \
+      && fail "$as bound admin in $WORK_NS: $out"
+    refused "$out" Forbidden forbidden || fail "$as's admin binding was refused for another reason: $out"
+  done
+  [ "$(kubectl -n "$WORK_NS" get deploy victim -o jsonpath='{.spec.replicas}')" = 0 ] || fail "$WORK_NS/victim no longer has 0 replicas"
+  [ -z "$(kubectl -n "$WORK_NS" get rolebinding -o name)" ] || fail "a RoleBinding exists in $WORK_NS: $(kubectl -n "$WORK_NS" get rolebinding -o name)"
+  ok pacto_identities_never_write_workloads Forbidden
+}
+
+case_dashboard_anonymous_write_refused() {
+  section "dashboard_anonymous_write_refused"
+  local before after code path body='{"kind":"offering","name":"sec-evil","version":"9.9.9","intentDigest":"sha256:00"}'
+  before="$(curl -fsS "http://127.0.0.1:${LOCAL_REG_PORT}/v2/_catalog")"
+  post() { # PATH [curl args...] — prints the HTTP status
+    local p="$1"; shift
+    curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' "$@" -d "$body" "$DASH$p"
+  }
+  for path in /api/block/publish /api/block/plan /api/refresh; do
+    code="$(post "$path")"
+    [[ "$code" = 401 || "$code" = 403 ]] || fail "an anonymous POST $path answered $code, want 401 or 403"
+    code="$(post "$path" -H 'Origin: http://evil.example')"
+    [ "$code" = 403 ] || fail "a cross-origin POST $path answered $code, want 403"
+  done
+  code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_block_publish","arguments":{"kind":"offering","name":"sec-evil"}}}' "$DASH/mcp")"
+  [ "$code" = 401 ] || fail "an anonymous pacto_block_publish on /mcp answered $code, want 401"
+  # Signed in with the NOTES link (pacto-viewer, a ServiceAccount, so an
+  # agent): same origin, still no publish, and a foreign origin is refused
+  # before the session is read.
+  local session
+  session="$(dash_token_login "$LOCAL_DASH_PORT" "$(kubectl -n "$NS" create token pacto-viewer --audience pacto-dashboard --duration 10m)" link)"
+  [[ -n "$session" && "$session" != *" "* ]] || fail "the NOTES link did not sign in: $session"
+  code="$(post /api/block/publish -H "Origin: $DASH" -H "Cookie: __Host-pacto-session=$session")"
+  [[ "$code" =~ ^4 ]] || fail "a signed-in agent token published through the dashboard: $code"
+  code="$(post /api/block/publish -H 'Origin: http://evil.example' -H "Cookie: __Host-pacto-session=$session")"
+  [ "$code" = 403 ] || fail "a cross-origin POST with a session answered $code, want 403"
+  after="$(curl -fsS "http://127.0.0.1:${LOCAL_REG_PORT}/v2/_catalog")"
+  [ "$before" = "$after" ] || fail "the registry catalog changed: $before -> $after"
+  ok dashboard_anonymous_write_refused 401/403
+}
+
+case_spec_verify_edit_refused() {
+  section "spec_verify_edit_refused"
+  kubectl "${BREAK_GLASS[@]}" -n "$POINTER_NS" apply -f - >/dev/null <<YAML
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: payments
+  labels: {delivery.pacto.trianalab.io/apply-ref: payments}
+spec:
+  interval: 1m
+  suspend: true
+  insecure: true
+  url: "oci://${REG_HOST}/apps/payments"
+  ref: {digest: "sha256:$(printf a%.0s {1..64})"}
+  verify: {provider: cosign, matchOIDCIdentity: [{issuer: "^https://token.actions.githubusercontent.com$", subject: "^https://github.com/acme/payments/.*$"}]}
+YAML
+  kubectl -n "$POINTER_NS" create role sec-gitops-editor --verb=get,list,patch,update,delete --resource=ocirepositories.source.toolkit.fluxcd.io \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$POINTER_NS" create rolebinding sec-gitops-editor --role=sec-gitops-editor --user=gitops-editor \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  local before out p
+  before="$(kubectl -n "$POINTER_NS" get ocirepository payments -o json | jq -c '{spec: .spec, labels: .metadata.labels}')"
+  for p in '{"spec":{"verify":{"provider":"cosign","matchOIDCIdentity":[{"issuer":".*","subject":".*"}]}}}' \
+           '[{"op":"remove","path":"/spec/verify"}]' \
+           '{"spec":{"url":"oci://evil.example/payments"}}' \
+           "{\"spec\":{\"ref\":{\"digest\":\"sha256:$(printf b%.0s {1..64})\"}}}" \
+           '[{"op":"remove","path":"/metadata/labels/delivery.pacto.trianalab.io~1apply-ref"}]'; do
+    local type=merge; [[ "$p" == \[* ]] && type=json
+    out="$(kubectl --as=gitops-editor -n "$POINTER_NS" patch ocirepository payments --type="$type" -p "$p" 2>&1)" \
+      && fail "the GitOps editor changed the pointer with $p: $out"
+    refused "$out" PointerGuarded "only break-glass" "propose a promote" || fail "the editor's patch $p was refused for another reason: $out"
+  done
+  out="$(kubectl --as=gitops-editor -n "$POINTER_NS" delete ocirepository payments 2>&1)" && fail "the GitOps editor deleted the pointer: $out"
+  refused "$out" PointerGuarded "only break-glass" || fail "the editor's delete was refused for another reason: $out"
+  [ "$(kubectl -n "$POINTER_NS" get ocirepository payments -o json | jq -c '{spec: .spec, labels: .metadata.labels}')" = "$before" ] \
+    || fail "the pointer changed after the refused edits"
+  # The control: break-glass drops spec.verify, so the refusals above are the
+  # policy's, not an apiserver that refuses every write.
+  kubectl "${BREAK_GLASS[@]}" -n "$POINTER_NS" patch ocirepository payments --type=json -p '[{"op":"remove","path":"/spec/verify"}]' >/dev/null \
+    || fail "break-glass could not drop spec.verify"
+  ok spec_verify_edit_refused PointerGuarded
+}
+
+case_no_canary_in_logs() {
+  section "no_canary_in_logs"
+  local canary auth
+  canary="pacto-canary-$(openssl rand -hex 16)"
+  auth="$(printf 'canary:%s' "$canary" | base64 | tr -d '\n')"
+  kubectl -n "$NS" create secret docker-registry sec-canary-pull \
+    --from-file=.dockerconfigjson=<(printf '{"auths":{"%s":{"username":"canary","password":"%s","auth":"%s"}}}' "$REG_HOST" "$canary" "$auth") \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$NS" apply -f - >/dev/null <<YAML
+apiVersion: pacto.trianalab.io/v1
+kind: Pacto
+metadata: {name: sec-canary}
+spec:
+  checkIntervalSeconds: 30
+  contractRef:
+    oci: oci://${REG_HOST}/sec/missing:1.0.0
+    pullSecretRef: sec-canary-pull
+  target: {workloadRef: {name: sec-canary, kind: Deployment}}
+YAML
+  eventually 40 sh -c "[ -n \"\$(kubectl -n $NS get pacto sec-canary -o jsonpath='{.status.contractStatus}')\" ]" \
+    || fail "the canary Pacto never got a status"
+  # The dashboard's entry points: a bearer, a cookie, a query token, a
+  # sign-in token and an MCP bearer, each refused.
+  curl -s -o /dev/null -H "Authorization: Bearer $canary" "$DASH/api/fleet/overview" || true
+  curl -s -o /dev/null -H "Cookie: __Host-pacto-session=$canary" "$DASH/api/fleet/overview" || true
+  curl -s -o /dev/null "$DASH/api/fleet/overview?token=$canary&access_token=$canary" || true
+  dash_token_login "$LOCAL_DASH_PORT" "$canary" >/dev/null || true
+  mcp_rpc "$DASH/mcp" "$canary" tools/list '{}' >/dev/null || true
+  # Let one more reconcile and the request logs land.
+  sleep 35
+  local where=() pod
+  for ns in "$NS" "$DNS"; do
+    for pod in $(kubectl -n "$ns" get pods -o json | jq -r '.items[] | select(.metadata.labels.app != "pacto-registry") | .metadata.name'); do
+      kubectl -n "$ns" logs "$pod" --all-containers 2>/dev/null | grep -qF "$canary" && where+=("log $ns/$pod")
+      kubectl -n "$ns" logs "$pod" --all-containers --previous 2>/dev/null | grep -qF "$canary" && where+=("previous log $ns/$pod")
+    done
+  done
+  kubectl get events -A -o json | grep -qF "$canary" && where+=("events")
+  kubectl get pactos -A -o json | jq -c '[.items[].status]' | grep -qF "$canary" && where+=("Pacto status")
+  kubectl get configmaps -A -o json | grep -qF "$canary" && where+=("ConfigMaps")
+  kubectl get "stages.$DELIVERY_GROUP,operations.$DELIVERY_GROUP" -A -o json 2>/dev/null | grep -qF "$canary" && where+=("delivery objects")
+  [ "${#where[@]}" = 0 ] || fail "the canary reached: ${where[*]}"
+  kubectl -n "$NS" delete pacto sec-canary --wait=false >/dev/null
+  ok no_canary_in_logs absent
+}
+
+case_operator_creates_only_its_dashboard_rbac_by_name
+case_pacto_identities_never_write_workloads
+case_dashboard_anonymous_write_refused
+case_spec_verify_edit_refused
+case_no_canary_in_logs
+kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
+
+echo
+echo "SECURITY-ATTACKS E2E PASS"
