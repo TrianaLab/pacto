@@ -1,9 +1,9 @@
 <script>
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api.ts';
   import { createProductLoader } from '../lib/productLoader.svelte.ts';
   import { deliveryChangeUrl } from '../lib/router.ts';
-  import { STEPS, stepLabel, verdictOf, inBlock, objectLabel } from '../lib/adoption.ts';
+  import { STEPS, stepLabel, verdictOf, inBlock, objectLabel, updatesBetween } from '../lib/adoption.ts';
   import { countOf, formatCount } from '../lib/format.ts';
   import { andList, timeLabel } from '../lib/delivery.ts';
   import RefusalNotice from './RefusalNotice.svelte';
@@ -13,7 +13,9 @@
   // way. Each figure is the three-step strip with the current step filled, the gate
   // verdict, the open switch as a card that opens the change, the approval it
   // waits for and the revert line. Collapsed by default; the table hides behind
-  // its toggle. A page of 50 at a time; Show more reads the next.
+  // its toggle. A page of 50 at a time; Show more reads the next. While the block
+  // is open a fresh answer never moves what the reader is looking at: it queues
+  // behind the "n updates · Apply" bar until the reader applies it.
   let { refreshTick = 0 } = $props();
 
   const PAGE = 50;
@@ -26,9 +28,13 @@
   let loadingMore = $state(false);
   let table = $state(false);
   let q = $state('');
-  $effect(() => { if (loader.data) { more = []; next = loader.data.nextOffset ?? 0; } });
+  let open = $state(false);
+  let data = $state(null);
+  const pending = $derived(loader.data && data && loader.data !== data ? updatesBetween(data.adoptions ?? [], loader.data.adoptions ?? []) : 0);
+  function apply() { data = loader.data; more = []; next = data?.nextOffset ?? 0; }
+  // A closed block, the first answer or an answer with nothing new applies at once.
+  $effect(() => { if (loader.data && loader.data !== untrack(() => data) && (!open || !untrack(() => data) || !pending)) untrack(apply); });
 
-  const data = $derived(loader.data);
   const rows = $derived([...(data?.adoptions ?? []), ...more].filter(inBlock));
   const shown = $derived(q ? rows.filter((r) => objectLabel(r).toLowerCase().includes(q.toLowerCase())) : rows);
   const partial = $derived(data?.completeness === 'partial');
@@ -46,7 +52,7 @@
 </script>
 
 {#if rows.length || partial}
-  <details class="disclosure ab" data-testid="adoption-block">
+  <details class="disclosure ab" data-testid="adoption-block" bind:open>
     <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span><h2 class="ab-title">Adoption</h2>
       <span class="t-meta">{countOf(rows.length, 'application')} on OCIOps or reverting{partial ? ', partial' : ''}</span></summary>
     {#if partial}
@@ -55,6 +61,7 @@
     <div class="ab-tools">
       <button type="button" class="btn btn-sm" aria-expanded={table} onclick={() => (table = !table)} data-testid="adoption-table-toggle">Search / table view</button>
       <span class="t-meta">as of {timeLabel(data?.asOf)}</span>
+      <span aria-live="polite">{#if pending}<button type="button" class="btn btn-sm btn-primary" onclick={apply} data-testid="adoption-updates">{countOf(pending, 'update')} · Apply</button>{/if}</span>
     </div>
     {#if table}
       <label class="ab-search">Search <input type="search" bind:value={q} data-testid="adoption-search" /></label>

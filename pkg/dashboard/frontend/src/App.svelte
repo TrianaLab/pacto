@@ -41,6 +41,7 @@
   const loadFleetExternalsView = once(() => import('./views/FleetExternalsView.svelte'));
   const loadFleetOfferingsView = once(() => import('./views/FleetOfferingsView.svelte'));
   const loadFleetMetricsView = once(() => import('./views/FleetMetricsView.svelte'));
+  const loadSettingsView = once(() => import('./views/SettingsView.svelte'));
   // Delivery views load on first use too: most visitors never open them.
   const loadDeliveryInboxView = once(() => import('./views/DeliveryInboxView.svelte'));
   const loadDeliveryEnvironmentsView = once(() => import('./views/DeliveryEnvironmentsView.svelte'));
@@ -355,6 +356,7 @@
   {services}
   fleet={fleetHost}
   delivery={capabilities?.delivery === true}
+  blocks={capabilities?.blocks === true}
   onClose={() => (paletteOpen = false)}
   onAction={handlePaletteAction}
 />
@@ -515,6 +517,8 @@
       signed={route.params.signed || ''} canAccept={capabilities?.declareTemplate === true}
       declares={capabilities ? capabilities.declare === true : null} canCreate={capabilities?.createService === true}
       portalCreateURL={capabilities?.portalCreateURL || ''} {refreshTick} />
+  {:else if route.view === 'settings'}
+    <LazyView load={loadSettingsView} q={route.params.q || ''} {capabilities} {refreshTick} />
   {:else if route.view === 'metrics'}
     <LazyView load={loadFleetMetricsView} {capabilities} window={route.params.window || ''}
       metric={route.params.metric || ''} environment={route.params.environment || ''}

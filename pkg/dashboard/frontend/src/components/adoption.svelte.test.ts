@@ -42,6 +42,27 @@ async function render(C: unknown, props: Record<string, unknown>) {
 const page = (rows: unknown[], extra: Record<string, unknown> = {}) => ({ adoptions: rows, asOf: '2026-11-24T10:00:00Z', completeness: 'complete', total: rows.length, offset: 0, ...extra });
 
 describe('AdoptionBlock', () => {
+  it('queues a live update behind the n updates bar while open, and applies it on click', async () => {
+    adoptions.mockResolvedValue(page([oci, refused]));
+    const target = document.createElement('div'); document.body.appendChild(target);
+    const props = $state({ refreshTick: 0 });
+    const c = mount(AdoptionBlock as never, { target, props });
+    cleanup = () => { unmount(c); target.remove(); };
+    const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+    await settle();
+    const block = target.querySelector('[data-testid="adoption-block"]') as HTMLDetailsElement;
+    block.open = true; block.dispatchEvent(new Event('toggle')); flushSync();
+    adoptions.mockResolvedValue(page([{ ...oci, approval: '' }, refused, { ...oci, object: { ...oci.object, name: 'ledger' } }]));
+    props.refreshTick = 1;
+    await settle();
+    expect(target.querySelectorAll('[data-testid="adoption-figure"]')).toHaveLength(2);
+    const bar = target.querySelector('[data-testid="adoption-updates"]') as HTMLButtonElement;
+    expect(bar.textContent).toBe('2 updates · Apply');
+    bar.click(); flushSync();
+    expect(target.querySelectorAll('[data-testid="adoption-figure"]')).toHaveLength(3);
+    expect(target.querySelector('[data-testid="adoption-updates"]')).toBeNull();
+  });
+
   it('draws one figure per OCIOps application, collapsed, with the change card, the refusal and no table until asked', async () => {
     adoptions.mockResolvedValue(page([oci, refused, gated]));
     const t = await render(AdoptionBlock, {});

@@ -51,3 +51,15 @@ export function rowsOfService(rows: AdoptionRow[], service: string): AdoptionRow
 export function objectLabel(r: AdoptionRow): string {
   return `${r.object.kind} ${r.object.namespace}/${r.object.name}`;
 }
+
+/** How many rows differ between two answers: changed, added or gone, keyed by object. */
+export function updatesBetween(before: AdoptionRow[], after: AdoptionRow[]): number {
+  const was = new Map(before.map((r) => [objectLabel(r), JSON.stringify(r)]));
+  let n = 0;
+  for (const r of after) {
+    const k = objectLabel(r);
+    if (was.get(k) !== JSON.stringify(r)) n++;
+    was.delete(k);
+  }
+  return n + was.size;
+}

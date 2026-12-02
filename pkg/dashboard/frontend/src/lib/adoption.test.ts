@@ -1,10 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { adoptionLine, inBlock, planState, rowsOfService, stepLabel, verdictOf, objectLabel } from './adoption.ts';
+import { adoptionLine, updatesBetween, inBlock, planState, rowsOfService, stepLabel, verdictOf, objectLabel } from './adoption.ts';
 import type { AdoptionRow } from './api.ts';
 
 const row = (x: Partial<AdoptionRow>): AdoptionRow => ({ object: { kind: 'Application', namespace: 'shop', name: 'cart' }, step: 'gate', revert: 'r', asOf: '', ...x });
 
 describe('adoption words', () => {
+  it('counts changed, added and gone rows between two answers', () => {
+    const a = row({}), b = row({ object: { kind: 'Application', namespace: 'shop', name: 'orders' } });
+    expect(updatesBetween([a, b], [a, b])).toBe(0);
+    expect(updatesBetween([a, b], [{ ...a, gate: 'clear' }])).toBe(2);
+    expect(updatesBetween([a], [a, b])).toBe(1);
+  });
   it('never reads an empty verdict as clear', () => {
     expect(verdictOf(undefined).word).toBe('unknown');
     expect(verdictOf('clear').word).toBe('clear');

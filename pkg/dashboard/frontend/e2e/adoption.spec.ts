@@ -36,9 +36,37 @@ test('the Adoption block draws one figure per application and its card opens the
   await expect(b.getByTestId('adoption-unlisted')).toContainText('Applications in vault');
   await expect(b.getByTestId('adoption-figure')).toHaveCount(25); // the OCIOps rows of the first page of 50
   await expect(b.getByTestId('adoption-table')).toHaveCount(0);
-  expect(await b.innerText()).not.toMatch(UID);
   await b.getByTestId('adoption-operation').first().click();
   await expect(page).toHaveURL(/#\/delivery\/changes\/test\/pay-agent-promote-17$/);
+});
+
+test('a live update queues behind the n updates bar until the reader applies it', async ({ page }) => {
+  await withAdoptions(page);
+  const b = await block(page);
+  const card = b.getByTestId('adoption-operation').first();
+  await expect(card).toContainText('a person approves the source switch');
+  await page.evaluate(() => {
+    (window as unknown as { __pactoAdoptionLive?: boolean }).__pactoAdoptionLive = true;
+    window.dispatchEvent(new Event('pacto:refresh'));
+  });
+  const bar = b.getByTestId('adoption-updates');
+  await expect(bar).toHaveText('1 update · Apply', { timeout: T });
+  await expect(card).toContainText('a person approves the source switch');
+  await bar.click();
+  await expect(card).toContainText('approved, applying');
+  await expect(bar).toHaveCount(0);
+});
+
+test('no raw uid in labels on the four adoption routes', async ({ page }) => {
+  await withAdoptions(page);
+  const b = await block(page);
+  expect(await b.innerText()).not.toMatch(UID);
+  for (const [hash, id] of [['/#/fleet', 'first-value'], ['/#/delivery/changes/test/pay-agent-promote-17', 'objects-diff'], ['/#/fleet/services/payments-service', 'adoption-line']]) {
+    await page.goto(hash);
+    const el = page.getByTestId(id).first();
+    await expect(el).toBeVisible({ timeout: T });
+    expect(await el.innerText(), id).not.toMatch(UID);
+  }
 });
 
 test('a refused switch shows its code, closest value and the CLI and MCP equivalent', async ({ page }) => {

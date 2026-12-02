@@ -5,7 +5,7 @@ import {
   hashForHref, fleetOverviewUrl, fleetServicesUrl, fleetOwnersUrl, fleetSourcesUrl,
   fleetEntityUrl, fleetGraphFocusUrl, fleetAttentionUrl, fleetChangesUrl,
   legacyRedirectTarget, replaceHash, fleetEntityListUrl, fleetGoldenPathsUrl, goldenPathDeclareUrl, fleetOfferingsUrl, fleetExternalsUrl, serviceChangesUrl, serviceDeclareUrl,
-  deliveryHistoryUrl, metricsUrl,
+  deliveryHistoryUrl, metricsUrl, settingsUrl,
 } from './router.ts';
 
 describe('parseHash', () => {
@@ -882,6 +882,13 @@ describe('serviceChangesUrl', () => {
   it('drops unknown params and keeps Changes params off other entity kinds', () => {
     expect(parseHash('#/fleet/services/web?changesKind=owner&bogus=1').params).toEqual({ kind: 'service', key: 'web', changesKind: 'owner' });
     expect(parseHash('#/fleet/targets/x?changesKind=owner&section=changes').params).toEqual({ kind: 'target', key: 'x' });
+  });
+});
+
+describe('settings route', () => {
+  it('parses #/settings with its key search', () => {
+    expect(parseHash(settingsUrl())).toEqual({ view: 'settings', params: {} });
+    expect(parseHash(settingsUrl('log level'))).toEqual({ view: 'settings', params: { q: 'log level' } });
   });
 });
 
