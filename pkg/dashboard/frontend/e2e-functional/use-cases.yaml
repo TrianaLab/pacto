@@ -47,7 +47,7 @@ usecases:
     actions: [Request (preview), Use in a service, Use an offering, See the contract change, Back, Details of]
     sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
     ops: [fleet-providers, fleet-entities]
-    cli: [pacto claim, pacto block plan]
+    cli: [pacto block plan]
     mcp: [pacto_catalog_revision]
     stories: [461, 462, 515-S5, 515-S9, 515-S10, 515-S11]
     docs: [Create infrastructure]
@@ -58,8 +58,8 @@ usecases:
     actions: [Review and accept, Accept and sign, Cancel]
     sections: ['Wrap as an offering', 'Touched by Pacto']
     ops: [fleet-accept, fleet-accept-execute]
-    cli: [pacto accept]
-    mcp: [pacto_accept]
+    cli: [pacto block plan, pacto block publish]
+    mcp: [pacto_block_plan, pacto_block_publish]
     stories: [515-S3, 515-S4]
   - id: UC-OFFER-AUTHOR
     title: Create, retire or delete an offering and its producer from the Build area
@@ -94,8 +94,8 @@ usecases:
     routes: [service-inferred, service-declare]
     actions: [Save draft, Accept, Declare it, Withdraw draft]
     ops: [fleet-declare, fleet-declare-accept]
-    cli: [pacto declare]
-    mcp: [pacto_declare]
+    cli: [pacto block plan, pacto block publish]
+    mcp: [pacto_block_plan, pacto_block_publish]
     stories: [508-S2, 508-S2a, 509-S1, 509-S3, 509-S4, 513-S3, 513-S5, 513-S6, 513-S7, 513-S8]
     docs: [Describe a service]
   - id: UC-CHECK-CHANGE
@@ -288,8 +288,8 @@ usecases:
     title: Write, validate and document a contract with the CLI or an agent
     kind: parity
     routes: [contract]
-    cli: [pacto validate, pacto generate, pacto doc, pacto explain, pacto graph, pacto tui, pacto version, pacto completion, pacto run]
-    mcp: [pacto_create, pacto_edit, pacto_check, pacto_schema]
+    cli: [pacto validate, pacto generate, pacto doc, pacto explain, pacto graph, pacto version, pacto completion, pacto run]
+    mcp: [pacto_block_plan, pacto_edit, pacto_check, pacto_schema]
     stories: [508-S1, 508-S4, 508-S5, 513-S1, 513-S2]
     docs: [Describe a service]
   - id: UC-EVIDENCE
