@@ -1901,14 +1901,19 @@
   source: red-team
   severity: low
   actor: n/a
-  scenario: Trust claims inventory (/tmp/sec-c/claims.md, 5211 candidate sentences) -> P11 backed the top-level claims of README.md, SECURITY.md, MANIFEST.md and the security docs listed in the claims backing section; the long tail of generated references (field coverage, CRD and CLI references) is not yet backed line by line.
+  scenario: Trust claims inventory (/tmp/sec-c/claims.md, 5211 candidate sentences) -> a doc could promise a refusal, a scope or a person rule the code does not hold, and nothing pinned the P11-assigned claims (1970 rows) to the code.
   owner: 512-S7
   files: [README.md, SECURITY.md, MANIFEST.md]
-  status: open
-  # P12 closes it: back the remaining P11-assigned claims of docs/ (not the
-  # generated references, whose text comes from code comments and flags) with
-  # file:line in claims.md, or fix the claim or the code.
-  # 2026-12-02 long tail part 1: 33 docs/ claims on approval, writes,
-  # refusals, credentials, admission and network edge backed with file:line
-  # (claims.md "long tail part 1"); none needed a fix. Remaining: the
-  # functional-behaviour rows of the P11 list.
+  status: refuted
+  refuter: Every one of the 1970 P11 rows has a row in /tmp/sec-c/claims.md. The trust claims (top-level table, long tail parts 1 and 2, about 80 claims on approvals, writes, refusals, credentials, admission, keys and the network edge) are each backed by a file:line or a test and none contradicted the code. The rest are dispositioned per file (P11 dispositions, /tmp/sec-c/scripts/dispose.py) as generated from code with a drift gate, the emitting code itself, functional behaviour owned by named tests, a process statement, or text gone since P0 (the replaced MCP declare and create tools' HTTP and on-behalf-of guards now live in remoteBlockPlan and the block kernel). Unbacked rows 0.
+  tests:
+    - internal/cli.TestRemoteBlockPlanDraftsOnlyNewContracts
+    - internal/cli.TestDashboardMCPToolsPerCaller
+    - internal/cli.TestLoopbackHTTPNeedsLaunchBearer
+    - internal/cli.TestOwnedByNeedsEveryDraftsOwner
+    - internal/app.TestEvidenceServeRefusesDuplicateManagedKey
+    - pkg/deliveryrecord.TestList
+  mutation: remoteBlockPlan's guard replaced by if true (every HTTP block plan admitted); TestRemoteBlockPlanDraftsOnlyNewContracts went red (folder start admitted over HTTP), restored green.
+  # P12: rerun the claims grep over the final tree after the wave-8 sync and
+  # back or dispose the new and rewritten sentences (the 73 P11 rows whose
+  # text is gone since P0 included), with the re-check rows SEC-C-083 to 087.
