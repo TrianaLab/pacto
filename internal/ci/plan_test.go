@@ -89,10 +89,11 @@ func TestPlanRedactsNewFields(t *testing.T) {
 // TestPlanRedactsSourceShapedFields: the index line, the refusal, the
 // consumer and snapshot source names and the impact sources are source or
 // error text, so the choke point redacts them too, whatever redacted them
-// upstream (sec-c SEC-C-065).
+// upstream (sec-c SEC-C-065). The environment a workflow passes (which can
+// carry a branch name) and why a run was held are redacted too (P11b).
 func TestPlanRedactsSourceShapedFields(t *testing.T) {
 	const secret = "https://u:tok@h.example/x?token=s"
-	p := &Plan{Index: secret, Refused: secret, ConsumerSources: []string{secret},
+	p := &Plan{Index: secret, Refused: secret, ConsumerSources: []string{secret}, Environment: secret, Held: secret,
 		Snapshot: SnapshotInfo{Sources: []SourceLine{{Name: secret, Status: "available"}}},
 		Rows:     []Row{{Impact: Impact{Gate: "clear", Sources: []string{secret}, Blocking: []string{secret}}}}}
 	p.SettlePublish("repo")
@@ -101,8 +102,8 @@ func TestPlanRedactsSourceShapedFields(t *testing.T) {
 	if strings.Contains(string(out)+body, "tok") {
 		t.Fatalf("not redacted:\n%s\n%s", out, body)
 	}
-	if n := strings.Count(string(out), "https://h.example/x (redacted)"); n < 7 {
-		t.Fatalf("redacted %d strings, want 7: %s", n, out)
+	if n := strings.Count(string(out), "https://h.example/x (redacted)"); n < 9 {
+		t.Fatalf("redacted %d strings, want 9: %s", n, out)
 	}
 }
 

@@ -444,6 +444,7 @@ func (p *Plan) redact() {
 	redactAll(p.Notes)
 	redactAll(p.ConsumerSources)
 	p.Registry.Value, p.Index, p.Refused, p.Held = Redact(p.Registry.Value), Redact(p.Index), Redact(p.Refused), Redact(p.Held)
+	p.Environment = Redact(p.Environment)
 	for i := range p.Snapshot.Sources {
 		p.Snapshot.Sources[i].Name = Redact(p.Snapshot.Sources[i].Name)
 	}
