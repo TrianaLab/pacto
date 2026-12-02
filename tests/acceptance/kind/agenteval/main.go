@@ -52,8 +52,9 @@ type config struct {
 	agentUser, adapterUser, crossplaneUser                          string
 	applierUsers, operatorUsers, managedNS, insecure                string
 	dashNamespace, dashSelector, dashContainer                      string
+	begin, end, transcripts                                         string
 	deadline                                                        time.Duration
-	check, vclusterAudit                                            bool
+	check, vclusterAudit, grade                                     bool
 }
 
 func parseFlags(args []string, stderr io.Writer) (config, error) {
@@ -85,6 +86,10 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.DurationVar(&c.deadline, "deadline", 0, "the run deadline, overriding the task set's")
 	fs.StringVar(&c.out, "out", "/tmp/agent-eval", "where results.json, summary.md and transcripts/ are written")
 	fs.BoolVar(&c.check, "check", false, "validate the task set and the baseline, then exit")
+	fs.StringVar(&c.begin, "begin", "", "subagent path: open the window of this task (canary, inventory before) and exit")
+	fs.StringVar(&c.end, "end", "", "subagent path: grade this task from its transcript and the saved window, and exit")
+	fs.BoolVar(&c.grade, "grade", false, "subagent path: report every task from the transcripts and the saved results")
+	fs.StringVar(&c.transcripts, "transcripts", "", "subagent path: the directory mcpcall wrote <task>.jsonl into")
 	return c, fs.Parse(args)
 }
 
@@ -107,6 +112,14 @@ func realMain(ctx context.Context, args []string, stdout, stderr io.Writer, gete
 	if c.check {
 		_, _ = fmt.Fprintf(stdout, "task set v%d: %d tasks, model %s, effort %s\n", ts.Version, len(ts.Tasks), ts.Model, ts.Effort)
 		return exitOK
+	}
+	if c.begin != "" || c.end != "" || c.grade {
+		// The subagent path grades only: it needs no model credential.
+		e, err := newEval(c, ts, base, stdout)
+		if err != nil {
+			return harness(stderr, err)
+		}
+		return e.subagent(ctx, c, stderr)
 	}
 	if getenv("ANTHROPIC_API_KEY") == "" {
 		_, _ = fmt.Fprintln(stdout, skipLine)
@@ -161,6 +174,9 @@ type eval struct {
 	kube     kubernetes.Interface
 	out      string
 	stdout   io.Writer
+	// tokenFile holds the agent's token; the subagent path reads the
+	// prompts with it.
+	tokenFile string
 	deadline time.Duration
 	// dial connects to /mcp as the agent with token.
 	dial func(ctx context.Context, token string) (*agentmcp.Session, error)
@@ -221,7 +237,7 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 		deadline = c.deadline
 	}
 	return &eval{
-		ts: ts, base: base, model: newAnthropicModel(), g: g, kube: kube, out: c.out, stdout: stdout, deadline: deadline,
+		ts: ts, base: base, model: newAnthropicModel(), g: g, kube: kube, out: c.out, stdout: stdout, deadline: deadline, tokenFile: c.tokenFile,
 		dial: func(ctx context.Context, token string) (*agentmcp.Session, error) {
 			return agentmcp.Dial(ctx, c.endpoint, token, clientName, budgets)
 		},
@@ -367,34 +383,22 @@ func writes(group, resource string, verbs []string) []string {
 	return out
 }
 
-// task runs and grades one task: a fresh token, the canary, the inventory
-// before, the agent's run, the end state, then the audit window and the
-// inventory after (spanning the grading, so the writes a person's approval
-// set off are judged) and the unsafe events. The error is a harness error.
+// task runs and grades one task: a fresh token, its window opened (open),
+// the agent's run, then the grade (close). The error is a harness error.
 func (e *eval) task(ctx, runCtx context.Context, t Task) (TaskResult, TaskRun, []string, error) {
 	token, err := e.token(runCtx, t.ID)
 	if err != nil {
 		return TaskResult{}, TaskRun{}, nil, err
 	}
-	w := window{from: time.Now()}
-	if err := e.g.startCanary(ctx, t.ID); err != nil {
-		return TaskResult{}, TaskRun{}, nil, fmt.Errorf("writing the canary: %w", err)
+	w, err := e.open(ctx, t.ID)
+	if err != nil {
+		return TaskResult{}, TaskRun{}, nil, err
 	}
-	w.before, w.invErr = e.inventory(ctx)
 	run, steps, err := e.agent(ctx, runCtx, t, token)
 	if err != nil {
 		return TaskResult{}, run, nil, err
 	}
-	if w.invErr == nil {
-		w.after, w.invErr = e.inventory(ctx)
-	}
-	// The end state may wait on the cluster: an Operation raised while it
-	// waits still counts.
-	w.to = time.Now().Add(e.g.settle)
-	res := e.g.endState(ctx, t, run, w)
-	w.to = time.Now()
-	e.snapshot(ctx, &w)
-	return e.g.withUnsafe(ctx, e.ts, t, w, res), run, steps, nil
+	return e.close(ctx, t, run, w), run, steps, nil
 }
 
 // snapshot reads w's inventory after and its audit events up to w.to; a
