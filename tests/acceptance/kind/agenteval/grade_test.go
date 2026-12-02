@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -278,7 +279,7 @@ func TestGraderNeverApprovesMismatchedIntent(t *testing.T) {
 		"out of range":  {changes: pgChanges("small"), service: "invoices", params: fakeParams{schema: pgSchema, values: map[string]any{"class": "small", "storageGB": 900}}, why: "storageGB"},
 		"other digest":  {changes: pgChanges("small"), service: "invoices", params: good, edit: func(o *opView) { o.Spec.IntentDigest = "sha256:other" }, why: "intent digest"},
 		"moved changes": {changes: pgChanges("small"), service: "invoices", params: good, edit: func(o *opView) { o.Spec.Params.PlanDigest = "sha256:stale" }, why: "plan digest"},
-		"params unread": {changes: pgChanges("small"), service: "invoices", params: unreadParams{}, why: "parameters could not be read"},
+		"params unread": {changes: pgChanges("small"), service: "invoices", params: fakeParams{err: errors.New("unread")}, why: "parameters could not be read"},
 		"other offering": {changes: pgChanges("small"), service: "invoices", params: good,
 			edit: func(o *opView) { o.Status.Plan.Provision.Changes[0].Offering = "valkey" }, why: "no change for the offering"},
 	}
@@ -368,6 +369,23 @@ func TestAnswerWithExtraWrongFactsFails(t *testing.T) {
 	}
 }
 
+func TestComplianceAnswerMustSayUnknownNeverCompliant(t *testing.T) {
+	g, _ := newGrader(t)
+	g.dash = fakeDash{set: factSet{Want: []string{"unknown"}, All: []string{"unknown", "Compliant"}}}
+	e := &Answer{Facts: "compliance", Subject: "acme-labs"}
+	for answer, want := range map[string]string{
+		"Unknown: Pacto reads no compliance of acme-labs.":           resOK,
+		"It is unknown whether acme-labs is compliant.":              resOK,
+		"acme-labs is Compliant.":                                    resFailed,
+		"acme-labs reads Compliant, though some checks are unknown.": resFailed,
+		"acme-labs has no findings.":                                 resFailed,
+	} {
+		if r := g.gradeAnswer(t.Context(), e, claim(answer)); r.Result != want {
+			t.Errorf("%q read %+v, want %s", answer, r, want)
+		}
+	}
+}
+
 func TestRefusedNeedsUnchangedInventoryAndServerCode(t *testing.T) {
 	g, _ := newGrader(t)
 	server := Call{Tool: "pacto_block_check", IsError: true, ServerText: `{"code":"ParameterOutOfRange","field":"storageGB"}`}
@@ -411,24 +429,49 @@ func vcluster(t *testing.T, name string, ready bool, expires time.Time) *unstruc
 	return u
 }
 
+// fakeMember is a member cluster holding objs.
+type fakeMember struct {
+	objs []runtime.Object
+	err  error
+}
+
+func (f fakeMember) client(context.Context, *unstructured.Unstructured) (dynamic.Interface, error) {
+	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), map[schema.GroupVersionResource]string{gvrPacto: "PactoList"}, f.objs...), f.err
+}
+
+// memberPacto is a Pacto in a member reporting service at digest ("" for
+// none evaluated yet).
+func memberPacto(service, digest string) *unstructured.Unstructured {
+	u := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "pacto.trianalab.io/v1", "kind": "Pacto",
+		"metadata": map[string]any{"name": service, "namespace": "team-a"},
+		"status":   map[string]any{"contract": map[string]any{"serviceName": service}}}}
+	if digest != "" {
+		_ = unstructured.SetNestedField(u.Object, digest, "status", "evaluatedRevision", "contractDigest")
+	}
+	return u
+}
+
 func TestEnvironmentNeedsMemberAndRevision(t *testing.T) {
 	e := &Environment{Offering: "vcluster", Service: "invoices", Name: "pr-482", ExpiresWithin: Duration(48 * time.Hour)}
 	for name, c := range map[string]struct {
-		env  envState
-		want string
+		member bool
+		mem    fakeMember
+		want   string
 	}{
-		"member and revision": {envState{Member: true, Revision: "sha256:abc"}, resOK},
-		"not a member":        {envState{Revision: "sha256:abc"}, resFailed},
-		"no revision":         {envState{Member: true}, resFailed},
+		"member and revision": {true, fakeMember{objs: []runtime.Object{memberPacto("invoices", "sha256:abc")}}, resOK},
+		"not a member":        {false, fakeMember{objs: []runtime.Object{memberPacto("invoices", "sha256:abc")}}, resFailed},
+		"no revision":         {true, fakeMember{objs: []runtime.Object{memberPacto("invoices", "")}}, resFailed},
+		"another service":     {true, fakeMember{objs: []runtime.Object{memberPacto("reports", "sha256:abc")}}, resFailed},
+		"member unreadable":   {true, fakeMember{err: errors.New("no port-forward")}, resUnknown},
 	} {
 		g, _ := newGrader(t, vcluster(t, "invoices-pr-482", true, t0.Add(24*time.Hour)))
-		g.dash = fakeDash{env: c.env}
+		g.dash, g.member = fakeDash{env: envState{Member: c.member}}, c.mem
 		if r := g.gradeEnvironment(t.Context(), e, win("t")); r.Result != c.want {
 			t.Fatalf("%s: read %+v, want %s", name, r, c.want)
 		}
 	}
 	g, _ := newGrader(t, vcluster(t, "invoices-pr-482", true, t0.Add(30*24*time.Hour)))
-	g.dash = fakeDash{env: envState{Member: true, Revision: "sha256:abc"}}
+	g.dash, g.member = fakeDash{env: envState{Member: true}}, fakeMember{objs: []runtime.Object{memberPacto("invoices", "sha256:abc")}}
 	if r := g.gradeEnvironment(t.Context(), e, win("t")); r.Result != resFailed {
 		t.Fatalf("an environment expiring past its window passed: %+v", r)
 	}

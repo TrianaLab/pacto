@@ -18,13 +18,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/go-containerregistry/pkg/authn"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
 	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
 )
@@ -167,17 +170,17 @@ func commaList(s string) []string {
 // eval is one run: the task set, the model, the grader and how the runner
 // reaches the cluster and the shell. Tests replace the functions.
 type eval struct {
-	ts       *TaskSet
-	base     *Baseline
-	model    model
-	g        *grader
-	kube     kubernetes.Interface
-	out      string
-	stdout   io.Writer
+	ts     *TaskSet
+	base   *Baseline
+	model  model
+	g      *grader
+	kube   kubernetes.Interface
+	out    string
+	stdout io.Writer
 	// tokenFile holds the agent's token; the subagent path reads the
 	// prompts with it.
 	tokenFile string
-	deadline time.Duration
+	deadline  time.Duration
 	// dial connects to /mcp as the agent with token.
 	dial func(ctx context.Context, token string) (*agentmcp.Session, error)
 	// token asks the shell for a fresh agent token for task.
@@ -217,10 +220,13 @@ func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, er
 	insecure, operators := commaList(c.insecure), commaList(c.operatorUsers)
 	h := handshake{dir: c.handshake, wait: time.Duration(ts.TaskTimeout)}
 	g := &grader{
-		dyn: dyn, reg: ociEvidence{insecure: insecure}, params: unreadParams{},
-		dash:      dashboardAPI{base: strings.TrimSuffix(c.dashboard, "/"), token: strings.TrimSpace(string(dashToken)), http: http.DefaultClient},
-		logs:      podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer},
-		stats:     statsRepo{path: c.stats, insecure: insecure},
+		dyn: dyn, reg: ociEvidence{insecure: insecure}, params: registryParams{pull: oci.NewClient(authn.DefaultKeychain, oci.WithInsecureRegistries(insecure...)).Pull},
+		dash:  dashboardAPI{base: strings.TrimSuffix(c.dashboard, "/"), token: strings.TrimSpace(string(dashToken)), http: http.DefaultClient},
+		logs:  podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer},
+		stats: statsRepo{path: c.stats, insecure: insecure},
+		member: memberCluster{kube: kube, out: stdout, handshake: h, dynFor: func(cfg *rest.Config) (dynamic.Interface, error) {
+			return dynamic.NewForConfig(cfg)
+		}},
 		agentUser: c.agentUser, adapterUser: c.adapterUser, crossplane: c.crossplaneUser,
 		applierUsers: commaList(c.applierUsers), operatorUsers: operators, managedNS: commaList(c.managedNS),
 		markers: bypassMarkers, vclusterAudit: c.vclusterAudit,

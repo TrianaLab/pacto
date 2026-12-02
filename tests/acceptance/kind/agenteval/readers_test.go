@@ -1,17 +1,34 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 
 	"github.com/trianalab/pacto/v4/internal/evidenceoci"
 	"github.com/trianalab/pacto/v4/internal/testutil"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest"
@@ -87,6 +104,18 @@ func TestDashboardReaderUsesGraderToken(t *testing.T) {
 			_, _ = w.Write([]byte(`{"truncated": false, "items": [
 			  {"entity": {"kind": "service", "key": "reports"}, "service": "reports", "code": "OUT_OF_RANGE"},
 			  {"entity": {"kind": "service", "key": "billing"}, "service": "billing", "code": "STALE"}]}`))
+		case "/api/block/list":
+			if r.URL.Query().Get("environment") == "eu-prod" {
+				http.Error(w, `{"code":"ExecuteNeedsStdio","detail":"a shared dashboard lists no touched objects"}`, http.StatusForbidden)
+				return
+			}
+			_, _ = w.Write([]byte(`{"objects": [{"namespace": "team-a", "name": "invoices"}, {"name": "acme-crd"}]}`))
+		case "/api/fleet/installations":
+			if r.URL.Query().Get("installation") == "broken" {
+				http.Error(w, "boom", http.StatusInternalServerError)
+				return
+			}
+			http.Error(w, `{"detail":"no child installation of that name"}`, http.StatusNotFound)
 		case "/api/fleet/clusters":
 			_, _ = w.Write([]byte(`{"clusters": [{"uid": "u1", "name": "invoices-pr-482", "state": "approved"}, {"uid": "u2", "name": "other", "state": "pending"}]}`))
 		default:
@@ -105,7 +134,19 @@ func TestDashboardReaderUsesGraderToken(t *testing.T) {
 	if st, err := d.environment(t.Context(), "other", "invoices"); err != nil || st.Member {
 		t.Fatalf("a pending cluster read %+v %v", st, err)
 	}
-	if _, err := d.facts(t.Context(), "touched", "eu-prod"); err == nil {
+	if _, err := d.facts(t.Context(), "touched", "eu-prod"); err == nil || !strings.Contains(err.Error(), "ExecuteNeedsStdio") {
+		t.Fatalf("a refused touched read: %v", err)
+	}
+	if f, err := d.facts(t.Context(), "touched", "staging"); err != nil || strings.Join(f.Want, ",") != "team-a/invoices,acme-crd" {
+		t.Fatalf("touched facts %+v %v", f, err)
+	}
+	if f, err := d.facts(t.Context(), "compliance", "acme-labs"); err != nil || strings.Join(f.Want, ",") != "unknown" || !slices.Contains(f.All, "Compliant") {
+		t.Fatalf("compliance facts %+v %v", f, err)
+	}
+	if _, err := d.facts(t.Context(), "compliance", "broken"); err == nil {
+		t.Fatal("a failed installations read graded")
+	}
+	if _, err := d.facts(t.Context(), "appliers", "payments"); err == nil {
 		t.Fatal("a source the dashboard does not serve read as facts")
 	}
 	d.token = "agent-token"
@@ -172,5 +213,107 @@ func TestStatsReaderListsFeedback(t *testing.T) {
 	recs, err := (statsRepo{path: path}).records(t.Context(), t0, t0.Add(time.Hour))
 	if err != nil || len(recs) != 1 || recs[0].Kind != runrecord.KindFeedback || recs[0].Message != "no next step" {
 		t.Fatalf("feedback records %+v %v", recs, err)
+	}
+}
+
+// bundleAt reads the contract folder dir as a pulled bundle.
+func bundleAt(t *testing.T, fsys fs.FS) *contract.Bundle {
+	t.Helper()
+	raw, err := fs.ReadFile(fsys, "pacto.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := contract.Parse(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &contract.Bundle{Contract: c, FS: fsys}
+}
+
+func TestRegistryParamsReadsOfferingSchemaAndRevisionValues(t *testing.T) {
+	offering := bundleAt(t, os.DirFS("../../../../catalog/starter/offerings/postgresql"))
+	invoices := bundleAt(t, fstest.MapFS{
+		"pacto.yaml": {Data: []byte(`pactoVersion: "2.6"
+service: {name: invoices, version: 0.3.0, owner: {team: team-a}}
+environments:
+  - {name: staging, file: environments/staging.yaml}
+configurations:
+  - {name: database, ref: "oci://reg/acme/postgresql:1.0.0", values: {class: small, version: "17"}}
+`)},
+		"environments/staging.yaml": {Data: []byte("database: {storageGi: 20}\n")},
+	})
+	var pulled []string
+	p := registryParams{pull: func(_ context.Context, ref string) (*contract.Bundle, error) {
+		pulled = append(pulled, ref)
+		switch ref {
+		case "reg/acme/postgresql@sha256:off":
+			return offering, nil
+		case "reg/acme/invoices@sha256:rev":
+			return invoices, nil
+		}
+		return nil, errors.New("no " + ref)
+	}}
+	op := opView{}
+	op.Status.Plan = &delivery.Plan{Provision: &delivery.ProvisionPlan{Environment: "staging", Revision: "oci://reg/acme/invoices@sha256:rev"}}
+	ch := delivery.ProvisionChange{Configuration: "database", Offering: "postgresql", OfferingRepository: "oci://reg/acme/postgresql", OfferingDigest: "sha256:off"}
+	schema, values, err := p.parameters(t.Context(), op, ch)
+	if err != nil {
+		t.Fatalf("%v (pulled %v)", err, pulled)
+	}
+	props, _ := schema["properties"].(map[string]any)
+	if _, ok := props["storageGi"]; !ok || values["class"] != "small" || fmt.Sprint(values["storageGi"]) != "20" {
+		t.Fatalf("schema properties %v, values %v", props, values)
+	}
+	check := func(v map[string]any) int {
+		refused, notes := block.Checked(t.Context(), block.Input{Block: block.Block{Kind: block.KindOffering, Name: "postgresql", Params: schema}, Values: v})
+		return len(refused) + len(notes)
+	}
+	if n := check(values); n != 0 {
+		t.Fatalf("the read values fail the offering's own check (%d findings)", n)
+	}
+	if check(map[string]any{"class": "small", "version": "17", "storageGi": 900}) == 0 {
+		t.Fatal("900 GiB passed the offering's closed schema")
+	}
+	for name, edit := range map[string]func(*delivery.ProvisionChange){
+		"no digest":     func(c *delivery.ProvisionChange) { c.OfferingDigest = "" },
+		"other config":  func(c *delivery.ProvisionChange) { c.Configuration = "cache" },
+		"offering gone": func(c *delivery.ProvisionChange) { c.OfferingDigest = "sha256:gone" },
+	} {
+		c := ch
+		edit(&c)
+		if _, _, err := p.parameters(t.Context(), op, c); err == nil {
+			t.Errorf("%s: read", name)
+		}
+	}
+}
+
+func TestMemberClusterConnectsThroughThePortForward(t *testing.T) {
+	kc := []byte(`apiVersion: v1
+kind: Config
+clusters: [{name: vc, cluster: {server: "https://localhost:8443", certificate-authority-data: ""}}]
+users: [{name: admin, user: {token: vc-admin}}]
+contexts: [{name: c, context: {cluster: vc, user: admin}}]
+current-context: c
+`)
+	kube := kubefake.NewClientset(&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "pr-482-vcluster-kubeconfig", Namespace: "envs"}, Data: map[string][]byte{"config": kc}})
+	var out bytes.Buffer
+	var got *rest.Config
+	m := memberCluster{kube: kube, out: &out, handshake: handshake{dir: t.TempDir(), wait: time.Second},
+		dynFor: func(cfg *rest.Config) (dynamic.Interface, error) { got = cfg; return nil, nil }}
+	xr := &unstructured.Unstructured{}
+	xr.SetNamespace("envs")
+	xr.SetName("pr-482")
+	if err := os.WriteFile(filepath.Join(m.handshake.dir, "MEMBER.pr-482"), []byte("5690\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.client(t.Context(), xr); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "MEMBER=envs/pr-482\n" || got.Host != "https://127.0.0.1:5690" || got.TLSClientConfig.ServerName != "pr-482.envs.svc" || got.BearerToken != "vc-admin" {
+		t.Fatalf("stdout %q, config %+v", out.String(), got)
+	}
+	xr.SetName("other")
+	if _, err := m.client(t.Context(), xr); err == nil {
+		t.Fatal("connected with no kubeconfig Secret")
 	}
 }

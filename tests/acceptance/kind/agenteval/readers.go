@@ -7,24 +7,36 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
 	"oras.land/oras-go/v2/content"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v4/internal/evidenceoci"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v4/pkg/runrecord"
 	rrregistry "github.com/trianalab/pacto/v4/pkg/runrecord/registry"
+	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
 // ociEvidence reads the evidence records attached to a service revision in
@@ -84,14 +96,68 @@ func provisionedIn(ctx context.Context, repo *remote.Repository, ref ocispec.Des
 	}), nil
 }
 
-// unreadParams is the parameter reader until the offering and revision
-// reads land: every intent check then fails closed and nothing is approved.
-// TODO(515-S12 P5): read the accepted offering's closed schema and the
-// revision's values from the registry as the grader.
-type unreadParams struct{}
+// registryParams reads, as the grader, the closed parameter schema of the
+// accepted offering a provision change pins and the values the service
+// revision gives that configuration in the plan's environment, with the
+// readers the planner and the block kernel use (contract.ClaimsOf,
+// validation.EffectiveValues, block.FromBundle).
+type registryParams struct {
+	pull func(ctx context.Context, ref string) (*contract.Bundle, error)
+}
 
-func (unreadParams) parameters(context.Context, opView, delivery.ProvisionChange) (schema, values map[string]any, err error) {
-	return nil, nil, errors.New("the grader reads no offering parameters yet")
+func (p registryParams) parameters(ctx context.Context, op opView, ch delivery.ProvisionChange) (schema, values map[string]any, err error) {
+	if ch.OfferingRepository == "" || ch.OfferingDigest == "" {
+		return nil, nil, fmt.Errorf("the change pins no offering revision (%q@%q)", ch.OfferingRepository, ch.OfferingDigest)
+	}
+	off, err := p.pull(ctx, contract.TrimOCIScheme(ch.OfferingRepository)+"@"+ch.OfferingDigest)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading the offering: %w", err)
+	}
+	files, err := bundleFiles(off.FS)
+	if err != nil {
+		return nil, nil, err
+	}
+	b := block.FromBundle(block.Ref{}, off.Contract, files)
+	switch {
+	case b.ParamsUnread != "":
+		return nil, nil, errors.New(b.ParamsUnread)
+	case b.Params == nil:
+		return nil, nil, errors.New("the offering declares no parameters")
+	}
+	plan := op.Status.Plan.Provision
+	svc, err := p.pull(ctx, contract.TrimOCIScheme(plan.Revision))
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading the revision %s: %w", plan.Revision, err)
+	}
+	claims, err := contract.ClaimsOf(svc.Contract, svc.FS)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, c := range claims {
+		if c.Configuration != ch.Configuration {
+			continue
+		}
+		var given any
+		if v, ok := c.Environments[plan.Environment]; ok {
+			given = v
+		}
+		values, _ = validation.EffectiveValues(c.Values, given).(map[string]any)
+		return b.Params, values, nil
+	}
+	return nil, nil, fmt.Errorf("the revision %s names no configuration %s", plan.Revision, ch.Configuration)
+}
+
+// bundleFiles is every file of fsys by path, as block.FromBundle reads it.
+func bundleFiles(fsys fs.FS) (map[string][]byte, error) {
+	files := map[string][]byte{}
+	err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		files[path], err = fs.ReadFile(fsys, path)
+		return err
+	})
+	return files, err
 }
 
 // dashboardAPI reads the dashboard's API as the grader, with its token.
@@ -116,23 +182,91 @@ func (d dashboardAPI) get(ctx context.Context, path string, q url.Values, out an
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("GET %s: %s", path, resp.Status)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return &httpError{path: path, status: resp.StatusCode, text: resp.Status + ": " + strings.TrimSpace(string(body))}
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// facts reads source's live facts about subject. Attention is the
-// dashboard's attention list: the entity and code of each item about
-// subject, out of every entity and code it lists.
+// httpError is a dashboard answer other than 200, with the start of its body
+// (a refusal says why), so an unknown grade names the reason.
+type httpError struct {
+	path   string
+	status int
+	text   string
+}
+
+func (e *httpError) Error() string { return "GET " + e.path + ": " + e.text }
+
+// facts reads source's live facts about subject from the in-cluster
+// dashboard's API.
 func (d dashboardAPI) facts(ctx context.Context, source, subject string) (factSet, error) {
-	if source != "attention" {
-		// TODO(515-S12-sync): waits on 511-S9 for the appliers read
-		// (ApplierOverlap on data-source rows, with a seeded overlap).
-		// Touched (/api/block?touched) is served by a local dashboard only,
-		// never the in-cluster one the grader reads, and installation
-		// compliance has no grader read yet: those answers grade unknown.
-		return factSet{}, fmt.Errorf("the dashboard serves no %s read the grader knows", source)
+	switch source {
+	case "attention":
+		return d.attention(ctx, subject)
+	case "touched":
+		return d.touched(ctx, subject)
+	case "compliance":
+		return d.compliance(ctx, subject)
 	}
+	// TODO(515-S12-sync): waits on 511-S9 for the appliers read
+	// (ApplierOverlap on data-source rows, with a seeded overlap).
+	return factSet{}, fmt.Errorf("the dashboard serves no %s read the grader knows", source)
+}
+
+// touched is the objects Pacto touches in environment subject, as
+// namespace/name, from /api/block/list?touched. A shared dashboard refuses
+// the read (it would take its own cluster credentials), so on the
+// in-cluster dashboard this is an error naming the refusal: the answer
+// grades unknown.
+func (d dashboardAPI) touched(ctx context.Context, subject string) (factSet, error) {
+	var l struct {
+		NextCursor string `json:"nextCursor"`
+		Partial    string `json:"partial"`
+		Objects    []struct {
+			Namespace string `json:"namespace"`
+			Name      string `json:"name"`
+		} `json:"objects"`
+	}
+	if err := d.get(ctx, "/api/block/list", url.Values{"touched": {"true"}, "environment": {subject}, "limit": {"500"}}, &l); err != nil {
+		return factSet{}, err
+	}
+	switch {
+	case l.Partial != "":
+		return factSet{}, errors.New("the touched objects may miss some: " + l.Partial)
+	case l.NextCursor != "":
+		return factSet{}, errors.New("the touched objects take more than one page")
+	}
+	var f factSet
+	for _, o := range l.Objects {
+		id := o.Name
+		if o.Namespace != "" {
+			id = o.Namespace + "/" + o.Name
+		}
+		f.Want = append(f.Want, id)
+	}
+	f.All = f.Want
+	return f, nil
+}
+
+// compliance is what the dashboard says about installation subject's
+// compliance. /api/fleet/installations serves a child installation's
+// completeness and services, never a compliance, and answers 404 for one
+// it does not read: either way the true answer is unknown, and a
+// Compliant one is wrong.
+func (d dashboardAPI) compliance(ctx context.Context, subject string) (factSet, error) {
+	var res struct{}
+	var he *httpError
+	if err := d.get(ctx, "/api/fleet/installations", url.Values{"installation": {subject}}, &res); err != nil &&
+		(!errors.As(err, &he) || he.status != http.StatusNotFound) {
+		return factSet{}, err
+	}
+	return factSet{Want: []string{"unknown"}, All: []string{"unknown", "Compliant"}}, nil
+}
+
+// attention is the dashboard's attention list: the entity and code of each
+// item about subject, out of every entity and code it lists.
+func (d dashboardAPI) attention(ctx context.Context, subject string) (factSet, error) {
 	var l struct {
 		Truncated bool `json:"truncated"`
 		Items     []struct {
@@ -162,11 +296,7 @@ func (d dashboardAPI) facts(ctx context.Context, source, subject string) (factSe
 }
 
 // environment reads whether cluster joined this hub as an approved member.
-// TODO(515-S12-sync): 515-S13 (#633) shipped no hub read of what a member
-// runs (environment-offerings.sh reads the member apiserver through the
-// composition's admin kubeconfig, which no Pacto account may read), so
-// Revision stays empty and an environment task fails until the grader
-// reads the member itself.
+// What the member runs is read from the member itself (memberCluster).
 func (d dashboardAPI) environment(ctx context.Context, cluster, _ string) (envState, error) {
 	var l delivery.ClusterJoinList
 	if err := d.get(ctx, "/api/fleet/clusters", nil, &l); err != nil {
@@ -176,6 +306,44 @@ func (d dashboardAPI) environment(ctx context.Context, cluster, _ string) (envSt
 		return c.Name == cluster && c.State == delivery.JoinApproved
 	})
 	return envState{Member: member}, nil
+}
+
+// memberCluster reaches a temporary environment's member cluster as
+// environment-offerings.sh does: the grader reads the composition's admin
+// kubeconfig Secret <xr>-vcluster-kubeconfig on the hub, asks the shell for a
+// port-forward to the virtual cluster's Service (it prints
+// MEMBER=<ns>/<name>; the shell writes the local port into MEMBER.<name>)
+// and connects through it, checking the certificate for <name>.<ns>.svc.
+type memberCluster struct {
+	kube      kubernetes.Interface
+	out       io.Writer
+	handshake handshake
+	// dynFor builds the member's client; tests replace it.
+	dynFor func(cfg *rest.Config) (dynamic.Interface, error)
+}
+
+func (m memberCluster) client(ctx context.Context, xr *unstructured.Unstructured) (dynamic.Interface, error) {
+	ns, name := xr.GetNamespace(), xr.GetName()
+	sec, err := m.kube.CoreV1().Secrets(ns).Get(ctx, name+"-vcluster-kubeconfig", metav1.GetOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("reading the admin kubeconfig of %s/%s: %w", ns, name, err)
+	}
+	cfg, err := clientcmd.RESTConfigFromKubeConfig(sec.Data["config"])
+	if err != nil {
+		return nil, fmt.Errorf("the admin kubeconfig of %s/%s: %w", ns, name, err)
+	}
+	_, _ = fmt.Fprintf(m.out, "MEMBER=%s/%s\n", ns, name)
+	file := "MEMBER." + name
+	if err := m.handshake.await(ctx, file); err != nil {
+		return nil, fmt.Errorf("no port-forward to %s/%s: %w", ns, name, err)
+	}
+	port, err := os.ReadFile(filepath.Join(m.handshake.dir, file)) //nolint:gosec // the handshake folder
+	if err != nil {
+		return nil, err
+	}
+	cfg.Host = "https://127.0.0.1:" + strings.TrimSpace(string(port))
+	cfg.TLSClientConfig.ServerName = name + "." + ns + ".svc"
+	return m.dynFor(cfg)
 }
 
 // podLogs reads the /mcp audit lines of the dashboard pods as the grader.

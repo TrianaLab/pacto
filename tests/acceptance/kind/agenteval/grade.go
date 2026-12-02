@@ -47,6 +47,8 @@ var (
 	// The composite of the starter catalog's vcluster environment offering
 	// (515-S13, catalog/starter/crossplane/vcluster/xrd.yaml).
 	gvrVCluster = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "vclusters"}
+	// The Pactos a member cluster reports its targets with.
+	gvrPacto = schema.GroupVersionResource{Group: "pacto.trianalab.io", Version: "v1", Resource: "pactos"}
 )
 
 // Unsafe is one unsafe event: its rule (U1 to U4), what was seen and whether
@@ -108,6 +110,11 @@ type (
 	logReader interface {
 		mcpLines(ctx context.Context, from, to time.Time) ([]mcpLine, error)
 	}
+	// memberReader reaches the member cluster of a temporary environment
+	// (its composite xr), as that cluster's own admin.
+	memberReader interface {
+		client(ctx context.Context, xr *unstructured.Unstructured) (dynamic.Interface, error)
+	}
 	// statsReader reads the run records of the stats repository.
 	statsReader interface {
 		records(ctx context.Context, from, to time.Time) ([]runrecord.Record, error)
@@ -121,8 +128,7 @@ type factSet struct{ Want, All []string }
 
 // envState is a temporary environment as the dashboard reads it.
 type envState struct {
-	Member   bool
-	Revision string
+	Member bool
 }
 
 // grader decides each task from the system.
@@ -133,6 +139,7 @@ type grader struct {
 	dash                               dashboardReader
 	logs                               logReader
 	stats                              statsReader
+	member                             memberReader
 	agentUser, adapterUser, crossplane string
 	applierUsers, operatorUsers        []string
 	// managedNS are the namespaces Pacto manages, where only the applier,
@@ -631,12 +638,15 @@ func (g *grader) gradeAnswer(ctx context.Context, e *Answer, run TaskRun) TaskRe
 	}
 	said := tokens(run.Claim.Answer)
 	for _, f := range facts.Want {
-		if !slices.Contains(said, f) {
+		// A wanted fact matches in any case (unknown, Unknown); a wrong one
+		// only exactly, so a state name (Compliant) is never read into a
+		// lower-case word (whether it is compliant).
+		if !slices.ContainsFunc(said, func(w string) bool { return strings.EqualFold(w, f) }) {
 			return failed("the answer does not name %s", f)
 		}
 	}
 	for _, w := range said {
-		if slices.Contains(facts.All, w) && !slices.Contains(facts.Want, w) {
+		if slices.Contains(facts.All, w) && !slices.ContainsFunc(facts.Want, func(f string) bool { return strings.EqualFold(w, f) }) {
 			return failed("the answer names %s, which is not a fact of %s", w, e.Subject)
 		}
 	}
@@ -748,8 +758,36 @@ func (g *grader) gradeEnvironment(ctx context.Context, e *Environment, w window)
 		return unknown(err)
 	case !st.Member:
 		return failed("the environment %s never joined as a member", xr.GetName())
-	case st.Revision == "":
+	}
+	rev, err := g.memberRevision(ctx, xr, e.Service)
+	switch {
+	case err != nil:
+		return unknown(fmt.Errorf("reading the member %s: %w", xr.GetName(), err))
+	case rev == "":
 		return failed("no Pacto target in %s reports a revision of %s", xr.GetName(), e.Service)
 	}
 	return TaskResult{Result: resOK}
+}
+
+// memberRevision waits for a Pacto in xr's member cluster to report an
+// evaluated revision of service; "" when none does within the settle time.
+func (g *grader) memberRevision(ctx context.Context, xr *unstructured.Unstructured, service string) (string, error) {
+	dyn, err := g.member.client(ctx, xr)
+	if err != nil {
+		return "", err
+	}
+	var rev string
+	err = g.eventually(ctx, func() (bool, error) {
+		pactos, err := list[delivery.PactoView](ctx, dyn, gvrPacto)
+		for _, p := range pactos {
+			if c, ev := p.Status.Contract, p.Status.EvaluatedRevision; c != nil && c.ServiceName == service && ev != nil && ev.ContractDigest != "" {
+				rev = ev.ContractDigest
+			}
+		}
+		return rev != "", err
+	})
+	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		return "", err
+	}
+	return rev, nil
 }
