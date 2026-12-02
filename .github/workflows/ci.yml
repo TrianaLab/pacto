@@ -565,7 +565,7 @@ jobs:
       fail-fast: false
       matrix:
         # delivery runs in its own sharded job below (ci-e2e-kind-delivery).
-        scenario: [delivery-environments, crossplane-provisioning, adoption-argocd, observe, adoption-flux, idp-starter, idp-starter-extend, idp-starter-vcluster, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join, gitops-argocd-sync, evidence export-helm]
+        scenario: [delivery-environments, crossplane-provisioning, adoption-argocd, observe, adoption-flux, idp-starter, idp-starter-extend, idp-starter-vcluster, day-one, day-one-agent, idp, delivery-lifecycle, runtime-conformance, delivery-idp-flux, member-review, delivery-member, cluster-install, linked-workloads, least-privilege, delivery-argocd gitops-kargo, profiles dashboard, upgrade multi-cluster observation, managed-resources gitops-flux, operational-graph, reconcile gitops-argocd, cluster-join delivery-ladders, gitops-argocd-sync, evidence export-helm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -585,7 +585,8 @@ jobs:
       # Flux's OCIRepository in one, Argo's OCI application source in the other.
       # delivery-argocd publishes the versions its registry watch judges.
       # delivery-idp-flux publishes the manifests, Kustomize and Helm versions Flux applies.
-      # delivery-environments resolves what pacto ci --publish pushed and pushes a crafted bundle.
+      # delivery-environments resolves what pacto ci --publish pushed and pushes a crafted bundle;
+      # delivery-ladders resolves what it pushed.
       # linked-workloads publishes the Argo CD source and reads the target snapshot.
       # day-one resolves what pacto ci --publish pushed; crossplane-provisioning publishes
       # and tags the deploy artifacts it ships; idp-starter tags the catalog pack and
