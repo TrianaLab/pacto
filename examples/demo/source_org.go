@@ -57,6 +57,16 @@ var orgDomains = []struct {
 		"fee-calculator", "payout-scheduler"}},
 }
 
+// orgShowcase is the generated service as full as the mockup's invoices:
+// it fails its runtime checks, claims postgresql, redis and the object
+// store, labels its data confidential and runs in more than a page of
+// places (the parity gate's service, contract, compare and revision pages).
+const orgShowcase = "payments-reconciler"
+
+// orgShowcaseRegions are the regions orgShowcase's production also runs in.
+var orgShowcaseRegions = []string{"us-east-1", "us-east-2", "us-west-1", "us-west-2", "ca-central-1", "sa-east-1",
+	"eu-central-1", "eu-north-1", "eu-south-1", "ap-south-1", "ap-northeast-1", "ap-southeast-2"}
+
 // orgSvc is one generated service: its place in the table and what it depends on.
 type orgSvc struct {
 	i                    int // position over the whole table
@@ -136,6 +146,7 @@ func (s orgSvc) bundle(version, golden string) (*contract.Bundle, *contract.Docu
 	if s.i%4 == 1 {
 		dep("event-bus", "^3.0.0", true)
 	}
+	s.showcaseClaim(&b, version)
 	switch {
 	case s.outOfRange:
 		dep(s.prev, "^2.0.0", true) // its provider runs 1.x
@@ -147,7 +158,7 @@ func (s orgSvc) bundle(version, golden string) (*contract.Bundle, *contract.Docu
 		dep("api-gateway", "^1.0.0", false)
 	}
 	b.WriteString("workload: service\ncapabilities:\n  - type: health\n  - type: metrics\n")
-	if s.i%3 != 2 || s.belowMin {
+	if s.declaresReadiness() {
 		runbook := "done"
 		if s.belowMin {
 			runbook = "not-done"
@@ -157,7 +168,28 @@ func (s orgSvc) bundle(version, golden string) (*contract.Bundle, *contract.Docu
 			"    - id: runbook\n      type: document\n      category: incident-response\n      status: %s\n      evidence: https://runbooks.example/%s\n      weight: 50\n",
 			demoNow().AddDate(1, 0, 0).Format(time.DateOnly), s.name, runbook, s.name)
 	}
-	yml := []byte(b.String())
+	if s.name == orgShowcase {
+		b.WriteString("metadata:\n  acme.io/data-classification: confidential\n  acme.io/cost-center: cc-4410\n")
+	}
+	return s.parse(version, []byte(b.String()))
+}
+
+// showcaseClaim writes orgShowcase's object store dependency: from its
+// production version on it also claims the object store.
+func (s orgSvc) showcaseClaim(b *strings.Builder, version string) {
+	if s.name == orgShowcase && version >= s.version(0) {
+		fmt.Fprintf(b, "  - name: objectstore\n    ref: %sobjectstore\n    required: true\n    compatibility: \"^1.0.0\"\n", demoRegistry)
+	}
+}
+
+// declaresReadiness: two services in three declare readiness, every service
+// below its minimum does, and orgShowcase, like the mockup's invoices, does not yet.
+func (s orgSvc) declaresReadiness() bool {
+	return (s.i%3 != 2 || s.belowMin) && s.name != orgShowcase
+}
+
+// parse is the bundle of s's contract yml at version.
+func (s orgSvc) parse(version string, yml []byte) (*contract.Bundle, *contract.Document, error) {
 	c, doc, err := contract.ParseDocument(yml)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s %s: %w", s.name, version, err)
@@ -210,6 +242,12 @@ func orgTargets() []fleet.RawTarget {
 			}
 		}
 		out = append(out, prod, orgTarget(s, s.domain+"-staging", "staging", "eu-west-1", 1, fresh))
+		if s.name == orgShowcase {
+			// more than a page of places: its production in a dozen regions
+			for _, r := range orgShowcaseRegions {
+				out = append(out, orgTarget(s, s.domain+"-"+r, "production", r, 0, fresh))
+			}
+		}
 	}
 	return out
 }

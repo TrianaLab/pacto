@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"path"
 	"strings"
 	"time"
 
@@ -88,10 +89,12 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 			w.done(s, story.Test, 1, now.Add(-95*time.Minute+time.Duration(k)*8*time.Minute))
 		}
 	}
-	// Held for a person: three for team payments, which alice answers for,
-	// and one for team search, which she does not. Home lists the newest
+	// Held for a person: four for team payments, which alice answers for
+	// (three placements and a rollback she approves), and one for team
+	// search, which she does not. Home lists the newest
 	// three: search-query's, the newest of alice's and audit-log's new signer
 	// (a trust raise she approves, source_delivery_trust.go).
+	w.heldAs(delivery.TypeRollback, svcs[3], story.Prod, -1, now.Add(-200*time.Minute), "payments-worker fails its runtime checks in prod since its last change. Roll it back to 1.%d.0?")
 	w.held(svcs[1], story.Test, 1, now.Add(-170*time.Minute), "payments-ledger 1.%d.0 changes the refunds API that refunds-service and payouts-service call; both accept it. Promote it to test?")
 	w.held(svcs[4], story.Prod, 1, now.Add(-120*time.Minute), "payments-webhooks 1.%d.0 still asks for payments-ledger ^2.0.0, which no Stage runs. Promote it to prod anyway?")
 	w.held(svcs[8], story.Prod, 1, now.Add(-20*time.Minute), "chargebacks-service 1.%d.0 adds a required configuration value prod does not set yet. Promote it to prod?")
@@ -115,14 +118,19 @@ func (w *orgWorld) stage(s orgSvc, env string) *delivery.StageObject { return w.
 
 // admit is the promoter admitting the promote of s's version m to env at at.
 func (w *orgWorld) admit(s orgSvc, env string, m int, at time.Time) *delivery.OperationObject {
+	return w.admitAs(delivery.TypePromote, s, env, m, at)
+}
+
+// admitAs is admit for an Operation of type id, named after its verb.
+func (w *orgWorld) admitAs(id string, s orgSvc, env string, m int, at time.Time) *delivery.OperationObject {
 	st := w.stage(s, env)
 	v := s.version(m)
-	typ, _ := delivery.TypeByID(delivery.TypePromote)
-	spec := delivery.OperationSpec{Type: delivery.TypePromote, Stage: s.name, Facet: typ.Facet,
+	typ, _ := delivery.TypeByID(id)
+	spec := delivery.OperationSpec{Type: id, Stage: s.name, Facet: typ.Facet,
 		Params: delivery.Params{From: st.Status.Pointer, To: orgArtifact(s.name, v)}, Actor: delivery.Actor{User: story.Promoter.User}}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
-	id := strings.TrimPrefix(orgDigest("op", env, s.name, v, stamp(at)), "sha256:")
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: env, Name: s.name + "-promote-" + id[:10], UID: "op-org-" + id[:16], CreationTimestamp: stamp(at)}, Spec: spec}
+	oid := strings.TrimPrefix(orgDigest("op", env, s.name, v, stamp(at)), "sha256:")
+	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: env, Name: s.name + "-" + path.Base(typ.ID) + "-" + oid[:10], UID: "op-org-" + oid[:16], CreationTimestamp: stamp(at)}, Spec: spec}
 	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
 	o.Status.Phase, o.Status.Times.Admitted = delivery.PhasePending, stamp(at)
 	o.Status.Verdicts = []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts " + v}}
@@ -180,7 +188,12 @@ func (w *orgWorld) done(s orgSvc, env string, m int, at time.Time) {
 // held is a promote of s's version m to env held at at for s's team; question
 // names the version's minor with %d.
 func (w *orgWorld) held(s orgSvc, env string, m int, at time.Time, question string) {
-	o := w.admit(s, env, m, at.Add(-time.Minute))
+	w.heldAs(delivery.TypePromote, s, env, m, at, question)
+}
+
+// heldAs is held for an Operation of type id.
+func (w *orgWorld) heldAs(id string, s orgSvc, env string, m int, at time.Time, question string) {
+	o := w.admitAs(id, s, env, m, at.Add(-time.Minute))
 	q := fmt.Sprintf(question, s.minor+m)
 	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: o.Spec.IntentDigest,
 		Floor:    delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{s.team}},

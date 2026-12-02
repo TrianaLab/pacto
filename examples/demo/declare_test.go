@@ -78,8 +78,8 @@ func accept(t *testing.T, h http.Handler, in dashboard.DeclareAcceptInput) dashb
 }
 
 // TestDemoDeclarePlanRows: legacy-billing plans version 0.1.0 with no
-// deploy artifact, nobody signs, and one payments-service row proposes
-// ^2.1.0 that stays unknown until a person accepts it.
+// deploy artifact, nobody signs, and one row per observed call proposes the
+// range production runs, each unknown until a person accepts it.
 func TestDemoDeclarePlanRows(t *testing.T) {
 	who := "alice@example.com"
 	a := plan(t, declareDemo(t, &who), dashboard.DeclareInput{})
@@ -94,7 +94,11 @@ func TestDemoDeclarePlanRows(t *testing.T) {
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
-	rows := []dashboard.DeclareRange{{Dependency: "payments-service", Compatibility: "unknown", Proposed: "^2.1.0", Observed: "2.1.0"}}
+	rows := []dashboard.DeclareRange{{Dependency: "payments-service", Compatibility: "unknown", Proposed: "^2.1.0", Observed: "2.1.0"},
+		{Dependency: "orders-service", Compatibility: "unknown", Proposed: "^1.2.0", Observed: "1.2.0"},
+		{Dependency: "fraud-service", Compatibility: "unknown", Proposed: "^1.0.0", Observed: "1.0.0"},
+		{Dependency: "auth-service", Compatibility: "unknown", Proposed: "^1.0.0", Observed: "1.0.0"},
+		{Dependency: "postgresql", Compatibility: "unknown", Proposed: "^16.1.0", Observed: "16.1.0"}}
 	if !slices.Equal(p.Ranges, rows) {
 		t.Fatalf("ranges %+v", p.Ranges)
 	}
@@ -155,7 +159,7 @@ func TestDemoDeclareAcceptRange(t *testing.T) {
 	if want := "pacto block publish service --start workload:legacy-billing --namespace shop --registry demo.pacto.local --accept payments-service --intent " + a.Plan.IntentDigest; a.Command != want {
 		t.Fatalf("command %q, want %q", a.Command, want)
 	}
-	if refused := plan(t, h, dashboard.DeclareInput{Accept: []string{"orders-service"}}); code(refused.Refusal) != "RangeNotProposed" || refused.Plan != nil {
+	if refused := plan(t, h, dashboard.DeclareInput{Accept: []string{"shipping-rates"}}); code(refused.Refusal) != "RangeNotProposed" || refused.Plan != nil {
 		t.Fatalf("%+v", refused)
 	}
 }

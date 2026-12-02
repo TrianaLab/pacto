@@ -231,7 +231,11 @@ func buildDemoFleet(src, partnersSrc *EmbedSource, claims ...fleet.RawRevision) 
 		// so this edge joins the inferred legacy-billing below: attention shows
 		// an uncontracted caller of payments-service that links to it. Its
 		// kernel egress names fulfillment-service's SFTP partner.
-		Observed: append(append([]fleet.ObservedEdge{{From: "k8s:shop/Deployment/legacy-billing", To: "payments-service", Count: 9}},
+		Observed: append(append([]fleet.ObservedEdge{{From: "k8s:shop/Deployment/legacy-billing", To: "payments-service", Count: 9},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "orders-service", Count: 6},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "fraud-service", Count: 4},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "auth-service", Count: 3},
+			{From: "k8s:shop/Deployment/legacy-billing", To: "postgresql", Count: 12}},
 			demoInferredEdges(demoNow())...), demoKernelEgressEdges()...),
 	})
 	// The cluster's workload reader: workloads no contract describes show as

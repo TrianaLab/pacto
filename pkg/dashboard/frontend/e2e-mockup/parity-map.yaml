@@ -407,7 +407,7 @@ routes:
     actions: []
   - id: service
     mock: '#/services/invoices'
-    dashboard: '#/services/payments-service'
+    dashboard: '#/services/payments-reconciler'
     view: fleet-entity
     landmarks:
       - id: title
@@ -431,23 +431,24 @@ routes:
       - id: cost
         mock: h2:Cost last days · from OpenCost · as of Nov
         aboveFold: false
-    # the demo's payments-service claims one offering, has events in its Audit log and is costed this month: the same blocks
-    # in the demo's counts and date, each where its data puts it
+    # the demo's payments-reconciler (examples/demo/source_org.go orgShowcase) is the mockup's invoices: it claims three
+    # offerings, runs in more than a page of places, fails its runtime checks and has events in its Audit log, the same
+    # blocks in the demo's counts and date, each where its data puts it
     dashboardLandmarks:
       - id: title
         mock: h1
         aboveFold: true
       - id: infrastructure-claims
-        mock: h2:Infrastructure claim
+        mock: h2:Infrastructure claims
         aboveFold: true
       - id: pacto-did
         mock: h2:What Pacto did for you last hours
       - id: needs-attention
         mock: h2:Needs attention
       - id: around-every-version
-        mock: h2:What is around payments-service, and does every version fit?
+        mock: h2:What is around payments-reconciler, and does every version fit?
       - id: audit-log
-        mock: h2:Audit log events about payments-service
+        mock: h2:Audit log events about payments-reconciler
       - id: cost
         mock: 'h2:Cost last days · from OpenCost · as of {mon}'
     actions:
@@ -544,7 +545,7 @@ routes:
       - Next page
   - id: contract
     mock: '#/services/invoices/contract'
-    dashboard: '#/services/payments-service/contract'
+    dashboard: '#/services/payments-reconciler/contract'
     view: fleet-entity
     landmarks:
       - id: title
@@ -562,6 +563,22 @@ routes:
       - id: audit-log
         mock: h2:Audit log about invoices
         aboveFold: false
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: offer-need
+        mock: h2:What does payments-reconciler offer, and what does it need?
+        aboveFold: true
+      - id: version-history
+        mock: h2:How has this contract changed over time?
+        aboveFold: false
+      - id: compare
+        mock: h2:Compare two revisions
+        aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log about payments-reconciler
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - Deprecate service
@@ -576,7 +593,7 @@ routes:
       - Copy confidential
   - id: revision
     mock: '#/services/shipping-quote-3/v/4.0.0'
-    dashboard: '#/services/shipping-rates/v/2.0.0'
+    dashboard: '#/services/payments-reconciler/v/1.3.0'
     view: fleet-entity
     landmarks:
       - id: title
@@ -594,6 +611,24 @@ routes:
       - id: audit-log
         mock: h2:Audit log about
         aboveFold: false
+    # the mockup's shipping-quote-3 has digits, which the probe drops from its headings; the demo's payments-reconciler
+    # keeps its name
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: offer-need
+        mock: h2:What does payments-reconciler offer, and what does it need?
+        aboveFold: true
+      - id: version-history
+        mock: h2:How has this contract changed over time?
+        aboveFold: false
+      - id: compare
+        mock: h2:Compare two revisions
+        aboveFold: false
+      - id: audit-log
+        mock: h2:Audit log about payments-reconciler
+        aboveFold: false
     actions:
       - 'Agent prompt: …'
       - '{ } Code'
@@ -606,7 +641,7 @@ routes:
       - Copy confidential
   - id: compare
     mock: '#/services/shipping-quote-3/contract?compare=3.3.16..4.0.0'
-    dashboard: '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'
+    dashboard: '#/services/payments-reconciler/contract?compare=1.1.0..1.2.0'
     view: changes
     landmarks:
       - id: title
@@ -627,8 +662,8 @@ routes:
       - id: audit-log
         mock: h2:Audit log about
         aboveFold: false
-    # the mockup's shipping-quote-3 has digits, which the probe drops from its headings; the demo's shipping-rates keeps its
-    # name: the same landmarks in the demo's words
+    # the mockup's shipping-quote-3 has digits, which the probe drops from its headings; the demo's payments-reconciler keeps
+    # its name: the same landmarks in the demo's words
     dashboardLandmarks:
       - id: title
         mock: h1
@@ -637,9 +672,9 @@ routes:
         mock: h2:What changed from to
         aboveFold: true
       - id: offer-need
-        mock: h2:What does shipping-rates offer, and what does it need?
+        mock: h2:What does payments-reconciler offer, and what does it need?
         aboveFold: false
-        anyFold: true # the demo's 1.1.0..2.0.0 compare lists fewer changes than the mockup's, so its figure is shorter
+        anyFold: true # the demo's 1.1.0..1.2.0 compare lists fewer changes than the mockup's, so its figure is shorter
       - id: version-history
         mock: h2:How has this contract changed over time?
         aboveFold: false
@@ -647,7 +682,7 @@ routes:
         mock: h2:Compare two revisions
         aboveFold: false
       - id: audit-log
-        mock: h2:Audit log about shipping-rates
+        mock: h2:Audit log about payments-reconciler
         aboveFold: false
     actions:
       - 'Agent prompt: …'

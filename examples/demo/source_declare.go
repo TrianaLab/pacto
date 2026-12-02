@@ -32,9 +32,14 @@ type demoProposal struct{ dependency, proposed, observed string }
 
 // demoProposals are the ranges the cluster read proposes per inferred
 // workload name: legacy-billing was seen calling payments-service, which
-// runs 2.1.0 in production.
+// runs 2.1.0 in production, and the four services below at the versions
+// production runs (source_fleet.go's observed edges).
 var demoProposals = map[string][]demoProposal{
-	"legacy-billing": {{dependency: "payments-service", proposed: "^2.1.0", observed: "2.1.0"}},
+	"legacy-billing": {{dependency: "payments-service", proposed: "^2.1.0", observed: "2.1.0"},
+		{dependency: "orders-service", proposed: "^1.2.0", observed: "1.2.0"},
+		{dependency: "fraud-service", proposed: "^1.0.0", observed: "1.0.0"},
+		{dependency: "auth-service", proposed: "^1.0.0", observed: "1.0.0"},
+		{dependency: "postgresql", proposed: "^16.1.0", observed: "16.1.0"}},
 }
 
 // demoDeclarer is the demo's dashboard.Declarer, held in the tab: it plans

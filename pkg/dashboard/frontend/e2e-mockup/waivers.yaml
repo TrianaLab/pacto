@@ -9,13 +9,6 @@
 #             skips the fold check where the block above it is shorter than the mockup's content
 #   relations and actions as written in the map
 waivers:
-  # The compare is the contract page with What changed from a to b at its top. shipping-rates claims no postgresql and
-  # declares no metadata value named confidential.
-  - route: compare
-    owner: 600-M11 the demo profile gives a compared service the mockup's claims and metadata
-    added: 2026-12-02
-    expires: 2026-12-31
-    actions: [Delete claim postgresql, Copy confidential]
   # Removing an imported catalog plans the catalog kind, which the kernel does not plan yet. The demo registry holds three
   # kinds of artifact where the mockup draws five repositories, so the figure is shorter and the Contracts card rises
   # above the fold; the rich demo publishing golden paths and ladders as their own artifacts restores it.
@@ -56,45 +49,10 @@ waivers:
     expires: 2026-12-31
     landmarks:
       - {id: audit-log, anyFold: true}
-  # The entity pages (phase M5) draw every block and action of the mockup; these rows are the demo organization's data,
-  # which is smaller than the mockup's and immutable once published. Each part is proven on a richer answer by the entity
-  # pages' vitest (src/app/data/api/entity.test.ts, "the mockup frame on every entity page"). The M11 demo profile at scale
-  # gives the demo these shapes and deletes the rows.
-  # payments-service runs on fewer than 12 targets (no pager), no runtime problem reaches its attention list (no Message
-  # owner) and it claims no bucket. Its blocks in the demo's counts are parity-map.yaml dashboardLandmarks.
-  - route: service
-    owner: 600-M11 the demo profile at scale gives a service the mockup's claims, targets and runtime problems
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Delete claim bucket, Message owner, Previous page, Next page]
-  # legacy-billing has no declaration draft in the demo, so the Drafts fold has no Accept and nothing to withdraw; its
-  # Declare fold lists fewer proposed fields, so the Audit log sits above the fold.
-  - route: service-inferred
-    owner: 600-M11 the demo profile gives legacy-billing a draft waiting for its owner
-    added: 2026-12-01
-    expires: 2026-12-31
-    landmarks: [{ id: audit-log, anyFold: true }]
-  # payments-service claims no bucket and its contract declares no metadata value named confidential.
-  - route: contract
-    owner: 600-M11 the demo profile at scale gives a service the mockup's claims and metadata
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Delete claim bucket, Copy confidential]
-  # The mockup's revision is shipping-quote-3 4.0.0, a name and version with digits, which the parity probe drops from its
-  # headings; the demo's shipping-rates 2.0.0 keeps its name. Its 2.0.0 is published (a digest, not "not published") and
-  # declares no confidential metadata.
+  # The mockup's revision is a held major CI proposed and nobody published: its digest reads "not published". The fleet
+  # reads published revisions only, so no revision page draws an unpublished one yet.
   - route: revision
     owner: 600-M11 the demo profile gives a service an unpublished, held revision
     added: 2026-12-01
     expires: 2026-12-31
-    landmarks:
-      - { id: offer-need, real: 'h2:What does shipping-rates offer, and what does it need?' }
-      - { id: audit-log, real: 'h2:Audit log about shipping-rates' }
-    actions: [Copy not published, Copy confidential]
-  # Team payments' held changes each ask for an approve decision; none of the demo's held changes asks to confirm a
-  # placement, so its cards read Approve only.
-  - route: owner
-    owner: 600-M11 the demo profile holds a placement decision for a team
-    added: 2026-12-02
-    expires: 2026-12-31
-    actions: [Confirm placement]
+    actions: [Copy not published]
