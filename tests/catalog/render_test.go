@@ -53,7 +53,7 @@ func TestGencatalogpackRunsRender(t *testing.T) {
 	}
 	for repo, c := range check9(false) {
 		want := block.VerdictPassed
-		if strings.HasSuffix(repo, "go-http-postgres") || strings.HasSuffix(repo, "worker-queue") {
+		if strings.HasSuffix(repo, "http-postgres") || strings.HasSuffix(repo, "worker-queue") || strings.HasSuffix(repo, "agent-service") {
 			want = block.VerdictNotApplicable
 		}
 		if c.Verdict != want {
@@ -62,7 +62,7 @@ func TestGencatalogpackRunsRender(t *testing.T) {
 	}
 	extra = "\nchanged"
 	reports, err := built.Test(t.Context(), src.Render(render, false))
-	if err == nil || !strings.Contains(err.Error(), "postgresql: check 9 (render) [RenderDiffers]") || len(reports) != 10 {
+	if err == nil || !strings.Contains(err.Error(), "postgresql: check 9 (render) [RenderDiffers]") || len(reports) != 18 {
 		t.Fatalf("a changed render: %v", err)
 	}
 }
