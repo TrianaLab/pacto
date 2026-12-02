@@ -1157,7 +1157,7 @@ legend:not(.visually-hidden) + * { clear: both; }
 .stw { white-space: normal; max-inline-size: 100%; }
 .bars li { grid-template-columns: minmax(0, 22ch) minmax(0, 1fr) 4ch; }
 dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
-.kpi .v { line-height: 1.25; }
+.kpi .v { line-height: 1.25; padding-block-start: 3px; } /* the display face draws taller than its line box: a wrapped label never touches the value */
 .kpi { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; align-content: start; } /* values line up across the row however the labels wrap */
 .bgrid, .grid { align-items: start; } /* cards size to their content: no empty bottoms */
 .cards > .dcard { display: flex; flex-direction: column; } .cards > .dcard > :last-child { margin-top: auto; } /* equal-height catalog cards keep their actions on one line at the bottom */
