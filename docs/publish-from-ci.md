@@ -197,7 +197,10 @@ apply only to a contract that declares no `publish` section, and
 `pacto ci --publish --environment pr-482` publishes into a declared
 environment: a temporary one a contract declares on an environment offering
 (`environments[].offering`) or a rung of the ladder. The config key
-`publish.environment` (or `PACTO_PUBLISH_ENVIRONMENT`) names it too.
+`publish.environment` (or `PACTO_PUBLISH_ENVIRONMENT`) names it too, and so
+does the `trianalab/pacto` GitHub Action's `environment` input on a publish
+run, such as `environment: pr-${{ github.event.number }}` with
+`command: publish`.
 
 - A name no bundle of the run, no newest accepted revision in the registry
   and no ladder rung declares is refused `EnvironmentNotDeclared` before
