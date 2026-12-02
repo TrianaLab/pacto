@@ -171,3 +171,25 @@ func TestSourceSettingsBounds(t *testing.T) {
 		}
 	}
 }
+
+// TestSourcePerson (A5): deleting a federation credential or the only
+// applier needs a person; another applier or a plain source does not.
+func TestSourcePerson(t *testing.T) {
+	argo := src("argo", `{"type":"argocd","url":"https://argo.acme.io","project":"p","cluster":"eu-prod","namespace":"payments"}`)
+	flux := src("flux", `{"type":"flux","cluster":"us-west","namespace":"web"}`)
+	child := src("child", `{"type":"pacto-installation","url":"https://child.acme.io","token":{"secretKeyRef":{"name":"c","key":"t"}}}`)
+	k8s := src("k8s", `{"type":"kubernetes","member":"eu-prod"}`)
+	person := []refusal.Code{refusal.DestructiveNeedsPerson}
+	for _, c := range []struct {
+		s    Source
+		all  []Source
+		want []refusal.Code
+	}{{argo, []Source{argo}, person}, {argo, []Source{argo, flux}, nil}, {child, []Source{child, argo, flux}, person}, {k8s, []Source{k8s}, nil}} {
+		if got := SourcePerson(c.s, c.all); !slices.Equal(got, c.want) {
+			t.Errorf("%s in %d: %v", c.s.Name, len(c.all), got)
+		}
+	}
+	if plannerDecides(Change{Action: ActionDelete}) != nil {
+		t.Fatal("the source planner decides")
+	}
+}

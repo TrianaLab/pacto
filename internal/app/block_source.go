@@ -64,6 +64,9 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 	}
 	d := sourceDraft{repo: repo, tag: c.Name + "." + strconv.Itoa(head[c.Name]+1), deleted: c.Action == block.ActionDelete, body: []byte("{}")}
 	p := block.Plan{Name: c.Name}
+	if i := slices.IndexFunc(all, func(x block.Source) bool { return x.Name == c.Name }); d.deleted && i >= 0 {
+		p.NeedsPerson = block.SourcePerson(all[i], all)
+	}
 	if !d.deleted {
 		var values map[string]any
 		if c.Edit != nil {

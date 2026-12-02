@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -78,6 +79,9 @@ func TestSourceDeleteListsNoMore(t *testing.T) {
 	}
 	publishSource(t, e, ctx, sourceChange(e, "k8s", map[string]any{"type": "kubernetes", "member": "eu-prod"}))
 	del.Name = "k8s"
+	if p, err := e.svc.BlockKernel().PlanChange(ctx, del); err != nil || len(p.NeedsPerson) != 0 {
+		t.Fatalf("deleting a plain source needs no person (A5): %v %v", p.NeedsPerson, err)
+	}
 	if r3 := publishSource(t, e, ctx, del); r3.Version != "k8s.2" {
 		t.Fatalf("delete %+v", r3)
 	}
@@ -320,5 +324,19 @@ func TestBlockListSourcesPagesInstances(t *testing.T) {
 	}
 	if _, err := k.List(WithBlockCaller(t.Context(), BlockCaller{}), block.ListQuery{Kind: block.KindSource}); !isSourceRefusal(err, refusal.NoRegistry) {
 		t.Errorf("no registry: %v", err)
+	}
+}
+
+// TestSourceDeleteFederationNeedsPerson (A5): deleting a federation
+// credential needs a person.
+func TestSourceDeleteFederationNeedsPerson(t *testing.T) {
+	e := newCatEnv(t, false)
+	ctx := sourceCtx(t, e)
+	publishSource(t, e, ctx, sourceChange(e, "child", map[string]any{"type": "pacto-installation", "url": "https://child.acme.io",
+		"token": map[string]any{"secretKeyRef": map[string]any{"name": "child", "key": "token"}}}))
+	del := sourceChange(e, "child", nil)
+	del.Action = block.ActionDelete
+	if p, err := e.svc.BlockKernel().PlanChange(ctx, del); err != nil || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.DestructiveNeedsPerson}) {
+		t.Fatalf("%v %v", p.NeedsPerson, err)
 	}
 }

@@ -245,6 +245,18 @@ func schemaRefusals(schema *jsonschema.Schema, doc map[string]any) []refusal.Ref
 	return out
 }
 
+// SourcePerson is the person rule of the source kind, judged by its planner
+// since a Change names no instance: deleting a federation credential (a
+// pacto-installation source) or the only applier left needs a person, and
+// any other change of a source does not. all are the published instances.
+func SourcePerson(s Source, all []Source) []refusal.Code {
+	other := slices.ContainsFunc(all, func(o Source) bool { return o.Name != s.Name && slices.Contains(appliers, o.Type()) })
+	if s.Type() == "pacto-installation" || slices.Contains(appliers, s.Type()) && !other {
+		return []refusal.Code{refusal.DestructiveNeedsPerson}
+	}
+	return nil
+}
+
 // SourceUseFacts are what tells who uses a source: the registry the
 // installation publishes to, the CI identities its Stages trust, the
 // sources its progressive gates read and the clusters it delivers to.
