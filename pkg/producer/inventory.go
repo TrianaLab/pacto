@@ -152,9 +152,17 @@ func (w *inventory) object(v any, at string) {
 	switch {
 	case g.Kind == "Object" && strings.HasPrefix(g.Group, "kubernetes.") && strings.HasSuffix(g.Group, "crossplane.io"):
 		w.object(forProvider["manifest"], at+".spec.forProvider.manifest")
-	case g.Kind == "Release" && strings.HasPrefix(g.Group, "helm.") && strings.HasSuffix(g.Group, "crossplane.io"):
+	case g.Kind == "Release" && strings.HasPrefix(g.Group, "helm.") && strings.HasSuffix(g.Group, "crossplane.io") && !observeOnly(o):
 		w.release(forProvider, at+".spec.forProvider.chart")
 	}
+}
+
+// observeOnly is whether o's managementPolicies are exactly Observe: it
+// reads what already runs and creates nothing, as a wrap's Release does, so
+// its chart is not read. Managing it later is a new revision, inventoried again.
+func observeOnly(o map[string]any) bool {
+	p, _ := dig(o, "spec", "managementPolicies").([]any)
+	return len(p) == 1 && p[0] == "Observe"
 }
 
 // release reads every kind the templates of a Release's chart create.

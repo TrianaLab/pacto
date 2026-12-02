@@ -103,6 +103,11 @@ func TestReleaseTemplatedKindIsRefused(t *testing.T) {
 	if _, r := Inventory(map[string][]byte{"r.yaml": []byte(byRepo)}, nil); len(r) != 1 || !strings.Contains(r[0].Message, "by repository and name") {
 		t.Fatalf("%+v", r)
 	}
+	// An observe-only Release (a wrap's) creates nothing: its chart is not read.
+	observed := strings.Replace(byRepo, "      spec:\n", "      spec:\n        managementPolicies: [Observe]\n", 1)
+	if found, r := Inventory(map[string][]byte{"r.yaml": []byte(observed)}, nil); len(r) != 0 || len(found) != 1 || found[0].Kind != "Release" {
+		t.Fatalf("%+v %+v", found, r)
+	}
 }
 
 // TestFunctionExtraResourceSecretNeedsDeclaration: a Secret a function
