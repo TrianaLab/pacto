@@ -9,6 +9,7 @@ import { toast, openDialog, type CodeSpec } from '../../ui.svelte.ts';
 import { cached, forget } from '../core.ts';
 import { frame, loadInbox } from '../frame.svelte.ts';
 import { live } from '../../../lib/live.svelte.ts';
+import { localStamp } from '../../kit/kit.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 
 type Env = DeliveryEnvironments;
@@ -194,7 +195,7 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
     const ver = (e.to && h.versions?.[e.to]) || '';
     const outcome: HEntry['outcome'] = e.outcome === 'Failed' || e.outcome === 'Rejected' || e.outcome === 'Errored' ? 'refused' : e.verification === 'Verified' ? 'verified' : e.outcome === 'Succeeded' ? 'unverified' : '';
     out.push({
-      at: (e.finished || e.applied || e.since || '').slice(0, 16).replace('T', ' '), text: `${svc}${ver ? ' ' + ver : ''} → ${env}`, svc, env, outcome,
+      at: localStamp(e.finished || e.applied || e.since || ''), text: `${svc}${ver ? ' ' + ver : ''} → ${env}`, svc, env, outcome,
       by: e.actor || '', auto: e.actorClass === 'controller', ref: e.record || '', digest: e.to || '', op: e.operation || '', cls: outcome === 'refused' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
       href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`,
     });
@@ -232,7 +233,7 @@ function decide(p: { verb: string; ns: string; name: string }) {
   const text = p.verb === 'hold' ? `You held ${what}${to ? ' out of ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
   if (!decided.has(key) && frame.inbox != null && held.some((x) => x.namespace === p.ns && x.name === p.name)) frame.inbox = Math.max(0, frame.inbox - 1);
   focusKey = key; signed.delete(key);
-  decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: new Date().toISOString().slice(0, 16).replace('T', ' ') });
+  decided.set(key, { key, verb: p.verb, text, svc: h?.service ?? '', env: to, at: localStamp(new Date().toISOString()) });
   lmRefresh();
 }
 function undecide(key: string) { if (decided.delete(key) && frame.inbox != null) frame.inbox++; lmRefresh(); }
@@ -313,7 +314,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const accept = may.has('accept-unknown') && !may.has('approve');
   const title = waiting ? `${accept ? 'Accept the unknown' : 'Approve'}: ${what} to ${where0}` : `${what} to ${where0}`;
   const status = waiting ? `Waiting for a person. ${s.question || plan?.question || ''}`.trim()
-    : st === 'done' ? `Done${s.times?.finished ? ' at ' + s.times.finished.slice(0, 16).replace('T', ' ') : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
+    : st === 'done' ? `Done${s.times?.finished ? ' at ' + localStamp(s.times.finished) : ''}: ${what} moved into ${where0}${s.verification ? ', ' + s.verification.toLowerCase() : ''}.`
       : st === 'failed' ? `${s.outcome}: ${s.message || s.reason || 'nothing changed on the Stage'}.` : `${s.phase || 'Pending'}: ${s.message || 'the promoter is working on it'}.`;
   const lad = M.ladders.find((l) => l.id === mv?.ladder) ?? M.ladders.find((l) => l.path.includes(where0));
   const path = lad ? lad.path : [where0];
@@ -343,7 +344,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const from = plan?.from && A.versions?.[plan.from];
   return {
     ns, name, title, svc, ver, env: where0, stage: op.spec.stage, asOf: env.asOf, st, status, why: A.explanation?.summary || s.message || s.question || mv?.reason || '', where,
-    plan: waiting ? [`${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(s.times?.approvalDeadline ? [`If nobody decides by ${s.times.approvalDeadline.slice(0, 16).replace('T', ' ')}, it concludes Expired and nothing changes on the Stage`] : [])] : [], impact: plan?.floor?.consumers?.length ? `${plan.floor.consumers.length} consumers move with it.` : 'No consumer is listed as moving with it.',
+    plan: waiting ? [`${what} moves into ${where0} once ${plan?.floor?.owners?.length ? 'a person in every team asked approves' : 'a person approves'}`, ...(s.times?.approvalDeadline ? [`If nobody decides by ${localStamp(s.times.approvalDeadline)}, it concludes Expired and nothing changes on the Stage`] : [])] : [], impact: plan?.floor?.consumers?.length ? `${plan.floor.consumers.length} consumers move with it.` : 'No consumer is listed as moving with it.',
     facts, whyYou, refusal, acts, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: dlvDone(key) === 'withdrawn', op,
     breaks: from && ver && from !== ver ? `#/services/${encodeURIComponent(svc)}/contract?compare=${encodeURIComponent(from)}..${encodeURIComponent(ver)}` : '',
   };
@@ -401,7 +402,7 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
   const st = L?.stages?.find((x) => x.namespace === ns && x.stage === stage);
   if (!L || !st) return '';
   const arrived = st.events?.find((e) => e.role === 'arrived');
-  const at = (t?: string) => (t || '').slice(0, 16).replace('T', ' ');
+  const at = (t?: string) => localStamp(t);
   const out = [arrived ? `arrived ${at(arrived.finished || arrived.applied || arrived.since)}` : '', st.verified ? `verification ${st.verified.toLowerCase()}` : '', st.lastCheck ? 're-checked since' : '', st.offered ? 'offered downstream' : '', L.signature ? L.signature : ''].filter(Boolean);
   return `${L.version || L.digest.slice(0, 19)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (partial: the rest is unknown)' : ''}`;
 }

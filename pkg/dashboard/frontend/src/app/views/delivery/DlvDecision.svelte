@@ -3,6 +3,7 @@
   // then the action, the facts right above the buttons. Approve, Hold and Withdraw go through the kit's confirm and
   // undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it for a person.
   import Crumb from '../../kit/Crumb.svelte';
+  import { localStamp } from '../../kit/kit.ts';
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Station from '../../kit/Station.svelte';
@@ -20,7 +21,7 @@
   const USES = ['the request closes; nothing promotes', 'the signed record shows who withdrew it'];
   const delCode = $derived(D && code ? `# withdraw request ${D.name}: the Operation is deleted\n${code.files[0].text}\n# the same through the CLI and MCP (one write path)\npacto delivery cancel ${D.name} -n ${D.ns}\npacto_delivery_cancel ${JSON.stringify({ namespace: D.ns, name: D.name })}` : '');
   const delAP = $derived(D && promptOf({ person: true, personAct: `withdraw request ${D.name}`, kind: 'deletion', name: `request ${D.name}`, goal: `Prepare this deletion: withdraw request (request ${D.name})`, ev: USES, codes: [], cmd: `pacto delivery cancel ${D.name} -n ${D.ns}`, mcp: 'pacto_delivery_cancel', steps: ['List everything that uses it and check the list is current.', 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] }));
-  const hhmm = $derived(D ? D.asOf.slice(11, 16) : '');
+  const hhmm = $derived(D ? localStamp(D.asOf).slice(11) : '');
   const G2: Record<string, [string, string]> = { waiting: ['acc', 'wait'], done: ['ok', 'ok'], failed: ['err', 'err'], moving: ['acc', 'run'] };
   const GL: Record<string, string> = { wait: '⧗', ok: '✓', err: '✕', run: '→' };
 </script>
