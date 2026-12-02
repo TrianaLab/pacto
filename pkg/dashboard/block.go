@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
@@ -18,14 +19,15 @@ import (
 
 // BlockView is one building block as the block routes answer it.
 type BlockView struct {
-	Kind     string        `json:"kind" doc:"The block's kind, such as service, offering or golden-path"`
-	Name     string        `json:"name" doc:"The name consumers know the block by"`
-	Ref      string        `json:"ref" doc:"The block's reference, repo:version@digest"`
-	Origin   string        `json:"origin,omitempty" doc:"Where the block's draft came from: authored, inferred, wrapped, catalog or imported"`
-	Signer   string        `json:"signer,omitempty" doc:"Who signed the block, set only when its signature verified"`
-	Produces []BlockOutput `json:"produces,omitempty" doc:"What the block produces"`
-	Requires []BlockNeed   `json:"requires,omitempty" doc:"What the block needs from elsewhere"`
-	Setup    []string      `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
+	Kind     string         `json:"kind" doc:"The block's kind, such as service, offering or golden-path"`
+	Name     string         `json:"name" doc:"The name consumers know the block by"`
+	Ref      string         `json:"ref" doc:"The block's reference, repo:version@digest"`
+	Origin   string         `json:"origin,omitempty" doc:"Where the block's draft came from: authored, inferred, wrapped, catalog or imported"`
+	Signer   string         `json:"signer,omitempty" doc:"Who signed the block, set only when its signature verified"`
+	Produces []BlockOutput  `json:"produces,omitempty" doc:"What the block produces"`
+	Requires []BlockNeed    `json:"requires,omitempty" doc:"What the block needs from elsewhere"`
+	Setup    []string       `json:"setup,omitempty" doc:"The providers the block has setup steps for"`
+	Values   map[string]any `json:"values,omitempty" doc:"A settings declaration's values, in the settings history"`
 }
 
 // BlockOutput is one thing a block produces.
@@ -49,6 +51,9 @@ func blockViewOf(b block.Block) BlockView {
 	}
 	for _, r := range b.Requires {
 		v.Requires = append(v.Requires, BlockNeed{Kind: r.Kind, Name: r.Name, Ref: r.Ref, Readiness: r.Readiness})
+	}
+	if b.Kind == block.KindSettings {
+		_ = yaml.Unmarshal(b.Files["settings.yaml"], &v.Values) // the history wrote it from decoded values
 	}
 	return v
 }
@@ -195,6 +200,9 @@ type BlockPlan struct {
 	Declarations string            `json:"declarations,omitempty" doc:"The exact declarations the change would publish"`
 	Files        map[string]string `json:"files,omitempty" doc:"The draft's other files, by path"`
 	NeedsPerson  []string          `json:"needsPerson,omitempty" doc:"The codes only a person clears"`
+	Changed      []string          `json:"changed,omitempty" doc:"For a document kind such as settings: the dotted keys the change changes"`
+	PersonKeys   []string          `json:"personKeys,omitempty" doc:"For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person)"`
+	OwnedBy      string            `json:"ownedBy,omitempty" doc:"For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing"`
 	IntentDigest string            `json:"intentDigest,omitempty" doc:"What POST /api/block/publish takes, with the same change"`
 	SignTicket   string            `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
@@ -288,6 +296,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 			return nil, planError(err, p.Refusals)
 		}
 		out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), IntentDigest: p.IntentDigest, SignTicket: ticket, Refusals: p.Refusals}
+		documentDetail(p.Detail, &out)
 		for _, code := range p.NeedsPerson {
 			out.NeedsPerson = append(out.NeedsPerson, string(code))
 		}
@@ -314,6 +323,20 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		return &blockPublishOutput{Body: BlockPublished{Ref: contract.OCIScheme + ref.String(), Draft: draft}}, nil
 	})
+}
+
+// documentDetail copies what a document kind's plan detail says (the keys
+// it changes, those only a person changes, who owns the release) onto out.
+// The detail is the planner's own type, read by its JSON shape.
+func documentDetail(detail any, out *BlockPlan) {
+	var d struct {
+		Changed     []string `json:"changed"`
+		NeedsPerson []string `json:"needsPerson"`
+		OwnedBy     string   `json:"ownedBy"`
+	}
+	if raw, err := json.Marshal(detail); err == nil && json.Unmarshal(raw, &d) == nil {
+		out.Changed, out.PersonKeys, out.OwnedBy = d.Changed, d.NeedsPerson, d.OwnedBy
+	}
 }
 
 // blockChange is the subject in names in the viewer's view (nil when it
@@ -354,7 +377,7 @@ func (s *Server) visibleBlock(ctx context.Context, ref string) (block.Ref, error
 	switch {
 	case err != nil:
 		return r, err
-	case scope != nil && !scope[r.Repo]:
+	case scope != nil && !scope[r.Repo] && block.DocumentRef(r) == nil: // a kind's own document is no one's block
 		return r, huma.Error404NotFound("no block with this reference in your view")
 	}
 	return r, nil

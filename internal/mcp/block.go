@@ -52,7 +52,7 @@ func (b *BlockMode) visible(ctx context.Context, req *mcpsdk.CallToolRequest, re
 		return r, nil
 	}
 	scope, err := b.scope(ctx, req)
-	if err == nil && !scope[r.Repo] {
+	if err == nil && !scope[r.Repo] && block.DocumentRef(r) == nil { // a kind's own document is no one's block
 		err = refusal.New(refusal.NotFound, "ref", "no block with this reference in your view of the fleet")
 	}
 	return r, err

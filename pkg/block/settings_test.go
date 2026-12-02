@@ -2,6 +2,7 @@ package block
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"flag"
 	"maps"
@@ -227,5 +228,29 @@ func TestCheckDocumentJudgesAGateByItsType(t *testing.T) {
 		if len(got) != 1 || got[0].Code != tc.code || got[0].Path != tc.path {
 			t.Errorf("%v: %+v", tc.values, got)
 		}
+	}
+}
+
+// TestGetReadsAKindDocumentWithNoRegistry: a reference that is only a kind
+// with a closed document is that document, x-pacto-tier kept in its input
+// schema and its fields explained; a pinned reference still needs the
+// registry.
+func TestGetReadsAKindDocumentWithNoRegistry(t *testing.T) {
+	k := NewKernel(Options{})
+	b, _, err := k.Get(context.Background(), ParseRef("settings"))
+	if err != nil || b.Kind != KindSettings || b.Params["properties"] == nil {
+		t.Fatalf("%+v %v", b, err)
+	}
+	if !strings.Contains(string(InputSchema(b)), `"x-pacto-tier":"sensitive-person"`) {
+		t.Fatal("the input schema drops the sensitive-person tier")
+	}
+	if page, err := k.Schema(context.Background(), ParseRef("settings"), "replicaCount", Page{}); err != nil || len(page.Fields) == 0 {
+		t.Fatalf("settings schema: %+v %v", page, err)
+	}
+	if _, _, err := k.Get(context.Background(), ParseRef("settings:1")); err == nil {
+		t.Fatal("a tagged reference read with no registry")
+	}
+	if DocumentRef(ParseRef("offering")) != nil {
+		t.Fatal("a kind with no document answers one")
 	}
 }

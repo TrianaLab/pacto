@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v4/pkg/block"
@@ -215,8 +216,16 @@ type fakeBlockWriter struct {
 
 func (f *fakeBlockWriter) Plan(_ *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error) {
 	f.subjects = append(f.subjects, w)
-	return block.Plan{Kind: c.Kind, Name: c.Name, Declarations: []byte("start: " + c.Start.Name() + "\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.NotAllowed}, IntentDigest: "sha256:i"}, "ticket", f.err
+	p := block.Plan{Kind: c.Kind, Name: c.Name, Declarations: []byte("start: " + c.Start.Name() + "\n"), Files: map[string][]byte{"a.json": []byte("{}")},
+		NeedsPerson: []refusal.Code{refusal.NotAllowed}, IntentDigest: "sha256:i"}
+	if c.Kind == block.KindSettings {
+		p.Detail = struct {
+			Changed     []string `json:"changed"`
+			NeedsPerson []string `json:"needsPerson"`
+			OwnedBy     string   `json:"ownedBy"`
+		}{[]string{"profile", "logLevel"}, []string{"profile"}, "Argo CD Application argocd/pacto"}
+	}
+	return p, "ticket", f.err
 }
 
 func (f *fakeBlockWriter) Publish(_ *http.Request, w *DeclareWorkload, p block.Plan) (block.Ref, bool, error) {
@@ -290,4 +299,38 @@ func TestBlockWriteSubject(t *testing.T) {
 	postJSON(t, base+"/api/block/plan", in, http.StatusForbidden, nil)
 	w.err = refusal.New(refusal.NotAllowed, "registry", "no")
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: in, IntentDigest: "sha256:i"}, http.StatusForbidden, nil)
+}
+
+// TestBlockSettingsReads: the settings kind's own input schema is read
+// with no registry, even on a shared dashboard; the settings history
+// carries each declaration's values; a settings plan says the keys it
+// changes, those a person changes and who owns the release; the
+// capabilities let only a local dashboard with block writes edit settings.
+func TestBlockSettingsReads(t *testing.T) {
+	var d BlockDetail
+	getJSON(t, blockHost(t, true)+"/api/block/get?ref=settings&detail=input_schema", http.StatusOK, &d)
+	if d.Kind != "settings" || d.InputSchema["properties"] == nil {
+		t.Fatalf("settings input schema = %+v", d.BlockView)
+	}
+	history := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/pacto-settings", Version: "settings-2", Digest: "sha256:s"}, Kind: block.KindSettings,
+		Files: map[string][]byte{"settings.yaml": []byte("logLevel: debug\n")}}}}
+	var l BlockList
+	getJSON(t, mapServer(t, Options{Blocks: block.NewKernel(block.Options{Registry: history})})+"/api/block/list?kind=settings", http.StatusOK, &l)
+	if len(l.Blocks) != 1 || l.Blocks[0].Values["logLevel"] != "debug" {
+		t.Fatalf("history = %+v", l)
+	}
+	w := &fakeBlockWriter{}
+	o := Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
+	var p BlockPlan
+	postJSON(t, serveOptions(t, o)+"/api/block/plan", BlockChangeInput{Kind: "settings", Values: map[string]any{"profile": "govern"}}, http.StatusOK, &p)
+	if strings.Join(p.Changed, ",") != "profile,logLevel" || strings.Join(p.PersonKeys, ",") != "profile" || p.OwnedBy != "Argo CD Application argocd/pacto" {
+		t.Fatalf("settings plan = %+v", p)
+	}
+	if c := capabilitiesOf(t, o).Body; !c.Blocks || !c.SettingsWrite {
+		t.Fatalf("a local dashboard with block writes: %+v", c)
+	}
+	o.Auth = viewerAuth(false, AuthState{SignedIn: true})
+	if c := capabilitiesOf(t, o).Body; !c.Blocks || c.SettingsWrite {
+		t.Fatalf("a shared dashboard edits settings: %+v", c)
+	}
 }

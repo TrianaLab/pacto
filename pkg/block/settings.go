@@ -82,6 +82,24 @@ func DocumentOf(kind Kind) []byte {
 	return Kinds()[i].Document
 }
 
+// WholeDocumentKinds take their values as the kind's whole closed
+// document, with no block or start to fill.
+var WholeDocumentKinds = []Kind{KindSettings, KindPolicy, KindAgentAccess, KindLadder}
+
+// DocumentRef is the closed document of the whole-document kind r names
+// when r is only that kind's name (no tag, no digest), decoded; nil for any
+// other reference.
+func DocumentRef(r Ref) schemax.Doc {
+	if r.Version != "" || r.Digest != "" || !slices.Contains(WholeDocumentKinds, Kind(r.Repo)) {
+		return nil
+	}
+	var doc schemax.Doc
+	if json.Unmarshal(DocumentOf(Kind(r.Repo)), &doc) != nil {
+		return nil
+	}
+	return doc
+}
+
 // ChangedKeys are the dotted paths of the leaves that differ between was
 // and now, sorted: a scalar, a list or an empty object is a leaf.
 func ChangedKeys(was, now map[string]any) []string {

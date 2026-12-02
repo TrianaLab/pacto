@@ -524,8 +524,13 @@ func (k *Kernel) Get(ctx context.Context, r Ref) (Block, SetupIndex, error) {
 
 // resolve reads the block r pins: a reference with no digest is
 // BlockRefNotPinned and an unreadable one RegistryUnreadable, unless the
-// registry answered a refusal of its own.
+// registry answered a refusal of its own. The bare name of a whole-document
+// kind (settings, policy, agent-access, ladder) is that kind's own
+// document as the parameters, read with no registry.
 func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
+	if doc := DocumentRef(r); doc != nil {
+		return Block{Ref: r, Kind: Kind(r.Repo), Name: r.Repo, Params: doc}, nil
+	}
 	if k.o.Registry == nil {
 		return Block{}, noRegistry()
 	}

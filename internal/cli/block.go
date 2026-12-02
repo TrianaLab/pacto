@@ -166,12 +166,17 @@ its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
 (none when it declares none). --path narrows the answer to one field and
-the fields under it.`,
+the fields under it. The bare name of a whole-document kind (settings,
+policy, agent-access or ladder) reads that kind's own document, with no
+registry.`,
 		Example: `  # Explain the storageGi parameter of an offering
   pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
 
   # The setup steps of the dns-record offering on AWS
-  pacto block get offering/dns-record --registry ghcr.io/acme --setup aws`,
+  pacto block get offering/dns-record --registry ghcr.io/acme --setup aws
+
+  # Every installation setting, its type and its tier
+  pacto block get settings --detail schema`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {

@@ -1682,6 +1682,10 @@ export interface components {
             steps?: string;
             /** @description With detail suite: the block's own checks */
             suite?: components["schemas"]["Contract.Check"][] | null;
+            /** @description A settings declaration's values, in the settings history */
+            values?: {
+                [key: string]: unknown;
+            };
         };
         BlockList: {
             /** @description The blocks of this page you may see */
@@ -1713,6 +1717,8 @@ export interface components {
             name: string;
         };
         BlockPlan: {
+            /** @description For a document kind such as settings: the dotted keys the change changes */
+            changed?: string[] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
             /** @description The draft's other files, by path */
@@ -1725,6 +1731,10 @@ export interface components {
             name?: string;
             /** @description The codes only a person clears */
             needsPerson?: string[] | null;
+            /** @description For settings: the GitOps tool that applies Pacto's release; the declarations are then the change as code to commit there and publish writes nothing */
+            ownedBy?: string;
+            /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
+            personKeys?: string[] | null;
             refusals?: components["schemas"]["Refusal.Refusal"][] | null;
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
@@ -1816,6 +1826,10 @@ export interface components {
             setup?: string[] | null;
             /** @description Who signed the block, set only when its signature verified */
             signer?: string;
+            /** @description A settings declaration's values, in the settings history */
+            values?: {
+                [key: string]: unknown;
+            };
         };
         BlockerFix: {
             /** @description A shell command to run */
@@ -1853,6 +1867,8 @@ export interface components {
         CapabilitiesOutputBody: {
             /** @description What this caller's Kubernetes permissions leave out of the fleet views */
             auth: components["schemas"]["CapabilityAuth"];
+            /** @description The building-block routes (/api/block/*) are served */
+            blocks: boolean;
             /** @description This caller can plan creating a service from a golden path: the host creates and knows who the caller is */
             createService: boolean;
             /** @description This caller can plan declaring an inferred service: the host declares and knows who the caller is */
@@ -1873,6 +1889,8 @@ export interface components {
             observed: boolean;
             /** @description Where the configured developer portal creates a service; empty without one */
             portalCreateURL?: string;
+            /** @description This caller may plan and publish the installation's settings from this dashboard */
+            settingsWrite: boolean;
             /** @description The Metrics page has a stats repository to read */
             stats: boolean;
         };

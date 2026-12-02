@@ -171,15 +171,11 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	return c, err
 }
 
-// wholeDocumentKinds take their values as the kind's whole document, with
-// no block or start to fill.
-var wholeDocumentKinds = []block.Kind{block.KindSettings, block.KindPolicy, block.KindAgentAccess, block.KindLadder}
-
 // strayValues says edit sets values that fill nothing: no block is named,
 // the start is no golden path and the kind's values are not its whole
 // document.
 func strayValues(kind block.Kind, start *block.Start, edit *block.Edit) bool {
-	return edit != nil && edit.Block == nil && start.Name() != "golden-path" && !slices.Contains(wholeDocumentKinds, kind)
+	return edit != nil && edit.Block == nil && start.Name() != "golden-path" && !slices.Contains(block.WholeDocumentKinds, kind)
 }
 
 // accepting says c is an accept edit.
