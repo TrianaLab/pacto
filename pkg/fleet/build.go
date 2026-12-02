@@ -3741,7 +3741,9 @@ func lockBelongsElsewhere(l *lock.Lock) string {
 // several services in one domain is ambiguous rather than arbitrarily won. Only
 // when the own domain holds no match does a revision of another domain answer,
 // and only one read from the exact repository the oci:// ref names: an
-// organization's offerings under acme/offerings consumed by acme/invoices. The
+// organization's offerings under acme/offerings consumed by acme/invoices. A
+// revision with no domain (a working tree) never crosses: its registry twin
+// already answers for the service. The
 // repository and the digest together are the identity, so this invents no link.
 // Dependency resolution is untouched.
 // lockNote, when non-empty, explains why the revision's lock could not answer for
@@ -3759,7 +3761,7 @@ func resolveRefRevision(snap *FleetSnapshot, from *ContractRevision, ref contrac
 	for _, inScope := range []func(*ContractRevision) bool{
 		func(rev *ContractRevision) bool { return rev.Domain == from.Domain },
 		func(rev *ContractRevision) bool {
-			return repo != "" && rev.Domain != from.Domain && revisionReadFrom(rev, repo)
+			return repo != "" && from.Domain != "" && rev.Domain != from.Domain && revisionReadFrom(rev, repo)
 		},
 	} {
 		var match *ContractRevision
