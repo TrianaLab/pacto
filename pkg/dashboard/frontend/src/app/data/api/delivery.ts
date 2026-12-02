@@ -201,8 +201,9 @@ export function pactoLine(p: NonNullable<DlvModel['pacto']>): string {
   return `Pacto itself${p.hub ? `, on hub ${p.hub}` : ''} · ${plural(svcs, 'service')}, ${ver}`;
 }
 
-// The artifact's pull reference, as the mockup copies it; '' unless the repository, version and digest are all known.
-export const pullRef = (repo: string, ver: string, digest: string): string => (repo && ver && digest ? `oci://${repo}:${ver}@${digest}` : '');
+// The artifact's pull reference, as the mockup copies it: '' unless the repository and digest are known, the tag only
+// when the version is.
+export const pullRef = (repo: string, ver: string, digest: string): string => (repo && digest ? `oci://${repo}${ver ? `:${ver}` : ''}@${digest}` : '');
 
 // History newest first: every Stage's records, each named by its service, the version it moved to and the environment.
 export function historyOf(h: DeliveryHistory): HEntry[] {

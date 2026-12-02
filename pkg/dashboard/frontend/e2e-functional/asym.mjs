@@ -48,6 +48,9 @@ const fold = (key0) => {
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
+  // a pull reference is the fleet's data too: cut at 60 then 48 characters, its digest shows a few hex letters or none
+  // depending on the length of the repository, so one class on both sides (before <data rows>, which those letters hit)
+  if (k === 'button' && !key.includes(' > ') && /^Copy oci:\/\//.test(l)) return 'button:Copy oci://*';
   if (/^(button|link)$/.test(k) && /^[→⧗⏸●○◆]/.test(l)) return k + ':<data rows>';
   if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]/.test(l)) return k + ':<data rows>';
   // a copied URL is the fleet's data: cut at 48 characters, its shape follows the length of the names in it

@@ -1461,7 +1461,7 @@ func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, dig
 	if !ok {
 		var err error
 		if r, err = story.Revision(st.Spec.Service.Name, versionOf(st.Spec.Service.Name, digest)); err != nil || r.Digest == "" {
-			return delivery.Revision{Digest: digest, Err: "not a version in this demo"}
+			r = delivery.Revision{Digest: digest, Err: "not a version in this demo"}
 		}
 	}
 	r.Repository = deployRepository(st.Spec.Service.Name, r.Bundle)
@@ -1469,8 +1469,9 @@ func (d *demoDelivery) Describe(_ context.Context, st *delivery.StageObject, dig
 }
 
 // deployRepository is the repository a demo applier fetches service's
-// versions from, as delivery.ResolveRevision names the one it read: the
-// contract's publish.deploy artifact, else the story's deploy/<service>.
+// versions from, as delivery.ResolveRevision names the one it read even when
+// the artifact cannot be: the contract's publish.deploy artifact, else the
+// story's deploy/<service>.
 func deployRepository(service string, b *contract.Bundle) string {
 	if b != nil && b.Contract != nil && b.Contract.Publish != nil {
 		for _, a := range b.Contract.Publish.Artifacts {
