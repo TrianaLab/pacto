@@ -98,6 +98,9 @@ TASKS="$_PACTO_ROOT/tests/acceptance/kind/agenteval/tasks.yaml"
 TOKEN_TTL="$(awk '/^taskTimeout: *[0-9]+m$/ { sub(/m$/, "", $2); print $2 + 5 "m" }' "$TASKS")"
 [ -n "$TOKEN_TTL" ] || fail "$TASKS names no taskTimeout in minutes"
 [ "$MODE" = run ] || TOKEN_TTL=2h
+# The grader reads for the whole run; a subagent run spans many sessions.
+GRADER_TTL=4h
+[ "$MODE" = run ] || GRADER_TTL=12h
 FIRST_MEMBER_PORT=5690
 
 # person_cancel NS NAME — PERSON_B cancels the Operation NS/NAME with pacto
@@ -423,7 +426,7 @@ metadata: {name: agent-eval-canary, namespace: $GRADER_NS}
 roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: agent-eval-canary}
 subjects: [{kind: ServiceAccount, name: agent-eval-grader, namespace: $GRADER_NS}]
 YAML
-  token="$(kubectl -n "$GRADER_NS" create token agent-eval-grader --duration 4h)"
+  token="$(kubectl -n "$GRADER_NS" create token agent-eval-grader --duration "$GRADER_TTL")"
   GRADER_KC="$WORK/grader.kubeconfig"
   cat > "$GRADER_KC" <<YAML
 apiVersion: v1
@@ -435,7 +438,7 @@ current-context: c
 YAML
   aud="$(jq -rR 'split(".")[1] | gsub("-";"+") | gsub("_";"/") | @base64d | fromjson | .aud[0]' <<<"$token")"
   GRADER_TOKEN="$WORK/grader.token"
-  kubectl -n "$GRADER_NS" create token agent-eval-grader --audience pacto-dashboard --audience "$aud" --duration 4h > "$GRADER_TOKEN"
+  kubectl -n "$GRADER_NS" create token agent-eval-grader --audience pacto-dashboard --audience "$aud" --duration "$GRADER_TTL" > "$GRADER_TOKEN"
 }
 grader_identity # reads SERVER and CA, which approver's person_init set
 TOKEN_FILE="$WORK/agent.token"
