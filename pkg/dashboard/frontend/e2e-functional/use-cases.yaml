@@ -48,7 +48,7 @@ usecases:
     sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
     ops: [fleet-providers, fleet-entities]
     cli: [pacto block plan]
-    mcp: [pacto_catalog_revision]
+    mcp: [pacto_catalog_revision, pacto_create_infrastructure]
     stories: [461, 462, 515-S5, 515-S9, 515-S10, 515-S11]
     docs: [Create infrastructure]
   - id: UC-OFFER-ACCEPT
@@ -68,6 +68,7 @@ usecases:
     actions: [+ New offering, Retire offering, Delete offering, Copy reference, History, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
     cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block test]
+    mcp: [pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_test]
     stories: [463, 515-S5b, 515-S8, 512-S7b, 515-S13]
     docs: [Create infrastructure]
   - id: UC-GP-CREATE
@@ -78,7 +79,7 @@ usecases:
     sections: ['Golden paths']
     ops: [fleet-create-service, fleet-create-service-accept]
     cli: [pacto init]
-    mcp: [pacto_create_service]
+    mcp: [pacto_block_plan, pacto_block_publish]
     stories: [465, 515-S6]
     docs: [Describe a service]
   - id: UC-GP-ACCEPT
@@ -105,7 +106,7 @@ usecases:
     actions: [Check a change, Check another, Contract diff]
     sections: ['Change analysis']
     ops: [fleet-impact, fleet-impact-post, get-diff]
-    cli: [pacto impact, pacto diff, pacto ci, pacto validate]
+    cli: [pacto impact, pacto diff, pacto ci, pacto validate, pacto ci comment]
     mcp: [pacto_impact]
     stories: [471, 508-S3, 517-S4]
     docs: [Check a change in CI, See who a change affects]
@@ -117,7 +118,7 @@ usecases:
     sections: ['Delivery:', 'Delivery, redesigned', 'Delivery as a live map', 'Stage page']
     ops: [delivery-plan, delivery-propose, delivery-progress, delivery-inflight]
     cli: [pacto delivery, pacto delivery plan, pacto delivery propose, pacto delivery ladder, pacto delivery ladder confirm, pacto delivery status, pacto delivery types, pacto delivery candidates, pacto delivery targets, pacto delivery targets publish]
-    mcp: [pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_operation_types, pacto_delivery_status, pacto_delivery_candidates]
+    mcp: [pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_operation_types, pacto_delivery_status, pacto_delivery_candidates, pacto_promote]
     stories: [466, 511-S1, 511-S5, 511-S6, 514-S6, 511-S4]
     docs: [Deliver a change]
   - id: UC-APPROVE
@@ -184,7 +185,7 @@ usecases:
     actions: [Add a cluster, What Pacto found at install, hubcontrol plane]
     ops: [get-fleet-clusters, get-fleet-clusters-install]
     cli: [pacto cluster, pacto cluster approve, pacto cluster install, pacto cluster list, pacto cluster map-groups, pacto cluster remove]
-    mcp: [pacto_cluster_list]
+    mcp: [pacto_cluster_list, pacto_fleet_clusters]
     stories: [510-S5, 514-S1, 514-S2, 514-S3, 514-S4, 514-S5, 514-S7]
     docs: [Several clusters]
   - id: UC-CONNECT-SOURCE
@@ -272,7 +273,7 @@ usecases:
     routes: [home, service, offerings, build, delivery, settings]
     actions: [Agent prompt, '{ } Code']
     sections: ['Agent prompts', 'Agents:', 'One page header for every route']
-    cli: [pacto agent, pacto mcp]
+    cli: [pacto agent, pacto mcp, pacto skills]
     mcp: [pacto_capabilities, pacto_skill, pacto_schema]
     stories: [473, 510-S9, 510-S10, 515-S12]
   - id: UC-PUBLISH
@@ -344,7 +345,7 @@ usecases:
     sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'Mockup app', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
     ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller]
     cli: [pacto delivery caller, pacto fleet, pacto fleet overview, pacto fleet attention, pacto fleet status, pacto fleet map]
-    mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map]
+    mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map, pacto_investigate]
     stories: [457, 460, 509-S12]
     docs: [See who a change affects]
   - id: UC-MAP
@@ -422,7 +423,7 @@ usecases:
     sections: ['Metrics', 'Run records', 'Cost, read from OpenCost']
     ops: [get-stats, get-stats-records]
     cli: [pacto stats]
-    mcp: [pacto_stats]
+    mcp: [pacto_stats, pacto_feedback]
     stories: [468, 493-s3, 493-s4, 493-s5, 597]
     docs: [Investigate a problem]
   - id: UC-GLOSSARY
