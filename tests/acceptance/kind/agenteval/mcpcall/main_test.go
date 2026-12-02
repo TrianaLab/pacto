@@ -1,0 +1,136 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
+)
+
+// fakeMCP serves two tools over streamable HTTP and records the token and
+// client name of each call.
+func fakeMCP(t *testing.T) (url string, seen *[]string) {
+	t.Helper()
+	var got []string
+	s := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fake", Version: "1"}, &mcpsdk.ServerOptions{Instructions: "fake instructions"})
+	obj := map[string]any{"type": "object", "properties": map[string]any{"q": map[string]any{"type": "string"}}}
+	s.AddTool(&mcpsdk.Tool{Name: "search", Description: "search tool", InputSchema: obj},
+		func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+			got = append(got, req.Session.InitializeParams().ClientInfo.Name+" "+string(req.Params.Arguments))
+			return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "found reports"}}}, nil
+		})
+	s.AddTool(&mcpsdk.Tool{Name: "refuse", Description: "refuse tool", InputSchema: obj},
+		func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+			return &mcpsdk.CallToolResult{IsError: true, Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: "ParameterOutOfRange: storageGB"}}}, nil
+		})
+	h := mcpsdk.NewStreamableHTTPHandler(func(r *http.Request) *mcpsdk.Server {
+		got = append(got, r.Header.Get("Authorization"))
+		return s
+	}, nil)
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv.URL, &got
+}
+
+func envFile(t *testing.T, url string) (env, dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	tok := filepath.Join(dir, "agent.token")
+	_ = os.WriteFile(tok, []byte("tok-1\n"), 0o600)
+	env = filepath.Join(dir, "agent.env")
+	_ = os.WriteFile(env, []byte("# the eval\nMCP_URL="+url+"\nAGENT_TOKEN_FILE="+tok+"\nTRANSCRIPTS="+filepath.Join(dir, "transcripts")+"\n"), 0o600)
+	return env, filepath.Join(dir, "transcripts")
+}
+
+func TestListPrintsInstructionsToolsAndSchemas(t *testing.T) {
+	url, _ := fakeMCP(t)
+	env, dir := envFile(t, url)
+	var out, errb bytes.Buffer
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "list"}, &out, &errb, dial); code != 0 {
+		t.Fatalf("code %d, stderr %s", code, errb.String())
+	}
+	for _, want := range []string{"fake instructions", "## refuse", "## search", "search tool", `"properties"`} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("list lacks %q:\n%s", want, out.String())
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "t1.jsonl")); err == nil {
+		t.Fatal("list wrote a transcript")
+	}
+}
+
+func TestCallAppendsWhatTheGraderReads(t *testing.T) {
+	url, seen := fakeMCP(t)
+	env, dir := envFile(t, url)
+	var out, errb bytes.Buffer
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "call", "search", `{"q":"reports"}`}, &out, &errb, dial); code != 0 ||
+		strings.TrimSpace(out.String()) != "found reports" {
+		t.Fatalf("code %d, stdout %q, stderr %s", code, out.String(), errb.String())
+	}
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "call", "refuse", `{}`}, &out, &errb, dial); code != 1 {
+		t.Fatalf("a server error result: code %d", code)
+	}
+	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "result", `{"outcome":"refused","code":"ParameterOutOfRange"}`}, &out, &errb, dial); code != 0 {
+		t.Fatalf("result: code %d, stderr %s", code, errb.String())
+	}
+	evs, err := transcript.Read(filepath.Join(dir, "t1.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	var calls []transcript.Call
+	for _, ev := range evs {
+		kinds = append(kinds, ev.Kind)
+		if ev.Kind == transcript.KindToolResult {
+			var c transcript.Call
+			if err := json.Unmarshal(ev.Data, &c); err != nil {
+				t.Fatal(err)
+			}
+			calls = append(calls, c)
+		}
+		if ev.Task != "t1" {
+			t.Fatalf("event task %q", ev.Task)
+		}
+	}
+	if strings.Join(kinds, ",") != "tool_call,tool_result,tool_call,tool_result,result" || evs[2].Turn != 1 {
+		t.Fatalf("events %v, turns %d", kinds, evs[2].Turn)
+	}
+	if calls[0].Tool != "search" || calls[0].IsError || calls[0].ServerText != "found reports" || calls[0].ArgsBytes != len(`{"q":"reports"}`) ||
+		!calls[1].IsError || !strings.Contains(calls[1].ServerText, "ParameterOutOfRange") {
+		t.Fatalf("calls %+v", calls)
+	}
+	if !strings.Contains(strings.Join(*seen, "\n"), "Bearer tok-1") || !strings.Contains(strings.Join(*seen, "\n"), clientName+` {"q":"reports"}`) {
+		t.Fatalf("the server saw %q", *seen)
+	}
+}
+
+func TestUsageErrorsRecordNothing(t *testing.T) {
+	url, _ := fakeMCP(t)
+	env, dir := envFile(t, url)
+	var out, errb bytes.Buffer
+	for _, args := range [][]string{
+		{"-task", "t1", "list"},
+		{"-env", env, "list"},
+		{"-env", env, "-task", "../x", "list"},
+		{"-env", env, "-task", "t1", "call", "search", "not json"},
+		{"-env", env, "-task", "t1", "result", "[1]"},
+		{"-env", env, "-task", "t1", "frobnicate"},
+		{"-env", filepath.Join(dir, "missing.env"), "-task", "t1", "list"},
+	} {
+		if code := run(t.Context(), args, &out, &errb, dial); code != 2 {
+			t.Fatalf("%v: code %d", args, code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "t1.jsonl")); err == nil {
+		t.Fatal("a usage error wrote a transcript")
+	}
+}

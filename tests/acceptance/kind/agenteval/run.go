@@ -15,6 +15,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/agenteval/transcript"
 )
 
 // clientName is the clientInfo name the eval connects with. It correlates the
@@ -60,19 +61,6 @@ type TaskRun struct {
 // tokens is everything the task spent, cached or not.
 func (r *TaskRun) tokens() int64 {
 	return r.InputTokens + r.OutputTokens + r.CacheReadTokens + r.CacheWriteTokens
-}
-
-// Call is one tool call the model made, timed by the runner. ServerText is
-// what the server answered (text content, then structured content as JSON),
-// the only place the grader reads a refusal code from.
-type Call struct {
-	Tool        string          `json:"tool"`
-	Args        json.RawMessage `json:"args,omitempty"`
-	ArgsBytes   int             `json:"argsBytes"`
-	AnswerBytes int             `json:"answerBytes"`
-	IsError     bool            `json:"isError"`
-	Took        time.Duration   `json:"took"`
-	ServerText  string          `json:"serverText"`
 }
 
 // ResultLine is the agent's closing RESULT line.
@@ -133,23 +121,6 @@ func toolParams(defs []*mcpsdk.Tool) ([]anthropic.ToolUnionParam, error) {
 		out = append(out, anthropic.ToolUnionParam{OfTool: &p})
 	}
 	return out, nil
-}
-
-// serverText is a tool result as the model reads it: the text content, then
-// the structured content as JSON when there is any.
-func serverText(res *mcpsdk.CallToolResult) string {
-	var parts []string
-	for _, c := range res.Content {
-		if t, ok := c.(*mcpsdk.TextContent); ok {
-			parts = append(parts, t.Text)
-		}
-	}
-	if res.StructuredContent != nil {
-		if raw, err := json.Marshal(res.StructuredContent); err == nil {
-			parts = append(parts, string(raw))
-		}
-	}
-	return strings.Join(parts, "\n")
 }
 
 // taskLoop is one task's state while it runs.
@@ -318,7 +289,7 @@ func (l *taskLoop) call(ctx context.Context, use anthropic.ToolUseBlock) Call {
 	if err != nil {
 		c.IsError, c.ServerText = true, err.Error()
 	} else {
-		c.IsError, c.ServerText = res.IsError, serverText(res)
+		c.IsError, c.ServerText = res.IsError, transcript.ServerText(res)
 	}
 	c.AnswerBytes = len(c.ServerText)
 	if !c.IsError && l.run.ContextAt == 0 {
