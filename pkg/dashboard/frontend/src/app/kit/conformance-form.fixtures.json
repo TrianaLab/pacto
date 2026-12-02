@@ -1,0 +1,1301 @@
+[
+  {
+    "name": "out of range",
+    "form": "ParameterOutOfRange",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "region": "eu",
+      "storageGi": 900
+    },
+    "environments": {
+      "production": {
+        "storageGi": 900
+      }
+    },
+    "refusals": [
+      {
+        "code": "ParameterOutOfRange",
+        "path": "environments[production].values.storageGi",
+        "message": "environments[production].values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 500",
+        "closest": "500",
+        "cli": "set a value inside the offering's parameter space",
+        "mcp": "pacto_check"
+      },
+      {
+        "code": "ParameterOutOfRange",
+        "path": "values.storageGi",
+        "message": "values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 500",
+        "closest": "500",
+        "cli": "set a value inside the offering's parameter space",
+        "mcp": "pacto_check"
+      }
+    ]
+  },
+  {
+    "name": "unknown key",
+    "form": "ParameterNotDeclared",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "region": "eu",
+      "storegeGi": 20
+    },
+    "refusals": [
+      {
+        "code": "ParameterNotDeclared",
+        "path": "values.storegeGi",
+        "message": "values.storegeGi is not a parameter of this offering",
+        "closest": "storageGi",
+        "cli": "remove the field or pick one the offering declares",
+        "mcp": "pacto_check"
+      }
+    ]
+  },
+  {
+    "name": "class not offered",
+    "form": "ClassNotOffered",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "class": "xl",
+      "region": "eu"
+    },
+    "refusals": [
+      {
+        "code": "ClassNotOffered",
+        "path": "values.class",
+        "message": "values.class names a class this offering does not offer: use one of small, large",
+        "closest": "small",
+        "cli": "pick a class the offering offers",
+        "mcp": "pacto_check"
+      }
+    ]
+  },
+  {
+    "name": "contract field per environment",
+    "form": "n/a",
+    "field": "engine",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "region": "eu"
+    },
+    "environments": {
+      "production": {
+        "engine": "postgres"
+      }
+    },
+    "refusals": [
+      {
+        "code": "TierNotTunable",
+        "path": "environments[production].values.engine",
+        "message": "environments[production].values.engine is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable",
+        "cli": "set the field in configurations[].values and publish a new version",
+        "mcp": "pacto_check"
+      }
+    ]
+  },
+  {
+    "name": "sensitive value inline",
+    "form": "ParameterSensitive",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "password": "hunter2",
+      "region": "eu"
+    },
+    "refusals": [
+      {
+        "code": "ParameterSensitive",
+        "path": "values.password",
+        "message": "values.password is sensitive: set it through a Secret reference, never a literal",
+        "cli": "set the field from a Secret reference",
+        "mcp": "pacto_check"
+      }
+    ]
+  },
+  {
+    "name": "required parameter missing",
+    "form": "ParameterRequired",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "class": "small"
+    },
+    "refusals": [
+      {
+        "code": "ParameterRequired",
+        "path": "values.region",
+        "message": "values.region is required by this offering and has no value",
+        "cli": "set the parameter the path names",
+        "mcp": "pacto_check"
+      }
+    ]
+  },
+  {
+    "name": "UI exposed without login",
+    "form": "UIExposedWithoutLogin",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "region": "eu",
+      "ui": {
+        "expose": true,
+        "route": "web"
+      }
+    },
+    "refusals": [
+      {
+        "code": "UIExposedWithoutLogin",
+        "path": "values.ui.login",
+        "message": "values.ui.login is required by a rule of this offering: name an oidc-auth configuration in ui.login, or leave ui.expose off",
+        "cli": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+        "mcp": "pacto_check"
+      }
+    ]
+  },
+  {
+    "name": "offering not accepted",
+    "form": "OfferingNotAccepted",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "region": "eu"
+    },
+    "refusals": [
+      {
+        "code": "OfferingNotAccepted",
+        "path": "offerings[postgresql]",
+        "message": "postgresql is not an offering you may consume here: pacto fleet offerings --consumable lists those you may",
+        "cli": "pacto fleet offerings",
+        "mcp": "pacto_fleet_search"
+      }
+    ]
+  },
+  {
+    "name": "offering acceptance unknown",
+    "form": "OfferingAcceptanceUnknown",
+    "schema": {
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "visibility": {
+            "const": "public"
+          }
+        },
+        "required": [
+          "visibility"
+        ]
+      },
+      "properties": {
+        "class": {
+          "enum": [
+            "small",
+            "large"
+          ],
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "engine": {
+          "enum": [
+            "postgres"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "identityProvider": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "identity-providers"
+        },
+        "issuer": {
+          "maxLength": 63,
+          "type": "string",
+          "x-pacto-allowed": "issuers"
+        },
+        "name": {
+          "maxLength": 253,
+          "type": "string",
+          "x-pacto-allowed": "domains"
+        },
+        "password": {
+          "type": "string",
+          "writeOnly": true
+        },
+        "region": {
+          "type": "string",
+          "x-pacto-tier": "tunable"
+        },
+        "storageGi": {
+          "maximum": 500,
+          "minimum": 10,
+          "type": "integer",
+          "x-pacto-tier": "tunable"
+        },
+        "tls": {
+          "additionalProperties": false,
+          "properties": {
+            "certificate": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "ui": {
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "expose": {
+                "const": true
+              }
+            },
+            "required": [
+              "expose"
+            ]
+          },
+          "properties": {
+            "expose": {
+              "type": "boolean"
+            },
+            "login": {
+              "maxLength": 63,
+              "type": "string"
+            },
+            "route": {
+              "maxLength": 63,
+              "type": "string"
+            }
+          },
+          "then": {
+            "description": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
+            "required": [
+              "login"
+            ],
+            "x-pacto-refusal": "UIExposedWithoutLogin"
+          },
+          "type": "object"
+        },
+        "visibility": {
+          "enum": [
+            "public",
+            "internal"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "region"
+      ],
+      "then": {
+        "description": "name a certificate configuration in tls.certificate, or make the route internal",
+        "required": [
+          "tls"
+        ],
+        "x-pacto-refusal": "PublicRouteWithoutTLS"
+      },
+      "type": "object"
+    },
+    "values": {
+      "region": "eu"
+    },
+    "refusals": [
+      {
+        "code": "OfferingAcceptanceUnknown",
+        "path": "offerings[postgresql]",
+        "message": "Pacto could not confirm postgresql is consumable: the offerings list is partial",
+        "cli": "pacto fleet offerings",
+        "mcp": "pacto_fleet_search"
+      }
+    ]
+  }
+]

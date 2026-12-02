@@ -142,7 +142,7 @@ func main() {
 	opts.Declare = declarer
 	// Plan and publish building blocks from Build (source_offering.go): the
 	// offering kind plans in the tab; a publish is refused, nobody signs.
-	opts.Blocks = demoBlocks()
+	opts.Blocks = demoBlocks(byRef)
 	opts.BlockWrites = demoBlockWriter{opts.Blocks}
 	// Create a service from the golden path's page (source_create_service.go):
 	// nobody signs, so Save draft keeps a draft-<n> in the tab.

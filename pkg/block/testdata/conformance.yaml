@@ -9,7 +9,9 @@
 # for NamespaceNotOwned integrations/kubernetes/internal/admission/offeringonly),
 # after_apply (TestConformanceAfterApply,
 # integrations/kubernetes/internal/observer) and mcp (TestConformanceMCP,
-# internal/mcp); form and kind land with the stories that own them. A story
+# internal/mcp), form (TestConformanceForm: pkg/dashboard records what POST
+# /api/block/check answers, and the dashboard's SchemaForm.svelte.test.ts
+# replays it through the form); kind lands with the story that owns it. A story
 # that adds a code appends its row, and one that adds a kind names it in a
 # row's kinds (internal/cli TestBlockToolsCoverEveryKind).
 # check reads no installation list: a field closed against one is a note

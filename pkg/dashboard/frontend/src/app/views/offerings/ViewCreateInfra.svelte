@@ -4,7 +4,8 @@
   // services a person may request for, and every parameter is a control within its schema field, checked as the server
   // checks it (the refusal code shows inline). Review the change previews the contract change from the server's snippet
   // with those values; the impact, publishing the request and what follows arrive with the platform builder's plan
-  // (510-S10), so those steps say so and nothing is written. The Code view holds the snippet the server writes.
+  // (510-S10), so those steps say so and nothing is written. The Code view holds the snippet the server writes. The values
+  // are SchemaForm over the offering's input_schema: POST /api/block/check judges them, never this page (M10b).
   import { untrack } from 'svelte';
   import Fig from '../../kit/Fig.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -13,9 +14,10 @@
   import PageHeader from '../../PageHeader.svelte';
   import OffPicker from './OffPicker.svelte';
   import BuiltBy from './BuiltBy.svelte';
+  import SchemaForm, { valuesOf } from '../../kit/SchemaForm.svelte';
   import { withQ, pathOf, detailHref, GLOSS } from '../../kit/kit.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
-  import { lockedWhy, planPreview, refusalOf, serviceChoices, type Off, type SvcChoice, type Tune } from '../../data/api/offerings.ts';
+  import { checkValues, configsOf, inputSchemaOf, planPreview, serviceChoices, type Off, type SvcChoice, type Tune } from '../../data/api/offerings.ts';
   import type { Route } from '../../router.ts';
 
   let { off, offerings, name, route }: { off: Off | null; offerings: Off[]; name: string; route: Route } = $props();
@@ -43,23 +45,30 @@
   }
   $effect(() => { if (s === 1) untrack(() => suggest(svc)); });
 
-  // The values, one per parameter: from the address (p.<path>), the schema's default or, for a required range with none,
-  // its minimum; an optional field with no default stays empty, so the request leaves it out. A value the schema accepts goes
-  // into the address on change, so Review the change and a shared link carry it; a refused one stays here with its code.
+  // The values, one per parameter, from the address (p.<path>); the form starts an empty one at its schema default. A value
+  // goes into the address on change, so Review the change and a shared link carry it, and the check judges it there too.
   const qk = (t: Tune) => 'p.' + t.k;
-  const start = (t: Tune, v: string | null) => v ?? t.def ?? (t.p?.required && t.range ? String(t.range[0]) : '');
-  let vals = $state<Record<string, string>>(untrack(() => Object.fromEntries((off?.tune ?? []).map((t) => [t.k, start(t, route.query.get(qk(t)))]))));
-  // an address that changes a value while the page stays mounted (a shared link, Back) sets it; a value only typed here
-  // and refused stays until the address itself changes that parameter
+  let vals = $state<Record<string, string>>(untrack(() => Object.fromEntries((off?.tune ?? []).flatMap((t) => { const v = route.query.get(qk(t)); return v == null ? [] : [[t.k, v]]; }))));
+  // an address that changes a value while the page stays mounted (a shared link, Back) sets it
   let seen: Record<string, string | null> = untrack(() => Object.fromEntries((off?.tune ?? []).map((t) => [t.k, route.query.get(qk(t))])));
   $effect(() => {
-    for (const t of off?.tune ?? []) { const v = route.query.get(qk(t)); if (v !== seen[t.k]) { seen[t.k] = v; untrack(() => (vals[t.k] = start(t, v))); } }
+    for (const t of off?.tune ?? []) { const v = route.query.get(qk(t)); if (v !== seen[t.k]) { seen[t.k] = v; if (v != null) untrack(() => (vals[t.k] = v)); } }
   });
-  const errs = $derived(Object.fromEntries((off?.tune ?? []).map((t) => [t.k, lockedWhy(t) ? null : refusalOf(t, vals[t.k] ?? '')])));
-  const setVal = (t: Tune, v: string) => { vals[t.k] = v; if (!refusalOf(t, v)) location.hash = withQ(pathOf(), { [qk(t)]: v.trim() }); };
-  const eid = (t: Tune) => 'ci-e-' + t.k.replace(/\W+/g, '-');
+  const setVal = (k: string, v: string) => (location.hash = withQ(pathOf(), { ['p.' + k]: v.trim() }));
+  const cfgs = $derived(off ? configsOf(off).map((c) => ({ ...c, schema: inputSchemaOf(c.tune) })) : []);
+  const checker = (ref: string) => (ref ? (values: Record<string, unknown>) => checkValues(ref, values) : null);
   const plan = $derived(off ? planPreview(off, vals) : '');
-  const refused = $derived(Object.values(errs).filter((e) => e).length);
+  // Review the change asks the check once for the values the address holds: refused counts what it answered, null when no
+  // check ran (the values are then not checked, never fine)
+  let refused = $state<number | null | undefined>(undefined);
+  let rseq = 0;
+  $effect(() => {
+    if (s !== 2) return;
+    const held = untrack(() => vals), my = ++rseq;
+    const runs = cfgs.map((c) => (c.ref ? checkValues(c.ref, valuesOf(c.schema, { ...Object.fromEntries(c.tune.flatMap((t) => (t.def == null ? [] : [[t.k, t.def]]))), ...held })) : Promise.reject(new Error('no pinned reference'))));
+    refused = undefined;
+    Promise.all(runs).then((r) => { if (my === rseq) refused = r.flat().length; }, () => { if (my === rseq) refused = null; });
+  });
 </script>
 
 {#if !off && s > 0}
@@ -75,14 +84,10 @@
     <div class="ci-body">
       {#if s === 0}<OffPicker {offerings} {svc} />
       {:else if s === 1 && off}
-        <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}><label class="fld"><span>For service</span><input name="svc" list="ci-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={setSvc}><small>Your services first; any service you may change is accepted</small><datalist id="ci-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label><p class="more">Environments arrive with the platform map: the values below apply wherever the service runs.</p><fieldset class="fld ci-envv"><legend>Values</legend>{#each off.tune as t (t.k)}{@const why = lockedWhy(t)}{@const er = errs[t.k]}{@const tier = t.p?.tier === 'contract' ? 'set once, the same in every environment' : ''}
-          {#if why}<label class="fld"><span>🔒︎ {t.k}</span><input name={qk(t)} value="" placeholder="set by the platform" disabled aria-describedby={eid(t)}><small id={eid(t)}>Locked: {why}</small></label>
-          {:else if t.kind === 'enum'}<label class="fld"><span>{t.k}</span><select name={qk(t)} value={vals[t.k]} aria-invalid={er ? 'true' : undefined} aria-describedby={eid(t)} onchange={(e) => setVal(t, (e.target as HTMLSelectElement).value)}>{#each t.vals ?? [] as x (x)}<option value={x}>{x}</option>{/each}</select><small id={eid(t)}>{tier}</small></label>
-          {:else}<label class="fld"><span>{t.k}</span><input name={qk(t)} type={t.kind === 'range' || t.p?.type === 'integer' || t.p?.type === 'number' ? 'number' : 'text'} min={t.range?.[0] ?? t.p?.minimum} max={t.range?.[1] ?? t.p?.maximum} step={t.p?.type === 'integer' ? 1 : undefined} value={vals[t.k]} placeholder={t.kind === 'any' ? t.type : undefined} autocomplete="off" spellcheck="false" aria-invalid={er ? 'true' : undefined} aria-describedby={eid(t)} oninput={(e) => (vals[t.k] = (e.target as HTMLInputElement).value)} onchange={(e) => setVal(t, (e.target as HTMLInputElement).value)}><small id={eid(t)}>{#if t.range}{t.range[0]} to {t.range[1]}{tier ? '; ' : ''}{/if}{tier}</small></label>{/if}
-          {#if er}<p class="ferr" role="alert" data-err={t.k}><b>{er.code}</b> {er.msg}</p>{/if}{/each}</fieldset></form><p class="more">Only the offering's parameters can be set; Pacto checks each value against the offering's schema, and anything else is refused.</p>
+        <form class="form" data-ciform="1" onsubmit={(e) => e.preventDefault()}><label class="fld"><span>For service</span><input name="svc" list="ci-svcs" value={svc} autocomplete="off" bind:this={svcIn} oninput={(e) => suggest((e.target as HTMLInputElement).value)} onchange={setSvc}><small>Your services first; any service you may change is accepted</small><datalist id="ci-svcs">{#each svcs as c (c.n)}<option value={c.n}>{c.team}</option>{/each}</datalist></label><p class="more">Environments arrive with the platform map: the values below apply wherever the service runs.</p>{#each cfgs as c (c.name)}<SchemaForm schema={c.schema} bind:vals check={checker(c.ref)} onset={setVal} unchecked="The offering names no pinned reference here, so Pacto cannot check these values: they are not checked." />{/each}</form><p class="more">Only the offering's parameters can be set; Pacto checks each value against the offering's schema, and anything else is refused.</p>
       {:else if s === 2 && off}
         {#if refused}<div class="callout warn" role="alert"><b>Fix {refused === 1 ? 'one value' : `${refused} values`} first.</b> <a href={stepHref(1)}>Back to the choices</a></div>
-        {:else}<p class="lede">The request is a change to {svc || "the service"}'s own contract. Nothing exists until it passes the gate.</p>{#if plan}<pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot preview the change.</p>{/if}<p class="more">A preview, built from the snippet the server writes for {off.n}: this page writes nothing. Checking and publishing the request arrive with the platform builder's plan (510-S10).</p>{/if}
+        {:else}{#if refused === null}<p class="more" role="status" data-checked="0">Pacto could not check these values, so they are not checked.</p>{/if}<p class="lede">The request is a change to {svc || "the service"}'s own contract. Nothing exists until it passes the gate.</p>{#if plan}<pre class="code" data-plan="1">{`# pacto.yaml of ${svc || 'the service'}\n${plan}`}</pre>{:else}<p class="more">The provider of {off.n} writes no snippet, so Pacto cannot preview the change.</p>{/if}<p class="more">A preview, built from the snippet the server writes for {off.n}: this page writes nothing. Publishing the request arrives with the platform builder's plan (510-S10).</p>{/if}
       {:else}
         <div class="empty" data-arrives="510-S10"><b>{CI2[s]} arrives with the platform builder's plan</b><span>You cannot plan, check or publish a request from this page yet. Add the snippet in Code to the service's contract: the change goes through the gate like any other contract change.</span></div>
       {/if}

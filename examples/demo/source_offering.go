@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"strings"
 	"testing/fstest"
@@ -228,7 +230,7 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 	}
 	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}, NoDraft: demoOfferingNoDraft}
 	from := block.ParseRef(w.From)
-	k := demoBlocks()
+	k := demoBlocks(nil)
 	planned, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindOffering, Name: name, Registry: registry, Version: in.Version, Owner: in.Owner,
 		Start: &block.Start{Inferred: &from}})
 	if r, ok := refusal.As(err); ok {
@@ -322,10 +324,45 @@ func demoOfferingSources() map[string]demoXRD {
 }
 
 // demoBlocks is the tab's block kernel: it plans the offering kind with
-// demoOfferingPlanner, as the accept page does, and reads no registry.
-func demoBlocks() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}})
+// demoOfferingPlanner, as the accept page does, and reads the bundles of
+// the tab's fleet by their pinned reference (nil reads no registry), so
+// POST /api/block/check judges a request's values as an installation does.
+func demoBlocks(byRef map[string]*contract.Bundle) *block.Kernel {
+	o := block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}}
+	if byRef != nil {
+		o.Registry = embedBlocks(byRef)
+	}
+	return block.NewKernel(o)
 }
+
+// embedBlocks reads the fleet's bundles as blocks, by repository and
+// digest (the fleet's resolved references).
+// ponytail: pinned reads only; it lists nothing and names no head, so a plan
+// judges a new name free as it did with no registry.
+type embedBlocks map[string]*contract.Bundle
+
+func (g embedBlocks) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
+	b := g[contract.OCIScheme+r.Repo+"@"+r.Digest]
+	if b == nil {
+		return block.Block{}, fmt.Errorf("%w: no bundle %s in the demo fleet", block.ErrNotFound, r)
+	}
+	files := map[string][]byte{}
+	_ = fs.WalkDir(b.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files[p], _ = fs.ReadFile(b.FS, p)
+		}
+		return nil
+	})
+	return block.FromBundle(r, b.Contract, files), nil
+}
+
+func (embedBlocks) List(context.Context, block.ListQuery) (block.ListPage, error) {
+	return block.ListPage{}, errors.New("the demo lists no blocks")
+}
+
+func (embedBlocks) Head(context.Context, string) (string, error) { return "", nil }
+
+func (embedBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
 
 // demoBlockWriter serves POST /api/block/plan and /api/block/publish in the
 // tab through demoBlocks: a plan is the kernel's, under the demo registry

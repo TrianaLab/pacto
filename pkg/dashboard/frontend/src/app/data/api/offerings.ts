@@ -7,6 +7,7 @@ import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList,
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { stateOf } from './entity.ts';
+import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 
 type Param = components['schemas']['Fleet.OfferingParameter'];
 // p is the schema field the parameter comes from (bounds, pattern, tier, sensitive); an inferred offering's classes have none
@@ -60,30 +61,38 @@ export function shapeOf(ps: readonly Param[] | null | undefined): { fixed: strin
 // secret the platform supplies, so the form never sets or shows it.
 export const lockedWhy = (t: Tune) => (t.p?.sensitive ? 'sensitive: its value comes from a secret the platform supplies, never from the request' : '');
 
-// A value checked against the parameter's schema field, as the server's refusal: its code and what is allowed. null when
-// the schema accepts it (an empty optional value is no value).
-export type Refusal = { code: 'ParameterOutOfRange' | 'ParameterRequired'; msg: string };
-export function refusalOf(t: Tune, raw: string): Refusal | null {
-  const v = raw.trim(), p = t.p;
-  if (!v) return p?.required ? { code: 'ParameterRequired', msg: `${t.k} needs a value.` } : null;
-  const out = (msg: string): Refusal => ({ code: 'ParameterOutOfRange', msg });
-  if (t.kind === 'enum') return t.vals?.includes(v) ? null : out(`${t.k} is one of ${(t.vals ?? []).join(', ')}.`);
-  const num = t.kind === 'range' || p?.type === 'integer' || p?.type === 'number';
-  if (num) {
-    const n = Number(v);
-    if (!Number.isFinite(n)) return out(`${t.k} is a number.`);
-    if (p?.type === 'integer' && !Number.isInteger(n)) return out(`${t.k} is a whole number.`);
-    const lo = p?.minimum ?? p?.exclusiveMinimum ?? t.range?.[0], hi = p?.maximum ?? p?.exclusiveMaximum ?? t.range?.[1];
-    const below = lo != null && (p?.minimum == null && p?.exclusiveMinimum != null ? n <= lo : n < lo);
-    const above = hi != null && (p?.maximum == null && p?.exclusiveMaximum != null ? n >= hi : n > hi);
-    if (below || above) return out(lo != null && hi != null ? `${t.k} goes from ${lo} to ${hi}.` : lo != null ? `${t.k} is at least ${lo}.` : `${t.k} is at most ${hi}.`);
-    return null;
+// An offering's parameters as the input_schema SchemaForm draws (#600, M10b): every field of its providers' closed
+// configuration schemas by dotted path, with its type, values, bounds, default, tier and writeOnly as the API reads them.
+// The form judges nothing from it: POST /api/block/check does.
+export function inputSchemaOf(tune: readonly Tune[]): JsonSchema {
+  const root: JsonSchema = { type: 'object', additionalProperties: false, properties: {} };
+  for (const t of tune) {
+    const ks = t.k.split('.'); let m = root;
+    for (const k of ks.slice(0, -1)) m = (m.properties![k] ??= { type: 'object', additionalProperties: false, properties: {} });
+    const p = t.p, leaf: JsonSchema = {
+      type: p?.type || (t.kind === 'range' ? 'number' : 'string'),
+      ...(t.vals && p?.type !== 'boolean' ? { enum: t.vals } : {}),
+      ...(p?.minimum != null ? { minimum: p.minimum } : {}), ...(p?.maximum != null ? { maximum: p.maximum } : {}),
+      ...(p?.exclusiveMinimum != null ? { exclusiveMinimum: p.exclusiveMinimum } : {}), ...(p?.exclusiveMaximum != null ? { exclusiveMaximum: p.exclusiveMaximum } : {}),
+      ...(t.def != null ? { default: t.def } : {}), ...(p?.sensitive ? { writeOnly: true } : {}), ...(p?.tier === 'tunable' || !p ? { 'x-pacto-tier': 'tunable' } : {}),
+    };
+    m.properties![ks.at(-1)!] = leaf;
+    if (p?.required) (m.required ??= []).push(ks.at(-1)!);
   }
-  if (p?.minLength != null && v.length < p.minLength) return out(`${t.k} has at least ${p.minLength} characters.`);
-  if (p?.maxLength != null && v.length > p.maxLength) return out(`${t.k} has at most ${p.maxLength} characters.`);
-  if (p?.pattern) { let re: RegExp | null = null; try { re = new RegExp(p.pattern, 'u'); } catch { re = null; } if (re && !re.test(v)) return out(`${t.k} must match ${p.pattern}.`); }
-  return null;
+  return root;
 }
+
+// The configurations a request sets values on, each with the pinned reference POST /api/block/check judges them against
+// and the parameters that belong to it; one with no pinned reference cannot be checked here.
+export function configsOf(o: Pick<Off, 'tune' | 'snippet'>): { name: string; ref: string; tune: Tune[] }[] {
+  const cfgs = o.snippet?.entries?.configurations ?? [];
+  if (cfgs.length <= 1) return [{ name: cfgs[0]?.name ?? '', ref: cfgs[0]?.ref ?? '', tune: o.tune }];
+  return cfgs.map((c) => ({ name: c.name, ref: c.ref ?? '', tune: o.tune.filter((t) => !t.p?.configuration || t.p.configuration === c.configuration) }));
+}
+
+// What POST /api/block/check answers for values set once on the block ref pins.
+export const checkValues = (ref: string, values: Record<string, unknown>): Promise<Refusal[]> =>
+  api.blockCheck({ ref, values }).then((c) => (c.refusals ?? []).map((r) => ({ code: r.code, path: r.path, message: r.message })));
 
 // The contract change a request makes, previewed from the server's snippet: its text up to the configurations block, then
 // each configuration entry with the server's values skeleton and the chosen values set at their paths. Pacto writes
@@ -101,7 +110,7 @@ export function planPreview(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<strin
     const values: Record<string, unknown> = JSON.parse(JSON.stringify(c.values ?? {})); // a copy (the page hands in a state proxy, which structuredClone refuses)
     for (const t of o.tune) {
       if (lockedWhy(t) || (cfgs.length > 1 && t.p?.configuration && t.p.configuration !== c.configuration)) continue;
-      const v = (vals[t.k] ?? t.def ?? '').trim(); if (!v || refusalOf(t, v)) continue;
+      const v = (vals[t.k] ?? t.def ?? '').trim(); if (!v) continue;
       const ks = t.k.split('.'); let m = values;
       for (const k of ks.slice(0, -1)) m = (m[k] && typeof m[k] === 'object' ? m[k] : (m[k] = {})) as Record<string, unknown>;
       m[ks.at(-1)!] = scalar(t, v);

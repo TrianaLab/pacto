@@ -51,7 +51,7 @@ func (emptyRegistry) Tags(context.Context, string) ([]string, error) { return ni
 // inferred offering in the tab through the block routes, and a publish of the
 // reviewed plan answers that the tab signs nothing; a moved plan is stale.
 func TestDemoBlockWriterPlansAndRefusesThePublish(t *testing.T) {
-	w := demoBlockWriter{demoBlocks()}
+	w := demoBlockWriter{demoBlocks(nil)}
 	var r *http.Request // the tab's handler records no request
 	from := block.ParseRef(demoOfferingRepository + "@" + demoXBucket.digest())
 	c := block.Change{Kind: block.KindOffering, Name: "xbucket", Version: "0.1.0", Owner: "team-storage", Start: &block.Start{Inferred: &from}}

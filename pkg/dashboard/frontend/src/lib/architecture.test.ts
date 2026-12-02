@@ -1220,6 +1220,25 @@ describe('the ported dashboard (#600)', () => {
   it('renders no raw HTML', () => expect(port.filter((f) => /\{@html\b/.test(f.body)).map((f) => f.rel)).toEqual([]));
 });
 
+// noHandWrittenBlockValidation (#600, M10b; the building-block system): a block parameter's control comes from its
+// input_schema through SchemaForm, and POST /api/block/check judges its value. No other port file gives a control a bound
+// or reads one to judge a value; the catalog's adapter (offerings.ts) only turns the API's parameters into that schema
+// and the cards' figures.
+describe('noHandWrittenBlockValidation', () => {
+  const port = files.filter((f) => PORT.test(f.rel) && !/\.test\.ts$/.test(f.rel));
+  const OWN = new Set(['app/kit/SchemaForm.svelte', 'app/data/api/offerings.ts']);
+  const BOUND_ATTR = /<(?:input|select|textarea)\b[^>]*\s(?:min|max|pattern|minlength|maxlength)=/;
+  const BOUND_READ = /\.(?:minimum|maximum|exclusiveMinimum|exclusiveMaximum|minLength|maxLength)\b|\.p\??\.pattern\b/;
+  const bad = (body: string) => BOUND_ATTR.test(body) || BOUND_READ.test(body);
+  it('catches a bound on a control and a bound read to judge a value', () => {
+    expect([bad('<input name="p.x" min={t.range?.[0]}>'), bad('if (n > p.maximum) return out()'), bad('<input name="q">')]).toEqual([true, true, false]);
+  });
+  it('gives no control a bound and reads none outside SchemaForm and the catalog adapter', () => {
+    expect(port.some((f) => f.rel === 'app/kit/SchemaForm.svelte' && bad(f.body))).toBe(true);
+    expect(port.filter((f) => !OWN.has(f.rel) && bad(f.body)).map((f) => f.rel)).toEqual([]);
+  });
+});
+
 describe('the ported dashboard data layer (#600, M3)', () => {
   const port = files.filter((f) => PORT.test(f.rel));
   // the raw network and backend path rules of the first describe scan every file under src/, the port's data layer included

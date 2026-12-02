@@ -6,12 +6,13 @@ const accept = vi.fn();
 const declare = vi.fn();
 const declareAccept = vi.fn();
 const entities = vi.fn();
-vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b) } }));
+const blockCheck = vi.fn();
+vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (q: unknown) => entities(q), fleetCreateService: (b: unknown) => plan(b), fleetCreateServiceAccept: (b: unknown) => accept(b), fleetDeclare: (b: unknown) => declare(b), fleetDeclareAccept: (b: unknown) => declareAccept(b), blockCheck: (b: unknown) => blockCheck(b) } }));
 const { ui } = await import('../../ui.svelte.ts');
 const { default: Area } = await import('./Area.svelte');
 const { route } = await import('../../router.ts');
 import type { Catalog, Off } from '../../data/api/offerings.ts';
-const { shapeOf, refusalOf, planPreview } = await import('../../data/api/offerings.ts');
+const { shapeOf, planPreview, inputSchemaOf } = await import('../../data/api/offerings.ts');
 
 const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const off = (o: Partial<Off>): Off => ({ n: 'postgresql', key: 'postgresql', v: '17.0.0', prov: 'declared', pub: 'ci@acme', src: 'provided by postgresql', xrd: false, fixed: [], tune: [{ k: 'size', kind: 'enum', vals: ['small', 'large'], def: 'small' }], life: 'supported', consumers: 8, hidden: 0, requestable: true, ...o });
@@ -25,7 +26,7 @@ const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', 
 
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities]) f.mockReset(); });
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck]) f.mockReset(); });
   const show = (hash: string, props: Record<string, unknown>) => {
     location.hash = hash;
     const r = route(hash);
@@ -105,42 +106,51 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('#ci-svcs option')].map((o) => [(o as HTMLOptionElement).value, o.textContent])).toEqual([['pay-agent', 'payments-team'], ['payments-service', 'payments-team']]);
   });
 
-  it('makes every tunable parameter a control within its schema, locks a sensitive one and previews the change with the values', async () => {
+  it('makes every parameter a control of its input_schema, locks a sensitive one, shows what the check refuses and previews the change', async () => {
     entities.mockResolvedValue({ entities: [] });
+    blockCheck.mockImplementation(async (b: { values: { storageGi?: number } }) => ({ ref: '', refusals: (b.values.storageGi ?? 0) > 1000 ? [{ code: 'ParameterOutOfRange', path: 'values.storageGi', message: 'storageGi 5000 is above the maximum 1000', cli: '' }] : [] }));
     show('#/offerings/postgresql/create?step=1&svc=gifts', { catalog: cat, off: pg });
     expect([field('size').tagName, field('storageGi').type, field('storageGi').min, field('storageGi').max, field('highAvailability').tagName, field('backups.retentionDays').value]).toEqual(['SELECT', 'number', '10', '1000', 'SELECT', '7']);
-    expect([...field('highAvailability').options].map((o) => o.value)).toEqual(['true', 'false']);
+    expect([...field('highAvailability').options].map((o) => o.value)).toEqual(['', 'true', 'false']);
     expect(field('adminPassword').disabled).toBe(true);
     expect(field('adminPassword').closest('label')?.textContent).toContain('Locked: sensitive');
     set('size', 'large');
     expect(location.hash).toContain('p.size=large');
-    set('storageGi', '200');
-    expect(location.hash).toContain('p.storageGi=200');
     set('highAvailability', 'true');
-    set('storageGi', '5000', 'input');
-    expect(document.querySelector('.ferr[data-err="storageGi"]')?.textContent).toBe('ParameterOutOfRange storageGi goes from 10 to 1000.');
-    expect(field('storageGi').getAttribute('aria-invalid')).toBe('true');
     set('storageGi', '5000');
-    expect(location.hash).toContain('p.storageGi=200');
+    await new Promise((r) => setTimeout(r, 300)); await settle();
+    expect(blockCheck).toHaveBeenLastCalledWith({ ref: 'oci://r/postgresql:17.0.1', values: { size: 'large', storageGi: 5000, highAvailability: true, 'backups': { retentionDays: 7 } } });
+    expect(document.querySelector('.ferr[data-err="storageGi"]')?.textContent).toBe('ParameterOutOfRange storageGi 5000 is above the maximum 1000');
+    expect(field('storageGi').getAttribute('aria-invalid')).toBe('true');
     set('storageGi', '300');
+    await new Promise((r) => setTimeout(r, 300)); await settle();
     expect(document.querySelector('.ferr')).toBeNull();
-    // Review the change, on the same mounted page: the server's snippet with the chosen values, and nothing written
+    // Review the change: the check judges the values the address holds, and the server's snippet carries them
     unmount(app!); app = undefined;
     show(location.hash.replace('step=1', 'step=2'), { catalog: cat, off: pg });
+    await settle();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
     const yaml = document.querySelector('[data-plan]')?.textContent ?? '';
     expect(yaml).toContain('# pacto.yaml of gifts\ndependencies:');
     expect(yaml).toContain('    values:\n      size: "large"\n      storageGi: 300\n      highAvailability: true\n      backups:\n        retentionDays: 7\n');
     expect(yaml).not.toContain('adminPassword');
   });
 
-  it('refuses a value the schema does not allow with the server code', () => {
-    const [size, gi, , days] = pg.tune;
-    expect(refusalOf(gi, '9')?.code).toBe('ParameterOutOfRange');
-    expect(refusalOf(gi, '10.5')?.msg).toBe('storageGi is a whole number.');
-    expect(refusalOf(gi, '')?.code).toBe('ParameterRequired');
-    expect(refusalOf(days, '')).toBeNull();
-    expect(refusalOf(size, 'huge')?.msg).toBe('size is one of small, medium, large.');
-    expect(refusalOf(size, 'medium')).toBeNull();
+  it('says Review the change is not checked when no check can run, never that the values are fine', async () => {
+    entities.mockResolvedValue({ entities: [] });
+    blockCheck.mockRejectedValue(new Error('no registry'));
+    show('#/offerings/postgresql/create?step=2&svc=gifts&p.storageGi=5000', { catalog: cat, off: pg });
+    await settle();
+    expect(document.querySelector('[data-checked="0"]')?.textContent).toBe('Pacto could not check these values, so they are not checked.');
+  });
+
+  it('draws the input_schema from the parameters: nested by path, required, tier and writeOnly as the API reads them', () => {
+    const s = inputSchemaOf(pg.tune);
+    expect(s.required).toEqual(['size', 'storageGi']);
+    expect(s.properties!.storageGi).toEqual({ type: 'integer', minimum: 10, maximum: 1000, 'x-pacto-tier': 'tunable' });
+    expect(s.properties!.backups.properties!.retentionDays).toMatchObject({ type: 'integer', minimum: 1, maximum: 35, default: '7' });
+    expect(s.properties!.adminPassword).toEqual({ type: 'string', writeOnly: true });
+    expect(s.properties!.highAvailability).toEqual({ type: 'boolean', default: 'false' });
   });
 
   it('previews from the values the page holds as state (a proxy), never failing to copy them', () => {
