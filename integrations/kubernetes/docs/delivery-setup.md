@@ -236,6 +236,16 @@ flowchart LR
   production may run in another cluster. When Pacto cannot tell, the verdict
   is Unknown. A hand-written automatic
   production Stage whose service declares no readiness now asks a person.
+  `pacto.vulnerabilities` runs after `pacto.readiness` on a Stage that sets
+  `gates.vulnerabilities` (`minSeverity`: `critical`, `high`, `medium` or
+  `low`; `maxScanAge`, default `168h`). It reads the signed SBOMs, scans and
+  VEX statements attached to each image the version deploys. A finding at or
+  above `minSeverity` that no trusted VEX statement or unexpired exception
+  covers fails with `VulnerabilityBlocksPromotion`; the promote is rejected.
+  No SBOM or scan, a stale scan or only unsigned evidence reads Unknown with
+  `VulnerabilityUnknown`, `ScanTooOld` or `EvidenceUnsigned` and holds the
+  promote for a person. A version that deploys no image passes. See
+  [Know who a vulnerability affects](../../vulnerabilities.md#the-stage-gate).
 - After: the Pacto contract check counts only when
   `status.evaluatedRevision` names this version's contract digest and the
   current workload generation. `Compliant` and `Warning` pass, `NonCompliant`

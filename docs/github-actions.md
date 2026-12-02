@@ -29,6 +29,7 @@ when it bumps the pin. A development build writes the major tag, such as
 | --- | --- | --- | --- |
 | `plan` | a pull request | `pacto ci`, then the comment, the check run, the job summary and the plan artifact | `contents: read`, `packages: read`, `pull-requests: write`, `checks: write` |
 | `publish` | a push to the default branch | `pacto ci --publish` | `contents: read`, `packages: write`, `id-token: write` |
+| `scan` | a `schedule` you add ([scheduled scans](#scheduled-scans)) | `pacto ci scan` | `contents: read`, `packages: write`, `id-token: write` |
 
 The workflow grants nothing (`permissions: {}`) and each job takes only its
 own map. An action cannot split permissions between its steps, so the caller
@@ -37,8 +38,8 @@ splits them between jobs: a pull-request run never holds `packages: write` or
 for the check run; without them the action writes the job summary and
 workflow-command annotations, and the plan still gates the job.
 
-Only `publish` holds `id-token: write`. GitHub mints the OIDC token for that
-job, and the Pacto CLI exchanges it with Sigstore for a short-lived
+Only `publish` and `scan` hold `id-token: write`. GitHub mints the OIDC token
+for those jobs, and the Pacto CLI exchanges it with Sigstore for a short-lived
 certificate. The certificate names your own workflow, so a Stage trusts the
 publisher rule `pacto` derives for your repository.
 
@@ -101,6 +102,34 @@ change with nothing to fix shrinks it to one line.
 `command: setup` installs `pacto` and puts it on `PATH`, verified the same
 way. A service that builds with ko, Jib or buildpacks runs `command: setup`,
 its build and `command: publish` in a job of its own.
+
+## Scheduled scans
+
+New vulnerabilities appear after a release, so the scans of what runs age. A
+scheduled job keeps them younger than a Stage's
+[vulnerability gate](vulnerabilities.md#the-stage-gate) allows. It runs
+`pacto ci scan` with the publish permissions, rescans the newest and running
+versions from their signed SBOMs and attaches the checkout's VEX documents.
+`pacto ci init` does not write it; add it beside the caller:
+
+```yaml
+on:
+  schedule:
+    - cron: '17 4 * * *'
+permissions: {}
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions: {contents: read, packages: write, id-token: write}
+    steps:
+      - uses: trianalab/pacto@<commit-sha> # vX.Y.Z
+        with:
+          command: scan
+          dashboard-url: https://pacto.acme.internal
+```
+
+`dashboard-url` names the fleet snapshot that lists the versions running
+anywhere; without it the job rescans the newest versions only.
 
 ## Move from pacto-actions
 

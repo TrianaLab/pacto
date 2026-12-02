@@ -73,3 +73,5 @@ nothing and its notes name each image, which reads Unknown. New
 vulnerabilities appear after a release, so run
 [`pacto ci scan`](../cli-reference.md#pacto-ci-scan) on a daily schedule: it
 scans the newest and running versions again from their signed SBOMs.
+[Know who a vulnerability affects](../vulnerabilities.md) shows who each
+finding affects.
