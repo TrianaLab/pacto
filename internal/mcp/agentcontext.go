@@ -86,16 +86,17 @@ func AgentContext(s func(string) bool) string {
 
 const agentContextIntro = `# Pacto for agents
 
-Pacto gives agents the organizational context of a platform: who owns each
-service, what it offers, what it depends on and where it runs. It is a
-contractual layer over the tools a platform already runs, with three equal
-pillars:
+Pacto is the control plane for what agents and people change in your
+platform: every change goes through a contract and is planned and checked
+against who it affects before it applies. It is a contractual layer over the
+tools a platform already runs, in three steps:
 
-- Context: owners, domains, consumers, dependencies, offerings and
-  environments, read from contracts, registries, clusters and evidence.
-- Breaking-change impact: which consumers a change affects before it ships.
-- Delivery and infrastructure: promotions and infrastructure only through
-  offerings; every change planned and checked before it applies.
+- See: the operational context of each service (owners, domains, consumers,
+  dependencies, offerings and environments), read from contracts,
+  registries, clusters and evidence.
+- Gate: which consumers a change affects, checked before it ships.
+- Deliver: promotions and infrastructure only through offerings; every
+  change planned and checked before it applies.
 
 ## The model
 
