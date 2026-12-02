@@ -64,6 +64,10 @@ type BlockCaller struct {
 	// read it (PactoRelease), whose managers tell whether a GitOps tool
 	// applies Pacto's release; nil when none was read.
 	Release *workloadmanager.Object
+	// Managed reads the objects Pacto manages (relation managed) a
+	// settings plan that lowers the profile must hand over first; nil when
+	// no inventory is configured, which refuses the lowering.
+	Managed func(context.Context) (block.TouchedPage, error)
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen

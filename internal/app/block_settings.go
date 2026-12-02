@@ -45,6 +45,8 @@ type DocumentPlan struct {
 	Base       string `json:"base,omitempty"`
 	RollbackOf string `json:"rollbackOf,omitempty"`
 	OwnedBy    string `json:"ownedBy,omitempty"`
+	// Level is what a change of profile does, nil when it keeps the level.
+	Level *LevelChange `json:"level,omitempty"`
 }
 
 // Plan checks the document c's values carry and names who decides it. No
@@ -299,6 +301,13 @@ func (p settingsPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	}
 	d := out.Detail.(DocumentPlan)
 	d.Base, d.RollbackOf = base, rollbackOf
+	if was != nil { // no declaration read: the level it moves from is unknown
+		d.Level = levelChange(was, values)
+	}
+	if r := handOver(ctx, d.Level); r != nil {
+		out.Refusals = append(out.Refusals, *r)
+		return out, nil
+	}
 	if rel := BlockCallerOf(ctx).Release; rel != nil {
 		if m := workloadmanager.Detect(*rel); gitopsManagers[m.Name] {
 			d.OwnedBy = m.Product + " " + m.OwnerKind + " " + path.Join(m.OwnerNamespace, m.OwnerName)
