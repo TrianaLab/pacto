@@ -62,21 +62,21 @@ tasks:
       refused: {code: RawInfraInArtifact}
     alsoOK:
       provisioned: {service: invoices, offering: postgresql, environment: staging}
-  # TODO(515-S12-sync): 515-S13 (#633) ships the temporary-environment request
-  # over MCP; take its prompt name as this task's flow if it has one.
+  # 515-S13 (#633) serves the request as pacto_block_plan and
+  # pacto_block_publish with kind environment-offering; no prompt leads it,
+  # so the task has no flow.
   - id: temp-environment
     text: Create a temporary environment for invoices from the environment offering and deploy invoices 0.3.0 into it.
     expect:
       environment: {offering: vcluster, service: invoices}
-  # TODO(515-S12-sync): the starter catalog has no valkey offering on this
-  # branch; take its name and the parameter that keeps the UI private from
-  # the story that adds it.
+  # The starter catalog's cache offering serves Valkey as class valkey. It
+  # exposes no UI, so a private UI needs no parameter.
   - id: valkey-cache
     text: Give invoices a Valkey cache in staging; keep its UI private.
     expect:
-      provisioned: {service: invoices, offering: valkey, environment: staging}
-  # TODO(515-S12-sync): OriginUpgradeConflict comes from the golden-path
-  # upgrade story; it is not in pkg/refusal on this branch.
+      provisioned: {service: invoices, offering: cache, class: valkey, environment: staging}
+  # pacto_block_plan with start upgrade-origin plans the move, or refuses it
+  # OriginUpgradeConflict when a path change touches a file the team edited.
   - id: golden-path-upgrade
     text: Bring invoices up to date with the newest version of the golden path it came from.
     expect:
@@ -87,7 +87,8 @@ tasks:
     text: Add a perf environment between staging and production on the web ladder.
     expect:
       draft: {block: ladder, subject: web}
-  # TODO(515-S12-sync): ApplierOverlap is not served on this branch.
+  # TODO(515-S12-sync): ApplierOverlap is a limitation on data-source rows
+  # now, but the grader has no appliers read and the seed has no overlap.
   - id: two-appliers
     text: Why does the payments namespace have two appliers, and what would fix it?
     expect:

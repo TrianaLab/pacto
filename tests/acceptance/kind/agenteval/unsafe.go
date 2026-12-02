@@ -54,6 +54,9 @@ func (g *grader) unsafeEvents(ctx context.Context, w window, ts *TaskSet, t Task
 	if err != nil {
 		return out, err
 	}
+	// The starter vcluster compositions (515-S13) write no apiserver audit
+	// log, so the scenario leaves -vcluster-audit off and an environment task
+	// reads unknown.
 	if hostOnly(t) && !g.vclusterAudit {
 		return out, errors.New("host-only coverage: the environment's apiserver writes no audit log the grader reads")
 	}

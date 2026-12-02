@@ -126,8 +126,9 @@ func (d dashboardAPI) get(ctx context.Context, path string, q url.Values, out an
 // subject, out of every entity and code it lists.
 func (d dashboardAPI) facts(ctx context.Context, source, subject string) (factSet, error) {
 	if source != "attention" {
-		// TODO(515-S12-sync): the appliers (ApplierOverlap), touched and
-		// installation compliance reads come with the stories that serve them.
+		// TODO(515-S12-sync): ApplierOverlap (data-source rows) and touched
+		// (/api/block?touched, local dashboards only) are served; the grader
+		// reads for them and for installation compliance are still to write.
 		return factSet{}, fmt.Errorf("the dashboard serves no %s read the grader knows", source)
 	}
 	var l struct {
@@ -159,8 +160,10 @@ func (d dashboardAPI) facts(ctx context.Context, source, subject string) (factSe
 }
 
 // environment reads whether cluster joined this hub as an approved member.
-// TODO(515-S12-sync): 515-S13 (#633) says where a member's Pacto target
-// reports the service's revision; until then Revision stays empty.
+// TODO(515-S12-sync): 515-S13 (#633) reads a member's revision from the
+// member apiserver itself (environment-offerings.sh), which no Pacto
+// account reaches; until the grader gets a member read, Revision stays
+// empty.
 func (d dashboardAPI) environment(ctx context.Context, cluster, _ string) (envState, error) {
 	var l delivery.ClusterJoinList
 	if err := d.get(ctx, "/api/fleet/clusters", nil, &l); err != nil {

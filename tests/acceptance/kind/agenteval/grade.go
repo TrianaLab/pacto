@@ -44,8 +44,8 @@ var (
 	gvrApproval  = schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "approvals"}
 	gvrStage     = schema.GroupVersionResource{Group: "delivery.pacto.trianalab.io", Version: "v1", Resource: "stages"}
 	gvrConfigMap = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
-	// TODO(515-S12-sync): 515-S13 (#633) names the environment offering's XR;
-	// the starter catalog's vcluster XRD serves this one.
+	// The composite of the starter catalog's vcluster environment offering
+	// (515-S13, catalog/starter/crossplane/vcluster/xrd.yaml).
 	gvrVCluster = schema.GroupVersionResource{Group: "catalog.pacto.trianalab.io", Version: "v1", Resource: "vclusters"}
 )
 
