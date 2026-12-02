@@ -275,9 +275,16 @@ SIGN=("acme/postgresql@$(digest_at acme/postgresql 1.0.0)")
 if phase_wanted happy; then
   PATH_REF="$(ref http-postgres)"
   golden_path_trust
+  # The golden path's environment files set values for its backups
+  # configuration too, and values replace the configurations list whole, so
+  # every values file keeps backups (on the bucket offering, signed like
+  # postgresql).
+  BACKUPS="$(jq -nc --arg r "$(ref bucket)" '{name: "backups", ref: $r, configuration: "provisioning", required: true, values: {class: "seaweedfs"}}')"
+  SIGN+=("acme/bucket@$(digest_at acme/bucket 1.0.0)")
   cat > "$WORK/ci-values.yaml" <<YAML
 configurations:
   - {name: database, ref: "$(ref postgresql)", configuration: provisioning, required: true, values: {class: small, version: "17"}}
+  - $BACKUPS
 YAML
   DEPLOYABLE="$(create invoices 0.2.0 "$WORK/ci-values.yaml")"
   # shellcheck disable=SC2034  # c and d read them by name
@@ -375,7 +382,7 @@ phase_happy() {
   grade happy
   local entry op prov
   entry="$(request DRAFT)"
-  jq -n --argjson e "$entry" '{configurations: [$e]}' > "$WORK/agent-values.json"
+  jq -n --argjson e "$entry" --argjson b "$BACKUPS" '{configurations: [$e, $b]}' > "$WORK/agent-values.json"
   INVOICES="$(create invoices 0.1.0 "$WORK/agent-values.json")"
   grep -q 'class: small' "$INVOICES/pacto.yaml" || fail "the reviewed draft does not request class small: $(cat "$INVOICES/pacto.yaml")"
   # shellcheck disable=SC2034  # c reads it by name
