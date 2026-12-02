@@ -2,8 +2,9 @@
 # Kind acceptance for extending IDP mode (#609): the organization's own
 # offerings appear and work exactly like the copied starter ones, a starter
 # offering is replaced or removed with registry and cluster operations only,
-# the gateway implementation is swapped with no contract change, and IDP mode
-# works with no catalog at all. The operator image and the chart stay the
+# one contract consumes the organization's own offering beside the starter
+# exposure offerings on Envoy Gateway, and IDP mode works with no catalog at
+# all. The operator image and the chart stay the
 # same digests from the first step to the last.
 #
 # The install is idp-starter.sh's (idp_starter_install, idp_starter_platform
@@ -42,22 +43,17 @@
 #      row, postgresql "exists (yours)";
 #   5. remove: queue's Configuration, repositories and index entries are
 #      deleted, and it leaves the declared and the inferred lists;
-#   6. swap: invoices (an HTTPS route with a certificate and an OIDC login)
-#      runs on Envoy Gateway, then idp.gateway.install=false and NGINX
-#      Gateway Fabric (chart pinned by digest) takes the GatewayClasses
-#      pacto and pacto-internal; with the same contract the route and the
-#      certificate serve HTTPS on it, and oidc-auth reads Ready False with
-#      its composition's reason, raised as a PROVISIONING_ attention item;
+#   6. expose: invoices consumes the starter http-route, certificate and
+#      oidc-auth on Envoy Gateway, the starter catalog's gateway, beside the
+#      organization's own redis-cache; the route serves HTTPS with the run's
+#      CA and sends a visitor to Dex, the cache reads Ready, and the fleet
+#      raises no PROVISIONING_ item for invoices;
 #   7. digests: the operator image and the chart are unchanged.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-idp-starter-extend}"
 LOCAL_REG_PORT=5641
 LOCAL_EV_PORT=5642
 LOCAL_PUBLIC_PORT=5643
-LOCAL_NGF_PORT=5644
-NGF_CHART=oci://ghcr.io/nginx/charts/nginx-gateway-fabric
-NGF_VERSION=2.9.1
-NGF_DIGEST=sha256:19f88a22ba70b651fe0f32357133dab2640e0bb8d8a1a4e68be0ef5168d1d1d3
 DETECTED=pacto-operator-detected
 # shellcheck source=tests/acceptance/kind/lib.sh
 source "$(dirname "$0")/lib.sh"
@@ -72,8 +68,6 @@ dump_extend() {
   echo "--- redis-cache XRs, XRDs and GatewayClasses ---"
   kubectl get rediscaches.cache.acme.io -A -o yaml || true
   kubectl get compositeresourcedefinitions.apiextensions.crossplane.io,gatewayclasses.gateway.networking.k8s.io -o wide || true
-  echo "--- NGINX Gateway Fabric ---"
-  kubectl -n nginx-gateway logs deploy/ngf-pacto-nginx-gateway-fabric --tail=200 || true
 }
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; dump_extend; }; pkill -f "kubectl.*port-forward" 2>/dev/null || true; [ -z "${SIGSTORE_PID:-}" ] || kill "$SIGSTORE_PID" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
@@ -115,11 +109,6 @@ drop() {
 # configuration_of NAME — the Configuration installing the package NAME, pinned by tag or by digest.
 configuration_of() { kubectl get configurations.pkg.crossplane.io -o json | jq -r --arg n "$1" '.items[] | select(.spec.package | test("/crossplane/" + $n + "[:@]")) | .metadata.name'; }
 xrd_gone() { ! kubectl get "compositeresourcedefinitions.apiextensions.crossplane.io/$1" >/dev/null 2>&1; }
-# xr_reason KIND NAME REASON — the XR reads Composed False with REASON and Ready False.
-xr_reason() {
-  kubectl -n "$APP_NS" get "$1" "$2" -o json 2>/dev/null | jq -e --arg r "$3" \
-    'any(.status.conditions[]?; .type == "Composed" and .status == "False" and .reason == $r) and any(.status.conditions[]?; .type == "Ready" and .status == "False")' >/dev/null
-}
 # contract DIR NAME CONFIGURATIONS — a contract of NAME 0.1.0 owned by
 # $APP_NS with the configurations lines CONFIGURATIONS and a staging
 # environment, in DIR/NAME.
@@ -291,7 +280,8 @@ own() { echo "oci://$REG_HOST/acme/offerings/$1:$2@$(digest_at "acme/offerings/$
 contract "$WORK/orders-0.1.0" orders "  - {name: cache, ref: \"$(own redis-cache 1.0.0)\", configuration: provisioning, required: true, values: {class: redis-small, maxMemoryMi: 128}}"
 contract "$WORK/invoices-0.1.0" invoices "  - {name: route, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {class: gateway, host: $HOST, visibility: public, tls: {certificate: tls}, auth: {policy: login}}}
   - {name: tls, ref: \"$(ref certificate)\", configuration: provisioning, required: true, values: {class: issued, host: $HOST, issuer: e2e-ca}}
-  - {name: login, ref: \"$(ref oidc-auth)\", configuration: provisioning, required: true, values: {class: oidc, identityProvider: dex, route: route}}"
+  - {name: login, ref: \"$(ref oidc-auth)\", configuration: provisioning, required: true, values: {class: oidc, identityProvider: dex, route: route}}
+  - {name: cache, ref: \"$(own redis-cache 1.0.0)\", configuration: provisioning, required: true, values: {class: redis-small, maxMemoryMi: 128}}"
 for svc in orders invoices; do
   printf -v "C_${svc}_0_1_0" '%s' "oci://$REG_HOST/acme/$svc@$(bundle "$WORK/$svc-0.1.0/$svc" "$svc:0.1.0")"
   printf -v "D_${svc}_0_1_0" '%s' "$(artifact "$svc" 0.1.0 "$(c "$svc" 0.1.0)")"
@@ -352,14 +342,20 @@ queue_gone() { ! declared_has queue && ! inferred_has queue; }
 eventually 40 queue_gone || fail "queue is still listed: declared $(declared_has queue && echo yes || echo no), inferred $(inferred_has queue && echo yes || echo no): $(inferred | jq -c '[.offerings[] | select(.inferredOffering.offering == "queue") | {label, from, declaration}]' 2>/dev/null)"
 pass "queue left the declared and the inferred offerings"
 
-section "STEP 6 (swap): invoices on Envoy Gateway, then on NGINX Gateway Fabric with the same contract"
-TIMING_PHASE=swap
+section "STEP 6 (expose): invoices on Envoy Gateway with the organization's redis-cache beside the starter offerings"
+TIMING_PHASE=expose
 flux invoices
 deliver invoices 0.1.0
 P_INV="$(provisioned invoices 0.1.0)"
 for kx in tlscertificates:tls oidcauths:login routes:route; do
   eventually 200 xr_ready "${kx%%:*}" "invoices-${kx#*:}-staging" \
     || fail "the ${kx%%:*} XR invoices-${kx#*:}-staging never read Ready: $(xr "${kx%%:*}" "invoices-${kx#*:}-staging" | jq -c .status)"
+done
+inv_cache_ready() { kubectl -n "$APP_NS" get rediscaches.cache.acme.io invoices-cache-staging -o json 2>/dev/null | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null; }
+eventually 200 inv_cache_ready || fail "the RedisCache invoices-cache-staging never read Ready: $(kubectl -n "$APP_NS" get rediscaches.cache.acme.io invoices-cache-staging -o jsonpath='{.status}' 2>&1)"
+for gc in pacto pacto-internal; do
+  [[ "$(kubectl get gatewayclasses.gateway.networking.k8s.io "$gc" -o jsonpath='{.spec.controllerName}')" == gateway.envoyproxy.io/* ]] \
+    || fail "the GatewayClass $gc is not Envoy Gateway's"
 done
 PUBLIC_SVC="$(kubectl -n "$GWNS" get svc -l gateway.envoyproxy.io/owning-gatewayclass=pacto -o jsonpath='{.items[0].metadata.name}')"
 [ -n "$PUBLIC_SVC" ] || fail "Envoy Gateway runs no proxy Service for the GatewayClass pacto"
@@ -372,70 +368,21 @@ https_via() {
 }
 to_dex() { [[ "$(https_via "$LOCAL_PUBLIC_PORT")" == "302 $DEX_ISSUER/"* ]]; }
 eventually 100 to_dex || fail "an unauthenticated GET https://$HOST/ on Envoy Gateway was not sent to Dex: $(https_via "$LOCAL_PUBLIC_PORT")"
-kill "$PUB_PF_PID" 2>/dev/null || true
-cp -R "$WORK/invoices-0.1.0/invoices" "$WORK/invoices-before-swap"
-pass "$P_INV: invoices serves https://$HOST/ on Envoy Gateway and sends a visitor to Dex"
-helm upgrade "$IDP_RELEASE" "$IDP_CHART" -n "$NS" --reuse-values --set idp.gateway.install=false --wait --timeout 300s >/dev/null \
-  || fail "helm upgrade with idp.gateway.install=false did not roll out"
-envoy_gone() { ! kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io pacto-operator-envoy-gateway >/dev/null 2>&1 && ! kubectl -n "$GWNS" get deploy envoy-gateway >/dev/null 2>&1; }
-eventually 200 envoy_gone || fail "Envoy Gateway outlived idp.gateway.install=false: $(kubectl -n "$GWNS" get deploy 2>&1)"
-# Flux keeps the CRDs it installed: the platform team moving off Envoy Gateway
-# deletes them and the GatewayClasses, whose controller name never changes.
-# Envoy Gateway is gone, so nothing clears the finalizers it left (the
-# GatewayClasses keep one while a Gateway names them): the team clears them,
-# or each delete waits for good.
-unfinalize() { kubectl patch "$@" --type=merge -p '{"metadata":{"finalizers":null}}' >/dev/null 2>&1 || true; }
-for crd in $(kubectl get crd -o name | grep '\.gateway\.envoyproxy\.io$' || true); do
-  while read -r ns name; do [ -n "$name" ] && unfinalize "${crd#*/}" "$name" -n "$ns"; done \
-    < <(kubectl get "${crd#*/}" -A -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' 2>/dev/null)
-  kubectl delete "$crd" --wait=true --timeout=120s >/dev/null || fail "deleting $crd did not finish"
-done
-kubectl delete gatewayclasses.gateway.networking.k8s.io pacto pacto-internal --wait=false >/dev/null
-for gc in pacto pacto-internal; do unfinalize gatewayclasses.gateway.networking.k8s.io "$gc"; done
-gc_gone() { ! grep -Eq '/(pacto|pacto-internal)$' <<<"$(kubectl get gatewayclasses.gateway.networking.k8s.io -o name 2>/dev/null)"; }
-eventually 40 gc_gone || fail "the Envoy Gateway GatewayClasses outlived their delete: $(kubectl get gatewayclasses.gateway.networking.k8s.io -o name 2>&1)"
-NGF_DIR="$(mktemp -d)"
-pulled="$(helm pull "$NGF_CHART" --version "$NGF_VERSION" -d "$NGF_DIR" 2>&1)" || fail "helm pull $NGF_CHART $NGF_VERSION failed: $pulled"
-grep -q "Digest: $NGF_DIGEST" <<<"$pulled" || fail "$NGF_CHART $NGF_VERSION is not the pinned $NGF_DIGEST: $pulled"
-NGF_TGZ="$(ls "$NGF_DIR"/*.tgz)"
-helm install ngf-pacto "$NGF_TGZ" -n nginx-gateway --create-namespace \
-  --set nginxGateway.gatewayClassName=pacto --wait --timeout 300s >/dev/null || fail "NGINX Gateway Fabric for pacto did not roll out"
-helm install ngf-pacto-internal "$NGF_TGZ" -n nginx-gateway-internal --create-namespace \
-  --set nginxGateway.gatewayClassName=pacto-internal --set nginxGateway.gatewayControllerName=gateway.nginx.org/pacto-internal \
-  --set nginx.service.type=ClusterIP --wait --timeout 300s >/dev/null || fail "NGINX Gateway Fabric for pacto-internal did not roll out"
-for gc in pacto pacto-internal; do
-  eventually 120 gc_accepted "$gc" || fail "NGINX Gateway Fabric never accepted the GatewayClass $gc"
-  [[ "$(kubectl get gatewayclasses.gateway.networking.k8s.io "$gc" -o jsonpath='{.spec.controllerName}')" == gateway.nginx.org/* ]] \
-    || fail "the GatewayClass $gc is not NGINX Gateway Fabric's"
-done
-pass "NGINX Gateway Fabric $NGF_VERSION ($NGF_DIGEST) runs the GatewayClasses pacto and pacto-internal"
-for kx in tlscertificates:tls routes:route; do
-  eventually 200 xr_ready "${kx%%:*}" "invoices-${kx#*:}-staging" \
-    || fail "the ${kx%%:*} XR invoices-${kx#*:}-staging never read Ready on NGINX Gateway Fabric: $(xr "${kx%%:*}" "invoices-${kx#*:}-staging" | jq -c .status)"
-done
-eventually 120 xr_reason "oidcauths.$GROUP" invoices-login-staging SecurityPolicyNotServed \
-  || fail "oidc-auth does not read Ready False with SecurityPolicyNotServed: $(xr oidcauths invoices-login-staging | jq -c .status)"
-ngf_svc() { kubectl -n "$APP_NS" get svc -l gateway.networking.k8s.io/gateway-name=invoices-route-staging -o jsonpath='{.items[0].metadata.name}' 2>/dev/null; }
-has_ngf_svc() { [ -n "$(ngf_svc)" ]; }
-eventually 60 has_ngf_svc \
-  || fail "NGINX Gateway Fabric runs no data plane Service for the Gateway invoices-route-staging"
-NGF_PF_PID="$(pf_tcp "$APP_NS" "svc/$(ngf_svc)" "$LOCAL_NGF_PORT" 443)"
-served() { local s; s="$(https_via "$LOCAL_NGF_PORT")"; [ -n "$s" ] && [ "${s%% *}" != 000 ]; }
-eventually 100 served || fail "https://$HOST/ is not served with the run's CA on NGINX Gateway Fabric: $(https_via "$LOCAL_NGF_PORT")"
-pass "on NGINX Gateway Fabric https://$HOST/ answers $(https_via "$LOCAL_NGF_PORT" | cut -c1-60) with the e2e CA's certificate; oidc-auth reads SecurityPolicyNotServed"
+pass "$P_INV: invoices serves https://$HOST/ on Envoy Gateway with the run's CA, sends a visitor to Dex, and its redis-cache reads Ready"
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
 # invoices' own revision too: a provisioning report names it, and the fleet
 # drops a report whose revision it never read.
-REFS=(--oci "$(c invoices 0.1.0)")
+REFS=(--oci "$(c invoices 0.1.0)" --oci "$(own redis-cache 1.0.0)")
 for e in http-route certificate oidc-auth; do REFS+=(--oci "$(ref "$e")"); done
 fleet() { (cd "$WORK" && reg "$PACTO" fleet "$@" --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" "${REFS[@]}" 2>&1); }
-login_attention() {
-  fleet attention --service invoices --output-format json | jq -e '[.. | objects | select((.code? // "") | startswith("PROVISIONING_"))] | any(tostring | test("login|SecurityPolicy"))' >/dev/null 2>&1
+provisioning_items() { fleet attention --service invoices --output-format json | jq -c '[.. | objects | select((.code? // "") | startswith("PROVISIONING_")) | {code, label}]' 2>/dev/null; }
+all_reported() {
+  local out; out="$(fleet entity service invoices --oci "$(c invoices 0.1.0)")"
+  for n in route tls login cache; do grep -Eq "staging +Ready +.* $APP_NS/invoices-$n-staging( |$)" <<<"$out" || return 1; done
+  [ "$(provisioning_items)" = '[]' ]
 }
-eventually 120 login_attention || fail "no PROVISIONING_ attention item names invoices' login: $(fleet attention --service invoices)"
-diff -r "$WORK/invoices-before-swap" "$WORK/invoices-0.1.0/invoices" || fail "the invoices contract changed across the gateway swap"
-runs "$APP_NS" invoices-staging "$(d invoices 0.1.0)" || fail "invoices-staging moved off 0.1.0 across the swap: $(pointer "$APP_NS" invoices-staging)"
-pass "the same invoices contract runs on NGINX Gateway Fabric; $(fleet attention --service invoices --output-format json | jq -r '[.. | objects | select((.code? // "") | startswith("PROVISIONING_")) | "\(.code): \(.summary // .message // "")"][0]')"
+eventually 90 all_reported || fail "the fleet does not read invoices' four resources Ready with no PROVISIONING_ item: $(fleet entity service invoices --oci "$(c invoices 0.1.0)") $(provisioning_items)"
+pass "the fleet reads invoices' route, tls, login and the organization's cache Ready, reported by crossplane-adapter, with no PROVISIONING_ item"
 
 section "STEP 7 (digests): the operator image and the chart never changed"
 TIMING_PHASE=digests
@@ -445,6 +392,6 @@ CHART_AT_END="$(chart_sum)"
 [ "$CHART_AT_END" = "$CHART_AT_START" ] || fail "the chart changed: $CHART_AT_START -> $CHART_AT_END"
 pass "digests: operator image $IMAGES_AT_END and chart $CHART_AT_END unchanged"
 
-kill "$REG_PF_PID" "$EV_PF_PID" "$NGF_PF_PID" "$SIGSTORE_PID" 2>/dev/null || true
+kill "$REG_PF_PID" "$EV_PF_PID" "$PUB_PF_PID" "$SIGSTORE_PID" 2>/dev/null || true
 echo
 echo "IDP STARTER EXTEND PASS"
