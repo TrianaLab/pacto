@@ -459,6 +459,11 @@ jobs:
     class: data-bound
     checks: 'no two gate chips intersect on any Delivery route and ladder variant, at five widths'
     routes: [delivery]
+  - job: offcard-layout
+    file: offcard-layout.mjs
+    class: generic
+    checks: 'every offering card keeps its text inside: parameter names on one line with an ellipsis and tooltip, the declared chip and source end in the card, a used offering draws its squares (390, 1024, 1440)'
+    routes: [offerings]
   - job: gate-dup
     file: gate-dup.mjs
     class: mock-only

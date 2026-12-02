@@ -6,6 +6,7 @@
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { stateOf } from './entity.ts';
 
 type Param = components['schemas']['Fleet.OfferingParameter'];
 // p is the schema field the parameter comes from (bounds, pattern, tier, sensitive); an inferred offering's classes have none
@@ -15,6 +16,8 @@ export type Off = {
   fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
   // what a service adds to its contract to consume it, as the server writes it
   snippet?: { yaml: string; ref: string; digest: string; entries?: components['schemas']['Fleet.ConsumeEntries'] };
+  // the services that use it, each in its state, as the card's squares draw them (a preview: at most USERS_SHOWN)
+  cs?: { n: string; st: string }[];
   _muted?: boolean;
 };
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; url?: string; acceptable?: boolean; _muted?: boolean };
@@ -26,6 +29,16 @@ export type Catalog = {
 
 // ponytail: one page of 100 per list; the page says how many more there are, a paged catalog when a fleet needs it
 export const LIMIT = 100;
+export const USERS_SHOWN = 48;
+
+// The services that use an offering, once each, in their state: its detail's consumer preview. Not read: undefined.
+export async function usersOf(key: string): Promise<{ n: string; st: string }[] | undefined> {
+  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).catch(() => null);
+  if (d?.entity.kind !== 'offering') return undefined;
+  const seen = new Map<string, string>();
+  for (const u of (d as OfferingEntityDetail).offering.consumers.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, stateOf(u.consumer.status));
+  return [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st }));
+}
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
 // set, with its values or range (contract tier: once for every environment; tunable: per environment). The API names no
@@ -166,7 +179,11 @@ export function catalog(): Promise<Catalog> {
     const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
     // an inferred offering a person already accepted is the declared one: listed once, as declared
     const waiting = (inf?.entities ?? []).filter((r) => !r.inferredOffering?.acceptedAs).map(inferredOf);
-    const offerings = (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))).concat(waiting);
+    const declared = await Promise.all((all.entities ?? []).map(async (r) => {
+      const o = offOf(r, byKey.get(r.key));
+      return o.consumers ? { ...o, cs: await usersOf(o.key) } : o;
+    }));
+    const offerings = declared.concat(waiting);
     const answers = [all, gps, cons, inf].filter((x): x is ProductEntityList => !!x);
     const limits = answers.flatMap((a) => (a.meta?.limitations ?? []).map((l) => l.message || l.code)).concat((gps.inferredTemplates?.limitations ?? []).map((l) => l.message || l.code));
     return {

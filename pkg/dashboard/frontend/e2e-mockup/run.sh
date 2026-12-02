@@ -53,6 +53,7 @@ for w in 1440 390; do J+=("zoom-in-viewport-$w|W=$w t 'zoom-in-viewport $w' node
 J+=("no-remount-on-live-tick|t no-remount-on-live-tick node no-remount-on-live-tick.mjs") # a live tick never remounts an open zoom, panel or popover
 J+=("gate-overlap|t gate-overlap node gate-overlap.mjs") # no two Delivery gate chips intersect; each sits on its own line
 J+=("gate-dup|t gate-dup node gate-dup.mjs") # one gate type per promotion step; picker and create flow enforce it
+J+=("offcard-layout|t offcard-layout node offcard-layout.mjs") # an offering card keeps its text inside, with ellipses and squares
 for k in 0 1; do J+=("dead-button-$k|SHARD=$k/2 t 'dead-button $k/2' node dead-button.mjs"); done
 for k in 0 1 2 3; do J+=("open-states-$k|SHARD=$k/4 t 'open-states $k/4' node open-states.mjs"); done
 for c in dark1440 light390 light1440; do J+=("route-rules-$c|COMBO=$c t 'route-rules $c' node route-rules.mjs"); done
