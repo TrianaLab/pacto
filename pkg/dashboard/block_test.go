@@ -323,3 +323,13 @@ func TestBlockListCatalogs(t *testing.T) {
 	}
 	expectStatus(t, base+"/api/block/list?source=helm", http.StatusUnprocessableEntity)
 }
+
+// TestPlanErrorCarriesEveryRefusal: a refused plan answers its first
+// refusal with every refusal the plan holds beside it.
+func TestPlanErrorCarriesEveryRefusal(t *testing.T) {
+	held := []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), *refusal.New(refusal.ParameterOutOfRange, "values.b", "b")}
+	var de *DeliveryError
+	if !errors.As(planError(refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), held), &de) || len(de.Refusals) != 2 {
+		t.Fatalf("refusals: %+v", de)
+	}
+}
