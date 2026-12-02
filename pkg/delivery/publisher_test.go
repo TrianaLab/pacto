@@ -205,3 +205,39 @@ func TestJudgeSignersFirstAcceptedWins(t *testing.T) {
 		t.Fatalf("no signer: %+v", v)
 	}
 }
+
+// TestStageRefusesUntrustedCIIdentity: a CI identity a Stage's rule or pin
+// does not name, by issuer, repository, owner, workflow or ref, is never
+// accepted, whether the Stage trusts by the derived rule or by an exact pin.
+func TestStageRefusesUntrustedCIIdentity(t *testing.T) {
+	with := func(f func(*PublisherIdentity)) PublisherIdentity { id := ciAcme; f(&id); return id }
+	pin := IdentityPin{Service: payments, Issuer: ciAcme.Issuer, Subject: ciAcme.Subject, Repository: ciAcme.Repository}
+	for name, id := range map[string]PublisherIdentity{
+		"another issuer": with(func(id *PublisherIdentity) { id.Issuer = "https://token.actions.example" }),
+		"another owner": with(func(id *PublisherIdentity) {
+			id.Subject = "https://github.com/evil/payments/.github/workflows/release.yml@refs/heads/main"
+			id.Repository = "https://github.com/evil/payments"
+		}),
+		"an owner sharing the prefix": with(func(id *PublisherIdentity) {
+			id.Subject = "https://github.com/acme-evil/payments/.github/workflows/release.yml@refs/heads/main"
+			id.Repository = "https://github.com/acme-evil/payments"
+		}),
+		"another workflow": with(func(id *PublisherIdentity) {
+			id.Subject = "https://github.com/acme/payments/.github/workflows/pwn.yml@refs/heads/main"
+		}),
+		"another ref": with(func(id *PublisherIdentity) {
+			id.Subject = "https://github.com/acme/payments/.github/workflows/release.yml@refs/pull/7/merge"
+			id.Ref = "refs/pull/7/merge"
+		}),
+	} {
+		if v := JudgePublisher(payments, id, "", nil, PublisherSourceRule, []IdentityPin{pin}, nil); v.Verdict == VerdictAccepted {
+			t.Errorf("%s: accepted by the pin: %+v", name, v)
+		}
+		if name == "another workflow" {
+			continue // the derived rule trusts every workflow of the repository on its default branch
+		}
+		if v := JudgePublisher(payments, id, "", []PublisherRule{acmeRule(t)}, PublisherSourceRule, nil, nil); v.Verdict == VerdictAccepted {
+			t.Errorf("%s: accepted by the derived rule: %+v", name, v)
+		}
+	}
+}
