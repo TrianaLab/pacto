@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -116,5 +117,32 @@ func TestProxyHosts(t *testing.T) {
 	none := func(*http.Request) (*url.URL, error) { return nil, nil }
 	if got := proxyAddrs(none); got != nil {
 		t.Errorf("proxyAddrs(no proxy) = %v", got)
+	}
+}
+
+// TestGateProviderRedirectIsRechecked: a redirect is a new dial, checked as
+// the first one is, so a provider that answers with a redirect to the cloud
+// metadata address or another loopback port gets nothing from it. The
+// first hop is open here only because a test has no public address.
+func TestGateProviderRedirectIsRechecked(t *testing.T) {
+	var hit atomic.Bool
+	inner := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit.Store(true) }))
+	t.Cleanup(inner.Close)
+	for _, to := range []string{"http://169.254.169.254/latest/meta-data/", inner.URL, strings.Replace(inner.URL, "127.0.0.1", "localhost", 1)} {
+		outer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, to, http.StatusTemporaryRedirect)
+		}))
+		c := &http.Client{Transport: Transport(nil, errRefused, []string{strings.TrimPrefix(outer.URL, "http://")})}
+		resp, err := c.Post(outer.URL, "application/json", strings.NewReader("{}"))
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+		outer.Close()
+		if !errors.Is(err, errRefused) {
+			t.Errorf("redirect to %s: error = %v, want %v", to, err, errRefused)
+		}
+	}
+	if hit.Load() {
+		t.Fatal("a redirect reached an internal address")
 	}
 }

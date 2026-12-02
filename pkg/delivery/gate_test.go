@@ -173,6 +173,23 @@ func TestCheckTimeout(t *testing.T) {
 	}
 }
 
+// TestGateProviderAnswerIsCapped: a provider answer longer than 1 MiB is
+// read no further and the check is Unknown, never Pass, even when the
+// answer would parse as one.
+func TestGateProviderAnswerIsCapped(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"subject":"`+dA+`","result":"Pass","citation":{"q":"up"}}`+strings.Repeat(" ", maxAnswer))
+	}))
+	defer srv.Close()
+	gates, err := NewGates([]ProviderConfig{{Name: "big", Type: ProviderHTTP, URL: srv.URL, AllowPrivate: true}}, srv.Client(), openAny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := gates["big"].Check(context.Background(), gateIn(), nil); v.Result != Unknown || !strings.Contains(v.Message, "answered more than 1 MiB") {
+		t.Fatalf("an oversized answer: %+v", v)
+	}
+}
+
 // TestCheckPanic: a gate that panics is Unknown, not a crashed promoter.
 func TestCheckPanic(t *testing.T) {
 	boom := gateFunc(func(context.Context, GateInput, map[string]string) Verdict { panic("index out of range") })
