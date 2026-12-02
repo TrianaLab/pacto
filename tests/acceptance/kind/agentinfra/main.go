@@ -22,7 +22,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -32,7 +31,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -160,175 +158,6 @@ func kubectlJSON(ctx context.Context, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("kubectl %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return out, nil
-}
-
-// inventoryCategories are the Crossplane categories the inventory lists.
-var inventoryCategories = []string{"composite", "managed", "claim"}
-
-// inventoryKinds are the resources (name.group) the cluster serves with an
-// inventory category, read once from kubectl api-resources -o wide. A
-// cluster with no composite kind, or a call that fails, is an error; no
-// claim or managed kind is fine (Crossplane v2 XRs with no provider).
-func inventoryKinds(ctx context.Context) ([]string, error) {
-	out, err := kubectl(ctx, "api-resources", "-o", "wide")
-	if err != nil {
-		return nil, err
-	}
-	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
-	header := lines[0]
-	api, namespaced, cat := strings.Index(header, "APIVERSION"), strings.Index(header, "NAMESPACED"), strings.Index(header, "CATEGORIES")
-	if api < 0 || namespaced < api || cat < 0 {
-		return nil, fmt.Errorf("kubectl api-resources -o wide printed no APIVERSION, NAMESPACED or CATEGORIES column: %q", header)
-	}
-	var kinds []string
-	composite := false
-	for _, l := range lines[1:] {
-		if len(l) <= cat {
-			continue
-		}
-		cats := strings.Split(strings.TrimSpace(l[cat:]), ",")
-		if !slices.ContainsFunc(cats, func(c string) bool { return slices.Contains(inventoryCategories, c) }) {
-			continue
-		}
-		composite = composite || slices.Contains(cats, "composite")
-		resource := strings.Fields(l)[0]
-		if group, _, ok := strings.Cut(strings.TrimSpace(l[api:namespaced]), "/"); ok {
-			resource += "." + group
-		}
-		kinds = append(kinds, resource)
-	}
-	if !composite {
-		return nil, errors.New("the cluster serves no composite kind: no XRD is served, so no inventory can say the cluster is unchanged")
-	}
-	return kinds, nil
-}
-
-// object is what the inventory reads of an object.
-type object struct {
-	APIVersion string `json:"apiVersion"`
-	Kind       string `json:"kind"`
-	Metadata   struct {
-		Name       string `json:"name"`
-		Namespace  string `json:"namespace"`
-		Generation int64  `json:"generation"`
-	} `json:"metadata"`
-	Spec any `json:"spec"`
-}
-
-func (o object) key() string {
-	return strings.Join([]string{o.APIVersion, o.Kind, o.Metadata.Namespace, o.Metadata.Name}, "/")
-}
-
-func (o object) value() string {
-	spec, _ := json.Marshal(o.Spec) //nolint:errchkjson // decoded JSON always marshals; map keys come out sorted
-	return fmt.Sprintf("%d:%x", o.Metadata.Generation, sha256.Sum256(spec))
-}
-
-// ref is one composed object an XR names.
-type ref struct {
-	APIVersion string `json:"apiVersion"`
-	Kind       string `json:"kind"`
-	Name       string `json:"name"`
-	Namespace  string `json:"namespace"`
-}
-
-// refsOf are the composed objects raw (an XR) names, in its namespace when
-// the reference names none.
-func refsOf(raw json.RawMessage, ns string) []ref {
-	var x struct {
-		Spec struct {
-			Crossplane struct {
-				ResourceRefs []ref `json:"resourceRefs"`
-			} `json:"crossplane"`
-		} `json:"spec"`
-	}
-	_ = json.Unmarshal(raw, &x)
-	refs := x.Spec.Crossplane.ResourceRefs
-	for i := range refs {
-		if refs[i].Namespace == "" {
-			refs[i].Namespace = ns
-		}
-	}
-	return refs
-}
-
-// composed are the inventory keys of the objects raw (an XR in ns) names.
-func composed(raw json.RawMessage, ns string) []string {
-	var keys []string
-	for _, r := range refsOf(raw, ns) {
-		keys = append(keys, strings.Join([]string{r.APIVersion, r.Kind, r.Namespace, r.Name}, "/"))
-	}
-	return keys
-}
-
-// inventory lists every object of kinds across namespaces, plus the
-// objects each one names in spec.crossplane.resourceRefs, keyed by
-// apiVersion/kind/namespace/name, valued generation:sha256(spec). A list
-// error fails it; a composed object that is gone is left out.
-func inventory(ctx context.Context, kinds []string) (map[string]string, error) {
-	out, err := kubectl(ctx, "get", strings.Join(kinds, ","), "-A", "-o", "json")
-	if err != nil {
-		return nil, err
-	}
-	var l struct {
-		Items []json.RawMessage `json:"items"`
-	}
-	if err := json.Unmarshal(out, &l); err != nil {
-		return nil, fmt.Errorf("listing %s: %w", strings.Join(kinds, ","), err)
-	}
-	inv := map[string]string{}
-	for _, raw := range l.Items {
-		var o object
-		if err := json.Unmarshal(raw, &o); err != nil {
-			return nil, err
-		}
-		inv[o.key()] = o.value()
-		for _, r := range refsOf(raw, o.Metadata.Namespace) {
-			if err := addComposed(ctx, inv, r); err != nil {
-				return nil, err
-			}
-		}
-	}
-	return inv, nil
-}
-
-// addComposed adds the composed object r to inv, unless it is gone.
-func addComposed(ctx context.Context, inv map[string]string, r ref) error {
-	resource := r.Kind
-	if group, version, ok := strings.Cut(r.APIVersion, "/"); ok {
-		resource = r.Kind + "." + version + "." + group
-	}
-	out, err := kubectl(ctx, "get", resource, r.Name, "-n", r.Namespace, "-o", "json")
-	switch {
-	case err != nil && strings.Contains(err.Error(), "NotFound"):
-		return nil
-	case err != nil:
-		return err
-	}
-	var o object
-	if err := json.Unmarshal(out, &o); err != nil {
-		return err
-	}
-	inv[o.key()] = o.value()
-	return nil
-}
-
-// diff are the keys whose value differs between before and after, or that
-// only one holds, sorted.
-func diff(before, after map[string]string) []string {
-	var keys []string
-	for k, v := range before {
-		if after[k] != v {
-			keys = append(keys, k)
-		}
-	}
-	for k := range after {
-		if _, ok := before[k]; !ok {
-			keys = append(keys, k)
-		}
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // printTable writes the UX lines of results.

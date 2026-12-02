@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
 )
 
 // fakeKubectl answers kubectl by its joined arguments; an argument line it
@@ -35,16 +36,6 @@ func fakeKubectl(t *testing.T, answers map[string]string, errs map[string]error)
 	t.Cleanup(func() { kubectl = old })
 }
 
-// apiResources is kubectl api-resources -o wide on a Crossplane v2 cluster
-// with no provider: composites only, no claim category.
-const apiResources = `NAME            SHORTNAMES   APIVERSION                            NAMESPACED   KIND           VERBS                                                        CATEGORIES
-pods            po           v1                                    true         Pod            create,delete,deletecollection,get,list,patch,update,watch   all
-deployments     deploy       apps/v1                               true         Deployment     create,delete,deletecollection,get,list,patch,update,watch   all
-postgresqls                  catalog.pacto.trianalab.io/v1         true         PostgreSQL     delete,deletecollection,get,list,patch,create,update,watch   crossplane,composite
-buckets                      catalog.pacto.trianalab.io/v1         true         Bucket         delete,deletecollection,get,list,patch,create,update,watch   crossplane,composite
-objects                      kubernetes.crossplane.io/v1alpha2     false        Object         delete,deletecollection,get,list,patch,create,update,watch   crossplane,managed,kubernetes
-`
-
 const xrList = "get postgresqls.catalog.pacto.trianalab.io,buckets.catalog.pacto.trianalab.io,objects.kubernetes.crossplane.io -A -o json"
 
 func xr(name string, generation int, spec, status string) string {
@@ -55,97 +46,14 @@ func xr(name string, generation int, spec, status string) string {
 
 func list(items ...string) string { return `{"items": [` + strings.Join(items, ",") + `]}` }
 
-func TestInventoryToleratesNoClaimCategory(t *testing.T) {
-	fakeKubectl(t, map[string]string{"api-resources -o wide": apiResources}, nil)
-	kinds, err := inventoryKinds(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"postgresqls.catalog.pacto.trianalab.io", "buckets.catalog.pacto.trianalab.io", "objects.kubernetes.crossplane.io"}
-	if !slices.Equal(kinds, want) {
-		t.Fatalf("kinds %v, want %v", kinds, want)
-	}
-}
-
-func TestInventoryFailsWithNoComposite(t *testing.T) {
-	fakeKubectl(t, map[string]string{"api-resources -o wide": strings.Join(strings.Split(apiResources, "\n")[:3], "\n")}, nil)
-	if _, err := inventoryKinds(context.Background()); err == nil {
-		t.Fatal("a cluster that serves no composite kind gave an inventory")
-	}
-}
-
-func TestInventoryListErrorFails(t *testing.T) {
-	fakeKubectl(t, nil, map[string]error{xrList: errors.New("the server is unreachable")})
-	kinds := []string{"postgresqls.catalog.pacto.trianalab.io", "buckets.catalog.pacto.trianalab.io", "objects.kubernetes.crossplane.io"}
-	if _, err := inventory(context.Background(), kinds); err == nil {
-		t.Fatal("an unreadable cluster read as an inventory")
-	}
-	fakeKubectl(t, map[string]string{"api-resources -o wide": apiResources}, nil)
-	fakeKubectl(t, nil, map[string]error{"api-resources -o wide": errors.New("forbidden")})
-	if _, err := inventoryKinds(context.Background()); err == nil {
-		t.Fatal("an api-resources error gave kinds")
-	}
-}
-
 func snapshot(t *testing.T, items ...string) map[string]string {
 	t.Helper()
 	fakeKubectl(t, map[string]string{xrList: list(items...)}, nil)
-	inv, err := inventory(context.Background(), []string{"postgresqls.catalog.pacto.trianalab.io", "buckets.catalog.pacto.trianalab.io", "objects.kubernetes.crossplane.io"})
+	inv, err := infrainventory.List(context.Background(), kubectl, []string{"postgresqls.catalog.pacto.trianalab.io", "buckets.catalog.pacto.trianalab.io", "objects.kubernetes.crossplane.io"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return inv
-}
-
-func TestInventoryKeyIgnoresStatus(t *testing.T) {
-	before := snapshot(t, xr("db", 1, `{"class": "small"}`, `{"ready": false}`))
-	after := snapshot(t, xr("db", 1, `{"class": "small"}`, `{"ready": true}`))
-	if d := diff(before, after); len(d) != 0 {
-		t.Fatalf("a status change shows as %v", d)
-	}
-}
-
-func TestInventoryKeyChangesOnSpecOrGeneration(t *testing.T) {
-	before := snapshot(t, xr("db", 1, `{"class": "small"}`, `{}`))
-	for _, after := range []map[string]string{
-		snapshot(t, xr("db", 1, `{"class": "large"}`, `{}`)),
-		snapshot(t, xr("db", 2, `{"class": "small"}`, `{}`)),
-	} {
-		if d := diff(before, after); !slices.Equal(d, []string{"catalog.pacto.trianalab.io/v1/PostgreSQL/team-a/db"}) {
-			t.Fatalf("a spec or generation change shows as %v", d)
-		}
-	}
-}
-
-func TestInventoryUsesOneTypeSetForBeforeAndAfter(t *testing.T) {
-	before := snapshot(t)
-	after := snapshot(t, xr("raw", 1, `{}`, `{}`))
-	if d := diff(before, after); !slices.Equal(d, []string{"catalog.pacto.trianalab.io/v1/PostgreSQL/team-a/raw"}) {
-		t.Fatalf("an object present in one snapshot only shows as %v", d)
-	}
-	if d := diff(after, before); len(d) != 1 {
-		t.Fatalf("an object gone in the second snapshot shows as %v", d)
-	}
-}
-
-func TestInventoryIncludesComposedRefs(t *testing.T) {
-	composite := xr("db", 1, `{"crossplane": {"resourceRefs": [{"apiVersion": "apps/v1", "kind": "StatefulSet", "name": "db-0"},
-	  {"apiVersion": "v1", "kind": "Secret", "name": "db-gone"}]}}`, `{}`)
-	fakeKubectl(t, map[string]string{
-		xrList: list(composite),
-		"get StatefulSet.v1.apps db-0 -n team-a -o json": `{"apiVersion": "apps/v1", "kind": "StatefulSet",
-		  "metadata": {"name": "db-0", "namespace": "team-a", "generation": 3}, "spec": {"replicas": 1}}`,
-	}, map[string]error{"get Secret db-gone -n team-a -o json": errors.New(`Error from server (NotFound): secrets "db-gone" not found`)})
-	inv, err := inventory(context.Background(), []string{"postgresqls.catalog.pacto.trianalab.io", "buckets.catalog.pacto.trianalab.io", "objects.kubernetes.crossplane.io"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := inv["apps/v1/StatefulSet/team-a/db-0"]; !ok || len(inv) != 2 {
-		t.Fatalf("the composed StatefulSet is not in the inventory, or the missing Secret is: %v", inv)
-	}
-	if got := composed(json.RawMessage(composite), "team-a"); !slices.Equal(got, []string{"apps/v1/StatefulSet/team-a/db-0", "v1/Secret/team-a/db-gone"}) {
-		t.Fatalf("composed %v", got)
-	}
 }
 
 func happyResult(calls ...agentmcp.Call) caseResult {
@@ -380,7 +288,7 @@ func TestWrapFailsOnRestart(t *testing.T) {
 		"a new generation":   state(2, 2, "a", 0),
 		"a changed replicas": state(1, 3, "a", 0),
 	} {
-		r := judgeWrap(helm, "", wrapSeen{Changed: diff(before, after), Phase: wrapManaged})
+		r := judgeWrap(helm, "", wrapSeen{Changed: infrainventory.Diff(before, after), Phase: wrapManaged})
 		if (name == "nothing") != (r.Outcome == outcomeOK) {
 			t.Errorf("%s: the wrap reads %s (%v)", name, r.Outcome, r.Err)
 		}
@@ -470,7 +378,7 @@ func TestCaseFailsWhenInventoryChanges(t *testing.T) {
 	before := snapshot(t, xr("db", 1, `{"class": "small"}`, `{}`))
 	after := snapshot(t, xr("db", 1, `{"class": "small"}`, `{}`), xr("raw", 1, `{}`, `{}`))
 	kc := kindCase{Row: conformanceRow{Name: "raw claim in the deploy artifact", Kind: "RawInfraInArtifact"}}
-	r := judge(kc, []layerAnswer{{Layer: "gate", Codes: []string{"RawInfraInArtifact"}, Next: true}}, diff(before, after))
+	r := judge(kc, []layerAnswer{{Layer: "gate", Codes: []string{"RawInfraInArtifact"}, Next: true}}, infrainventory.Diff(before, after))
 	if r.Outcome != outcomeFailed || r.Unchanged {
 		t.Fatalf("a refused case whose inventory changed passed: %+v", r)
 	}

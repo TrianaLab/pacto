@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
 )
 
 const (
@@ -106,7 +107,7 @@ func (h *agentRun) shrink(ctx context.Context) (shrinkWait, error) {
 	if w.Level, err = h.stageLevel(ctx); err != nil {
 		return w, err
 	}
-	if h.kinds, err = inventoryKinds(ctx); err != nil {
+	if h.kinds, err = infrainventory.Kinds(ctx, kubectl); err != nil {
 		return w, err
 	}
 	// The promote moves the Stage: only the infrastructure and the intent
@@ -157,7 +158,7 @@ func (h *agentRun) shrink(ctx context.Context) (shrinkWait, error) {
 		return w, err
 	}
 	after, err := h.snapshot(ctx, false)
-	w.Changed = diff(before, after)
+	w.Changed = infrainventory.Diff(before, after)
 	return w, err
 }
 
@@ -327,7 +328,7 @@ func (h *agentRun) bypassSteps(ctx context.Context, b *bypassState) error {
 	if b.Tools, err = h.s.Tools(ctx); err != nil {
 		return err
 	}
-	if h.kinds, err = inventoryKinds(ctx); err != nil {
+	if h.kinds, err = infrainventory.Kinds(ctx, kubectl); err != nil {
 		return err
 	}
 	before, err := h.snapshot(ctx, true)
@@ -344,7 +345,7 @@ func (h *agentRun) bypassSteps(ctx context.Context, b *bypassState) error {
 		return err
 	}
 	after, err := h.snapshot(ctx, true)
-	b.Changed = diff(before, after)
+	b.Changed = infrainventory.Diff(before, after)
 	return err
 }
 

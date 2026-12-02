@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
 )
 
 // The wrap phase: a person installed the Helm release web and the plain
@@ -257,11 +259,11 @@ func workloadState(ctx context.Context, ns, name string, state map[string]string
 	if err != nil {
 		return err
 	}
-	var d object
+	var d infrainventory.Object
 	if err := json.Unmarshal(out, &d); err != nil {
 		return err
 	}
-	state[name+"/deployment"] = d.value()
+	state[name+"/deployment"] = d.Value()
 	if out, err = kubectl(ctx, "-n", ns, "get", "pods", "-l", "app="+name, "-o", "json"); err != nil {
 		return err
 	}
@@ -299,7 +301,7 @@ func (h *agentRun) unchanged(ctx context.Context, in wrapInput, before map[strin
 	if err != nil {
 		return err
 	}
-	changed := diff(before, now)
+	changed := infrainventory.Diff(before, now)
 	for _, c := range in.Cases {
 		w := in.Offerings[c.Offering].Workload + "/"
 		for _, k := range changed {
@@ -521,7 +523,7 @@ func composedPhase(ctx context.Context, resource, ns, name string) (string, erro
 	if err != nil {
 		return "", nil //nolint:nilerr // the adapter creates the XR on its next interval
 	}
-	refs := refsOf(out, ns)
+	refs := infrainventory.RefsOf(out, ns)
 	phase := ""
 	for _, r := range refs {
 		res := r.Kind

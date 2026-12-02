@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
 )
 
 const (
@@ -89,10 +90,10 @@ func (h *agentRun) steps(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if h.kinds, err = inventoryKinds(ctx); err != nil {
+	if h.kinds, err = infrainventory.Kinds(ctx, kubectl); err != nil {
 		return err
 	}
-	if h.before, err = inventory(ctx, h.kinds); err != nil {
+	if h.before, err = infrainventory.List(ctx, kubectl, h.kinds); err != nil {
 		return err
 	}
 	entry, err := h.consumable(ctx)
@@ -552,24 +553,24 @@ func (h *agentRun) xrReady(ctx context.Context, resource, ns, name string) ([]st
 			Annotations map[string]string `json:"annotations"`
 		} `json:"metadata"`
 	}
-	var x object
+	var x infrainventory.Object
 	if err := errors.Join(json.Unmarshal(raw, &a), json.Unmarshal(raw, &x)); err != nil {
 		return nil, err
 	}
 	if p := a.Metadata.Annotations["pacto.trianalab.io/deletion-policy"]; p != "Orphan" {
 		return nil, fmt.Errorf("the XR %s/%s carries deletion-policy %q, want Orphan", ns, name, p)
 	}
-	return append(composed(raw, ns), x.key()), nil
+	return append(infrainventory.Composed(raw, ns), x.Key()), nil
 }
 
 // onlyChanged holds when the inventory changed only at keys.
 func (h *agentRun) onlyChanged(ctx context.Context, keys []string) error {
-	after, err := inventory(ctx, h.kinds)
+	after, err := infrainventory.List(ctx, kubectl, h.kinds)
 	if err != nil {
 		return err
 	}
 	var other []string
-	for _, k := range diff(h.before, after) {
+	for _, k := range infrainventory.Diff(h.before, after) {
 		if !slices.Contains(keys, k) {
 			other = append(other, k)
 		}
