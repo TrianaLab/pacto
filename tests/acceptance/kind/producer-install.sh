@@ -146,11 +146,11 @@ accepted() { kubectl -n "$NS" get configmap "$INSTALLER-accepted" -o jsonpath='{
 eventually 60 accepted "$PROVIDER_KUBERNETES" || fail "the operator never accepted $PROVIDER_KUBERNETES: $(kubectl -n "$NS" get configmap "$INSTALLER-accepted" -o jsonpath='{.data}')"
 eventually 200 healthy kubectl providers.pkg.crossplane.io provider-kubernetes \
   || fail "provider-kubernetes never read Healthy: $(kubectl get providers.pkg.crossplane.io provider-kubernetes -o jsonpath='{.status}' 2>&1)"
-prov="$(kubectl get providers.pkg.crossplane.io provider-kubernetes -o json)"
+prov="$(kubectl get providers.pkg.crossplane.io provider-kubernetes -o json --show-managed-fields)"
 jq -e --arg p "$PROVIDER_KUBERNETES" '.spec.package == $p and .spec.skipDependencyResolution == true and .spec.runtimeConfigRef.name == "pacto-provider-kubernetes"' \
   <<<"$prov" >/dev/null || fail "the Provider is not pinned, with dependency resolution off, on pacto-provider-kubernetes: $(jq -c .spec <<<"$prov")"
 installed_by_pacto "$prov" provider-kubernetes || fail "the Provider carries no Pacto labels or installer field manager: $(jq -c .metadata <<<"$prov")"
-drc="$(kubectl get deploymentruntimeconfigs.pkg.crossplane.io pacto-provider-kubernetes -o json)"
+drc="$(kubectl get deploymentruntimeconfigs.pkg.crossplane.io pacto-provider-kubernetes -o json --show-managed-fields)"
 jq -e '.spec.serviceAccountTemplate.metadata.name == "pacto-provider-kubernetes"' <<<"$drc" >/dev/null \
   || fail "the runtime config does not name the ServiceAccount pacto-provider-kubernetes: $(jq -c .spec <<<"$drc")"
 installed_by_pacto "$drc" provider-kubernetes || fail "the runtime config carries no Pacto labels: $(jq -c .metadata <<<"$drc")"
@@ -230,7 +230,7 @@ hosted_in() {
     && kubectl get compositeresourcedefinitions.apiextensions.crossplane.io -l "$BLOCK_LABEL=kube-config" -o name | grep -q .
 }
 eventually 120 hosted_in || fail "the installer never applied kube-config's XRD and Composition: $(kubectl get compositions.apiextensions.crossplane.io,compositeresourcedefinitions.apiextensions.crossplane.io -l "$BLOCK_LABEL" -o name 2>&1)"
-installed_by_pacto "$(kubectl get compositions.apiextensions.crossplane.io kube-config -o json)" kube-config || fail "the kube-config Composition is not the installer's"
+installed_by_pacto "$(kubectl get compositions.apiextensions.crossplane.io kube-config -o json --show-managed-fields)" kube-config || fail "the kube-config Composition is not the installer's"
 pass "the hosted producer kube-config 1.0.0 ($KC_DIGEST), drafted by the starter generator, has its XRD and Composition installed"
 
 section "case_object_with_clusterrole_composes_nothing"

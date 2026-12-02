@@ -312,7 +312,7 @@ pass "$PROV read ProducerNotInstalled until provider-kubernetes ($PK_DIGEST) lan
 
 section "case_member_pulls_producer_by_digest"
 TIMING_PHASE=member_pulls
-prov="$(mk get providers.pkg.crossplane.io provider-kubernetes -o json)"
+prov="$(mk get providers.pkg.crossplane.io provider-kubernetes -o json --show-managed-fields)"
 jq -e --arg p "$PROVIDER_KUBERNETES" '.spec.package == $p and .spec.skipDependencyResolution == true' <<<"$prov" >/dev/null \
   || fail "the member's Provider is not pinned with dependency resolution off: $(jq -c .spec <<<"$prov")"
 installed_by_pacto "$prov" provider-kubernetes || fail "the member's Provider is not the installer's"
