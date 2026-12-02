@@ -217,24 +217,18 @@ Two delivery appliers that claim the same cluster and namespace show
 
 ## Child installations
 
-A parent installation reads each child installation that a
-`pacto-installation` data source names under its registry. The parent sends
-the child's fleet-read token from `PACTO_FEDERATION_TOKEN_<NAME>`, the source
-name in capitals with dashes as underscores, to `GET /api/fleet/federation`
-on the child. The read only observes the child: it never writes there.
+A parent installation reads each child that a `pacto-installation` data
+source names under its registry, with the child's fleet-read token from
+`PACTO_FEDERATION_TOKEN_<NAME>`. The read never writes to the child.
 
-`pacto_fleet_status` and `GET /api/fleet/status` list each child under
-`installations`, with its `asOf`, its completeness and its own children. A
-child Pacto could not read is listed with its error, and the answer is
-`partial`. With `installation`, `pacto_fleet_status` pages one child's
-services by domain; `GET /api/fleet/installations?installation=<name>`
-answers the same.
+`pacto_fleet_status` lists each child under `installations` with its `asOf`
+and completeness. A child Pacto could not read is listed with its error and
+the answer is `partial`. With `installation`, it pages one child's services
+by domain, as `GET /api/fleet/installations` does.
 
-A child can read its own children. Each read names the installations it
-went through by their installation key, never by URL. A child already on
-that path answers `FederationCycle`, and a read that went through four
-installations answers `FederationDepthExceeded`. A child that answers a code
-this Pacto does not know runs a newer Pacto, so its answer is `partial`.
+Each read names the installations it went through by installation key. A
+child already on that path answers `FederationCycle`, and a read past four
+installations answers `FederationDepthExceeded`.
 
 ## One question, three surfaces
 
