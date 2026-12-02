@@ -23,6 +23,7 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   metrics: () => import('./views/ops/area.ts'), audit: () => import('./views/ops/area.ts'), sources: () => import('./views/ops/area.ts'),
   delivery: () => import('./views/delivery/ViewDelivery.svelte'),
   stages: () => import('./views/delivery/ViewStage.svelte'),
+  glossary: () => import('./views/arrives/ViewGlossary.svelte'),
 };
 
 // The mockup's REDIRECTS: old routes and the superseded #/fleet scheme land on the mockup's addresses (its ovHref and
