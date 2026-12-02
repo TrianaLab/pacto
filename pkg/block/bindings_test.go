@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -131,7 +132,7 @@ func TestPrivilegedTunableIsTierNotTunable(t *testing.T) {
 	// Every class KB-S7-2 names, bound by a free tunable (sec-c S-02).
 	for _, field := range []string{"spec.forProvider.serviceAccount.annotations", "spec.forProvider.securityContext.privileged", "spec.forProvider.hostNetwork",
 		"spec.forProvider.service.type", "spec.forProvider.ingressClassName", "spec.forProvider.policy", "spec.forProvider.rbac.create",
-		"spec.forProvider.hostPID", "spec.forProvider.metadata.annotations"} {
+		"spec.forProvider.hostPID", "spec.forProvider.metadata.annotations", "spec.forProvider.assumeRolePolicy"} {
 		refused, person := judge(t, boundBlock(t, `{"v":{"type":"string","x-pacto-tier":"tunable"}}`, "{fromFieldPath: spec.v, toFieldPath: "+field+"}"))
 		if len(refused) != 1 || refused[0].Code != refusal.TierNotTunable || !slices.Equal(person, []refusal.Code{refusal.ParameterPrivileged}) {
 			t.Errorf("%s: %+v %v", field, refused, person)
@@ -209,6 +210,12 @@ func TestOpenObjectOverPrivilegedIsTierNotTunable(t *testing.T) {
 	maps := map[string]any{"additionalProperties": map[string]any{"properties": map[string]any{"roleArn": map[string]any{}}}}
 	if !privilegedUnder(maps, "spec.tags", nil) || privilegedUnder(map[string]any{"items": map[string]any{"type": "string"}}, "spec.list", nil) {
 		t.Fatal("a map value or list item is judged below its path")
+	}
+	// A field only the producer's list names counts below an open object
+	// too (sec-c S-02, P11b).
+	trust := map[string]any{"properties": map[string]any{"assumeRolePolicy": map[string]any{"type": "string"}}}
+	if !privilegedUnder(trust, "spec.forProvider", producer.Privileged()) || privilegedUnder(trust, "spec.forProvider", nil) {
+		t.Fatal("the producer's privileged list is not read below an open object")
 	}
 }
 
