@@ -1785,3 +1785,126 @@
   # case as its test.
   live:
     - kind:security-attacks#member_cannot_write_hub
+# P11 (red team round, one defect review per actor A1 to A10; working reports
+# /tmp/sec-c/redteam-A<n>.md, never committed). Confirmed paths are fixed
+# below; refuted probes cite the test that pins the refusal in each report.
+- id: SEC-C-080
+  source: red-team
+  severity: medium
+  actor: A1
+  scenario: Operation admission reserved the promoter's names and types but not its annotations, so an agent or a member who may create Operations raised a provision carrying delivery.pacto.trianalab.io/no-intent (or superseded-by) -> the next provision planned from an older baseline and its plan hid what the applied revision added and the next one removes, and superseded-by signed a reason nobody gave into the records.
+  owner: 511-S9
+  files: [integrations/kubernetes/charts/pacto-operator/templates/delivery/admission.yaml, integrations/kubernetes/internal/delivery/provision.go, internal/app/delivery.go]
+  status: fixed
+  fix: 2e8e25c04
+  tests:
+    - integrations/kubernetes/internal/admission.TestOperationPromoterAnnotationsReserved
+  mutation: the new validation removed from the operation VAP; TestOperationPromoterAnnotationsReserved went red (alice's operation with superseded-by admitted).
+- id: SEC-C-081
+  source: red-team
+  severity: medium
+  actor: A5
+  scenario: A golden path shipped files a tool runs on clone, open or commit (.devcontainer/, .vscode/tasks.json, .husky/, .envrc, .pre-commit-config.yaml, .gitmodules, .npmrc, .yarnrc.yml) -> pacto init --from wrote them without a confirmation and a golden-path plan did not hold for a person, so a dev container command ran with the repository's codespace secrets or a registry redirect reached every install.
+  owner: 515-S8
+  files: [pkg/block/template.go, docs/golden-path-templates.md]
+  status: fixed
+  fix: 11702d68d
+  tests:
+    - pkg/block.TestSensitiveTemplateFile
+  mutation: the new ciFiles, ciDirs and .envrc entries removed; TestSensitiveTemplateFile went red (.devcontainer.json, .npmrc and the rest read false).
+- id: SEC-C-082
+  source: red-team
+  severity: medium
+  actor: A1
+  scenario: pacto mcp told Pacto's own API apart by service name or the /api/block/publish route only, so a bundle that copied the dashboard's delivery decision route under another name was served as generated tools -> with --allow-writes and a person's --auth token an agent got an approve tool acting with that person's credential.
+  owner: 510-S10
+  files: [internal/cli/mcp.go]
+  status: fixed
+  fix: f22092334
+  tests:
+    - internal/cli.TestMCPRefusesSelfBundleWithoutAllowSelfAPI
+  mutation: selfWriteRoutes narrowed back to /api/block/publish; TestMCPRefusesSelfBundleWithoutAllowSelfAPI went red (a bundle serving Pacto's decision route was served as generated tools).
+- id: SEC-C-083
+  source: red-team
+  severity: medium
+  actor: A1
+  scenario: 511-S9 (settings declaration, agent-access rollback, day-2 operations, break-glass operation, write-scale levels, gate providers in settings) was not on the branch when P11 ran -> its seams unread by the red team.
+  owner: 511-S9
+  files: [pkg/delivery, internal/mcp, integrations/kubernetes/charts/pacto-operator]
+  status: open
+  # Re-check after 511-S9 merges: rerun the A1, A2, A9 and A10 defect
+  # reviews over its diff (agent block or edit.reset widening scope, settings
+  # rollback by digest -> SettingNeedsPerson, operation proposals naming
+  # another person's workload, scale-override past range and quota, break-glass
+  # requested and approved by one person or an agent acting for them, expiry
+  # with the operator down, a provider URL in a block); check that the new
+  # operation types reserve their promoter-only annotations as SEC-C-080 does;
+  # reread SECURITY.md:38 and README.md:165 (the operator never modifies
+  # workloads) against the write-scale RBAC at platform; kind cases
+  # agent_rollback_wider_scope_waits, break_glass_expires_with_operator_down,
+  # least_rbac_per_level.
+- id: SEC-C-084
+  source: red-team
+  severity: medium
+  actor: A3
+  scenario: 515-S13 (CI declares the environment, the GitHub Action, environment offerings) was not on the branch when P11 ran -> its seams unread by the red team.
+  owner: 515-S13
+  files: [action.yml, integrations/github-action, pkg/delivery]
+  status: open
+  # Re-check after 515-S13 merges: rerun the A3 and A2 defect reviews (a CI
+  # identity declaring an environment it may not target -> TargetNotAllowed;
+  # a fork PR reaching a write token; PR title, branch or label text in a run:
+  # step; an environment on a system or foreign namespace -> NamespaceNotOwned;
+  # vcluster credentials leaving the cluster); actionlint and the tests/release
+  # workflow tests over the new files; the security-review chunk 7.
+- id: SEC-C-085
+  source: red-team
+  severity: medium
+  actor: A6
+  scenario: 515-S14 (sharing, overlays, blocks.publishers per kind, the pacto-installation federation source, pkg/ociindex, cluster join) was not on the branch when P11 ran -> its seams unread by the red team.
+  owner: 515-S14
+  files: [pkg/ociindex, pkg/fleet, integrations/kubernetes/internal/member]
+  status: open
+  # Re-check after 515-S14 merges: rerun the A4, A6 and A7 defect reviews
+  # (a catalog import of a kind the publisher entry does not list; a write
+  # through the federation credential; a child registered by IP alias ->
+  # FederationCycle; oversize and hostile child strings; uncatalogued codes
+  # counted green; join token reuse; a member writing on the hub); kind cases
+  # federation_write_refused, federation_alias_cycle_detected,
+  # checkpoint_tampered_rebuilds, member_cannot_write_hub.
+- id: SEC-C-086
+  source: red-team
+  severity: medium
+  actor: A1
+  scenario: 515-S11 (agent-only kind scenarios, agent infrastructure through offerings) was not on the branch when P11 ran -> its seams unread by the red team.
+  owner: 515-S11
+  files: [tests/acceptance/kind, pkg/block]
+  status: open
+  # Re-check after 515-S11 merges: rerun the A1 defect review (an agent's
+  # pacto_block_plan or publish of a raw managed resource or a claim of an
+  # unaccepted offering; an agent ServiceAccount writing a workload); kind
+  # cases agent_infra_outside_offering and agent_zero_workload_writes reuse its
+  # helpers from lib.sh.
+- id: SEC-C-087
+  source: red-team
+  severity: low
+  actor: A4
+  scenario: 515-S15 (vulnerability evidence, the vulnerabilities gate, scanner runs) was not on the branch when P11 ran -> its seams unread by the red team (P9 scans are SEC-C-076).
+  owner: 515-S15
+  files: [pkg/vuln, pkg/delivery]
+  status: open
+  # Re-check after 515-S15 merges: rerun the A4 and A10 defect reviews (a
+  # forged or unsigned scanner report clearing the vulnerabilities gate; a
+  # scanner binary chosen from PATH run with a secret; an oversize report;
+  # /api/fleet/affected answering outside the caller's view).
+- id: SEC-C-088
+  source: red-team
+  severity: low
+  actor: n/a
+  scenario: Trust claims inventory (/tmp/sec-c/claims.md, 5211 candidate sentences) -> P11 backed the top-level claims of README.md, SECURITY.md, MANIFEST.md and the security docs listed in the claims backing section; the long tail of generated references (field coverage, CRD and CLI references) is not yet backed line by line.
+  owner: 512-S7
+  files: [README.md, SECURITY.md, MANIFEST.md]
+  status: open
+  # P12 closes it: back the remaining P11-assigned claims of docs/ (not the
+  # generated references, whose text comes from code comments and flags) with
+  # file:line in claims.md, or fix the claim or the code.
