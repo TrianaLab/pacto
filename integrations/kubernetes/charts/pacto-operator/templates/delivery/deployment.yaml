@@ -101,7 +101,7 @@ spec:
             {{- end }}
             {{- end }}
             {{- $fullname := include "pacto-operator.delivery.fullname" . }}
-            {{- $policies := list "operation" "cancel" "approval" "pointer" "applier" "promoter-writes" "status" }}
+            {{- $policies := list "operation" "operation-annotations" "cancel" "approval" "pointer" "applier" "promoter-writes" "status" }}
             {{- if $argocd }}{{ $policies = concat $policies (list "pointer-argocd" "promoter-writes-argocd") }}{{ end }}
             {{- if $fluxHelm }}{{ $policies = append $policies "applier-helmrelease" }}{{ end }}
             {{- if include "pacto-operator.recorderEnabled" . }}{{ $policies = append $policies "records" }}{{ end }}

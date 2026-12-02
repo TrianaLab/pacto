@@ -169,6 +169,53 @@ spec:
   policyName: {{ $fullname }}-operation
   validationActions: [Deny]
 ---
+# The promoter's superseded-by and no-intent annotations stay its own once an
+# operation exists: nobody but the promoter, and the recorder that marks a
+# provision it could not record, adds, changes or removes them on an update.
+{{- $marker := printf "request.userInfo.username != '%s'" $controller }}
+{{- if include "pacto-operator.recorderEnabled" . }}
+{{- $marker = printf "%s && request.userInfo.username != 'system:serviceaccount:%s:%s'" $marker (include "pacto-operator.delivery.namespace" .) (include "pacto-operator.delivery.recorderServiceAccountName" .) }}
+{{- end }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-operation-annotations
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [operations]
+  matchConditions:
+    - name: not-the-promoter
+      expression: {{ $marker | quote }}
+  variables:
+    - name: annotations
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+  validations:
+    - expression: >-
+        ['delivery.pacto.trianalab.io/superseded-by', 'delivery.pacto.trianalab.io/no-intent'].all(k,
+        (k in variables.annotations) == (k in variables.oldAnnotations) &&
+        (!(k in variables.annotations) || variables.annotations[k] == variables.oldAnnotations[k]))
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "the Pacto delivery promoter writes the delivery.pacto.trianalab.io/superseded-by and delivery.pacto.trianalab.io/no-intent annotations: leave them as they are" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-operation-annotations
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-operation-annotations
+  validationActions: [Deny]
+---
 # Cancelling is deleting, and it is refused once the pointer has moved: an
 # applied operation runs to its end, which may be a rollback. Once it has
 # concluded only the promoter (its operationTTL, which keeps the operation a

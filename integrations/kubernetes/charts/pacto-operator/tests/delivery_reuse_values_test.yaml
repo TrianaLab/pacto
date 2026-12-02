@@ -65,7 +65,7 @@ tests:
             - --controller-user=system:serviceaccount:pacto-delivery:t-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
             - --linked-configmap=default/t-pacto-operator-detected
-            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status
+            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-operation-annotations,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status
         template: templates/delivery/deployment.yaml
 
   - it: should render the 6.x promoter rules and arguments for 6.x values with argocd.enabled
@@ -110,7 +110,7 @@ tests:
             - --identities=/etc/pacto/identities/policy.json
             - --linked-configmap=default/t-pacto-operator-detected
             - --argocd
-            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status,t-pacto-operator-delivery-pointer-argocd,t-pacto-operator-delivery-promoter-writes-argocd
+            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-operation-annotations,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status,t-pacto-operator-delivery-pointer-argocd,t-pacto-operator-delivery-promoter-writes-argocd
         template: templates/delivery/deployment.yaml
 
   - it: should add only the HelmRelease read rule, --flux-helm and the applier-helmrelease policy to 6.x values when HelmReleases are served
@@ -160,7 +160,7 @@ tests:
             - --identities=/etc/pacto/identities/policy.json
             - --linked-configmap=default/t-pacto-operator-detected
             - --flux-helm
-            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status,t-pacto-operator-delivery-applier-helmrelease
+            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-operation-annotations,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status,t-pacto-operator-delivery-applier-helmrelease
         template: templates/delivery/deployment.yaml
 
   # 6.x values have no delivery.publishers key: no publisher, records or pin
@@ -185,7 +185,7 @@ tests:
             - --controller-user=system:serviceaccount:pacto-delivery:t-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
             - --linked-configmap=default/t-pacto-operator-detected
-            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status
+            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-operation-annotations,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status
         template: templates/delivery/deployment.yaml
       - notExists:
           path: data["publishers.json"]
@@ -252,7 +252,7 @@ tests:
             - --controller-user=system:serviceaccount:pacto-delivery:t-pacto-operator-delivery
             - --identities=/etc/pacto/identities/policy.json
             - --linked-configmap=default/t-pacto-operator-detected
-            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status
+            - --admission-policies=t-pacto-operator-delivery-operation,t-pacto-operator-delivery-operation-annotations,t-pacto-operator-delivery-cancel,t-pacto-operator-delivery-approval,t-pacto-operator-delivery-pointer,t-pacto-operator-delivery-applier,t-pacto-operator-delivery-promoter-writes,t-pacto-operator-delivery-status
         template: templates/delivery/deployment.yaml
 
   - it: delivery.environments null keeps the 6.x args and rules
