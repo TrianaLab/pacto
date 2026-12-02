@@ -45,6 +45,7 @@ type TeamPending struct {
 	Namespace string            `json:"namespace"`
 	Name      string            `json:"name" doc:"The Operation's name"`
 	Stage     string            `json:"stage"`
+	Type      string            `json:"type" doc:"The Operation's type: a promote asks to confirm a placement"`
 	Decision  delivery.Decision `json:"decision,omitempty" doc:"The decision asked for: approve, or accept-unknown"`
 }
 
@@ -315,13 +316,25 @@ func ruleWords(r delivery.SignerRule) string {
 	return w
 }
 
-// pendingOn are the held changes of ops whose question names the team.
+// pendingOn are the held changes of ops whose question names the team, the
+// one waiting longest first.
 func pendingOn(ops []delivery.OperationObject, key contract.OwnerKey) []TeamPending {
-	out := []TeamPending{}
+	type held struct {
+		since string
+		p     TeamPending
+	}
+	var hs []held
 	for _, o := range ops {
 		if it := inboxItem(o); it.Phase == delivery.PhaseHeld && slices.Contains(it.Owners, key.Value) {
-			out = append(out, TeamPending{Namespace: it.Namespace, Name: it.Name, Stage: it.Stage, Decision: it.Decision})
+			hs = append(hs, held{cmp.Or(o.Status.Times.Held, o.Status.Times.Admitted),
+				TeamPending{Namespace: it.Namespace, Name: it.Name, Stage: it.Stage, Type: it.Type, Decision: it.Decision}})
 		}
+	}
+	// ponytail: RFC 3339 times in UTC sort as text
+	slices.SortStableFunc(hs, func(a, b held) int { return strings.Compare(a.since, b.since) })
+	out := []TeamPending{}
+	for _, h := range hs {
+		out = append(out, h.p)
 	}
 	return out
 }

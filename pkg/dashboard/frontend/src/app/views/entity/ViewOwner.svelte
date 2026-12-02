@@ -19,6 +19,7 @@
   import { plural, detailHref, q, withQ, pathOf, STL, ORDER } from '../../kit/kit.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
   import type { OwnerModel } from '../../data/api/entity.ts';
+  import { decisionAction } from '../../data/api/home.ts';
   let { m }: { m: OwnerModel } = $props();
   const p = $derived(q());
   const sq = $derived((p.get('tq') || '').toLowerCase()), sf = $derived(p.get('ts') || ''), grp = $derived(p.get('tg') || 'domain');
@@ -41,7 +42,7 @@
   // the mockup's decisionCard: a change held on a Stage waits on this team. Approve (or Confirm placement for a
   // production placement) is the delivery decision, planned and signed by the person; Details opens it.
   const decHref = (x: (typeof pending)[number]) => withQ('#/delivery/stages', { stage: x.stage, ns: x.namespace });
-  const outcome = (x: (typeof pending)[number]) => (/place/i.test(x.decision ?? '') ? 'Confirm placement' : 'Approve');
+  const outcome = (x: (typeof pending)[number]) => decisionAction(x.type);
   const decSpec = (x: (typeof pending)[number]) => promptOf({ kind: 'decision', name: `${x.name} on ${x.stage}`, goal: `Prepare the decision: ${outcome(x).toLowerCase()} ${x.name} on Stage ${x.stage}`, person: true, personAct: `${outcome(x).toLowerCase()} ${x.name}`, ev: [x.decision ? `waits for ${x.decision}` : 'waits on this team'], codes: [], cmd: 'pacto delivery inbox', mcp: 'pacto_delivery_inbox', steps: ['Read the change and its gate verdicts.', 'Stop: a person of this team decides.'] });
   const SEVR: Record<string, number> = { err: 3, warn: 2, unknown: 1 };
   const att = $derived(m.problems.slice().sort((a, b) => (SEVR[b.sev] ?? 0) - (SEVR[a.sev] ?? 0)).slice(0, 8));

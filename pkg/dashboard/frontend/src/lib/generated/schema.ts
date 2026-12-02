@@ -12297,6 +12297,8 @@ export interface components {
             name: string;
             namespace: string;
             stage: string;
+            /** @description The Operation's type: a promote asks to confirm a placement */
+            type: string;
         };
         TrustOutputBody: {
             asOf: string;

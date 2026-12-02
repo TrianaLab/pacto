@@ -298,7 +298,7 @@ describe('the mockup frame on every entity page', () => {
 
   it('owner: a held change waits on the team with Approve or Confirm placement and Details; the Audit log counts its services\' events', () => {
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 1, items: [{ kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
-    const team = { members: [], contacts: [], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [], callees: [], offerings: [] }, pending: [{ name: 'payments 2.2.0', namespace: 'payments', stage: 'staging', decision: 'approval' }, { name: 'payments 2.2.0', namespace: 'payments', stage: 'prod', decision: 'placement' }] };
+    const team = { members: [], contacts: [], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [], callees: [], offerings: [] }, pending: [{ name: 'payments 2.2.0', namespace: 'payments', stage: 'staging', type: 'delivery.pacto.trianalab.io/trust', decision: 'approve' }, { name: 'payments 2.2.0', namespace: 'payments', stage: 'prod', type: 'delivery.pacto.trianalab.io/promote', decision: 'approve' }] };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, [], aud(1, 'payments-team') as never, []) } });
     flushSync();
     const b = btns();

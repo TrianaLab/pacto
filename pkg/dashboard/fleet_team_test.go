@@ -63,7 +63,7 @@ func teamDelivery() *fakeDelivery {
 	at := func(d time.Duration) string { return feedStart.Add(d).Format(time.RFC3339) }
 	held := func(name string, owners ...string) delivery.OperationObject {
 		o := delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "shop", Name: name}}
-		o.Spec.Stage, o.Status.Phase = "app-prod", delivery.PhaseHeld
+		o.Spec.Stage, o.Spec.Type, o.Status.Phase = "app-prod", delivery.TypePromote, delivery.PhaseHeld
 		o.Status.Plan = &delivery.Plan{Floor: delivery.Floor{Decision: delivery.Approve, Owners: owners}}
 		return o
 	}
@@ -188,7 +188,7 @@ func TestTeamMembersFromRecords(t *testing.T) {
 			t.Errorf("%s is a member", who)
 		}
 	}
-	if !reflect.DeepEqual(a.Pending, []TeamPending{{Namespace: "shop", Name: "op-a", Stage: "app-prod", Decision: delivery.Approve}}) {
+	if !reflect.DeepEqual(a.Pending, []TeamPending{{Namespace: "shop", Name: "op-a", Stage: "app-prod", Type: delivery.TypePromote, Decision: delivery.Approve}}) {
 		t.Errorf("pending: %+v", a.Pending)
 	}
 	// team-b's services have no Stage: no record names its people.
@@ -353,5 +353,20 @@ func TestLiteralSubject(t *testing.T) {
 		if got, ok := literalSubject(p); got != want && ok || ok != (want != "") {
 			t.Errorf("literalSubject(%q) = %q, %v", p, got, ok)
 		}
+	}
+}
+
+// TestPendingOnWaitingLongestFirst: the change held longest leads the
+// team's list, whatever order the records come in.
+func TestPendingOnWaitingLongestFirst(t *testing.T) {
+	op := func(name, held string) delivery.OperationObject {
+		o := delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "shop", Name: name}}
+		o.Status.Phase, o.Status.Times.Held = delivery.PhaseHeld, held
+		o.Status.Plan = &delivery.Plan{Floor: delivery.Floor{Decision: delivery.Approve, Owners: []string{"team-a"}}}
+		return o
+	}
+	got := pendingOn([]delivery.OperationObject{op("new", "2026-12-02T10:00:00Z"), op("old", "2026-12-02T08:00:00Z")}, contract.OwnerKey{Value: "team-a"})
+	if len(got) != 2 || got[0].Name != "old" || got[1].Name != "new" {
+		t.Fatalf("pending %+v", got)
 	}
 }
