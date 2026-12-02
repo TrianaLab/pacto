@@ -2600,6 +2600,27 @@
           },
           "type": "object"
         },
+        "breakGlass": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "namespaces": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "windowMinutes": {
+              "maximum": 1440,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
         "createNamespace": {
           "type": "boolean"
         },
