@@ -611,6 +611,10 @@ ul.rows.card { padding: 2px var(--sp-4); }
 .tunes { display: grid; gap: 6px; }
 .tn { display: grid; grid-template-columns: minmax(9ch, 13ch) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: var(--text-xs); }
 .tk { color: var(--c-text-2); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; }
+/* #600 M11: the Delivery token's .tk (further down) shares the class: a parameter name stays on one line and ends in an
+   ellipsis, its tooltip carrying the whole name, and the declared chip ends in one too (a flex box shows no ellipsis) */
+.tn .tk { display: block; min-inline-size: 0; cursor: default; white-space: nowrap; overflow-wrap: normal; }
+.offcards .dcard p .tag { display: inline-block; vertical-align: middle; line-height: 18px; }
 .opt { padding: 0 7px; border: 1px solid var(--c-accent-border); border-radius: var(--radius-pill); color: var(--c-text-2); } .opt.def { background: var(--c-accent-bg); color: var(--c-accent); }
 .track { position: relative; block-size: 4px; background: var(--c-accent-border); border-radius: var(--radius-2); } .track i { position: absolute; top: -4px; inline-size: 12px; block-size: 12px; margin-left: -6px; border-radius: var(--radius-round); background: var(--c-accent); border: 2px solid var(--c-surface); }
 .users { display: flex; flex-direction: column; gap: 4px; }
