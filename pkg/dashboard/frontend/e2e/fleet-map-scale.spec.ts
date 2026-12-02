@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-// The fleet map at real sizes (509-S12, AC12; #600): the demo serves a generated fleet of N
-// services (?fleet=N, internal/fleetgen) and the full-screen map draws it: no refusal, the
-// Groups level asks for no node page and the map paints. Every PR runs 400 and 3000 in the
+// The fleet map at real sizes (509-S12, AC12; #600 M11): the demo serves a generated fleet of N
+// services (?fleet=N, internal/fleetgen) and the ported dashboard's full-screen map (#/graph)
+// draws it: no refusal, the Groups level asks for no node page and the map paints. Every PR runs 400 and 3000 in the
 // scale leg (make test-browser PW_LEG=scale, alone on one worker) and asserts the first paint
 // after the demo is ready and the p95 frame time while zooming within their budgets;
 // PACTO_LAYOUT_FULL=1 (make test-browser-layout-full: nightly and on the Version PR) adds
@@ -17,9 +17,12 @@ const ASSERT = FULL || process.env.PW_LEG === 'scale';
 // First paint after ready and p95 frame while zooming, in ms.
 const BUDGET: Record<number, { paint: number; frame: number }> = { 3000: { paint: 1500, frame: 20 }, 10000: { paint: 3000, frame: 33 } };
 
-type Hooks = { bench: () => { frames: number[]; p95: number }; idle: () => Promise<void>; view: () => { k: number; level: number } };
+// __mock.bench(frames) is the mockup's own bench (hooks.ts): draw times zooming from the fitted fleet into its
+// largest group and back.
+type Stat = { n: number; p50: number; p95: number; max: number } | null;
+type Hooks = { bench: (frames?: number) => { all: Stat; byLevel: Stat[] } | null };
 type Served = { path: string; start: number; end: number };
-type Window2 = Window & { __fleetMap?: Hooks; __pactoReady?: Promise<void>; __mapPaths?: string[]; __served?: Served[] };
+type Window2 = Window & { __mock?: Hooks; __pactoReady?: Promise<void>; __mapPaths?: string[]; __served?: Served[] };
 
 for (const n of SIZES) {
   test(`the map draws a generated fleet of ${n} services`, async ({ page }) => {
@@ -49,10 +52,10 @@ for (const n of SIZES) {
       });
     });
     const t0 = Date.now();
-    await page.goto(`/?fleet=${n}#/fleet/graph`);
+    await page.goto(`/next.html?fleet=${n}#/graph`);
     await page.evaluate(() => (window as unknown as Window2).__pactoReady);
     const ready = Date.now();
-    await page.waitForFunction(() => ((window as unknown as Window2).__fleetMap?.bench().frames.length ?? 0) > 0, null, { timeout: 120_000 });
+    await page.waitForFunction(() => performance.getEntriesByName('fleetmap:first-draw', 'measure').length > 0, null, { timeout: 120_000 });
     const paint = Date.now() - ready;
     // Where the first paint went: the engine's answer to the map read (and the reads queued
     // before it in the same worker), the read and parse in the page, and the first draw.
@@ -64,27 +67,27 @@ for (const n of SIZES) {
       return { serve: map ? Math.round(map.end - map.start) : -1, fetch: Math.round(m('fleetmap:fetch')), draw: Math.round(m('fleetmap:first-draw')), queued: before };
     });
 
-    await expect(page.getByTestId('fleet-map').getByRole('alert'), 'the map never refuses a fleet').toHaveCount(0);
-    await expect(page.getByTestId('fleet-map-summary')).toContainText(/\d/);
-    await page.evaluate(() => (window as unknown as Window2).__fleetMap!.idle());
-    const fit = await page.evaluate(() => (window as unknown as Window2).__fleetMap!.view());
+    const wrap = page.locator('#mapwrap');
+    await expect(wrap.getByRole('alert'), 'the map never refuses a fleet').toHaveCount(0);
+    await expect(wrap.locator('canvas#cv')).toBeVisible();
+    const lvl = async () => Number(await wrap.locator('#ladder [aria-current="step"]').getAttribute('data-l'));
     const nodePages = () => page.evaluate(() => (window as unknown as Window2).__mapPaths!.filter((p) => p.startsWith('/api/fleet/map/nodes')).length);
-    if (n >= 3000) expect(fit.level, `${n} services fit at the Groups level`).toBe(0);
-    if (fit.level === 0) expect(await nodePages(), 'the Groups level asks for no node page').toBe(0);
+    const fit = await lvl();
+    if (n >= 3000) expect(fit, `${n} services fit at the Groups level`).toBe(0);
+    if (fit === 0) expect(await nodePages(), 'the Groups level asks for no node page').toBe(0);
 
     // Zoom in about the centre, through Services and Names, the way a reader does.
-    const box = (await page.getByTestId('fleet-map').locator('canvas[role="img"]').boundingBox())!;
+    await wrap.locator('canvas#cv').scrollIntoViewIfNeeded();
+    const box = (await wrap.locator('canvas#cv').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let i = 0; i < 24; i++) {
       await page.mouse.wheel(0, -120);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
     }
-    await page.evaluate(() => (window as unknown as Window2).__fleetMap!.idle());
-    const zoomed = await page.evaluate(() => (window as unknown as Window2).__fleetMap!.view());
-    expect(zoomed.level, 'zooming in leaves the Groups level').toBeGreaterThan(0);
-    expect(await nodePages(), 'past the Groups level the groups in view load their nodes').toBeGreaterThan(0);
-    const frames = (await page.evaluate(() => (window as unknown as Window2).__fleetMap!.bench().frames)).slice(-24).sort((a, b) => a - b);
-    const p95 = frames[Math.min(frames.length - 1, Math.floor(frames.length * 0.95))] ?? 0;
+    await expect.poll(lvl, { message: 'zooming in leaves the Groups level' }).toBeGreaterThan(0);
+    await expect.poll(nodePages, { message: 'past the Groups level the groups in view load their nodes' }).toBeGreaterThan(0);
+    const b = await page.evaluate(() => (window as unknown as Window2).__mock!.bench(48));
+    const p95 = b?.all?.p95 ?? 0;
 
     const timing = `fleet=${n}: snapshot build and boot ${ready - t0} ms, first map paint ${paint} ms after ready (map serve ${where.serve} ms, read and parse ${where.fetch} ms, first draw ${where.draw} ms, in flight before it: ${where.queued.join(', ') || 'none'}), zoom p95 frame ${p95.toFixed(1)} ms`;
     console.log(timing);

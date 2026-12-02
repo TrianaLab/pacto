@@ -38,6 +38,7 @@
   let raf = 0;
   let placed: PlacedNode[] = [];
   let pedges: PlacedEdge[] = [];
+  let drawnOnce = false;
   // the mockup's selection panel (showPanel/hidePanel) and hover tip (hoverAt/showTip/hideTip)
   let sel = $state<PlacedNode | null>(null);
   let tip = $state<{ l: number; t: number; n?: PlacedNode; g?: MapGroup } | null>(null);
@@ -128,7 +129,10 @@
       edges.push(...placeEdges(pg, ns));
     }
     pedges = edges;
+    const t0 = performance.now();
     render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, mode: problems ? { kind: 'problems' } as never : undefined });
+    // the first paint of the fleet, for the scale spec (fleet-map-scale.spec.ts reads the measure)
+    if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
     const g = inView.length === 1 ? inView[0] : null;
     const c = g ? g.label || g.key : '';
     if (c !== (crumbs[0] ?? '')) crumbs = c ? [c] : []; // a new array every frame re-rendered the breadcrumb on every frame
@@ -225,7 +229,9 @@
     const k = `${groupBy}|${scopeKey}`;
     void store.load(groupBy, '', untrack(() => scope)).then(() => {
       resize();
-      if (fitted !== k) { fit(); fitted = k; } else request();
+      // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted
+      // Groups level never draws (fleet-map-scale.spec.ts: the Groups level asks for no node page)
+      if (fitted !== k) { if (!fitted && store.answer?.bounds && !focus.L) { cam.set(fitView(store.answer.bounds, vp)); request(); } else fit(); fitted = k; } else request();
     });
   });
   $effect(() => { void lens; void problems; void railOpen; request(); });
