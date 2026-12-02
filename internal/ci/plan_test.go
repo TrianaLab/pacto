@@ -86,6 +86,37 @@ func TestPlanRedactsNewFields(t *testing.T) {
 	}
 }
 
+// TestPlanRedactsSourceShapedFields: the index line, the refusal, the
+// consumer and snapshot source names and the impact sources are source or
+// error text, so the choke point redacts them too, whatever redacted them
+// upstream (sec-c SEC-C-065).
+func TestPlanRedactsSourceShapedFields(t *testing.T) {
+	const secret = "https://u:tok@h.example/x?token=s"
+	p := &Plan{Index: secret, Refused: secret, ConsumerSources: []string{secret},
+		Snapshot: SnapshotInfo{Sources: []SourceLine{{Name: secret, Status: "available"}}},
+		Rows:     []Row{{Impact: Impact{Gate: "clear", Sources: []string{secret}, Blocking: []string{secret}}}}}
+	p.SettlePublish("repo")
+	out, _ := json.Marshal(p)
+	body := RenderComment(p, CommentOptions{}).Body
+	if strings.Contains(string(out)+body, "tok") {
+		t.Fatalf("not redacted:\n%s\n%s", out, body)
+	}
+	if n := strings.Count(string(out), "https://h.example/x (redacted)"); n < 7 {
+		t.Fatalf("redacted %d strings, want 7: %s", n, out)
+	}
+}
+
+// TestRefusedRunWithNoRowRenders: a pull request pipeline refused before
+// any row (no pacto.yaml under the root) still renders its comment, naming
+// the refusal (sec-c SEC-C-066).
+func TestRefusedRunWithNoRowRenders(t *testing.T) {
+	p := &Plan{Refused: "a pull request pipeline never publishes"}
+	p.SettlePublish("repo")
+	if c := RenderComment(p, CommentOptions{}); !strings.Contains(c.Body, "Refused: `a pull request pipeline never publishes`") {
+		t.Fatalf("comment = %s", c.Body)
+	}
+}
+
 func TestPlanDetailOmittedWhenEmpty(t *testing.T) {
 	out, err := json.Marshal(Row{})
 	if err != nil {

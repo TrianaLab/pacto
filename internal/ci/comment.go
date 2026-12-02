@@ -294,7 +294,10 @@ func heading(p *Plan, v string, n int) string {
 	var h string
 	switch v {
 	case verdictRefused:
-		return "✕ Refused: " + mdCode(cmp.Or(p.Refused, refusedReason(p)))
+		if p.Refused != "" { // cmp.Or would read a refused row a refused run may not have
+			return "✕ Refused: " + mdCode(p.Refused)
+		}
+		return "✕ Refused: " + mdCode(refusedReason(p))
 	case verdictBreaks:
 		h = "✕ Breaks " + count(n, "consumer")
 	case verdictUnknown:
