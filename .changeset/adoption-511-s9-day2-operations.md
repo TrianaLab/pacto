@@ -24,3 +24,11 @@ ServiceAccount that expires on its own. A gate plan says how many open changes
 it would hold now on the steps that reference it, and a settings plan shows
 each key the newest declaration sets differently from the deployed Helm
 release, with its source and a fix.
+
+A change without a plan, a `kubectl` edit, scale or rollout restart of a
+Stage's workload that no operation made, is reported without blocking: the
+promoter records it as a witnessed `unplanned-change` operation, whose record
+is the Audit log entry, sets `status.unplannedChange` on the Stage (shown by
+`pacto delivery history` and `explain`) and emits a `ChangeWithoutPlan` Event.
+A hand edit within an hour of a workload operation on the Stage, such as the
+command a refused restart hands a person under govern, counts as that plan.

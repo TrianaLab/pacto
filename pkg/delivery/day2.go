@@ -150,3 +150,36 @@ func day2Plan(in PlanInput, p *Plan) {
 		p.Question = what + "? Reason: " + in.Spec.Reason
 	}
 }
+
+// FieldWrite is one managedFields entry of a live object: who last wrote
+// which part of it, and when.
+type FieldWrite struct {
+	Manager     string
+	Subresource string
+	Time        time.Time
+}
+
+// PlannedWindow is how long after a workload operation on the Stage was
+// created a hand edit still counts as running it: under govern Pacto refuses
+// the write and hands the person the kubectl command instead.
+const PlannedWindow = time.Hour
+
+// UnplannedWrite is the newest write after since made by hand, with no
+// workload operation on the Stage created up to PlannedWindow before it, or
+// ok false. By hand means a kubectl or k9s field manager: appliers (Argo CD,
+// Flux, Helm), controllers and Pacto itself write under their own names.
+// ponytail: a manager-name heuristic; another interactive client (a custom
+// script's manager) passes unseen until it is named here.
+func UnplannedWrite(writes []FieldWrite, since time.Time, planned []time.Time) (w FieldWrite, ok bool) {
+	for _, f := range writes {
+		byHand := strings.HasPrefix(f.Manager, "kubectl") || f.Manager == "k9s"
+		if !byHand || f.Subresource == "status" || !f.Time.After(since) || ok && !f.Time.After(w.Time) {
+			continue
+		}
+		if slices.ContainsFunc(planned, func(p time.Time) bool { return !p.After(f.Time) && f.Time.Sub(p) <= PlannedWindow }) {
+			continue
+		}
+		w, ok = f, true
+	}
+	return w, ok
+}

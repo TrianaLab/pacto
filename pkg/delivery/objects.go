@@ -133,6 +133,8 @@ type StageNow struct {
 	Verified      []string `json:"verified,omitempty"`
 	FailedDigests []string `json:"failedDigests,omitempty"`
 	LastCheck     *Recheck `json:"lastCheck,omitempty"`
+	// UnplannedChange is the newest change without a plan: a finding.
+	UnplannedChange *UnplannedChange `json:"unplannedChange,omitempty"`
 	// Service and Environment are what the Stage delivers and where.
 	// ServiceFrom says where they were read: stage from the Stage itself,
 	// record from the policy the newest record signed, when the Stage could

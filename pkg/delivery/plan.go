@@ -438,6 +438,11 @@ func planRefusal(in PlanInput) string {
 	case in.Spec.Type == TypePromote && slices.Contains(in.Status.FailedDigests, in.Spec.Params.To):
 		return "FailedDigest: " + in.Spec.Params.To + " is one of the last 50 versions that failed on this Stage, which are never promoted again"
 	}
+	return admitRefusal(in)
+}
+
+// admitRefusal is a pause's refusal, then the type's own parameter checks.
+func admitRefusal(in PlanInput) string {
 	if why := pausedRefusal(in); why != "" {
 		return why
 	}

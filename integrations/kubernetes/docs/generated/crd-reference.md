@@ -128,7 +128,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.source.to.url` | `string` | yes |  |  |  |
 | `spec.stage` | `string` | yes |  |  | Stage is the name of a Stage in the operation's namespace. |
 | `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/adopt`, `delivery.pacto.trianalab.io/release`, `delivery.pacto.trianalab.io/restart`, `delivery.pacto.trianalab.io/scale-override`, `delivery.pacto.trianalab.io/rotate-secret`, `delivery.pacto.trianalab.io/pause`, `delivery.pacto.trianalab.io/resume`, `delivery.pacto.trianalab.io/break-glass` |  |
-| `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
+| `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override or an unplanned-change the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
 | `status` | `object` | no |  |  | OperationStatus is written only by the promoter. |
 | `status.actorClass` | `string` | no |  |  | ActorClass is who raised an operation, as the promoter classifies the apiserver identity. It is derived, never asserted by the client. |
 | `status.actorClassifiedBy` | `string` | no |  |  | ActorClassifiedBy is how the actor's class was decided. |
@@ -534,6 +534,11 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.stream.recordedSeq` | `integer` | no |  |  | RecordedSeq is the newest local seq the recorder wrote or adopted a record for. Only the recorder writes it. |
 | `status.stream.registryMode` | `string` | no |  | `native`, `write-once-tags` | RegistryMode is how the recorder writes this stream's records: native OCI referrers, or one write-once tag per record in the streams repository when the registry serves no Referrers API. Only the recorder writes it. |
 | `status.stream.seq` | `integer` | no |  |  |  |
+| `status.unplannedChange` | `object` | no |  |  | UnplannedChange is the newest change without a plan the promoter witnessed on the Stage's workload: a finding, never a block. Its unplanned-change operation's record is the Audit log entry. |
+| `status.unplannedChange.at` | `string` | yes |  |  | At is when it was written (RFC 3339). |
+| `status.unplannedChange.manager` | `string` | yes |  |  | Manager is the field manager that wrote it (kubectl-edit, kubectl-scale...). |
+| `status.unplannedChange.operation` | `string` | yes |  |  | Operation is the unplanned-change operation that recorded it. |
+| `status.unplannedChange.workload` | `string` | yes |  |  | Workload is "Kind name". |
 | `status.upstreamAcknowledged` | `[]string` | no |  |  | UpstreamAcknowledged holds the ids of the unrecordable stand-ins in the upstream stream that a person on this Stage checked and acknowledged, oldest first (cap 50). They no longer stop the Stage offering. |
 | `status.upstreamSeen` | `object` | no |  |  | UpstreamSeen is the newest record this Stage read from the upstream stream it follows (candidates.upstreamRecords). A later read that ends before it, or holds another record at its seq, offers nothing, so records removed from the upstream's tail never go unseen. |
 | `status.upstreamSeen.record` | `string` | yes |  |  | Record is the record's id, the digest of its signed payload. |

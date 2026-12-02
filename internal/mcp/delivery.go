@@ -402,14 +402,19 @@ var errStageOrMembers = errors.New(string(refusal.StageOrMembers) + ": name name
 // errNoNamespace refuses a Stage named without its namespace.
 var errNoNamespace = errors.New(string(refusal.StageOrMembers) + ": name the namespace of the Stage with namespace")
 
+// day2Params are a day-2 operation's parameters, or nil when none is set.
+func (a requestArgs) day2Params() *delivery.Params {
+	if a.Replicas == nil && a.ExpiresAt == "" && a.Claim == "" && a.Key == "" && a.Role == "" && a.Minutes == 0 {
+		return nil
+	}
+	return &delivery.Params{Replicas: a.Replicas, ExpiresAt: a.ExpiresAt, Claim: a.Claim, Key: a.Key, Role: a.Role, Minutes: a.Minutes}
+}
+
 func (a requestArgs) request() (delivery.Request, error) {
 	req := delivery.Request{Namespace: a.Namespace, Stage: a.Stage, Service: a.Service, Environment: a.Environment, Members: a.Members,
 		Type: a.Type, To: a.To, From: a.From, Undoes: a.Undoes,
 		Reason: a.Reason, CorrelationID: a.CorrelationID, OnBehalfOf: a.OnBehalfOf, IntentDigest: a.IntentDigest, Name: a.Name,
-		IdempotencyKey: a.IdempotencyKey}
-	if a.Replicas != nil || a.ExpiresAt != "" || a.Claim != "" || a.Key != "" || a.Role != "" || a.Minutes != 0 {
-		req.Params = &delivery.Params{Replicas: a.Replicas, ExpiresAt: a.ExpiresAt, Claim: a.Claim, Key: a.Key, Role: a.Role, Minutes: a.Minutes}
-	}
+		IdempotencyKey: a.IdempotencyKey, Params: a.day2Params()}
 	if (a.Stage == "") != req.MemberMode() || a.Stage != "" && (a.Service != "" || a.Environment != "" || len(a.Members) > 0) {
 		return req, errStageOrMembers
 	}

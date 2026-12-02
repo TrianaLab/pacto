@@ -19,6 +19,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
@@ -193,5 +194,78 @@ func TestDay2GovernRefusesWorkloadWrites(t *testing.T) {
 	}
 	if _, err := writeRefused(context.DeadlineExceeded, "x"); err == nil {
 		t.Fatal("another error is retried, not refused")
+	}
+}
+
+// TestChangeWithoutPlan: a kubectl edit of the Stage's workload that no
+// operation made is recorded once as a witnessed unplanned-change and set
+// as the Stage's finding, without freezing or blocking anything; an edit
+// right after a person's restart refused under govern is the plan running.
+func TestChangeWithoutPlan(t *testing.T) {
+	e := baseEnv(t, nil)
+	edited := metav1.NewTime(time.Date(2026, 10, 20, 9, 30, 0, 0, time.UTC))
+	e.managed = []metav1.ManagedFieldsEntry{
+		{Manager: "kustomize-controller", Operation: metav1.ManagedFieldsOperationApply, Time: &edited},
+		{Manager: "kubectl-edit", Operation: metav1.ManagedFieldsOperationUpdate, Time: &edited},
+	}
+	for range 2 {
+		must(t, e.st.witnessWorkload(context.Background(), e.getStage()))
+	}
+	var recorded []dv1.Operation
+	for _, o := range e.ops() {
+		if o.Spec.Type == delivery.TypeUnplannedChange {
+			recorded = append(recorded, o)
+		}
+	}
+	if len(recorded) != 1 || !recorded[0].Spec.Witnessed || !strings.Contains(recorded[0].Spec.Reason, "kubectl-edit edited Deployment payments") {
+		t.Fatalf("want one witnessed unplanned-change: %+v", recorded)
+	}
+	s := e.getStage()
+	if u := s.Status.UnplannedChange; u == nil || u.Manager != "kubectl-edit" || u.Operation != recorded[0].Name || s.Status.Frozen {
+		t.Fatalf("finding %+v frozen=%v", u, s.Status.Frozen)
+	}
+	wantOutcome(t, e.drive(recorded[0].Name), delivery.Witnessed, "Recorded")
+
+	later := metav1.NewTime(edited.Add(10 * time.Minute))
+	restart := day2Op("r1", delivery.TypeRestart, "alice", delivery.Params{}, "")
+	restart.CreationTimestamp = metav1.NewTime(edited.Add(5 * time.Minute))
+	e.create(restart)
+	e.managed = []metav1.ManagedFieldsEntry{{Manager: "kubectl-rollout", Operation: metav1.ManagedFieldsOperationUpdate, Time: &later}}
+	must(t, e.st.witnessWorkload(context.Background(), e.getStage()))
+	if u := e.getStage().Status.UnplannedChange; u.Manager != "kubectl-edit" {
+		t.Fatalf("a hand restart after a restart operation is planned, got %+v", u)
+	}
+}
+
+// TestChangeWithoutPlanErrors: a workload, operation list or create that
+// fails is retried; a workload Pacto may not read reports nothing.
+func TestChangeWithoutPlanErrors(t *testing.T) {
+	edited := metav1.NewTime(time.Date(2026, 10, 20, 9, 30, 0, 0, time.UTC))
+	for _, fail := range []string{"get/Deployment", "list/Operation", "create/Operation"} {
+		e := baseEnv(t, nil)
+		e.managed = []metav1.ManagedFieldsEntry{{Manager: "kubectl-edit", Time: &edited}, {Manager: "kubectl-patch"}}
+		e.fails[fail] = true
+		if err := e.st.witnessWorkload(context.Background(), e.getStage()); err == nil {
+			t.Fatalf("%s: want the error", fail)
+		}
+	}
+	e := baseEnv(t, nil)
+	e.st.APIReader = forbiddenReader{}
+	must(t, e.st.witnessWorkload(context.Background(), e.getStage()))
+}
+
+type forbiddenReader struct{ client.Reader }
+
+func (forbiddenReader) Get(context.Context, client.ObjectKey, client.Object, ...client.GetOption) error {
+	return apierrors.NewForbidden(schema.GroupResource{Group: "apps", Resource: "deployments"}, "payments", nil)
+}
+
+// TestStageReconcileWitnessWorkloadError: a workload read that fails fails
+// the Stage's reconcile, which runs again.
+func TestStageReconcileWitnessWorkloadError(t *testing.T) {
+	e := baseEnv(t, nil)
+	e.fails["get/Deployment"] = true
+	if err := e.reconcileStage("payments-prod"); err == nil {
+		t.Fatal("want the workload read error")
 	}
 }

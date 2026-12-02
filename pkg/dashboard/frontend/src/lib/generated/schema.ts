@@ -3671,6 +3671,7 @@ export interface components {
             service?: components["schemas"]["Delivery.ServiceRef"];
             /** @enum {string} */
             serviceFrom?: "stage" | "record";
+            unplannedChange?: components["schemas"]["Delivery.UnplannedChange"];
             verified?: string[] | null;
         };
         "Delivery.StageRef": {
@@ -3793,6 +3794,12 @@ export interface components {
             name: string;
             reason: string;
             uid: string;
+        };
+        "Delivery.UnplannedChange": {
+            at: string;
+            manager: string;
+            operation: string;
+            workload: string;
         };
         "Delivery.Upstream": {
             /** @description kind stage: the upstream Stage's environment, when it could be read */

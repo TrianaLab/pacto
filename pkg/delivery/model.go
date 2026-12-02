@@ -570,6 +570,11 @@ type StageStatus struct {
 	// still reverts it at ExpiresAt.
 	// +optional
 	ScaleOverride *ScaleOverride `json:"scaleOverride,omitempty"`
+	// UnplannedChange is the newest change without a plan the promoter
+	// witnessed on the Stage's workload: a finding, never a block. Its
+	// unplanned-change operation's record is the Audit log entry.
+	// +optional
+	UnplannedChange *UnplannedChange `json:"unplannedChange,omitempty"`
 	// RolledBack holds the uids of the failed operations the promoter raised
 	// its one automatic rollback for, oldest first (cap 50). A failure listed
 	// here never gets a second one.
@@ -843,8 +848,8 @@ type OperationSpec struct {
 	// the intent digest so an approval covers exactly this switch.
 	// +optional
 	Source *SourceSwitch `json:"source,omitempty"`
-	// Witnessed marks an override the promoter raised for an edit it saw but
-	// did not make. Only the promoter may set it.
+	// Witnessed marks an override or an unplanned-change the promoter raised
+	// for an edit it saw but did not make. Only the promoter may set it.
 	// +optional
 	Witnessed bool `json:"witnessed,omitempty"`
 }
@@ -1232,6 +1237,19 @@ func (in *ApprovalSpec) DeepCopyInto(out *ApprovalSpec) { deepCopyJSON(in, out) 
 
 // DeepCopyInto copies the receiver into out.
 func (in *ApprovalStatus) DeepCopyInto(out *ApprovalStatus) { deepCopyJSON(in, out) }
+
+// UnplannedChange is a live edit of the Stage's workload no operation or
+// promotion made.
+type UnplannedChange struct {
+	// Manager is the field manager that wrote it (kubectl-edit, kubectl-scale...).
+	Manager string `json:"manager"`
+	// Workload is "Kind name".
+	Workload string `json:"workload"`
+	// At is when it was written (RFC 3339).
+	At string `json:"at"`
+	// Operation is the unplanned-change operation that recorded it.
+	Operation string `json:"operation"`
+}
 
 // ScaleOverride is a temporary replica count on the Stage's workload.
 type ScaleOverride struct {

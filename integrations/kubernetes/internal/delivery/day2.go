@@ -9,6 +9,8 @@ package delivery
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -66,11 +68,13 @@ func (r *OperationReconciler) day2(ctx context.Context, op *dv1.Operation, stage
 		c, err = r.scaleOverride(ctx, op, stage)
 	case delivery.TypeBreakGlass:
 		c, err = r.breakGlass(ctx, op)
+	case delivery.TypeUnplannedChange:
+		c = conclusion{outcome: delivery.Witnessed, reason: "Recorded: " + op.Spec.Reason}
 	}
 	if err != nil {
 		return reconcile.Result{}, err
 	}
-	if c.outcome == delivery.Succeeded {
+	if c.outcome == delivery.Succeeded || c.outcome == delivery.Witnessed {
 		c.verification = delivery.Unverified
 	}
 	return r.finish(ctx, op, stage, c)
@@ -115,6 +119,10 @@ func workloadGVK(kind string) (schema.GroupVersionKind, bool) {
 
 // liveWorkload reads the Stage's workload uncached, or says why it cannot.
 func (r *OperationReconciler) liveWorkload(ctx context.Context, stage *dv1.Stage) (*unstructured.Unstructured, string, error) {
+	return readWorkload(ctx, r.APIReader, stage)
+}
+
+func readWorkload(ctx context.Context, reader client.Reader, stage *dv1.Stage) (*unstructured.Unstructured, string, error) {
 	w := stage.Spec.WorkloadOf()
 	gvk, ok := workloadGVK(w.Kind)
 	if !ok {
@@ -122,7 +130,7 @@ func (r *OperationReconciler) liveWorkload(ctx context.Context, stage *dv1.Stage
 	}
 	u := &unstructured.Unstructured{}
 	u.SetGroupVersionKind(gvk)
-	err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: stage.Namespace, Name: w.Name}, u)
+	err := reader.Get(ctx, types.NamespacedName{Namespace: stage.Namespace, Name: w.Name}, u)
 	if apierrors.IsNotFound(err) {
 		return nil, "NotFound: " + w.Kind + " " + w.Name + " does not exist in " + stage.Namespace, nil
 	}
@@ -309,4 +317,68 @@ func breakGlassDone(op *dv1.Operation, secret, exp string) conclusion {
 	p := op.Spec.Params
 	return conclusion{outcome: delivery.Succeeded, reason: "Elevated: " + op.Spec.Actor.User + " may act as " + p.Role + " in " + op.Namespace +
 		" until " + exp + "; the token is in Secret " + secret + " and expires on its own"}
+}
+
+// witnessWorkload reports a change without a plan: a hand edit of the Stage's
+// workload (kubectl edit, scale, rollout restart) newer than the Stage and
+// than the last one reported, that no workload operation on the Stage was
+// created for within delivery.PlannedWindow. It raises a witnessed
+// unplanned-change operation, whose record is the Audit log entry, and sets
+// status.unplannedChange, the finding. It never blocks or undoes anything.
+// ponytail: one uncached GET of the workload per Stage resync; a watch on
+// workloads needs list/watch the chart does not grant.
+func (r *StageReconciler) witnessWorkload(ctx context.Context, stage *dv1.Stage) error {
+	u, why, err := readWorkload(ctx, r.APIReader, stage)
+	if why != "" || apierrors.IsForbidden(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	since := stage.CreationTimestamp.Time
+	if prev := stage.Status.UnplannedChange; prev != nil {
+		if t, err := time.Parse(time.RFC3339, prev.At); err == nil {
+			since = t
+		}
+	}
+	writes := make([]delivery.FieldWrite, 0, len(u.GetManagedFields()))
+	for _, f := range u.GetManagedFields() {
+		if f.Time != nil {
+			writes = append(writes, delivery.FieldWrite{Manager: f.Manager, Subresource: f.Subresource, Time: f.Time.Time})
+		}
+	}
+	if _, ok := delivery.UnplannedWrite(writes, since, nil); !ok {
+		return nil
+	}
+	ops, err := stageOps(ctx, r.Client, stage.Namespace, stage.Name)
+	if err != nil {
+		return err
+	}
+	var planned []time.Time
+	for _, o := range ops {
+		if o.Spec.Facet == delivery.FacetWorkload && o.Spec.Type != delivery.TypeUnplannedChange {
+			planned = append(planned, o.CreationTimestamp.Time)
+		}
+	}
+	w, ok := delivery.UnplannedWrite(writes, since, planned)
+	if !ok {
+		return nil
+	}
+	what, at := u.GetKind()+" "+u.GetName(), w.Time.UTC().Format(time.RFC3339)
+	sum := sha256.Sum256([]byte(w.Manager + "@" + at))
+	name := stage.Name + "-unplanned-" + hex.EncodeToString(sum[:])[:10]
+	spec := delivery.OperationSpec{
+		Type: delivery.TypeUnplannedChange, Stage: stage.Name, Facet: delivery.FacetWorkload,
+		Reason:    "change without a plan: " + w.Manager + " edited " + what + " at " + at,
+		Actor:     delivery.Actor{User: r.Policy.ControllerUser},
+		Cause:     &delivery.Cause{Reason: "a live edit no operation or promotion made (field manager " + w.Manager + ")"},
+		Witnessed: true,
+	}
+	if err := r.raiseNamed(ctx, stage, name, spec); err != nil {
+		return err
+	}
+	event(r.Events, stage, true, "ChangeWithoutPlan", spec.Reason)
+	return r.updateStatus(ctx, stage, func(s *dv1.Stage) {
+		s.Status.UnplannedChange = &delivery.UnplannedChange{Manager: w.Manager, Workload: what, At: at, Operation: name}
+	})
 }

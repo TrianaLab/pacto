@@ -835,6 +835,9 @@ func printStageNow(w io.Writer, s delivery.StageNow) {
 		_, _ = fmt.Fprint(w, ", on auto-hold")
 	}
 	_, _ = fmt.Fprintln(w)
+	if u := s.UnplannedChange; u != nil {
+		_, _ = fmt.Fprintf(w, "change without a plan: %s edited %s at %s (recorded by %s)\n", u.Manager, u.Workload, u.At, u.Operation)
+	}
 	if lc := s.LastCheck; lc != nil {
 		_, _ = fmt.Fprintf(w, "last re-check %s of %s:\n", lc.At, lc.Digest)
 		for _, x := range lc.Verdicts {

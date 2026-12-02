@@ -13,8 +13,8 @@ import (
 
 func TestTier0Types(t *testing.T) {
 	ts := Types()
-	if len(ts) != 18 {
-		t.Fatalf("want the four Tier 0 types, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, adopt, release and the six day-2 types, got %d", len(ts))
+	if len(ts) != 19 {
+		t.Fatalf("want the four Tier 0 types, freeze, autonomy, acknowledge, trust, autonomy-ramp, provision, adopt, release the six day-2 types and unplanned-change, got %d", len(ts))
 	}
 	ts[0].ID = "mutated"
 	if p, _ := TypeByID(TypePromote); p.ID != TypePromote {

@@ -59,6 +59,10 @@ const (
 	// TypeBreakGlass is the only way to elevate: a time-boxed token for a
 	// fixed role in the Stage's namespace, approved by another person.
 	TypeBreakGlass = "delivery.pacto.trianalab.io/break-glass"
+	// TypeUnplannedChange records a change without a plan: a live edit of
+	// the Stage's workload no operation or promotion made. Only the
+	// promoter raises it, witnessed; it never blocks anything.
+	TypeUnplannedChange = "delivery.pacto.trianalab.io/unplanned-change"
 )
 
 // Gate ids.
@@ -391,6 +395,19 @@ var day2 = []OperationType{
 		VerifyGates:       []string{},
 		ApprovalFloor:     "always a person other than the requester and the person an agent acts for",
 		Cancellable:       "until approved",
+		ApprovalDeadline:  defaultApprovalDeadline,
+		ExecutionDeadline: defaultExecutionDeadline,
+	},
+	{
+		ID: TypeUnplannedChange, Version: "1.0.0", Facet: FacetWorkload,
+		Description:       "Raised by the promoter only, witnessed: records a change without a plan, a live edit of the Stage's workload (kubectl edit, scale, rollout restart) that no operation or promotion made. It changes nothing and blocks nothing; the record is the Audit log entry and status.unplannedChange the finding.",
+		Params:            []string{},
+		Raisers:           []ActorClass{},
+		RequiresWitnessed: ClassController,
+		PreGates:          []string{},
+		VerifyGates:       []string{},
+		ApprovalFloor:     "none: it records what already happened",
+		Cancellable:       "never",
 		ApprovalDeadline:  defaultApprovalDeadline,
 		ExecutionDeadline: defaultExecutionDeadline,
 	},

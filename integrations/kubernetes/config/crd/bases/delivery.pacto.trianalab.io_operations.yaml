@@ -351,8 +351,8 @@ spec:
                 type: string
               witnessed:
                 description: |-
-                  Witnessed marks an override the promoter raised for an edit it saw but
-                  did not make. Only the promoter may set it.
+                  Witnessed marks an override or an unplanned-change the promoter raised
+                  for an edit it saw but did not make. Only the promoter may set it.
                 type: boolean
             required:
             - actor
@@ -1730,8 +1730,8 @@ spec:
                 type: string
               witnessed:
                 description: |-
-                  Witnessed marks an override the promoter raised for an edit it saw but
-                  did not make. Only the promoter may set it.
+                  Witnessed marks an override or an unplanned-change the promoter raised
+                  for an edit it saw but did not make. Only the promoter may set it.
                 type: boolean
             required:
             - actor

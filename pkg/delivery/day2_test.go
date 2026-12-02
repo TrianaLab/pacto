@@ -101,3 +101,27 @@ func TestPausedStageRefusesDelivery(t *testing.T) {
 		t.Errorf("after a resume: %+v", s)
 	}
 }
+
+func TestUnplannedWrite(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	writes := []FieldWrite{
+		{Manager: "argocd-controller", Time: at(50)},
+		{Manager: "kubectl-edit", Time: at(30)},
+		{Manager: "kubectl-scale", Subresource: "scale", Time: at(40)},
+		{Manager: "kubectl", Subresource: "status", Time: at(55)},
+		{Manager: "pacto-operator", Time: at(60)},
+	}
+	if w, ok := UnplannedWrite(writes, t0, nil); !ok || w.Manager != "kubectl-scale" {
+		t.Fatalf("newest hand edit: %+v %v", w, ok)
+	}
+	if w, ok := UnplannedWrite(writes, at(35), []time.Time{at(39)}); ok {
+		t.Fatalf("a hand edit right after a workload operation is planned, got %+v", w)
+	}
+	if w, ok := UnplannedWrite(writes, t0, []time.Time{at(-120), at(45)}); !ok || w.Manager != "kubectl-scale" {
+		t.Fatalf("an operation long before or after the edit does not plan it: %+v %v", w, ok)
+	}
+	if _, ok := UnplannedWrite(writes, at(40), nil); ok {
+		t.Fatal("a write already seen is reported once")
+	}
+}

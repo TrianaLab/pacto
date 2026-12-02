@@ -985,6 +985,32 @@ spec:
                     format: int64
                     type: integer
                 type: object
+              unplannedChange:
+                description: |-
+                  UnplannedChange is the newest change without a plan the promoter
+                  witnessed on the Stage's workload: a finding, never a block. Its
+                  unplanned-change operation's record is the Audit log entry.
+                properties:
+                  at:
+                    description: At is when it was written (RFC 3339).
+                    type: string
+                  manager:
+                    description: Manager is the field manager that wrote it (kubectl-edit,
+                      kubectl-scale...).
+                    type: string
+                  operation:
+                    description: Operation is the unplanned-change operation that
+                      recorded it.
+                    type: string
+                  workload:
+                    description: Workload is "Kind name".
+                    type: string
+                required:
+                - at
+                - manager
+                - operation
+                - workload
+                type: object
               upstreamAcknowledged:
                 description: |-
                   UpstreamAcknowledged holds the ids of the unrecordable stand-ins in the
@@ -2000,6 +2026,32 @@ spec:
                   seq:
                     format: int64
                     type: integer
+                type: object
+              unplannedChange:
+                description: |-
+                  UnplannedChange is the newest change without a plan the promoter
+                  witnessed on the Stage's workload: a finding, never a block. Its
+                  unplanned-change operation's record is the Audit log entry.
+                properties:
+                  at:
+                    description: At is when it was written (RFC 3339).
+                    type: string
+                  manager:
+                    description: Manager is the field manager that wrote it (kubectl-edit,
+                      kubectl-scale...).
+                    type: string
+                  operation:
+                    description: Operation is the unplanned-change operation that
+                      recorded it.
+                    type: string
+                  workload:
+                    description: Workload is "Kind name".
+                    type: string
+                required:
+                - at
+                - manager
+                - operation
+                - workload
                 type: object
               upstreamAcknowledged:
                 description: |-

@@ -223,6 +223,9 @@ func (r *StageReconciler) witnessAndRevert(ctx context.Context, stage *dv1.Stage
 	if err := r.witness(ctx, stage); err != nil {
 		return 0, err
 	}
+	if err := r.witnessWorkload(ctx, stage); err != nil {
+		return 0, err
+	}
 	return RevertScaleOverride(ctx, r.Client, r.APIReader, stage, r.Now().UTC())
 }
 

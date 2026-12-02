@@ -996,3 +996,14 @@ func TestPrintPlanObjectsDiff(t *testing.T) {
 		t.Fatal(b.String())
 	}
 }
+
+// A Stage's change without a plan is printed with the operation that
+// recorded it.
+func TestPrintStageNowChangeWithoutPlan(t *testing.T) {
+	var b strings.Builder
+	printStageNow(&b, delivery.StageNow{Name: "payments-prod", UnplannedChange: &delivery.UnplannedChange{
+		Manager: "kubectl-edit", Workload: "Deployment payments", At: "2026-10-20T09:30:00Z", Operation: "payments-prod-unplanned-1"}})
+	if !strings.Contains(b.String(), "change without a plan: kubectl-edit edited Deployment payments at 2026-10-20T09:30:00Z (recorded by payments-prod-unplanned-1)") {
+		t.Fatal(b.String())
+	}
+}

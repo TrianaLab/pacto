@@ -10,7 +10,7 @@ import (
 func NowOf(s *StageObject) StageNow {
 	st := s.Status
 	return StageNow{Name: s.Metadata.Name, Pointer: st.Pointer, Frozen: st.Frozen, FrozenReason: st.FrozenReason, AutoHold: st.AutoHold,
-		Verified: st.Verified, FailedDigests: st.FailedDigests, LastCheck: st.LastCheck}.withService(s.Spec, "stage")
+		Verified: st.Verified, FailedDigests: st.FailedDigests, LastCheck: st.LastCheck, UnplannedChange: st.UnplannedChange}.withService(s.Spec, "stage")
 }
 
 // withService names the service and environment spec delivers, from where.
