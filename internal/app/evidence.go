@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/internal/evidenceoci"
+	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope"
@@ -795,13 +796,15 @@ var evidenceClient = &http.Client{Timeout: 30 * time.Second}
 // hostile host cannot exhaust the sender's memory.
 const maxSendResponse = 1 << 20
 
-// postEnvelope posts an encoded envelope to an ingestion host.
+// postEnvelope posts an encoded envelope to an ingestion host. A URL with a
+// user, a password or a query is refused: the envelope's signature is its
+// only credential, and a transport error would repeat the URL.
 func (s *Service) postEnvelope(ctx context.Context, url string, data []byte) (SendResult, error) {
-	url = normalizeIngestURL(url)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(data))
-	if err != nil {
+	if err := fleetsrc.CheckSourceURL("evidence", url); err != nil {
 		return SendResult{}, err
 	}
+	url = normalizeIngestURL(url)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(data)) // CheckSourceURL parsed it
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := s.env().httpClient.Do(req)
 	if err != nil {

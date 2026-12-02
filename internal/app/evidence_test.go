@@ -1344,6 +1344,27 @@ func TestSignEvidenceSetAndPostEnvelope(t *testing.T) {
 
 // TestPostEnvelope_BoundedClient: the sender neither hangs on a host that never
 // answers nor reads an unbounded answer into memory.
+// TestSendEvidenceRefusesCredentialsInURL: an envelope is never posted to a
+// URL carrying a user, a password or a query, so the credential is neither
+// sent nor repeated in an error (sec-c SEC-C-063).
+func TestSendEvidenceRefusesCredentialsInURL(t *testing.T) {
+	t.Parallel()
+	const canary = "pacto-canary-send"
+	hit := false
+	srv := probedServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hit = true }))
+	defer srv.Close()
+	host := strings.TrimPrefix(srv.URL, "http://")
+	for _, u := range []string{"http://bot:" + canary + "@" + host, srv.URL + "/?token=" + canary} {
+		_, err := (&Service{}).PostEnvelope(context.Background(), u, evidenceenvelope.Envelope{})
+		if err == nil || strings.Contains(err.Error(), canary) {
+			t.Errorf("%s: err = %v, want a refusal without the credential", u, err)
+		}
+	}
+	if hit {
+		t.Error("the envelope was posted")
+	}
+}
+
 func TestPostEnvelope_BoundedClient(t *testing.T) {
 	t.Parallel()
 	if (&Service{}).env().httpClient.Timeout == 0 {

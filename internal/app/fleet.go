@@ -691,9 +691,9 @@ func TraceFileSources(paths []string) []ObservationSourceSpec {
 }
 
 // httpSources returns the Evidence Server sources, then the Mira sources, then
-// the Backstage catalog source. Every Mira and Backstage URL is checked first:
-// a bad one fails the whole build, like a duplicate source id. With a
-// bundle store, each Evidence Server source reads the records its producers
+// the Backstage catalog source. Every Evidence Server, Mira and Backstage URL
+// is checked first: a bad one fails the whole build, like a duplicate source
+// id. With a bundle store, each Evidence Server source reads the records its producers
 // contribute under the registry roots opts reads, remembering verified
 // digests across builds.
 func (s *Service) httpSources(opts FleetOptions) ([]fleet.Source, error) {
@@ -707,6 +707,9 @@ func (s *Service) httpSources(opts FleetOptions) ([]fleet.Source, error) {
 	reader := s.contributionReader(opts, now)
 	var sources []fleet.Source
 	for i, url := range opts.EvidenceURLs {
+		if err := fleetsrc.CheckSourceURL("evidence", url); err != nil {
+			return nil, err
+		}
 		src := fleetsrc.NewEvidenceHTTPSource(sourceID("evidence-http", i, len(opts.EvidenceURLs)), url)
 		src.Contributions, src.Freshness, src.Now = reader, window, now
 		sources = append(sources, src)
