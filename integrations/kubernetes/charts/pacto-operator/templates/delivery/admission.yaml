@@ -112,6 +112,12 @@ spec:
         object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp|provision)-[0-9a-f]{10}$'))
       message: {{ include "pacto-operator.refusal.WrittenByPacto" "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp- or -provision- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name" | quote }}
       reason: Forbidden
+    - expression: >-
+        request.userInfo.username == '{{ $controller }}' || !has(object.metadata.annotations) ||
+        !('delivery.pacto.trianalab.io/superseded-by' in object.metadata.annotations ||
+        'delivery.pacto.trianalab.io/no-intent' in object.metadata.annotations)
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "the Pacto delivery promoter writes the delivery.pacto.trianalab.io/superseded-by and delivery.pacto.trianalab.io/no-intent annotations: remove them" | quote }}
+      reason: Forbidden
     - expression: "!variables.witnessed || request.userInfo.username == '{{ $controller }}'"
       message: {{ include "pacto-operator.refusal.WrittenByPacto" "only the Pacto delivery promoter may raise a witnessed operation" | quote }}
       reason: Forbidden
