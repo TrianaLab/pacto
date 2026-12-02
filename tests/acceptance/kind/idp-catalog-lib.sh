@@ -76,7 +76,7 @@ idp_catalog_push() {
 # its signature checked with the public key TRUST; the plan JSON goes to OUT.
 # Returns the CLI's exit code.
 idp_catalog_plan() {
-  reg "$PACTO" block plan offering --start "catalog:oci://$1" --registry "$2" --trust "$3" -o json > "$4" 2>/dev/null
+  reg "$PACTO" block plan offering --start "catalog:oci://$1" --registry "$2" --trust-key "$3" -o json > "$4" 2>/dev/null
 }
 
 # idp_catalog_up PACK REGISTRY TRUST SIGN_KEY — copy PACK into REGISTRY: plan
@@ -86,7 +86,7 @@ idp_catalog_plan() {
 idp_catalog_up() {
   local plan="$WORK/catalog-plan.json" out
   idp_catalog_plan "$1" "$2" "$3" "$plan" || fail "pacto block plan --start catalog:oci://$1 did not plan: $(cat "$plan")"
-  out="$(reg "$PACTO" block publish --plan "$plan" --registry "$2" --trust "$3" --sign-key "$4" --rekor-url= -o json 2>&1)" \
+  out="$(reg "$PACTO" block publish --plan "$plan" --registry "$2" --trust-key "$3" --sign-key "$4" --rekor-url= -o json 2>&1)" \
     || fail "pacto block publish --plan of the catalog $1 failed: $out"
 }
 

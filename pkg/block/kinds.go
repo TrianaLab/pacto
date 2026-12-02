@@ -21,7 +21,8 @@ type KindSpec struct {
 	// Document is the closed JSON Schema of the kind's document: the
 	// newest contract schema for the kinds a contract describes.
 	Document []byte
-	// Adapter is who applies the kind: "promoter", "crossplane" or "none".
+	// Adapter is who applies the kind: "promoter", "crossplane", "operator"
+	// or "none".
 	Adapter  string
 	Consumed bool
 	// SchemaSource is where the kind's schema of truth lives and Schema
@@ -93,7 +94,10 @@ func Kinds() []KindSpec {
 		pending(KindAgentAccess, SchemaToolList, "", "511-S9"),
 		pending(KindSettings, SchemaSettings, "", "511-S9"),
 		pending(KindAdoption, SchemaContract, refusal.BlockInUse, "511-S9"),
-		pending(KindSource, SchemaConnector, refusal.BlockInUse, "515-S14"),
+		{Kind: KindSource, Document: sourceDocument(), Adapter: "operator", Person: plannerDecides, SchemaSource: SchemaConnector,
+			Schema: func(context.Context, *Kernel, Target) ([]byte, string, error) { return sourceDocument(), "1", nil }, Bindings: unbound,
+			InUse: usesOf(KindSource), InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned,
+			NA: map[string]string{"Suite": noOwnSuite, "Writes": "a source writes nothing to a cluster: the operator reads it", "RBAC": grantsNothing}},
 		pending(KindProducer, SchemaProducerCRD, refusal.BlockInUse, "515-S5b"),
 		pending(KindClusterMember, SchemaChartValues, refusal.BlockInUse, "515-S14"),
 		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
@@ -123,6 +127,10 @@ func contractSchema(_ context.Context, _ *Kernel, t Target) ([]byte, string, err
 	}
 	return doc, v, nil
 }
+
+// plannerDecides is the person rule of a kind whose planner judges each
+// change against what it read (see [SourcePerson]).
+func plannerDecides(Change) []refusal.Code { return nil }
 
 // destructive is the person rule every kind shares: deleting or retiring a
 // block needs a person.

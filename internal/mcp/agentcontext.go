@@ -38,7 +38,7 @@ var toolFamilies = []toolFamily{
 		[]string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_plan", "pacto_block_publish", "pacto_block_test"}},
 	{"Fleet reads", "read the operational graph and change nothing",
 		[]string{"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_explain", "pacto_fleet_attention", "pacto_fleet_search", "pacto_fleet_get",
-			"pacto_fleet_status", "pacto_fleet_overview", "pacto_fleet_map", "pacto_fleet_neighborhood", "pacto_fleet_graph", "pacto_fleet_versions", "pacto_fleet_affected",
+			"pacto_fleet_status", "pacto_fleet_overview", "pacto_fleet_map", "pacto_fleet_neighborhood", "pacto_fleet_graph", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",
 			"pacto_fleet_revision_document", "pacto_fleet_clusters", "pacto_impact", "pacto_stats"}},
 	{"Delivery", "read where each Stage stands, plan an operation and propose it; you never approve",
 		[]string{"pacto_delivery_status", "pacto_delivery_environments", "pacto_delivery_candidates", "pacto_delivery_operation_types",

@@ -176,6 +176,29 @@ crossplane:
     # built-in defaults.
     resources: {}
 
+blocks:
+  # -- Publishers whose building blocks this installation accepts on import:
+  # `{identity, issuer}` for a keyless signer (the certificate identity and its
+  # OIDC issuer) or `{key}` for a PEM public key, each with optional `kinds`,
+  # the block kinds it is trusted for (empty: every kind but `producer`, which
+  # a publisher of producer packages lists). Empty trusts no publisher: every
+  # import waits for a person. Rendered into the ConfigMap `<fullname>-blocks`
+  # the operator advertises. At most 32.
+  publishers: []
+  # -- Catalogs this installation reads blocks from: `{name, ref, identity,
+  # issuer}`, a DNS-label name, the catalog's OCI reference and the keyless
+  # identity and issuer its signature must carry. A catalog lists blocks; each
+  # one is still judged by `blocks.publishers`. At most 16.
+  catalogs: []
+
+sources:
+  # -- Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage,
+  # a Terraform state backend, a child Pacto installation): a host or
+  # `*.<domain>`, with an optional `:port`. Empty allows no URL source. Read with
+  # the building-block trust list from the ConfigMap `<fullname>-blocks`. At
+  # most 64.
+  allowedHosts: []
+
 # -- namespace/name of an existing Secret that authenticates to `registry`, for
 # a registry without workload identity. Pacto proposes one it saw running pods
 # use (helm upgrade notes and Data sources) and never uses it until you name it

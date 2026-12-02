@@ -79,24 +79,33 @@ var blockGetDetails = []string{"schema", "input_schema", "setup", "code", "graph
 // blockView is a block as the block tools answer it, the shape pacto block
 // list and pacto block get print with -o json.
 type blockView struct {
-	Kind     block.Kind          `json:"kind"`
-	Name     string              `json:"name"`
-	Ref      string              `json:"ref"`
-	Origin   block.Origin        `json:"origin,omitempty"`
-	Signer   string              `json:"signer,omitempty"`
-	Produces []block.Output      `json:"produces,omitempty"`
-	Requires []block.Requirement `json:"requires,omitempty"`
-	Setup    []string            `json:"setup,omitempty"`
+	Kind   block.Kind   `json:"kind"`
+	Name   string       `json:"name"`
+	Ref    string       `json:"ref"`
+	Origin block.Origin `json:"origin,omitempty"`
+	Signer string       `json:"signer,omitempty"`
+	// Catalog, Publisher, Trust and Verdict say, for a catalog entry, the
+	// catalog it is listed in, who signed it, how this installation judges
+	// that publisher and the publisher's own suite verdict.
+	Catalog   string              `json:"catalog,omitempty"`
+	Publisher string              `json:"publisher,omitempty"`
+	Trust     string              `json:"trust,omitempty"`
+	Verdict   string              `json:"publisherVerdict,omitempty"`
+	Produces  []block.Output      `json:"produces,omitempty"`
+	Requires  []block.Requirement `json:"requires,omitempty"`
+	Setup     []string            `json:"setup,omitempty"`
 }
 
 func viewOfBlock(b block.Block) blockView {
-	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: b.Provenance.Origin, Signer: b.Provenance.Signer,
-		Produces: b.Produces, Requires: b.Requires}
+	p := b.Provenance
+	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Produces: b.Produces, Requires: b.Requires}
 }
 
 type blockListArgs struct {
 	Kind     string `json:"kind"`
 	Registry string `json:"registry"`
+	Source   string `json:"source"`
 	pageArgs
 }
 
@@ -131,10 +140,11 @@ type blockPlanView struct {
 	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
 	IntentDigest string            `json:"intentDigest,omitempty"`
 	Refusals     []refusal.Refusal `json:"refusals,omitempty"`
+	Grade        string            `json:"grade,omitempty"`
 }
 
 func viewOfPlan(p block.Plan) blockPlanView {
-	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest, Refusals: p.Refusals}
+	v := blockPlanView{Kind: p.Kind, Name: p.Name, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson, IntentDigest: p.IntentDigest, Refusals: p.Refusals, Grade: p.Grade()}
 	for name, data := range p.Files {
 		if v.Files == nil {
 			v.Files = map[string]string{}
@@ -186,10 +196,15 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 		Annotations: readOnly(true),
 		Description: "List the building blocks a registry's organization index holds (services, offerings, golden paths and every kind " +
 			"a story registers), one page at a time, in the index's order: pass a page's nextCursor as cursor with the same arguments for the next. A page reads the registry live, so it is never pinned: " +
-			"pinned is false and a page can shift when the index changes. partial says why a page may miss blocks.",
+			"pinned is false and a page can shift when the index changes. partial says why a page may miss blocks. source catalogs lists " +
+			"instead the offerings and golden paths of the catalogs the installation reads, each with its catalog, publisher, trust " +
+			"(trusted, or the code that would hold its import: a catalog never vouches for a block) and publisherVerdict (shown, never " +
+			"used); limitations names each catalog left out and why, and asOf says when they were read. Import an entry with " +
+			"pacto_block_plan start {import: \"<catalog>/<name>\"}.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"kind":     {Type: "string", Description: "List only blocks of this kind"},
 			"registry": {Type: "string", Description: "The registry whose organization index is listed, as host/path"},
+			"source":   {Type: "string", Enum: []string{block.SourceIndex, block.SourceCatalogs}, Description: "Where to list from: the organization index (the default) or the catalogs the installation reads"},
 		}), nil),
 	}
 	addTool(server, listTool, budgeted(listTool.Name, func(ctx context.Context, req *mcpsdk.CallToolRequest, a blockListArgs) (*mcpsdk.CallToolResult, any, error) {
@@ -312,7 +327,10 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		}
 	}
 	digest := fleet.QueryDigest(a)
-	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry}
+	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry, Source: a.Source}
+	if scope != nil {
+		q.Visible = func(repo string) bool { return scope[repo] }
+	}
 	var err error
 	if q.Limit, err = fleet.PageSize(a.PageSize); err != nil {
 		return nil, nil, err
@@ -330,19 +348,22 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		return nil, nil, err
 	}
 	out := struct {
-		Blocks     []blockView `json:"blocks"`
-		NextCursor string      `json:"nextCursor,omitempty"`
-		Partial    string      `json:"partial,omitempty"`
-		Pinned     bool        `json:"pinned"`
+		Blocks      []blockView `json:"blocks"`
+		NextCursor  string      `json:"nextCursor,omitempty"`
+		Partial     string      `json:"partial,omitempty"`
+		AsOf        string      `json:"asOf,omitempty"`
+		Limitations []string    `json:"limitations,omitempty"`
+		Pinned      bool        `json:"pinned"`
 		// Hidden counts the blocks of this page the caller's view hides,
 		// never naming them.
 		Hidden int `json:"hidden,omitempty"`
 		// Total is null: a live index says no total. Its presence makes the
 		// answer a list page budgeted can shrink.
 		Total *int `json:"total"`
-	}{Blocks: []blockView{}, Partial: page.Partial}
+	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations}
 	for _, b := range page.Blocks {
-		if scope != nil && !scope[b.Ref.Repo] {
+		// A catalog listing is restricted by catalog, in the kernel.
+		if scope != nil && q.Source != block.SourceCatalogs && !scope[b.Ref.Repo] {
 			out.Hidden++
 			continue
 		}

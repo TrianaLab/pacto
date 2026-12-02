@@ -103,6 +103,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `RawInfraInArtifact` | Pacto checked the artifact for raw infrastructure objects and found some | move the infrastructure into an offering and consume it from the contract | `pacto_delivery_explain` |
 | `OtherEnvironmentValues` | Pacto checked the values the applier renders and they belong to another environment | publish the version with values for this environment | `pacto_delivery_explain` |
 | `ObjectNotLabeled` | Pacto checked the labels of an object it writes and one of the labels that tie it to its block, service and environment is missing | add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto | `pacto_delivery_explain` |
+| `RenderDiffers` | Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ | fix the render, or commit the new golden render when the change is meant | `pacto_block_test` |
 
 ## Provision
 
@@ -145,6 +146,9 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
 | `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
 | `UIExposedWithoutLogin` | Pacto checked the offering's rule for exposed web UIs and the UI is exposed outside the cluster with no login slot | name an oidc-auth configuration in ui.login, or leave ui.expose off | `pacto_check` |
+| `OverlayWidens` | Pacto checked that an import overlay only narrows the publisher's parameter space | remove the widening part of the overlay and plan the import again | `pacto_block_plan` |
+| `BlockPublisherNotTrusted` | Pacto checked the block's signer against the publishers this installation trusts | a person adds the publisher to blocks.publishers or imports once with --trust-publisher and --trust-issuer, or --trust-key | `pacto_block_get` |
+| `ApplierOverlap` | Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them | give each applier its own namespaces, or remove the other source first | `pacto_block_plan` |
 
 ## Delivery
 
@@ -268,6 +272,8 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `CursorExpired` | The snapshot the cursor was issued against is gone, so its next page cannot be read | run the command again without --cursor | the same tool without cursor |
 | `CursorInvalid` | The cursor does not decode or was issued for other arguments | pass the nextCursor value unchanged with the same filters | the same tool with the nextCursor value and the same arguments |
 | `FeedbackRateLimited` | Pacto counted this caller's feedback reports in the last hour and the limit is reached | report again after the time the message names | `pacto_feedback after the time the message names` |
+| `FederationCycle` | Pacto checked the installations a federated read went through and this installation is already on its path | remove the pacto-installation source that points back up the federation | `pacto_fleet_status` |
+| `FederationDepthExceeded` | Pacto checked how many installations a federated read went through and it reached the most a read may | read the deeper installation from a parent closer to it | `pacto_fleet_status` |
 
 ## Notes Pacto reports
 

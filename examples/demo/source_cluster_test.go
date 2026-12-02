@@ -297,7 +297,7 @@ func TestDemoUnreadClusterCountsApDev(t *testing.T) {
 	if snap.UnreadClusters != 1 {
 		t.Errorf("unread clusters %d, want 1", snap.UnreadClusters)
 	}
-	if len(snap.Sources) != 18 {
-		t.Errorf("sources %d, want 18: the carrier is never listed", len(snap.Sources))
+	if len(snap.Sources) != 21 {
+		t.Errorf("sources %d, want 21 (two cost sources and one child installation): the carrier is never listed", len(snap.Sources))
 	}
 }

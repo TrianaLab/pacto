@@ -164,6 +164,12 @@ type Collection struct {
 	// configuration reference or dependency asked for. It is never a target
 	// and never changes compliance.
 	Usage []RawUsage
+	// Spend is actual spend a cost source (OpenCost) read, keyed by the
+	// labelling contract. It is never a target and never changes compliance.
+	Spend []RawSpend
+	// Installation is what a child installation answered a federated read
+	// (a pacto-installation source), nil when it was not read.
+	Installation *FederationAnswer
 	// ExternalUses are the external systems a source infers a service uses
 	// from its configuration (the operator reads them from the workload's pod
 	// spec). [Build] turns them into inferred relationships to the external

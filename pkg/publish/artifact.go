@@ -214,6 +214,12 @@ func newReferrer(artifactType string, configType types.MediaType, config []byte,
 	}
 }
 
+// Blob is body as a standalone artifact of artifactType with annotations,
+// for a small signed record such as a data source.
+func Blob(artifactType string, body []byte, annotations map[string]string) Artifact {
+	return newArtifact(artifactType, types.MediaType(artifactType), []byte("{}"), types.MediaType(artifactType), body, annotations, nil)
+}
+
 // referrerArtifact is body (an SBOM, the images record) as a referrer of
 // subject. The config media type is the artifact type too, so a registry
 // that reports a referrer's type from its config (older ones do) lists it

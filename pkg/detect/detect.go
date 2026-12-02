@@ -224,6 +224,10 @@ func cloneInstallation(inst Installation) *Installation {
 		a := *inst.Allowed // sanitize replaces the lists, never edits them
 		inst.Allowed = &a
 	}
+	if inst.Blocks != nil {
+		b := *inst.Blocks // sanitize replaces the list, never edits it
+		inst.Blocks = &b
+	}
 	return &inst
 }
 

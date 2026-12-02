@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -262,8 +263,7 @@ func (l *listQueries) List(ctx context.Context, q ListQuery) (ListPage, error) {
 }
 
 // TestKernelListFilters: state, source and consumable are checked before
-// the registry is read; a consumable listing lists offerings and the
-// catalogs answer a partial empty page until a catalog source is set.
+// the registry is read, and a consumable listing lists offerings.
 func TestKernelListFilters(t *testing.T) {
 	reg := &listQueries{}
 	k := NewKernel(Options{Registry: reg})
@@ -272,10 +272,7 @@ func TestKernelListFilters(t *testing.T) {
 			t.Fatalf("%+v: %v", q, err)
 		}
 	}
-	if page, err := k.List(t.Context(), ListQuery{Source: SourceCatalogs}); err != nil || page.Partial != noCatalogs || len(reg.got) != 0 {
-		t.Fatalf("%+v %v", page, err)
-	}
-	if _, err := k.List(t.Context(), ListQuery{Consumable: true, State: StateBuilt, Source: SourceInstallation}); err != nil || len(reg.got) != 1 ||
+	if _, err := k.List(t.Context(), ListQuery{Consumable: true, State: StateBuilt, Source: SourceIndex}); err != nil || len(reg.got) != 1 ||
 		reg.got[0].Kind != KindOffering || !reg.got[0].Consumable || reg.got[0].Limit != MaxListPage {
 		t.Fatalf("%+v %v", reg.got, err)
 	}
@@ -351,5 +348,15 @@ func TestKernelCheckValues(t *testing.T) {
 	}
 	if got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestPlanGrade(t *testing.T) {
+	if g := (Plan{}).Grade(); g != "" {
+		t.Errorf("an ungraded plan grades %q", g)
+	}
+	p := Plan{Diff: diff.Result{Classification: diff.Breaking, Changes: []diff.Change{{Path: "service.version"}}}}
+	if g := p.Grade(); g != "BREAKING" {
+		t.Errorf("grade %q", g)
 	}
 }

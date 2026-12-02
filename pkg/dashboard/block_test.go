@@ -297,3 +297,44 @@ func TestPlanErrorCarriesRefusals(t *testing.T) {
 		t.Fatalf("planError = %v", err)
 	}
 }
+
+// testCatalogs lists one offering per catalog, from another registry.
+type testCatalogs struct{}
+
+func (testCatalogs) Entries(_ context.Context, c block.Catalog) ([]block.Block, error) {
+	return []block.Block{{Kind: block.KindOffering, Name: c.Name + "-pg", Ref: block.Ref{Repo: "vendor.io/" + c.Name + "/pg", Version: "1.0.0", Digest: "sha256:d"},
+		Provenance: block.Provenance{Origin: block.OriginCatalog, Catalog: c.Name}}}, nil
+}
+
+func (testCatalogs) Judge(_ context.Context, b *block.Block) {
+	b.Provenance.Trust, b.Provenance.Publisher, b.Provenance.Verdict = string(refusal.BlockPublisherNotTrusted), "mallory", "passed"
+}
+
+// TestBlockListCatalogs: source catalogs lists the entries of the catalogs
+// the viewer's fleet holds, each with its catalog, publisher, trust and
+// verdict, names the rest as limitations and says when it read them.
+func TestBlockListCatalogs(t *testing.T) {
+	trust := &block.Trust{Catalogs: []block.Catalog{{Name: "seen", Ref: "reg.io/acme/seen:1.0.0"}, {Name: "other", Ref: "reg.io/acme/other:1.0.0"}}}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{"seen@x": {ResolvedRef: "oci://reg.io/acme/seen@sha256:d"}}})
+	base := mapServer(t, Options{Fleet: fleetOf(q), View: func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { return q, nil },
+		Blocks: block.NewKernel(block.Options{Catalogs: testCatalogs{}, Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Trust: trust} }})})
+	var page BlockList
+	getJSON(t, base+"/api/block/list?source=catalogs", http.StatusOK, &page)
+	if len(page.Blocks) != 1 || page.Hidden != 0 || page.AsOf == "" || len(page.Limitations) != 1 {
+		t.Fatalf("%+v", page)
+	}
+	if b := page.Blocks[0]; b.Catalog != "seen" || b.Trust != string(refusal.BlockPublisherNotTrusted) || b.Publisher != "mallory" || b.Verdict != "passed" || b.Origin != "catalog" {
+		t.Fatalf("%+v", b)
+	}
+	expectStatus(t, base+"/api/block/list?source=helm", http.StatusUnprocessableEntity)
+}
+
+// TestPlanErrorCarriesEveryRefusal: a refused plan answers its first
+// refusal with every refusal the plan holds beside it.
+func TestPlanErrorCarriesEveryRefusal(t *testing.T) {
+	held := []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), *refusal.New(refusal.ParameterOutOfRange, "values.b", "b")}
+	var de *DeliveryError
+	if !errors.As(planError(refusal.New(refusal.ParameterOutOfRange, "values.a", "a"), held), &de) || len(de.Refusals) != 2 {
+		t.Fatalf("refusals: %+v", de)
+	}
+}

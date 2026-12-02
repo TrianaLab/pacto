@@ -36,8 +36,8 @@ func (s *Service) KernelPlanDeclare(ctx context.Context, req DeclareRequest) (*D
 
 // KernelDeclare plans req through the kernel and publishes that plan: the
 // declare engine's intent digest must still be the one the caller reviewed
-// (--intent), else PlanStale, and the kernel's compare and swap guards the
-// head from this plan to the write.
+// (--intent, from any surface), else PlanStale, and the kernel's compare
+// and swap guards the head from this plan to the write.
 func (s *Service) KernelDeclare(ctx context.Context, req DeclareRequest) (*DeclareResult, error) {
 	got := &BlockSeen{}
 	ctx = WithBlockCaller(ctx, BlockCaller{Declare: req, Seen: got})

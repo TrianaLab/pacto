@@ -1,0 +1,158 @@
+package block
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// The sources a listing reads.
+const (
+	SourceIndex    = "index"
+	SourceCatalogs = "catalogs"
+)
+
+// TrustTrusted is the Provenance.Trust of a catalog entry whose publisher
+// the installation trusts; any other value is the code that would hold its
+// import.
+const TrustTrusted = "trusted"
+
+// MaxCatalogEntries is the most entries one catalog lists
+// (catalogpack.MaxEntries), charged before any entry is judged.
+const MaxCatalogEntries = 64
+
+// Catalogs reads the catalogs an installation lists. Entries are c's
+// entries, each with its kind, name and pinned reference, origin catalog
+// and Provenance.Catalog set, read only once c's signature verified against
+// c's identity and issuer: an error (BlockSignatureUnverified for a
+// signature that does not verify) leaves c out. Judge fills one entry's
+// publisher, its Trust under the installation's publishers and the
+// publisher's suite verdict: a catalog is a list, never an authority.
+type Catalogs interface {
+	Entries(ctx context.Context, c Catalog) ([]Block, error)
+	Judge(ctx context.Context, b *Block)
+}
+
+// List is one page of blocks, at most MaxListPage: the registry's
+// organization index, or the catalogs the installation reads.
+func (k *Kernel) List(ctx context.Context, q ListQuery) (ListPage, error) {
+	switch {
+	case q.State != "" && !slices.Contains(States, q.State):
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "state", "no state "+string(q.State)+": use built, draft or inferred")
+	case q.Consumable && q.Kind != "" && q.Kind != KindOffering:
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "consumable", "only offerings are consumed: list --kind offering --consumable")
+	case q.Consumable:
+		q.Kind = KindOffering
+	}
+	if q.Limit <= 0 || q.Limit > MaxListPage {
+		q.Limit = MaxListPage
+	}
+	switch q.Source {
+	case "", SourceIndex:
+	case SourceCatalogs:
+		return k.listCatalogs(ctx, q)
+	default:
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "source", "no source "+q.Source+": list from "+SourceIndex+" or "+SourceCatalogs)
+	}
+	if k.o.Registry == nil {
+		return ListPage{}, noRegistry()
+	}
+	return k.o.Registry.List(ctx, q)
+}
+
+// listCatalogs is one page of the entries of every catalog the
+// installation's trust list names, in its order, each judged by the
+// publishers it trusts. An unread trust list, or a catalog that cannot be
+// read or whose signature does not verify, makes the page partial and is
+// named in its limitations: unknown, never empty and fine. A catalog the
+// caller's view hides is a limitation, never listed. No catalog listed
+// lists nothing and says why.
+func (k *Kernel) listCatalogs(ctx context.Context, q ListQuery) (ListPage, error) {
+	page := ListPage{AsOf: time.Now().UTC().Format(time.RFC3339)}
+	f := k.facts(ctx)
+	if why := k.catalogsUnread(f); why != "" {
+		page.Partial = why
+		return page, nil
+	}
+	if len(f.Trust.Catalogs) == 0 {
+		page.Limitations = []string{"blocks.catalogs lists no catalog, so there is nothing to list: add one to the installation's settings"}
+		return page, nil
+	}
+	var all []Block
+	var unread []string
+	for _, c := range f.Trust.Catalogs {
+		entries, why, hidden := k.catalogEntries(ctx, q, c)
+		if why != "" {
+			page.Limitations = append(page.Limitations, why)
+		}
+		if why != "" && !hidden {
+			unread = append(unread, c.Name)
+		}
+		all = append(all, entries...)
+	}
+	if len(unread) > 0 {
+		page.Partial = "not read whole: the catalogs " + strings.Join(unread, ", ") + ", whose entries are unknown"
+	}
+	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
+	if err != nil || start < 0 || start > len(all) {
+		return ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
+			fmt.Sprintf("cursor %q is no position in these catalogs' %d entries: pass the next a page answered", q.Cursor, len(all)))
+	}
+	end := min(start+q.Limit, len(all))
+	page.Blocks = all[start:end]
+	for i := range page.Blocks {
+		k.o.Catalogs.Judge(ctx, &page.Blocks[i])
+	}
+	if end < len(all) {
+		page.Next = strconv.Itoa(end)
+	}
+	return page, nil
+}
+
+// catalogsUnread is why no catalog of f can be read, "" when they can: an
+// unread trust list, more catalogs than MaxCatalogs or no reader.
+func (k *Kernel) catalogsUnread(f Facts) string {
+	switch {
+	case !f.Read || f.Trust == nil:
+		return "the trust list could not be read, so which catalogs this installation reads is unknown"
+	case len(f.Trust.Catalogs) > MaxCatalogs:
+		return fmt.Sprintf("blocks.catalogs lists %d catalogs, more than %d, so none was read", len(f.Trust.Catalogs), MaxCatalogs)
+	case k.o.Catalogs == nil:
+		return "no catalog reader is configured, so no catalog was read"
+	}
+	return ""
+}
+
+// catalogEntries are c's entries of q's kind, or why none are listed and
+// whether that is because the caller's view hides c: else c cannot be
+// read, does not verify or lists more than MaxCatalogEntries.
+func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]Block, string, bool) {
+	at := "catalog " + c.Name + ": "
+	if repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(c.Ref)); q.Visible != nil && !q.Visible(repo) {
+		return nil, at + "outside your view, so its entries are not listed", true
+	}
+	entries, err := k.o.Catalogs.Entries(ctx, c)
+	if err == nil && len(entries) > MaxCatalogEntries {
+		err = fmt.Errorf("it lists %d entries, more than %d", len(entries), MaxCatalogEntries)
+	}
+	if re, ok := refusal.As(err); ok {
+		return nil, at + string(re.Code) + ": " + re.Message, false
+	}
+	if err != nil {
+		return nil, at + err.Error(), false
+	}
+	var out []Block
+	for _, e := range entries {
+		if q.Kind == "" || e.Kind == q.Kind {
+			out = append(out, e)
+		}
+	}
+	return out, "", false
+}

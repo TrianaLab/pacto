@@ -28,6 +28,7 @@ import (
 // starts.
 func (s *Service) BlockKernel() *block.Kernel {
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, Availability: s.availability,
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: func(ctx context.Context) block.Facts { return BlockCallerOf(ctx).Facts },
 		Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}})
 }
 
@@ -47,10 +48,23 @@ func (s *Service) availability(ctx context.Context) (block.Availability, error) 
 	return s.Availability(ctx)
 }
 
+// InstallationFacts are the block facts an installation's advertisement
+// gives: its trust list, read whole only from a detection read whole that
+// advertises one. A missing list (blocks.publishers and blocks.catalogs
+// empty) is an empty one, read; an unread detection or an operator that
+// advertises none leaves Read false, so an import waits for a person.
+func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) block.Facts {
+	if d == nil || d.Trust == nil || st.Status != fleet.SourceAvailable {
+		return block.Facts{}
+	}
+	return block.Facts{Read: true, Trust: d.Trust}
+}
+
 // blockPlanners are the planners of the kinds this service plans, each a
 // thin caller of the engine that planned the kind before the kernel.
 func (s *Service) blockPlanners() map[block.Kind]block.Planner {
-	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s}}
+	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
+		block.KindSource: sourcePlanner{s}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -60,8 +74,20 @@ func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 type BlockCaller struct {
 	Declare DeclareRequest
 	Accept  AcceptOptions
-	// Catalog is whose signature a catalog start's pack must carry.
-	Catalog CatalogSource
+	// RunTrust is whom the person trusts for this run, on an import or a
+	// catalog start (the CLI's --trust-publisher, --trust-issuer and
+	// --trust-key); a catalog pack it does not name is checked against the
+	// Pacto release signer.
+	RunTrust RunTrust
+	// AcceptUnsigned is the digests of unsigned producer packages a person
+	// accepts for this run on a catalog start (the CLI's --accept-unsigned):
+	// the publish records each as the person's acceptance, which later runs
+	// read in its place. The MCP tools and the HTTP routes never set it.
+	AcceptUnsigned []string
+	// Facts are the installation facts the kernel judges with (a trust
+	// file, or the advertisement of the installation --detected names):
+	// none when the surface read none.
+	Facts block.Facts
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
@@ -140,7 +166,10 @@ func declareBlock(ctx context.Context, s *Service, req DeclareRequest, p block.P
 // and lists them from the organization index.
 type blockRegistry struct{ s *Service }
 
-// Resolve reads the bundle r pins as a block.
+// Resolve reads the bundle r pins as a block, narrowed by the overlay of
+// its newest accepted import. Imports that cannot be read leave the
+// parameters unread, never judged without the overlay; an acceptance whose
+// overlay is missing is OfferingAcceptanceUnknown.
 func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, error) {
 	b, err := g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
 	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
@@ -149,7 +178,18 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 	if err != nil {
 		return block.Block{}, err
 	}
-	return blockOf(r, b), nil
+	out := blockOf(r, b)
+	ov, err := g.s.importOverlay(ctx, r)
+	switch {
+	case errors.Is(err, errOverlayMissing):
+		return block.Block{}, refusal.New(refusal.OfferingAcceptanceUnknown, r.String(), r.String()+" is not accepted here: "+err.Error())
+	case err != nil:
+		out.ParamsUnread = cmp.Or(out.ParamsUnread, "whether an import narrows "+r.String()+" is unknown: "+err.Error())
+	}
+	out.Overlay = ov
+	verdicts, err := g.s.blockVerdicts(ctx, r, out.Kind)
+	out.Provenance.Verdicts, out.Provenance.Verdict = verdicts, newestVerdict(verdicts, err)
+	return out, nil
 }
 
 // Head is the digest of repo's newest version, "" when the registry holds
@@ -209,6 +249,9 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	if q.State == block.StateDraft || q.State == block.StateInferred {
 		return block.ListPage{Partial: "the organization index lists published blocks only, so no " + string(q.State) + " block was read"}, nil
+	}
+	if q.Kind == block.KindSource {
+		return g.s.listSources(ctx, q)
 	}
 	var page block.ListPage
 	var consumable map[string]bool

@@ -107,7 +107,7 @@ var surfaceRows = slices.Concat(fleetRows(), fleetDetailRows(), impactRows(), de
 func detailRows() []surfaceRow {
 	var out []surfaceRow
 	for _, tool := range []string{"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph", "pacto_fleet_status",
-		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_affected",
+		"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention", "pacto_fleet_neighborhood", "pacto_fleet_map", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",
 		"pacto_fleet_overview", "pacto_fleet_revision_document", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_environments",
 		"pacto_delivery_autonomy", "pacto_delivery_published", "pacto_delivery_refusals", "pacto_delivery_trust"} {
 		out = append(out, surfaceRow{MCP: tool + ".detail", Reason: whyDetail})
@@ -165,6 +165,10 @@ func fleetRows() []surfaceRow {
 			{"fleet status", "pacto_fleet_status", "GET /api/fleet/status", ""},
 			{"fleet overview", "pacto_fleet_overview", "GET /api/fleet/overview", ""},
 			{"fleet providers", "", "GET /api/fleet/providers", "covered by pacto_fleet_status: MCP answers it as pacto_fleet_status.providers (no new tool, map X4)"},
+			{"", "pacto_fleet_status.installation", "GET /api/fleet/installations?installation",
+				"pacto fleet status --discover lists every child under installations; one child's services by domain page through MCP and the dashboard"},
+			{"", "", "GET /api/fleet/installations?limit", "covered by pacto_fleet_status: the dashboard pages one child's services with an offset, MCP with page_size"},
+			{"", "", "GET /api/fleet/installations?offset", "covered by pacto_fleet_status: the dashboard pages one child's services with an offset, MCP with the cursor"},
 			{"fleet snapshot", "", "GET /api/fleet/snapshot", "covered by pacto_fleet_search: MCP serves the snapshot only through the fleet tools' answers"},
 			{"fleet reconcile --traces", "", "", "reconcile compares one local trace file with the local contracts; it reads no fleet source"},
 		},
@@ -194,6 +198,11 @@ func fleetDetailRows() []surfaceRow {
 		alike("fleet versions", "pacto_fleet_versions", "GET /api/fleet/versions", "", "provider", "range"),
 		[]surfaceRow{{"fleet affected <query>", "pacto_fleet_affected.query", "GET /api/fleet/affected?query", ""}},
 		alike("fleet affected", "pacto_fleet_affected", "GET /api/fleet/affected", "", "status", "running", "max-scan-age", "cursor", "page-size"),
+		alike("fleet cost", "pacto_fleet_cost", "GET /api/fleet/cost", "", "by"),
+		[]surfaceRow{
+			{"fleet cost --page-size", "pacto_fleet_cost.page_size", "GET /api/fleet/cost?limit", ""},
+			{"fleet cost --cursor", "pacto_fleet_cost.cursor", "GET /api/fleet/cost?offset", "the dashboard pages with an offset, the CLI and MCP with a cursor"},
+		},
 		// The dashboard view each matches is the linked selection of #600's context bar.
 		alike("fleet explain", "pacto_fleet_explain", "GET /api/fleet/related", "", "kind", "list", "detail", "cursor", "page-size"),
 		changeTopicRows(),
@@ -569,17 +578,14 @@ func offeringRows() []surfaceRow {
 		{"fleet offerings --offset", "", "", whyPage},
 		{"block plan --version", "", "", whyDash},
 		{"block plan --start", "", "", whyDash + "; the CLI names the contribution as --start inferred:<ref>"},
-		{"block plan --owner", "", "", "pacto_block_plan and the declare routes' body.owner also name an offering's owner"},
+		{"block plan --owner", "", "", "pacto_block_plan and the declare routes' body.owner, the claim --owner row, also name an offering's owner"},
 		{"block plan --detected", "", "", "stdio pacto_block_plan verifies with the server's own --detected; over HTTP the server's --detected is read with the caller's own cluster credentials"},
 		{"block plan --contribution-trust", "", "", "a third-party producer's grant is a file on the person's machine; pacto_block_plan and the dashboard verify with their detection and name this flag in the CLI a refusal prints"},
 		{"block plan --backstage-url", "", "", "the dashboard and HTTP MCP read the catalog the installation configured; stdio pacto_block_plan reads the server's own --backstage-url"},
-		{"", "", "POST /api/fleet/declare body.offeringAcceptance", "covered by pacto_block_plan: the dashboard's offering input holds the version, owner and registry block plan --version, --owner and --registry name; the server takes --from from the viewer's fleet and --detected from its own"},
+		{"", "", "POST /api/fleet/declare body.offeringAcceptance", "covered by pacto_block_plan: the dashboard's offering input holds the version, owner and registry declare --version, --owner and --registry name; the server takes --from from the viewer's fleet and --detected from its own"},
 		{"", "", "POST /api/fleet/declare/accept body.offeringAcceptance", "covered by pacto_block_plan: the accept route carries out the plan with the offering input it named"},
 	}
 }
-
-// whyProfile is why --profile has no MCP or HTTP twin.
-const whyProfile = "pacto_check reports an unpinned offering reference as OfferingRefNotPinned, a warning that says the profile was not read; the provision gate holds it under every profile"
 
 // blockRows map the pacto block family, the pacto_block_* tools and the
 // /api/block routes: one kernel call each.
@@ -607,6 +613,7 @@ func blockRows() []surfaceRow {
 			{"block test <oci://repo:version@digest>", "pacto_block_test.ref", "POST /api/block/test body.ref", ""},
 			{"block list --cursor", "pacto_block_list.cursor", list + "?cursor", whyCLIPage},
 			{"block list --limit", "pacto_block_list.page_size", list + "?pageSize", "the CLI spells the page size --limit"},
+			{"block list --source", "pacto_block_list.source", list + "?source", ""},
 			{"", "pacto_block_get.detail", get + "?detail", whyDetail},
 			{"", "pacto_block_get.provider", get + "?provider", whyDetail},
 			{"block check --values", "pacto_block_check.values", "POST /api/block/check body.values", whyCheckDoc},
@@ -627,7 +634,8 @@ func blockRows() []surfaceRow {
 		alike("block check", "", "", whyCheckDoc, "readiness", "closure", "set"),
 		body("", "pacto_block_plan", plan, why+"; the CLI --version and --owner rows sit with the offering acceptance", "version", "owner"),
 		body("block plan", "pacto_block_plan", plan, "", "action", "block"),
-		body("", "pacto_block_plan", plan, why, "start", "accept", "overlay"),
+		body("", "pacto_block_plan", plan, why, "start", "accept"),
+		body("block plan", "pacto_block_plan", plan, "", "overlay"),
 		alike("", "pacto_block_plan", "", "an MCP caller is an agent and names the person it acts for; the dashboard runs as that person", "on-behalf-of"),
 		body("", "", pub, whyPub, "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "overlay"),
 		alike("block plan", "", "", why, "output", "namespace", "dir", "offering", "from-draft", "delivery-trust"),
@@ -637,16 +645,18 @@ func blockRows() []surfaceRow {
 			"owner", "offering", "detected", "contribution-trust", "backstage-url", "from-draft", "plan", "draft", "delivery-trust"),
 		alike("block publish", "", "", whyLocal, "sign-key", "oidc-issuer-url", "oidc-client-id", "device", "fulcio-url", "timestamp-url",
 			"rekor-url", "trusted-root"),
-		alike("block plan", "", "", why, "signer", "issuer", "trust"),
+		alike("block plan", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
+		alike("block plan", "", "", whyAcceptUnsigned, "accept-unsigned"),
+		alike("block publish", "", "", whyAcceptUnsigned, "accept-unsigned"),
+		alike("block test", "", "", whyTestPlan, "accept-unsigned"),
+		alike("block list", "", "", "a Sigstore trusted root on the person's machine that the catalogs' keyless signatures verify under: MCP and the dashboard verify under the root their installation names", "trusted-root"),
 		alike("block get", "", "", whySchema, "detail", "path", "cursor", "limit"),
 		alike("block get", "", "", "pacto_block_get.provider and GET /api/block/get?provider answer the same setup steps", "setup"),
 		alike("block get", "", "", "a kind/name is looked up in the registry's organization index from the CLI; MCP and the dashboard take a pinned ref", "registry"),
 		alike("block list", "", "", "the objects Pacto touches (Kernel.Touched) are listed from the CLI", "touched", "relation"),
 		alike("block plan", "", "", whySchema+"; on the block the start pins", "explain"),
 		alike("block check", "", "", whyProfile, "profile"),
-		alike("block list", "", "", "the CLI filters the listing by state, source and consumable; MCP and the dashboard list published blocks by kind", "state", "source", "consumable"),
-		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "class", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "issuer", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "signer", "stage", "start", "timestamp-url", "trust", "trusted-root", "values", "values-json", "version"),
-		alike("block publish", "", "", why, "signer", "issuer", "trust"),
+		alike("block list", "", "", "the CLI filters the listing by state and consumable; MCP and the dashboard list published blocks by kind and source", "state", "consumable"),
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},
 			{"block plan --variables", "pacto_block_plan.variables", plan + " body.variables", why + "; the CLI reads the variables from a YAML or JSON file"},
@@ -660,11 +670,32 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", whyException, "until", "reason"),
 		alike("block publish", "", "", whyException, "until", "reason"),
 		alike("block test", "", "", whyTestPlan, "accept-vulnerability", "until", "reason"),
+		alike("block test", "", "", whyTestPlan, "accept", "action", "backstage-url", "block", "break", "call-window", "contribution-trust", "delivery-trust", "detected", "device", "dir", "environment-values", "folder", "from", "from-draft", "fulcio-url", "git-host", "intent", "max-items", "namespace", "offering", "oidc-client-id", "oidc-issuer-url", "owner", "plan", "pr", "proposed", "registry", "rekor-url", "repo-map", "repository", "sandbox", "sign-key", "start", "timestamp-url", "trusted-root", "values", "values-json", "version", "overlay", "class", "stage", "trust-publisher", "trust-issuer", "trust-key"),
+		alike("block publish", "", "", why, "overlay"),
+		alike("block publish", "", "", whyRunTrust, "trust-publisher", "trust-issuer", "trust-key"),
+		alike("block list", "", "", whyTrustFile, "trust-file"),
+		alike("block plan", "", "", whyTrustFile, "trust-file"),
+		alike("block publish", "", "", whyTrustFile, "trust-file"),
+		alike("block test", "", "", whyTrustFile, "trust-file"),
+		alike("block test", "", "", whyLocal+": --attach signs the report with the person's key", "attach"),
 	)
 }
 
 // whyException is why a vulnerability exception reads as three CLI flags.
 const whyException = "the CLI spells the exception as --accept-vulnerability, --until and --reason; MCP and the dashboard take one object {id, until, reason}"
+
+// whyRunTrust: trusting a publisher for one run is a person's CLI choice;
+// MCP and the dashboard judge publishers by the installation's own list
+// (TestImportTrustFlagsNotOnMCP).
+const whyRunTrust = "a person trusts a publisher for one run from the CLI only: MCP and the dashboard judge with the publishers their installation lists, and an agent never names whom to trust"
+
+// whyAcceptUnsigned: accepting an unsigned producer package's digest is a
+// person's CLI choice, recorded as their signed acceptance.
+const whyAcceptUnsigned = "a person accepts an unsigned producer package's digest once from the CLI and the publish records it as their signed acceptance: an agent never accepts what nobody signed"
+
+// whyTrustFile: a trust list read from the person's machine is a CLI-only,
+// offline input; MCP and the dashboard judge with the installation's own.
+const whyTrustFile = "a trust list on the person's machine, for use without a cluster: MCP and the dashboard judge with the list their installation advertises, and an agent never names whom to trust"
 
 // acceptRows map the dashboard accept routes and the accept edit of pacto
 // block plan and publish (no start): pacto_block_plan.accept, an empty
@@ -783,6 +814,7 @@ var excludedRoutes = map[string]string{
 	"GET /api/services/{name}/sources":            whyOfflineRoute,
 	"GET /api/services/{name}/versions":           whyOfflineRoute,
 	"GET /api/services/{name}/versions/{version}": whyOfflineRoute,
+	"GET /api/fleet/federation":                   "covered by pacto_fleet_status: what a parent installation reads from this one with its fleet-read token, answered to agents as the parent's installations",
 	"GET /api/session":                            "browser only: the sign-in state and CSRF token of the dashboard's own pages; the CLI and MCP authenticate on every call",
 	"GET /api/sources":                            "covered by pacto_fleet_status: the dashboard's Data sources page; the CLI and MCP report each source's status in every fleet answer",
 	"POST /api/refresh":                           "browser only: rebuilds the dashboard's long-lived snapshot; the CLI and MCP build a fresh snapshot on every call",
@@ -1315,6 +1347,7 @@ var jsonRuns = map[string][]string{
 	"block check":             {"does-not-exist"},
 	"block get":               {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"block list":              {},
+	"fleet cost":              {},
 	"block plan":              {"service", "--start", "external:stripe"},
 	"block publish":           {"service", "--start", "external:stripe"},
 	"block test":              {"oci://127.0.0.1:1/acme/x:1.0.0"},
@@ -1420,3 +1453,6 @@ func TestEverySurfaceCommandEmitsOneJSONDocument(t *testing.T) {
 		})
 	}
 }
+
+// whyProfile is why --profile has no MCP or HTTP twin.
+const whyProfile = "pacto_check reports an unpinned offering reference as OfferingRefNotPinned, a warning that says the profile was not read; the provision gate holds it under every profile"

@@ -183,7 +183,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: offering reference not pinned
-    kinds: [service]
+    kinds: [service, offering]
     fixture: unpinned
     input: "ref: oci://reg.example/offerings/postgresql:16.1.0, a tag with no digest, under the platform profile (a warning under any other)"
     form: n/a
@@ -337,8 +337,19 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: render differs from its golden
+    kinds: [offering]
+    fixture: ""
+    input: "an offering whose Composition renders its fixtures unlike the golden committed beside it: RenderDiffers from pacto block test check 9 wherever a renderer runs it (TestRenderDiffFails; gencatalogpack check, TestGencatalogpackRunsRender)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: slot required
-    kinds: [service, golden-path]
+    kinds: [service, golden-path, offering]
     fixture: ""
     input: "a block whose required database slot (kind offering) no ref fills"
     form: n/a
@@ -349,7 +360,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: slot type mismatch
-    kinds: [service, golden-path]
+    kinds: [service, golden-path, offering]
     fixture: ""
     input: "a block whose database slot (kind offering) is filled by a service block"
     form: n/a
@@ -394,7 +405,7 @@ rows:
     after_apply: n/a
     kind: n/a
   - name: version in use
-    kinds: [service]
+    kinds: [service, offering]
     fixture: ""
     input: "retiring pay 1.0.0 while orders accepts only that version (Kernel.PlanChange, and again at Kernel.Publish)"
     form: n/a
@@ -465,12 +476,57 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: applier overlap
+    kinds: [source]
+    fixture: ""
+    input: "a Flux source over cluster eu-prod namespace payments, which an Argo CD source already claims"
+    form: "pending: #600"
+    mcp: ApplierOverlap
+    check: n/a
+    plan: ApplierOverlap
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 kind step (an agent drafts the overlapping Flux source)"
+  - name: federation cycle
+    kinds: [source]
+    fixture: ""
+    input: "a child installation whose pacto-installation source points back at its parent, read through the parent"
+    form: n/a
+    mcp: FederationCycle
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 federation kind step"
+  - name: federation too deep
+    kinds: [source]
+    fixture: ""
+    input: "a federated read that went through 4 installations already"
+    form: n/a
+    mcp: FederationDepthExceeded
+    check: n/a
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: source in use
+    kinds: [source]
+    fixture: ""
+    input: "deleting the registry source of the registry the installation publishes to"
+    form: n/a
+    mcp: BlockInUse
+    check: n/a
+    plan: BlockInUse
+    publish: BlockInUse
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: unbound parameter
     kinds: [offering]
     fixture: ""
     input: "an offering parameter tier that no Composition patch reads, so it sets no field"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: ParameterNotDeclared
     check: n/a
     plan: ParameterNotDeclared
     publish: ParameterNotDeclared
@@ -482,7 +538,7 @@ rows:
     fixture: ""
     input: "storageGi up to 900 bound to a field whose maximum is 500"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: ParameterOutOfRange
     check: n/a
     plan: ParameterOutOfRange
     publish: ParameterOutOfRange
@@ -494,7 +550,7 @@ rows:
     fixture: ""
     input: "a tunable parameter with no enum bound to spec.forProvider.serviceAccountName"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: TierNotTunable
     check: n/a
     plan: TierNotTunable
     publish: TierNotTunable
@@ -506,7 +562,7 @@ rows:
     fixture: ""
     input: "a tunable parameter with an enum bound to spec.forProvider.serviceAccountName, which a person approves"
     form: "pending: #600"
-    mcp: "pending: 510-S10"
+    mcp: ParameterPrivileged
     check: n/a
     plan: ParameterPrivileged
     publish: ParameterPrivileged
@@ -568,3 +624,47 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: RestoreNotAllowed
+  - name: overlay adds a property
+    kinds: [offering]
+    fixture: overlay-adds-property
+    input: "an import overlay of postgresql that declares backups, a property the publisher does not have"
+    form: n/a
+    mcp: OverlayWidens
+    check: "pending: 515-S14 P4, the import that loads the overlay"
+    plan: OverlayWidens
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 P8"
+  - name: overlay loosens a tier
+    kinds: [offering]
+    fixture: overlay-loosens-tier
+    input: "an import overlay of postgresql that marks engine tunable, a contract-tier field of the publisher"
+    form: n/a
+    mcp: OverlayWidens
+    check: "pending: 515-S14 P4, the import that loads the overlay"
+    plan: OverlayWidens
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 P8"
+  - name: value inside the publisher range and outside the overlay
+    kinds: [service, offering]
+    fixture: overlay-narrower-range
+    input: "storageGi: 200, inside the publisher's maximum of 500 and outside the overlay's maximum of 100"
+    form: "pending: #600"
+    mcp: ParameterOutOfRange
+    check: "pending: 515-S14 P4, the import that loads the overlay"
+    plan: ParameterOutOfRange
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 P8"
+  - name: untrusted publisher
+    kinds: [offering]
+    fixture: ""
+    input: "an import of a block whose keyless signature verifies, by a publisher blocks.publishers does not list"
+    form: n/a
+    mcp: BlockPublisherNotTrusted
+    check: n/a
+    plan: BlockPublisherNotTrusted
+    admission: n/a
+    after_apply: n/a
+    kind: "pending: 515-S14 P8"

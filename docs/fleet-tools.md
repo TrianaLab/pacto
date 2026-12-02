@@ -190,6 +190,46 @@ than 24 hours as stale by default, the window the dashboard uses.
 `--freshness 0` skips the check; the answer then carries the
 `FRESHNESS_NOT_EVALUATED` limitation and the CLI prints it as a note.
 
+## Actual spend
+
+`pacto fleet cost` reads the actual spend of the last seven days from each
+OpenCost API you name with `--opencost name=<name>,url=<url>`. OpenCost
+groups the spend by the `pacto.trianalab.io/service`, `/environment` and
+`/block` labels, so the answer attributes it to services, owners, offerings
+and environments (`--by`). Each amount keeps the currency its source
+declares with `currency=<ISO 4217 code>`, or the one OpenCost reports.
+Amounts in two currencies are listed apart: Pacto never adds or converts
+them. The reader token comes from `PACTO_OPENCOST_TOKEN`.
+
+Spend whose label names no service reads `unattributed`, idle capacity reads
+`idle`, and cloud-managed cost reads `unknown` until OpenCost reads a cloud
+billing export. A cost source Pacto could not read is listed with its
+status and the answer is `partial`, so a missing figure means unknown. The
+MCP tool `pacto_fleet_cost` and `GET /api/fleet/cost` answer the same.
+
+`pacto dashboard` takes the same `--opencost` flag, also as
+`PACTO_DASHBOARD_OPENCOST`. A fleet command that reads a registry with
+`--discover`, and a dashboard with `--registry`, also reads the cost data
+sources published under it with `pacto block publish source/<name>`. Each
+data source of that registry is listed as one row of `pacto fleet status`.
+Two delivery appliers that claim the same cluster and namespace show
+`ApplierOverlap` on both rows.
+
+## Child installations
+
+A parent installation reads each child that a `pacto-installation` data
+source names under its registry, with the child's fleet-read token from
+`PACTO_FEDERATION_TOKEN_<NAME>`. The read never writes to the child.
+
+`pacto_fleet_status` lists each child under `installations` with its `asOf`
+and completeness. A child Pacto could not read is listed with its error and
+the answer is `partial`. With `installation`, it pages one child's services
+by domain, as `GET /api/fleet/installations` does.
+
+Each read names the installations it went through by installation key. A
+child already on that path answers `FederationCycle`, and a read past four
+installations answers `FederationDepthExceeded`.
+
 ## One question, three surfaces
 
 A person and an agent ask the same question in the same words. Each row names
@@ -218,6 +258,8 @@ the note says where that answer lives instead.
 | Where does each flow start? | `pacto fleet attention`, `pacto delivery environments`, `pacto fleet entities --consumable` | `pacto://flows/attention`, `pacto://flows/stages`, `pacto://flows/offerings` | `GET /api/fleet/attention`, `GET /api/delivery/environments`, `GET /api/fleet/entities` | MCP resources: the first page that fits the answer cap, with `rest` naming the call that pages the whole list. `pacto://flows/stages` needs the delivery reads |
 | How do I hand a problem, a whole scope or a decision to an agent? | `pacto fleet status --agent-prompt`, `pacto fleet explain --agent-prompt` | prompts `fix_problem`, `fix_all_in_scope` and `prepare_decision` | `GET /api/agent-prompt` | One copy-ready prompt with the task alone. A code only a person clears becomes a decision the agent prepares and never takes |
 | What does an agent need to know to work with Pacto? | `pacto skills` | `pacto://agent-context` | - | The docs site hosts the same text as [llms.txt](llms.txt); the resource lists only the tools its own server serves |
+| Which child installations does this one read, and what runs there? | - | `pacto_fleet_status` (`installations`, `installation`) | `GET /api/fleet/status`, `GET /api/fleet/installations` | Read with each [child's](#child-installations) fleet-read token |
+| What do services, owners, offerings and environments spend? | `pacto fleet cost` | `pacto_fleet_cost` | `GET /api/fleet/cost` | Read from the [OpenCost](#actual-spend) sources; each currency apart |
 | Which versions of this offering exist? | `pacto fleet versions` | `pacto_fleet_versions` | `GET /api/fleet/versions` | |
 | Which revisions does this vulnerability or package range affect, and who depends on them? | `pacto fleet affected` | `pacto_fleet_affected` | `GET /api/fleet/affected` | A revision with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear |
 | What does a document in this revision say? | `pacto doc` | `pacto_fleet_revision_document` | `GET /api/fleet/revisions/document` | The CLI reads the bundle itself |

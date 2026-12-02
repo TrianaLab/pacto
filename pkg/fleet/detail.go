@@ -1251,6 +1251,8 @@ type OfferingProvider struct {
 	// signed it (see [PublisherLabel]); nil and empty without a current revision.
 	Signature *BundleSignature `json:"signature,omitempty" doc:"The signature check of the provider's current revision: who signed it, whether an installation rule, pin or policy accepted it"`
 	Publisher string           `json:"publisher,omitempty" doc:"Who signed the provider's current revision: a GitHub owner, an email, key:<fingerprint>, unsigned or not checked. Never says whether it is accepted"`
+	// Import is CurrentRevision's import record (see [BundleProvenance.Import]).
+	Import *BlockImport `json:"import,omitempty" doc:"When the provider's current revision is a building block imported from another installation: where from, the publisher's suite verdict and the local one"`
 }
 
 // OfferingProvidersPreview is a bounded preview of offering providers.
@@ -1859,6 +1861,9 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 	if newest != nil {
 		sig := revisionSignature(newest)
 		p.Signature, p.Publisher = &sig, PublisherLabel(sig)
+		if newest.Provenance != nil {
+			p.Import = newest.Provenance.Import
+		}
 	}
 	if current != nil {
 		if rec := q.snap.Revisions[RevisionKey(current.Key)]; rec.Contract != nil {

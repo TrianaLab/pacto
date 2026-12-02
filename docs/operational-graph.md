@@ -241,7 +241,7 @@ flowchart LR
   `pacto_fleet_graph`, `pacto_fleet_status`, `pacto_fleet_explain`,
   `pacto_fleet_overview`, `pacto_fleet_entities`, `pacto_fleet_entity`,
   `pacto_fleet_attention`, `pacto_fleet_neighborhood`, `pacto_fleet_map`,
-  `pacto_fleet_versions` and `pacto_fleet_revision_document`, plus
+  `pacto_fleet_versions`, `pacto_fleet_cost` and `pacto_fleet_revision_document`, plus
   [`pacto_impact`](impact.md) and `pacto_stats`, give an agent read-only understanding of the
   operational system. See [MCP integration](mcp-reference.md#three-tool-families-and-their-boundaries)
   for how they differ from authoring tools and generated service tools.

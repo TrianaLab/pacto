@@ -259,7 +259,7 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		req := base
 		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
-		bc, err := blockCallerFor(ctx, svc, req, c, app.CatalogSource{}, cmd.ErrOrStderr())
+		bc, err := blockCallerFor(ctx, svc, req, c, app.RunTrust{}, cmd.ErrOrStderr())
 		bc.Accept = accept
 		return app.WithBlockCaller(ctx, bc), err
 	}}

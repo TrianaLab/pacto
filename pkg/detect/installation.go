@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -120,6 +121,11 @@ type Installation struct {
 	// Allowed is the installation's allowed lists; nil from an operator
 	// that does not advertise them, which leaves every list unread.
 	Allowed *AllowedAd `json:"allowed,omitempty"`
+	// Blocks is the publishers and catalogs the installation trusts (chart
+	// values blocks.publishers and blocks.catalogs): empty when it lists
+	// none, nil from an operator that does not advertise them or with a
+	// list that does not validate, which leaves the trust list unread.
+	Blocks *block.Trust `json:"blocks,omitempty"`
 }
 
 // Declared is the Installation block as the capability answer reads it, with
@@ -130,9 +136,12 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 		return nil
 	}
 	d := &fleet.InstallationDeclared{Profile: slices.Clone(inst.Profile), Registry: inst.Registry, ClusterID: r.Cluster, AsOf: r.AsOf,
-		Source: "the operator's installation block in " + source}
+		Source: "the operator's installation block in " + source, Identity: inst.SnapshotKeyID}
 	if a := inst.Allowed; a != nil {
 		d.Allowed = &validation.AllowedLists{Domains: slices.Clone(a.Domains), Issuers: slices.Clone(a.Issuers), IdentityProviders: slices.Clone(a.IdentityProviders), Models: slices.Clone(a.Models)}
+	}
+	if b := inst.Blocks; b != nil {
+		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs)}
 	}
 	return d
 }
@@ -183,6 +192,9 @@ func sanitizeInstallation(inst *Installation) {
 		for _, l := range []*[]string{&a.Domains, &a.Issuers, &a.IdentityProviders, &a.Models} {
 			*l = cleanAll(slices.Sorted(slices.Values(*l)), MaxAllowed)
 		}
+	}
+	if b := inst.Blocks; b != nil && b.Validate() != nil {
+		inst.Blocks = nil // a list nobody could judge by is unread, never trusted
 	}
 }
 

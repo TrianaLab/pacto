@@ -263,6 +263,10 @@ type EntityRef struct {
 	// only when every one is.
 	Publishers     []string `json:"publishers,omitempty" doc:"On an offering list row: who signed its visible providers' current revisions, at most 3. Never says whether an offering is accepted"`
 	PublishersMore int      `json:"publishersMore,omitempty" doc:"On an offering list row: how many more publishers than Publishers lists"`
+	// ImportedFrom is, on an OFFERING list row, where its visible providers'
+	// imported current revisions came from (see [BlockImport.From]),
+	// distinct and sorted, at most MaxRowPublishers.
+	ImportedFrom []string `json:"importedFrom,omitempty" doc:"On an offering list row: the catalogs, or refs, its visible providers' current revisions were imported from, at most 3"`
 	// NoReadiness marks a golden path row whose newest revision declares no
 	// readiness checks.
 	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`

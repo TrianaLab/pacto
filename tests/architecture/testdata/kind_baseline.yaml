@@ -40,7 +40,15 @@ kinds:
   agent-access: {pending: 511-S9}
   settings: {pending: 511-S9}
   adoption: {pending: 511-S9}
-  source: {pending: 515-S14}
+  source:
+    conformance:
+      check: "n/a: a source has no consumer values to check"
+      plan: applier overlap
+      publish: source in use
+      admission: "n/a: a source writes nothing to a cluster"
+      after_apply: "n/a: a source writes nothing to a cluster"
+    parity: block plan <kind>[/<name>]
+    e2e: "pending: 515-S14 kind step"
   producer: {pending: 515-S5b}
   cluster-member: {pending: 515-S14}
   catalog: {pending: 515-S14}
