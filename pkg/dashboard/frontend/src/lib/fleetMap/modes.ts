@@ -19,6 +19,8 @@ export type Mode =
   | { kind: 'problems' }
   | { kind: 'gaps'; gaps: ReadonlySet<GapKind> }
   | { kind: 'missing'; section: string }
+  // the mockup's blast emphasis: a highlighted item's service and its direct neighbours (node keys); the rest is context
+  | { kind: 'blast'; nodes: ReadonlySet<string> }
   | null;
 
 /** The contract sections a service can leave out, in the checklist's order, as a reader names them. */
@@ -64,6 +66,7 @@ export function nodeEmphasis(n: MapNode, m: Mode): boolean {
   if (!m) return true;
   if (m.kind === 'problems') return isProblem(n.severity);
   if (m.kind === 'gaps') return !!n.match && m.gaps.has(n.match as GapKind);
+  if (m.kind === 'blast') return m.nodes.has(n.key);
   // An unjudged service (no completeness) is not complete, nor known to miss anything.
   const missing = n.missing ?? [];
   return m.section === 'any' ? missing.length > 0 : missing.includes(m.section);
@@ -74,7 +77,7 @@ export function edgeEmphasis(e: MapEdge, m: Mode): boolean {
   if (!m) return true;
   if (m.kind === 'problems') return !!e.problem;
   if (m.kind === 'gaps') return m.gaps.has((e.match as GapKind | undefined) ?? EDGE_GAP[e.difference ?? '']);
-  return false;
+  return m.kind === 'blast'; // an edge to a dimmed end is context anyway
 }
 
 /** gapCount is how many services and dependencies of a match tally are of the given gap kinds. */
@@ -86,6 +89,7 @@ export function groupEmphasis(g: MapGroup, m: Mode): boolean {
   if (!m) return true;
   if (m.kind === 'problems') return g.attention.errors + g.attention.warnings > 0;
   if (m.kind === 'gaps') return gapCount(g.match, m.gaps) > 0;
+  if (m.kind === 'blast') return true;
   // Like a service: only a group with a service that misses the section is
   // emphasised, never one whose services are unjudged.
   const missing = g.missing ?? [];
@@ -94,7 +98,7 @@ export function groupEmphasis(g: MapGroup, m: Mode): boolean {
 
 /** groupModeLine is the line a group bubble shows under its count in a mode, or null. */
 export function groupModeLine(g: MapGroup, m: Mode): string | null {
-  if (!m) return null;
+  if (!m || m.kind === 'blast') return null;
   if (m.kind === 'problems') return `${formatCount(g.attention.errors + g.attention.warnings)} problems`;
   if (m.kind === 'gaps') return countOf(gapCount(g.match, m.gaps), 'gap');
   return g.percentComplete == null ? 'not judged' : `${g.percentComplete}% complete`;
@@ -102,7 +106,7 @@ export function groupModeLine(g: MapGroup, m: Mode): string | null {
 
 /** ribbonEmphasis is how many of a ribbon's dependencies the mode emphasises. */
 export function ribbonEmphasis(r: MapRibbon, m: Mode): number {
-  if (!m) return r.total;
+  if (!m || m.kind === 'blast') return r.total;
   if (m.kind === 'problems') return r.problems ?? 0;
   if (m.kind === 'gaps') return [...m.gaps].reduce((a, k) => a + (r[FIELD[k]] ?? 0), 0);
   return 0;

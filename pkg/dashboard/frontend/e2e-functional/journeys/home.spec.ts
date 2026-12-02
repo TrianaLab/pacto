@@ -20,6 +20,26 @@ test.describe('UC-HOME', () => {
     const before = await view(page).innerText(); await op.click(); await expect.poll(() => view(page).innerText()).not.toBe(before);
     await draws(page, '#/?drill=checks%3Ano-such-e2e%3Aruntime');
   });
+  // the mockup's meHi: Home opens on the queue's most important item, the map flown to its service at the Names level and
+  // the breadcrumb naming it (D-46, D-49); hovering another item moves the highlight, Whole fleet drops it and, once the
+  // view has left the fit, leads back to the fitted fleet
+  test('[UC-HOME] edge: the map opens on the most important item and Whole fleet leads back to the fleet', async ({ page }) => {
+    for (const h of ['#/', '#/?group=cluster', '#/?fold=externals', '#/me']) {
+      await open(page, h);
+      const crumbs = page.locator('#crumbs'), step = page.locator('#ladder [aria-current="step"]');
+      await expect(crumbs, `${h} names the top item`).toHaveText(/^Whole fleet›[^:›]+: \S+$/);
+      await expect(step, `${h} at the Names level`).toHaveText('Names');
+      const first = await crumbs.innerText();
+      const next = page.locator('#me-queue .mq-i[data-mq="1"]');
+      if (await next.count()) { await next.hover(); await expect(crumbs, `${h} hover moves the highlight`).not.toHaveText(first); }
+      await crumbs.getByRole('button', { name: 'Whole fleet' }).click();
+      await expect(crumbs, `${h} the highlight is gone`).not.toContainText(':');
+      await crumbs.getByRole('button', { name: 'Whole fleet' }).click();
+      const fitted = await step.innerText();
+      await page.getByRole('button', { name: 'Fit the whole fleet' }).click();
+      await expect(step, `${h} Whole fleet is the fit`).toHaveText(fitted);
+    }
+  });
 });
 
 test.describe('UC-MAP', () => {

@@ -142,3 +142,60 @@ describe('FleetMap click', () => {
     expect(focus.L).toBeNull();
   });
 });
+
+// The mockup's breadcrumb (#600, D-46): Whole fleet is plain text only while the map shows the whole fleet. Zoomed in on
+// the gap between groups (two clusters side by side put the fitted centre on nothing) it stays a button back to the fit.
+describe('FleetMap breadcrumb', () => {
+  it('offers Whole fleet once the view leaves the fit, even with no group under the centre', async () => {
+    const base = mapAnswer();
+    const answer = mapAnswer('snap-1', { bounds: { minX: -40, minY: -40, maxX: 2000, maxY: 40 }, groups: [base.groups![0], { ...base.groups![1], x: 1970 }] });
+    const store = new FleetMapStore({ map: async () => answer, nodes: async (q) => nodesPage(q.group, [{}]) });
+    const target = document.body.appendChild(document.createElement('div'));
+    const c = mount(FleetMap, { target, props: { store, groupBy: 'cluster', scope: {}, lens: 'both', problems: false, fs: false, items: [] } });
+    done = () => { unmount(c); target.remove(); done = () => {}; };
+    const settle = async () => { await new Promise((r) => setTimeout(r, 400)); for (let i = 0; i < 5; i++) await tick(); flushSync(); };
+    await vi.waitFor(() => expect(store.answer).not.toBeNull());
+    await settle();
+    const crumb = () => target.querySelector('#crumbs')!.firstElementChild!;
+    expect(crumb().tagName).toBe('BDI');
+    (target.querySelector('#zin') as HTMLButtonElement).click();
+    await settle();
+    expect(crumb().tagName).toBe('BUTTON');
+    (crumb() as HTMLButtonElement).click();
+    await settle();
+    expect(crumb().tagName).toBe('BDI');
+  });
+});
+
+// The mockup's meHi (#600, D-46/D-49): the queue's highlighted item flies the map to its service at the Names zoom and
+// the breadcrumb names it; a hover (the same pan) never moves the map; Whole fleet hands the highlight back.
+describe('FleetMap highlighted item', () => {
+  it('flies to the highlighted service once, names it and clears it from Whole fleet', async () => {
+    // a wide fleet fits on the Groups level
+    const base = mapAnswer();
+    const answer = mapAnswer('snap-1', { bounds: { minX: -40, minY: -40, maxX: 2000, maxY: 40 }, groups: [base.groups![0], { ...base.groups![1], x: 1970 }] });
+    const store = new FleetMapStore({ map: async () => answer, nodes: async (q) => nodesPage(q.group, [{}]) });
+    const onclearhi = vi.fn();
+    const props = reactiveProps({ store, groupBy: 'cluster' as const, scope: {}, lens: 'both' as const, problems: false, fs: false, items: [], hi: null as null | { name: string; label: string; pan: number }, onclearhi });
+    const target = document.body.appendChild(document.createElement('div'));
+    const c = mount(FleetMap, { target, props });
+    done = () => { unmount(c); target.remove(); done = () => {}; };
+    const settle = async () => { await new Promise((r) => setTimeout(r, 400)); for (let i = 0; i < 5; i++) await tick(); flushSync(); };
+    await vi.waitFor(() => expect(store.answer).not.toBeNull());
+    await settle();
+    const step = () => target.querySelector('#ladder [aria-current="step"]')?.textContent;
+    expect(step()).toBe('Groups');
+    props.hi = { name: 'payments-0', label: 'Not compliant', pan: 1 };
+    flushSync(); await settle();
+    expect(target.querySelector('#crumbs')!.textContent).toBe('Whole fleet›Not compliant: payments-0');
+    expect(step()).toBe('Names');
+    (target.querySelector('#zfit') as HTMLButtonElement).click();
+    await settle();
+    expect(step()).toBe('Groups');
+    props.hi = { name: 'payments-0', label: 'Not compliant', pan: 1 }; // a hover keeps the pan: the map stays
+    flushSync(); await settle();
+    expect(step()).toBe('Groups');
+    (target.querySelector('#crumbs button') as HTMLButtonElement).click();
+    expect(onclearhi).toHaveBeenCalledOnce();
+  });
+});

@@ -21,8 +21,11 @@
   type Item = NonNullable<ProductAttentionList['items']>[number];
 
   // scope is the address's Showing (home.ts scopeQuery): the page passes it so the map reloads when the picker moves it
-  type Props = { store: FleetMapStore; groupBy: GroupBy; scope: MapScope; lens: Lens; problems: boolean; fs: boolean; items: Item[]; queue?: Snippet };
-  let { store, groupBy, scope, lens, problems, fs, items, queue }: Props = $props();
+  // hi is the item the queue beside the map highlights (the mockup's meHi): its service and direct neighbours stand out,
+  // and pan (a new number each time) flies to the service; onclearhi drops it (Whole fleet, Escape)
+  type Hi = { name: string; label: string; pan: number };
+  type Props = { store: FleetMapStore; groupBy: GroupBy; scope: MapScope; lens: Lens; problems: boolean; fs: boolean; items: Item[]; queue?: Snippet; hi?: Hi | null; onclearhi?: () => void };
+  let { store, groupBy, scope, lens, problems, fs, items, queue, hi = null, onclearhi }: Props = $props();
   let railOpen = $state(false);
   const by = $derived(Object.fromEntries(['error', 'warning', 'info'].map((s) => [s, items.filter((it) => it.severity === s)])) as Record<string, Item[]>);
 
@@ -34,6 +37,9 @@
   let fitk = 1;
   let lv = $state(0);
   let crumbs = $state<string[]>([]);
+  // the view has left the fit (zoomed or panned): Whole fleet is a way back, even with no group under the centre
+  let away = $state(false);
+  let panned = 0; // the last hi.pan flown to
   let miniT: MiniTransform | null = null;
   let raf = 0;
   let placed: PlacedNode[] = [];
@@ -117,7 +123,9 @@
     if (focus.L) { ffr = renderFocus(ctx, focus.L, { view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, t: fT(), hoverEdge, hoverNode }); return; }
     const inView = groupsInView();
     lv = level(gapOf(cam.view.k));
-    store.request(lv, inView.map((g) => g.key));
+    // a highlighted service still to fly to reads the node pages even on the Groups level, to find where it is
+    // ponytail: reads every group in view (the page cache bounds it); ask the server for the item's group if that grows
+    store.request(hi && hi.pan !== panned ? Math.max(lv, 1) : lv, inView.map((g) => g.key));
     placed = [];
     const edges: PlacedEdge[] = [];
     for (const g of inView) {
@@ -128,12 +136,18 @@
       edges.push(...placeEdges(pg, ns));
     }
     pedges = edges;
-    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, mode: problems ? { kind: 'problems' } as never : undefined });
+    // the mockup's meHi: the highlighted service and its direct neighbours, flown to (kForGap(56)) once its node is drawn
+    const subj = hi ? placed.find((p) => nameOf(p.node) === hi.name) : undefined;
+    if (subj && hi && hi.pan !== panned) { panned = hi.pan; cam.go(viewFor(vp, subj.x, subj.y, clampK(kForGap(56), fitk))); request(); }
+    const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((p) => p.node.key)) : null;
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr, palette: P, lens, groupBy, hoverGroup, mode: problems ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
     // the mockup's centreGroup: the group under the middle of the canvas once services are drawn
     const [mx, my] = toWorld(cam.view, vp.w / 2, vp.h / 2);
     const g = inView.length === 1 ? inView[0] : lv >= 1 ? circleAt(a.groups ?? [], mx, my) : null;
     const c = g ? g.label || g.key : '';
     if (c !== (crumbs[0] ?? '')) crumbs = c ? [c] : []; // a new array every frame re-rendered the breadcrumb on every frame
+    const b = drawnBounds(), fv = b && fitView(b, vp), v = cam.view;
+    away = !!fv && (Math.abs(v.k / fv.k - 1) > 0.02 || Math.abs(v.tx - fv.tx) + Math.abs(v.ty - fv.ty) > 4);
     const mctx = mini?.getContext('2d');
     if (mctx && a.bounds) miniT = drawMinimap(mctx, a.groups ?? [], a.bounds, cam.view, vp.w, vp.h, mini.width, mini.height, P);
   }
@@ -221,6 +235,7 @@
     else if (k === '0') fit();
     else if (k === 'Enter' && sel) openSvc(sel);
     else if (k === 'Escape' && sel) sel = null;
+    else if (k === 'Escape' && hi) onclearhi?.();
     else if (k.startsWith('Arrow')) { const v = cam.view; cam.set({ k: v.k, tx: v.tx + (k === 'ArrowLeft' ? P : k === 'ArrowRight' ? -P : 0), ty: v.ty + (k === 'ArrowUp' ? P : k === 'ArrowDown' ? -P : 0) }); request(); }
     else return;
     e.preventDefault();
@@ -238,7 +253,7 @@
       if (fitted !== k) { fit(); fitted = k; } else request();
     });
   });
-  $effect(() => { void lens; void problems; void railOpen; request(); });
+  $effect(() => { void lens; void problems; void railOpen; void hi; request(); });
   $effect(() => { void fs; requestAnimationFrame(() => { resize(); fit(); }); });
 
   let ro: ResizeObserver | undefined;
@@ -279,7 +294,7 @@
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
     <canvas id="cv" tabindex="0" role="img" aria-roledescription="dependency map" aria-label="Fleet map grouped by {groupBy}. The section under the map lists the same groups worst first. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={up} onpointerleave={() => { tip = null; etip = null; if (hoverGroup) { hoverGroup = null; request(); } }} ondblclick={dbl} onwheel={wheel} onkeydown={key}></canvas>
     <div class="hud">
-      <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if FL}<button type="button" onclick={() => exitFocus()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><button type="button" onclick={() => exitFocus()}>{FL.group}</button><span class="sep" aria-hidden="true">›</span><bdi>{focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${nameOf(FL.focus)}` : nameOf(FL.focus)}</bdi>{:else if crumbs.length}<button type="button" onclick={fit}>Whole fleet</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>Whole fleet</bdi>{/if}</nav>
+      <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if FL}<button type="button" onclick={() => exitFocus()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><button type="button" onclick={() => exitFocus()}>{FL.group}</button><span class="sep" aria-hidden="true">›</span><bdi>{focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${nameOf(FL.focus)}` : nameOf(FL.focus)}</bdi>{:else if hi}<button type="button" onclick={() => onclearhi?.()}>Whole fleet</button><span class="sep" aria-hidden="true">›</span><bdi>{hi.label}: {hi.name}</bdi>{:else if crumbs.length || away}<button type="button" onclick={fit}>Whole fleet</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>Whole fleet</bdi>{/if}</nav>
       <div class="ladder" role="group" aria-label="Level of detail" id="ladder" hidden={!!FL}>
         {#each LEVEL_NAMES as n, i (n)}<button type="button" data-l={i} aria-current={lv === i ? 'step' : undefined} onclick={() => ladder(i)}>{n}</button>{/each}
       </div>

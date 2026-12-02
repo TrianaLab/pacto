@@ -22,7 +22,7 @@
   import { focus, focusService, exitFocus } from '../../map/focus.svelte.ts';
   import { svcLink } from '../../kit/selection.ts';
   import { SCOPE } from '../../kit/scope.ts';
-  import { problemsOf, scopeQuery, type HomeExtra } from '../../data/api/home.ts';
+  import { problemsOf, itemPk, scopeQuery, type HomeExtra } from '../../data/api/home.ts';
   import { isSpecial } from '../../../lib/fleetMap/lens';
   import { fmt, plural, withQ, asOfText } from '../../kit/kit.ts';
   import { attentionCategoryLabel } from '../../../lib/entityLabels';
@@ -80,6 +80,14 @@
     return () => document.body.classList.remove('me-mode');
   });
   const probs = $derived(problemsOf(items));
+  // the queue's highlighted item on the map (the mockup's meHi): pan counts the moves that fly to it
+  let hiPk = $state<string | null>(null);
+  let hiPan = $state(0);
+  const hi = $derived.by(() => {
+    const it = hiPk && !fleet && !fs ? items.find((x) => itemPk(x) === hiPk) : undefined, pb = it && probs.find((x) => x.pk === hiPk);
+    return it && pb ? { name: pb.v.name, label: attentionCategoryLabel(it.category), pan: hiPan } : null;
+  });
+  const onhi = (pk: string | null, pan: boolean) => { hiPk = pk; if (pan) hiPan++; };
   const Fo = $derived(focus.L);
   const fi = $derived(focus.item);
 </script>
@@ -149,7 +157,7 @@
 
   <p class="summary" id="summary"><b>{fmt(T?.services ?? 0)}</b> services · <b>{fmt(T?.externals ?? 0)}</b> external · <b>{groups}</b> {({ domain: 'domains', team: 'teams', cluster: 'clusters', env: 'environments' } as Record<string, string>)[group]}<span class="visually-hidden">, {({ both: 'expected and observed', expected: 'expected (declared in contracts)', observed: 'observed and inferred' })[lens]}</span></p>
 
-  <FleetMap {store} {groupBy} scope={sq} {lens} problems={only} {fs} {items}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} />{/if}{/snippet}</FleetMap>
+  <FleetMap {store} {groupBy} scope={sq} {lens} problems={only} {fs} {items} {hi} onclearhi={() => (hiPk = null)}>{#snippet queue()}{#if !fleet && !fs}<MeQueueHTML {probs} decisions={extra.inflight?.decisions ?? null} done={extra.done} {onhi} />{/if}{/snippet}</FleetMap>
 
   <div class="legend" id="legend">
     <span><i style="--bg:var(--c-ok)"></i>Compliant</span>
