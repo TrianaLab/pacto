@@ -93,7 +93,10 @@ func TestRegistryReaderFindsResourceProvisioned(t *testing.T) {
 	}
 }
 
-func TestDashboardReaderUsesGraderToken(t *testing.T) {
+// fakeDashboard serves the dashboard reads the grader makes, to the grader's
+// token only.
+func fakeDashboard(t *testing.T) dashboardAPI {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer grader-token" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -123,7 +126,11 @@ func TestDashboardReaderUsesGraderToken(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	d := dashboardAPI{base: srv.URL, token: "grader-token", http: srv.Client()}
+	return dashboardAPI{base: srv.URL, token: "grader-token", http: srv.Client()}
+}
+
+func TestDashboardReaderUsesGraderToken(t *testing.T) {
+	d := fakeDashboard(t)
 	f, err := d.facts(t.Context(), "attention", "reports")
 	if err != nil || strings.Join(f.Want, ",") != "OUT_OF_RANGE,reports" || len(f.All) != 4 {
 		t.Fatalf("attention facts %+v %v", f, err)
@@ -133,21 +140,6 @@ func TestDashboardReaderUsesGraderToken(t *testing.T) {
 	}
 	if st, err := d.environment(t.Context(), "other", "invoices"); err != nil || st.Member {
 		t.Fatalf("a pending cluster read %+v %v", st, err)
-	}
-	if _, err := d.facts(t.Context(), "touched", "eu-prod"); err == nil || !strings.Contains(err.Error(), "ExecuteNeedsStdio") {
-		t.Fatalf("a refused touched read: %v", err)
-	}
-	if f, err := d.facts(t.Context(), "touched", "staging"); err != nil || strings.Join(f.Want, ",") != "team-a/invoices,acme-crd" {
-		t.Fatalf("touched facts %+v %v", f, err)
-	}
-	if f, err := d.facts(t.Context(), "compliance", "acme-labs"); err != nil || strings.Join(f.Want, ",") != "unknown" || !slices.Contains(f.All, "Compliant") {
-		t.Fatalf("compliance facts %+v %v", f, err)
-	}
-	if _, err := d.facts(t.Context(), "compliance", "broken"); err == nil {
-		t.Fatal("a failed installations read graded")
-	}
-	if _, err := d.facts(t.Context(), "appliers", "payments"); err == nil {
-		t.Fatal("a source the dashboard does not serve read as facts")
 	}
 	d.token = "agent-token"
 	if _, err := d.facts(t.Context(), "attention", "reports"); err == nil {
@@ -287,6 +279,25 @@ configurations:
 	}
 }
 
+func TestDashboardTouchedAndComplianceFacts(t *testing.T) {
+	d := fakeDashboard(t)
+	if _, err := d.facts(t.Context(), "touched", "eu-prod"); err == nil || !strings.Contains(err.Error(), "ExecuteNeedsStdio") {
+		t.Fatalf("a refused touched read: %v", err)
+	}
+	if f, err := d.facts(t.Context(), "touched", "staging"); err != nil || strings.Join(f.Want, ",") != "team-a/invoices,acme-crd" {
+		t.Fatalf("touched facts %+v %v", f, err)
+	}
+	if f, err := d.facts(t.Context(), "compliance", "acme-labs"); err != nil || strings.Join(f.Want, ",") != "unknown" || !slices.Contains(f.All, "Compliant") {
+		t.Fatalf("compliance facts %+v %v", f, err)
+	}
+	if _, err := d.facts(t.Context(), "compliance", "broken"); err == nil {
+		t.Fatal("a failed installations read graded")
+	}
+	if _, err := d.facts(t.Context(), "appliers", "payments"); err == nil {
+		t.Fatal("a source the dashboard does not serve read as facts")
+	}
+}
+
 func TestMemberClusterConnectsThroughThePortForward(t *testing.T) {
 	kc := []byte(`apiVersion: v1
 kind: Config
@@ -309,7 +320,7 @@ current-context: c
 	if _, err := m.client(t.Context(), xr); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != "MEMBER=envs/pr-482\n" || got.Host != "https://127.0.0.1:5690" || got.TLSClientConfig.ServerName != "pr-482.envs.svc" || got.BearerToken != "vc-admin" {
+	if out.String() != "MEMBER=envs/pr-482\n" || got.Host != "https://127.0.0.1:5690" || got.ServerName != "pr-482.envs.svc" || got.BearerToken != "vc-admin" {
 		t.Fatalf("stdout %q, config %+v", out.String(), got)
 	}
 	xr.SetName("other")

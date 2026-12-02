@@ -342,7 +342,7 @@ func (m memberCluster) client(ctx context.Context, xr *unstructured.Unstructured
 		return nil, err
 	}
 	cfg.Host = "https://127.0.0.1:" + strings.TrimSpace(string(port))
-	cfg.TLSClientConfig.ServerName = name + "." + ns + ".svc"
+	cfg.ServerName = name + "." + ns + ".svc"
 	return m.dynFor(cfg)
 }
 

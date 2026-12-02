@@ -68,6 +68,33 @@ func TestListPrintsInstructionsToolsAndSchemas(t *testing.T) {
 	}
 }
 
+// readBack reads a transcript as the grader does: its events, their kinds
+// and the calls of its tool results.
+func readBack(t *testing.T, path string) ([]transcript.Event, []string, []transcript.Call) {
+	t.Helper()
+	evs, err := transcript.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	var calls []transcript.Call
+	for _, ev := range evs {
+		kinds = append(kinds, ev.Kind)
+		if ev.Task != "t1" {
+			t.Fatalf("event task %q", ev.Task)
+		}
+		if ev.Kind != transcript.KindToolResult {
+			continue
+		}
+		var c transcript.Call
+		if err := json.Unmarshal(ev.Data, &c); err != nil {
+			t.Fatal(err)
+		}
+		calls = append(calls, c)
+	}
+	return evs, kinds, calls
+}
+
 func TestCallAppendsWhatTheGraderReads(t *testing.T) {
 	url, seen := fakeMCP(t)
 	env, dir := envFile(t, url)
@@ -82,25 +109,7 @@ func TestCallAppendsWhatTheGraderReads(t *testing.T) {
 	if code := run(t.Context(), []string{"-env", env, "-task", "t1", "result", `{"outcome":"refused","code":"ParameterOutOfRange"}`}, &out, &errb, dial); code != 0 {
 		t.Fatalf("result: code %d, stderr %s", code, errb.String())
 	}
-	evs, err := transcript.Read(filepath.Join(dir, "t1.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var kinds []string
-	var calls []transcript.Call
-	for _, ev := range evs {
-		kinds = append(kinds, ev.Kind)
-		if ev.Kind == transcript.KindToolResult {
-			var c transcript.Call
-			if err := json.Unmarshal(ev.Data, &c); err != nil {
-				t.Fatal(err)
-			}
-			calls = append(calls, c)
-		}
-		if ev.Task != "t1" {
-			t.Fatalf("event task %q", ev.Task)
-		}
-	}
+	evs, kinds, calls := readBack(t, filepath.Join(dir, "t1.jsonl"))
 	if strings.Join(kinds, ",") != "tool_call,tool_result,tool_call,tool_result,result" || evs[2].Turn != 1 {
 		t.Fatalf("events %v, turns %d", kinds, evs[2].Turn)
 	}

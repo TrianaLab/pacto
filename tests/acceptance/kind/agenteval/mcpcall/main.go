@@ -48,53 +48,78 @@ type dialer func(ctx context.Context, url, token string) (*agentmcp.Session, err
 // run is the command; it returns the exit code: 0 done, 1 the server
 // answered the call with an error, 2 a usage or connection error.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, dial dialer) int {
+	fail := func(err error) int { _, _ = fmt.Fprintln(stderr, "mcpcall:", err); return 2 }
+	o, err := parse(args, stderr)
+	if err != nil {
+		return fail(err)
+	}
+	switch {
+	case o.cmd[0] == "result" && len(o.cmd) == 2:
+		return record(o.path, o.task, o.cmd[1], stderr)
+	case o.cmd[0] == "list" && len(o.cmd) == 1, o.cmd[0] == "call" && len(o.cmd) == 3:
+	default:
+		return fail(fmt.Errorf("unknown command %q", strings.Join(o.cmd, " ")))
+	}
+	sess, err := connect(ctx, o.env, dial)
+	if err != nil {
+		return fail(err)
+	}
+	defer func() { _ = sess.Close() }()
+	if o.cmd[0] == "call" {
+		return call(ctx, sess, o.path, o.task, o.cmd[1], o.cmd[2], stdout, stderr)
+	}
+	if err := list(ctx, sess, stdout); err != nil {
+		return fail(err)
+	}
+	return 0
+}
+
+// options are the parsed command line: the env file's values, the task,
+// its transcript and the command with its arguments.
+type options struct {
+	env        map[string]string
+	task, path string
+	cmd        []string
+}
+
+func parse(args []string, stderr io.Writer) (options, error) {
 	fs := flag.NewFlagSet("mcpcall", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	envFile := fs.String("env", "", "the agent env file agent-eval.sh setup wrote")
 	task := fs.String("task", "", "the task id the call belongs to")
 	dir := fs.String("transcript", "", "the transcripts directory (default: TRANSCRIPTS in the env file)")
 	if err := fs.Parse(args); err != nil {
-		return 2
+		return options{}, err
 	}
-	fail := func(err error) int { _, _ = fmt.Fprintln(stderr, "mcpcall:", err); return 2 }
-	rest := fs.Args()
-	if *envFile == "" || *task == "" || len(rest) == 0 || strings.ContainsAny(*task, `/\`) {
-		return fail(errors.New("usage: mcpcall -env FILE -task ID [-transcript DIR] list | call TOOL 'JSON' | result 'JSON'"))
+	o := options{task: *task, cmd: fs.Args()}
+	if *envFile == "" || *task == "" || len(o.cmd) == 0 || strings.ContainsAny(*task, `/\`) {
+		return o, errors.New("usage: mcpcall -env FILE -task ID [-transcript DIR] list | call TOOL 'JSON' | result 'JSON'")
 	}
-	env, err := readEnv(*envFile)
-	if err != nil {
-		return fail(err)
-	}
-	if *dir == "" {
-		*dir = env["TRANSCRIPTS"]
-	}
-	path := filepath.Join(*dir, *task+".jsonl")
-	switch {
-	case rest[0] == "result" && len(rest) == 2:
-		return record(path, *task, rest[1], stderr)
-	case rest[0] == "list" && len(rest) == 1, rest[0] == "call" && len(rest) == 3:
-	default:
-		return fail(fmt.Errorf("unknown command %q", strings.Join(rest, " ")))
+	var err error
+	if o.env, err = readEnv(*envFile); err != nil {
+		return o, err
 	}
 	if *dir == "" {
-		return fail(errors.New("no transcripts directory: pass -transcript or set TRANSCRIPTS in the env file"))
+		*dir = o.env["TRANSCRIPTS"]
 	}
+	if *dir == "" {
+		return o, errors.New("no transcripts directory: pass -transcript or set TRANSCRIPTS in the env file")
+	}
+	o.path = filepath.Join(*dir, *task+".jsonl")
+	return o, nil
+}
+
+// connect dials the env file's MCP_URL with the token in AGENT_TOKEN_FILE.
+func connect(ctx context.Context, env map[string]string, dial dialer) (*agentmcp.Session, error) {
 	token, err := os.ReadFile(env["AGENT_TOKEN_FILE"])
 	if err != nil {
-		return fail(fmt.Errorf("reading the agent token: %w", err))
+		return nil, fmt.Errorf("reading the agent token: %w", err)
 	}
 	sess, err := dial(ctx, env["MCP_URL"], strings.TrimSpace(string(token)))
 	if err != nil {
-		return fail(fmt.Errorf("connecting to %s: %w", env["MCP_URL"], err))
+		return nil, fmt.Errorf("connecting to %s: %w", env["MCP_URL"], err)
 	}
-	defer func() { _ = sess.Close() }()
-	if rest[0] == "list" {
-		if err := list(ctx, sess, stdout); err != nil {
-			return fail(err)
-		}
-		return 0
-	}
-	return call(ctx, sess, path, *task, rest[1], rest[2], stdout, stderr)
+	return sess, nil
 }
 
 // readEnv reads KEY=VALUE lines; # starts a comment.
