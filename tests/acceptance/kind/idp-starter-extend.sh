@@ -381,8 +381,19 @@ envoy_gone() { ! kubectl -n "$NS" get helmreleases.helm.toolkit.fluxcd.io pacto-
 eventually 200 envoy_gone || fail "Envoy Gateway outlived idp.gateway.install=false: $(kubectl -n "$GWNS" get deploy 2>&1)"
 # Flux keeps the CRDs it installed: the platform team moving off Envoy Gateway
 # deletes them and the GatewayClasses, whose controller name never changes.
-kubectl get crd -o name | grep '\.gateway\.envoyproxy\.io$' | xargs -r kubectl delete --wait=true >/dev/null
-kubectl delete gatewayclasses.gateway.networking.k8s.io pacto pacto-internal --wait=true >/dev/null
+# Envoy Gateway is gone, so nothing clears the finalizers it left (the
+# GatewayClasses keep one while a Gateway names them): the team clears them,
+# or each delete waits for good.
+unfinalize() { kubectl patch "$@" --type=merge -p '{"metadata":{"finalizers":null}}' >/dev/null 2>&1 || true; }
+for crd in $(kubectl get crd -o name | grep '\.gateway\.envoyproxy\.io$' || true); do
+  while read -r ns name; do [ -n "$name" ] && unfinalize "${crd#*/}" "$name" -n "$ns"; done \
+    < <(kubectl get "${crd#*/}" -A -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{"\n"}{end}' 2>/dev/null)
+  kubectl delete "$crd" --wait=true --timeout=120s >/dev/null || fail "deleting $crd did not finish"
+done
+kubectl delete gatewayclasses.gateway.networking.k8s.io pacto pacto-internal --wait=false >/dev/null
+for gc in pacto pacto-internal; do unfinalize gatewayclasses.gateway.networking.k8s.io "$gc"; done
+gc_gone() { ! grep -Eq '/(pacto|pacto-internal)$' <<<"$(kubectl get gatewayclasses.gateway.networking.k8s.io -o name 2>/dev/null)"; }
+eventually 40 gc_gone || fail "the Envoy Gateway GatewayClasses outlived their delete: $(kubectl get gatewayclasses.gateway.networking.k8s.io -o name 2>&1)"
 NGF_DIR="$(mktemp -d)"
 pulled="$(helm pull "$NGF_CHART" --version "$NGF_VERSION" -d "$NGF_DIR" 2>&1)" || fail "helm pull $NGF_CHART $NGF_VERSION failed: $pulled"
 grep -q "Digest: $NGF_DIGEST" <<<"$pulled" || fail "$NGF_CHART $NGF_VERSION is not the pinned $NGF_DIGEST: $pulled"

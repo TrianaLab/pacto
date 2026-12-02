@@ -296,7 +296,7 @@ kubectl apply -f - >/dev/null <<YAML
 apiVersion: $GROUP/v1
 kind: Route
 metadata: {name: raw-route, namespace: $APP_NS, labels: {pacto.trianalab.io/service: invoices}}
-spec: {host: raw.example.com, visibility: public, crossplane: {compositionRef: {name: gateway}}}
+spec: {host: raw.example.com, visibility: internal, crossplane: {compositionRef: {name: gateway}}}
 ---
 apiVersion: $GROUP/v1
 kind: OIDCAuth
