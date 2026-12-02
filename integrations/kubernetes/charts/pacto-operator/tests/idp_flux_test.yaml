@@ -132,17 +132,17 @@ tests:
 
   - it: hardened refuses the value
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespaces: [payments], platform.flux.install: true}
+    set: {scope: namespace, controller.watchNamespaces: [payments], platform.flux.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: leave platform.flux.install false"
+          errorMessage: "scope namespace renders no ClusterRole: leave platform.flux.install false"
 
   - it: hardened and platform refuse the value
     template: templates/deployment.yaml
-    set: {profile: [platform, hardened], controller.watchNamespaces: [payments], platform.flux.install: true}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], platform.flux.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: leave platform.flux.install false"
+          errorMessage: "scope namespace renders no ClusterRole: leave platform.flux.install false"
 
   - it: a Flux owned by another release refuses
     template: templates/deployment.yaml

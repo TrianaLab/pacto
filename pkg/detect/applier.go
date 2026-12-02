@@ -16,10 +16,10 @@ import (
 const FluxInstallHint = "Set platform.flux.install=true on this Pacto release, at the chart version it runs: helm upgrade <release> oci://ghcr.io/trianalab/pacto/charts/pacto-operator" +
 	" --version <version> -n <namespace> --reset-then-reuse-values --set platform.flux.install=true"
 
-// PlatformProfile reports whether the profile names platform without hardened: the only
+// PlatformProfile reports whether the profile names platform at cluster scope: the only
 // profile whose chart can install Flux.
 func PlatformProfile(profile []string) bool {
-	return slices.Contains(profile, "platform") && !slices.Contains(profile, "hardened")
+	return slices.Contains(profile, "platform") && !slices.Contains(profile, fleet.ScopeNamespace)
 }
 
 // Applier is the entry that says no GitOps engine API is served (fluxServed is

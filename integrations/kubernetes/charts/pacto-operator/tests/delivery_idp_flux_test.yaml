@@ -198,13 +198,13 @@ tests:
           path: metadata.name
           pattern: pacto-applier
   - it: no Flux object and no pacto-applier object in hardened
-    set: {profile: hardened, controller.watchNamespaces: [payments]}
+    set: {scope: namespace, controller.watchNamespaces: [payments]}
     asserts: *tripwire
   - it: no Flux object and no pacto-applier object in platform
     set: {profile: platform}
     asserts: *tripwire
   - it: no Flux object and no pacto-applier object in hardened+platform
-    set: {profile: [platform, hardened], controller.watchNamespaces: [payments]}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     asserts: *tripwire
 
   # No ClusterRole names Secrets: the promoter's grant on pacto-trusted-root

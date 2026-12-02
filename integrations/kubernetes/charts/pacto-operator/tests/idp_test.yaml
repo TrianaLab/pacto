@@ -23,17 +23,17 @@ tests:
 
   - it: hardened refuses the bootstrap
     template: templates/deployment.yaml
-    set: {profile: hardened, controller.watchNamespaces: [payments], platform.crossplane.install: true}
+    set: {scope: namespace, controller.watchNamespaces: [payments], platform.crossplane.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: leave platform.crossplane.install false"
+          errorMessage: "scope namespace renders no ClusterRole: leave platform.crossplane.install false"
 
   - it: hardened and platform refuse the bootstrap
     template: templates/deployment.yaml
-    set: {profile: [hardened, platform], controller.watchNamespaces: [payments], platform.crossplane.install: true}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], platform.crossplane.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: leave platform.crossplane.install false"
+          errorMessage: "scope namespace renders no ClusterRole: leave platform.crossplane.install false"
 
   - it: a crossplane Deployment owned by another release refuses before the release namespace exists (install --create-namespace)
     template: templates/deployment.yaml
@@ -336,7 +336,7 @@ tests:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=on}
 
   - it: hardened and platform render --idp-recorder=delivery-off
-    set: {profile: [hardened, platform], controller.watchNamespaces: [payments], registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], registry: ghcr.io/acme, delivery.recorder.signing.kms: "awskms:///alias/pacto-recorder"}
     asserts:
       - contains: {path: "spec.template.spec.containers[0].args", content: --idp-recorder=delivery-off}
         template: templates/deployment.yaml
@@ -445,7 +445,7 @@ tests:
           any: true
 
   - it: profile default renders neither flag nor rule
-    set: {profile: default, platform.crossplane.install: false}
+    set: {profile: govern, platform.crossplane.install: false}
     asserts:
       - notMatchRegex: {path: "spec.template.spec.containers[0].args[*]", pattern: ^--idp-namespace-guard}
         template: templates/deployment.yaml

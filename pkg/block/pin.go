@@ -14,9 +14,14 @@ import (
 // reference that names no digest is refused rather than warned about.
 const ProfilePlatform = "platform"
 
-// Profiles are the installation profiles the chart accepts; an
-// installation names one or more, comma separated.
-var Profiles = []string{"default", "hardened", ProfilePlatform, "observe"}
+// Profiles are the write levels the chart accepts, in order; an
+// installation names one, and namespace beside it when its scope is
+// namespace.
+var Profiles = []string{"observe", "govern", ProfilePlatform}
+
+// renamedProfiles are the old profile names and their new spelling.
+var renamedProfiles = map[string]string{"idp": "profile idp is now platform: use platform", "default": "profile default is now govern: use govern",
+	"hardened": "profile hardened is now scope namespace: use namespace beside a level"}
 
 // ProfileError is why profile, one or more installation profiles comma
 // separated, names none of Profiles: "" when every name is one (or it is
@@ -26,11 +31,11 @@ func ProfileError(profile string) string {
 		return ""
 	}
 	for _, p := range strings.Split(profile, ",") {
-		if p == "idp" {
-			return "profile idp is now platform: use platform"
+		if why := renamedProfiles[p]; why != "" {
+			return why
 		}
-		if !slices.Contains(Profiles, p) {
-			return "no installation profile " + p + ": use " + strings.Join(Profiles, ", ") + ", or several comma separated"
+		if !slices.Contains(Profiles, p) && p != "namespace" {
+			return "no installation profile " + p + ": use " + strings.Join(Profiles, ", ") + ", and namespace beside it for scope namespace"
 		}
 	}
 	return ""

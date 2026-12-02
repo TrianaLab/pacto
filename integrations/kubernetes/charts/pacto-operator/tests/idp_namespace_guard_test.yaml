@@ -23,12 +23,12 @@ set:
 tests:
   - it: renders nothing under profile default
     template: templates/delivery/namespace-guard.yaml
-    set: {profile: default}
+    set: {profile: govern}
     asserts: [{hasDocuments: {count: 0}}]
 
   - it: renders nothing under profile default with platform.namespaceGuard.enabled=true
     template: templates/delivery/namespace-guard.yaml
-    set: {profile: default, platform.crossplane.install: false, platform.namespaceGuard.enabled: true, platform.namespaceGuard.crossplaneNamespace: crossplane-system}
+    set: {profile: govern, platform.crossplane.install: false, platform.namespaceGuard.enabled: true, platform.namespaceGuard.crossplaneNamespace: crossplane-system}
     asserts: [{hasDocuments: {count: 0}}]
 
   - it: renders nothing under hardened,platform

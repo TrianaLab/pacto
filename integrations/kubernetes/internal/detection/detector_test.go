@@ -572,10 +572,10 @@ func TestDetectorWritesInstallationBlock(t *testing.T) {
 		t.Errorf("no installation configured, still one: %+v", res.Installation)
 	}
 	// Without --registry the block still carries the profile.
-	d.Installation, d.LastPush = &detect.Installation{Profile: []string{"hardened"}}, func() *detect.PushResult { return nil }
+	d.Installation, d.LastPush = &detect.Installation{Profile: []string{"namespace"}}, func() *detect.PushResult { return nil }
 	_ = d.Sync(context.Background())
 	if _, res := readResult(t, c); res.Installation == nil || res.Installation.Registry != "" ||
-		!slices.Equal(res.Installation.Profile, []string{"hardened"}) {
+		!slices.Equal(res.Installation.Profile, []string{"namespace"}) {
 		t.Errorf("profile-only installation = %+v", res.Installation)
 	}
 	inst := &detect.Installation{Registry: "ghcr.io/acme", Targets: "ghcr.io/acme/pacto-targets", SnapshotKey: "AAEC", Pushes: []string{"ghcr.io/acme/pacto-targets"}}
@@ -815,7 +815,7 @@ func TestDetectorAppendsApplierOnlyWithoutEngine(t *testing.T) {
 	if e := entry(t, run(served(false, false, nil), "platform"), "applier"); e.Value != "none found" || e.Hint != detect.FluxInstallHint {
 		t.Errorf("platform applier = %+v", e)
 	}
-	if e := entry(t, run(served(false, false, nil), "hardened", "platform"), "applier"); e.Hint != "" {
+	if e := entry(t, run(served(false, false, nil), "platform", "namespace"), "applier"); e.Hint != "" {
 		t.Errorf("hardened applier = %+v", e)
 	}
 	if e := entry(t, run(served(false, false, errors.New("boom")), "platform"), "applier"); e.Completeness != detect.Unknown || e.Hint != "" {
@@ -976,8 +976,8 @@ func TestDetectorCrossplaneHintUnderIDP(t *testing.T) {
 	if e := crossplaneEntry(t, d, c); e.Hint != "helm upgrade <release> <chart> --reuse-values --set platform.crossplane.install=true" {
 		t.Fatalf("crossplane = %+v", e)
 	}
-	// Profile hardened refuses the bootstrap, so it is never proposed.
-	d.Installation = &detect.Installation{Profile: []string{"hardened", "platform"}}
+	// Scope namespace refuses the bootstrap, so it is never proposed.
+	d.Installation = &detect.Installation{Profile: []string{"platform", "namespace"}}
 	if e := crossplaneEntry(t, d, c); e.Value != fleet.CrossplaneNoneFound || e.Hint != "" {
 		t.Fatalf("hardened crossplane = %+v", e)
 	}

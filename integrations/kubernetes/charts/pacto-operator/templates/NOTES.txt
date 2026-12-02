@@ -174,17 +174,17 @@ Ask from the CLI or an agent: pacto fleet overview, or the MCP tool pacto_fleet_
 {{- end }}
 {{- if include "pacto-operator.hardened" . }}
 
-Profile hardened: no ClusterRole, no managed dashboard, no node agent, no Pacto
+Scope namespace: no ClusterRole, no managed dashboard, no node agent, no Pacto
 delivery and no namespace created by the chart. See
 https://pacto.run/latest/integrations/kubernetes/profiles/
 {{- if .Values.registry }}
 Pacto reads the cluster id through Role {{ include "pacto-operator.fullname" . }}-{{ .Release.Namespace }}-cluster-identity in kube-system.
 {{- end }}
 {{- if .Values.hub.url }}
-Profile hardened: this member answers no hub reviews (a SubjectAccessReview needs a cluster role).
+Scope namespace: this member answers no hub reviews (a SubjectAccessReview needs a cluster role).
 {{- end }}
 {{- if $idp }}
-Profile platform with hardened: {{ $observePhrase }} and Pacto
+Profile platform with scope namespace: {{ $observePhrase }} and Pacto
 delivery stays off.
 {{- if $monitors }}
 It adds the read of ServiceMonitors and PodMonitors in each watched namespace.
@@ -227,7 +227,7 @@ render could not look the cluster up, so it did not refuse a second Crossplane.
 {{- end }}
 {{- if $idp }}
 {{- $recorderState := include "pacto-operator.recorderState" . }}
-{{- $recorderWhy := dict "off" "delivery.recorder.enabled is false (an upgrade with --reuse-values carries the false an earlier chart defaulted to); set it to null to let profile platform decide" "delivery-off" "profile hardened renders no Pacto delivery" }}
+{{- $recorderWhy := dict "off" "delivery.recorder.enabled is false (an upgrade with --reuse-values carries the false an earlier chart defaulted to); set it to null to let profile platform decide" "delivery-off" "scope namespace renders no Pacto delivery" }}
 {{- print "\n" }}
 {{- if include "pacto-operator.evidenceAuto" . }}
 Evidence Server: on when the registry serves OCI Referrers and Secret
@@ -373,7 +373,7 @@ Registry: {{ . }}
   workload shape regardless of Kubernetes RBAC and, with evidence.enabled, every
   target, provisioning and usage record (cost included) the Evidence Server
   accepted, so give it its own read ACL.
-  Delivery is {{ if (include "pacto-operator.deliveryEnabled" $) }}on{{ else if (include "pacto-operator.hardened" $) }}off: profile hardened renders no Pacto delivery{{ else }}off: turn it on with delivery.enabled=true{{ end }}.
+  Delivery is {{ if (include "pacto-operator.deliveryEnabled" $) }}on{{ else if (include "pacto-operator.hardened" $) }}off: scope namespace renders no Pacto delivery{{ else }}off: turn it on with delivery.enabled=true{{ end }}.
 {{- if and (include "pacto-operator.deliveryEnabled" $) (not (include "pacto-operator.delivery.pinSigner" $)) }}
   This member advertises no recorder key: set delivery.recorder.signing.publicKey
   (and delivery.publishers) so other members can follow its Stages.

@@ -31,7 +31,7 @@ func TestDemoCapabilitiesInstallation(t *testing.T) {
 	}
 	inst := caps.Installation
 	t.Logf("installation: %+v", inst)
-	if !slices.Equal(inst.Profile.Value, []string{"default"}) || inst.Registry.Value == nil || *inst.Registry.Value != "ghcr.io/acme" {
+	if !slices.Equal(inst.Profile.Value, []string{"govern"}) || inst.Registry.Value == nil || *inst.Registry.Value != "ghcr.io/acme" {
 		t.Errorf("profile %+v registry %+v", inst.Profile, inst.Registry)
 	}
 	if e := inst.Delivery.Enabled; e == nil || !*e || inst.Delivery.Source != "this server serves delivery itself" {

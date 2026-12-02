@@ -58,5 +58,5 @@ other waits until a person runs
 candidates that person may read. Pacto labels the namespaces it creates and
 deletes one only on `helm uninstall` with
 `delivery.uninstall.deleteNamespaces=true`, and only when its private state
-records it ([Leave Pacto delivery](delivery-exit.md)). `profile: hardened`
+records it ([Leave Pacto delivery](delivery-exit.md)). `scope: namespace`
 refuses the value.

@@ -63,8 +63,8 @@ DETECTED=pacto-operator-detected
 REG_HOST="pacto-registry.${HD}.svc:5000"
 LOCAL_DASH_PORT=18521
 LOCAL_REG_PORT=18522
-HARDENED_WATCH="profile hardened needs controller.watchNamespaces"
-HARDENED_DELIVERY="profile hardened renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave profile hardened"
+HARDENED_WATCH="scope namespace needs controller.watchNamespaces"
+HARDENED_DELIVERY="scope namespace renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave scope namespace"
 KEPT_NS="Pacto delivery is off. Namespace $DNS was kept with its trust config"
 # The tags CI's delivery-images archive carries (delivery.sh), so the shard
 # loads that archive instead of building.
@@ -138,8 +138,8 @@ YAML
 has_status() { [ -n "$(pacto_status "$1" "$2")" ]; }
 
 section "SCENARIO 1 (hardened_refuses): hardened without a namespace list fails"
-if out="$(helm install pacto-hr "$CHART" -n "$HD" "${SETS[@]}" --set profile=hardened 2>&1)"; then
-  fail "helm install with profile=hardened and no controller.watchNamespaces succeeded"
+if out="$(helm install pacto-hr "$CHART" -n "$HD" "${SETS[@]}" --set scope=namespace 2>&1)"; then
+  fail "helm install with scope=namespace and no controller.watchNamespaces succeeded"
 fi
 case "$out" in *"$HARDENED_WATCH"*) ;; *) echo "$out" >&2; fail "the refusal does not say: $HARDENED_WATCH" ;; esac
 [ -z "$(helm list -n "$HD" -q --all)" ] || fail "helm kept a record of the refused release: $(helm list -n "$HD" --all)"
@@ -149,7 +149,7 @@ pass "helm install refuses: $HARDENED_WATCH, and nothing of pacto-hr exists"
 section "SCENARIO 2 (hardened): a hardened install renders no cluster-scoped privilege"
 install_registry
 adopt_crds "$HD"
-helm install "$HD" "$CHART" -n "$HD" "${SETS[@]}" --set profile=hardened \
+helm install "$HD" "$CHART" -n "$HD" "${SETS[@]}" --set scope=namespace \
   --set 'controller.watchNamespaces={hd-a}' --set registry="$REG_HOST/acme" --wait --timeout 180s >/dev/null
 no_cluster_rbac "$HD"
 pass "no ClusterRole or ClusterRoleBinding of $HD and none named pacto*"
@@ -170,7 +170,7 @@ pass "the operator reads namespaces/kube-system only and no Secret cluster-wide"
 apply_pacto hd-a hd-watched
 eventually 20 has_status hd-a hd-watched || fail "the Pacto in watched hd-a never got a status"
 pass "the Pacto in hd-a reads $(pacto_status hd-a hd-watched)"
-eventually 30 detected_profile '["hardened"]' || fail "the detected ConfigMap does not advertise profile [hardened]: $(detected_json | jq -c .installation)"
+eventually 30 detected_profile '["govern","namespace"]' || fail "the detected ConfigMap does not advertise profile [govern, namespace]: $(detected_json | jq -c .installation)"
 [ -n "$(detected_json | jq -r '.cluster // empty')" ] || fail "the detected ConfigMap names no cluster id"
 # Detection refreshes every five minutes and its first round runs before the
 # first push, so the push is read from the registry, not from lastPush.
@@ -178,7 +178,7 @@ CLUSTER_ID="$(detected_json | jq -r .cluster)"
 REG_PF="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
 eventually 60 pushed || { kill "$REG_PF" 2>/dev/null || true; fail "the operator never pushed $REG_HOST/acme/pacto-targets:cluster-$CLUSTER_ID"; }
 kill "$REG_PF" 2>/dev/null || true
-pass "the operator advertises profile [hardened], cluster $CLUSTER_ID and pushed $REG_HOST/acme/pacto-targets:cluster-$CLUSTER_ID"
+pass "the operator advertises profile [govern, namespace], cluster $CLUSTER_ID and pushed $REG_HOST/acme/pacto-targets:cluster-$CLUSTER_ID"
 
 section "SCENARIO 2b (member_hardened): the hardened cluster publishes what a hub approves it by"
 REG_PF="$(pf "$LOCAL_REG_PORT" svc/pacto-registry 5000)"
@@ -208,15 +208,15 @@ case "$out" in *"$HARDENED_DELIVERY"*) ;; *) echo "$out" >&2; fail "the refusal 
 pass "helm upgrade refuses delivery under hardened and $HD stays at revision $before"
 
 section "SCENARIO 4 (hardened_idp): hardened with platform turns observation on and stays namespaced"
-helm upgrade "$HD" "$CHART" -n "$HD" --reuse-values --set 'profile={hardened,platform}' --wait --timeout 180s >/dev/null
+helm upgrade "$HD" "$CHART" -n "$HD" --reuse-values --set profile=platform --set scope=namespace --wait --timeout 180s >/dev/null
 argv="$(op_args)"
-jq -e 'index("--enable-probing=on") and index("--enable-metrics-observation=on") and index("--profile=hardened,platform")' <<<"$argv" >/dev/null \
-  || fail "the operator does not run with probing and metrics observation on and --profile=hardened,platform: $argv"
+jq -e 'index("--enable-probing=on") and index("--enable-metrics-observation=on") and index("--profile=platform") and index("--scope=namespace")' <<<"$argv" >/dev/null \
+  || fail "the operator does not run with probing and metrics observation on and --profile=platform --scope=namespace: $argv"
 no_cluster_rbac "$HD"
 [ -z "$(kubectl get deploy -A -l app.kubernetes.io/component=delivery-promoter -o name)" ] || fail "hardened with platform installed a delivery promoter"
 pass "probing and metrics observation on, no ClusterRole and no promoter"
-eventually 30 detected_profile '["hardened","platform"]' || fail "the detected profile never read [hardened, platform]: $(detected_json | jq -c .installation.profile)"
-pass "the operator advertises profile [hardened, platform]"
+eventually 30 detected_profile '["platform","namespace"]' || fail "the detected profile never read [platform, namespace]: $(detected_json | jq -c .installation.profile)"
+pass "the operator advertises profile [platform, namespace]"
 kubectl -n hd-a delete pacto hd-watched --wait >/dev/null
 
 section "SCENARIO 5 (idp_to_hardened_keeps_delivery_ns): dropping delivery keeps its namespace"
@@ -224,7 +224,7 @@ adopt_crds "$KD"
 helm install "$KD" "$CHART" -n "$KD" --create-namespace "${SETS[@]}" --set profile=platform \
   --set 'controller.watchNamespaces={kd-a}' --wait --timeout 240s >/dev/null
 kubectl -n "$DNS" create configmap e2e-trust --from-literal=trust.yaml='keys: []' >/dev/null
-out="$(helm upgrade "$KD" "$CHART" -n "$KD" --reuse-values --set 'profile={hardened,platform}' --wait --timeout 180s)"
+out="$(helm upgrade "$KD" "$CHART" -n "$KD" --reuse-values --set profile=platform --set scope=namespace --wait --timeout 180s)"
 case "$out" in *"$KEPT_NS"*) ;; *) echo "$out" >&2; fail "the upgrade NOTES do not say: $KEPT_NS" ;; esac
 kubectl get ns "$DNS" >/dev/null 2>&1 || fail "the upgrade to hardened deleted namespace $DNS"
 kubectl -n "$DNS" get configmap e2e-trust >/dev/null 2>&1 || fail "the upgrade to hardened deleted the trust ConfigMap in $DNS"
@@ -251,12 +251,12 @@ pass "the kube-system Role and binding and the detected ConfigMap went with $HD"
 section "SCENARIO 6b (observe_hardened): observe with hardened writes nothing outside its namespace"
 NS="$OB"
 adopt_crds "$OB"
-helm install "$OB" "$CHART" -n "$OB" --create-namespace "${SETS[@]}" --set 'profile={observe,hardened}' \
+helm install "$OB" "$CHART" -n "$OB" --create-namespace "${SETS[@]}" --set profile=observe --set scope=namespace \
   --set 'controller.watchNamespaces={hd-a}' --wait --timeout 180s >/dev/null
 no_cluster_rbac "$OB"
 apply_pacto hd-a ob-watched
-ob_profile() { detected_json | jq -e '.installation.profile | sort == ["hardened", "observe"]' >/dev/null 2>&1; }
-eventually 30 ob_profile || fail "the detected profile never read [hardened, observe]: $(detected_json | jq -c .installation.profile)"
+ob_profile() { detected_json | jq -e '.installation.profile == ["observe", "namespace"]' >/dev/null 2>&1; }
+eventually 30 ob_profile || fail "the detected profile never read [observe, namespace]: $(detected_json | jq -c .installation.profile)"
 # A minute of reconciling (twenty rounds 3s apart): the Pacto in the watched
 # namespace, detection and the linker all had their turn to write.
 no_status() { [ -z "$(pacto_status hd-a ob-watched)" ]; }

@@ -249,9 +249,9 @@ func TestInstallationAppliersScopedToDeclaredCluster(t *testing.T) {
 }
 
 // The delivery CRDs outlive a chart that dropped delivery: a served API beside
-// a declared hardened profile is partial and lists no applier.
+// a declared scope namespace is partial and lists no applier.
 func TestInstallationHardenedDeliveryIsPartial(t *testing.T) {
-	in := declaredInput("hardened", "platform")
+	in := declaredInput("platform", "namespace")
 	in.DeliveryWired, in.DeliveryProbed, in.DeliveryInstalled = true, true, true
 	d := installationFleet(t, gitopsReadRow, managerRow(ProviderArgoCD, SourceAvailable)).Installation(in).Delivery
 	if d.Enabled == nil || !*d.Enabled || len(d.Appliers) != 0 || d.Completeness != InstallationPartial || d.Source != installationProbed+installationDeliveryKept {

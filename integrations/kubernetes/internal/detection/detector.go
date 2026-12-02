@@ -386,8 +386,8 @@ func (d *Detector) crossplane(ctx context.Context) detect.Entry {
 	if c.APIErr == nil {
 		c.Version, c.Controller = d.crossplaneController(ctx)
 	}
-	// Profile hardened refuses the bootstrap the hint proposes.
-	platform := d.Installation != nil && slices.Contains(d.Installation.Profile, "platform") && !slices.Contains(d.Installation.Profile, "hardened")
+	// Scope namespace refuses the bootstrap the hint proposes.
+	platform := d.Installation != nil && detect.PlatformProfile(d.Installation.Profile)
 	return detect.Crossplane(c, platform)
 }
 

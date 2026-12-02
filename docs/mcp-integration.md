@@ -161,8 +161,8 @@ HTTPRoute hostname. Its path is exactly `/mcp`; a path prefix is not supported. 
 names the issuer, so a client that supports MCP authorization signs in by
 itself.
 
-To turn the endpoint off, set `dashboard.mcp.enabled=false`. `profile:
-hardened` runs no managed dashboard, so it serves no `/mcp`. A dashboard you
+To turn the endpoint off, set `dashboard.mcp.enabled=false`. `scope:
+namespace` runs no managed dashboard, so it serves no `/mcp`. A dashboard you
 run yourself serves it with `pacto dashboard --mcp`. See
 [MCP at /mcp](integrations/kubernetes/dashboard-authentication.md#mcp-at-mcp).
 

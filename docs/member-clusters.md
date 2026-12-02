@@ -31,7 +31,7 @@ kubectl create clusterrolebinding pacto-cluster-approver --clusterrole=pacto-clu
 ```
 
 `clusterjoins` is a virtual resource with no CRD. A certificate names no
-groups, so the hub never counts a grant to a group. A profile `hardened` cluster can be a
+groups, so the hub never counts a grant to a group. A scope `namespace` cluster can be a
 member but never a hub: it renders no delivery and so no approver signers.
 
 ## Approve a member
@@ -122,7 +122,7 @@ approved group mappings and no channel.
 The hub's dashboard must know the host members dial: the host of
 `--oidc-redirect-url`, else `--members-host`. An operator-managed dashboard
 takes it from `dashboard.auth.oidc.redirectURL`, so it needs OIDC sign-in to
-be a hub. A profile `hardened` cluster runs no review channel.
+be a hub. A scope `namespace` cluster runs no review channel.
 
 ## Identity models
 

@@ -22,7 +22,7 @@
 #   2. no_pack: with no catalog, the operator runs, pacto block list --kind
 #      offering is empty and complete, pacto fleet offerings is empty and
 #      complete, a user-authored XRD becomes an inferred offering, and the
-#      chart refuses the platform values under profile default and names no
+#      chart refuses the platform values under profile govern and names no
 #      catalog there;
 #   3. extend: the catalog is copied; pacto validate refuses an open
 #      offering schema (OfferingSchemaOpen) and a default outside its range
@@ -171,17 +171,17 @@ eventually 60 kubectl apply -f "$FIX/redis-cache/xrd.yaml" >/dev/null || fail "t
 eventually 180 inferred_has redis-cache || fail "the redis-cache XRD never became an inferred offering: $(inferred | jq -c '[.offerings[] | .inferredOffering] , .limitations')"
 pass "the user-authored XRD rediscaches.cache.acme.io is the inferred offering redis-cache: $(inferred | jq -r '.offerings[] | select(.inferredOffering.offering == "redis-cache") | .from')"
 helm get values "$IDP_RELEASE" -n "$NS" -o yaml > "$WORK/release-values.yaml"
-if out="$(helm template "$IDP_RELEASE" "$IDP_CHART" -n "$NS" -f "$WORK/release-values.yaml" --set profile=default 2>&1)"; then
-  fail "the platform values rendered under profile default"
+if out="$(helm template "$IDP_RELEASE" "$IDP_CHART" -n "$NS" -f "$WORK/release-values.yaml" --set profile=govern 2>&1)"; then
+  fail "the platform values rendered under profile govern"
 fi
-grep -q 'needs profile platform' <<<"$out" || fail "the platform values under profile default were not refused for the profile: $out"
+grep -q 'needs profile platform' <<<"$out" || fail "the platform values under profile govern were not refused for the profile: $out"
 awk '/^platform:/ { skip = 1; next } /^[^ ]/ { skip = 0 } !skip' "$WORK/release-values.yaml" > "$WORK/default-values.yaml"
-rendered="$(helm install pacto-default-check "$IDP_CHART" -n "$NS" -f "$WORK/default-values.yaml" --set profile=default --dry-run=client 2>&1)" \
-  || fail "the chart did not render under profile default: $rendered"
+rendered="$(helm install pacto-default-check "$IDP_CHART" -n "$NS" -f "$WORK/default-values.yaml" --set profile=govern --dry-run=client 2>&1)" \
+  || fail "the chart did not render under profile govern: $rendered"
 if grep -q 'Source: pacto-operator/templates/idp/' <<<"$rendered" || grep -Eq -- '- --(platform|allowed)-' <<<"$rendered" || grep -q 'offering catalog' <<<"$rendered"; then
-  fail "profile default renders an platform object, an platform flag or the catalog line: $(grep -E 'templates/idp/|--(platform|allowed)-|offering catalog' <<<"$rendered")"
+  fail "profile govern renders an platform object, an platform flag or the catalog line: $(grep -E 'templates/idp/|--(platform|allowed)-|offering catalog' <<<"$rendered")"
 fi
-pass "under profile default the chart refuses the platform values and, without them, renders no platform object and names no catalog"
+pass "under profile govern the chart refuses the platform values and, without them, renders no platform object and names no catalog"
 
 section "STEP 3 (extend): the catalog, the organization's own offerings and a consumer"
 TIMING_PHASE=extend

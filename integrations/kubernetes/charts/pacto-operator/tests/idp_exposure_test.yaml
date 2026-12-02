@@ -64,10 +64,10 @@ tests:
 
   - it: refuses the values under hardened
     template: templates/deployment.yaml
-    set: {profile: [hardened, platform], controller.watchNamespaces: [payments], platform.gateway.install: true}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], platform.gateway.install: true}
     asserts:
       - failedTemplate:
-          errorMessage: "profile hardened renders no ClusterRole: leave platform.gateway.install false"
+          errorMessage: "scope namespace renders no ClusterRole: leave platform.gateway.install false"
 
   - it: refuses over another Envoy Gateway
     template: templates/deployment.yaml

@@ -217,7 +217,7 @@ flowchart LR
   compositions and every managed resource (the `claim`, `composite` and
   `managed` discovery categories, and the `*.crossplane.io` and
   `*.upbound.io` groups). The next step it names is to declare a dependency on
-  an offering. Under `default` and `hardened` it asks a person about those
+  an offering. Under `observe` and `govern` it asks a person about those
   objects instead.
   `pacto.readiness` runs after `pacto.manifests` on a promote into a
   production Stage. It reads the new version's

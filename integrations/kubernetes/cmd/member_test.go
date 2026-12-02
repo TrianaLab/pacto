@@ -83,7 +83,7 @@ func TestAddTargetSnapshotReturnsKey(t *testing.T) {
 func TestMemberDoesNotPublishInferred(t *testing.T) {
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
 	m := newFakeManager()
-	o := &options{registry: "registry.example/acme", hubURL: "https://pacto.acme.dev", profile: "default"}
+	o := &options{registry: "registry.example/acme", hubURL: "https://pacto.acme.dev", profile: "govern"}
 	if _, _, err := addPublishers(m, o, "pacto", testIdent, nil, nil, nil, &controller.PactoReconciler{}); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestHubURLNeedsRegistry(t *testing.T) {
 
 // Detection writes the evidence and recorder rows only under profile platform.
 func TestIDPPiecesOnlyUnderIDP(t *testing.T) {
-	if idpPieces(&detect.Installation{Profile: []string{"default"}}, nil, false, "", nil, namespaceGuard{}) != nil {
+	if idpPieces(&detect.Installation{Profile: []string{"govern"}}, nil, false, "", nil, namespaceGuard{}) != nil {
 		t.Fatal("pieces outside platform")
 	}
 	got := idpPieces(&detect.Installation{Profile: []string{"platform"}}, nil, true, "no-signer", nil,
@@ -251,7 +251,7 @@ func TestPublisherJoinRequestsFollowIntake(t *testing.T) {
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
 	for _, on := range []bool{false, true} {
 		m := newFakeManager()
-		o := &options{registry: "registry.example/acme", profile: "default", memberRequests: on,
+		o := &options{registry: "registry.example/acme", profile: "govern", memberRequests: on,
 			deliveryPolicyConfigMap: "pacto-delivery/pacto-delivery-identities"}
 		if _, _, err := addPublishers(m, o, "pacto", testIdent, nil, nil, nil, &controller.PactoReconciler{}); err != nil {
 			t.Fatal(err)
@@ -309,7 +309,7 @@ func TestAddIntakeRefusals(t *testing.T) {
 		}
 	}
 	t.Setenv("OPERATOR_DEPLOYMENT_NAME", "pacto-operator")
-	o := &options{registry: "registry.example/acme", profile: "default", memberRequests: true}
+	o := &options{registry: "registry.example/acme", profile: "govern", memberRequests: true}
 	_, _, err := addPublishers(newFakeManager(), o, "pacto", testIdent, nil, nil, nil, &controller.PactoReconciler{})
 	if err == nil {
 		t.Fatal("an intake that cannot start stops the operator")

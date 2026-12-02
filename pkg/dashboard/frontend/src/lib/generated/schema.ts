@@ -5697,7 +5697,7 @@ export interface components {
             asOf: string | null;
             /** @enum {string} */
             completeness: "complete" | "partial" | "unknown";
-            /** @description The cluster serves the Pacto delivery API; null when this host cannot tell. The CRDs outlive a chart that dropped delivery, so this is partial beside a declared hardened profile */
+            /** @description The cluster serves the Pacto delivery API; null when this host cannot tell. The CRDs outlive a chart that dropped delivery, so this is partial beside a declared scope namespace */
             enabled: boolean | null;
             /** @enum {string} */
             provenance: "declared" | "observed" | "inferred" | "host";

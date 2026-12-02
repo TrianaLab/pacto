@@ -113,13 +113,13 @@ tests:
         template: templates/deployment.yaml
 
   - it: profile default renders none of it
-    set: {profile: default}
+    set: {profile: govern}
     template: templates/idp/crossplane-adapter-rbac.yaml
     asserts:
       - hasDocuments: {count: 0}
 
   - it: hardened renders no ClusterRole for the adapter
-    set: {profile: 'hardened,platform', controller.watchNamespaces: [payments]}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     template: templates/idp/crossplane-adapter-rbac.yaml
     asserts:
       - hasDocuments: {count: 0}

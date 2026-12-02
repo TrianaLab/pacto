@@ -22,13 +22,13 @@ func TestApplierNoneFoundOutsideIDPHasNoHint(t *testing.T) {
 	}
 }
 
-// The detector passes platform=false for a hardened profile, which renders no
+// The detector passes platform=false for scope namespace, which renders no
 // Flux: the row reads the gap and carries no proposal.
 func TestApplierHardenedIDPHasNoHint(t *testing.T) {
-	if e, ok := Applier(false, false, nil, PlatformProfile([]string{"hardened", "platform"})); !ok || e.Hint != "" {
+	if e, ok := Applier(false, false, nil, PlatformProfile([]string{"platform", "namespace"})); !ok || e.Hint != "" {
 		t.Errorf("applier = %+v, %v", e, ok)
 	}
-	if !PlatformProfile([]string{"platform"}) || PlatformProfile(nil) || PlatformProfile([]string{"default"}) {
+	if !PlatformProfile([]string{"platform"}) || PlatformProfile(nil) || PlatformProfile([]string{"govern"}) {
 		t.Error("PlatformProfile")
 	}
 }

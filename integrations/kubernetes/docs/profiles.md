@@ -1,17 +1,22 @@
 # Choose an installation profile
 
-The chart value `profile` selects how much the operator may do in your
-cluster. It takes `default`, `hardened`, `platform` or `observe`, or a list of
-them; `default` stands alone and `observe` refuses `platform`.
+The chart value `profile` is one ordered level of what Pacto may write in
+your cluster: `observe` (reads only), `govern` (the default: contracts, gates
+and approvals over the GitOps tool you run) or `platform` (Pacto also applies
+and provisions). The separate value `scope` says where Pacto acts: `cluster`
+(the default) or `namespace`, and combines with any level. Moving between levels
+is a signed settings declaration (`pacto block plan settings`), never a
+reinstall. The old names fail with the new spelling: `default` is `govern`, and
+`hardened` is `scope: namespace`.
 
-## default
+## govern
 
 The operator watches the cluster with one ClusterRole and runs the managed
 dashboard with sign-in. Probing and metrics observation are `auto`,
 so a namespace owner turns them on with a label. Pacto delivery and the node
 agent stay off until you turn them on.
 
-## hardened
+## Scope namespace
 
 For a reviewer who signs off on namespaced privilege only. Install into a
 release namespace with the namespaces to watch:
@@ -20,14 +25,14 @@ release namespace with the namespaces to watch:
 kubectl create namespace pacto-operator-system
 helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
   --namespace pacto-operator-system \
-  --set profile=hardened \
+  --set scope=namespace \
   --set 'controller.watchNamespaces={payments,ledger}'
 ```
 
 The chart renders no ClusterRole or ClusterRoleBinding, no managed dashboard,
 no `pacto-viewer` ServiceAccount, no node agent, no Namespace object and no
 Pacto delivery. Without `controller.watchNamespaces` the install fails with
-`profile hardened needs controller.watchNamespaces`, and a value that adds
+`scope namespace needs controller.watchNamespaces`, and a value that adds
 cluster-wide privilege fails it with its own message. The table below lists
 every control.
 
@@ -50,10 +55,10 @@ My work shows the inferred services, owners and first risks.
 | Managed dashboard | Runs; the chart renders its ClusterRole, and the operator applies none |
 | Pacto objects in the cluster | Read, never reconciled: no status, PactoRevisions or Events. Their verdict reads `unknown` with the limitation `OBSERVE_PROFILE` |
 | Pacto delivery, node agent, the Flux gate | Refused: `profile observe writes nothing outside its namespace: set delivery.enabled=false`, and likewise for `nodeAgent.enabled`, `adoption.flux.gate`, `delivery.environments.createNamespaces`, `platform.flux.install`, `platform.crossplane.install` and `dex.rbac.createClusterScoped` |
-| `platform` beside it | Refused: `profile observe is read-only and platform turns delivery on: choose one` |
+| A second level beside it | Refused: `profile is one level, observe, govern or platform: got observe,platform` |
 | Namespaces the chart creates | None |
 | Adoption declarations | Read and listed; the block plan of an OCI step refuses with `ReadOnlyProfile` |
-| Combined with hardened | `--set 'profile={observe,hardened}'` reads only the watched namespaces |
+| Combined with scope namespace | `--set profile=observe --set scope=namespace` reads only the watched namespaces |
 | Next step | `helm upgrade` with another profile; see [From GitOps to OCIOps](../../gitops-to-ociops.md) |
 
 ## platform
@@ -75,7 +80,7 @@ sign-in keeps its OIDC settings. No profile installs Flux until you set
 
 Under platform an explicit `auto` also reads `on`, so a label no longer selects
 the observed namespaces. To observe only labelled namespaces,
-leave platform: `--set profile=default --set delivery.enabled=true`.
+leave platform: `--set profile=govern --set delivery.enabled=true`.
 
 ### What platform adds
 
@@ -128,7 +133,7 @@ README. Each Pacto chart version pins one Flux version, named in its release
 notes.
 
 The chart refuses the value under `default` (`platform.flux.install needs profile
-platform`) and with hardened (`profile hardened renders no ClusterRole: leave
+platform`) and with scope namespace (`scope namespace renders no ClusterRole: leave
 platform.flux.install false`). When a `source-controller` or `kustomize-controller`
 Deployment that this release did not install already runs, it refuses with
 `Flux is already installed: leave platform.flux.install false`. `helm template`
@@ -173,7 +178,7 @@ behind never read as a running Crossplane. A Crossplane that runs before it
 serves its APIs reads `Crossplane starting` until the next detection run, and
 a core Deployment with no available replica reads `Crossplane not available`.
 Under platform with no Crossplane, the row proposes the bootstrap, except under
-profile hardened, which refuses it. The bootstrap installs upstream
+scope namespace, which refuses it. The bootstrap installs upstream
 Crossplane into the release namespace with this release:
 
 ```bash
@@ -183,8 +188,8 @@ helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
 ```
 
 The install fails with `platform.crossplane.install needs profile platform` outside
-platform, with `profile hardened renders no ClusterRole: leave
-platform.crossplane.install false` under hardened, and with `Crossplane is already
+platform, with `scope namespace renders no ClusterRole: leave
+platform.crossplane.install false` under scope namespace, and with `Crossplane is already
 installed: leave platform.crossplane.install false` when another release or a hand
 install runs a Crossplane Deployment. Under `helm template` and Argo CD the
 chart cannot see another Crossplane, so check first.
@@ -269,7 +274,7 @@ enforced by a ValidatingAdmissionPolicy `<fullname>-offering-only`:
 - Next step after `NamespaceNotOwned`: list the offerings you may consume with
   `pacto fleet offerings --consumable`, add one as a dependency of the service
   contract and run `pacto block plan service/<name>`.
-- Off: `platform.namespaceGuard.enabled=false`, profile default, profile hardened
+- Off: `platform.namespaceGuard.enabled=false`, profile default, scope namespace
   and uninstalling Pacto remove the two policies and their bindings and leave
   every resource in place.
 
@@ -302,38 +307,38 @@ digest and is refused over a running install. See
 | `platform.externalDNS.install` | Installs external-dns for the names under `platform.allowed.domains` only. Needs `platform.externalDNS.provider`; static keys are refused, so grant the zone through `platform.externalDNS.serviceAccountAnnotations` |
 | `platform.allowed.domains`, `platform.allowed.issuers`, `platform.allowed.identityProviders` | The installation's allowed lists. The operator advertises the names, the provision gate checks them and the chart renders them into the ConfigMap `<fullname>-idp-allowed` for the compositions. An empty list allows nothing |
 
-## Combine hardened and platform
+## Combine scope namespace and platform
 
 Pass both names as a list:
 
 ```bash
---set 'profile={hardened,platform}'
+--set profile=platform --set scope=namespace
 ```
 
-A bare `--set profile=hardened,platform` is a Helm parse error; in a values file,
-`profile: hardened,platform` works too, written without spaces. Where the two disagree, hardened wins:
+A bare `--set scope=namespace,platform` is a Helm parse error; in a values file,
+Where the two disagree, scope namespace wins:
 probing and metrics observation are `on`, the monitor read lands in each
 watch Role and Pacto delivery stays off.
 
-## Controls under hardened
+## Controls under scope namespace
 
-| Control | Under hardened | How to turn it back on |
+| Control | Under scope namespace | How to turn it back on |
 |---|---|---|
-| Cluster-wide RBAC (operator ClusterRole and ClusterRoleBinding) | Not rendered; each watched namespace gets a Role | Leave profile hardened and empty `controller.watchNamespaces` |
-| Managed dashboard, its Service, Ingress and HTTPRoute | Off | Leave profile hardened; meanwhile run `pacto dashboard --detected k8s:<ns>/<fullname>-detected` with your own credentials |
-| `pacto-viewer` ServiceAccount and the TokenReview grant | Not rendered | Leave profile hardened; they follow the managed dashboard |
-| MCP endpoint at `/mcp` | Off with the managed dashboard | Leave profile hardened; elsewhere it is on by default, and `dashboard.mcp.enabled=false` turns it off |
-| Member review channel (`hub.url`) | Off: answering the hub's reviews needs a cluster-wide SubjectAccessReview grant | Leave profile hardened, then set `hub.url` |
-| Anonymous dashboard | Refused | Leave profile hardened, then set `dashboard.auth.allowAnonymous=true` |
-| Node agent | Refused: it needs a privileged namespace and cluster-wide reads | Leave profile hardened, then set `nodeAgent.enabled=true` |
-| Dex subchart's cluster-scoped RBAC | Refused | Set `dex.rbac.createClusterScoped=false` or `dex.enabled=false`; otherwise leave profile hardened |
-| Namespaces the chart creates (node agent, delivery) | None rendered | Leave profile hardened; outside it, `nodeAgent.createNamespace` and `delivery.createNamespace` |
-| Pacto delivery | Refused, because its roles are cluster-wide | Leave profile hardened, then set `delivery.enabled=true` or `profile: platform` |
-| Packaged Flux (`platform.flux.install`) | Refused: upstream Flux binds cluster-admin | Leave profile hardened, set `profile: platform`, then `platform.flux.install=true` |
+| Cluster-wide RBAC (operator ClusterRole and ClusterRoleBinding) | Not rendered; each watched namespace gets a Role | Leave scope namespace and empty `controller.watchNamespaces` |
+| Managed dashboard, its Service, Ingress and HTTPRoute | Off | Leave scope namespace; meanwhile run `pacto dashboard --detected k8s:<ns>/<fullname>-detected` with your own credentials |
+| `pacto-viewer` ServiceAccount and the TokenReview grant | Not rendered | Leave scope namespace; they follow the managed dashboard |
+| MCP endpoint at `/mcp` | Off with the managed dashboard | Leave scope namespace; elsewhere it is on by default, and `dashboard.mcp.enabled=false` turns it off |
+| Member review channel (`hub.url`) | Off: answering the hub's reviews needs a cluster-wide SubjectAccessReview grant | Leave scope namespace, then set `hub.url` |
+| Anonymous dashboard | Refused | Leave scope namespace, then set `dashboard.auth.allowAnonymous=true` |
+| Node agent | Refused: it needs a privileged namespace and cluster-wide reads | Leave scope namespace, then set `nodeAgent.enabled=true` |
+| Dex subchart's cluster-scoped RBAC | Refused | Set `dex.rbac.createClusterScoped=false` or `dex.enabled=false`; otherwise leave scope namespace |
+| Namespaces the chart creates (node agent, delivery) | None rendered | Leave scope namespace; outside it, `nodeAgent.createNamespace` and `delivery.createNamespace` |
+| Pacto delivery | Refused, because its roles are cluster-wide | Leave scope namespace, then set `delivery.enabled=true` or `profile: platform` |
+| Packaged Flux (`platform.flux.install`) | Refused: upstream Flux binds cluster-admin | Leave scope namespace, set `profile: platform`, then `platform.flux.install=true` |
 | The delivery namespace after delivery is dropped | Kept with its trust config, pins and keys | Turn delivery back on to adopt it again, or `kubectl delete namespace <ns>` |
 | Watch Roles, with `namespaces get` on the watched namespace while a mode is `auto` | Kept: one Role per watched namespace | Already on; set probing and metrics to `on` or `off` to drop the `namespaces get` |
 | Release-namespace grants: leader election, events, `secrets` `get`, and `secrets` `create` with `registry` | Kept | Already on; leave `registry` empty to drop `create` |
-| Teardown grants in the release namespace: `get` and `delete` by name on the `pacto-dashboard`, `pacto-evidence` and `pacto-node-agent` objects | Kept, so an upgrade to hardened removes what an earlier release created | Always on |
+| Teardown grants in the release namespace: `get` and `delete` by name on the `pacto-dashboard`, `pacto-evidence` and `pacto-node-agent` objects | Kept, so an upgrade to scope namespace removes what an earlier release created | Always on |
 | `controller.secretGrants` and `registryPullSecret` | Kept: one Role per named Secret | Already on; empty the values to drop them |
 | Cluster-identity Role in `kube-system` (`get` on `namespaces/kube-system` only) | Rendered with `registry` | Leave `registry` empty to drop it; the installer needs RBAC rights in `kube-system` |
 | CRDs | Installed | Set `crds.install=false` and apply them yourself |
@@ -354,7 +359,7 @@ keeps too; see [Uninstall](installation.md#uninstall).
 `pacto_capabilities` and `GET /api/capabilities` answer `installation`: the
 profile, the registry value, whether the cluster serves the Pacto delivery
 API, the clusters in your view and whether the server serves MCP. The delivery
-CRDs outlive a chart that dropped delivery, so beside profile hardened a served
+CRDs outlive a chart that dropped delivery, so beside scope namespace a served
 API reads `partial`. Each part carries its `source`,
 `asOf`, `provenance` and `completeness`. A part Pacto cannot read is `null`
 with the reason. The Installation row on Data sources names the profile.

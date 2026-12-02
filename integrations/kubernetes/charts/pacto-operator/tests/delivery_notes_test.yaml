@@ -141,7 +141,8 @@ tests:
 
   - it: NOTES offers no Flux under platform with hardened
     set:
-      profile: [platform, hardened]
+      profile: platform
+      scope: namespace
       controller.watchNamespaces: [payments]
     asserts:
       - notMatchRegexRaw:

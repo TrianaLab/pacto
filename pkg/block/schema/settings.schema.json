@@ -5169,19 +5169,20 @@
       "type": "object"
     },
     "profile": {
-      "description": "Installation profile: default, hardened, platform or observe, or a list of them (hardened wins where they disagree; observe is read-only and refuses platform). idp, the old name of platform, is refused with a message naming platform.",
+      "description": "What Pacto may write: observe, govern or platform. default, hardened and idp, the old names, are refused with the new spelling (hardened is now scope: namespace).",
       "oneOf": [
         {
-          "pattern": "^$|^(default|hardened|platform|observe|idp)(,(default|hardened|platform|observe|idp))*$",
+          "pattern": "^$|^(observe|govern|platform|default|hardened|idp)(,(observe|govern|platform|default|hardened|idp))*$",
           "type": "string"
         },
         {
           "items": {
             "enum": [
+              "observe",
+              "govern",
+              "platform",
               "default",
               "hardened",
-              "platform",
-              "observe",
               "idp"
             ],
             "type": "string"
@@ -5263,6 +5264,16 @@
       },
       "type": "object",
       "x-pacto-restart": true
+    },
+    "scope": {
+      "description": "Where Pacto acts: cluster, or namespace (only controller.watchNamespaces, no ClusterRole). Combines with any profile level.",
+      "enum": [
+        "cluster",
+        "namespace"
+      ],
+      "type": "string",
+      "x-pacto-restart": true,
+      "x-pacto-tier": "sensitive-person"
     },
     "securityContext": {
       "additionalProperties": false,

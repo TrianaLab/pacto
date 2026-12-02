@@ -89,17 +89,19 @@ func (heldPlanner) Publish(context.Context, Plan, Approval) (Ref, error) { retur
 // TestProfileError: the chart's profiles, alone or comma separated, and
 // none read are accepted; any other name is refused with the accepted ones.
 func TestProfileError(t *testing.T) {
-	for _, ok := range []string{"", "platform", "default", "hardened,platform"} {
+	for _, ok := range []string{"", "platform", "govern", "observe", "platform,namespace"} {
 		if why := ProfileError(ok); why != "" {
 			t.Errorf("%q: %s", ok, why)
 		}
 	}
-	for _, bad := range []string{"Platform", "idp", "platform,ipd", "platform,"} {
+	for _, bad := range []string{"Platform", "idp", "default", "hardened", "platform,ipd", "platform,"} {
 		if why := ProfileError(bad); why == "" {
 			t.Errorf("%q accepted", bad)
 		}
 	}
-	if why := ProfileError("idp"); !strings.Contains(why, "now platform") {
-		t.Errorf("idp names no platform: %s", why)
+	for old, want := range map[string]string{"idp": "now platform", "default": "now govern", "hardened": "now scope namespace"} {
+		if why := ProfileError(old); !strings.Contains(why, want) {
+			t.Errorf("%s names no new spelling: %s", old, why)
+		}
 	}
 }

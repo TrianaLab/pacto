@@ -41,15 +41,21 @@ global:
 # until delivery.enabled=true.
 registry: ""
 
-# -- Installation profile: default, hardened, platform or observe, or a list such as
-# `{hardened,platform}` (hardened wins where they disagree). hardened needs
-# controller.watchNamespaces and renders no ClusterRole, no managed dashboard,
-# no node agent, no Pacto delivery and no namespace; platform turns probing, metrics
-# observation and Pacto delivery on; observe is read-only: it writes nothing
-# outside the release namespace, refuses platform beside it and every value that
-# would write. See
+# -- What Pacto may write, one ordered level: observe (reads only: nothing is
+# written outside the release namespace, and every value that would write is
+# refused), govern (contracts, gates and approvals over the GitOps tool you run;
+# Argo CD or Flux keeps applying) or platform (Pacto also applies and provisions:
+# probing, metrics observation and Pacto delivery on). Moving between levels is a
+# signed settings declaration (pacto block plan settings). default and hardened
+# are refused with the new spelling: hardened is now scope: namespace. See
 # https://pacto.run/latest/integrations/kubernetes/profiles/
-profile: default
+profile: govern
+
+# -- Where Pacto acts: cluster, or namespace (only controller.watchNamespaces:
+# no ClusterRole, no managed dashboard, no node agent, no Pacto delivery and no
+# namespace created). Combines with any profile level; namespace wins where
+# they disagree.
+scope: cluster
 
 # Opt-in upstream installs of profile platform, each upgraded with this release.
 platform:

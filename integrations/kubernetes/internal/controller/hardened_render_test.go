@@ -35,11 +35,11 @@ func TestHardenedRendersOnlyNamespacedObjects(t *testing.T) {
 		// CI's chart legs install Helm; a workstation without it still runs every other test here.
 		t.Skip("helm not on PATH")
 	}
-	base := []string{"--set", "profile=hardened", "--set", "controller.watchNamespaces={payments,ledger}"}
+	base := []string{"--set", "scope=namespace", "--set", "controller.watchNamespaces={payments,ledger}"}
 	for name, extra := range map[string][]string{
 		"hardened":               nil,
 		"hardened with registry": {"--set", "registry=ghcr.io/acme"},
-		"hardened and platform":  {"--set", "profile={hardened,platform}"},
+		"hardened and platform":  {"--set", "profile=platform"},
 		"hardened with evidence": {
 			"--set", "evidence.enabled=true", "--set", "evidence.trust.existingSecret=my-keys",
 			"--set", "evidence.registry.subjects={oci://ghcr.io/acme/orders@sha256:" +

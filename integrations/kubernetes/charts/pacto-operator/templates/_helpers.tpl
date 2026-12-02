@@ -175,9 +175,12 @@ Controller arguments derived from values
 {{- if or .Values.controller.watchNamespaces .Values.controller.watchNamespace }}
 - --watch-namespaces={{ include "pacto-operator.watchNamespaces" . | fromYamlArray | join "," }}
 {{- end }}
-{{- with include "pacto-operator.profiles" . | fromYamlArray | join "," }}{{ if ne . "default" }}
+{{- with include "pacto-operator.level" . }}{{ if ne . "govern" }}
 - --profile={{ . }}
 {{- end }}{{ end }}
+{{- if include "pacto-operator.hardened" . }}
+- --scope=namespace
+{{- end }}
 {{- with .Values.registry }}
 - --registry={{ . }}
 {{- end }}
@@ -1068,12 +1071,10 @@ The operator applies the same sign-in rule.
 {{- end }}
 
 {{/*
-The installation profile as a sorted YAML list of distinct names. profile may
+The profile names as written, a sorted YAML list of distinct names. profile may
 be nil (a --reuse-values upgrade from a release without the key), "", a name, a
-comma string or a list; empty means [default]. profileChecks refuses an
-unknown name, default beside another name and observe beside platform. observe is
-read-only: it reads the cluster and writes nothing outside the release
-namespace.
+comma string or a list; profileChecks refuses all but one level and spells the
+old names (default, hardened, idp) anew.
 */}}
 {{- define "pacto-operator.profiles" -}}
 {{- $raw := .Values.profile }}
@@ -1085,26 +1086,34 @@ namespace.
 {{- $out = append $out $n }}
 {{- end }}
 {{- end }}
-{{- toYaml (default (list "default") ($out | uniq | sortAlpha)) }}
+{{- toYaml ($out | uniq | sortAlpha) }}
 {{- end }}
 
 {{/*
-Whether the profile holds hardened, or platform. hardened wins where they disagree.
+The write level: observe, govern (the default) or platform.
+*/}}
+{{- define "pacto-operator.level" -}}
+{{- first (append (include "pacto-operator.profiles" . | fromYamlArray) "govern") }}
+{{- end }}
+
+{{/*
+Whether the scope is namespace (named hardened, the profile it replaced), or
+the level platform. namespace wins where they disagree.
 */}}
 {{- define "pacto-operator.hardened" -}}
-{{- if has "hardened" (include "pacto-operator.profiles" . | fromYamlArray) }}true{{ end }}
+{{- if eq (toString .Values.scope) "namespace" }}true{{ end }}
 {{- end }}
 {{- define "pacto-operator.platform" -}}
-{{- if has "platform" (include "pacto-operator.profiles" . | fromYamlArray) }}true{{ end }}
+{{- if eq (include "pacto-operator.level" .) "platform" }}true{{ end }}
 {{- end }}
 
 {{/*
-Whether the profile holds observe: read-only, so every rule that writes
-outside the release namespace is left out. Named profileObserve because
-$observe in clusterrole.yaml is the namespace auto-observe feature.
+Whether the level is observe: read-only, so every rule that writes outside the
+release namespace is left out. Named profileObserve because $observe in
+clusterrole.yaml is the namespace auto-observe feature.
 */}}
 {{- define "pacto-operator.profileObserve" -}}
-{{- if has "observe" (include "pacto-operator.profiles" . | fromYamlArray) }}true{{ end }}
+{{- if eq (include "pacto-operator.level" .) "observe" }}true{{ end }}
 {{- end }}
 
 {{/*
@@ -1298,13 +1307,14 @@ through so the fail here names platform.
 {{- define "pacto-operator.profileChecks" -}}
 {{- $profiles := include "pacto-operator.profiles" . | fromYamlArray }}
 {{- if has "idp" $profiles }}{{ fail "profile idp is now platform: set profile: platform (MIGRATION.md)" }}{{ end }}
+{{- if has "default" $profiles }}{{ fail "profile default is now govern: set profile: govern (MIGRATION.md)" }}{{ end }}
+{{- if has "hardened" $profiles }}{{ fail "profile hardened is now scope: namespace: set scope: namespace and profile to one level, observe, govern or platform (MIGRATION.md)" }}{{ end }}
 {{- if .Values.idp }}{{ fail "the idp values moved to platform: rename the top-level idp key to platform (MIGRATION.md)" }}{{ end }}
 {{- range $profiles }}
-{{- if not (has . (list "default" "hardened" "platform" "observe")) }}{{ fail (printf "profile takes default, hardened, platform or observe: got %s" .) }}{{ end }}
+{{- if not (has . (list "observe" "govern" "platform")) }}{{ fail (printf "profile takes observe, govern or platform: got %s" .) }}{{ end }}
 {{- end }}
-{{- if and (has "default" $profiles) (gt (len $profiles) 1) }}{{ fail "profile default stands alone" }}{{ end }}
+{{- if gt (len $profiles) 1 }}{{ fail (printf "profile is one level, observe, govern or platform: got %s" (join "," $profiles)) }}{{ end }}
 {{- if include "pacto-operator.profileObserve" . }}
-{{- if include "pacto-operator.platform" . }}{{ fail "profile observe is read-only and platform turns delivery on: choose one" }}{{ end }}
 {{- $dex := .Values.dex | default dict }}
 {{- $dexRBAC := $dex.rbac | default dict }}
 {{- $why := "profile observe writes nothing outside its namespace: set %s=false" }}
@@ -1319,16 +1329,16 @@ through so the fail here names platform.
 {{- if include "pacto-operator.hardened" . }}
 {{- $dex := .Values.dex | default dict }}
 {{- $dexRBAC := $dex.rbac | default dict }}
-{{- if not (include "pacto-operator.watchNamespaces" . | fromYamlArray) }}{{ fail "profile hardened needs controller.watchNamespaces" }}{{ end }}
-{{- if .Values.nodeAgent.enabled }}{{ fail "profile hardened runs no node agent: it needs a privileged namespace and cluster-wide reads; set nodeAgent.enabled=false" }}{{ end }}
-{{- if eq (toString (.Values.dashboard.auth | default dict).allowAnonymous) "true" }}{{ fail "profile hardened refuses dashboard.auth.allowAnonymous" }}{{ end }}
-{{- if (.Values.delivery | default dict).enabled }}{{ fail "profile hardened renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave profile hardened" }}{{ end }}
-{{- if dig "environments" "createNamespaces" false (.Values.delivery | default dict) }}{{ fail "profile hardened creates no namespace: leave delivery.environments.createNamespaces false" }}{{ end }}
-{{- if dig "flux" "gate" false (.Values.adoption | default dict) }}{{ fail "profile hardened renders no ClusterRole and the Flux gate patches declared objects cluster-wide: leave adoption.flux.gate false" }}{{ end }}
-{{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail "profile hardened renders no ClusterRole: set dex.rbac.createClusterScoped=false or dex.enabled=false" }}{{ end }}
+{{- if not (include "pacto-operator.watchNamespaces" . | fromYamlArray) }}{{ fail "scope namespace needs controller.watchNamespaces" }}{{ end }}
+{{- if .Values.nodeAgent.enabled }}{{ fail "scope namespace runs no node agent: it needs a privileged namespace and cluster-wide reads; set nodeAgent.enabled=false" }}{{ end }}
+{{- if eq (toString (.Values.dashboard.auth | default dict).allowAnonymous) "true" }}{{ fail "scope namespace refuses dashboard.auth.allowAnonymous" }}{{ end }}
+{{- if (.Values.delivery | default dict).enabled }}{{ fail "scope namespace renders no ClusterRole and Pacto delivery needs cluster-wide roles: set delivery.enabled=false or leave scope namespace" }}{{ end }}
+{{- if dig "environments" "createNamespaces" false (.Values.delivery | default dict) }}{{ fail "scope namespace creates no namespace: leave delivery.environments.createNamespaces false" }}{{ end }}
+{{- if dig "flux" "gate" false (.Values.adoption | default dict) }}{{ fail "scope namespace renders no ClusterRole and the Flux gate patches declared objects cluster-wide: leave adoption.flux.gate false" }}{{ end }}
+{{- if and $dex.enabled (ne (toString $dexRBAC.create) "false") (ne (toString $dexRBAC.createClusterScoped) "false") }}{{ fail "scope namespace renders no ClusterRole: set dex.rbac.createClusterScoped=false or dex.enabled=false" }}{{ end }}
 {{- end }}
 {{- if dig "flux" "install" false (.Values.platform | default dict) }}
-{{- if include "pacto-operator.hardened" . }}{{ fail "profile hardened renders no ClusterRole: leave platform.flux.install false" }}{{ end }}
+{{- if include "pacto-operator.hardened" . }}{{ fail "scope namespace renders no ClusterRole: leave platform.flux.install false" }}{{ end }}
 {{- if not (include "pacto-operator.platform" .) }}{{ fail "platform.flux.install needs profile platform" }}{{ end }}
 {{- if include "pacto-operator.fluxForeign" . }}{{ fail "Flux is already installed: leave platform.flux.install false" }}{{ end }}
 {{- end }}
@@ -1336,7 +1346,7 @@ through so the fail here names platform.
 {{- if and (or $allowed.domains $allowed.issuers $allowed.identityProviders) (not (include "pacto-operator.platform" .)) }}{{ fail "platform.allowed needs profile platform" }}{{ end }}
 {{- range $key, $product := dict "gateway" "Envoy Gateway" "certManager" "cert-manager" "externalDNS" "external-dns" }}
 {{- if dig $key "install" false ($.Values.platform | default dict) }}
-{{- if include "pacto-operator.hardened" $ }}{{ fail (printf "profile hardened renders no ClusterRole: leave platform.%s.install false" $key) }}{{ end }}
+{{- if include "pacto-operator.hardened" $ }}{{ fail (printf "scope namespace renders no ClusterRole: leave platform.%s.install false" $key) }}{{ end }}
 {{- if not (include "pacto-operator.platform" $) }}{{ fail (printf "platform.%s.install needs profile platform" $key) }}{{ end }}
 {{- if not (or (include "pacto-operator.idpFlux" $) ($.Capabilities.APIVersions.Has "helm.toolkit.fluxcd.io/v2")) }}{{ fail (printf "platform.%s.install installs %s through Flux: set platform.flux.install=true or install Flux first" $key $product) }}{{ end }}
 {{- with include (printf "pacto-operator.%sForeign" $key) $ }}{{ fail (printf "%s is already installed (%s): leave platform.%s.install false" $product . $key) }}{{ end }}
@@ -1349,7 +1359,7 @@ through so the fail here names platform.
 {{- if not $allowed.domains }}{{ fail "platform.externalDNS.install needs platform.allowed.domains: external-dns manages records only under them" }}{{ end }}
 {{- end }}
 {{- if dig "crossplane" "install" false (.Values.platform | default dict) }}
-{{- if include "pacto-operator.hardened" . }}{{ fail "profile hardened renders no ClusterRole: leave platform.crossplane.install false" }}{{ end }}
+{{- if include "pacto-operator.hardened" . }}{{ fail "scope namespace renders no ClusterRole: leave platform.crossplane.install false" }}{{ end }}
 {{- if not (include "pacto-operator.platform" .) }}{{ fail "platform.crossplane.install needs profile platform" }}{{ end }}
 {{- if include "pacto-operator.crossplaneForeign" . }}{{ fail "Crossplane is already installed: leave platform.crossplane.install false" }}{{ end }}
 {{- end }}

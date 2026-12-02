@@ -179,7 +179,8 @@ type options struct {
 
 	registry string
 	profile  string
-	// profiles is --profile parsed once in main.
+	scope    string
+	// profiles is --profile and --scope parsed once in main.
 	profiles     []string
 	hubURL       string
 	hubCAFile    string
@@ -519,11 +520,13 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.DurationVar(&o.nodeAgentPublishInterval, "node-agent-publish-interval", 30*time.Second,
 		"How often each node agent publishes its node's NodeRuntimeObservation.")
 	bindResourceFlags(fs, &o.nodeAgentResources, "node-agent", "node agent")
-	fs.StringVar(&o.profile, "profile", "default",
-		"Installation profile the chart rendered (default, hardened, platform, observe, hardened,platform or "+
-			"hardened,observe); advertised in the detected ConfigMap; under platform it also runs the Envoy Gateway, "+
-			"cert-manager and external-dns installer, and under observe the operator writes nothing outside its "+
-			"namespace.")
+	fs.StringVar(&o.profile, "profile", "govern",
+		"What Pacto may write, the level the chart rendered (observe, govern or platform); advertised in the detected "+
+			"ConfigMap; under platform it also runs the Envoy Gateway, cert-manager and external-dns installer, and under "+
+			"observe the operator writes nothing outside its namespace.")
+	fs.StringVar(&o.scope, "scope", "cluster",
+		"Where Pacto acts, the scope the chart rendered: cluster, or namespace (only the watched namespaces); advertised "+
+			"beside the level in the detected ConfigMap.")
 	fs.StringVar(&o.registry, "registry", "",
 		"The installation registry (host/path): Pacto publishes the target snapshot and inferred contracts under it "+
 			"and pushes nowhere else; empty turns those features off.")
@@ -690,7 +693,7 @@ func main() {
 	}
 	// The kernel evidence namespace defaults to the managed node agent's.
 	o.kernelEvidenceNamespace = cmp.Or(o.kernelEvidenceNamespace, o.nodeAgentNamespace)
-	if o.profiles, err = detection.ParseProfile(o.profile); err != nil {
+	if o.profiles, err = detection.ParseProfile(o.profile, o.scope); err != nil {
 		setupLog.Error(err, "Invalid --profile")
 		os.Exit(1)
 	}
@@ -1193,7 +1196,7 @@ func bindIdpInstallFlags(fs *flag.FlagSet, i *idpinstalls.Installer) {
 // its objects.
 func addIdpInstalls(mgr ctrl.Manager, o *options, namespace string) {
 	fullname := os.Getenv("OPERATOR_DEPLOYMENT_NAME")
-	if !slices.Contains(o.profiles, "platform") || slices.Contains(o.profiles, "hardened") || fullname == "" {
+	if !detect.PlatformProfile(o.profiles) || fullname == "" {
 		return
 	}
 	i := &o.idpInstalls

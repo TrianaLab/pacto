@@ -141,7 +141,7 @@ func TestRecorderPieceEveryState(t *testing.T) {
 		"no-signer":         "no signing method is set; set one of delivery.recorder.signing",
 		"no-streams":        "no streams repository; set registry",
 		"signer-incomplete": "the signing method fails a recorder check; see helm template with delivery.recorder.enabled=true",
-		"delivery-off":      "profile hardened renders no Pacto delivery",
+		"delivery-off":      "scope namespace renders no Pacto delivery",
 	}
 	if len(RecorderStates) != len(want) {
 		t.Fatalf("RecorderStates = %v", RecorderStates)
@@ -206,7 +206,7 @@ func TestNamespaceGuardPiece(t *testing.T) {
 		{"off", "", "off", "platform.namespaceGuard.enabled is false", "chart values", Complete},
 		{"adapter-disabled", "", "off", "the Crossplane adapter is off (crossplane.adapter.enabled is false or the delivery recorder is off), so nothing tells Crossplane objects apart; turn both on", "chart values", Complete},
 		{"crossplane-namespace-unset", "", "off", "no Crossplane namespace: set platform.crossplane.install or platform.namespaceGuard.crossplaneNamespace", "chart values", Complete},
-		{"hardened", "", "off", "profile hardened renders no namespace guard", "chart values", Complete},
+		{"hardened", "", "off", "scope namespace renders no namespace guard", "chart values", Complete},
 		{"unknown", "reading the policy failed", "", "", "", Unknown},
 		{"maybe", "", "", "", "", Unknown},
 	} {

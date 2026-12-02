@@ -70,7 +70,8 @@ tests:
 
   - it: no intake under hardened
     set:
-      profile: [platform, hardened]
+      profile: platform
+      scope: namespace
       controller.watchNamespaces: [billing]
       registry: ghcr.io/acme
     asserts:

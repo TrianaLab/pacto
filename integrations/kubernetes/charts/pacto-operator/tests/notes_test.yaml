@@ -168,16 +168,16 @@ tests:
 
   - it: hardened with registry says delivery is off by profile
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
       registry: ghcr.io/acme
     asserts:
       - matchRegexRaw:
-          pattern: "Delivery is off: profile hardened renders no Pacto delivery"
+          pattern: "Delivery is off: scope namespace renders no Pacto delivery"
       - notMatchRegexRaw:
           pattern: "delivery.enabled=true"
       - matchRegexRaw:
-          pattern: "Profile hardened: no ClusterRole, no managed dashboard, no node agent, no Pacto\ndelivery and no namespace created by the chart"
+          pattern: "Scope namespace: no ClusterRole, no managed dashboard, no node agent, no Pacto\ndelivery and no namespace created by the chart"
       - matchRegexRaw:
           pattern: "Pacto reads the cluster id through Role pacto-operator-pacto-operator-system-cluster-identity in kube-system"
       - notMatchRegexRaw:
@@ -185,7 +185,7 @@ tests:
 
   - it: names the kept delivery namespace once delivery no longer renders
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
     kubernetesProvider:
       scheme:
@@ -232,10 +232,10 @@ tests:
       - matchRegexRaw:
           pattern: "It adds the read of ServiceMonitors and PodMonitors in each watched namespace\nand Pacto delivery's cluster roles."
   - it: hardened and platform says delivery stays off
-    set: {profile: [hardened, platform], controller.watchNamespaces: [payments]}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     asserts:
       - matchRegexRaw:
-          pattern: "Profile platform with hardened: probing and metrics observation are on and Pacto\ndelivery stays off."
+          pattern: "Profile platform with scope namespace: probing and metrics observation are on and Pacto\ndelivery stays off."
       - notMatchRegexRaw:
           pattern: "Profile platform:"
   - it: platform names only the observation modes that render on
@@ -251,16 +251,16 @@ tests:
       - matchRegexRaw:
           pattern: "Profile platform: probing is on and Pacto delivery is on.\nIt adds Pacto delivery's cluster roles."
   - it: hardened and platform with metrics observation off names no monitor read
-    set: {profile: [hardened, platform], controller.watchNamespaces: [payments], controller.metricsObservation: "off"}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments], controller.metricsObservation: "off"}
     asserts:
       - matchRegexRaw:
-          pattern: "Profile platform with hardened: probing is on and Pacto\ndelivery stays off."
+          pattern: "Profile platform with scope namespace: probing is on and Pacto\ndelivery stays off."
       - notMatchRegexRaw:
           pattern: "ServiceMonitors"
   - it: the default profile names no profile
     asserts:
       - notMatchRegexRaw:
-          pattern: "Profile (platform|hardened)"
+          pattern: "(Profile platform|Scope namespace)"
 
   - it: prints the MCP client snippet and the viewer token export by default
     asserts:
@@ -426,10 +426,10 @@ tests:
           pattern: "Recorder: off: delivery.recorder.enabled is false \\(an upgrade with --reuse-values carries the false an earlier chart defaulted to\\); set it to null to let profile platform decide\\."
 
   - it: hardened and platform say delivery is off for the recorder
-    set: {profile: [hardened, platform], controller.watchNamespaces: [payments]}
+    set: {profile: platform, scope: namespace, controller.watchNamespaces: [payments]}
     asserts:
       - matchRegexRaw:
-          pattern: "Recorder: off: profile hardened renders no Pacto delivery\\."
+          pattern: "Recorder: off: scope namespace renders no Pacto delivery\\."
 
   - it: the default profile prints no Evidence Server or recorder line
     set: {registry: ghcr.io/acme}
@@ -449,7 +449,7 @@ tests:
           pattern: "dashboard.repositories is deprecated"
   - it: repositories set without a managed dashboard prints none
     set:
-      profile: hardened
+      scope: namespace
       controller.watchNamespaces: [payments]
       dashboard.repositories: [oci://ghcr.io/acme/go-http-postgres]
     asserts:

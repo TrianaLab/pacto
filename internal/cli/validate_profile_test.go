@@ -44,7 +44,7 @@ func TestCheckProfileRefusesUnpinnedOffering(t *testing.T) {
 	}
 	// A list naming platform refuses too; a name no installation has is refused,
 	// never read as a profile that only warns.
-	if out, err := run("block", "check", "--profile", "hardened,platform"); err == nil || !strings.Contains(out, "OfferingRefNotPinned") {
+	if out, err := run("block", "check", "--profile", "platform,namespace"); err == nil || !strings.Contains(out, "OfferingRefNotPinned") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, bad := range []string{"Platform", "idp", "platform,ipd"} {

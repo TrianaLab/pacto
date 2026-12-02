@@ -24,7 +24,7 @@ var recorderWhy = map[string]string{
 	"no-signer":         "no signing method is set; set one of delivery.recorder.signing",
 	"no-streams":        "no streams repository; set registry",
 	"signer-incomplete": "the signing method fails a recorder check; see helm template with delivery.recorder.enabled=true",
-	"delivery-off":      "profile hardened renders no Pacto delivery",
+	"delivery-off":      "scope namespace renders no Pacto delivery",
 }
 
 // RecorderPiece is the profile platform recorder row of state, one of
@@ -58,7 +58,7 @@ var namespaceGuardWhy = map[string]string{
 	"off":                        "platform.namespaceGuard.enabled is false",
 	"adapter-disabled":           "the Crossplane adapter is off (crossplane.adapter.enabled is false or the delivery recorder is off), so nothing tells Crossplane objects apart; turn both on",
 	"crossplane-namespace-unset": "no Crossplane namespace: set platform.crossplane.install or platform.namespaceGuard.crossplaneNamespace",
-	"hardened":                   "profile hardened renders no namespace guard",
+	"hardened":                   "scope namespace renders no namespace guard",
 }
 
 // NamespaceGuardPiece is the profile platform namespace guard row. State on is

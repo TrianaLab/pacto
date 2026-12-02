@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Profile platform on a real API server: each platform piece turns on only where the
 # cluster supports it, says why in the detected rows, bootstraps Crossplane on
-# a person's request and leaves cleanly for profile default (#573).
+# a person's request and leaves cleanly for profile govern (#573).
 #
 # helm-unittest pins what platform renders; only a cluster can answer whether the
 # registry serves OCI Referrers, whether the operator then runs the Evidence
@@ -34,7 +34,7 @@
 #      and writes nothing, and without --detected is refused
 #      OfferingSourceUnverified; a second XRD revision pushes
 #      xdatabase_0.0.0-inferred.2.0.
-#   4. to_default: profile=default, delivery.enabled=true,
+#   4. to_default: profile=govern, delivery.enabled=true,
 #      platform.crossplane.install=false: no pacto-evidence, no recorder, no
 #      --evidence-server-auto or --idp-recorder, no Crossplane Deployment; the
 #      Crossplane CRDs and the fixture XRD stay, the row reads APIs served,
@@ -298,7 +298,7 @@ kubectl apply -f "$FIX/xdatabase-xrd-v2.yaml" >/dev/null || fail "the second rev
 eventually 180 has_tag xdatabase_0.0.0-inferred.2.0 || fail "the second XRD revision never pushed xdatabase_0.0.0-inferred.2.0: $(offering_tags || true)"
 pass "the second XRD revision pushed xdatabase_0.0.0-inferred.2.0"
 
-section "SCENARIO 4 (to_default): profile default keeps observation, CI reads and delivery"
+section "SCENARIO 4 (to_default): profile govern keeps observation, CI reads and delivery"
 pushed || { kill "$REG_PF" 2>/dev/null || true; fail "the operator never pushed $REG_HOST/acme/pacto-targets:cluster-$CLUSTER_ID"; }
 snapshot_digest() {
   curl -fsS -o /dev/null -D - -H 'Accept: application/vnd.oci.image.manifest.v1+json' \
@@ -306,15 +306,15 @@ snapshot_digest() {
     tr -d '\r' | sed -n 's/^[Dd]ocker-[Cc]ontent-[Dd]igest: //p'
 }
 before="$(snapshot_digest)"
-helm upgrade "$REL" "$CHART" -n "$REL" --reuse-values --set profile=default --set delivery.enabled=true \
+helm upgrade "$REL" "$CHART" -n "$REL" --reuse-values --set profile=govern --set delivery.enabled=true \
   --set platform.crossplane.install=false --wait --timeout 300s >/dev/null
 argv="$(op_args)"
 jq -e 'map(select(startswith("--evidence-server-auto") or startswith("--idp-recorder") or startswith("--enable-evidence-server"))) == []' <<<"$argv" >/dev/null \
   || fail "the default operator still runs an platform piece: $argv"
 pass "no --evidence-server-auto, --idp-recorder or --enable-evidence-server argument"
-eventually 40 gone -n "$NS" deploy pacto-evidence || fail "pacto-evidence outlived profile default"
-eventually 40 gone -n "$NS" svc pacto-evidence || fail "the pacto-evidence Service outlived profile default"
-[ -z "$(kubectl get deploy -A -l app.kubernetes.io/component=delivery-recorder -o name)" ] || fail "profile default runs a delivery recorder"
+eventually 40 gone -n "$NS" deploy pacto-evidence || fail "pacto-evidence outlived profile govern"
+eventually 40 gone -n "$NS" svc pacto-evidence || fail "the pacto-evidence Service outlived profile govern"
+[ -z "$(kubectl get deploy -A -l app.kubernetes.io/component=delivery-recorder -o name)" ] || fail "profile govern runs a delivery recorder"
 crossplane_deploys() { kubectl get deploy -A -l app.kubernetes.io/name=crossplane -o name; }
 no_crossplane() { [ -z "$(crossplane_deploys)" ]; }
 eventually 40 no_crossplane || fail "a Crossplane Deployment outlived platform.crossplane.install=false: $(crossplane_deploys)"
@@ -346,13 +346,13 @@ spec:
       state: {type: stateless, persistence: {scope: local, durability: ephemeral}, dataCriticality: low}
   target: {workloadRef: {name: idp-after, kind: Deployment}}
 YAML
-eventually 20 has_status idp-a idp-after || fail "a Pacto applied under profile default never got a status"
-pass "a Pacto applied under profile default reads $(pacto_status idp-a idp-after)"
+eventually 20 has_status idp-a idp-after || fail "a Pacto applied under profile govern never got a status"
+pass "a Pacto applied under profile govern reads $(pacto_status idp-a idp-after)"
 pushed_again() { local d; d="$(snapshot_digest)"; [ -n "$d" ] && [ "$d" != "$before" ]; }
 eventually 120 pushed_again || { kill "$REG_PF" 2>/dev/null || true; fail "the target snapshot cluster-$CLUSTER_ID was not pushed again after the upgrade"; }
 kill "$REG_PF" 2>/dev/null || true
 pass "the target snapshot push continues: cluster-$CLUSTER_ID moved from $before"
-kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready under profile default"
+kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready under profile govern"
 pass "the promoter stays Ready"
 left="$(crossplane_webhooks)"
 echo "  Crossplane left these webhook configurations: ${left:-none}"

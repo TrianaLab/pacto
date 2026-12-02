@@ -634,6 +634,19 @@ patch, not how each object is stored: on a control plane with several
 apiservers, wait until every apiserver serves the upgraded CRDs (a minute is
 usually enough) before you run the script.
 
+### Profile is one write level, and hardened is scope namespace
+
+Chart 7 makes `profile` one ordered level of what Pacto may write: `observe`,
+`govern` or `platform`. `default` is now `govern`, and `hardened` moves to the
+separate value `scope: namespace`, which combines with any level. The chart
+refuses `profile: default`, `profile: hardened` and a list of levels, and each
+refusal names the new spelling:
+
+```bash
+helm upgrade pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \
+  --reuse-values --set profile=govern --set scope=namespace
+```
+
 ### Profile idp is now platform
 
 Chart 7 names the platform profile `platform`. It refuses `profile: idp`

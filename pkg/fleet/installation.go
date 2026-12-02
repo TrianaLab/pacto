@@ -48,12 +48,19 @@ const (
 	installationAppliersNoQuery  = "; " + installationNoQuery + ", so appliers are not read here"
 	installationNoWorkloads      = "; no workload source in your view reads this cluster's Argo CD and Flux objects, so appliers are not read here"
 	installationUndiscovered     = "; Pacto could not discover the Argo CD and Flux APIs, so appliers are not read here"
-	installationDeliveryKept     = "; the declared profile hardened renders no Pacto delivery, so the API is served by CRDs Helm kept and no applier is listed"
+	installationDeliveryKept     = "; the declared scope namespace renders no Pacto delivery, so the API is served by CRDs Helm kept and no applier is listed"
 )
 
 // applyingKinds are the Argo CD and Flux kinds that apply workloads: a row
 // that counts none of them names no applier.
 var applyingKinds = []string{"Application", "Kustomization", "HelmRelease"}
+
+// ScopeNamespace is the name an installation's profile carries beside its
+// write level when the chart's scope is namespace (the former profile
+// hardened): Pacto acts only in its watched namespaces.
+// ponytail: the scope rides in the advertised profile list, so readers of
+// the detected ConfigMap need no second field.
+const ScopeNamespace = "namespace"
 
 // InstallationDeclared is what the operator was configured with, read from
 // its detection's Installation block: declared by a person, never inferred.
@@ -149,7 +156,7 @@ type InstallationRegistry struct {
 // The delivery CRDs outlive a chart that dropped delivery (Helm keeps them),
 // so a served API is not proof a delivery controller runs.
 type InstallationDelivery struct {
-	Enabled      *bool                 `json:"enabled" doc:"The cluster serves the Pacto delivery API; null when this host cannot tell. The CRDs outlive a chart that dropped delivery, so this is partial beside a declared hardened profile"`
+	Enabled      *bool                 `json:"enabled" doc:"The cluster serves the Pacto delivery API; null when this host cannot tell. The CRDs outlive a chart that dropped delivery, so this is partial beside a declared scope namespace"`
 	Appliers     []InstallationApplier `json:"appliers" nullable:"false" doc:"What applies the workloads Pacto delivery promotes, inferred from available detected rows; listed only when enabled is true"`
 	Source       string                `json:"source" doc:"Where Pacto learned it, or why it is null"`
 	AsOf         *time.Time            `json:"asOf" doc:"When it was read"`
@@ -294,7 +301,7 @@ func (q *Query) installationDelivery(in InstallationInput, d *InstallationDeclar
 	}
 	switch {
 	case !enabled:
-	case d != nil && slices.Contains(d.Profile, "hardened"):
+	case d != nil && slices.Contains(d.Profile, ScopeNamespace):
 		out.notRead(installationDeliveryKept)
 	default:
 		q.addAppliers(&out, d)
@@ -321,7 +328,7 @@ func HoldsPlatform(profile []string) bool {
 	return slices.Contains(profile, "platform") || slices.Contains(profile, "idp")
 }
 
-// The flux row reads idp-flux when d declares profile platform (hardened never
+// The flux row reads idp-flux when d declares profile platform (scope namespace never
 // reaches here); Pacto cannot prove who installed Flux, so the source says
 // only what it read.
 func (q *Query) addAppliers(out *InstallationDelivery, d *InstallationDeclared) {

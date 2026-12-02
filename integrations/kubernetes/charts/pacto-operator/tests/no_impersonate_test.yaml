@@ -111,7 +111,7 @@ tests:
 
   - it: profile hardened with hub.url grants no impersonate, escalate, bind or wildcard verb
     set:
-      profile: "hardened"
+      scope: namespace
       registry: "ghcr.io/acme"
       hub.url: "https://pacto.acme.dev"
       controller.watchNamespaces: ["payments"]

@@ -81,7 +81,7 @@ helm install pacto-operator \
   --set dashboard.enabled=false
 ```
 
-- `profile` selects `default`, `hardened` or `platform`
+- `profile` selects `observe`, `govern` or `platform`, and `scope` selects `cluster` or `namespace`
   ([Choose an installation profile](profiles.md)).
 - `controller.watchNamespaces` watches only the listed namespaces (empty means
   the whole cluster).

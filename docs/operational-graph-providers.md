@@ -209,7 +209,7 @@ The **Applier** row (`applier`) appears only when the cluster serves none of
 `kustomize.toolkit.fluxcd.io/v1`, `helm.toolkit.fluxcd.io/v2` and
 `argoproj.io/v1alpha1`: it reads
 `none found`, since nothing would apply what Pacto delivery promotes. A failed
-discovery reads `unavailable`, never `none found`. Under profile platform without hardened, its hint
+discovery reads `unavailable`, never `none found`. Under profile platform at cluster scope, its hint
 proposes one value of the Pacto release you run, at the chart version it
 runs, and nothing else:
 

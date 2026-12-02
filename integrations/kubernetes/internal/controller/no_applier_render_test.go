@@ -153,7 +153,7 @@ func TestChartRendersNoAppliedObjects(t *testing.T) {
 	renders := map[string][]string{
 		"default":                             nil,
 		"delivery":                            {"--set", "delivery.enabled=true", "--set", "delivery.flux.enabled=true", "--set", "delivery.argocd.enabled=true"},
-		"hardened":                            {"--set", "profile=hardened", "--set", "controller.watchNamespaces={payments}"},
+		"hardened":                            {"--set", "scope=namespace", "--set", "controller.watchNamespaces={payments}"},
 		"platform":                            {"--set", "profile=platform"},
 		"platform with platform.flux.install": {"--set", "profile=platform", "--set", "platform.flux.install=true"},
 	}
