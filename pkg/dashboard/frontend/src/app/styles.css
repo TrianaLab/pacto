@@ -1882,3 +1882,12 @@ pre.code[data-hl] { padding-inline-start: 3.6em; white-space: pre-wrap; word-bre
 .cf-wrap>.cf-sheet-btn{display:block;position: fixed;inset-inline:0;inset-block-end:0;z-index:var(--z-drawer);padding:var(--sp-3) var(--sp-4);border:0;border-block-start:1px solid var(--c-border-strong);background:var(--c-surface-raised,var(--c-surface));color:var(--c-text);text-align:start;font:inherit;font-weight:var(--weight-semibold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cf-rail{display:none;position: fixed;inset-inline:0;inset-block:auto 0;z-index:var(--z-overlay);max-block-size:80vh;background:var(--c-surface-raised,var(--c-surface));padding:var(--sp-3);border-block-start:1px solid var(--c-border-strong);box-shadow:var(--shadow-md)}.cf-rail.open{display:flex}.cf-rail.open>.btn.cf-sheet-x{display:inline-flex;align-self:flex-end}
 .cf-form{padding-block-end:56px;min-block-size:0}.cf-row{grid-template-columns:1fr}.cf-cards{grid-template-columns:1fr}.cf-done{grid-template-columns:1fr}}
+/* On a touch screen (the WebKit suite, e2e/webkit.spec.ts) a link that is a row of its own keeps WCAG 2.5.8's 24px
+   target; a fine pointer draws the approved mockup unchanged. */
+@media (pointer: coarse) {
+  .crumb a, .rows li a.t1 { min-block-size: 24px; display: flex; align-items: center; }
+  .plist > li .k > a { display: block; min-block-size: 24px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }
+  .ph a.tag, .lm-src, .nu-t { min-block-size: 24px; }
+  li > .t1 > a { display: inline-block; min-block-size: 24px; line-height: 24px; }
+  .lm-g, .lm-nb { min-inline-size: 24px; min-block-size: 24px; }
+}
