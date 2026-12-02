@@ -175,7 +175,13 @@ func (d *Detector) listMeta(ctx context.Context, gv, kind string, namespaces []s
 				return nil, err
 			}
 			for _, o := range l.Items {
-				out = append(out, detect.Meta{Kind: kind, Namespace: o.Namespace, Name: o.Name, Labels: o.Labels, Annotations: o.Annotations})
+				// Only the annotation the inventory reads is kept: kubectl's
+				// last-applied annotation on a Secret holds its data.
+				var ann map[string]string
+				if v, ok := o.Annotations[detect.ClusterUIDAnnotation]; ok {
+					ann = map[string]string{detect.ClusterUIDAnnotation: v}
+				}
+				out = append(out, detect.Meta{Kind: kind, Namespace: o.Namespace, Name: o.Name, Labels: o.Labels, Annotations: ann})
 			}
 			if next = l.Continue; next == "" {
 				break

@@ -161,6 +161,26 @@ func TestInventoryRequestsSecretMetadataOnly(t *testing.T) {
 	}
 }
 
+// TestInventoryKeepsNoSecretAnnotationButTheUID: a metadata list still
+// carries kubectl's last-applied annotation, which holds a Secret's data;
+// the inventory keeps only the cluster UID annotation it reads (sec-c
+// SEC-C-064).
+func TestInventoryKeepsNoSecretAnnotationButTheUID(t *testing.T) {
+	const canary = "pacto-canary-inv"
+	f := &inv{t: t, secrets: map[string][]metav1.PartialObjectMetadata{"argocd": {
+		objMeta("argocd", "eu-prod", map[string]string{"argocd.argoproj.io/secret-type": "cluster"}, map[string]string{
+			detect.ClusterUIDAnnotation: uid1, "kubectl.kubernetes.io/last-applied-configuration": `{"stringData":{"config":"` + canary + `"}}`}),
+		objMeta("argocd", "bare", nil, nil)}}}
+	d := newDetector(newClient(f.funcs()), servedOnly(allInventories...))
+	ms, err := d.listMeta(context.Background(), "v1", "Secret", []string{"argocd"})
+	if err != nil || len(ms) != 2 {
+		t.Fatalf("metas = %+v, err = %v", ms, err)
+	}
+	if !reflect.DeepEqual(ms[0].Annotations, map[string]string{detect.ClusterUIDAnnotation: uid1}) || ms[1].Annotations != nil {
+		t.Errorf("annotations kept = %v, %v; want only the cluster UID", ms[0].Annotations, ms[1].Annotations)
+	}
+}
+
 func TestInventoryReadsOnlyGrantedNamespaces(t *testing.T) {
 	f := &inv{}
 	inventoryRun(t, f, servedOnly(argoGV), InventoryConfig{Enabled: true, SecretNamespaces: []string{"argocd", "flux-system"}})

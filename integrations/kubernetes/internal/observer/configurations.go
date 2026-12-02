@@ -84,7 +84,8 @@ func (o *Observer) observeSecretConfiguration(
 	prov evidence.Provenance,
 	now time.Time,
 ) (evidence.Observation, []ObservationWindowUpdate) {
-	// Metadata-only GET (INV-5 — Secret VALUES never enter operator memory), uncached: no Secret
+	// Metadata-only GET (INV-5: Secret data is never requested; the metadata, kubectl's last-applied
+	// annotation included, is dropped unread), uncached: no Secret
 	// informer starts, so a namespaced or name-scoped get grant is enough.
 	partial := &metav1.PartialObjectMetadata{}
 	partial.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Secret"))
