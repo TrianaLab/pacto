@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/externalcatalog"
 )
 
 // The engines a member install is generated for.
@@ -54,8 +55,9 @@ var ErrNoChartVersion = errors.New("no chart version: pass --chart-version, or r
 
 // MemberInstallOptions are what a member install is generated from. Registry
 // is the chart's registry value; HubURL, when set, its hub.url; Chart the
-// chart reference (DefaultMemberChart when empty) at ChartVersion. Digest, a
-// pushed install's manifest digest, adds the Flux bootstrap that pins it.
+// chart reference (DefaultMemberChart when empty) at ChartVersion, pinned by
+// ChartDigest when set (Flux only). Digest, a pushed install's manifest
+// digest, adds the Flux bootstrap that pins it.
 // Flux are the Flux candidates (their kubeconfig refs); Argo the Argo CD
 // candidates. ArgoNamespaces are where Argo CD's controllers run, the
 // ApplicationSet's namespace (else the candidates', else an assumed argocd,
@@ -64,13 +66,13 @@ var ErrNoChartVersion = errors.New("no chart version: pass --chart-version, or r
 // or states the hub's UID may already run Pacto and gets a warning. Warnings
 // lead the result's: what the inputs could not rule out.
 type MemberInstallOptions struct {
-	Engine, Registry, HubURL, Chart, ChartVersion, Digest string
-	InsecureRegistry                                      bool
-	Flux, Argo                                            []detect.Candidate
-	ArgoNamespaces                                        []string
-	Matched                                               []ClusterCandidate
-	HubUID                                                string
-	Warnings                                              []string
+	Engine, Registry, HubURL, Chart, ChartVersion, ChartDigest, Digest string
+	InsecureRegistry                                                   bool
+	Flux, Argo                                                         []detect.Candidate
+	ArgoNamespaces                                                     []string
+	Matched                                                            []ClusterCandidate
+	HubUID                                                             string
+	Warnings                                                           []string
 }
 
 // InstallFile is one generated file; Content is YAML text.
@@ -118,7 +120,7 @@ func MemberInstall(opts MemberInstallOptions) (MemberInstallResult, error) {
 		return MemberInstallResult{}, err
 	}
 	docs[0].nodes[0].HeadComment = fmt.Sprintf(pushCredentialStep, opts.Registry)
-	res := MemberInstallResult{Warnings: append([]string{}, slices.Concat(opts.Warnings, warns, candidateWarnings(opts))...)}
+	res := MemberInstallResult{Warnings: append([]string{}, slices.Concat(opts.Warnings, warns, candidateWarnings(opts), chartWarning(opts))...)}
 	for _, d := range docs {
 		var b bytes.Buffer
 		enc := yaml.NewEncoder(&b)
@@ -130,6 +132,23 @@ func MemberInstall(opts MemberInstallOptions) (MemberInstallResult, error) {
 		res.Files = append(res.Files, InstallFile{Path: d.path, Content: b.String()})
 	}
 	return res, nil
+}
+
+// chartWarning says when what every member runs follows a tag of the member
+// chart that nothing pins: whoever can move the tag changes it.
+func chartWarning(o MemberInstallOptions) []string {
+	switch {
+	case o.Engine == InstallArgoCD:
+		// ponytail: Argo CD verifies no Helm chart signature and pulls by
+		// version; pinning waits on an Argo CD that pulls a chart by digest.
+		return []string{"Argo CD pulls the member chart by version " + o.ChartVersion + " and checks no signature: whoever can move that tag in " +
+			o.Chart + " changes what every member runs; install members through Flux to pin and verify it"}
+	case o.ChartDigest != "":
+		return nil
+	case o.Chart == DefaultMemberChart:
+		return []string{"the member chart follows tag " + o.ChartVersion + ", verified as signed by the Pacto release: pass --chart-digest to pin it"}
+	}
+	return []string{"the member chart " + o.Chart + " follows tag " + o.ChartVersion + " and Flux checks no signature on it: pass --chart-digest to pin it"}
 }
 
 // checkMemberInstall refuses what would not install or could reach a file
@@ -153,6 +172,20 @@ func checkMemberInstall(o *MemberInstallOptions) error {
 		return fmt.Errorf("chart %q: name it oci://<registry>/<path>/<chart>", o.Chart)
 	case o.Digest != "" && !digestPattern.MatchString(o.Digest):
 		return fmt.Errorf("digest %q: name it sha256:<64 hex>", o.Digest)
+	}
+	return checkChartDigest(*o)
+}
+
+// checkChartDigest refuses a chart digest that is no digest, or one Argo CD
+// would drop.
+func checkChartDigest(o MemberInstallOptions) error {
+	switch {
+	case o.ChartDigest == "":
+		return nil
+	case !digestPattern.MatchString(o.ChartDigest):
+		return fmt.Errorf("chart digest %q: name it sha256:<64 hex>", o.ChartDigest)
+	case o.Engine == InstallArgoCD:
+		return errors.New("a chart digest pins Flux's chart source; Argo CD pulls a Helm chart by version")
 	}
 	return nil
 }
@@ -282,11 +315,23 @@ func fluxInstall(o MemberInstallOptions) ([]installDoc, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	chartRef := ymap("tag", o.ChartVersion)
+	if o.ChartDigest != "" {
+		chartRef = ymap("digest", o.ChartDigest)
+	}
+	verified := o.Chart == DefaultMemberChart
 	var docs []installDoc
 	for i, ref := range refs {
 		if i == 0 || refs[i-1].Namespace != ref.Namespace {
-			repo := ymap("interval", "1h", "url", o.Chart, "ref", ymap("tag", o.ChartVersion),
+			repo := ymap("interval", "1h", "url", o.Chart, "ref", chartRef,
 				"layerSelector", ymap("mediaType", helmChartLayer, "operation", "copy"))
+			if verified {
+				// The release workflow signs the chart keyless; a mirror carries
+				// whatever signature its owner gives it, so it gets none here.
+				repo.Content = append(repo.Content, ystr("verify"), ymap("provider", "cosign", "matchOIDCIdentity", yseq(ymap(
+					"issuer", "^"+regexp.QuoteMeta(externalcatalog.DefaultIssuer)+"$",
+					"subject", "^"+regexp.QuoteMeta(externalcatalog.DefaultSigner)+"$"))))
+			}
 			if o.InsecureRegistry {
 				repo.Content = append(repo.Content, ystr("insecure"), ybool(true))
 			}
