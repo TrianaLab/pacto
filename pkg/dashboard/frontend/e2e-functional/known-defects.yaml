@@ -103,7 +103,9 @@ asymmetry:
   - { spec: UC-VERSION-HISTORY, match: '^(contract extra link:Running in \S+ vs latest|(revision|compare) missing link:Running now|revision copy button:\*: pick \* for \*.*)$' }
   # the mockup's delMenu: two lifecycle actions are buttons with one row prompt, three or more fold under More actions
   - { spec: UC-SERVICE-LIFECYCLE, match: '^compare extra button:(<agent prompts>|Deprecate service|Retire version)|^compare missing button:More actions' }
-  - { defect: D-57, match: '^revision missing button:Copy not published' }
+  # mockup-only state: the mockup's held release CI proposed and never published; every Pacto revision is a published
+  # bundle with a digest, so UC-CONTRACT asserts the digest copy and that no revision claims "not published"
+  - { spec: UC-CONTRACT, match: '^revision missing button:Copy not published' }
   # the crawler opens every route in a fresh browser, a first visit: no last visit, so no "Since my last visit" chip;
   # UC-VERSION-HISTORY sets a last visit and presses the chip
   - { spec: UC-VERSION-HISTORY, match: '^(contract|revision|compare) missing link:Since my last visit$' }

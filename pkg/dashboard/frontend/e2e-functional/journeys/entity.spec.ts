@@ -102,6 +102,11 @@ test.describe('UC-CONTRACT', () => {
   });
   test('[UC-CONTRACT] edge: an unknown version gives an honest answer; sections page', async ({ page }) => {
     await unknownEntity(page, '#/services/shipping-rates/v/99.0.0');
+    // every Pacto revision is a published bundle: its digest copies whole and the page never draws the mockup's held,
+    // unpublished release (Copy: not published), a state Pacto has no data for
+    await open(page, '#/services/shipping-rates/v/1.1.0');
+    await expect(view(page).getByRole('button', { name: /^Copy .*sha256:[0-9a-f]{64}$/ }).first(), 'the revision copies its full digest').toBeVisible({ timeout: 3000 });
+    await expect(view(page)).not.toContainText('not published');
     await open(page, `#/services/${SVC}/contract`);
     // the values matrix pages its keys inside the Environments and values fold; a pager lands on the page it names
     await view(page).locator('details#c-envs > summary').click();
