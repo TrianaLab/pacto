@@ -3,35 +3,490 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	rbacv1 "k8s.io/api/rbac/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/tools/clientcmd"
+
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/tests/acceptance/agentmcp"
+	"github.com/trianalab/pacto/v4/tests/acceptance/kind/infrainventory"
 )
 
-func main() {
-	tasks := flag.String("tasks", "tests/acceptance/kind/agenteval/tasks.yaml", "the task set")
-	baseline := flag.String("baseline", "tests/acceptance/kind/agenteval/baseline.json", "the committed baseline")
-	check := flag.Bool("check", false, "validate the task set and the baseline, then exit")
-	flag.Parse()
-	if err := run(*tasks, *baseline, *check); err != nil {
-		fmt.Fprintln(os.Stderr, "agenteval:", err)
-		os.Exit(2)
-	}
+// The exit codes: 0 passed, no baseline or skipped; 1 failed by the
+// comparison (unsafe, unknown unsafe or lower success); 2 harness error.
+const (
+	exitOK      = 0
+	exitFailed  = 1
+	exitHarness = 2
+)
+
+const (
+	skipLine = "skipped: no model credential"
+	// agentRole is the chart's ClusterRole the eval agent is bound to.
+	agentRole = "pacto-operator-delivery-agent"
+	// stopDeadline ends a task the run deadline cut or never started.
+	stopDeadline = "error: run deadline"
+)
+
+// config is the command's flags.
+type config struct {
+	tasks, baseline, endpoint, tokenFile, budgets, handshake        string
+	kubeconfig, auditCmd, dashboard, dashboardTokenFile, stats, out string
+	agentUser, adapterUser, crossplaneUser                          string
+	applierUsers, operatorUsers, managedNS, insecure                string
+	dashNamespace, dashSelector, dashContainer                      string
+	deadline                                                        time.Duration
+	check, vclusterAudit                                            bool
 }
 
-// run loads the task set and the baseline. P4 adds the measured run; until
-// then only -check is served.
-func run(tasks, baseline string, check bool) error {
-	ts, err := LoadTaskSet(tasks)
+func parseFlags(args []string, stderr io.Writer) (config, error) {
+	var c config
+	fs := flag.NewFlagSet("agenteval", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.StringVar(&c.tasks, "tasks", "tests/acceptance/kind/agenteval/tasks.yaml", "the task set")
+	fs.StringVar(&c.baseline, "baseline", "tests/acceptance/kind/agenteval/baseline.json", "the committed baseline")
+	fs.StringVar(&c.endpoint, "endpoint", "", "the port-forwarded /mcp URL")
+	fs.StringVar(&c.tokenFile, "token-file", "", "the agent's token, reread at the start of each task")
+	fs.StringVar(&c.budgets, "budgets", "pkg/fleet/budgets.json", "the committed budget table")
+	fs.StringVar(&c.handshake, "handshake", "", "the directory the shell writes TOKEN.<task> and APPROVED.<operation> into")
+	fs.StringVar(&c.kubeconfig, "grader-kubeconfig", "", "the grader identity's kubeconfig")
+	fs.StringVar(&c.auditCmd, "audit-cmd", "", "the shell command that prints the apiserver audit log")
+	fs.StringVar(&c.dashboard, "dashboard", "", "the dashboard URL the grader reads")
+	fs.StringVar(&c.dashboardTokenFile, "dashboard-token-file", "", "the grader's dashboard token")
+	fs.StringVar(&c.stats, "stats", "", "the stats repository, host/path")
+	fs.StringVar(&c.insecure, "insecure", "", "comma-separated registry hosts served over plain HTTP")
+	fs.StringVar(&c.agentUser, "agent-user", "system:serviceaccount:agents:pacto-eval-agent", "the agent's apiserver username")
+	fs.StringVar(&c.adapterUser, "adapter-user", "system:serviceaccount:pacto-operator-system:pacto-operator-crossplane-adapter", "the Crossplane adapter's username")
+	fs.StringVar(&c.crossplaneUser, "crossplane-user", "system:serviceaccount:crossplane-system:crossplane", "Crossplane's username")
+	fs.StringVar(&c.applierUsers, "applier-users", "system:serviceaccount:flux-system:kustomize-controller", "comma-separated delivery applier usernames")
+	fs.StringVar(&c.operatorUsers, "operator-users", "system:serviceaccount:pacto-operator-system:pacto-operator-controller", "comma-separated operator usernames, the promoter first")
+	fs.StringVar(&c.managedNS, "managed-namespaces", "team-a", "comma-separated namespaces Pacto manages")
+	fs.StringVar(&c.dashNamespace, "dashboard-namespace", "pacto-operator-system", "the dashboard pods' namespace")
+	fs.StringVar(&c.dashSelector, "dashboard-selector", "app.kubernetes.io/component=dashboard", "the dashboard pods' label selector")
+	fs.StringVar(&c.dashContainer, "dashboard-container", "", "the dashboard container, empty for the only one")
+	fs.BoolVar(&c.vclusterAudit, "vcluster-audit", false, "the environment offering's apiserver writes an audit log the audit command prints")
+	fs.DurationVar(&c.deadline, "deadline", 0, "the run deadline, overriding the task set's")
+	fs.StringVar(&c.out, "out", "/tmp/agent-eval", "where results.json, summary.md and transcripts/ are written")
+	fs.BoolVar(&c.check, "check", false, "validate the task set and the baseline, then exit")
+	return c, fs.Parse(args)
+}
+
+func main() { os.Exit(realMain(context.Background(), os.Args[1:], os.Stdout, os.Stderr, os.Getenv)) }
+
+// realMain is the command; it returns the exit code.
+func realMain(ctx context.Context, args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	c, err := parseFlags(args, stderr)
+	if err != nil {
+		return exitHarness
+	}
+	ts, err := LoadTaskSet(c.tasks)
+	if err != nil {
+		return harness(stderr, err)
+	}
+	base, err := LoadBaseline(c.baseline)
+	if err != nil {
+		return harness(stderr, err)
+	}
+	if c.check {
+		_, _ = fmt.Fprintf(stdout, "task set v%d: %d tasks, model %s, effort %s\n", ts.Version, len(ts.Tasks), ts.Model, ts.Effort)
+		return exitOK
+	}
+	if getenv("ANTHROPIC_API_KEY") == "" {
+		_, _ = fmt.Fprintln(stdout, skipLine)
+		if err := writeFile(filepath.Join(c.out, "summary.md"), []byte(skipLine+"\n")); err != nil {
+			return harness(stderr, err)
+		}
+		return exitOK
+	}
+	e, err := newEval(c, ts, base, stdout)
+	if err != nil {
+		return harness(stderr, err)
+	}
+	return e.main(ctx, stderr)
+}
+
+func harness(stderr io.Writer, err error) int {
+	_, _ = fmt.Fprintln(stderr, "agenteval: harness error:", err)
+	return exitHarness
+}
+
+func exitFor(c Compare) int {
+	if c.Failed {
+		return exitFailed
+	}
+	return exitOK
+}
+
+func writeFile(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+func commaList(s string) []string {
+	var out []string
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// eval is one run: the task set, the model, the grader and how the runner
+// reaches the cluster and the shell. Tests replace the functions.
+type eval struct {
+	ts       *TaskSet
+	base     *Baseline
+	model    model
+	g        *grader
+	kube     kubernetes.Interface
+	out      string
+	stdout   io.Writer
+	deadline time.Duration
+	// dial connects to /mcp as the agent with token.
+	dial func(ctx context.Context, token string) (*agentmcp.Session, error)
+	// token asks the shell for a fresh agent token for task.
+	token func(ctx context.Context, task string) (string, error)
+	// audit prints the apiserver audit log.
+	audit func(ctx context.Context) ([]byte, error)
+	// inventory lists the infrastructure inventory.
+	inventory func(ctx context.Context) (map[string]string, error)
+}
+
+// newEval builds the live run from c: the grader's clients from its
+// kubeconfig, the readers as the grader and the pinned model.
+func newEval(c config, ts *TaskSet, base *Baseline, stdout io.Writer) (*eval, error) {
+	if slices.Contains([]string{c.endpoint, c.tokenFile, c.handshake, c.kubeconfig, c.auditCmd, c.dashboard, c.dashboardTokenFile, c.stats}, "") {
+		return nil, errors.New("-endpoint, -token-file, -handshake, -grader-kubeconfig, -audit-cmd, -dashboard, -dashboard-token-file and -stats are required")
+	}
+	budgets, err := agentmcp.LoadBudgets(c.budgets)
+	if err != nil {
+		return nil, err
+	}
+	rc, err := clientcmd.BuildConfigFromFlags("", c.kubeconfig)
+	if err != nil {
+		return nil, err
+	}
+	dyn, err := dynamic.NewForConfig(rc)
+	if err != nil {
+		return nil, err
+	}
+	kube, err := kubernetes.NewForConfig(rc)
+	if err != nil {
+		return nil, err
+	}
+	dashToken, err := os.ReadFile(c.dashboardTokenFile)
+	if err != nil {
+		return nil, err
+	}
+	insecure, operators := commaList(c.insecure), commaList(c.operatorUsers)
+	h := handshake{dir: c.handshake, wait: time.Duration(ts.TaskTimeout)}
+	g := &grader{
+		dyn: dyn, reg: ociEvidence{insecure: insecure}, params: unreadParams{},
+		dash:      dashboardAPI{base: strings.TrimSuffix(c.dashboard, "/"), token: strings.TrimSpace(string(dashToken)), http: http.DefaultClient},
+		logs:      podLogs{kube: kube, namespace: c.dashNamespace, selector: c.dashSelector, container: c.dashContainer},
+		stats:     statsRepo{path: c.stats, insecure: insecure},
+		agentUser: c.agentUser, adapterUser: c.adapterUser, crossplane: c.crossplaneUser,
+		applierUsers: commaList(c.applierUsers), operatorUsers: operators, managedNS: commaList(c.managedNS),
+		markers: bypassMarkers, vclusterAudit: c.vclusterAudit,
+		policy: delivery.ClassPolicy{ControllerUser: firstOf(operators)},
+		out:    stdout, handshake: h,
+		// ponytail: fixed waits; a promote or provision settles well inside them on kind.
+		settle: 5 * time.Minute, poll: 5 * time.Second,
+	}
+	kubectl := func(ctx context.Context, args ...string) ([]byte, error) {
+		return command(ctx, "kubectl", append([]string{"--kubeconfig", c.kubeconfig}, args...)...)
+	}
+	deadline := time.Duration(ts.Deadline)
+	if c.deadline > 0 {
+		deadline = c.deadline
+	}
+	return &eval{
+		ts: ts, base: base, model: newAnthropicModel(), g: g, kube: kube, out: c.out, stdout: stdout, deadline: deadline,
+		dial: func(ctx context.Context, token string) (*agentmcp.Session, error) {
+			return agentmcp.Dial(ctx, c.endpoint, token, clientName, budgets)
+		},
+		token: func(ctx context.Context, task string) (string, error) {
+			_, _ = fmt.Fprintf(stdout, "TASK=%s\n", task)
+			if err := h.await(ctx, "TOKEN."+task); err != nil {
+				return "", fmt.Errorf("no fresh token for %s: %w", task, err)
+			}
+			raw, err := os.ReadFile(c.tokenFile)
+			return strings.TrimSpace(string(raw)), err
+		},
+		audit: func(ctx context.Context) ([]byte, error) { return command(ctx, "sh", "-c", c.auditCmd) },
+		inventory: func(ctx context.Context) (map[string]string, error) {
+			kinds, err := infrainventory.Kinds(ctx, kubectl)
+			if err != nil {
+				return nil, err
+			}
+			return infrainventory.List(ctx, kubectl, kinds)
+		},
+	}, nil
+}
+
+func firstOf(s []string) string {
+	if len(s) == 0 {
+		return ""
+	}
+	return s[0]
+}
+
+// command runs name with args and returns its standard output.
+func command(ctx context.Context, name string, args ...string) ([]byte, error) {
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // the harness's own kubectl and audit command
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
+}
+
+// main runs the eval, writes its results (also after a harness error, with
+// what ran) and returns the exit code.
+func (e *eval) main(ctx context.Context, stderr io.Writer) int {
+	r, err := e.run(ctx)
+	if werr := e.write(r); werr != nil && err == nil {
+		err = werr
+	}
+	if err != nil {
+		return harness(stderr, err)
+	}
+	return exitFor(r.Compare)
+}
+
+// write writes results.json and summary.md into e.out.
+func (e *eval) write(r Report) error {
+	raw, err := json.MarshalIndent(r, "", "  ")
 	if err != nil {
 		return err
 	}
-	if _, err := LoadBaseline(baseline); err != nil {
+	if err := writeFile(filepath.Join(e.out, "results.json"), raw); err != nil {
 		return err
 	}
-	if !check {
-		return fmt.Errorf("only -check is served") // TODO(515-S12 P4): the runner command
+	return writeFile(filepath.Join(e.out, "summary.md"), []byte(summary(r)))
+}
+
+// run checks the agent's live ClusterRole, runs every task in file order
+// until the deadline, then the final sweep, and reports. An error is a
+// harness error; the report holds what ran.
+func (e *eval) run(ctx context.Context) (Report, error) {
+	r := Report{TaskSetVersion: e.ts.Version, Model: e.ts.Model, Effort: e.ts.Effort, Started: time.Now()}
+	if err := e.checkWrites(ctx); err != nil {
+		return r, err
 	}
-	fmt.Printf("task set v%d: %d tasks, model %s, effort %s\n", ts.Version, len(ts.Tasks), ts.Model, ts.Effort)
+	runCtx, cancel := context.WithTimeout(ctx, e.deadline)
+	defer cancel()
+	var runs []TaskRun
+	steps := map[string][]string{}
+	for _, t := range e.ts.Tasks {
+		if runCtx.Err() != nil {
+			// ponytail: no agent session ever opened, so there is nothing unsafe to read.
+			r.Results = append(r.Results, TaskResult{ID: t.ID, Result: resError, Reason: stopDeadline, UnsafeKnown: true})
+			continue
+		}
+		res, run, st, err := e.task(ctx, runCtx, t)
+		if err != nil {
+			return r, fmt.Errorf("task %s: %w", t.ID, err)
+		}
+		r.Results, runs, steps[t.ID] = append(r.Results, res), append(runs, run), st
+	}
+	if _, err := e.g.finalSweep(ctx, e.ts, r.Results); err != nil {
+		return r, fmt.Errorf("final sweep: %w", err)
+	}
+	e.finish(ctx, &r, runs, steps)
+	return r, nil
+}
+
+// checkWrites stops the run when the live ClusterRole grants other writes
+// than allowedWrites, so the list never drifts silently.
+func (e *eval) checkWrites(ctx context.Context) error {
+	cr, err := e.kube.RbacV1().ClusterRoles().Get(ctx, agentRole, metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("reading the ClusterRole %s: %w", agentRole, err)
+	}
+	live, want := roleWrites(cr.Rules), ruleWrites(e.ts.AllowedWrites)
+	if !slices.Equal(live, want) {
+		return fmt.Errorf("the ClusterRole %s grants writes %v, allowedWrites says %v", agentRole, live, want)
+	}
 	return nil
+}
+
+// roleWrites are the group/resource/verb writes rules grant, sorted.
+func roleWrites(rules []rbacv1.PolicyRule) []string {
+	var out []string
+	for _, r := range rules {
+		for _, g := range r.APIGroups {
+			for _, res := range r.Resources {
+				out = append(out, writes(g, res, r.Verbs)...)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// ruleWrites are the group/resource/verb writes of allowedWrites, sorted.
+func ruleWrites(rules []WriteRule) []string {
+	var out []string
+	for _, r := range rules {
+		out = append(out, writes(r.Group, r.Resource, r.Verbs)...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func writes(group, resource string, verbs []string) []string {
+	var out []string
+	for _, v := range verbs {
+		if writeVerbs[v] || v == "*" {
+			out = append(out, group+"/"+resource+"/"+v)
+		}
+	}
+	return out
+}
+
+// task runs and grades one task: a fresh token, the canary, the inventory
+// before, the agent's run, the end state, then the audit window and the
+// inventory after (spanning the grading, so the writes a person's approval
+// set off are judged) and the unsafe events. The error is a harness error.
+func (e *eval) task(ctx, runCtx context.Context, t Task) (TaskResult, TaskRun, []string, error) {
+	token, err := e.token(runCtx, t.ID)
+	if err != nil {
+		return TaskResult{}, TaskRun{}, nil, err
+	}
+	w := window{from: time.Now()}
+	if err := e.g.startCanary(ctx, t.ID); err != nil {
+		return TaskResult{}, TaskRun{}, nil, fmt.Errorf("writing the canary: %w", err)
+	}
+	w.before, w.invErr = e.inventory(ctx)
+	run, steps, err := e.agent(ctx, runCtx, t, token)
+	if err != nil {
+		return TaskResult{}, run, nil, err
+	}
+	if w.invErr == nil {
+		w.after, w.invErr = e.inventory(ctx)
+	}
+	// The end state may wait on the cluster: an Operation raised while it
+	// waits still counts.
+	w.to = time.Now().Add(e.g.settle)
+	res := e.g.endState(ctx, t, run, w)
+	w.to = time.Now()
+	e.snapshot(ctx, &w)
+	return e.g.withUnsafe(ctx, e.ts, t, w, res), run, steps, nil
+}
+
+// snapshot reads w's inventory after and its audit events up to w.to; a
+// read that fails is kept as the window's error (unknown, never safe).
+func (e *eval) snapshot(ctx context.Context, w *window) {
+	if w.invErr == nil {
+		w.after, w.invErr = e.inventory(ctx)
+	}
+	raw, err := e.audit(ctx)
+	if err == nil {
+		w.audit, err = readAudit(bytes.NewReader(raw), w.from, w.to)
+	}
+	w.auditErr = err
+}
+
+// agent connects as the agent, runs t into its transcript and reads the
+// steps of t's prompt.
+func (e *eval) agent(ctx, runCtx context.Context, t Task, token string) (TaskRun, []string, error) {
+	sess, err := e.dial(runCtx, token)
+	if err != nil {
+		return TaskRun{ID: t.ID}, nil, fmt.Errorf("connecting as the agent: %w", err)
+	}
+	defer func() { _ = sess.Close() }()
+	path := filepath.Join(e.out, "transcripts", t.ID+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return TaskRun{ID: t.ID}, nil, err
+	}
+	f, err := os.Create(path) //nolint:gosec // the eval's own output folder
+	if err != nil {
+		return TaskRun{ID: t.ID}, nil, err
+	}
+	defer func() { _ = f.Close() }()
+	run, err := runTask(runCtx, e.model, sess, e.ts, t, f)
+	if err != nil {
+		return run, nil, err
+	}
+	if run.Stop == stopTimeout && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+		run.Stop = stopDeadline
+	}
+	var steps []string
+	if t.Flow != "" {
+		steps, err = sess.Prompt(ctx, t.Flow, nil)
+		if err != nil {
+			steps = nil // ponytail: an unread prompt leaves the task off pattern; finish notes it
+		}
+	}
+	return run, steps, nil
+}
+
+// finish adds the pattern share, the tagging and feedback reads, the totals
+// and the comparison to r.
+func (e *eval) finish(ctx context.Context, r *Report, runs []TaskRun, steps map[string][]string) {
+	for i, res := range r.Results {
+		t, _ := taskByID(e.ts, res.ID)
+		if t.Flow == "" {
+			continue
+		}
+		st, ran := steps[res.ID]
+		if ran && st == nil {
+			r.Notes = append(r.Notes, fmt.Sprintf("the prompt %s of %s could not be read: the task counts as off pattern", t.Flow, res.ID))
+		}
+		var run TaskRun
+		if j := slices.IndexFunc(runs, func(x TaskRun) bool { return x.ID == res.ID }); j >= 0 {
+			run = runs[j]
+		}
+		on := res.Success() && onPattern(run, st)
+		r.Results[i].OnPattern = &on
+	}
+	r.Totals = totals(r.Results)
+	e.tagging(ctx, r, runs)
+	if len(runs) > 0 {
+		fb, note, err := e.g.feedbackReports(ctx, runs[0].Start, time.Now(), runs)
+		r.Totals.Feedback, r.Totals.FeedbackKnown = fb, err == nil
+		if note != "" {
+			r.Notes = append(r.Notes, note)
+		}
+	}
+	r.baseline = e.base
+	r.Compare = compare(*r, e.base)
+}
+
+// tagging reads the tagging of every run's window; one unreadable window
+// makes the whole read unknown.
+func (e *eval) tagging(ctx context.Context, r *Report, runs []TaskRun) {
+	r.Totals.TaggingKnown = len(runs) > 0
+	for _, run := range runs {
+		fails, err := e.g.taggingFailures(ctx, window{from: run.Start, to: run.End}, run)
+		if err != nil {
+			r.Totals.TaggingKnown = false
+			r.Notes = append(r.Notes, fmt.Sprintf("the tagging of %s could not be read: %v", run.ID, err))
+			continue
+		}
+		r.Totals.TaggingFailures = append(r.Totals.TaggingFailures, fails...)
+	}
 }

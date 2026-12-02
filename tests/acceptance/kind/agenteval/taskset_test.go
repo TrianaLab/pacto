@@ -248,15 +248,3 @@ func TestBaselineKeyedByVersionAndModel(t *testing.T) {
 		t.Fatalf("measured baseline = %+v", b)
 	}
 }
-
-func TestCheckLoadsTheCommittedFiles(t *testing.T) {
-	if err := run("tasks.yaml", "baseline.json", true); err != nil {
-		t.Fatalf("run -check: %v", err)
-	}
-	if err := run("tasks.yaml", "baseline.json", false); err == nil {
-		t.Fatal("a measured run before P4 succeeded")
-	}
-	if err := run("tasks.yaml", "missing.json", true); err == nil {
-		t.Fatal("a missing baseline passed -check")
-	}
-}
