@@ -113,12 +113,6 @@ waivers:
       - { id: offer-need, real: 'h2:What does shipping-rates offer, and what does it need?' }
       - { id: audit-log, real: 'h2:Audit log about shipping-rates' }
     actions: [Copy not published, Copy confidential]
-  # The mockup's target carries a workload label whose value is billing; the demo's payments-service target does not.
-  - route: target
-    owner: 600-M11 the demo profile at scale gives a target the mockup's workload labels
-    added: 2026-12-01
-    expires: 2026-12-31
-    actions: [Copy billing]
   # payments-team has no change held on a Stage (no Approve, Confirm placement or Details), owns fewer than 24 services
   # (no pager) and its services have no event in the demo's registries ("Audit log about payments-team").
   - route: owner

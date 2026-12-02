@@ -376,7 +376,7 @@ func demoTargets(src *EmbedSource) []fleet.RawTarget {
 			ResolvedRef: demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"),
 			Compliance:  fleet.StatusCompliant,
 			Coverage:    cov(5, 5), EvidenceAt: at(fresh), ReconciledAt: at(fresh),
-			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical"}),
+			Labels:          prod(map[string]string{"app.kubernetes.io/name": "payments-service", "tier": "critical", "app.kubernetes.io/part-of": "billing"}),
 			ObservedRuntime: map[string]any{"replicas": 6, "image": demoRegistry + "payments-service@" + demoDigest(src, "payments-service", "2.1.0"), "cpuRequest": "500m", "strategy": "RollingUpdate"}},
 		// The SAME service in a second scope, matched only by a version tag: INFERRED.
 		// One service, two targets, two certainties -- which is why the product keeps
