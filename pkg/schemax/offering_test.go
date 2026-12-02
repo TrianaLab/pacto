@@ -85,13 +85,15 @@ func TestOpenPathsUnknownKeywordValues(t *testing.T) {
 "zone":{"type":"string","x-pacto-allowed":"zones"},
 "cert":{"type":"string","x-pacto-dependency":"certificate"},
 "bad":{"type":"string","x-pacto-dependency":"Not A Label"},
+"renew":{"type":"integer","x-pacto-below":"duration"},
+"lower":{"type":"integer","x-pacto-below":"no such-name"},
 "x-pacto-allowed":{"type":"string","default":{"x-pacto-allowed":"nope"}},
 "tls":{"type":"object","additionalProperties":false,"properties":{"certificate":{"type":"string"}}}},
 "allOf":[{"if":{"required":["host"]},"then":{"required":["tls"],"x-pacto-refusal":"PublicRouteWithoutTLS","description":"d"}},
 {"if":{"required":["zone"]},"then":{"required":["tls"],"x-pacto-refusal":"MadeUpCode"}},
 {"then":{"x-pacto-refusal":"ALLOWED_LIST_UNCHECKED"}}]}`)
 	want := []string{"schema.allOf[1].then.x-pacto-refusal", "schema.allOf[2].then.x-pacto-refusal",
-		"schema.properties.bad.x-pacto-dependency", "schema.properties.zone.x-pacto-allowed"}
+		"schema.properties.bad.x-pacto-dependency", "schema.properties.lower.x-pacto-below", "schema.properties.zone.x-pacto-allowed"}
 	if got := OpenPaths(doc); !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
 	}
@@ -146,5 +148,20 @@ func TestTierAtRuleOnlyAllOfIsNoReference(t *testing.T) {
 		if tier, declared := TierAt(doc, []string{"path"}); tier != TierContract || declared {
 			t.Fatalf("%v: got %s %v", allOf, tier, declared)
 		}
+	}
+}
+
+// TestRestores: only the known restore sources under RestoreKeyword count;
+// a schema that is no object or lists none restores nothing.
+func TestRestores(t *testing.T) {
+	doc := decode(t, `{"x-pacto-restore":["snapshot","bogus",3,"pointInTime","namespace"]}`)
+	if got := Restores(doc); !slices.Equal(got, []string{RestoreSnapshot, RestorePointInTime, RestoreNamespace}) {
+		t.Fatalf("got %v", got)
+	}
+	if got := Restores(decode(t, `{"type":"object"}`)); got != nil {
+		t.Fatalf("no keyword: got %v", got)
+	}
+	if got := Restores("not an object"); got != nil {
+		t.Fatalf("no object: got %v", got)
 	}
 }

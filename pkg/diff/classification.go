@@ -178,6 +178,15 @@ var rules = map[classificationKey]Classification{
 	{"environments.owner", Added}:       NonBreaking,
 	{"environments.owner", Modified}:    NonBreaking,
 	{"environments.owner", Removed}:     NonBreaking,
+	// The offering an environment is built from (pactoVersion 2.6): adding
+	// one only plans an environment; removing it or pointing it elsewhere
+	// may retire or replace a cluster something runs in. The values are
+	// judged by the plan's gates.
+	{"environments.offering", Added}:                  NonBreaking,
+	{"environments.offering", Removed}:                PotentialBreaking,
+	{"environments.offering.ref", Modified}:           PotentialBreaking,
+	{"environments.offering.compatibility", Modified}: NonBreaking,
+	{"environments.offering.values", Modified}:        NonBreaking,
 
 	// Policies (name-indexed). policies.schema Added and Removed are absent for
 	// the reason above: both are the PotentialBreaking default.

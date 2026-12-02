@@ -33,7 +33,7 @@ func memberPlanHub(cmd *cobra.Command, d deps) (app.MemberPlanOptions, error) {
 	if err != nil {
 		return app.MemberPlanOptions{}, err
 	}
-	return app.MemberPlanOptions{Repository: opts.Repository, Hub: opts.Hub, Delivery: opts.Delivery, Authorize: opts.Authorize}, nil
+	return app.MemberPlanOptions{Repository: opts.Repository, Hub: opts.Hub, Delivery: opts.Delivery, Authorize: opts.Authorize, Provisioned: opts.Provisioned}, nil
 }
 
 // planMembers plans req, a member request, over the hub's members.
@@ -222,7 +222,7 @@ func (mr *memberRequests) build() ([]delivery.OperationRequest, error) {
 // and so is a plan that offers nothing to confirm (its placement is
 // unknown).
 func (mr *memberRequests) targets() ([]delivery.ClusterJoinState, error) {
-	list := mr.svc.ClusterJoins(mr.cmd.Context(), app.JoinOptions{Repository: mr.opts.Repository, Hub: mr.opts.Hub, Authorize: mr.opts.Authorize, Delivery: mr.opts.Delivery})
+	list := mr.svc.ClusterJoins(mr.cmd.Context(), app.JoinOptions{Repository: mr.opts.Repository, Hub: mr.opts.Hub, Authorize: mr.opts.Authorize, Delivery: mr.opts.Delivery, Provisioned: mr.opts.Provisioned})
 	placed := func(uid string) bool {
 		return slices.ContainsFunc(mr.plan.Placement.Placed, func(c delivery.PlacedMember) bool { return c.UID == uid })
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -33,7 +34,23 @@ func offeringSchemaDoc(fsys fs.FS, path string, result *ValidationResult) (doc a
 // unreadable one never makes a finding milder.
 func inferredOffering(fsys fs.FS) bool {
 	rec, err := contract.ReadInferredRecord(fsys)
-	return err == nil && rec != nil && rec.Declaration == nil &&
+	return err == nil && undeclaredOffering(rec)
+}
+
+// UnacceptedOffering reports whether the bundle in fsys is an offering
+// nobody accepted the parameters of: one Pacto inferred and no person
+// declared, or one whose inferred record does not read. A declared
+// offering keeps its record (state declared), so a record alone accepts or
+// refuses nothing.
+func UnacceptedOffering(fsys fs.FS) bool {
+	rec, err := contract.ReadInferredRecord(fsys)
+	return err != nil || undeclaredOffering(rec)
+}
+
+// undeclaredOffering reports whether rec infers service.offering and no
+// person declared it (a draft is a proposal, not a declaration).
+func undeclaredOffering(rec *contract.InferredRecord) bool {
+	return rec != nil && (rec.Declaration == nil || rec.Declaration.State != contract.DeclarationDeclared) &&
 		slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return f.Field == "service.offering" })
 }
 
@@ -79,8 +96,28 @@ func OfferingSchemaRules(c *contract.Contract, fsys fs.FS) ValidationResult {
 		for _, at := range schemax.DefaultsOutOfRange(doc, ValueAccepted) {
 			addOfferingFinding(add, field, refusal.DefaultOutOfRange, "the default at "+at+" of the parameter schema "+cfg.Schema+" is outside its own field")
 		}
+		if m, _ := doc.(map[string]any); envoffering.Produces(c) {
+			if _, err := envoffering.TargetParameters(m); err != nil {
+				addOfferingFinding(add, field, refusal.OfferingSchemaOpen, "the target list of the parameter schema "+cfg.Schema+" is open: "+err.Error())
+			}
+		}
 	}
+	clusterInterfaceFindings(c, fsys, &result)
 	return result
+}
+
+// clusterInterfaceFindings refuses, with ClusterInterfaceMissing, an
+// offering c that declares it produces a cluster while its bundle lacks a
+// field of the interface Pacto reads. A contribution declares no
+// capabilities, so no inferred offering reaches it.
+func clusterInterfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult) {
+	if !envoffering.Produces(c) {
+		return
+	}
+	if missing := envoffering.CheckBundle(fsys); len(missing) > 0 {
+		addOfferingFinding(result.AddError, "capabilities", refusal.ClusterInterfaceMissing, "the offering declares capability "+envoffering.Capability+
+			" and its bundle lacks "+strings.Join(missing, ", ")+" ("+envoffering.StatusSchemaFile+", "+envoffering.ConnectionKeysFile+")")
+	}
 }
 
 // addOfferingFinding records, through add, the catalog refusal code at

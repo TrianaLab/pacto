@@ -1,16 +1,14 @@
 package block
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
-	"gopkg.in/yaml.v3"
-
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -68,7 +66,8 @@ func (w *composition) visit(r Ref, stack []string) (Block, bool) {
 	for _, q := range b.Requires {
 		switch {
 		case q.Kind == RequirementProducer:
-			w.refused = append(w.refused, w.k.producerRule(w.ctx, q)...)
+			_, refused := w.k.producerRule(w.ctx, q)
+			w.refused = append(w.refused, refused...)
 			continue
 		case q.Ref == "":
 			if isKind(q.Kind) && !q.Optional {
@@ -92,83 +91,64 @@ func isKind(s string) bool {
 	return slices.ContainsFunc(Kinds(), func(k KindSpec) bool { return string(k.Kind) == s })
 }
 
-// producerRule checks one producer a block names: an observed producer is
-// never resolved (Pacto never installs it); any other is pinned to a
-// digest the registry holds. Only a registry that answers the digest
-// missing makes it missing: ProducerNotFound when its repository holds no
-// version, else ProducerVersionMissing. A read that failed is
-// RegistryUnreadable, never a missing producer.
-func (k *Kernel) producerRule(ctx context.Context, q Requirement) []refusal.Refusal {
+// producerRule checks one producer a block names and answers the block it
+// resolves to: an observed producer is never resolved (Pacto never
+// installs it); any other is pinned to a digest the registry holds. Only a
+// registry that answers the digest missing makes it missing:
+// ProducerNotFound when its repository holds no version, else
+// ProducerVersionMissing. A read that failed is RegistryUnreadable, never a
+// missing producer.
+func (k *Kernel) producerRule(ctx context.Context, q Requirement) (Block, []refusal.Refusal) {
 	if q.Observed != "" {
-		return nil
+		return Block{}, nil
 	}
 	r := ParseRef(q.Ref)
 	if r.Digest == "" {
-		return []refusal.Refusal{*refusal.New(refusal.BlockRefNotPinned, ProducersFile, "producer "+q.Name+" ("+q.Ref+") names no digest, so what it resolves to may change")}
+		return Block{}, []refusal.Refusal{*refusal.New(refusal.BlockRefNotPinned, ProducersFile, "producer "+q.Name+" ("+q.Ref+") names no digest, so what it resolves to may change")}
 	}
 	if k.o.Registry == nil {
-		return []refusal.Refusal{*noRegistry()}
+		return Block{}, []refusal.Refusal{*noRegistry()}
 	}
-	_, err := k.o.Registry.Resolve(ctx, r)
+	b, err := k.o.Registry.Resolve(ctx, r)
 	switch {
 	case err == nil:
-		return nil
+		return b, nil
 	case !errors.Is(err, ErrNotFound):
-		return []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, ProducersFile, "producer "+q.Name+": reading "+r.String()+": "+err.Error())}
+		return Block{}, []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, ProducersFile, "producer "+q.Name+": reading "+r.String()+": "+err.Error())}
 	}
 	head, err := k.o.Registry.Head(ctx, r.Repo)
 	switch {
 	case err != nil:
-		return []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, ProducersFile, "reading "+r.Repo+": "+err.Error())}
+		return Block{}, []refusal.Refusal{*refusal.New(refusal.RegistryUnreadable, ProducersFile, "reading "+r.Repo+": "+err.Error())}
 	case head == "":
-		return []refusal.Refusal{*refusal.New(refusal.ProducerNotFound, ProducersFile, "producer "+q.Name+": the registry holds no version in repository "+r.Repo)}
+		return Block{}, []refusal.Refusal{*refusal.New(refusal.ProducerNotFound, ProducersFile, "producer "+q.Name+": the registry holds no version in repository "+r.Repo)}
 	}
-	return []refusal.Refusal{*refusal.New(refusal.ProducerVersionMissing, ProducersFile, "producer "+q.Name+": "+r.Repo+" holds no "+r.String())}
+	return Block{}, []refusal.Refusal{*refusal.New(refusal.ProducerVersionMissing, ProducersFile, "producer "+q.Name+": "+r.Repo+" holds no "+r.String())}
 }
 
 // ProducersFile is the bundle file that names what produces an offering.
-const ProducersFile = "producers.yaml"
+const ProducersFile = producer.OfferingFile
 
-// maxProducers is the most producers one producers file names.
-const maxProducers = 32
-
-// ReadProducers reads a producers file: producers: [{name, ref}] or, for a
-// producer a detection observed, [{name, observed}], each with the cost it
-// declares (none, or unset) and the environments it makes the offering in
-// (none for every one). An unknown key, an entry with no name or with
-// neither or both of ref and observed, an environment two producers name,
-// and more than maxProducers entries are refused.
+// ReadProducers reads a producers file as the producers it names: one per
+// environment by ref, named after the environment, or the one a detection
+// observed, each with the cost the file declares (none, or unset). A file
+// producer.ParseBinding refuses is an error.
 func ReadProducers(data []byte) ([]Requirement, error) {
-	var doc struct {
-		Producers []struct {
-			Name     string   `yaml:"name"`
-			Ref      string   `yaml:"ref"`
-			Observed string   `yaml:"observed"`
-			Cost     string   `yaml:"cost"`
-			Envs     []string `yaml:"environments"`
-		} `yaml:"producers"`
+	b, err := producer.ParseBinding(data)
+	if err != nil {
+		return nil, err
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&doc); err != nil && len(bytes.TrimSpace(data)) > 0 {
-		return nil, fmt.Errorf("%s: %w", ProducersFile, err)
+	return requirements(b), nil
+}
+
+// requirements is the producers b names, environments in order.
+func requirements(b producer.Binding) []Requirement {
+	out := make([]Requirement, 0, len(b.Producers)+1)
+	for _, env := range slices.Sorted(maps.Keys(b.Producers)) {
+		out = append(out, Requirement{Kind: RequirementProducer, Name: env, Ref: b.Producers[env], Cost: b.Cost, Environments: []string{env}})
 	}
-	if len(doc.Producers) > maxProducers {
-		return nil, fmt.Errorf("%s names %d producers, at most %d", ProducersFile, len(doc.Producers), maxProducers)
+	if o := b.Observed; o != nil {
+		out = append(out, Requirement{Kind: RequirementProducer, Name: o.Name, Observed: o.Detection, Cost: b.Cost})
 	}
-	out := make([]Requirement, 0, len(doc.Producers))
-	by := map[string]string{}
-	for i, p := range doc.Producers {
-		if p.Name == "" || (p.Ref == "") == (p.Observed == "") {
-			return nil, fmt.Errorf("%s: producers[%d] names a producer and exactly one of ref and observed", ProducersFile, i)
-		}
-		for _, e := range p.Envs {
-			if prev, ok := by[e]; ok {
-				return nil, fmt.Errorf("%s: producers[%d] names environment %s, which producer %s already makes", ProducersFile, i, e, prev)
-			}
-			by[e] = p.Name
-		}
-		out = append(out, Requirement{Kind: RequirementProducer, Name: p.Name, Ref: p.Ref, Observed: p.Observed, Cost: p.Cost, Environments: p.Envs})
-	}
-	return out, nil
+	return out
 }

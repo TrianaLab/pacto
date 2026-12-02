@@ -24,7 +24,13 @@ const demoOrgKeyHint = "7c2e9a41d0b35f86e1a4c7d92b0f5e3a8c61d4f0b297e5a13c8d06f4
 // demoKeySigned is the provider whose newest revision the organization key
 // signed. No publisher rule, pin or policy names that key yet, so it reads
 // unverified, as a copied catalog does until a person accepts its signer.
+// It is also the demo's imported building block: a person imported it from
+// the acme-platform catalog, which the import's own trust list (blocks.publishers)
+// accepted, and the suite ran here.
 const demoKeySigned = "postgresql-ha"
+
+// demoImportCatalog is the catalog demoKeySigned was imported from.
+const demoImportCatalog = "acme-platform"
 
 // demoExpiresIn is how far from the demo clock gift-cards' database
 // expires.
@@ -47,6 +53,8 @@ func withKeyProvenance(revs []fleet.RawRevision, source string) {
 		Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified, Source: "none", Signer: demoOrgKeyHint, Bundles: 1,
 			Reason: "Signed by the organization key " + demoOrgKeyHint[:12] + ", which no publisher rule, pin or policy of this installation names yet."},
 		Source: source, CheckedAt: demoNow(),
+		Import: &fleet.BlockImport{Catalog: demoImportCatalog, Source: "registry.acme-platform.example/blocks/postgresql-ha@" + revs[i].Digest,
+			PublisherVerdict: "passed", LocalVerdict: "passed", AsOf: demoNow().AddDate(0, 0, -6)},
 	}
 }
 

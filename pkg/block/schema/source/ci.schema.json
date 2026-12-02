@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pacto.trianalab.io/schema/source/ci.schema.json",
+  "title": "source ci",
+  "description": "a CI system: the keyless identity its runs publish with and its OIDC issuer",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "issuer",
+    "identity"
+  ],
+  "properties": {
+    "type": {
+      "const": "ci"
+    },
+    "issuer": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 512
+    },
+    "identity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    }
+  }
+}

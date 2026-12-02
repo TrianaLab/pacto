@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/diff"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -95,7 +96,7 @@ type fakePlanner struct {
 }
 
 // observed is a producers file naming a producer a detection observed.
-var observed = map[string][]byte{ProducersFile: []byte("producers:\n  - name: pg\n    observed: k8s:db/pg\n")}
+var observed = map[string][]byte{ProducersFile: []byte("observed:\n  name: pg\n  detection: k8s:db/pg\n")}
 
 func (f *fakePlanner) Plan(_ context.Context, c Change) (Plan, error) {
 	f.changes = append(f.changes, c)
@@ -262,22 +263,31 @@ func (l *listQueries) List(ctx context.Context, q ListQuery) (ListPage, error) {
 }
 
 // TestKernelListFilters: state, source and consumable are checked before
-// the registry is read; a consumable listing lists offerings and the
-// catalogs answer a partial empty page until a catalog source is set.
+// the registry is read, and a consumable listing lists offerings.
 func TestKernelListFilters(t *testing.T) {
 	reg := &listQueries{}
 	k := NewKernel(Options{Registry: reg})
-	for _, q := range []ListQuery{{State: "gone"}, {Source: "elsewhere"}, {Kind: KindService, Consumable: true}} {
+	for _, q := range []ListQuery{{State: "gone"}, {Source: "elsewhere"}, {Kind: KindService, Consumable: true}, {Environment: "prod"}, {Installation: "eu"}} {
 		if _, err := k.List(t.Context(), q); codeOf(err) != refusal.ArgumentInvalid {
 			t.Fatalf("%+v: %v", q, err)
 		}
 	}
-	if page, err := k.List(t.Context(), ListQuery{Source: SourceCatalogs}); err != nil || page.Partial != noCatalogs || len(reg.got) != 0 {
-		t.Fatalf("%+v %v", page, err)
-	}
 	if _, err := k.List(t.Context(), ListQuery{Consumable: true, State: StateBuilt, Source: SourceInstallation}); err != nil || len(reg.got) != 1 ||
 		reg.got[0].Kind != KindOffering || !reg.got[0].Consumable || reg.got[0].Limit != MaxListPage {
 		t.Fatalf("%+v %v", reg.got, err)
+	}
+}
+
+// TestKernelListNarrowedByText: q keeps the blocks whose name holds it,
+// ignoring case (A38).
+func TestKernelListNarrowedByText(t *testing.T) {
+	reg := &fakeRegistry{}
+	for _, name := range []string{"orders", "billing", "Orders-Cache"} {
+		reg.add(Block{Name: name, Ref: pinned("reg.io/acme/" + name)})
+	}
+	page, err := NewKernel(Options{Registry: reg}).List(t.Context(), ListQuery{Q: "order"})
+	if err != nil || len(page.Blocks) != 2 || page.Blocks[0].Name != "orders" || page.Blocks[1].Name != "Orders-Cache" {
+		t.Fatalf("%+v %v", page, err)
 	}
 }
 
@@ -345,11 +355,21 @@ func TestKernelCheckValues(t *testing.T) {
 	b := pg(t)
 	b.Ref = pinned("reg.io/acme/postgresql")
 	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(b)})
-	got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu", "storageGi": "x"}, nil)
+	got, _ := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu", "storageGi": "x"}, nil)
 	if len(got) != 1 || got[0].Code != refusal.ParameterOutOfRange || got[0].Path != "values.storageGi" {
 		t.Fatalf("%+v", got)
 	}
-	if got := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil {
+	if got, notes := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil || notes != nil {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestPlanGrade(t *testing.T) {
+	if g := (Plan{}).Grade(); g != "" {
+		t.Errorf("an ungraded plan grades %q", g)
+	}
+	p := Plan{Diff: diff.Result{Classification: diff.Breaking, Changes: []diff.Change{{Path: "service.version"}}}}
+	if g := p.Grade(); g != "BREAKING" {
+		t.Errorf("grade %q", g)
 	}
 }

@@ -38,9 +38,15 @@ spec:
                   maxLength: 253
                   x-kubernetes-validations:
                     - {rule: self == oldSelf, message: issuer is set once}
+                durationDays:
+                  type: integer
+                  description: How many days the certificate is valid for once issued.
+                  minimum: 2
+                  maximum: 397
+                  default: 90
                 renewBeforeDays:
                   type: integer
-                  description: How many days before it expires the certificate is renewed.
+                  description: How many days before it expires the certificate is renewed, below durationDays.
                   minimum: 1
                   maximum: 60
                   default: 30

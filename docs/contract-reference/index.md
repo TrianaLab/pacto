@@ -1635,7 +1635,7 @@ Pacto compares it only with the contract's external dependency versions.
 `environments` lists the environments a service runs in and the configuration
 values each one uses. `pacto validate` checks those values against the schema of
 every [configuration](#configurations) they name, on
-every change. Pacto applies nothing and deploys nothing. The other sections are
+every change. The other sections are
 in [Contract sections](#sections) and
 [Configuration and policy](#configuration-and-policy).
 
@@ -1673,6 +1673,7 @@ environments:
 | `lifetime` | string | No | `temporary` or `persistent`. Needs `pactoVersion: "2.4"`. Absent reads "not declared", never persistent |
 | `expires` | string | No | An RFC 3339 time, such as `2026-11-20T00:00:00Z`, and only with `lifetime: temporary` (`INVALID_ENVIRONMENT_EXPIRES`, `ENVIRONMENT_EXPIRES_NOT_TEMPORARY` otherwise). Needs `pactoVersion: "2.4"` |
 | `owner` | object | No | Who owns this environment when it is not the service owner, in the shape of [`service.owner`](#service) (`team`, `dri`, `contacts`). Needs `pactoVersion: "2.4"` |
+| `offering` | object | No | The offering that produces this environment's cluster. Needs `pactoVersion: "2.6"`; see [Environments built from an offering](#environments-built-from-an-offering) |
 
 A contract older than 2.4 that sets `lifetime`, `expires` or `owner` fails
 with `NEEDS_PACTO_2_4` at that field.
@@ -1690,8 +1691,7 @@ chart:
     host: shop.example.com
 ```
 
-The `-f`/`--values` and `--set` flags change the contract itself; an
-environment's values live in its file.
+`-f`/`--values` and `--set` change the contract, never an environment's file.
 
 The file is part of the bundle, so `pacto pack` and `pacto push` ship it with
 the contract. A [`.pactoignore`](#pactoignore) entry that hides it makes
@@ -1766,6 +1766,34 @@ created from the installation ladder retires, as
 service page show it as expired (inferred), as of the time of their answer. An
 environment with no `owner` shows the service owner, labelled inferred.
 
+#### Environments built from an offering
+
+From `pactoVersion: "2.6"` an environment can name the accepted offering that
+produces its cluster, which Pacto plans like any other infrastructure:
+
+```yaml
+pactoVersion: "2.6"
+environments:
+  - name: pr-482
+    lifetime: temporary
+    expires: "2026-11-30T18:00:00Z"
+    offering:
+      ref: oci://ghcr.io/acme/offerings/environment-vcluster:1.0.0@sha256:4b2a...
+      compatibility: ^1.0.0
+      values: {target: in-cluster}
+```
+
+| Field | Type | Required | Constraints |
+|-------|------|----------|-------------|
+| `ref` | string | Yes | The OCI reference of the offering's contract. `pacto lock` pins its digest |
+| `compatibility` | string | Yes | A semver range of the offering versions this environment accepts (`CONFIG_REF_VERSION_OUTSIDE_RANGE` otherwise) |
+| `values` | object | No | The values this environment sets on the offering's parameters, checked against its closed parameters (`ParameterOutOfRange`, `ParameterRequired`) |
+
+- A contract older than 2.6 that sets `offering` fails with `NEEDS_PACTO_2_6`.
+- A ref that does not resolve fails with `CONFIG_REF_UNRESOLVED`.
+- An offering without the extension capability `pacto.trianalab.io/cluster`
+  fails with `ENVIRONMENT_OFFERING_NOT_CLUSTER`.
+
 #### Create, list, compare and retire
 
 | Task | Command |
@@ -1776,7 +1804,7 @@ environment with no `owner` shows the service owner, labelled inferred.
 | Compare two environments | `pacto explain <bundle> --environments production,pr-482` or `pacto_check` with `environments` |
 | See the Stages that deliver it | `pacto delivery status --service <name>` |
 
-Adding an environment declares it: nothing in a cluster changes until a Stage
+Adding an environment without an `offering` changes nothing in a cluster until a Stage
 exists for it, one you write or one Pacto creates from the installation ladder. `pacto_edit` returns the steps that get there in `chain`:
 publish the contract, then plan a promote on the environment's Stage. Its
 `executor` names who acts on the published revision, an adapter or a GitOps
@@ -1798,8 +1826,7 @@ Event (`EnvironmentCreated`, `EnvironmentDeleted`) and the recorder posts a
 CDEvent (`environment.created`, `environment.deleted`); see
 [delivery setup](../integrations/kubernetes/delivery-setup.md) and
 [delivery records](../integrations/kubernetes/delivery-setup.md#delivery-records). Each names
-one Stage, such as "Stage test/payments-pr-482 for payments in pr-482 was
-deleted"; other Stages for the same environment are unaffected. The Event
+one Stage and leaves the other Stages of the environment alone. The Event
 `EnvironmentCreated` carries the Stage's creation time. A promoter restart
 emits neither Event again, a Stage whose status was reset emits
 `EnvironmentCreated` again with its original creation time, and a Stage deleted
@@ -2061,6 +2088,7 @@ in an older contract, reports that version's code for each use instead: set
 | `environments` | `"2.3"` | `NEEDS_PACTO_2_3` |
 | `service.domain`, `service.offering`, `service.summary`, `service.lifecycle`, `service.template`, `service.origin`, `values` or a `configuration` selector beside a configuration `ref` | `"2.4"` | `NEEDS_PACTO_2_4` |
 | `service.external`, a dependency `compatibility: unknown` or `identity`, an interface `port`, `breaks`, a `pacto.inferred.yaml` in the bundle | `"2.5"` | `NEEDS_PACTO_2_5` |
+| An environment `offering` | `"2.6"` | `NEEDS_PACTO_2_6` |
 | No field: the contract declares a `pactoVersion` older than the CLI's newest | any older 2.x | `CONTRACT_BEHIND` (info, never fails `pacto validate`) |
 
 - `pacto validate` and `pacto_check` report `CONTRACT_BEHIND` on the
@@ -2284,7 +2312,9 @@ lists the rules and the codes it reports:
   `ENVIRONMENT_VALUES_MISSING` and the `ENVIRONMENT_VALUES_UNVERIFIED` warning;
 - `TierNotTunable`, `ParameterOutOfRange`, `ParameterNotDeclared` and
   `ClassNotOffered` for values outside the parameters of an offering whose
-  schema declares tiers; see [Offering parameters](#offering-parameters).
+  schema declares tiers; see [Offering parameters](#offering-parameters);
+- `ENVIRONMENT_OFFERING_NOT_CLUSTER` and the parameter codes for an
+  environment's `offering`; see [Environments built from an offering](#environments-built-from-an-offering).
 
 An error in an environment's file carries that file in `file`, with `line` and
 `column` pointing into it, also when `--set` or `-f` is given. The stage passes
@@ -2298,9 +2328,10 @@ A stage with no error and an unchecked value set reports
 
 `pacto validate` and `pacto_check` also add an `ENVIRONMENT_EXPIRED` warning to
 this stage for each temporary environment whose `expires` is at or before the
-clock of the run. The stage keeps its status, and the verdict does not change
-with the date. Pacto deletes nothing for an expired environment: remove it
-with `pacto_edit remove_environments` or move `expires`. The fleet, the
+clock of the run. The stage keeps its status and verdict. Validation deletes
+nothing: remove the environment with `pacto_edit remove_environments` or move
+`expires`. For one built from an
+offering the warning says its retirement is planned. The fleet, the
 delivery gate and `pacto doc` never report this warning.
 
 ---
@@ -3325,6 +3356,9 @@ Init skips the files and folders that the service's
 [`.pactoignore`](#pactoignore) lists. When it looks for manifests, it also
 skips every folder that holds a `Chart.yaml`, and documents in the `backstage.io` and `skaffold` API groups,
 such as `catalog-info.yaml` and `skaffold.yaml`.
+
+Init also adds a Pacto section to `AGENTS.md` once: operate through Pacto; use
+the cluster directly only for break-glass.
 
 For an image `registry.example/acme/my-service:1.0.0` and the files
 `k8s/deployment.yaml` and `k8s/service.yaml`, `pacto init --owner payments`
@@ -4993,9 +5027,11 @@ A service pinned to `platform-policy:2.0.0` keeps validating against v2's rules 
 This page covers how [the operational graph](../how-pacto-works.md#three-identities) groups
 services by offering.
 [Offering availability and lifecycle](#offering-availability) covers
-availability, deprecated providers, observed callers and impact, and the
+availability, deprecated providers, observed callers and impact; the
 [operational graph reference](../operational-graph-reference.md)
-covers sources and queries.
+covers sources and queries;
+[Share building blocks between installations](#share-building-blocks)
+covers imported offerings.
 
 ### Providers
 
@@ -5005,12 +5041,12 @@ A service's platform offering and summary are the
 revision, by the rule business domains use. With no such revision the service
 takes the offering the operator read from each target's contract
 (`status.contract.offering` and `status.contract.summary`). When
-those operators report different offerings, the service has none and the graph
+they report different offerings, the service has none and the graph
 raises an `OFFERING_CONFLICT` limitation. Different summaries leave the summary
 empty with no limitation.
 
-Each distinct offering is an `offering` entity, returned only by a query for
-the `offering` kind. The `offering` filter keeps the services that provide it.
+Each distinct offering is an `offering` entity, returned only by an
+`offering` kind query. The `offering` filter keeps the services that provide it.
 
 An offering's detail lists its providers and its consumers:
 
@@ -5236,7 +5272,7 @@ Adapters are `observed`, from visible consumers' reports only.
 ### Offerings under a restricted view
 
 A restricted view counts the providers and consumers the viewer cannot see,
-here and in the offerings you may consume, and never names them; see
+here and in the offerings you may consume, and never names them:
 [Under a restricted view](#under-a-restricted-view).
 
 ### Environment values
@@ -5278,6 +5314,7 @@ in the operator profiles for the flag, the chart value and the read-only rule.
 | `service.summary` | The first line of the schema description, else `Inferred from XRD <name>` |
 | `provisioning` configuration | `openAPIV3Schema.properties.spec` of the served, referenceable version |
 | `class` | An enum of the names of the Compositions that select the XRD, required |
+| Produces a cluster | The annotation `pacto.trianalab.io/produces: cluster`: the record infers `capabilities[pacto.trianalab.io/cluster]`, and acceptance declares that capability once the bundle exposes the cluster's identity |
 
 The mapper keeps every bound and enum, drops the `x-kubernetes-*` keywords
 and sets `additionalProperties: false` on every typed object. A field that
@@ -5305,6 +5342,8 @@ contribution.
 | `configuration/provisioning.schema.json` | The JSON Schema of the parameters a consumer sends |
 | `source/object.yaml` | The object it was read from: `apiVersion`, `kind`, `metadata.name`, `metadata.generation` and its spec |
 | `source/classes.yaml` | The objects each class names, such as the Compositions |
+| `cluster/status.schema.json` | For an offering that produces a cluster: the XRD's status schema, which must type `cluster.uid`, `cluster.oidcIssuer` and `cluster.memberKeyID` as strings |
+| `cluster/connection-keys.json` | For an offering that produces a cluster: the XRD's `spec.connectionSecretKeys`, or on a v2 XRD (which may not list them) its annotation `pacto.trianalab.io/connection-secret-keys`, comma-separated; it must hold `kubeconfig` |
 | `pacto.inferred.yaml` | The [inferred record](#inferred-record), citing the `source/` files with their digests |
 
 ```yaml
@@ -6035,9 +6074,10 @@ open.
 | `x-pacto-tier` | `contract` or `tunable` | `contract` is set once for every environment and `tunable` may change per environment, within its bounds. A field with none reads `contract`. See [Offering parameters](#offering-parameters) |
 | `x-pacto-allowed` | `domains`, `issuers`, `identity-providers` or `models` | The value must be in that list of the installation its environment targets. See [The allowed lists](#the-allowed-lists) |
 | `x-pacto-dependency` | An offering name | The value names another configuration of the same consumer whose provider declares that offering; any other name is `ParameterOutOfRange`, and an unresolved one the note `DEPENDENCY_OFFERING_UNCHECKED` |
+| `x-pacto-below` | The name of a sibling parameter | The value must stay below that parameter's, each read with its default when unset; otherwise `ParameterNotBelow`. The `certificate` offering keeps `renewBeforeDays` below `durationDays` with it |
 | `x-pacto-refusal` | A code of the `parameters` family | On a `then` subschema: a value that fails it is refused with that code, and the subschema's `description` is the next step |
 
-The `http-route` offering of the starter catalog uses all four:
+The `http-route` offering of the starter catalog uses four of them:
 
 ```json
 {
@@ -6276,6 +6316,36 @@ the field a parameter binds to and the reference page its schema source
 declares. `pacto block plan --explain <field>` answers the same for the block
 a start pins, and plans nothing.
 
+### Data sources are source blocks
+
+A data source is a `source` block: one instance of one type (`kubernetes`,
+`flux`, `argocd`, `crossplane`, `registry`, `ci`, `terraform-state`,
+`cloud-inventory`, `grafana`, `pacto-installation`, `backstage` or `cost`),
+each with its own closed schema. A cluster is named by its member, never by an
+endpoint. A static token is a `secretKeyRef`, never a value.
+
+```sh
+pacto block plan source/argo-prod --registry ghcr.io/acme \
+  --values-json '{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}'
+```
+
+A source URL must name a host the chart value `sources.allowedHosts` lists;
+when the installation's settings were not read, the plan refuses it with
+`HostNotAllowed`. Two Flux or Argo CD sources may not claim the same cluster
+and namespace (`*` claims them all): the second is refused with
+`ApplierOverlap`, which names both. A published source is signed and pinned by
+digest under `<registry>/pacto-sources`. Deleting the registry the
+installation publishes to, the only CI identity a Stage trusts, a source a
+progressive gate reads or the applier Pacto delivers through is refused with
+`BlockInUse`, and so is a delete Pacto cannot yet judge. Deleting a
+`pacto-installation` source, or the last Flux or Argo CD source, needs a
+person; deleting any other source does not.
+
+`pacto block list --kind source --registry ghcr.io/acme` lists the instances,
+each at its newest version with its document, a page at a time: two Argo CD
+sources are two rows. A cost source's spend is read with
+[`pacto fleet cost`](../mcp-reference.md#actual-spend).
+
 ### Parameters bind to real fields
 
 A block's parameters are the values a consumer may set. Each one must set a
@@ -6315,7 +6385,7 @@ Pacto checks each parameter against its bound field:
 When the schema a parameter binds to cannot be read, every parameter is
 unknown and the block is refused with `RegistryUnreadable` or
 `ClusterUnreachable`. An offering whose bundle names no producer is refused
-with `OfferingWithoutProducer`.
+with `OfferingWithoutProducer`; [Producers](#producers) describes the file.
 
 ### Deleting a block in use
 
@@ -6373,6 +6443,417 @@ that still carries the old value as `legacy`. Both values are read until
 core 6. Once the operator has relabelled its objects, downgrading to an earlier
 operator is unsupported: an earlier operator does not recognize the objects
 labelled `pacto`.
+
+### How the offering-only path is checked
+
+A required end-to-end check in CI starts a kind cluster with `profile: idp`,
+Crossplane, Flux and the starter catalog. An agent connects only to the
+dashboard's `/mcp` with its own ServiceAccount token, plans and proposes on
+behalf of a named person and never runs `kubectl`. A database request ends
+Ready with a signed report, a shrink waits for a person and each refusal case
+of the shared conformance table answers with the same code as `pacto check`.
+A refused case passes only when every Crossplane resource, provision intent,
+Stage pointer and Flux source is unchanged after it.
+
+## Producers { #producers }
+
+A producer is what makes an offering: a Crossplane provider, function or
+configuration package, a chart or a producer Pacto hosts for you. Each one
+is a block of the kind `producer`, planned and published like any other
+[building block](#building-blocks). A producer is a signed declaration at
+`<registry>/platform/producers/<name>:<version>`, never a contract bundle,
+and it never holds a cloud credential.
+
+### The declaration
+
+```yaml
+kind: Producer
+name: provider-aws
+version: 1.14.0
+spec:
+  type: provider            # provider, function, configuration, chart or hosted
+  package: xpkg.upbound.io/upbound/provider-aws@sha256:4b2a...
+  dependencies:
+    - type: provider
+      package: xpkg.upbound.io/upbound/provider-family-aws@sha256:9c1e...
+  install:
+    - member: hub
+    - member: eu-prod
+  identity:
+    - member: eu-prod
+      cloud: aws
+      source: IRSA
+      principal: arn:aws:iam::210987654321:role/pacto-provider-aws-eu-prod
+```
+
+The document is closed at every level. Pacto refuses:
+
+- a package or dependency named by tag alone, with `BlockRefNotPinned`;
+- a dependency the package declares and the producer does not list, with
+  `BlockRefNotPinned` at that dependency;
+- a name another producer already holds, with `NameTaken`.
+
+Dependency resolution is always off: every dependency is installed from the
+digest the declaration pins. Each member in `install` resolves to the
+member's installation identity when you plan, so a renamed or spoofed member
+never matches. An identity names a principal. `source: Secret` reads a static
+credential through a `secrets-store` reference and carries a warning.
+
+### What makes an offering
+
+An offering bundle names its producers in the file `producers.yaml`:
+
+```yaml
+producers:
+  staging: oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:77ab...
+  production: oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:77ab...
+rendersOn: workload         # or control-plane
+creates:
+  - {group: rds.aws.upbound.io, kind: Instance}
+outputs:
+  keys: [host, port, username, password]
+```
+
+- `producers` holds one producer per environment the offering is available
+  in. An environment with none is `OfferingWithoutProducer` at
+  `producers.<environment>`.
+- `creates` lists every object kind a claim may create. Pacto reads the
+  producer at every depth: the resources of each Composition step, the
+  manifest inside an `Object` of the Kubernetes provider (and an `Object`
+  inside it), each `kind:` in the templates of a Helm provider `Release` and
+  the extra resources a function asks for. A kind outside `creates`, a kind it cannot read and any
+  RBAC, admission, CRD, certificate, `Namespace` or `ServiceAccount` kind is
+  `ProducerResourceNotAllowed`.
+- `outputs` names the connection keys a claim's Secret holds, or the claim
+  field the workload's ServiceAccount is passed to (`identity`).
+
+A field that grants access in a producer, such as an AWS role policy, a
+service account in an `Object` manifest or a chart's `rbac` values, is
+privileged: a parameter that exposes it waits for a person
+(`ParameterPrivileged`).
+
+A claim names an offering in `configurations[]` and sets its values in the
+file each environment names, the same shape on every path that reads one.
+
+A provision records where each change renders, the Stage's cluster or the
+hub for `control-plane`, and waits for that cluster to hold the
+environment's producer: `ProducerNotInstalled` when its inventory lacks it,
+Unknown while unread. A control-plane offering names `outputs.secretStore`
+or an `identity` output, since its keys never cross the member link.
+
+The connection Secret lands in the service's namespace. In platform mode
+Pacto adds one patch to the Kustomization it created for a managed Stage,
+an `envFrom` entry for that Secret, and mediation accepts no other patch
+there. Anywhere else `pacto delivery plan` prints the snippet to add, and
+Resources reads `wired: yes`, `no` or `unknown` from whether the workload
+references the Secret. An `identity` output sets the bound claim field to
+the workload's ServiceAccount. Once a claim is Ready the adapter compares
+the kinds it composed with `creates` and reports each extra kind as
+`ProducerResourceNotAllowed`.
+
+### Plan and publish a producer
+
+```bash
+pacto block plan producer/provider-aws --registry ghcr.io/acme \
+  --values-json '{"package":"xpkg.upbound.io/upbound/provider-aws:v1.14.0@sha256:4b2a...","install":[{"member":"hub"},{"member":"eu-prod"}]}'
+pacto block publish producer/provider-aws --intent sha256:77ab...
+```
+
+The plan shows the declaration it would publish, with each member resolved to
+its installation identity, and the gates it hits. A person publishes when:
+
+- the producer installs on, upgrades on or leaves a member that hosts
+  production, or a member whose environments Pacto cannot tell
+  (`ProducerNeedsPerson`);
+- the plan deletes or retires the producer (`DestructiveNeedsPerson`).
+
+Deleting a producer an offering names is `BlockInUse`; `pacto block publish`
+checks the uses again. A published delete or retire is the next version,
+carrying a signed removal file.
+
+For a producer that does not exist yet, plan a `hosted` producer:
+`--start scratch:<folder>` reads your Composition and its definition or your
+chart, and a starter drafts them from a provider package. Pacto checks every
+file line by line and publishes them in the same signed artifact.
+
+A chart from a Helm https repository is an import:
+`--start import:https://charts.example.com/<chart>@<version>`. Pacto reads the
+chart and its `.prov`, checks the signature against a publisher trusted for
+the kind `producer` and the chart's sha256, and the published declaration
+names the chart in your registry by digest. A chart with no `.prov` waits
+until a person accepts its digest (`BlockSignatureUnverified`); one signed by
+a publisher not trusted for producers is `BlockPublisherNotTrusted`.
+
+### Schema and upgrades
+
+Pacto reads the schema of the exact version in use: the CRDs installed in the
+target cluster first, else the CRDs in the package or the chart's
+`values.schema.json`, pulled by digest and cached by digest. When none can be
+read, the schema is unknown and publish is refused. `pacto block get <ref>
+--detail schema` explains each field.
+
+An upgrade that drops a field an offering binds is `BlockInUse`, naming each
+offering and field. A downgrade that no longer serves a CRD version a cluster
+stores is `VersionConflict`.
+
+### Least-privilege cloud policy
+
+Pacto generates each provider's cloud policy from the `creates` lists of the
+offerings that use it: an AWS IAM policy limited to the member's account and
+to objects tagged `managed-by: pacto`, a GCP custom role or an Azure role
+definition. A kind with no known actions leaves the policy unknown, and the
+check fails.
+
+Pacto never calls a cloud API. Export the policy the identity holds with your
+own tools and check it:
+
+```bash
+pacto block test producer/provider-aws --registry ghcr.io/acme \
+  --cluster eu-prod --attached-policy attached.json
+```
+
+Any action beyond the generated policy fails the check; a missing one is a
+warning.
+
+### Install a producer
+
+Under profile `idp`, with `registry` set, the chart runs the producer
+installer: a Deployment of its own under the ServiceAccount
+`<release>-producer-installer`. Publishing a producer is what installs it.
+On each cluster the installer reads the newest version of every producer,
+keeps the ones signed by a publisher in `producers.installer.publishers`
+whose `install` list names that cluster's installation identity, and applies
+the package and each dependency pinned by digest, with dependency resolution
+off. Each provider runs under a `DeploymentRuntimeConfig` named
+`pacto-<provider>`. A published delete removes only what the installer
+wrote. Turning the installer off removes its Deployment and keeps every
+package.
+
+```yaml
+producers:
+  installer:
+    enabled: true
+    publishers:
+      - {name: platform, issuer: https://accounts.google.com, subject: '^ana@acme\.io$'}
+```
+
+The installer's ClusterRole holds six resources: the Crossplane providers,
+functions, configurations, runtime configs, XRDs and Compositions. No other
+Pacto identity writes them. Two admission policies bound it: the installer
+writes only labelled objects and only the packages the operator saw
+verified for that cluster, and no object Crossplane composes, or that a
+provider Pacto installed writes, may be an RBAC, admission, CRD, Namespace
+or ServiceAccount object.
+
+A single-cluster installation can name the hub itself in `install`. The hub
+advertises no environments, so that install waits for a person. The
+installer and the operator verify every producer against the chart's trusted
+root: `declare.trustedRoot`, else `delivery.publishers.trustedRoot`, else
+public-good Sigstore.
+
+### Read the install detail
+
+Read what installing a producer takes on each member, without a cluster
+credential:
+
+```bash
+pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... \
+  --detail install --cluster eu-prod -o yaml
+```
+
+The answer names the producer's version, its signer, the offerings that use
+it and the installation's level, read from your current cluster:
+
+- `platform`: the producer installer runs there, and publishing installs;
+- `govern`: the answer holds the manifests a person applies with the member's
+  own credentials;
+- `observe`: Pacto writes nothing, and the answer holds only a prompt an agent
+  follows.
+
+Per member it says whether the member holds the producer
+(`ProducerNotInstalled` when its inventory lists no package of that digest,
+`unread` when the inventory was not read), the cloud identity with the
+generated policy and the prompt. It never holds a credential, and it carries
+`asOf` and `completeness`.
+
+Agents read the same answer with `pacto_block_get` and `detail: install`, and
+the dashboard with `GET /api/block/get?detail=install`. `detail: schema`
+answers the field details of the exact producer version the same way.
+
+## Share building blocks between installations { #share-building-blocks }
+
+One Pacto installation can reuse a [building block](#building-blocks) that
+another installation published, such as an offering or a golden path. The
+block keeps the guarantees it has at its source. The consumer lists the
+catalogs it reads, trusts only the publishers it names, pins every block by
+digest and runs the conformance suite again before it uses the block. It may
+narrow the block's parameters and never widen them. Both installations use
+the same validator, the same refusal codes and the same `pacto block`
+commands and `pacto_block_*` tools.
+
+### Publish a block and a catalog
+
+The publishing installation needs a registry and a signing identity; no
+operator reads anything at the source. Push the block signed, then test it
+and attach the signed verdict to its digest:
+
+```bash
+pacto push oci://ghcr.io/platform-a/offerings/team-cache:1.0.0 -p ./team-cache --sign-key a.key
+pacto block test oci://ghcr.io/platform-a/offerings/team-cache:1.0.0@sha256:... --attach --sign-key a.key
+```
+
+A consumer that trusts the matching public key accepts the block.
+
+`--attach` writes the report as a referrer of the block's digest, signed by
+you. A consumer shows that verdict beside its own and never relies on it.
+
+A catalog is a signed OCI artifact that lists blocks, each pinned by digest.
+Push its JSON with the media type `application/vnd.pacto.catalog.v1+json`
+and sign it keylessly from CI:
+
+```json
+{"name": "a", "version": "1.0.0", "entries": [
+  {"name": "team-cache", "kind": "offering", "version": "1.0.0",
+   "ref": "ghcr.io/platform-a/offerings/team-cache@sha256:..."}]}
+```
+
+A catalog holds at most 64 entries.
+
+### Trust publishers and read catalogs
+
+The consumer names what it trusts in the operator chart's `blocks` values:
+
+```yaml
+blocks:
+  publishers:
+    - identity: https://github.com/platform-a/blocks/.github/workflows/release.yml@refs/heads/main
+      issuer: https://token.actions.githubusercontent.com
+    - key: |
+        -----BEGIN PUBLIC KEY-----
+        ...
+        -----END PUBLIC KEY-----
+      kinds: [offering, producer]
+  catalogs:
+    - name: a
+      ref: ghcr.io/platform-a/catalogs/a:1.0.0
+      identity: https://github.com/platform-a/blocks/.github/workflows/catalog.yml@refs/heads/main
+      issuer: https://token.actions.githubusercontent.com
+```
+
+A publisher is a keyless identity with its issuer, or a PEM public key. An
+optional `kinds` list limits the block kinds it is trusted for. A producer
+package installs controllers in the cluster, so Pacto trusts one only from
+a publisher whose `kinds` lists `producer`. A person accepts an unsigned
+package once on a catalog start with `--accept-unsigned <digest>`: the
+publish records that acceptance, signed by the person, and later runs read
+it in place of the flag. An empty list trusts nobody, so
+every import waits for a person. The chart
+renders both lists into the ConfigMap `<release>-blocks`, at most 32
+publishers and 16 catalogs; the
+[Helm reference](../integrations/kubernetes/helm-reference.md) list each
+field. Without a cluster, `--trust-file <file>` reads the same shape.
+
+A catalog is a list, never an authority. Pacto verifies each catalog against
+its own `identity` and `issuer`, then judges every entry by
+`blocks.publishers`: a trusted catalog cannot vouch for a block an untrusted
+publisher signed.
+
+### List the catalogs you read
+
+| CLI | MCP |
+|---|---|
+| `pacto block list --source catalogs` | `pacto_block_list {source: "catalogs"}` |
+
+Each entry shows its catalog, its publisher, its trust state (`trusted`, or
+the code an import would be held with) and the publisher's verdict when one
+is attached. A catalog that cannot be read or whose signature does not
+verify is named, its entries are hidden and the page reads `partial`. With
+no catalogs configured the list is empty and says why.
+
+### Import with an overlay
+
+Plan the import, review it, then publish exactly that plan:
+
+```bash
+pacto block plan offering/team-cache --start import:a/team-cache \
+  --registry ghcr.io/acme/offerings --overlay narrow.json -o json > import.plan.json
+pacto block publish --plan import.plan.json
+```
+
+An agent plans the same import with `pacto_block_plan` and the start
+`{import: "a/team-cache"}`; the CLI and MCP answer the same intent digest.
+`import:<ref>` names a block by its reference instead of a catalog entry.
+A golden path imports the same way, as a template
+(`golden-path/go-http --start import:a/go-http`); a block of another kind is
+refused.
+
+The plan resolves the reference to a digest, verifies the signature, judges
+the signer against `blocks.publishers` and runs `pacto block test` locally.
+It shows the local verdict, the publisher's verdict and who trusts the
+publisher. Each failed check refuses with its own code, whatever verdict the
+publisher attached.
+
+`pacto block publish` copies the block by digest with its signature
+referrers, byte for byte, so the publisher's signature still verifies on
+your copy. It then writes the overlay and, last, your acceptance, both
+signed by the person who publishes. A block is consumable only once that
+acceptance exists. An acceptance whose overlay is missing reads as not
+accepted.
+
+The overlay is a JSON Schema that may only refuse more. Pacto checks values
+against the publisher's schema and the overlay together:
+
+```json
+{"properties": {"sizeGi": {"maximum": 20}}}
+```
+
+An overlay that adds a property the publisher lacks, moves a field from
+`contract` to `tunable`, removes a `required` field or sets a default that
+fails either schema is refused with `OverlayWidens`. An overlay may raise a
+field from `tunable` to `contract`. Overlays are at most 64 KiB and 32
+schemas deep.
+
+### Set up with your own credentials
+
+An imported block carries no credentials and no cluster facts from the
+publisher. `pacto block get <ref> --setup <provider>` prints the setup steps
+the block ships; you follow them in your installation with your own
+credentials and ProviderConfigs. Pacto checks the block's requirements
+against your installation, so an instance stays not Ready until they exist.
+
+### Run the suite again
+
+`pacto block test` runs on every import, and you can run it at any time on
+your copy. A check that does not run keeps the verdict incomplete, never
+passed: without a renderer, check 9 (the render against the committed
+golden render) reads `not-run` and the verdict is `partial`.
+
+### Upgrades
+
+Check 7 compares a block with the previous version in the same repository
+and grades the change as `pacto diff` does. A breaking change without a new
+major version fails with `VersionBumpRequired`. A field grades by the tier
+it inherits, so the publisher's `pacto diff` and the consumer's import plan
+give the same grade.
+
+### Codes
+
+| Code | When |
+|---|---|
+| `BlockSignatureUnverified` | No signature on the block or the catalog verifies; the import is held for a person |
+| `BlockPublisherNotTrusted` | The signer is not on `blocks.publishers`, or the trust list could not be read; a person decides |
+| `OverlayWidens` | The overlay would widen the publisher's parameter space |
+| `VersionBumpRequired` | A breaking change ships without a new major version |
+
+A failed suite check refuses with that check's own code. The
+[refusal reference](../refusal-reference.md) lists every code with its next
+step.
+
+To trust a publisher for one run, a person passes `--trust-publisher` and
+`--trust-issuer`, or `--trust-key`, to `pacto block plan` and
+`pacto block publish`. The acceptance records it. MCP has no such argument:
+an agent's import of an untrusted block waits for a person. The `catalog`
+start of the [starter catalog](#starter-catalog) takes the same flags.
 
 ## Starter catalog { #starter-catalog }
 
@@ -6459,11 +6940,14 @@ Run the plan without `-o json` to read its rows.
 names one version, and any other signed catalog works the same way.
 
 Before it reads a byte of the catalog, Pacto checks its signature: by default
-against the Pacto release workflow, or against `--signer` and `--issuer`, or
-against a key or trust config with `--trust`. It refuses a catalog whose own
-version differs from the tag you named. The publish checks the catalog
-again, so give it the same `--signer`, `--issuer` or `--trust`. The plan
-lists one row per entry:
+against the Pacto release workflow, or against `--trust-publisher` and
+`--trust-issuer`, or against a key or trust config with `--trust-key`. It
+refuses a catalog whose own version differs from the tag you named. Each
+entry is then judged as an import: its signer must be the catalog's or one
+of the publishers your installation trusts (`blocks.publishers`), and the
+conformance suite runs on it here. The publish checks the catalog again, so
+give it the same `--trust-publisher`, `--trust-issuer` or `--trust-key`. The
+plan lists one row per entry:
 
 - `copy`: the entry lands at `<registry>/<name>`, and a Crossplane package at
   `<registry>/crossplane/<name>`, byte for byte with its signatures. Your
@@ -6732,9 +7216,9 @@ To use another Gateway API implementation:
 
 Routes and certificates keep serving HTTPS with the same contracts. The
 reference `oidc-auth` composition composes an Envoy Gateway `SecurityPolicy`,
-so with another implementation it reads `Ready` False with its reason, raised
-as a `provisioning` attention item. Replace it with an `oidc-auth`
-composition for your implementation: publish it as your own `oidc-auth`
-package, as
+so with another implementation it reads `Composed` False with the reason
+`SecurityPolicyNotServed`, raised as `PROVISIONING_NOT_READY` naming it.
+Replace it with an `oidc-auth` composition for your implementation: publish
+it as your own `oidc-auth` package, as
 [Replace or remove an entry](#replace-or-remove-an-entry)
 describes. Contracts do not change.

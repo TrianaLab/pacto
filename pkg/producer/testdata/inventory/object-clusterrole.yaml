@@ -1,0 +1,19 @@
+# A provider-kubernetes Object whose manifest is a ClusterRole.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata: {name: access}
+spec:
+  pipeline:
+  - step: compose
+    functionRef: {name: function-patch-and-transform}
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: role
+        base:
+          apiVersion: kubernetes.crossplane.io/v1alpha2
+          kind: Object
+          spec:
+            forProvider:
+              manifest: {apiVersion: rbac.authorization.k8s.io/v1, kind: ClusterRole}

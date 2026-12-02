@@ -179,7 +179,39 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 			addNote(inline, perEnv, n, cfg.Name)
 		}
 	}
+	environmentOfferingChecks(ctx, c, refs, perEnv)
 	return stages
+}
+
+// environmentOfferingChecks judges, with block.Check, the values each
+// environment of c sets on the offering it is built from, once refs
+// resolved it and it produces a cluster: a refusal joins the environments
+// stage st at environments[<i>].offering.values.<key>, a note as a warning.
+func environmentOfferingChecks(ctx context.Context, c *contract.Contract, refs validation.ConfigRefs, st *validation.Stage) {
+	for i, env := range c.Environments {
+		if env.Offering == nil {
+			continue
+		}
+		at := fmt.Sprintf("environments[%d].offering", i)
+		r := refs[validation.EnvironmentOfferingKey(env.Name)]
+		doc, why := validation.OfferingSchema(r)
+		if why != "" || slices.ContainsFunc(st.Errors, func(e contract.ValidationError) bool { return e.Path == at+".ref" }) {
+			continue
+		}
+		o := r.Offering.Service
+		out, notes := block.Checked(ctx, block.Input{Block: block.Block{Kind: block.KindOffering, Name: o.Offering, Params: doc}, Values: env.Offering.Values, Refs: refs})
+		for _, f := range out {
+			msg := "environment " + env.Name + " offering " + o.Name + " " + o.Version + ": " + f.Message
+			if f.Closest != "" {
+				msg += "; closest accepted value: " + f.Closest
+			}
+			entry, _ := refusal.Lookup(f.Code)
+			addError(st, contract.ValidationError{Path: at + "." + f.Path, Code: string(f.Code), Message: msg + ". Next: " + entry.Next})
+		}
+		for _, n := range notes {
+			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: at + "." + n.Path, Code: string(n.Code), Message: "environment " + env.Name + ": " + n.Message + ". Next: " + n.Next})
+		}
+	}
 }
 
 // withOfferingSchemaRules adds to the cross-field stage, when it ran, what

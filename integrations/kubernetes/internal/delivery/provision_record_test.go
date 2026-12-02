@@ -67,7 +67,7 @@ func (re *recEnv) intents() []deliveryrecord.SignedProvisionIntent {
 	re.t.Helper()
 	repo, err := ocireferrer.Open(re.rec.Store.Streams, ocireferrer.Options{})
 	must(re.t, err)
-	l, _, err := (&deliveryrecord.Reader{}).ListProvisionIntents(context.Background(), repo, "cid", re.rec.Store.Verify, 0)
+	l, _, err := (&deliveryrecord.Reader{}).ListProvisionIntents(context.Background(), repo, delivery.ProvisionIntentStream("cid"), re.rec.Store.Verify, 0)
 	must(re.t, err)
 	return l
 }
@@ -113,7 +113,7 @@ func TestRecorderPushesProvisionIntentOnce(t *testing.T) {
 		t.Fatalf("intent %+v (records %+v)", p, recs)
 	}
 	// A restart forgets what it read; the stream still holds it.
-	re.rec.intentSeq, re.rec.intentRecords, re.rec.intents = 0, nil, deliveryrecord.Reader{}
+	re.rec.intentSeq, re.rec.intentRecords, re.rec.intents = nil, nil, deliveryrecord.Reader{}
 	stage := re.getStage()
 	w := &writer{Recorder: re.rec, stage: stage}
 	must(t, w.provision(context.Background(), re.getOp("v1"), &stored{ID: recordOf(recs, "uid-v1")}))
@@ -184,6 +184,25 @@ func TestRecorderRetriesAnUnreadProvisionRevision(t *testing.T) {
 	must(t, w.provision(context.Background(), v1, &stored{ID: "rec"}))
 	if n := len(re.intents()); n != 1 {
 		t.Fatalf("intents %d", n)
+	}
+}
+
+// TestRecorderRetriesAnUnreadSandboxOffering: a sandbox whose offering the
+// registry does not answer for when the intent is due holds the record too.
+func TestRecorderRetriesAnUnreadSandboxOffering(t *testing.T) {
+	re := provisionRecEnv(t)
+	sb := sandboxParams(re.now)
+	offering := planSources{re.rec.Cluster}.Contract(context.Background(), stageObject(re.getStage()), sb.Ref())
+	plan := delivery.PlanProvision(delivery.ProvisionInput{Environment: "staging", Namespace: ns, Service: delivery.ServiceRef{Name: "payments"},
+		To: delivery.SandboxRevision(context.Background(), sb, offering)})
+	sb.OfferingDigest = "sha256:" + strings.Repeat("9", 64)
+	s1 := re.concluded("s1", 1, delivery.Succeeded, func(o *dv1.Operation) {
+		o.Spec.Type, o.Spec.Facet, o.Spec.Params = delivery.TypeProvision, delivery.FacetProvision, delivery.Params{Sandbox: sb}
+	})
+	s1.Status.Plan = &delivery.Plan{Provision: &plan} // the plan approved before the registry stopped answering
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	if err := w.provision(context.Background(), s1, &stored{ID: "rec"}); err == nil || !strings.Contains(err.Error(), "for the intent of s1") || len(re.intents()) != 0 {
+		t.Fatalf("an unread offering was no error: %v", err)
 	}
 }
 
@@ -280,7 +299,7 @@ func TestProvisionIntentVerifierScopesKeys(t *testing.T) {
 	must(t, err)
 	sign := func(k ed25519.PrivateKey, cluster string) []byte {
 		c := delivery.ProvisionChange{Action: delivery.ProvisionDelete, Name: "r", DeletionPolicy: delivery.DeletionDelete}
-		p := delivery.ProvisionIntent{Cluster: cluster, Seq: 1, PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
+		p := delivery.ProvisionIntent{Cluster: cluster, Seq: 1, Stage: "payments-staging", PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
 			Changes: []delivery.ProvisionIntentChange{{ProvisionChange: c}}}
 		b, _, err := delivery.SignProvisionIntent(context.Background(), edSigner(k), delivery.NewProvisionIntentStatement(p))
 		must(t, err)
@@ -305,6 +324,52 @@ func TestProvisionIntentVerifierScopesKeys(t *testing.T) {
 	}
 	if _, err := ProvisionIntentVerifier(delivery.TrustedKey{Name: "bad", PublicKey: "x"}, "", "cid"); err == nil {
 		t.Fatal("an unparsable own key was no error")
+	}
+}
+
+// handoffs reads what cid handed the hub hub, verified with the recorder's
+// key.
+func (re *recEnv) handoffs(hub string) []deliveryrecord.SignedProvisionIntent {
+	re.t.Helper()
+	repo, err := ocireferrer.Open(re.rec.Store.Streams, ocireferrer.Options{})
+	must(re.t, err)
+	l, _, err := (&deliveryrecord.Reader{}).ListProvisionIntents(context.Background(), repo, delivery.ProvisionHandoffStream(hub, "cid"), re.rec.Store.Verify, 0)
+	must(re.t, err)
+	return l
+}
+
+// TestRecorderHandsControlPlaneChangeToHub: a change that renders on the
+// hub is handed to it on this member's own hand-off stream of that hub, at
+// that stream's seq, and never on this cluster's intent stream; a restart
+// pushes it again to neither.
+func TestRecorderHandsControlPlaneChangeToHub(t *testing.T) {
+	re := provisionRecEnv(t)
+	re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) {
+		o.Status.Plan.Provision.Changes[0].RendersOn, o.Status.Plan.Provision.Changes[0].Cluster = "control-plane", "hub"
+		o.Spec.Params.PlanDigest = delivery.ProvisionPlanDigest(o.Status.Plan.Provision.Changes)
+	})
+	re.reconcile()
+	got := re.handoffs("hub")
+	if n := len(re.intents()); n != 0 || len(got) != 1 || got[0].Intent.Seq != 1 || got[0].Intent.Hub != "hub" || got[0].Intent.Cluster != "cid" {
+		t.Fatalf("own %d, handed %+v", n, got)
+	}
+	re.rec.intentSeq, re.rec.intentRecords, re.rec.intents = nil, nil, deliveryrecord.Reader{}
+	w := &writer{Recorder: re.rec, stage: re.getStage()}
+	must(t, w.provision(context.Background(), re.getOp("v1"), &stored{ID: got[0].Intent.Record}))
+	must(t, w.pushIntent(context.Background(), got[0].Intent, nil, &stored{ID: got[0].Intent.Record})) // one stream already holds it
+	if n := len(re.handoffs("hub")); n != 1 {
+		t.Fatalf("a restart handed it again: %d", n)
+	}
+}
+
+// TestRecorderPushesNoIntentWithoutPlan: a succeeded provision that holds
+// no plan hands nothing to any adapter.
+func TestRecorderPushesNoIntentWithoutPlan(t *testing.T) {
+	re := provisionRecEnv(t)
+	re.provisionConcluded("v1", 1, delivery.Succeeded, func(o *dv1.Operation) { o.Status.Plan = nil })
+	re.reconcile()
+	if n := len(re.intents()); n != 0 || len(re.provisionRefusals()) != 1 {
+		t.Fatalf("intents %d, refusals %+v", n, re.provisionRefusals())
 	}
 }
 

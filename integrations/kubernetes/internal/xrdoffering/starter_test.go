@@ -18,6 +18,8 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	sigsyaml "sigs.k8s.io/yaml"
+
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 )
 
 // starterTree is the starter catalog source, which ships beside this module.
@@ -111,6 +113,20 @@ func TestStarterOfferingsMatchMapper(t *testing.T) {
 			g, _ := json.MarshalIndent(got, "", "  ")
 			w, _ := json.MarshalIndent(want, "", "  ")
 			t.Errorf("%s: the mapper infers\n%s\nthe catalog declares\n%s", name, g, w)
+		}
+		// An offering that produces a cluster declares the interface files
+		// the mapper copies from its XRD.
+		for _, f := range []string{envoffering.StatusSchemaFile, envoffering.ConnectionKeysFile} {
+			inferred, ok := o.Files[f]
+			if !ok {
+				continue
+			}
+			declared, err := os.ReadFile(filepath.Join(starterTree, "offerings", name, f))
+			var g, w any
+			_ = json.Unmarshal(inferred, &g)
+			if err != nil || json.Unmarshal(declared, &w) != nil || !reflect.DeepEqual(g, w) {
+				t.Errorf("%s: the mapper infers %s\n%s\nthe catalog declares\n%s", name, f, inferred, declared)
+			}
 		}
 	}
 }

@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/internal/app"
 	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -37,15 +40,22 @@ reviewed and runs a block's conformance suite. pacto validate and pacto init
 
 // blockView is a block as pacto block prints it.
 type blockView struct {
-	Kind     block.Kind          `json:"kind"`
-	Name     string              `json:"name"`
-	Ref      string              `json:"ref"`
-	Origin   block.Origin        `json:"origin,omitempty"`
-	Signer   string              `json:"signer,omitempty"`
-	Params   map[string]any      `json:"params,omitempty"`
-	Produces []block.Output      `json:"produces,omitempty"`
-	Requires []block.Requirement `json:"requires,omitempty"`
-	Setup    []string            `json:"setup,omitempty"`
+	Kind   block.Kind   `json:"kind"`
+	Name   string       `json:"name"`
+	Ref    string       `json:"ref"`
+	Origin block.Origin `json:"origin,omitempty"`
+	Signer string       `json:"signer,omitempty"`
+	// Catalog, Publisher, Trust and Verdict say, for a catalog entry, the
+	// catalog it is listed in, who signed it, how this installation judges
+	// that publisher and the publisher's own suite verdict.
+	Catalog   string              `json:"catalog,omitempty"`
+	Publisher string              `json:"publisher,omitempty"`
+	Trust     string              `json:"trust,omitempty"`
+	Verdict   string              `json:"publisherVerdict,omitempty"`
+	Params    map[string]any      `json:"params,omitempty"`
+	Produces  []block.Output      `json:"produces,omitempty"`
+	Requires  []block.Requirement `json:"requires,omitempty"`
+	Setup     []string            `json:"setup,omitempty"`
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference (pacto block get).
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
@@ -53,8 +63,9 @@ type blockView struct {
 
 // viewOf is b as pacto block prints it.
 func viewOf(b block.Block) blockView {
-	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: b.Provenance.Origin, Signer: b.Provenance.Signer,
-		Params: b.Params, Produces: b.Produces, Requires: b.Requires}
+	p := b.Provenance
+	return blockView{Kind: b.Kind, Name: b.Name, Ref: b.Ref.String(), Origin: p.Origin, Signer: p.Signer,
+		Catalog: p.Catalog, Publisher: p.Publisher, Trust: p.Trust, Verdict: p.Verdict, Params: b.Params, Produces: b.Produces, Requires: b.Requires}
 }
 
 // blockJSON says the caller asked for JSON, with -o or --output-format.
@@ -64,11 +75,16 @@ func blockJSON(v *viper.Viper, output string) bool {
 
 func newBlockListCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	var q block.ListQuery
-	var kind, relation, state, source, output string
+	var kind, relation, state, source, output, trustFile, trustedRoot string
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List the blocks a registry's organization index holds, one page at a time",
+		Short: "List the blocks a registry's organization index or the installation's catalogs hold, one page at a time",
 		Long: `Lists the blocks a registry's organization index holds, one page at a time.
+--source catalogs lists instead the offerings and golden paths of every
+catalog the installation reads (blocks.catalogs), each catalog read only once
+its signature verifies, and each entry with its publisher and whether
+blocks.publishers trusts it: a catalog never vouches for a block. A catalog
+that cannot be read or does not verify is named and the page is partial.
 --touched lists instead every object Pacto touches, by relation: managed
 (Pacto wrote it), adopted or wrapped (ownership moved to Pacto) and observed
 (Pacto only reads it). A managed object still labelled with the old
@@ -79,11 +95,24 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
   # The offerings you may consume
   pacto block list --kind offering --consumable
 
+  # The blocks of the catalogs the installation's trust file lists
+  pacto block list --source catalogs --trust-file blocks.yaml
+
   # The objects Pacto manages, before an operator upgrade relabels them
-  pacto block list --touched --relation managed -o json`,
+  pacto block list --touched --relation managed -o json
+
+  # The objects Pacto touches in production whose name holds orders
+  pacto block list --touched --environment production --q orders`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			q.Kind, q.Relation, q.State, q.Source = block.Kind(kind), block.Relation(relation), block.State(state), block.Source(source)
+			q.Kind, q.Relation, q.State, q.Source = block.Kind(kind), block.Relation(relation), block.State(state), block.ListSource(source)
+			facts, err := trustFacts(trustFile)
+			if err != nil {
+				return err
+			}
+			caller := app.BlockCaller{Facts: facts}
+			caller.Declare.Signing.TrustedRoot = trustedRoot
+			cmd.SetContext(app.WithBlockCaller(cmd.Context(), caller))
 			if q.Touched {
 				return listTouched(cmd, v, output, d.blockKernel(svc), q)
 			}
@@ -100,14 +129,23 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 			}
 			if blockJSON(v, output) {
 				return printJSON(cmd, struct {
-					Blocks  []blockView `json:"blocks"`
-					Next    string      `json:"next,omitempty"`
-					Partial string      `json:"partial,omitempty"`
-				}{views, page.Next, page.Partial})
+					Blocks      []blockView `json:"blocks"`
+					Next        string      `json:"next,omitempty"`
+					Partial     string      `json:"partial,omitempty"`
+					AsOf        string      `json:"asOf,omitempty"`
+					Limitations []string    `json:"limitations,omitempty"`
+				}{views, page.Next, page.Partial, page.AsOf, page.Limitations})
 			}
 			w := cmd.OutOrStdout()
 			for _, b := range views {
-				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", b.Kind, b.Name, b.Ref)
+				line := fmt.Sprintf("%s\t%s\t%s", b.Kind, b.Name, b.Ref)
+				if b.Catalog != "" {
+					line += "\tcatalog " + b.Catalog + "\t" + b.Trust
+				}
+				_, _ = fmt.Fprintln(w, line)
+			}
+			for _, l := range page.Limitations {
+				_, _ = fmt.Fprintf(w, "limitation: %s\n", l)
 			}
 			if page.Partial != "" {
 				_, _ = fmt.Fprintf(w, "partial: %s\n", page.Partial)
@@ -120,15 +158,20 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 	}
 	f := cmd.Flags()
 	f.StringVar(&q.Registry, "registry", "", "the registry whose organization index is listed, as host/path")
-	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path)")
+	f.StringVar(&kind, "kind", "", "list only blocks of this kind (service, offering, golden-path, or source for the data source instances of --registry)")
 	f.StringVar(&state, "state", "", "list only blocks in this state: built, draft or inferred")
-	f.StringVar(&source, "source", "", "list only blocks from this source: installation or catalogs")
+	f.StringVar(&source, "source", "", "list only blocks from this source: installation (the organization index) or catalogs (the catalogs the installation reads)")
 	f.BoolVar(&q.Consumable, "consumable", false, "list only the offerings you may consume (implies --kind offering)")
 	f.StringVar(&q.Cursor, "cursor", "", "the cursor the previous page printed")
 	f.IntVar(&q.Limit, "limit", 0, fmt.Sprintf("the most blocks on one page (at most %d)", block.MaxListPage))
 	f.BoolVar(&q.Touched, "touched", false, "list the objects Pacto touches instead of blocks")
 	f.StringVar(&relation, "relation", "", "with --touched, list only this relation: managed, adopted, wrapped or observed")
+	f.StringVar(&q.Q, "q", "", "keep only the blocks or objects whose name holds this text, ignoring case")
+	f.StringVar(&q.Environment, "environment", "", "with --touched, keep only the objects of this environment")
+	f.StringVar(&q.Installation, "installation", "", "with --touched, list the objects of this installation; another installation's objects are not read yet, which the page says as partial")
 	f.StringVarP(&output, "output", "o", "text", "output: text or json")
+	trustFileFlag(f, &trustFile)
+	f.StringVar(&trustedRoot, "trusted-root", "", "with --source catalogs, the Sigstore trusted root JSON keyless catalog and publisher signatures are verified with (default: public-good Sigstore)")
 	return cmd
 }
 
@@ -161,8 +204,30 @@ func listTouched(cmd *cobra.Command, v *viper.Viper, output string, k *block.Ker
 	return nil
 }
 
+// blockSchemaDetail explains the fields of the block ref pins through the
+// service's kernel: `pacto block get --detail schema` and `pacto block plan --explain`.
+func blockSchemaDetail(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (block.SchemaDetail, error) {
+	return svc.BlockKernel().SchemaDetail(ctx, block.ParseRef(ref), path, block.Page{Cursor: cursor, Limit: limit}, time.Now())
+}
+
+// producerInstallDetail reads what installing the producer ref takes per
+// member through the service's kernel: `pacto block get --detail install`.
+func producerInstallDetail(svc *app.Service, ctx context.Context, ref, cluster string) (block.InstallDetail, error) {
+	return svc.BlockKernel().Install(ctx, block.ParseRef(ref), cluster, time.Now())
+}
+
+// getInstallDetail prints what installing the producer ref takes per
+// member, only cluster when set.
+func getInstallDetail(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d deps, output, ref, cluster string) error {
+	in, err := d.producerInstall(svc, cmd.Context(), ref, cluster)
+	if err != nil {
+		return err
+	}
+	return printInstallDetail(cmd, v, output, in)
+}
+
 func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
-	var output, detail, field, cursor, provider, registry string
+	var output, detail, field, cursor, cluster, provider, registry string
 	var limit int
 	cmd := &cobra.Command{
 		Use:   "get <oci://repo:version@digest | kind/name>",
@@ -172,15 +237,25 @@ its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
 (none when it declares none). --path narrows the answer to one field and
-the fields under it.`,
+the fields under it. --detail install, for a producer, answers per member it
+installs on (--cluster narrows to one) whether the member holds it, the
+manifests the installer applies there and the cloud identity it runs under,
+never a credential.`,
 		Example: `  # Explain the storageGi parameter of an offering
   pacto block get oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --detail schema --path storageGi -o json
 
   # The setup steps of the dns-record offering on AWS
-  pacto block get offering/dns-record --registry ghcr.io/acme --setup aws`,
+  pacto block get offering/dns-record --registry ghcr.io/acme --setup aws
+
+  # Read what installing a producer takes on one member
+  pacto block get oci://ghcr.io/acme/platform/producers/provider-aws:1.14.0@sha256:... --detail install --cluster eu-prod -o yaml`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {
+			case cluster != "" && detail != blockDetailInstall:
+				return refusal.New(refusal.ArgumentInvalid, "--cluster", "--cluster narrows --detail "+blockDetailInstall)
+			case detail == blockDetailInstall:
+				return getInstallDetail(cmd, v, svc, d, output, args[0], cluster)
 			case detail == blockDetailSchema:
 				page, err := d.blockSchema(svc, cmd.Context(), args[0], field, cursor, limit)
 				if err != nil {
@@ -188,7 +263,7 @@ the fields under it.`,
 				}
 				return printBlockSchema(cmd, v, output, page, "--cursor ")
 			case detail != blockDetailBlock:
-				return refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+detail+": use "+blockDetailBlock+" or "+blockDetailSchema)
+				return refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+detail+": use "+blockDetailBlock+", "+blockDetailSchema+" or "+blockDetailInstall)
 			case field != "" || cursor != "" || limit != 0:
 				return refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page the fields of --detail "+blockDetailSchema)
 			}
@@ -217,8 +292,10 @@ the fields under it.`,
 		},
 	}
 	f := cmd.Flags()
-	f.StringVarP(&output, "output", "o", "text", "output: text or json; with --detail schema also yaml")
-	f.StringVar(&detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block) or "+blockDetailSchema+" (its fields, explained)")
+	f.StringVarP(&output, "output", "o", "text", "output: text or json; with --detail schema or install also yaml")
+	f.StringVar(&detail, "detail", blockDetailBlock, "what to read: "+blockDetailBlock+" (the block), "+blockDetailSchema+" (its fields, explained) or "+
+		blockDetailInstall+" (for a producer, what installing it takes per member)")
+	f.StringVar(&cluster, "cluster", "", "with --detail install, the one member to read")
 	f.StringVar(&field, "path", "", "with --detail schema, the field to explain and the fields under it")
 	f.StringVar(&cursor, "cursor", "", "with --detail schema, the cursor the previous page printed")
 	f.IntVar(&limit, "limit", 0, fmt.Sprintf("with --detail schema, the most fields on one page (at most %d)", block.MaxListPage))
@@ -229,14 +306,40 @@ the fields under it.`,
 
 // The values of pacto block get --detail.
 const (
-	blockDetailBlock  = "block"
-	blockDetailSchema = "schema"
+	blockDetailBlock   = "block"
+	blockDetailSchema  = "schema"
+	blockDetailInstall = "install"
 )
+
+// printInstallDetail prints a producer's install detail: as JSON, as YAML
+// or, per member, its state and the manifests to apply.
+func printInstallDetail(cmd *cobra.Command, v *viper.Viper, output string, in block.InstallDetail) error {
+	if blockJSON(v, output) {
+		return printJSON(cmd, in)
+	}
+	w := cmd.OutOrStdout()
+	if output == "yaml" {
+		raw, _ := json.Marshal(in) // ponytail: strings only, always marshals
+		var doc any
+		_ = json.Unmarshal(raw, &doc)
+		return yaml.NewEncoder(w).Encode(doc)
+	}
+	_, _ = fmt.Fprintf(w, "# %s %s at the %s level\n", in.Name, in.Version, in.Level)
+	for _, c := range in.Clusters {
+		_, _ = fmt.Fprintf(w, "# %s: %s %s\n", c.Member, c.State, c.Code)
+		if id := c.Identity; id != nil {
+			_, _ = fmt.Fprintf(w, "# cloud identity: %s %s %s\n", id.Cloud, id.Source, id.Principal)
+		}
+		_, _ = fmt.Fprintf(w, "# %s\n", c.Prompt)
+		_, _ = fmt.Fprint(w, c.Manifests)
+	}
+	return nil
+}
 
 // printBlockSchema prints a page of field details: as JSON, as YAML or one
 // field per paragraph, ending with next, the arguments that read the next
 // page, followed by its cursor.
-func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page app.BlockSchemaPage, next string) error {
+func printBlockSchema(cmd *cobra.Command, v *viper.Viper, output string, page block.SchemaDetail, next string) error {
 	if blockJSON(v, output) {
 		return printJSON(cmd, page)
 	}
@@ -377,6 +480,8 @@ func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 	var a blockArgs
 	var planFile, stage, class string
 	var opts block.TestOptions
+	var attached, cluster string
+	var attach bool
 	cmd := &cobra.Command{
 		Use:   "test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>",
 		Short: "Run a published block's conformance suite, or a reviewed plan's",
@@ -384,10 +489,11 @@ func newBlockTestCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 signature, a closed and bounded parameter space, tiers, defaults, sensitive
 values, outputs and requirements, composition and that the files of the
 block's own checks are in the bundle (Pacto never runs them). Then it
+renders the block's fixtures against the golden render committed beside it,
 renders every parameter at its minimum, default and maximum, re-applies and
 rolls back the render as a dry run and checks every object carries the
 block's labels; without a renderer or an applier those checks do not run,
-and a kind no adapter applies has no re-apply or rollback (n/a).
+and a kind no adapter applies has no render, re-apply or rollback (n/a).
 
 With --intent (or --plan) and the arguments of pacto block plan, it tests
 the draft that plan would publish, refused when the plan moved since you
@@ -396,9 +502,19 @@ of a published offering on that Stage, never in production: a provision
 operation, proposed with your identity, that the adapter deletes once it
 expires.
 
+With --attached-policy and --cluster, it checks a producer's cloud policy
+instead: the policy you exported, with your own cloud tools, from the identity
+the producer runs under on that member, against the least-privilege policy
+Pacto generates from the offerings that use it. An action beyond it fails the
+check; one it lacks is reported. Pacto never reads your cloud account.
+
 A check that does not run, or cannot be judged on what was read (a signature
 nobody verified), keeps the verdict incomplete, never passed. A failed check
-exits 1.`,
+exits 1.
+
+--attach signs the report of a published block with your signer and attaches
+it to the block's digest as a referrer. An installation that imports the
+block shows that verdict beside its own and never uses it.`,
 		Example: `  # Test a published block
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:...
 
@@ -406,9 +522,19 @@ exits 1.`,
   pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --sandbox --stage team-a/payments-dev --class small
 
   # Test the plan you reviewed
-  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:...`,
+  pacto block test offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --intent sha256:...
+
+  # Check the policy attached to provider-aws's identity on eu-prod
+  pacto block test producer/provider-aws --registry ghcr.io/acme --cluster eu-prod --attached-policy attached.json
+
+
+  # Test it and publish the signed verdict for the installations that import it
+  pacto block test oci://ghcr.io/acme/offerings/postgresql:1.0.0@sha256:... --attach --sign-key cosign.key`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if attached != "" {
+				return testAttachedPolicy(cmd, v, d.blockKernel(svc), a, args, cluster, attached)
+			}
 			sb, err := blockSandboxOn(cmd, d, opts.Sandbox, stage)
 			if err != nil {
 				return err
@@ -419,8 +545,14 @@ exits 1.`,
 				if len(args) == 0 {
 					return refusal.New(refusal.ArgumentInvalid, "<ref>", "name the block to test by its pinned reference, or a plan with --intent or --plan")
 				}
-				rep = d.blockKernel(svc).Test(app.WithBlockCaller(cmd.Context(), app.BlockCaller{Sandbox: sb}), block.ParseRef(args[0]), opts)
+				var err error
+				if rep, err = a.testRef(cmd, svc, d, block.ParseRef(args[0]), opts, attach, sb); err != nil {
+					return err
+				}
 			} else {
+				if attach {
+					return refusal.New(refusal.ArgumentInvalid, "--attach", "only a published block's verdict is attached: test it by its pinned reference")
+				}
 				p, err := a.publishPlan(planFile, args)
 				if err != nil {
 					return err
@@ -443,7 +575,33 @@ exits 1.`,
 	f.BoolVar(&opts.Sandbox, "sandbox", false, "also start a test instance of the offering that expires on its own, on the Stage --stage names")
 	f.StringVar(&stage, "stage", "", "with --sandbox, the Stage <namespace>/<name> the test instance runs on; never a production one")
 	f.StringVar(&class, "class", "", "with --sandbox, the class the test instance asks for; needed when the offering declares no default class")
+	f.StringVar(&attached, "attached-policy", "", "a producer's cloud policy you exported from its identity, to check against the generated one")
+	f.StringVar(&cluster, "cluster", "", "with --attached-policy, the member whose identity the policy is attached to")
+	f.BoolVar(&attach, "attach", false, "sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict")
 	return cmd
+}
+
+// testAttachedPolicy checks the cloud policy in file, exported from the
+// identity the producer args names runs under on cluster, against the one
+// the kernel generates: the producer by its pinned reference, or as
+// producer/<name> under --registry, its newest version.
+func testAttachedPolicy(cmd *cobra.Command, v *viper.Viper, k *block.Kernel, a blockArgs, args []string, cluster, file string) error {
+	if len(args) == 0 || cluster == "" {
+		return refusal.New(refusal.ArgumentInvalid, "attached-policy", "name the producer (its pinned reference, or producer/<name> with --registry) and the member with --cluster")
+	}
+	ref := block.ParseRef(args[0])
+	if name, ok := strings.CutPrefix(args[0], string(block.KindProducer)+"/"); ok {
+		ref = block.Ref{Repo: producer.Repository(a.req.Registry, name)}
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return refusal.New(refusal.ArgumentInvalid, "attached-policy", err.Error())
+	}
+	rep, err := k.TestPolicy(cmd.Context(), ref, cluster, data)
+	if err != nil {
+		return err
+	}
+	return printBlockTest(cmd, v, a.output, rep)
 }
 
 // blockSandboxOn is where --sandbox lands: the Stage namespace/name stage
@@ -466,6 +624,26 @@ func blockSandboxOn(cmd *cobra.Command, d deps, sandbox bool, stage string) (app
 		return app.BlockSandbox{}, err
 	}
 	return app.BlockSandbox{Delivery: c, Namespace: ns, Stage: name}, nil
+}
+
+// testRef tests the published block r, starting the sandbox sb names, and,
+// with attach, attaches the signed report to its digest.
+func (a *blockArgs) testRef(cmd *cobra.Command, svc *app.Service, d deps, r block.Ref, opts block.TestOptions, attach bool, sb app.BlockSandbox) (block.Report, error) {
+	facts, err := a.facts(cmd.Context(), svc)
+	if err != nil {
+		return block.Report{}, err
+	}
+	ctx := app.WithBlockCaller(cmd.Context(), app.BlockCaller{Facts: facts, Declare: a.signingReq(cmd, d), Sandbox: sb})
+	rep := d.blockKernel(svc).Test(ctx, r, opts)
+	if !attach {
+		return rep, nil
+	}
+	digest, err := d.attachBlockTest(svc, ctx, rep)
+	if err != nil {
+		return rep, err
+	}
+	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "attached the signed verdict %s to %s\n", digest, rep.Ref.String())
+	return rep, nil
 }
 
 // printBlockTest prints a test report: a failed check, or a refused

@@ -143,6 +143,10 @@ func (r *OperationReconciler) approval(ctx context.Context, op *dv1.Operation, s
 					access, _ := reviewRampAccess(ctx, r.Client, r.now(), c.id, op, stage)
 					return access
 				}
+				if op.Spec.Environment != "" {
+					access, _ := reviewEnvironmentAccess(ctx, r.Client, r.now(), c.id, op)
+					return access
+				}
 				access, _ := r.access(ctx, c.id, stage)
 				return access
 			})

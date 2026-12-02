@@ -34,6 +34,7 @@ export function kindLabel(kind: string | undefined): string {
     case 'domain': return 'Domain';
     case 'offering': return 'Platform offering';
     case 'external': return 'External system';
+    case 'repository': return 'Repository';
     default: return kind ? kind[0].toUpperCase() + kind.slice(1) : 'Entity';
   }
 }
@@ -216,6 +217,7 @@ export function attentionCategoryLabel(c: string | undefined): string {
     case 'knowledge': return 'Knowledge gap';
     case 'unowned': return 'No declared owner';
     case 'cluster': return 'Member cluster';
+    case 'adoption': return 'No CI connected';
     default: return c || 'Other';
   }
 }
@@ -242,6 +244,7 @@ const ATTENTION_CAUSES: Record<string, string> = {
   CROSS_ENVIRONMENT_CALL: 'A workload in one environment calls a workload in another',
   CROSS_ENVIRONMENT_PREVIEW_CALL: 'A workload calls a workload in a preview environment',
   CLUSTER_ISSUER_DIFFERS: "Member clusters refuse this hub's sign-in tokens, so reads there use a group mapping",
+  REPOSITORY_NO_CI: 'A declared service names this repository as its source and no CI publish from it was verified',
 };
 /** attentionCause words an attention item's code, or returns the code itself. */
 export function attentionCause(code: string | undefined): string {
@@ -563,4 +566,14 @@ export const COMPLETENESS_STATE: Record<string, string> = {
 /** completenessText is the tip of one contract-completeness section: its state, why, and what else the fleet knows. */
 export function completenessText(s: { state: string; reason?: string; note?: string }): string {
   return `${COMPLETENESS_STATE[s.state] ?? s.state}${s.reason ? `: ${s.reason}` : ''}${s.note ? `; ${s.note}` : ''}`;
+}
+
+/** readyWords is the page header's badge for an environment's readiness (515-S13); unknown is never a pass. */
+export function readyWords(ready: string | undefined): { label: string; tone: 'ok' | 'err' | 'neutral' } {
+  switch (ready) {
+    case 'ready': return { label: 'Ready', tone: 'ok' };
+    case 'not-ready': return { label: 'Not ready', tone: 'err' };
+    case 'unknown': return { label: 'Readiness unknown', tone: 'neutral' };
+    default: return { label: 'No offering', tone: 'neutral' };
+  }
 }

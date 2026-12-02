@@ -124,3 +124,21 @@ func TestEncodeRejectsOversize(t *testing.T) {
 		t.Fatalf("encoded a record Parse refuses: %v", err)
 	}
 }
+
+// TestRecordRefRoundTrip: the CI ref a run checked is kept when asked for
+// and left out of the record when it was not.
+func TestRecordRefRoundTrip(t *testing.T) {
+	g := golden(t)
+	r, err := Parse([]byte(strings.Replace(g, `"recordedAt"`, `"repository":"acme/payments","ref":"refs/pull/7","recordedAt"`, 1)))
+	if err != nil || r.Ref != "refs/pull/7" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	out, err := Encode(r)
+	if err != nil || !strings.Contains(string(out), `"repository":"acme/payments","ref":"refs/pull/7"`) {
+		t.Fatalf("%s %v", out, err)
+	}
+	r.Ref = ""
+	if out, _ := Encode(r); strings.Contains(string(out), `"ref"`) {
+		t.Fatalf("an empty ref is written: %s", out)
+	}
+}

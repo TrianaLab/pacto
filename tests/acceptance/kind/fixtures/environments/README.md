@@ -1,0 +1,17 @@
+# environment-offerings fixtures
+
+Fixtures for `tests/acceptance/kind/environment-offerings.sh`:
+
+- `providerconfig-crd.yaml`: a ProviderConfig kind (`e2e.pacto.trianalab.io/v1`)
+  standing in for a cloud provider's, so the refusals phase needs no cloud
+  provider installed.
+- `providerconfigs.yaml`: `dev-eu` with a federated credential source and
+  `static-eu` with a key in a Secret. No `prod-eu` exists.
+- `environment-cloud-xrd.yaml`: an environment offering's XRD that produces a
+  cluster, its `target` closed to `prod-eu`, `dev-eu` and `static-eu` and
+  mapped to that ProviderConfig kind. It has no Composition: a composite of it
+  is created and never reads Ready.
+- `environment-cloud/`: the offering contract of that XRD, published and
+  accepted as any offering.
+- `crossplane-compose-vcluster.yaml`: the kinds the starter vcluster
+  Compositions compose, granted to Crossplane by the platform team.

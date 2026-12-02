@@ -7,6 +7,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -159,5 +160,37 @@ func TestDeclaredOfferingWithRecordRefuses(t *testing.T) {
 		if r := OfferingSchemaRules(c, fsys); len(r.Warnings) != 0 || strings.Join(codesOf(r), ",") != string(refusal.OfferingSchemaOpen) {
 			t.Fatalf("%s: errors %+v warnings %+v", name, r.Errors, r.Warnings)
 		}
+	}
+}
+
+// TestOfferingSchemaRulesClusterInterface: an offering that declares it
+// produces a cluster is refused with ClusterInterfaceMissing until its
+// bundle holds the interface files, and its target list must be a closed
+// enum (OfferingSchemaOpen); an offering that produces none is not judged.
+func TestOfferingSchemaRulesClusterInterface(t *testing.T) {
+	mark := map[string]any{"apiVersion": "example.io/v1", "kind": "ProviderConfig"}
+	c, fsys := offeringWith(t, map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"target": map[string]any{"type": "string", envoffering.KeywordProviderConfig: mark},
+	}})
+	if r := OfferingSchemaRules(c, fsys); len(r.Errors) != 0 {
+		t.Fatalf("no cluster: %+v", r.Errors)
+	}
+	c.Capabilities = []contract.Capability{{Type: contract.CapabilityExtension, Ref: envoffering.Capability}}
+	r := OfferingSchemaRules(c, fsys)
+	if got := codesOf(r); strings.Join(got, ",") != "OfferingSchemaOpen,ClusterInterfaceMissing" || r.Errors[1].Path != "capabilities" ||
+		!strings.Contains(r.Errors[0].Message, "target list of the parameter schema schema.json is open: target: ") ||
+		!strings.Contains(r.Errors[1].Message, "lacks status.cluster.uid, status.cluster.oidcIssuer, status.cluster.memberKeyID, connection secret key kubeconfig") {
+		t.Fatalf("got %+v", r.Errors)
+	}
+	str := map[string]any{"type": "string"}
+	status, _ := json.Marshal(map[string]any{"properties": map[string]any{"cluster": map[string]any{"properties": map[string]any{"uid": str, "oidcIssuer": str, "memberKeyID": str}}}})
+	fsys[envoffering.StatusSchemaFile] = &fstest.MapFile{Data: status}
+	fsys[envoffering.ConnectionKeysFile] = &fstest.MapFile{Data: []byte(`["kubeconfig"]`)}
+	closed, _ := json.Marshal(map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
+		"target": map[string]any{"type": "string", "enum": []any{"in-cluster"}, envoffering.KeywordProviderConfig: mark},
+	}})
+	fsys["schema.json"] = &fstest.MapFile{Data: closed}
+	if r := OfferingSchemaRules(c, fsys); len(r.Errors) != 0 {
+		t.Fatalf("complete: %+v", r.Errors)
 	}
 }

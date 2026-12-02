@@ -225,7 +225,7 @@ func (s *Server) readStats(ctx context.Context, window string) (*statsRead, erro
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
-	restricted := s.opts.View != nil || s.authSummary(ctx).Mode == "open"
+	restricted := s.statsRestricted(ctx)
 	r := &statsRead{window: w, now: now}
 	if r.scope, r.view, err = s.statsScope(ctx, restricted); err != nil {
 		return nil, err

@@ -1,0 +1,144 @@
+package cli
+
+import (
+	"bytes"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+
+	"github.com/trianalab/pacto/v4/internal/app"
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/refusal"
+)
+
+// previewPlan is the plan of preview pr-482 on the vcluster offering, as
+// the environment planner answers it.
+func previewPlan() *app.EnvironmentPlan {
+	return &app.EnvironmentPlan{Name: "pr-482",
+		Owner: &delivery.EnvironmentDeclaration{Name: "pr-482", Source: delivery.DeclaredByContract, Service: &delivery.ServiceRef{Name: "payments"}, Version: "0.9.0",
+			Lifetime: "temporary", Expires: "2026-11-30T18:00Z", Owner: "team-payments"},
+		Offering: &contract.Contract{Service: contract.Service{Name: "environment-vcluster", Version: "1.0.0", Offering: "environment-vcluster",
+			Summary: "pacto-operator (member), flux, gateway, certificates"}},
+		Target: "in-cluster (no ProviderConfig needed)",
+		Plan: delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{{Action: delivery.ProvisionCreate, Offering: "environment-vcluster",
+			OfferingDigest: "sha256:4b2a7c9e", DeletionPolicy: delivery.DeletionOrphan}}},
+			Verdicts: []delivery.Verdict{{Gate: delivery.GateOffering, Result: delivery.Pass}, {Gate: delivery.GateParameters, Result: delivery.Pass},
+				{Gate: delivery.GateImpact, Result: delivery.Pass}, {Gate: delivery.GateDestructive, Result: delivery.Pass}}}}
+}
+
+// TestDeliveryPlanEnvironmentUX: pacto block plan environment-offering/pr-482
+// prints the lines of the issue's first block.
+func TestDeliveryPlanEnvironmentUX(t *testing.T) {
+	var buf bytes.Buffer
+	printPlanEnvironment(&buf, previewPlan())
+	want := `operation   provision Environment pr-482 (offering environment-vcluster@1.0.0 sha256:4b2a...)
+declared    by payments 0.9.0 (lifetime temporary, owner team-payments)
+produces    cluster pr-482  identity: kubeconfig secret pacto-environments/pr-482-kubeconfig + OIDC issuer
+target      in-cluster (no ProviderConfig needed)
+baseline    pacto-operator (member), flux, gateway, certificates
+join        automatic when ready, linked to Environment pr-482 and offering revision 1.0.0
+gates       pacto.offering Pass; pacto.parameters Pass; pacto.impact Pass; pacto.destructive Pass
+approval    none (temporary, non-production)
+expires     2026-11-30T18:00Z, then retired (stateful resources: deletionPolicy Orphan)
+`
+	if buf.String() != want {
+		t.Fatalf("got\n%s\nwant\n%s", buf.String(), want)
+	}
+}
+
+// TestDeliveryPlanEnvironmentRefusal: a refused plan prints each refusal
+// and its next step, as the issue's second block.
+func TestDeliveryPlanEnvironmentRefusal(t *testing.T) {
+	ep := previewPlan()
+	ep.Refusals = []refusal.Refusal{*refusal.New(refusal.ProviderConfigMissing, "environments[eu-prod]",
+		"offering environment-cloud needs ProviderConfig 'prod-eu' (aws.upbound.io/v1beta1), which does not exist").
+		WithCLI("ask a platform admin to create ProviderConfig 'prod-eu' with federated identity (see docs: environment compositions)")}
+	var buf bytes.Buffer
+	printPlanEnvironment(&buf, ep)
+	want := `refused     ProviderConfigMissing: offering environment-cloud needs ProviderConfig 'prod-eu' (aws.upbound.io/v1beta1), which does not exist
+next        ask a platform admin to create ProviderConfig 'prod-eu' with federated identity (see docs: environment compositions)
+`
+	if buf.String() != want {
+		t.Fatalf("got\n%s", buf.String())
+	}
+}
+
+// TestDeliveryPlanEnvironmentPersonAndWhatIf: a plan a person decides
+// names why; a what-if says it has no intent; a retire joins nothing; an
+// environment as declared plans no operation.
+func TestDeliveryPlanEnvironmentPersonAndWhatIf(t *testing.T) {
+	ep := previewPlan()
+	ep.Plan.Floor.Human, ep.Reasons, ep.WhatIf = true, []string{"target prod-eu is not listed in idp.environments.unattendedTargets"}, true
+	ep.Owner.Service = nil
+	ep.Plan.Provision.Changes[0].Action = delivery.ProvisionDelete
+	var buf bytes.Buffer
+	printPlanEnvironment(&buf, ep)
+	out := buf.String()
+	for _, want := range []string{"operation   retire Environment", "declared    by the installation ladder", "approval    a person: target prod-eu", "what-if     "} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "join") {
+		t.Errorf("a retire joins nothing:\n%s", out)
+	}
+	ep = previewPlan()
+	ep.Plan.Provision.Changes, ep.Offering = nil, nil
+	buf.Reset()
+	printPlanEnvironment(&buf, ep)
+	if !strings.HasPrefix(buf.String(), "operation   none: environment pr-482 is as declared\ngates") {
+		t.Fatal(buf.String())
+	}
+	ep = previewPlan()
+	ep.Offering, ep.Target, ep.Owner.Expires, ep.Plan.Provision.Changes[0].OfferingDigest = nil, "", "", ""
+	buf.Reset()
+	printPlanEnvironment(&buf, ep)
+	if strings.Contains(buf.String(), "target") || strings.Contains(buf.String(), "expires") || !strings.Contains(buf.String(), "(offering environment-vcluster)") {
+		t.Fatal(buf.String())
+	}
+	cmd := &cobra.Command{}
+	cmd.SetOut(&buf)
+	buf.Reset()
+	if err := printBlockPlan(cmd, viper.New(), "text", block.Plan{Kind: block.KindEnvironmentOffering}, &app.BlockSeen{Environment: previewPlan()}, nil); err != nil ||
+		!strings.HasPrefix(buf.String(), "operation   provision") {
+		t.Fatal(buf.String())
+	}
+}
+
+// TestEnvironmentValuesNeedNoBlock: an environment's values fill the
+// offering its declaration names, so they need no --block.
+func TestEnvironmentValuesNeedNoBlock(t *testing.T) {
+	a := blockArgs{valuesJSON: `{"size":3}`}
+	c, err := a.change("environment-offering/pr-482")
+	if err != nil || c.Edit == nil || c.Edit.Values["size"] != float64(3) {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if _, err := a.change("service/orders"); err == nil {
+		t.Fatal("values with no block on a service")
+	}
+}
+
+// TestEnvironmentCallerCarriesDelivery: with a cluster, an environment's
+// caller carries the delivery client its plan reads the policy with and
+// its publish proposes through; other kinds carry none.
+func TestEnvironmentCallerCarriesDelivery(t *testing.T) {
+	old := initDynamic
+	t.Cleanup(func() { initDynamic = old })
+	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
+	svc := app.NewService(nil, nil)
+	bc, err := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: "reg.example"}, block.Change{Kind: block.KindEnvironmentOffering, Name: "pr-482"}, app.RunTrust{}, io.Discard)
+	if err != nil || bc.Delivery == nil || bc.Delivery.PolicyNamespace != delivery.PolicyNamespace {
+		t.Fatalf("%+v %v", bc, err)
+	}
+	if bc, _ := blockCallerFor(t.Context(), svc, app.DeclareRequest{Registry: "reg.example"}, block.Change{Kind: block.KindService}, app.RunTrust{}, io.Discard); bc.Delivery != nil {
+		t.Fatal("a service caller carries delivery")
+	}
+}

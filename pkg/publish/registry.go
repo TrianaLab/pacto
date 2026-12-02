@@ -75,6 +75,9 @@ type Registry interface {
 	// linux/amd64 image's (or its first image's) config label of that name;
 	// empty when none names one.
 	ImageSource(ctx context.Context, ref string) (string, error)
+	// Files reads the files artifact repo@digest (FilesArtifact): its
+	// config media type and its files by path, at most limit bytes in all.
+	Files(ctx context.Context, repo, digest string, limit int64) (string, map[string][]byte, error)
 }
 
 // Client is the go-containerregistry Registry, with Pacto's credentials and

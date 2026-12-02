@@ -140,6 +140,11 @@ spec:
             - --identities=/etc/pacto/identities/policy.json
             {{- if include "pacto-operator.crossplaneAdapter" . }}
             - {{ printf "--signer-configmap=%s" (include "pacto-operator.crossplaneAdapter.recorderTrust" .) | quote }}
+            {{- /* The recorder joins the cluster an environment offering produced once the adapter's report binds its key. */}}
+            {{- with .Values.registry }}
+            - {{ printf "--targets-repository=%s/pacto-targets" . | quote }}
+            - --evidence-url=http://pacto-evidence.{{ $.Release.Namespace }}.svc:8686
+            {{- end }}
             {{- end }}
             {{- if $r.signing.ed25519.secretName }}
             - --signing-key-file=/etc/pacto/signing/{{ $r.signing.ed25519.key }}

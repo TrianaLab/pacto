@@ -105,13 +105,27 @@ func TestProvisionNonDestructiveStagingAutoProceeds(t *testing.T) {
 
 func TestProvisionInferredOfferingRejected(t *testing.T) {
 	r := offeringRef(c3, pgSchema, false)
-	r.OfferingFS = fstest.MapFS{contract.InferredRecordFile: {Data: []byte("format: pacto.inferred/v1\n")}}
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat,
+		Fields: []contract.Inferred{{Field: "service.offering", Value: "postgresql", Source: "xrd.yaml", Confidence: contract.ConfidenceLikely}}}
+	r.OfferingFS = fstest.MapFS{contract.InferredRecordFile: {Data: rec.Marshal()}}
 	p := planOf(provisionIn(Revision{}, consumer(c2, "", r)))
 	if v := verdictOf(t, p, GateOffering); v.Result != Fail || v.Citation["code"] != string(refusal.OfferingNotAccepted) || !strings.Contains(v.Message, "inferred") {
 		t.Fatalf("got %+v", v)
 	}
 	if p.Predicted != PredictRejected || p.Floor.Human {
 		t.Errorf("got %s %+v", p.Predicted, p.Floor)
+	}
+	// A person's declaration keeps the record: the offering is no longer
+	// inferred, and neither is a folder's completion record.
+	for name, rec := range map[string]*contract.InferredRecord{
+		"declared": {Format: contract.InferredRecordFormat, Fields: rec.Fields, Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
+			Asker: contract.InferredSigner{Subject: "carol@example.com", Issuer: "https://dex.example", Class: contract.SignerClassHuman}}},
+		"folder": {Format: contract.InferredRecordFormat},
+	} {
+		r.OfferingFS = fstest.MapFS{contract.InferredRecordFile: {Data: rec.Marshal()}}
+		if v := verdictOf(t, planOf(provisionIn(Revision{}, consumer(c2, "", r))), GateOffering); strings.Contains(v.Message, "is inferred") {
+			t.Errorf("%s: %+v", name, v)
+		}
 	}
 }
 

@@ -21,6 +21,31 @@ func TestDemoStarterFixture(t *testing.T) {
 	checkStarterPaths(t, q)
 	checkStarterExpiry(t, q)
 	checkStarterUnpinned(t)
+	checkStarterImported(t, q)
+}
+
+// checkStarterImported: postgresql-ha is a building block imported from the
+// acme-platform catalog, tested here and by its publisher; the postgresql row
+// names that catalog.
+func checkStarterImported(t *testing.T, q *fleet.Query) {
+	t.Helper()
+	d, err := q.EntityDetail(fleet.KindOffering, "postgresql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range d.Offering.Providers.Items {
+		im := p.Import
+		if imported := p.Service.Label == demoKeySigned; imported != (im != nil) || imported && (im.Catalog != demoImportCatalog || im.LocalVerdict != "passed" || im.PublisherVerdict != "passed") {
+			t.Errorf("%s import = %+v", p.Service.Label, im)
+		}
+	}
+	l, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := slices.IndexFunc(l.Entities, func(e fleet.EntityRef) bool { return e.Key == "postgresql" }); i < 0 || !slices.Equal(l.Entities[i].ImportedFrom, []string{demoImportCatalog}) {
+		t.Errorf("postgresql row importedFrom, want %s", demoImportCatalog)
+	}
 }
 
 // checkStarterPublishers: postgresql's row names both signers.

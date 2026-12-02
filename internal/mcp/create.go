@@ -87,16 +87,18 @@ type ConfigurationRefInput struct {
 
 // EnvironmentInput describes an environment to add. File defaults to
 // environments/<name>.yaml. Lifetime, Expires and Owner are the declared
-// fields of pactoVersion 2.4.
+// fields of pactoVersion 2.4; Offering, the offering that produces the
+// environment's cluster, needs pactoVersion 2.6.
 type EnvironmentInput struct {
 	Name string `json:"name"`
 	File string `json:"file,omitempty"`
 	// NoFile declares the environment with no values file; needs
 	// pactoVersion 2.6.
-	NoFile   bool            `json:"noFile,omitempty"`
-	Lifetime string          `json:"lifetime,omitempty"`
-	Expires  string          `json:"expires,omitempty"`
-	Owner    *contract.Owner `json:"owner,omitempty"`
+	NoFile   bool                          `json:"noFile,omitempty"`
+	Lifetime string                        `json:"lifetime,omitempty"`
+	Expires  string                        `json:"expires,omitempty"`
+	Owner    *contract.Owner               `json:"owner,omitempty"`
+	Offering *contract.EnvironmentOffering `json:"offering,omitempty"`
 }
 
 // EnvironmentValuesInput is values to merge into one environment's file for
@@ -423,10 +425,10 @@ func editMinVersion(input EditInput) string {
 	return ""
 }
 
-// needs26 reports whether input adds an environment with no values file,
-// which pactoVersion 2.6 allows.
+// needs26 reports whether input adds an environment with no values file or
+// with an offering, which pactoVersion 2.6 allows.
 func needs26(input EditInput) bool {
-	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile })
+	return slices.ContainsFunc(input.AddEnvironments, func(in EnvironmentInput) bool { return in.NoFile || in.Offering != nil })
 }
 
 // needs24 reports whether input sets a field pactoVersion 2.4 added.
@@ -1040,6 +1042,10 @@ func addEnvironments(m map[string]any, inputs []EnvironmentInput) ([]string, err
 		if in.Owner != nil {
 			entry["owner"] = in.Owner
 			change += ", owner " + in.Owner.DisplayString()
+		}
+		if o := in.Offering; o != nil {
+			entry["offering"] = o
+			change += ", offering " + o.Ref + " " + o.Compatibility
 		}
 		list = append(list, entry)
 		m["environments"] = list

@@ -3,9 +3,12 @@ package block
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
+	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
 
@@ -37,14 +40,45 @@ type Note struct {
 
 // Checked is [Check] with its notes: each field closed against an
 // installation list when in.Facts.Allowed is nil, and each field naming a
-// configuration in.Refs did not resolve.
+// configuration in.Refs did not resolve. A block with an overlay is
+// checked against allOf[Params, Overlay]: an overlay that would widen the
+// parameters refuses with OverlayWidens at each path (SchemaTooLarge past
+// the size bounds) and no value is checked; otherwise the values are
+// judged against the publisher's parameters, then against them narrowed by
+// the overlay, keeping the first refusal per field, so a value outside the
+// publisher's bound names that bound and one inside it but outside the
+// overlay names the overlay's. The tier of each field is the stricter of
+// the two.
 func Checked(_ context.Context, in Input) ([]refusal.Refusal, []Note) {
 	if r := acceptance(in); r != nil {
 		return []refusal.Refusal{*r}, nil
 	}
+	if in.Block.Overlay == nil {
+		return findings(in, in.Block.Params)
+	}
+	if widens := CheckOverlay(in.Block); widens != nil {
+		return widens, nil
+	}
+	out, notes := findings(in, in.Block.Params)
+	more, moreNotes := findings(in, overlaid(in.Block.Params, in.Block.Overlay))
+	for _, r := range more {
+		if !slices.ContainsFunc(out, func(o refusal.Refusal) bool { return o.Path == r.Path }) {
+			out = append(out, r)
+		}
+	}
+	for _, n := range moreNotes {
+		if !slices.Contains(notes, n) {
+			notes = append(notes, n)
+		}
+	}
+	return out, notes
+}
+
+// findings is the value check of in's values against params.
+func findings(in Input, params schemax.Doc) ([]refusal.Refusal, []Note) {
 	var out []refusal.Refusal
 	var notes []Note
-	for _, f := range validation.BlockFindings(in.Block.Params, in.Values, in.Environments, in.Refs, in.Facts.Allowed) {
+	for _, f := range validation.BlockFindings(params, in.Values, in.Environments, in.Refs, in.Facts.Allowed) {
 		if c, _ := refusal.Parse(string(f.Code)); slices.Contains(refusal.CodesOf(refusal.FamilyInfo), c) {
 			e, _ := refusal.Lookup(c)
 			notes = append(notes, Note{Code: c, Path: f.Field, Message: f.Message, Next: e.Next})
@@ -53,6 +87,64 @@ func Checked(_ context.Context, in Input) ([]refusal.Refusal, []Note) {
 		out = append(out, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Field, f.Message).WithClosest(closestOf(f)))
 	}
 	return out, notes
+}
+
+// CheckOverlay refuses b's overlay when it is past the size bounds or
+// would widen b's parameters, nil when it only narrows them.
+func CheckOverlay(b Block) []refusal.Refusal {
+	if breach := schemax.CheckBounds(map[string]any(b.Overlay)); breach != nil {
+		return []refusal.Refusal{*refusal.New(refusal.SchemaTooLarge, "overlay", "the overlay is too large: "+breach[0])}
+	}
+	var out []refusal.Refusal
+	for _, p := range schemax.Narrows(map[string]any(b.Params), map[string]any(b.Overlay), validation.ValueAccepted) {
+		at := "overlay" + strings.TrimPrefix(p, "schema")
+		out = append(out, *refusal.New(refusal.OverlayWidens, at, at+" would widen what "+b.Name+" accepts: an overlay only narrows it"))
+	}
+	return out
+}
+
+// overlaid is the publisher's parameters pub narrowed by the overlay ov:
+// each keyword the overlay sets replaces the publisher's at the same node,
+// properties and items are narrowed in turn, and required lists join.
+// Judged after pub itself, every keyword of both is applied: allOf. A
+// property only the overlay names is left out (CheckOverlay refused it).
+func overlaid(pub, ov map[string]any) map[string]any {
+	out := maps.Clone(pub)
+	if out == nil {
+		out = map[string]any{}
+	}
+	for k, v := range ov {
+		pubSub, _ := pub[k].(map[string]any)
+		ovSub, _ := v.(map[string]any)
+		switch {
+		case k == "properties" && pubSub != nil:
+			props := maps.Clone(pubSub)
+			for name, sub := range ovSub {
+				p, ok := pubSub[name].(map[string]any)
+				o, _ := sub.(map[string]any)
+				if ok {
+					props[name] = overlaid(p, o)
+				}
+			}
+			out[k] = props
+		case k == "items" && pubSub != nil && ovSub != nil:
+			out[k] = overlaid(pubSub, ovSub)
+		case k == "required":
+			req, _ := pub[k].([]any)
+			add, _ := v.([]any)
+			for _, r := range add {
+				if !slices.Contains(req, r) {
+					req = append(slices.Clone(req), r)
+				}
+			}
+			if req != nil {
+				out[k] = req
+			}
+		default:
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // acceptance refuses a block the facts say the caller may not consume, and

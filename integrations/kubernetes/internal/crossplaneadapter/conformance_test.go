@@ -35,7 +35,7 @@ func TestProviderAdapterConformanceCrossplane(t *testing.T) {
 	provideradapter.Run(t, ProducerID, func(t *testing.T, env provideradapter.Env) provideradapter.Adapter {
 		dir := t.TempDir()
 		must(t, os.WriteFile(filepath.Join(dir, SignerFile), env.RecorderTrust, 0o600))
-		verify, err := LoadVerifier(dir, env.Cluster)
+		verify, _, err := LoadVerifier(dir, env.Cluster)
 		must(t, err)
 		kube := fake.NewClientBuilder().WithObjects(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: adapterNS, Name: stateName}}).Build()
 		return conformanceRunner{&Runner{Repo: env.Records, Verify: verify, Cluster: env.Cluster,

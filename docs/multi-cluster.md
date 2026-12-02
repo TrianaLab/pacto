@@ -121,6 +121,15 @@ The hub checks every approval each time it reads it, so a person who loses
 the grant turns their approvals pending. A rebuilt cluster or a new key shows
 pending again.
 
+A cluster an [environment offering](provision-infrastructure.md#build-an-environment)
+produced joins with no manual step. Its composition installs the Pacto
+operator as a member, the provisioning adapter reports the cluster's UID and
+key id in its signed evidence, and the promoter records a join signed by the
+recorder key when the member's snapshot names the same UID and key. Its
+approver reads `provision:<namespace>/<operation>`. A snapshot with the right
+UID and another key never joins. When the environment retires, the promoter
+records a removal; a person's own approval or removal wins.
+
 </section>
 <section data-for="hub" data-kicker="Hub" markdown>
 
@@ -253,6 +262,11 @@ The member's own gates and approvals decide. Each outcome is a record the
 hub reads: `waiting`, `refused`, `raised`, `held`, `applied`, `failed` or
 `concluded`. Approve a `held` member from the hub with
 `pacto delivery approve --intent <record> --registry ghcr.io/acme`.
+
+A member's recorder hands each change of a `control-plane` offering to the
+hub on its own stream, `provisions/<hub uid>/<member uid>`. The hub's
+provider adapter applies a handed change only when the recorder key of a
+member the hub approved signed it, and only a change that renders on the hub.
 
 </section>
 <section data-for="upstream" data-kicker="Upstream" markdown>

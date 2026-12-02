@@ -382,7 +382,7 @@ func TestDeliveryWithoutManifests(t *testing.T) {
 	for _, c := range []string{"pactoVersion: \"2.1\"\nservice: {name: p, version: 1.0.0}\n", "not: [a contract"} {
 		dir := writeTree(t, t.TempDir(), map[string]string{"pacto.yaml": c})
 		r, err := Init(context.Background(), Options{Dir: dir, Delivery: true, Plan: true}, os.WriteFile)
-		if err != nil || !hasLine(r.Unknown, "the cluster pieces") || len(r.Files) != 1 {
+		if err != nil || !hasLine(r.Unknown, "the cluster pieces") || len(r.Files) != 2 || r.Files[1].Path != AgentsFile {
 			t.Fatalf("plan: %+v %v", r, err)
 		}
 	}
@@ -914,5 +914,42 @@ func TestPactifiedKeepsTeamLabelOwner(t *testing.T) {
 	c, err := contract.Parse(strings.NewReader(file(t, r, "pacto.yaml").Content))
 	if err != nil || c.Service.Owner.Team != "shop" || c.Service.Owner.DRI != "" {
 		t.Fatalf("owner: %+v %v", c.Service.Owner, err)
+	}
+}
+
+// TestInitWritesAgentsSection: init adds the Pacto section to AGENTS.md
+// (Amendment 2026-11-27e): the file when the folder has none, the section
+// at its end when it has one without it, nothing when it holds it, and a
+// golden path's own AGENTS.md gets the section too.
+func TestInitWritesAgentsSection(t *testing.T) {
+	for existing, want := range map[string]string{"": Add, "# Notes\n": Append, "# Notes\n" + AgentsSection: Keep} {
+		files := map[string]string{"pacto.yaml": "pactoVersion: \"2.1\"\nservice: {name: p, version: 1.0.0}\n"}
+		if existing != "" {
+			files[AgentsFile] = existing
+		}
+		dir := writeTree(t, t.TempDir(), files)
+		r, err := Init(context.Background(), Options{Dir: dir}, os.WriteFile)
+		i := slices.IndexFunc(r.Files, func(f File) bool { return f.Path == AgentsFile })
+		if err != nil || i < 0 || r.Files[i].Action != want {
+			t.Fatalf("existing %q: %+v %v", existing, r.Files, err)
+		}
+		got, _ := os.ReadFile(filepath.Join(dir, AgentsFile))
+		if strings.Count(string(got), "Operate through Pacto; use the cluster directly only for break-glass.") != 1 || !strings.HasPrefix(string(got), existing) {
+			t.Errorf("existing %q wrote %q", existing, got)
+		}
+	}
+	p := &planner{r: &Result{Dir: t.TempDir(), Files: []File{{Path: "agents.md", Action: Add, Content: "# Template\n"}}}}
+	p.agents()
+	if len(p.r.Files) != 1 || !strings.HasPrefix(p.r.Files[0].Content, "# Template\n\n"+agentsMarker) {
+		t.Errorf("a golden path's file: %+v", p.r.Files)
+	}
+	unreadable := t.TempDir()
+	if err := os.Mkdir(filepath.Join(unreadable, AgentsFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p = &planner{r: &Result{Dir: unreadable}}
+	p.agents()
+	if len(p.r.Files) != 1 || p.r.Files[0].Action != Keep {
+		t.Errorf("an unreadable file is kept: %+v", p.r.Files)
 	}
 }

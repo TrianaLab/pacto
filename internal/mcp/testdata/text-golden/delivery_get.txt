@@ -1,2 +1,2 @@
-{"metadata":{"name":"op-1"},"spec":{"type":"","stage":"","facet":"","actor":{"user":""}},"status":{"phase":"Held","times":{"approvalDeadline":"2026-10-30T09:00:00Z"}},"next":"If nobody decides by 2026-10-30T09:00:00Z (the approval deadline), the operation concludes Expired and nothing changes on the Stage. Propose again to ask again."}
+{"metadata":{"name":"op-1"},"spec":{"type":"","facet":"","actor":{"user":""}},"status":{"phase":"Held","times":{"approvalDeadline":"2026-10-30T09:00:00Z"}},"next":"If nobody decides by 2026-10-30T09:00:00Z (the approval deadline), the operation concludes Expired and nothing changes on the Stage. Propose again to ask again."}
 --

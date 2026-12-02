@@ -171,6 +171,7 @@ func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, jud
 		}
 	}
 	res.Signature, res.Signers = p.signature(ctx, repo, digest, bundles, judge)
+	res.Import = p.importOf(ctx, repo, refs)
 	if tagged {
 		// A fixed prefix: the capped reason after it keeps its own bound.
 		res.Signature.Reason = reasonWriteOnceTags + " " + res.Signature.Reason
@@ -184,6 +185,29 @@ func (p *ProvenanceChecker) compute(ctx context.Context, source, ref string, jud
 		}
 	}
 	return res
+}
+
+// importOf is the newest accepted import record among refs, read within
+// one registry call's time; nil when none is attached or it cannot be read.
+// ponytail: an unread record shows no import; the copy's own signature
+// check still speaks for the bytes.
+func (p *ProvenanceChecker) importOf(ctx context.Context, repo string, refs []fleet.OCIReferrer) *fleet.BlockImport {
+	var digests []string
+	for _, r := range refs {
+		if r.ArtifactType == blockAcceptanceType {
+			digests = append(digests, r.Digest)
+		}
+	}
+	if len(digests) == 0 {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, provenanceCallTimeout)
+	defer cancel()
+	a, err := newestAcceptance(cctx, p.reg, repo, digests)
+	if err != nil || a.State == "" {
+		return nil
+	}
+	return a.fleetImport()
 }
 
 // listReferrers lists every referrer of repo@digest and says whether they

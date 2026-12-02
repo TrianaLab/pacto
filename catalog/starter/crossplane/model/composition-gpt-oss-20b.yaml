@@ -19,6 +19,8 @@ spec:
         source: Inline
         inline:
           template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
             {{- $xr := .observed.composite.resource }}
             {{- $name := $xr.metadata.name }}
             {{- $ns := $xr.metadata.namespace }}
@@ -72,6 +74,7 @@ spec:
             kind: InferenceService
             metadata:
               name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: inference
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "inference" | default "False" | quote }}
@@ -90,6 +93,7 @@ spec:
             kind: AIServiceBackend
             metadata:
               name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: backend
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -101,6 +105,7 @@ spec:
             kind: AIGatewayRoute
             metadata:
               name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: route
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "route" | default "False" | quote }}
@@ -114,6 +119,7 @@ spec:
             kind: SecurityPolicy
             metadata:
               name: {{ $name }}-caller
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: caller-identity
                 gotemplating.fn.crossplane.io/ready: "True"
@@ -134,6 +140,7 @@ spec:
             kind: BackendTrafficPolicy
             metadata:
               name: {{ $name }}-quota
+              labels: {{ toJson $pactoLabels }}
               annotations:
                 gotemplating.fn.crossplane.io/composition-resource-name: quota
                 gotemplating.fn.crossplane.io/ready: "True"

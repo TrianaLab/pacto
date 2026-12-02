@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -180,10 +181,10 @@ func fakeCluster(t *testing.T, ready func() bool, objs ...runtime.Object) *dynfa
 
 // newRunner is a fresh runner of the env, as after a restart.
 func (e *adapterEnv) newRunner() *Runner {
-	verify, err := LoadVerifier(e.trustDir, cid)
+	verify, handoffs, err := LoadVerifier(e.trustDir, cid)
 	must(e.t, err)
 	adapterKey := e.adapter
-	return &Runner{Repo: e.repo, Verify: verify, Cluster: cid, Dynamic: e.dyn, Client: e.kube, Namespace: adapterNS, State: stateName,
+	return &Runner{Repo: e.repo, Verify: verify, Handoffs: handoffs, Cluster: cid, Dynamic: e.dyn, Client: e.kube, Namespace: adapterNS, State: stateName,
 		Pull: func(_ context.Context, ref string) (*contract.Bundle, error) {
 			if ref != offeringRepo+"@"+offeringDig {
 				return nil, errors.New("no such offering " + ref)
@@ -223,14 +224,21 @@ func values(storage int) map[string]any {
 	return map[string]any{"class": "small", "storageGB": storage, "password": "s3cret"}
 }
 
-// push signs p with key and pushes it on cid's stream; raw pushes it
-// without the cluster check PushProvisionIntent makes.
+// push signs p with key and pushes it on the stream it names, without the
+// checks PushProvisionIntent makes.
 func (e *adapterEnv) push(key ed25519.PrivateKey, p delivery.ProvisionIntent) {
+	e.t.Helper()
+	e.pushOn(p.Stream(), key, p)
+}
+
+// pushOn signs p with key and pushes it on stream, whatever p names.
+func (e *adapterEnv) pushOn(stream string, key ed25519.PrivateKey, p delivery.ProvisionIntent) {
 	e.t.Helper()
 	kp, _ := signing.FromPrivateKey(key)
 	b, _, err := delivery.SignProvisionIntent(e.t.Context(), signing.Keyed(kp, ""), delivery.NewProvisionIntentStatement(p))
 	must(e.t, err)
-	_, err = deliveryrecord.Push(e.t.Context(), e.repo, delivery.ProvisionIntentStream(cid), capabilities.ReferrersNative,
+	must(e.t, ocireferrer.Push(e.t.Context(), e.repo, deliveryrecord.Anchor(stream)))
+	_, err = deliveryrecord.Push(e.t.Context(), e.repo, stream, capabilities.ReferrersNative,
 		delivery.PredicateProvisionIntent, b, map[string]string{deliveryrecord.AnnUID: p.Record})
 	must(e.t, err)
 }
@@ -331,6 +339,19 @@ func TestRunnerReportsReadyWithUsageNotReported(t *testing.T) {
 	if p.Phase != evidence.PhaseReady || !p.UsageNotReported || p.Provider != "postgresql" || p.Environment != "staging" ||
 		p.ExternalRef != "PostgreSQLInstance team-billing/"+change("").Name || len(p.Mismatches) != 0 {
 		t.Fatalf("report %+v", p)
+	}
+}
+
+// TestRunnerReportsConnectionSecret: the report names the connection Secret
+// the intent names, so the fleet can read whether the workload references it.
+func TestRunnerReportsConnectionSecret(t *testing.T) {
+	e := newAdapterEnv(t)
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	p.Changes[0].ConnectionSecret = "invoices-database-staging"
+	e.push(e.key, p)
+	e.tick()
+	if got := provisioned(t, e.reports()[0]); got.ConnectionSecret != "invoices-database-staging" {
+		t.Fatalf("report %+v", got)
 	}
 }
 
@@ -442,7 +463,7 @@ func TestAdapterRefusesOtherClusterIntent(t *testing.T) {
 	e := newAdapterEnv(t)
 	p := intent(1, delivery.ProvisionCreate, values(20))
 	p.Cluster = "other"
-	e.push(e.key, p)
+	e.pushOn(delivery.ProvisionIntentStream(cid), e.key, p)
 	e.tick()
 	if e.object() != nil {
 		t.Fatal("another cluster's intent was applied")
@@ -667,7 +688,7 @@ func TestRunnerRetriesWhatFails(t *testing.T) {
 		"ready read": {delivery.ProvisionCreate, func(e *adapterEnv) {
 			n := 0
 			e.dyn.PrependReactor("get", "postgresqlinstances", func(k8stesting.Action) (bool, runtime.Object, error) {
-				if n++; n == 2 {
+				if n++; n == 3 { // the existence checks of both passes, then the ready read
 					return true, nil, boom
 				}
 				return false, nil, nil
@@ -897,13 +918,98 @@ func TestKeysNeverCreatesSecret(t *testing.T) {
 }
 
 func TestLoadVerifier(t *testing.T) {
-	if _, err := LoadVerifier(t.TempDir(), cid); err == nil {
+	if _, _, err := LoadVerifier(t.TempDir(), cid); err == nil {
 		t.Fatal("no trust file trusted something")
 	}
 	dir := t.TempDir()
 	must(t, os.Mkdir(filepath.Join(dir, SignerFile), 0o700)) // unreadable as a file
-	if _, err := LoadVerifier(dir, cid); err == nil {
+	if _, _, err := LoadVerifier(dir, cid); err == nil {
 		t.Fatal("an unreadable trust file was no error")
+	}
+}
+
+// handoffIntent is invoices' intent at seq as member m1 hands it to this
+// cluster, the hub: one control-plane change rendering here and one change
+// of an offering with no producers file, which renders on m1.
+func handoffIntent(seq int64) delivery.ProvisionIntent {
+	p := intent(seq, delivery.ProvisionCreate, values(20))
+	p.Cluster, p.Hub = "m1", cid
+	p.Changes[0].RendersOn, p.Changes[0].Cluster = "control-plane", cid
+	own := p.Changes[0]
+	own.RendersOn, own.Cluster, own.Configuration, own.Name = "", "", "cache", "invoices-cache"
+	p.Changes = append(p.Changes, own)
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange, own.ProvisionChange})
+	return p
+}
+
+// TestAdapterVerifiesMemberRecorderOnHubStream: the hub's adapter applies
+// what a member hands it on that member's hand-off stream, verified by the
+// member's recorder key scoped to that stream, and only the changes that
+// render on the hub; it keeps that stream's seq apart from its own.
+func TestAdapterVerifiesMemberRecorderOnHubStream(t *testing.T) {
+	e := newAdapterEnv(t)
+	_, member, _ := ed25519.GenerateKey(rand.Reader)
+	e.writeTrust(HandoffTrustFile, member, []string{delivery.ProvisionHandoffStream(cid, "m1")})
+	e.runner = e.newRunner()
+	if !slices.Equal(e.runner.Handoffs, []string{delivery.ProvisionHandoffStream(cid, "m1")}) {
+		t.Fatalf("handoffs %v", e.runner.Handoffs)
+	}
+	e.push(member, handoffIntent(1))
+	e.tick()
+	cm := &corev1.ConfigMap{}
+	must(t, e.kube.Get(t.Context(), client.ObjectKey{Namespace: adapterNS, Name: stateName}, cm))
+	if e.object() == nil || cm.Data[StateKey+".m1"] != "1" || e.lastSeq() != "" || len(e.reports()) != 1 {
+		t.Fatalf("object %v, state %v, %d reports", e.object() != nil, cm.Data, len(e.reports()))
+	}
+	// The member's key verifies nothing on the hub's own stream.
+	p := intent(1, delivery.ProvisionDelete, nil)
+	e.push(member, p)
+	e.tick()
+	if e.object() == nil || e.lastSeq() != "" {
+		t.Fatal("a member key applied an intent of the hub's own stream")
+	}
+}
+
+// TestAdapterRefusesUnscopedMemberKey: a member key with no stream, a
+// pattern or the hub's own stream names no hand-off stream, so the hub
+// reads none and applies nothing a member pushes.
+func TestAdapterRefusesUnscopedMemberKey(t *testing.T) {
+	for name, streams := range map[string][]string{"no stream": nil, "pattern": {"provisions/" + cid + "/*"},
+		"own stream": {delivery.ProvisionIntentStream(cid)}} {
+		e := newAdapterEnv(t)
+		_, member, _ := ed25519.GenerateKey(rand.Reader)
+		e.writeTrust(HandoffTrustFile, member, streams)
+		e.runner = e.newRunner()
+		e.push(member, handoffIntent(1))
+		e.pushOn(delivery.ProvisionIntentStream(cid), member, intent(1, delivery.ProvisionCreate, values(20)))
+		e.tick()
+		if len(e.runner.Handoffs) != 0 || e.object() != nil {
+			t.Fatalf("%s: handoffs %v, applied %v", name, e.runner.Handoffs, e.object() != nil)
+		}
+	}
+}
+
+func TestLoadVerifierRefusesUnparsableHandoffFile(t *testing.T) {
+	e := newAdapterEnv(t)
+	must(t, os.WriteFile(filepath.Join(e.trustDir, HandoffTrustFile), []byte("keys: [{bogus: 1}]"), 0o600))
+	if _, _, err := LoadVerifier(e.trustDir, cid); err == nil || !strings.Contains(err.Error(), HandoffTrustFile) {
+		t.Fatalf("got %v", err)
+	}
+	must(t, os.Remove(filepath.Join(e.trustDir, HandoffTrustFile)))
+	must(t, os.Mkdir(filepath.Join(e.trustDir, HandoffTrustFile), 0o700))
+	if _, _, err := LoadVerifier(e.trustDir, cid); err == nil {
+		t.Fatal("an unreadable hand-off file was no error")
+	}
+}
+
+// TestStateKeyOfHandoffStream: a member uid becomes a ConfigMap key.
+func TestStateKeyOfHandoffStream(t *testing.T) {
+	r := &Runner{Cluster: cid}
+	if k := r.stateKey(delivery.ProvisionHandoffStream(cid, "a b")); k != StateKey+".a_20b" {
+		t.Fatalf("key %s", k)
+	}
+	if k := r.stateKey(delivery.ProvisionIntentStream(cid)); k != StateKey {
+		t.Fatalf("key %s", k)
 	}
 }
 
@@ -986,6 +1092,38 @@ func TestReportCarriesCompositionReason(t *testing.T) {
 	}
 }
 
+// TestReportNamesComposedReason: a composition that reads Composed False
+// with a reason reports "<reason>: <message>", the words the fleet raises as
+// PROVISIONING_NOT_READY; a resource Crossplane is only creating (Ready
+// False, Synced True) reports no reason.
+func TestReportNamesComposedReason(t *testing.T) {
+	for _, tc := range []struct {
+		conds []any
+		phase evidence.ProvisionPhase
+		want  string
+	}{
+		{[]any{
+			map[string]any{"type": "Synced", "status": "True"},
+			map[string]any{"type": "Composed", "status": "False", "reason": "SecurityPolicyNotServed", "message": "Envoy Gateway SecurityPolicy API not served"},
+			map[string]any{"type": "Ready", "status": "False", "message": "Unready resources: policy"},
+		}, evidence.PhaseProvisioning, "SecurityPolicyNotServed: Envoy Gateway SecurityPolicy API not served"},
+		{[]any{
+			map[string]any{"type": "Synced", "status": "True"},
+			map[string]any{"type": "Ready", "status": "False", "reason": "Creating", "message": "Unready resources: certificate"},
+		}, evidence.PhaseProvisioning, ""},
+	} {
+		e := newAdapterEnv(t)
+		e.statusOnGet(func(o *unstructured.Unstructured) {
+			_ = unstructured.SetNestedSlice(o.Object, tc.conds, "status", "conditions")
+		})
+		e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+		e.tick()
+		if p := provisioned(t, e.reports()[0]); p.Phase != tc.phase || p.Reason != tc.want {
+			t.Errorf("report %+v, want %s %q", p, tc.phase, tc.want)
+		}
+	}
+}
+
 // TestOfferingReadsAnOCISchemeRepository pulls the bare reference when the plan
 // names the offering repository oci://host/path, as the delivery planner does.
 func TestOfferingReadsAnOCISchemeRepository(t *testing.T) {
@@ -1012,5 +1150,68 @@ func TestRunnerAppliesRestoreAndKeepsIt(t *testing.T) {
 	u := e.object()
 	if got := str(t, u, "spec", "restore", "snapshot"); got != "nightly" || u.GetAnnotations()[AnnotationIntentSeq] != "3" {
 		t.Fatalf("object %+v", u.Object)
+	}
+}
+
+// TestRunnerWritesEveryChangeBeforeWaiting: a change that reads Ready only
+// once a later change of the same intent exists (a route and its
+// certificate's Secret) does not hold the intent for ReadyBound.
+func TestRunnerWritesEveryChangeBeforeWaiting(t *testing.T) {
+	e := newAdapterEnv(t)
+	e.ready = false
+	p := intent(1, delivery.ProvisionCreate, values(20))
+	second := p.Changes[0]
+	second.Name += "-tls"
+	p.Changes = append(p.Changes, second)
+	p.PlanDigest = delivery.ProvisionPlanDigest([]delivery.ProvisionChange{p.Changes[0].ProvisionChange, second.ProvisionChange})
+	first := p.Changes[0].Name
+	e.dyn.PrependReactor("get", "postgresqlinstances", func(a k8stesting.Action) (bool, runtime.Object, error) {
+		name := a.(k8stesting.GetAction).GetName()
+		u, err := e.dyn.Tracker().Get(xrGVR, "team-billing", name)
+		if err != nil {
+			return false, nil, nil
+		}
+		if _, later := e.dyn.Tracker().Get(xrGVR, "team-billing", second.Name); name == second.Name || (name == first && later == nil) {
+			markReady(u.(*unstructured.Unstructured))
+			must(t, e.dyn.Tracker().Update(xrGVR, u, "team-billing"))
+		}
+		return false, nil, nil
+	})
+	e.runner.ReadyBound, e.runner.ReadyPoll = time.Minute, time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	e.push(e.key, p)
+	must(t, e.runner.Tick(ctx))
+	r := e.reports()
+	if len(r) != 2 || provisioned(t, r[0]).Phase != evidence.PhaseReady || provisioned(t, r[1]).Phase != evidence.PhaseReady {
+		t.Fatalf("reports %+v", r)
+	}
+}
+
+// TestRunnerReportsAnAppliedObjectAgainWhenItChanges: a certificate reissued
+// with another expiry is reported again on the next tick; an unchanged one
+// is not, until wrapReportEvery passed.
+func TestRunnerReportsAnAppliedObjectAgainWhenItChanges(t *testing.T) {
+	e := newAdapterEnv(t)
+	clock := time.Now().Add(-2 * wrapReportEvery) // reports stay in the past, where they verify
+	e.runner.Now = func() time.Time { return clock }
+	e.push(e.key, intent(1, delivery.ProvisionCreate, values(20)))
+	e.tick()
+	e.tick()
+	if n := len(e.reports()); n != 1 {
+		t.Fatalf("an unchanged object was reported again: %d reports", n)
+	}
+	u := e.object()
+	_ = unstructured.SetNestedField(u.Object, "2026-12-04T10:00:00Z", "status", "expiresAt")
+	must(t, e.dyn.Tracker().Update(xrGVR, u, "team-billing"))
+	e.tick()
+	r := e.reports()
+	if len(r) != 2 || !provisioned(t, r[1]).ExpiresAt.Equal(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)) {
+		t.Fatalf("reports %+v", r)
+	}
+	clock = clock.Add(wrapReportEvery)
+	e.tick()
+	if n := len(e.reports()); n != 3 {
+		t.Fatalf("an unchanged object past wrapReportEvery: %d reports", n)
 	}
 }

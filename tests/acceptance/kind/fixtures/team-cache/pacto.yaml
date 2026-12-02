@@ -1,0 +1,54 @@
+# team-cache: the offering installation A publishes and installation B
+# imports in idp-share-blocks.sh. A cache per service, run by the platform
+# team: a closed tiered schema, setup steps for the access Secret every
+# instance reads (an external requirement each installation sets up with its
+# own credentials), one readiness claim that checks that setup and one suite
+# the publisher ships beside it. The reference XRD and composition sit in
+# team-cache-crossplane/, outside the bundle.
+pactoVersion: "2.6"
+service:
+  name: team-cache
+  version: 1.0.0
+  offering: team-cache
+  summary: A cache per service, run by the platform team
+  owner:
+    team: team-platform
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: low
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-cache-access readiness claim checks it.
+  - name: cache-access
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/overview.md
+      weight: 100
+      description: What a consumer gets and the ConfigMap it reads the endpoint from
+    - id: setup-cache-access
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: The Secret team-cache-access exists in the namespace and every instance reads it
+checks:
+  - name: smoke
+    file: checks/smoke.sh

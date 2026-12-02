@@ -178,10 +178,14 @@ func reportReason(observed *unstructured.Unstructured, unreadExpiry string) stri
 }
 
 // readyReason is why observed is not Ready, made a valid report reason:
-// when its Ready condition is False, the message of the first other False
-// condition by type (Synced aside) that has one, which is where a
-// composition says why (Crossplane's own Ready message only names the
-// unready resources), else the Ready message; empty when it is not False.
+// when its Ready condition is False, the first other False condition by
+// type (Synced aside) that has a message, which is where a composition says
+// why (Crossplane's own Ready message only names the unready resources),
+// as "<its reason>: <its message>" when it names a reason, such as a
+// Composed False SecurityPolicyNotServed. With none, the Ready message only
+// when Synced is False too (a Failed resource); else empty, so a resource
+// that is merely being created carries no reason the fleet would raise as
+// PROVISIONING_NOT_READY.
 func readyReason(observed *unstructured.Unstructured) string {
 	conds := conditions(observed)
 	ready := conds["Ready"]
@@ -190,8 +194,14 @@ func readyReason(observed *unstructured.Unstructured) string {
 	}
 	for _, t := range slices.Sorted(maps.Keys(conds)) {
 		if c := conds[t]; t != "Ready" && t != "Synced" && c.status == conditionFalse && c.message != "" {
+			if c.reason != "" {
+				return evidence.BoundProvisionReason(c.reason + ": " + c.message)
+			}
 			return evidence.BoundProvisionReason(c.message)
 		}
+	}
+	if conds["Synced"].status != conditionFalse {
+		return ""
 	}
 	return evidence.BoundProvisionReason(ready.message)
 }
@@ -203,8 +213,8 @@ const conditionFalse = "False"
 // speaks of the object's current generation (it names none, or one not
 // behind).
 type condition struct {
-	status, message string
-	current         bool
+	status, reason, message string
+	current                 bool
 }
 
 // conditions are observed's status conditions by type.
@@ -216,8 +226,9 @@ func conditions(observed *unstructured.Unstructured) map[string]condition {
 		t, _ := m["type"].(string)
 		s, _ := m["status"].(string)
 		msg, _ := m["message"].(string)
+		why, _ := m["reason"].(string)
 		gen, has, _ := unstructured.NestedInt64(m, "observedGeneration")
-		out[t] = condition{status: s, message: msg, current: !has || gen >= observed.GetGeneration()}
+		out[t] = condition{status: s, reason: why, message: msg, current: !has || gen >= observed.GetGeneration()}
 	}
 	return out
 }

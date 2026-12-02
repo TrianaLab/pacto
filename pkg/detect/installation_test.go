@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 )
 
@@ -238,9 +240,9 @@ func TestResultDeclared(t *testing.T) {
 		t.Errorf("declared without a block = %+v", d)
 	}
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
-	res := Result{AsOf: at, Cluster: "uid-1", Installation: &Installation{Profile: []string{"hardened", "idp"}, Registry: "ghcr.io/acme"}}
+	res := Result{AsOf: at, Cluster: "uid-1", Installation: &Installation{Profile: []string{"hardened", "idp"}, Registry: "ghcr.io/acme", SnapshotKeyID: "key-1"}}
 	d := res.Declared("k8s:pacto/pacto-detected")
-	if !slices.Equal(d.Profile, []string{"hardened", "idp"}) || d.Registry != "ghcr.io/acme" || d.ClusterID != "uid-1" || !d.AsOf.Equal(at) ||
+	if !slices.Equal(d.Profile, []string{"hardened", "idp"}) || d.Registry != "ghcr.io/acme" || d.ClusterID != "uid-1" || !d.AsOf.Equal(at) || d.Identity != "key-1" ||
 		d.Source != "the operator's installation block in k8s:pacto/pacto-detected" {
 		t.Errorf("declared = %+v", d)
 	}
@@ -418,4 +420,71 @@ func mustEncode(t *testing.T, r Result) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+// TestProviderConfigsBounded: Encode refuses more ProviderConfig rows or
+// kinds than a reader keeps; Decode cuts a longer list and then reads no
+// kind whole, so no target reads missing for a row it cut. Each row's
+// federation is judged again from its source.
+func TestProviderConfigsBounded(t *testing.T) {
+	row := envoffering.ProviderConfigRow{APIVersion: "aws.upbound.io/v1beta1", Kind: "ProviderConfig", Name: "prod-eu\u202e", Source: "Secret", Federation: envoffering.Federated}
+	inst := installation(pushed)
+	inst.ProviderConfigs, inst.ProviderConfigKinds = []envoffering.ProviderConfigRow{row}, []string{"aws.upbound.io/v1beta1/ProviderConfig"}
+	data, err := Encode(Result{AsOf: asOf, Installation: inst})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := Decode(data)
+	if got := res.Installation; err != nil || len(got.ProviderConfigs) != 1 || got.ProviderConfigs[0].Name != "prod-eu" ||
+		got.ProviderConfigs[0].Federation != envoffering.Static || !slices.Equal(got.ProviderConfigKinds, inst.ProviderConfigKinds) {
+		t.Fatalf("round trip = %+v, %v", got, err)
+	}
+	if inst.ProviderConfigs[0].Name != "prod-eu\u202e" {
+		t.Error("Encode changed its input")
+	}
+	for _, over := range []*Installation{
+		{ProviderConfigs: make([]envoffering.ProviderConfigRow, envoffering.MaxProviderConfigs+1)},
+		{ProviderConfigKinds: make([]string, envoffering.MaxProviderConfigs+1)},
+	} {
+		if _, err := Encode(Result{Installation: over}); err == nil || !strings.Contains(err.Error(), "ProviderConfigs") {
+			t.Errorf("Encode wrote %d rows and %d kinds: %v", len(over.ProviderConfigs), len(over.ProviderConfigKinds), err)
+		}
+	}
+	over := installation(nil)
+	over.ProviderConfigs, over.ProviderConfigKinds = make([]envoffering.ProviderConfigRow, envoffering.MaxProviderConfigs+1), []string{"x/v1/K"}
+	res, err = Decode(mustJSON(t, Result{SchemaVersion: SchemaVersion, Installation: over}))
+	if err != nil || len(res.Installation.ProviderConfigs) != envoffering.MaxProviderConfigs || res.Installation.ProviderConfigKinds != nil {
+		t.Errorf("Decode kept %d rows and kinds %v, %v", len(res.Installation.ProviderConfigs), res.Installation.ProviderConfigKinds, err)
+	}
+}
+
+// TestInstallationBlocksRoundTrip: an advertised trust list survives Encode
+// and Decode and reaches the declared block as a copy; an empty list stays
+// an empty, read list; one that does not validate decodes as unread.
+func TestInstallationBlocksRoundTrip(t *testing.T) {
+	in := &block.Trust{Publishers: []block.Publisher{{Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}},
+		Catalogs: []block.Catalog{{Name: "platform", Ref: "ghcr.io/acme/catalogs/platform:1.0.0", Identity: "ana@acme.com", Issuer: "https://accounts.google.com"}}}
+	res, err := Decode(mustEncode(t, Result{AsOf: asOf, Installation: &Installation{Blocks: in}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := res.Declared("x")
+	if d.Trust == nil || len(d.Trust.Publishers) != 1 || d.Trust.Catalogs[0].Name != "platform" {
+		t.Fatalf("trust = %+v", d.Trust)
+	}
+	d.Trust.Publishers[0].Identity = "changed"
+	if res.Installation.Blocks.Publishers[0].Identity != "ana@acme.com" {
+		t.Error("the declared block shares the advertisement's publishers")
+	}
+	if res, _ := Decode(mustEncode(t, Result{AsOf: asOf, Installation: &Installation{Blocks: &block.Trust{}}})); res.Installation.Blocks == nil {
+		t.Error("an empty advertised list decoded as unread")
+	}
+	bad := &block.Trust{Publishers: []block.Publisher{{Issuer: "https://accounts.google.com"}}}
+	inst := &Installation{Blocks: bad}
+	if res, _ := Decode(mustEncode(t, Result{AsOf: asOf, Installation: inst})); res.Installation.Blocks != nil || res.Declared("x").Trust != nil {
+		t.Errorf("an invalid list decoded as %+v", res.Installation.Blocks)
+	}
+	if inst.Blocks != bad {
+		t.Error("Encode changed the caller's installation")
+	}
 }

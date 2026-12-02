@@ -491,7 +491,7 @@ func TestNoAnswerNoBlock(t *testing.T) {
 	}
 }
 
-func TestNormalizeRepoURL(t *testing.T) {
+func TestNormalizedRepoURL(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{
 		"https://github.com/acme/invoices":           invoicesRepo,

@@ -23,6 +23,7 @@ const (
 	RelatedAttention      = "attention"
 	RelatedServices       = "services"
 	RelatedUsers          = "users"
+	RelatedOwners         = "owners"
 )
 
 // relatedLists is the closed list of names per kind. A service answers who
@@ -30,14 +31,19 @@ const (
 // revisions not yet running everywhere, the sources that reported it and its
 // attention items. An owner and a domain list their services; an offering
 // lists its providers (services) and consumers (users); an external system
-// lists its users; a target lists its service and the revision it runs.
+// lists its users; a target lists its service and the revision it runs; a
+// repository lists its services, their owners and its adoption gaps.
 var relatedLists = map[EntityKind][]string{
-	KindService:  {RelatedConsumers, RelatedDependencies, RelatedOfferings, RelatedEnvironments, RelatedPendingChanges, RelatedSources, RelatedAttention},
-	KindOwner:    {RelatedServices},
-	KindDomain:   {RelatedServices},
-	KindOffering: {RelatedServices, RelatedUsers},
-	KindExternal: {RelatedUsers},
-	KindTarget:   {RelatedServices, RelatedEnvironments},
+	KindRepository: {RelatedServices, RelatedOwners, RelatedAttention},
+	KindService:    {RelatedConsumers, RelatedDependencies, RelatedOfferings, RelatedEnvironments, RelatedPendingChanges, RelatedSources, RelatedAttention},
+	KindOwner:      {RelatedServices},
+	KindDomain:     {RelatedServices},
+	KindOffering:   {RelatedServices, RelatedUsers},
+	KindExternal:   {RelatedUsers},
+	KindTarget:     {RelatedServices, RelatedEnvironments},
+	// An environment lists the services that declare it or run there and
+	// the attention items of its targets and of their provisioning.
+	KindEnvironment: {RelatedServices, RelatedAttention},
 }
 
 // RelatedLists is the closed list of related list names kind answers, nil for
@@ -211,6 +217,10 @@ func (q *Query) relatedOf(kind EntityKind, key string) (*Related, map[string]rel
 		return q.relatedOffering(key)
 	case KindExternal:
 		return q.relatedExternal(key)
+	case KindRepository:
+		return q.relatedRepository(key)
+	case KindEnvironment:
+		return q.relatedEnvironment(key)
 	default:
 		return q.relatedTarget(key)
 	}
@@ -416,21 +426,25 @@ func newestRef(chrono []EntityRef, running map[string]EntityRef) string {
 	return ""
 }
 
-// relatedEnvironments is each environment with the revision running there
-// and the newest evidence from its targets; an environment only declared
-// names the current revision.
+// relatedEnvironments is each environment, as its entity, with the revision
+// running there and the newest evidence from its targets; an environment
+// only declared names the current revision. Targets with no environment
+// label have no environment entity, so their item is the service.
 func (q *Query) relatedEnvironments(c *serviceCtx) relatedSource {
 	evidence := q.environmentEvidence(c.key)
 	items := make([]RelatedItem, 0, len(c.detail.Placement.Items))
 	for _, p := range c.detail.Placement.Items {
-		env := cmp.Or(p.Environment, "no environment label")
+		ref := c.self
+		if p.Environment != "" {
+			ref = environmentEntityRef(p.Environment, nil)
+		}
 		switch {
 		case len(p.Revisions) > 0:
-			items = append(items, RelatedItem{Entity: p.Revisions[0], Provenance: ProvenanceObserved, Note: fmt.Sprintf("%s: %d targets", env, p.Targets), ObservedAt: evidence[p.Environment]})
+			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("runs %s on %d targets", p.Revisions[0].Label, p.Targets), ObservedAt: evidence[p.Environment]})
 		case p.Targets > 0:
-			items = append(items, RelatedItem{Entity: c.self, Provenance: ProvenanceObserved, Note: fmt.Sprintf("%s: %d targets; no exact link names the revision they run", env, p.Targets), ObservedAt: evidence[p.Environment]})
+			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("%d targets; no exact link names the revision they run", p.Targets), ObservedAt: evidence[p.Environment]})
 		case c.detail.Placement.CurrentRevision != nil:
-			items = append(items, RelatedItem{Entity: *c.detail.Placement.CurrentRevision, Provenance: ProvenanceDeclared, Note: env + ": declared; no target you can see runs it"})
+			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceDeclared, Note: "declared by " + c.detail.Placement.CurrentRevision.Label + "; no target you can see runs it"})
 		}
 	}
 	return relatedSource{items: items, total: len(items)}
@@ -622,4 +636,38 @@ func (q *Query) relatedTarget(key string) (*Related, map[string]relatedSource, e
 		RelatedServices:     {items: []RelatedItem{{Entity: t.Service, Provenance: ProvenanceObserved}}, total: 1},
 		RelatedEnvironments: envs,
 	}, nil
+}
+
+func (q *Query) relatedEnvironment(key string) (*Related, map[string]relatedSource, error) {
+	d, services, err := q.environmentData(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	meta := q.environmentMeta(d)
+	return &Related{Meta: meta, Entity: environmentDetailRef(d)}, map[string]relatedSource{
+		RelatedServices:  services,
+		RelatedAttention: q.environmentAttention(key, d),
+	}, nil
+}
+
+// environmentAttention is the attention items of the targets in environment
+// name and the provisioning items of the services that declare it, severity
+// first.
+func (q *Query) environmentAttention(name string, e *EnvironmentDetailData) relatedSource {
+	declarers := map[string]bool{}
+	for _, dc := range e.Declarations {
+		declarers[dc.Service.Key] = true
+	}
+	var mine []AttentionItem
+	for _, it := range q.collectAttention() {
+		if it.Entity.Kind == KindTarget && it.Entity.Environment == name || it.Category == categoryProvisioning && declarers[it.Service] {
+			mine = append(mine, it)
+		}
+	}
+	l := q.attentionList(mine, AttentionFilter{Limit: MaxAttentionLimit})
+	items := make([]RelatedItem, 0, len(l.Items))
+	for _, it := range l.Items {
+		items = append(items, RelatedItem{Entity: it.Entity, Code: it.Code, Note: it.Summary})
+	}
+	return relatedSource{items: items, total: l.Total, sorted: true}
 }

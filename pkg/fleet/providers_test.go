@@ -432,6 +432,25 @@ func TestStatusProvidersBounded(t *testing.T) {
 	}
 }
 
+// TestStatusPagesProviders (A5): a ProvidersLimit pages the rows at the
+// status offset, past MaxProviders, in the bounded order.
+func TestStatusPagesProviders(t *testing.T) {
+	rows := make([]Provider, MaxProviders+5)
+	for i := range rows {
+		rows[i] = Provider{ID: "p" + strconv.Itoa(1000+i), Status: SourceAvailable}
+	}
+	q := NewQuery(buildProviders(t, NewMemorySource("k8s", SourceKindKubernetes, &Collection{Providers: rows})))
+	if res := q.Status(StatusQuery{ProvidersLimit: 100, Offset: 100}); len(res.Providers) != 100 || !res.ProvidersTruncated || res.Providers[0].ID != "p1100" {
+		t.Fatalf("middle page %d %v %s", len(res.Providers), res.ProvidersTruncated, res.Providers[0].ID)
+	}
+	if res := q.Status(StatusQuery{ProvidersLimit: 100, Offset: 200}); len(res.Providers) != 5 || res.ProvidersTruncated || res.Providers[4].ID != "p1204" {
+		t.Fatalf("last page reads past MaxProviders: %d %v", len(res.Providers), res.ProvidersTruncated)
+	}
+	if res := q.Status(StatusQuery{ProvidersLimit: 100, Offset: 900}); len(res.Providers) != 0 || res.ProvidersTruncated {
+		t.Fatalf("past the end: %+v", res.Providers)
+	}
+}
+
 func TestQueryProviders(t *testing.T) {
 	q := providerFleet(t)
 	res := q.Providers()

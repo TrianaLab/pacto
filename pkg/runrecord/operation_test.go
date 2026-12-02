@@ -374,6 +374,16 @@ func TestParseOperationRejectsCIFields(t *testing.T) {
 	}
 }
 
+// TestOperationRecordRefusesRef: ref is a CI field, so an operation, a
+// coverage or a feedback record that carries one is malformed.
+func TestOperationRecordRefusesRef(t *testing.T) {
+	mustReject(t, "operation", strings.Replace(operationGolden(t), `"kind"`, `"ref":"refs/heads/main","kind"`, 1), "ref")
+	r := Record{Ref: "refs/heads/main"}
+	if err := validateNoCIFields(r); err == nil || !strings.Contains(err.Error(), "ref") {
+		t.Fatalf("validateNoCIFields let a ref through: %v", err)
+	}
+}
+
 func TestParseCIRejectsOperationFields(t *testing.T) {
 	g := golden(t)
 	for _, kv := range []string{

@@ -270,7 +270,17 @@ func assertCheckRun(t *testing.T, s sandbox, head, want string) {
 			} `json:"output"`
 		} `json:"check_runs"`
 	}
-	s.call(http.MethodGet, "/repos/"+s.repo+"/commits/"+head+"/check-runs?check_name=Pacto&filter=latest", nil, &runs)
+	// The check-runs listing lags the creates by a few seconds: at first it
+	// lists none, or the first post's run as the latest.
+	for i := 0; i < 10; i++ {
+		if i > 0 {
+			time.Sleep(3 * time.Second)
+		}
+		s.call(http.MethodGet, "/repos/"+s.repo+"/commits/"+head+"/check-runs?check_name=Pacto&filter=latest", nil, &runs)
+		if len(runs.CheckRuns) > 0 && strings.TrimSpace(runs.CheckRuns[0].Output.Summary) == strings.TrimSpace(want) {
+			break
+		}
+	}
 	if len(runs.CheckRuns) == 0 {
 		t.Fatal("no check run named Pacto on the head commit")
 	}

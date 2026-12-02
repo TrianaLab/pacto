@@ -460,3 +460,37 @@ func TestReferencedBy_ExcludesNameCollisionDestinations(t *testing.T) {
 		t.Errorf("a name collision must not make a service look referenced: %+v", d.Service.ReferencedBy)
 	}
 }
+
+// An organization publishes its own offering under acme/offerings and consumes
+// it from acme/invoices with a digest-pinned ref: the own domain holds no
+// match, so the revision read from the exact repository the ref names answers.
+// The same digest in another repository of that other domain does not.
+func TestRefResolution_PinnedRefCrossesIntoTheRepositoryItNames(t *testing.T) {
+	d := refDigest("redis-cache")
+	cache := func(repo string) RawRevision {
+		return RawRevision{Bundle: bundleFor(t, "redis-cache"), Domain: "reg/acme/offerings", Digest: d, RequestedRef: "oci://" + repo + ":1.0.0"}
+	}
+	invoices := func(ref string) RawRevision {
+		return RawRevision{Bundle: &contract.Bundle{Contract: &contract.Contract{
+			PactoVersion:   "2.0",
+			Service:        contract.Service{Name: "invoices", Version: "1.0.0", Owner: contract.Owner{Team: "t"}},
+			Configurations: []contract.Configuration{{Name: "cache", Ref: ref}},
+		}, FS: fstest.MapFS{}}, Domain: "reg/acme", Digest: refDigest("invoices")}
+	}
+	for repo, want := range map[string]bool{"reg/acme/offerings/redis-cache": true, "reg/acme/offerings/other": false} {
+		col := &Collection{Revisions: []RawRevision{cache(repo), invoices("oci://reg/acme/offerings/redis-cache:1.0.0@" + d)}}
+		snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, NewMemorySource("s", "oci", col))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got *Relationship
+		for i := range snap.Relationships {
+			if snap.Relationships[i].Type == RelationshipConfigRef {
+				got = &snap.Relationships[i]
+			}
+		}
+		if got == nil || got.Resolved != want || want && got.ToService != NewServiceKeyDomain("reg/acme/offerings", "redis-cache") {
+			t.Errorf("read from %s: got %+v, want resolved=%v", repo, got, want)
+		}
+	}
+}

@@ -72,6 +72,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `NameTaken` | Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name | pick another name or plan a new version of the block that holds it: pacto block plan &lt;kind&gt;/&lt;name&gt; | `pacto_block_plan {"kind":"service","start":{"workload":"<service>"}}` |
 | `OriginUpgradeConflict` | Pacto checked the golden path revision the service moves to against the files the team changed, and a change of the path touches a file the team edited, a sensitive file or an offering the service still claims | merge the listed files by hand, then plan the upgrade again: pacto block plan golden-path --upgrade-origin | `pacto_block_plan` |
 | `TemplateFileSensitive` | Pacto checked the files a golden path writes and one changes CI, code owners, a Dockerfile or a secret reference, which only a person approves | review the listed files, then confirm: pacto init --from &lt;ref&gt; --confirm-sensitive | `pacto_block_get` |
+| `ClusterInterfaceMissing` | Pacto checked that an offering that produces a cluster exposes the identity Pacto reads (status.cluster.uid, status.cluster.oidcIssuer, status.cluster.memberKeyID and the kubeconfig connection key) and a field is missing | add the fields to the composite status schema and the kubeconfig connection key, annotate the definition pacto.trianalab.io/produces: cluster, then accept the offering again | `pacto_check` |
 
 ## Publish
 
@@ -84,6 +85,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SBOMNotProduced` | Pacto checked for the SBOM the contract asks for and none was produced | produce the SBOM in the build, then publish again | `pacto_publish_plan` |
 | `RevisionMissing` | Pacto checked for the source revision of the build and found none | publish from a Git checkout or pass --revision | `pacto_publish_plan` |
 | `ContractInvalid` | Pacto checked the contract and it does not validate | `pacto validate` | `pacto_check` |
+| `NEEDS_PACTO_2_6` | Pacto checked the contract's pactoVersion and it is older than 2.6, which an environment's offering needs | set pactoVersion: "2.6", which keeps every older field | `pacto_check` |
 | `LocalReference` | Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves | point the reference at an OCI artifact (oci://...) | `pacto_edit` |
 | `LockMismatch` | Pacto checked pacto.lock against the closure it resolves now and they differ | `pacto lock` | `pacto_publish_plan` |
 | `BuildOutputNotIgnored` | Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not | add the SBOM path to .pactoignore | `pacto_publish_plan` |
@@ -103,6 +105,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `RawInfraInArtifact` | Pacto checked the artifact for raw infrastructure objects and found some | move the infrastructure into an offering and consume it from the contract | `pacto_delivery_explain` |
 | `OtherEnvironmentValues` | Pacto checked the values the applier renders and they belong to another environment | publish the version with values for this environment | `pacto_delivery_explain` |
 | `ObjectNotLabeled` | Pacto checked the labels of an object it writes and one of the labels that tie it to its block, service and environment is missing | add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto | `pacto_delivery_explain` |
+| `RenderDiffers` | Pacto checked the render of the block's fixture values against the golden render committed beside it and they differ | fix the render, or commit the new golden render when the change is meant | `pacto_block_test` |
 
 ## Provision
 
@@ -116,8 +119,14 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `EnvironmentNotDeclared` | Pacto checked the environments the contract declares and the one named is not among them | declare the environment in the contract | `pacto_edit` |
 | `WrapWouldChangeWorkload` | Pacto checked the wrapped workload's render against what runs and managing it would change the workload | align the wrap's values with what runs; the workload stays observe-only until then | `pacto_delivery_explain` |
 | `NamespaceNotOwned` | Pacto checked who writes a kind the Crossplane adapter may create (a claim or namespaced XR) in a namespace Pacto manages, and it is neither the Crossplane adapter, Crossplane nor break-glass, or Pacto could not tell whether the kind is one; the cluster returns this on kubectl apply | list the offerings you may consume with pacto block list --kind offering --consumable, add one as a dependency of the service contract and run pacto block plan service/&lt;name&gt; | `pacto_fleet_entities` |
+| `ProducerResourceNotAllowed` | Pacto checked every object kind the offering's producer can create, at any depth, against the offering's creates list, and one is outside it, grants access or cannot be inventoried | add the kind to the creates list of the offering, or remove it from the producer | `pacto_block_get` |
+| `ProducerNeedsPerson` | Pacto checked the members the producer change installs on, upgrades or removes from, and one hosts production or its environments cannot be told, which only a person decides | a person publishes the plan: pacto block publish producer/&lt;name&gt; --intent &lt;digest&gt; | `pacto_block_get` |
+| `ProducerNotInstalled` | Pacto checked the packages a member reports installed and the producer it needs there is not among them | `pacto block get <producer> --detail install --cluster <member>` | `pacto_block_get` |
 | `SandboxInProduction` | Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs | start the sandbox on a Stage of a development, staging or temporary environment: pacto block test &lt;ref&gt; --sandbox --stage &lt;namespace&gt;/&lt;name&gt; | `pacto_delivery_explain` |
 | `RestoreNotAllowed` | Pacto checked the restore and it targets an existing namespace other than the one the backup came from, names a configuration whose offering keeps no backup or asks a snapshot or point in time the offering does not offer | restore into the namespace the backup came from, or into a new namespace a person names: pacto delivery plan --type restore | `pacto_delivery_operation_plan` |
+| `ProviderConfigMissing` | Pacto checked the ProviderConfig an environment target maps to and the installation does not have it | ask a platform admin to create ProviderConfig '&lt;name&gt;' with federated identity | `pacto_fleet_get` |
+| `StaticCredentialsRefused` | Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile idp refuses unless an admin allows them | switch ProviderConfig '&lt;name&gt;' to federated identity, or list it in idp.environments.allowStaticCredentials | `pacto_fleet_get` |
+| `EnvironmentDeleteNeedsPerson` | Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary | approve the delete as a person | `pacto_delivery_inbox` |
 
 ## Offering parameters
 
@@ -131,7 +140,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `OfferingAcceptanceUnknown` | Pacto checked the offerings you may consume and the list it read was partial: the offering may exist | `pacto fleet offerings` | `pacto_fleet_search` |
 | `ParameterRequired` | Pacto checked the values against the offering's parameter schema and a required parameter is missing | set the parameter the path names | `pacto_check` |
 | `BlockSignatureUnverified` | Pacto checked the block's signature and could not verify it, so a person decides whether to use it | add a template key that signs the block to the trust config (pacto init --from &lt;ref&gt; --trust &lt;file&gt;) | `pacto_block_get` |
-| `OfferingWithoutProducer` | Pacto checked what produces the offering and its bundle neither names a producer in producers.yaml nor hosts one | create it here or pick an existing one: name the producer in producers.yaml as {name, ref} pinned to a digest, then plan again | `pacto_block_get` |
+| `BlockPublisherNotTrusted` | Pacto checked the block's signer against the publishers this installation trusts | a person adds the publisher to blocks.publishers or imports once with --trust-publisher and --trust-issuer, or --trust-key | `pacto_block_get` |
+| `OfferingWithoutProducer` | Pacto checked what produces the offering and its bundle neither names a producer in producers.yaml nor hosts one | create it here or pick an existing one: name a producer per environment in producers.yaml, each ref pinned to a digest, then plan again | `pacto_block_get` |
 | `ProducerNotFound` | Pacto checked the registry for the producer the block names and it holds no such repository | point the producer ref at a published producer, pinned to its digest | `pacto_block_get` |
 | `ProducerVersionMissing` | Pacto checked the producer the block names and its repository holds no such version | pin the producer ref to a version its repository holds | `pacto_block_get` |
 | `SlotRequired` | Pacto checked the slots the block declares and a required one is empty | fill the slot with a block of the kind it names, pinned to its digest | `pacto_block_get` |
@@ -145,6 +155,11 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `SchemaTooLarge` | Pacto checked the size of the offering's parameter schema before compiling it and it nests deeper than 32 schemas or declares more than 256 properties | split the offering, or flatten its parameter schema within the bounds | `pacto_check` |
 | `OfferingRefNotPinned` | Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere | `pacto lock` | `pacto_check` |
 | `UIExposedWithoutLogin` | Pacto checked the offering's rule for exposed web UIs and the UI is exposed outside the cluster with no login slot | name an oidc-auth configuration in ui.login, or leave ui.expose off | `pacto_check` |
+| `ParameterNotBelow` | Pacto checked a parameter the offering keeps below another, such as a certificate's renewBeforeDays below its durationDays, and with the values and defaults it is not below it | set the parameter below the one the message names, or raise that one | `pacto_check` |
+| `ENVIRONMENT_OFFERING_NOT_CLUSTER` | Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster) | name an offering that produces a cluster: pacto fleet offerings --consumable lists them | `pacto_fleet_entities` |
+| `TargetNotAllowed` | Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them | pick a target the offering lists: pacto block get &lt;offering&gt; --detail schema shows them | `pacto_block_check` |
+| `OverlayWidens` | Pacto checked that an import overlay only narrows the publisher's parameter space | remove the widening part of the overlay and plan the import again | `pacto_block_plan` |
+| `ApplierOverlap` | Pacto checked the cluster and namespace a delivery applier source claims against the other applier sources and another one claims them | give each applier its own namespaces, or remove the other source first | `pacto_block_plan` |
 
 ## Delivery
 
@@ -264,6 +279,8 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `CursorExpired` | The snapshot the cursor was issued against is gone, so its next page cannot be read | run the command again without --cursor | the same tool without cursor |
 | `CursorInvalid` | The cursor does not decode or was issued for other arguments | pass the nextCursor value unchanged with the same filters | the same tool with the nextCursor value and the same arguments |
 | `FeedbackRateLimited` | Pacto counted this caller's feedback reports in the last hour and the limit is reached | report again after the time the message names | `pacto_feedback after the time the message names` |
+| `FederationCycle` | Pacto checked the installations a federated read went through and this installation is already on its path | remove the pacto-installation source that points back up the federation | `pacto_fleet_status` |
+| `FederationDepthExceeded` | Pacto checked how many installations a federated read went through and it reached the most a read may | read the deeper installation from a parent closer to it | `pacto_fleet_status` |
 
 ## Notes Pacto reports
 

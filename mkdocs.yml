@@ -264,6 +264,12 @@ plugins:
         offering-schema.md: contract-reference/index.md#offering-schema
         golden-path-templates.md: contract-reference/index.md#golden-path-templates
         mcp-agent-flows.md: mcp-reference.md#mcp-agent-flows
+        ci-badges.md: ci.md#add-a-badge
+        environment-compositions.md: provision-infrastructure.md#build-an-environment
+        offering-only-check.md: contract-reference/index.md#how-the-offering-only-path-is-checked
+        producers.md: contract-reference/index.md#producers
+        restore-a-backup.md: provision-infrastructure.md#restore-a-backup
+        share-building-blocks.md: contract-reference/index.md#share-building-blocks
 
 # Assemble first-party integration docs into this one root site at build time.
 # Manifest-driven discovery via integrations/*/integration.yaml; see the hook.

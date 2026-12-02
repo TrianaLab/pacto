@@ -1,0 +1,21 @@
+# The cluster provider config the provider Pacto installed acts with, and
+# cluster-admin for its guarded ServiceAccount (pacto-provider-kubernetes in
+# the Crossplane namespace, which the scenario substitutes): RBAC lets it
+# write anything, so a refused ClusterRole was refused by admission.
+apiVersion: kubernetes.m.crossplane.io/v1alpha1
+kind: ClusterProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: InjectedIdentity
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: e2e-provider-kubernetes-admin
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+subjects:
+  - kind: ServiceAccount
+    name: pacto-provider-kubernetes
+    namespace: CROSSPLANE_NAMESPACE

@@ -202,6 +202,21 @@ Every fleet answer is then `partial`. [RBAC](rbac.md) lists every rule.
 | `deployments` `get` on `<fullname>` only | Release namespace Role |
 | `validatingadmissionpolicies` and bindings `get` on `<fullname>-offering-only` only | Operator ClusterRole, with the namespace guard |
 
+### The producer installer {#producer-installer}
+
+Under `profile: idp`, with `registry` set and Crossplane's package API served,
+the chart runs the [producer installer](../../contract-reference/index.md#install-a-producer)
+under the ServiceAccount `<fullname>-producer-installer`. It is the only Pacto
+identity that writes Crossplane packages: providers, functions,
+configurations, runtime configs, XRDs and Compositions. Two admission policies
+bound it. `<fullname>-producer-installer-accepted` admits only labelled
+objects, packages with dependency resolution off and packages the operator
+saw verified for this cluster. `<fullname>-producer-installer-composed-access`
+refuses any RBAC, admission, CRD, certificate signing, Namespace or
+ServiceAccount object that Crossplane composes or that a provider Pacto
+installed writes. `producers.installer.enabled=false` removes the Deployment
+and keeps every package.
+
 </section>
 </div>
 

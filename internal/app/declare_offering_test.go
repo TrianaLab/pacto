@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/detect"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/signing"
 )
 
@@ -594,5 +596,51 @@ func TestAcceptOfferingCommandAndAcceptCLI(t *testing.T) {
 	}
 	if got := (DeclareRequest{Service: "offering:xbucket"}).command(""); got != "pacto block plan offering/xbucket --start inferred:<contribution> --registry <registry> --version <version>" {
 		t.Fatal(got)
+	}
+}
+
+// clusterContribution is xbucket contributed at generation, its record
+// inferring that it produces a cluster, with schema and the extra files.
+func clusterContribution(generation int, schema string, extra map[string]string) map[string]string {
+	files := contributionFiles(generation, schema)
+	rec := contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "test"},
+		Fields: []contract.Inferred{{Field: envoffering.InferredField, Value: envoffering.ProducesCluster, Source: "source/object.yaml", Confidence: contract.ConfidenceLikely}}}
+	files[contract.InferredRecordFile] = string(rec.Marshal())
+	maps.Copy(files, extra)
+	return files
+}
+
+// clusterInterface are the bundle files of a complete envoffering.InterfaceV1.
+var clusterInterface = map[string]string{
+	envoffering.StatusSchemaFile: `{"type":"object","properties":{"cluster":{"type":"object","properties":{` +
+		`"uid":{"type":"string"},"oidcIssuer":{"type":"string"},"memberKeyID":{"type":"string"}}}}}`,
+	envoffering.ConnectionKeysFile: `["kubeconfig"]`,
+}
+
+func TestDeclareClusterOfferingRefusedWithoutInterface(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	from, _ := w.contribute(t, w.repo, 2, clusterContribution(2, closedOffering, map[string]string{envoffering.ConnectionKeysFile: `["server"]`}), w.kp)
+	de := w.planRefusal(t, w.offerReq(from))
+	if de.Code != refusal.ClusterInterfaceMissing || !strings.Contains(de.Message, "lacks status.cluster.uid, status.cluster.oidcIssuer, status.cluster.memberKeyID, connection secret key kubeconfig") ||
+		!strings.Contains(de.Message, envoffering.AnnotationProduces+": cluster") {
+		t.Fatalf("%+v", de)
+	}
+	open := strings.Replace(closedOffering, `"x-pacto-tier":"contract"}}}`, `"x-pacto-tier":"contract"},"target":{"type":"string","x-pacto-provider-config":{"apiVersion":"example.io/v1","kind":"ProviderConfig"}}}}`, 1)
+	from, _ = w.contribute(t, w.repo, 3, clusterContribution(3, open, clusterInterface), w.kp)
+	if de := w.planRefusal(t, w.offerReq(from)); de.Code != refusal.OfferingSchemaOpen || !strings.Contains(de.Message, "provisioning: target list (target: x-pacto-provider-config needs") {
+		t.Fatalf("%+v", de)
+	}
+}
+
+func TestDeclareClusterOfferingAccepted(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	targets := strings.Replace(closedOffering, `"x-pacto-tier":"contract"}}}`, `"x-pacto-tier":"contract"},"target":{"type":"string","enum":["prod-eu"],"x-pacto-tier":"contract",`+
+		`"x-pacto-provider-config":{"apiVersion":"example.io/v1","kind":"ProviderConfig"}}}}`, 1)
+	from, _ := w.contribute(t, w.repo, 2, clusterContribution(2, targets, clusterInterface), w.kp)
+	_, d := w.plan(t, w.offerReq(from))
+	if !envoffering.Produces(d.bundle.Contract) || len(envoffering.CheckBundle(d.bundle.FS)) != 0 {
+		t.Fatalf("%s %v", d.raw, d.files)
 	}
 }

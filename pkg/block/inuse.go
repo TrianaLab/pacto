@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -52,7 +51,9 @@ func unreadUses(code refusal.Code, r Ref, err error) *refusal.Refusal {
 }
 
 // removedRef is the block a removal names.
-func removedRef(c Change) Ref { return Ref{Repo: path.Join(c.Registry, c.Name), Version: c.Version} }
+func removedRef(c Change) Ref {
+	return Ref{Repo: repoOf(c.Kind, c.Registry, c.Name), Version: c.Version}
+}
 
 // places names uses: at most maxPlaces visible ones, then how many more,
 // then how many the caller cannot see.
@@ -104,7 +105,7 @@ func (k *Kernel) head(ctx context.Context, c Change) (string, *refusal.Refusal) 
 	if c.Registry == "" || c.Name == "" || k.o.Registry == nil {
 		return "", nil
 	}
-	repo := path.Join(c.Registry, c.Name)
+	repo := repoOf(c.Kind, c.Registry, c.Name)
 	head, err := k.o.Registry.Head(ctx, repo)
 	if err != nil {
 		return "", refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; whether the block moved since the plan is unknown")
@@ -201,7 +202,7 @@ func (k *Kernel) swap(ctx context.Context, pl Planner, spec KindSpec, p Plan) (P
 	carried := p.plannerIntent != ""
 	switch {
 	case carried && p.BaseDigest != base:
-		return p, stale(fmt.Sprintf("the head of %s moved from %s to %s since the plan", path.Join(p.Change.Registry, p.Change.Name),
+		return p, stale(fmt.Sprintf("the head of %s moved from %s to %s since the plan", repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name),
 			cmp.Or(p.BaseDigest, "none"), cmp.Or(base, "none")))
 	case carried && p.FactsDigest != facts:
 		return p, stale("the facts the plan was decided from (what uses the block, the installation facts) moved since the plan")

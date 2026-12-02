@@ -809,10 +809,19 @@ func providersNarrowed(s *FleetSnapshot, visibleIn func(cluster, namespace strin
 	})
 }
 
-// boundProviders is a copy of rows, the rows a source reported before the
-// inferred ones, each least healthy first then by source and id, capped at
+// boundProviders is a copy of rows in sortedProviders' order, capped at
 // MaxProviders.
 func boundProviders(rows []Provider) ([]Provider, bool) {
+	out := sortedProviders(rows)
+	if len(out) <= MaxProviders {
+		return out, false
+	}
+	return out[:MaxProviders], true
+}
+
+// sortedProviders is a copy of rows, the rows a source reported before the
+// inferred ones, each least healthy first then in the order they came.
+func sortedProviders(rows []Provider) []Provider {
 	out := slices.Clone(rows)
 	inferred := func(p Provider) int {
 		if p.Provenance == ProvenanceInferred {
@@ -823,10 +832,16 @@ func boundProviders(rows []Provider) ([]Provider, bool) {
 	slices.SortStableFunc(out, func(a, b Provider) int {
 		return cmp.Or(cmp.Compare(inferred(a), inferred(b)), cmp.Compare(sourceHealthRank(a.Status), sourceHealthRank(b.Status)))
 	})
-	if len(out) <= MaxProviders {
-		return out, false
-	}
-	return out[:MaxProviders], true
+	return out
+}
+
+// pageProviders is the page of rows in sortedProviders' order, limit rows
+// from offset, and whether more follow it.
+func pageProviders(rows []Provider, offset, limit int) ([]Provider, bool) {
+	all := sortedProviders(rows)
+	start := min(max(offset, 0), len(all))
+	end := min(start+limit, len(all))
+	return all[start:end], end < len(all)
 }
 
 // ProvidersResult answers "what did Pacto detect": every provider row of the

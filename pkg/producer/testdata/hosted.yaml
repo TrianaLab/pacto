@@ -1,0 +1,9 @@
+kind: Producer
+name: team-queue
+version: 0.1.0
+spec:
+  type: hosted
+  hosted:
+    base: composition
+    files: [xrd.yaml, composition.yaml]
+  install: [{member: hub}]

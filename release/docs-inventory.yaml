@@ -577,7 +577,7 @@
   pinned_by:
   - tests/architecture/ci_docs_flags_test.go:40
   - tests/architecture/ci_guide_docs_test.go:55,58,71,72,75,89,93
-  claims_moved_to: 'P6 (after the wave-8 sync): the trianalab/pacto action replaces the pacto-actions caller; its inputs, comment and migration moved to integrations/kubernetes/docs/delivery-setup.md#the-github-action. The badge section waits for 508-S9 (R-14: pacto fleet repositories and repository badges are not on the branch).'
+  claims_moved_to: 'P6 (after the wave-8 sync): the trianalab/pacto action replaces the pacto-actions caller; its inputs, comment and migration moved to integrations/kubernetes/docs/delivery-setup.md#the-github-action. P14b (R-14, 508-S9 synced): docs/ci-badges.md folded in as #add-a-badge (pacto fleet repositories, the recording pair, the dashboard.badges opt-in and the badge words checked, blocked and unknown).'
   anatomy: true
   max_words: 1200
   llms_full: false
@@ -2791,6 +2791,96 @@
   phase: P8
   done: true
   pending: null
+- path: docs/ci-badges.md
+  type: guide
+  audience: developer
+  job: 'Find repositories with no CI connected, record each plan and add a README badge.'
+  duplicates: []
+  decision: merge
+  to: docs/ci.md#add-a-badge
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Wave-8 sync (508-S9): folded into docs/ci.md#add-a-badge; internal/cli/docs_recording_pair_test.go now reads docs/ci.md. The badge endpoint row moved to integrations/kubernetes/docs/installation.md#operational-endpoints and the adoption-gap term to docs/glossary.md.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+- path: docs/environment-compositions.md
+  type: guide
+  audience: platform
+  job: 'Back an environment with an offering that produces a cluster.'
+  duplicates: []
+  decision: merge
+  to: docs/provision-infrastructure.md#build-an-environment
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Wave-8 sync (515-S13): the declare-and-plan steps are summarised in docs/provision-infrastructure.md#build-an-environment; the interface, member baseline, keys, vcluster and cloud compositions, credentials and retirement moved whole to integrations/kubernetes/docs/delivery-setup.md#environment-compositions; the agent paragraph went to docs/mcp-integration.md#plan-the-change and the automatic join to docs/multi-cluster.md.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+- path: docs/offering-only-check.md
+  type: concept
+  audience: platform
+  job: 'The end-to-end check behind infrastructure only through offerings.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#how-the-offering-only-path-is-checked
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Wave-8 sync (515-S11): condensed into docs/contract-reference/index.md#how-the-offering-only-path-is-checked (the end of Building blocks); the job names are CI detail and stay in .github/workflows.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+- path: docs/producers.md
+  type: reference
+  audience: platform
+  job: 'Producers: the declaration, what makes an offering, install and least-privilege policy.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#producers
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Wave-8 sync (515-S5b): merged whole into docs/contract-reference/index.md#producers as one H2 section; the installer identity summary went to integrations/kubernetes/docs/access-and-security.md#producer-installer.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+- path: docs/restore-a-backup.md
+  type: guide
+  audience: platform
+  job: 'Restore one configuration''s backup through its offering.'
+  duplicates: []
+  decision: merge
+  to: docs/provision-infrastructure.md#restore-a-backup
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Wave-8 sync: the page was a split of the section docs/provision-infrastructure.md#restore-a-backup already holds; nothing new to move.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
+- path: docs/share-building-blocks.md
+  type: reference
+  audience: platform
+  job: 'Share building blocks between installations: catalogs, trust, import with an overlay.'
+  duplicates: []
+  decision: merge
+  to: docs/contract-reference/index.md#share-building-blocks
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: 'Wave-8 sync (515-S14): merged whole into docs/contract-reference/index.md#share-building-blocks as one H2 section, with the new --trust-publisher, --trust-issuer and --trust-key flags.'
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
+  done: true
 - path: docs/starter-catalog.md
   type: reference
   audience: platform
@@ -2871,6 +2961,22 @@
   max_words: 1200
   llms_full: false
   phase: P12
+  done: true
+  pending: null
+- path: docs/maintainers/registry-index.md
+  type: record
+  audience: all
+  job: Records how pkg/ociindex behaves for the components that read the registry index.
+  duplicates: []
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by: []
+  claims_moved_to: null
+  anatomy: false
+  max_words: 1200
+  llms_full: false
+  phase: P14b
   done: true
   pending: null
 - path: docs/maintainers/mcp-tool-review.md

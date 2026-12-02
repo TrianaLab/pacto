@@ -534,6 +534,9 @@ func (descRegistry) Layer(context.Context, string, string) ([]byte, map[string]s
 	return nil, nil, nil
 }
 func (descRegistry) ImageSource(context.Context, string) (string, error) { return "", nil }
+func (descRegistry) Files(context.Context, string, string, int64) (string, map[string][]byte, error) {
+	return "", nil, nil
+}
 func (descRegistry) Mode(context.Context, string, string) (capabilities.ReferrersMode, error) {
 	return capabilities.ReferrersNative, nil
 }

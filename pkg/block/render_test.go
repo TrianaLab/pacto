@@ -65,7 +65,7 @@ func goodRender(b Block, values map[string]any) ([]Object, error) {
 // each; a first version has nothing to roll back to (n/a).
 func testPortChecks(t *testing.T, trusted func(context.Context) Facts) {
 	t.Helper()
-	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "not run", "passed", "passed", "passed", "n/a", "passed"}
+	base := []string{"passed", "passed", "passed", "passed", "passed", "passed", "passed", "passed", "not run", "passed", "passed", "passed", "n/a", "passed"}
 	for _, tc := range []struct {
 		check  int
 		code   refusal.Code
@@ -98,7 +98,8 @@ func testPortChecks(t *testing.T, trusted func(context.Context) Facts) {
 			old := suiteBlock(t)
 			old.Ref, old.Version = Ref{Repo: b.Ref.Repo, Version: "0.9.0", Digest: "sha256:old"}, "0.9.0"
 			reg.add(old)
-			want[12] = "passed"
+			want[6], want[12] = "not run", "passed" // suiteBlock's declarations are no contract to grade
+
 		}
 		rep := NewKernel(Options{Registry: reg.add(b), Facts: trusted, Renderer: tc.render, Applier: tc.apply}).Test(t.Context(), b.Ref, TestOptions{})
 		if tc.check == 0 {
@@ -194,8 +195,8 @@ func TestRollbackReadsTheVersionBefore(t *testing.T) {
 }
 
 // TestNoAdapterChecksAreNotApplicable: a kind no adapter applies has no
-// re-apply or rollback (n/a), which never makes a report incomplete: only
-// the checks not run yet (7 and 9) keep it from passing.
+// render, re-apply or rollback (n/a), which never makes a report
+// incomplete: it passes.
 func TestNoAdapterChecksAreNotApplicable(t *testing.T) {
 	b := Block{Ref: pinned("reg.io/acme/paths/http"), Kind: KindGoldenPath, Name: "http", Version: "1.0.0", Provenance: Provenance{Signer: "ci@acme"}}
 	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(b), Renderer: fakeRenderer(goodRender),
@@ -210,7 +211,7 @@ func TestNoAdapterChecksAreNotApplicable(t *testing.T) {
 			notRun = append(notRun, c.Check)
 		}
 	}
-	if rep.Verdict != VerdictIncomplete || !slices.Equal(notRun, []int{7, 9}) {
+	if rep.Verdict != VerdictPassed || rep.Checks[8].Verdict != VerdictNotApplicable || notRun != nil {
 		t.Fatalf("%s %v", rep.Verdict, notRun)
 	}
 }
@@ -371,7 +372,7 @@ func TestTestPlanDraft(t *testing.T) {
 	}
 	// A draft composed of a producer by digest resolves it.
 	pg := pinned("reg.io/producers/pg")
-	b.Files[ProducersFile] = []byte("producers:\n  - name: pg\n    ref: " + pg.String() + "\n")
+	b.Files[ProducersFile] = []byte("producers:\n  staging: " + pg.String() + "\n")
 	off.err, off.files = nil, b.Files
 	k = NewKernel(Options{Planners: map[Kind]Planner{KindOffering: off}, Registry: (&fakeRegistry{}).add(Block{Ref: pg, Kind: KindProducer})})
 	rep = k.TestPlan(t.Context(), Plan{Kind: KindOffering, Name: "postgresql", Change: c, IntentDigest: "sha256:intent"}, TestOptions{})
@@ -445,7 +446,7 @@ func TestSandboxUnknownCostNeedsPerson(t *testing.T) {
 	if sb.Operation != "" || sb.Refusals[0].Code != refusal.AgentsMayNotApprove || !expires.IsZero() {
 		t.Fatalf("%+v", sb)
 	}
-	reqs, err := ReadProducers([]byte("producers:\n  - name: pg\n    ref: reg.io/p@sha256:p\n    cost: none\n"))
+	reqs, err := ReadProducers([]byte("producers:\n  staging: reg.io/p@sha256:p\ncost: none\n"))
 	if err != nil || reqs[0].Cost != CostNone {
 		t.Fatalf("%v %+v", err, reqs)
 	}

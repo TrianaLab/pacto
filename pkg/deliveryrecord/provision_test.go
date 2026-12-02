@@ -21,7 +21,7 @@ import (
 func intentAt(cluster string, seq int64) delivery.ProvisionIntent {
 	c := delivery.ProvisionChange{Action: delivery.ProvisionCreate, Namespace: "team-billing", Name: fmt.Sprintf("r%d", seq),
 		Configuration: "database", Offering: "postgresql", DeletionPolicy: delivery.DeletionDelete}
-	return delivery.ProvisionIntent{Cluster: cluster, Seq: seq, PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
+	return delivery.ProvisionIntent{Cluster: cluster, Seq: seq, Stage: "payments-staging", PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
 		Changes: []delivery.ProvisionIntentChange{{ProvisionChange: c}}, Record: fmt.Sprintf("rec%d", seq)}
 }
 
@@ -68,7 +68,7 @@ func testListProvisionIntentsBySeqBounded(t *testing.T, mode capabilities.Referr
 	_, repo := intentRepo(t, mode)
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
 	pushIntents(t, repo, mode, key, 3, 1, 5, 2, 4)
-	l, gap, err := (&Reader{}).ListProvisionIntents(t.Context(), repo, "cid", keyVerifier(pub), 0)
+	l, gap, err := (&Reader{}).ListProvisionIntents(t.Context(), repo, delivery.ProvisionIntentStream("cid"), keyVerifier(pub), 0)
 	if err != nil || gap || fmt.Sprint(seqsOf(l)) != "[1 2 3 4 5]" || l[0].ID == "" || l[0].Manifest == "" || l[0].Intent.Record != "rec1" {
 		t.Fatalf("oldest first: %v %v %v", seqsOf(l), gap, err)
 	}
@@ -91,7 +91,7 @@ func TestListProvisionIntentsBySeqBounded(t *testing.T) {
 	}
 	pushIntents(t, repo, capabilities.ReferrersNative, key, seqs...)
 	r := &Reader{}
-	l, _, err := r.ListProvisionIntents(t.Context(), repo, "cid", keyVerifier(pub), 0)
+	l, _, err := r.ListProvisionIntents(t.Context(), repo, delivery.ProvisionIntentStream("cid"), keyVerifier(pub), 0)
 	if err != nil || len(l) == 0 || len(l) > MaxProvisionIntents {
 		t.Fatalf("bounded: %d %v", len(l), err)
 	}
@@ -100,7 +100,7 @@ func TestListProvisionIntentsBySeqBounded(t *testing.T) {
 			t.Fatalf("not one run: %v", seqsOf(l))
 		}
 	}
-	if l, gap, err := (&Reader{}).ListProvisionIntents(t.Context(), repo, "cid", keyVerifier(pub), int64(len(seqs))); err != nil || len(l) != 0 || gap {
+	if l, gap, err := (&Reader{}).ListProvisionIntents(t.Context(), repo, delivery.ProvisionIntentStream("cid"), keyVerifier(pub), int64(len(seqs))); err != nil || len(l) != 0 || gap {
 		t.Fatalf("nothing past the newest: %v %v %v", seqsOf(l), gap, err)
 	}
 }
@@ -110,11 +110,11 @@ func TestListProvisionIntentsReportsGap(t *testing.T) {
 	pub, key, _ := ed25519.GenerateKey(rand.Reader)
 	pushIntents(t, repo, capabilities.ReferrersNative, key, 2, 3, 5)
 	r := &Reader{}
-	l, gap, err := r.ListProvisionIntents(t.Context(), repo, "cid", keyVerifier(pub), 0)
+	l, gap, err := r.ListProvisionIntents(t.Context(), repo, delivery.ProvisionIntentStream("cid"), keyVerifier(pub), 0)
 	if err != nil || !gap || fmt.Sprint(seqsOf(l)) != "[2 3]" {
 		t.Fatalf("seq 1 missing, 4 missing: %v %v %v", seqsOf(l), gap, err)
 	}
-	l, gap, err = r.ListProvisionIntents(t.Context(), repo, "cid", keyVerifier(pub), 3)
+	l, gap, err = r.ListProvisionIntents(t.Context(), repo, delivery.ProvisionIntentStream("cid"), keyVerifier(pub), 3)
 	if err != nil || !gap || fmt.Sprint(seqsOf(l)) != "[5]" {
 		t.Fatalf("seq 4 missing: %v %v %v", seqsOf(l), gap, err)
 	}
@@ -132,12 +132,12 @@ func TestListProvisionIntentsSkipsUnverified(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &Reader{}
-	l, gap, err := r.ListProvisionIntents(t.Context(), repo, "cid", keyVerifier(pub), 0)
+	l, gap, err := r.ListProvisionIntents(t.Context(), repo, delivery.ProvisionIntentStream("cid"), keyVerifier(pub), 0)
 	if err != nil || gap || fmt.Sprint(seqsOf(l)) != "[1]" {
 		t.Fatalf("only the verified one: %v %v %v", seqsOf(l), gap, err)
 	}
 	f.manifest.Store(true)
-	if _, _, err := (&Reader{}).ListProvisionIntents(t.Context(), repo, "cid", keyVerifier(pub), 0); err == nil {
+	if _, _, err := (&Reader{}).ListProvisionIntents(t.Context(), repo, delivery.ProvisionIntentStream("cid"), keyVerifier(pub), 0); err == nil {
 		t.Fatal("an unreadable registry listed no intent")
 	}
 }

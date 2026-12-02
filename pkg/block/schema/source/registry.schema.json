@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pacto.trianalab.io/schema/source/registry.schema.json",
+  "title": "source registry",
+  "description": "an OCI registry Pacto reads contracts and records from",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type",
+    "ref"
+  ],
+  "properties": {
+    "type": {
+      "const": "registry"
+    },
+    "ref": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$",
+      "description": "an OCI registry and repository prefix, with no scheme"
+    }
+  }
+}

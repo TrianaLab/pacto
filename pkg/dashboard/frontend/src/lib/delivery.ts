@@ -895,9 +895,11 @@ export function memberStateLabel(state: string): string {
 }
 
 /** placementSourceLabel says where a placement over members came from: a signed rule,
- *  the environments members advertise (unconfirmed) or a person who signed a request. */
+ *  the environments members advertise (unconfirmed), a person who signed a request or
+ *  the cluster an environment offering produced, joined by its provision (provisioned). */
 export function placementSourceLabel(p: Pick<MemberPlanOf['placement'], 'source' | 'confirmedBy'>): string {
   if (p.source === 'policy') return 'From a signed placement rule';
+  if (p.source === 'provisioned') return `Produced for this environment, joined by ${p.confirmedBy}`;
   if (p.source === 'advertised') return `Confirmed by ${p.confirmedBy}`;
   return 'Proposed from advertised environments';
 }

@@ -84,6 +84,26 @@ function installScaleInterceptor(): void {
     const offset = Number(query.get('offset') || 0);
     const limit = Number(query.get('limit') || 25);
 
+    // 508-S9: a 25,000-repository answer, one page of rows and a tally of the whole match.
+    if (path.split('?')[0] === '/api/fleet/entities' && query.get('kinds') === 'repository') {
+      const callers = ['workflow', 'old', 'none', 'unknown'];
+      const entities = Array.from({ length: limit }, (_, i) => {
+        const key = `github.com/load/repo-${String(offset + i).padStart(6, '0')}`;
+        const caller = callers[(offset + i) % callers.length];
+        return {
+          kind: 'repository', key, label: key.slice(key.lastIndexOf('/') + 1), secondary: 'github.com/load', href: `/fleet/repositories/${encodeURIComponent(key)}`,
+          status: 'unknown', services: 2,
+          repositoryFacts: { caller, callerReason: 'synthetic', plan: { state: 'unknown' }, services: ['a', 'b'], servicesTotal: 2, owners: ['team:load'], provenance: 'attested', gap: caller === 'none' },
+        };
+      });
+      const [workflow, old, none, unknown] = split(25000, 4);
+      doc.entities = entities;
+      doc.total = 25000; doc.count = entities.length; doc.offset = offset; doc.limit = limit;
+      doc.truncated = true; doc.nextOffset = offset + limit;
+      doc.aggregate = { repositories: { byCaller: { workflow, old, none, unknown }, byPlan: { clear: 0, blocked: 0, unverified: 0, none: 0, unknown: 25000 }, gaps: none, attested: 25000, inferred: 0, servicesWithoutRepository: 0 } };
+      return { status: res.status, body: JSON.stringify(doc), contentType: res.contentType };
+    }
+
     if (path.split('?')[0] === '/api/fleet/entities') {
       const entities = [];
       for (let i = 0; i < limit; i++) entities.push(ref(offset + i, 'service'));
@@ -223,6 +243,23 @@ test.describe('Product lists stay bounded and honest at scale', () => {
     expect(Math.abs(second - first.nodes)).toBeLessThan(first.nodes * 0.25);
   });
 
+  test('a 25,000-repository answer renders one page of cards, states the true total and pages forward', async ({ page }) => {
+    await page.addInitScript(() => { (window as unknown as { __pactoScale: string }).__pactoScale = 'large'; });
+    const first = await record(page, 'repository lens, 25k population', async () => {
+      await page.goto('/#/fleet/services?tab=repos');
+      await expect(page.getByTestId('repository-card')).toHaveCount(PAGE_SIZE, { timeout: 30000 });
+    });
+    await expect(page.getByText(/Showing\s+1[–-]25\s+of\s+25,000/)).toBeVisible();
+    // The answer and the segments count the whole match, never the page.
+    await expect(page.getByTestId('repository-answer')).toContainText('25,000 repositories');
+    await expect(page.locator('[data-seg="gap"] .rl-n')).toHaveText('6,250');
+    await page.getByTestId('repo-next').click();
+    await expect(page.getByText(/Showing\s+26[–-]50\s+of\s+25,000/)).toBeVisible();
+    await expect(page.getByTestId('repository-card')).toHaveCount(PAGE_SIZE);
+    const second = await page.evaluate(() => document.querySelectorAll('*').length);
+    expect(Math.abs(second - first.nodes)).toBeLessThan(first.nodes * 0.25);
+  });
+
   test('a 25,000-item attention backlog lists thirty at a time beside the map', async ({ page }) => {
     await page.addInitScript(() => { (window as unknown as { __pactoScale: string }).__pactoScale = 'large'; });
     await record(page, 'attention backlog, 25k population', async () => {
@@ -325,5 +362,9 @@ test.describe('Hostile identities render as text and keep their key', () => {
     await encoded.click();
     // Decoded exactly once: a second decode would silently turn this into "already/encoded".
     await expect(page.locator('h1')).toHaveText('Service: domain-x/already%2Fencoded');
+
+    // 508-S9: a repository key is one whole escaped segment too, decoded exactly once.
+    await page.goto(`/#/fleet/repositories/${encodeURIComponent('github.com/acme/a%2Fb')}`);
+    await expect(page.locator('h1')).toHaveText('Repository: github.com/acme/a%2Fb');
   });
 });

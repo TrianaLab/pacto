@@ -68,7 +68,7 @@ func main() {
 
 	// nil UI fs: the static host serves the UI, and every answer comes from the
 	// fleet snapshot built below out of the embedded contracts — no OCI, no server.
-	opts := dashboard.Options{Version: version} // version is surfaced via /health → shown in the navbar
+	opts := dashboard.Options{Version: version, Badges: demoBadges} // version is surfaced via /health → shown in the navbar
 
 	// Wire the operational graph (fleet) and impact provider from the embedded
 	// bundles + deterministic targets, so the Operational Graph and Impact pages
@@ -134,6 +134,10 @@ func main() {
 	// Its Argo CD and Cluster API know three candidate clusters; the Argo CD
 	// group hands out the generated ApplicationSet.
 	opts.ClusterInstall = demoClusterInstall
+	// What makes its offerings (source_producers.go): the block routes over
+	// an in-tab registry of two producers, one missing on eu-prod where
+	// postgresql's prod needs it.
+	opts.Blocks = demoBlockKernel()
 	if opts.InstallationConfig, err = demoInstallationConfig(); err != nil {
 		panic(err)
 	}

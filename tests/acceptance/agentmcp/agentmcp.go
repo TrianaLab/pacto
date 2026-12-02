@@ -1,0 +1,230 @@
+// Package agentmcp is the agent the kind e2e drives: an MCP client over the
+// streamable HTTP transport that carries one bearer token, calls tools and
+// prompts, waits for resource updates and decodes catalog refusals. It
+// records every tool call with the size of its answer against the cap the
+// committed budget table gives that tool.
+//
+// An answer's size is the length of the CallToolResult as JSON (its text
+// content plus its structured content), the measure the budget table names
+// (defaults.answerBytesMeasures in pkg/fleet/budgets.json).
+//
+// The agent holds nothing but its token and the endpoint: no cluster client, no
+// process, no other HTTP call.
+package agentmcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// Session is one agent connection.
+type Session struct {
+	cs      *mcpsdk.ClientSession
+	budgets Budgets
+	// Calls is every tool call, in order.
+	Calls    []Call
+	readOnly map[string]bool // tool -> annotated read-only, read once from tools/list
+	updates  chan *mcpsdk.ResourceUpdatedNotificationParams
+}
+
+// Answer is a tool's answer: its structured content as JSON (nil when it
+// has none), its text content, whether it is an error result and the
+// catalog refusal it carries.
+type Answer struct {
+	Structured json.RawMessage
+	Text       string
+	IsError    bool
+	Refusal    *Refusal
+}
+
+// bearer sets the Authorization header on every request.
+type bearer struct {
+	token string
+	next  http.RoundTripper
+}
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	return b.next.RoundTrip(r)
+}
+
+// Dial connects to the MCP endpoint url with token as client, the
+// implementation name the server records as the agent's client.
+func Dial(ctx context.Context, url, token, client string, b Budgets) (*Session, error) {
+	s := &Session{budgets: b, updates: make(chan *mcpsdk.ResourceUpdatedNotificationParams, 256)}
+	c := mcpsdk.NewClient(&mcpsdk.Implementation{Name: client, Version: "e2e"}, &mcpsdk.ClientOptions{
+		ResourceUpdatedHandler: func(_ context.Context, req *mcpsdk.ResourceUpdatedNotificationRequest) {
+			select {
+			case s.updates <- req.Params:
+			default: // ponytail: a full buffer drops the update; 256 unread updates is a stuck test anyway
+			}
+		},
+	})
+	hc := &http.Client{Transport: bearer{token: token, next: http.DefaultTransport}}
+	cs, err := c.Connect(ctx, &mcpsdk.StreamableClientTransport{Endpoint: url, HTTPClient: hc}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("dialing %s: %w", url, err)
+	}
+	s.cs = cs
+	return s, nil
+}
+
+// Close ends the session.
+func (s *Session) Close() error { return s.cs.Close() }
+
+// Tools lists the names of the tools the server serves, and keeps which
+// of them it annotates read-only.
+func (s *Session) Tools(ctx context.Context) ([]string, error) {
+	var names []string
+	ro := map[string]bool{}
+	for t, err := range s.cs.Tools(ctx, nil) {
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, t.Name)
+		ro[t.Name] = t.Annotations != nil && t.Annotations.ReadOnlyHint
+	}
+	s.readOnly = ro
+	return names, nil
+}
+
+// Call calls tool with args and records it. A tool error result is an
+// answer, never an error: its refusal is in Answer.Refusal.
+func (s *Session) Call(ctx context.Context, tool string, args any) (Answer, error) {
+	if s.readOnly == nil {
+		if _, err := s.Tools(ctx); err != nil {
+			return Answer{}, err
+		}
+	}
+	res, err := s.cs.CallTool(ctx, &mcpsdk.CallToolParams{Name: tool, Arguments: args})
+	if err != nil {
+		return Answer{}, fmt.Errorf("%s: %w", tool, err)
+	}
+	whole, err := json.Marshal(res)
+	if err != nil {
+		return Answer{}, fmt.Errorf("%s: %w", tool, err)
+	}
+	budget := s.budgets.capFor(tool, isFull(args))
+	s.Calls = append(s.Calls, Call{Tool: tool, Bytes: len(whole), Budget: budget, Over: budget > 0 && len(whole) > budget,
+		Unbudgeted: budget == 0 && s.readOnly[tool]})
+	a := Answer{IsError: res.IsError}
+	var texts []string
+	for _, c := range res.Content {
+		if t, ok := c.(*mcpsdk.TextContent); ok {
+			texts = append(texts, t.Text)
+		}
+	}
+	a.Text = strings.Join(texts, "\n")
+	if res.StructuredContent != nil {
+		if a.Structured, err = json.Marshal(res.StructuredContent); err != nil {
+			return a, fmt.Errorf("%s: %w", tool, err)
+		}
+		var sc struct {
+			Refusal *Refusal `json:"refusal"`
+		}
+		if json.Unmarshal(a.Structured, &sc) == nil {
+			a.Refusal = sc.Refusal
+		}
+	}
+	return a, nil
+}
+
+// isFull reports whether args ask for detail full, the larger cap.
+func isFull(args any) bool {
+	raw, _ := json.Marshal(args) //nolint:errchkjson // tool arguments are JSON by construction
+	var m struct {
+		Detail string `json:"detail"`
+	}
+	_ = json.Unmarshal(raw, &m)
+	return m.Detail == "full"
+}
+
+// toolName is a Pacto tool name in a prompt's text; a name right after
+// "does not serve " is one the prompt says this server lacks.
+var toolName = regexp.MustCompile(`(does not serve )?\bpacto_[a-z_]+[a-z]`)
+
+// Prompt reads the prompt name with args and returns the tools its
+// messages name, in order and once each, leaving out the ones it says this
+// server does not serve.
+func (s *Session) Prompt(ctx context.Context, name string, args map[string]string) ([]string, error) {
+	res, err := s.cs.GetPrompt(ctx, &mcpsdk.GetPromptParams{Name: name, Arguments: args})
+	if err != nil {
+		return nil, fmt.Errorf("prompt %s: %w", name, err)
+	}
+	var tools, absent []string
+	for _, m := range res.Messages {
+		t, ok := m.Content.(*mcpsdk.TextContent)
+		if !ok {
+			continue
+		}
+		for _, hit := range toolName.FindAllStringSubmatch(t.Text, -1) {
+			tool := strings.TrimPrefix(hit[0], hit[1])
+			if hit[1] != "" {
+				absent = append(absent, tool)
+			} else if !slices.Contains(tools, tool) {
+				tools = append(tools, tool)
+			}
+		}
+	}
+	return slices.DeleteFunc(tools, func(t string) bool { return slices.Contains(absent, t) }), nil
+}
+
+// errNoUpdate is a wait that ended with no matching update.
+var errNoUpdate = errors.New("no matching resource update")
+
+// WaitUpdated subscribes to uri and waits up to timeout for an update whose
+// changes name match, as their operation or their correlation id, and
+// returns that update's _meta. Updates naming anything else are dropped.
+func (s *Session) WaitUpdated(ctx context.Context, uri, match string, timeout time.Duration) (json.RawMessage, error) {
+	if err := s.cs.Subscribe(ctx, &mcpsdk.SubscribeParams{URI: uri}); err != nil {
+		return nil, fmt.Errorf("subscribing to %s: %w", uri, err)
+	}
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-deadline.C:
+			return nil, fmt.Errorf("%w on %s for %s within %s", errNoUpdate, uri, match, timeout)
+		case u := <-s.updates:
+			if u.URI != uri {
+				continue
+			}
+			raw, err := json.Marshal(u.Meta)
+			if err != nil {
+				return nil, err
+			}
+			if names(raw, match) {
+				return raw, nil
+			}
+		}
+	}
+}
+
+// notice is one change an update's _meta lists.
+type notice struct {
+	Operation     string `json:"operation"`
+	CorrelationID string `json:"correlationId"`
+}
+
+// names reports whether an update's _meta names match among its changes.
+func names(meta json.RawMessage, match string) bool {
+	var m struct {
+		Changes struct {
+			Changes []notice `json:"changes"`
+		} `json:"pacto/changes"`
+	}
+	_ = json.Unmarshal(meta, &m)
+	return slices.ContainsFunc(m.Changes.Changes, func(c notice) bool { return c.Operation == match || c.CorrelationID == match })
+}

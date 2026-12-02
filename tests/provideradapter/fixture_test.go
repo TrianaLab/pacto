@@ -47,7 +47,7 @@ func newFixture(t *testing.T, env Env) Adapter {
 }
 
 func (a *fixtureAdapter) Handle(ctx context.Context) error {
-	intents, _, err := a.reader.ListProvisionIntents(ctx, a.env.Records, a.env.Cluster, a.verify, a.last)
+	intents, _, err := a.reader.ListProvisionIntents(ctx, a.env.Records, delivery.ProvisionIntentStream(a.env.Cluster), a.verify, a.last)
 	for _, si := range intents {
 		for _, c := range si.Intent.Changes {
 			if err := a.report(ctx, si.Intent, c); err != nil {
@@ -149,7 +149,7 @@ func fleetEntity(t *testing.T, w *World) string {
 	session, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), ct, nil)
 	must(t, err)
 	t.Cleanup(func() { _ = session.Close() })
-	res, err := session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_fleet_entity", Arguments: map[string]any{"kind": "service", "key": Consumer}})
+	res, err := session.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: "pacto_fleet_entity", Arguments: map[string]any{"kind": "service", "key": Consumer, "detail": "full"}})
 	must(t, err)
 	var b strings.Builder
 	for _, c := range res.Content {

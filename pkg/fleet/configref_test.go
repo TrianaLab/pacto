@@ -147,3 +147,32 @@ func TestFleetRevisionCarriesParameterCode(t *testing.T) {
 	}
 	t.Fatalf("findings:\n%s", findingMessages(rev))
 }
+
+// envOfferingOrders is orders declaring environment pr-482 built from the
+// offering at ref, with no configuration ref.
+func envOfferingOrders(t *testing.T, ref string) RawRevision {
+	t.Helper()
+	y := fmt.Sprintf("pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nenvironments:\n  - {name: pr-482, offering: {ref: %q, compatibility: ^1.0.0}}\n", ref)
+	return RawRevision{Bundle: &contract.Bundle{Contract: mustParse(t, y), RawYAML: []byte(y), FS: fstest.MapFS{}}, Digest: refDigest("orders")}
+}
+
+// TestEnvironmentOfferingIsNotAConfigEdge: an environment's offering makes
+// no configuration-reference edge.
+func TestEnvironmentOfferingIsNotAConfigEdge(t *testing.T) {
+	snap := refSnap(t, pgProvider(t), envOfferingOrders(t, "oci://r/pg@"+refDigest("pg")))
+	for _, rel := range snap.Relationships {
+		if rel.Type == RelationshipConfigRef {
+			t.Fatalf("config edge %+v", rel)
+		}
+	}
+}
+
+// TestSnapshotResolverResolvesEnvironmentOffering: the fleet resolves an
+// environment's offering ref like a configuration's.
+func TestSnapshotResolverResolvesEnvironmentOffering(t *testing.T) {
+	snap := refSnap(t, pgProvider(t), envOfferingOrders(t, "oci://r/pg@"+refDigest("pg")))
+	r := snapshotResolver{snap: snap, root: revisionOf(t, snap, "orders").Key}
+	if b, err := r.ResolveBundle(t.Context(), "oci://r/pg@"+refDigest("pg")); err != nil || b.Contract.Service.Name != "pg" {
+		t.Fatalf("resolve = %v, %v", b, err)
+	}
+}

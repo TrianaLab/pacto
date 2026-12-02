@@ -342,6 +342,23 @@
         "caConfigMap": {
           "type": "string",
           "description": "ConfigMap holding ca.crt, the CAs the hub's certificate may chain to."
+        },
+        "publicURL": {
+          "type": "string",
+          "description": "The https:// URL a cluster an environment offering produces dials this hub at; empty uses the first dashboard Ingress host.",
+          "pattern": "^(https://.+)?$"
+        },
+        "publicCAConfigMap": {
+          "type": "string",
+          "description": "The name of the ConfigMap holding ca.crt for publicURL that the organization provisions in each produced cluster."
+        },
+        "memberRecorderKeySecret": {
+          "type": "string",
+          "description": "The name of a Secret (key key.pem, an Ed25519 key) the organization provisions in pacto-environments for each produced cluster's delivery recorder."
+        },
+        "memberEvidenceTrustSecret": {
+          "type": "string",
+          "description": "The name of a Secret of trusted producer public keys the organization provisions in pacto-environments for each produced cluster's Evidence Server."
         }
       }
     },
@@ -521,6 +538,42 @@
             }
           }
         },
+        "environments": {
+          "description": "Environments built from offerings (profile idp only): the ProviderConfigs Pacto may read to check their targets and those allowed static keys.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "providerConfigResources": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["group", "resource"],
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "maxLength": 253,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
+                    "not": { "enum": ["secrets.crossplane.io", "kubernetes.crossplane.io", "kubernetes.m.crossplane.io"] }
+                  },
+                  "resource": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+                }
+              }
+            },
+            "allowStaticCredentials": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
+            },
+            "unattendedTargets": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
+            },
+            "maxUnattendedPerOwner": { "type": "integer", "minimum": 0, "maximum": 1000 }
+          }
+        },
         "member": {
           "description": "The operator chart a member environment installs inside itself (profile idp only).",
           "type": "object",
@@ -565,6 +618,100 @@
               "description": "Resource requests and limits for the provider adapter container"
             }
           }
+        }
+      }
+    },
+    "producers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "installer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Run Pacto's producer installer under profile idp while pkg.crossplane.io/v1 is served; needs registry."
+            },
+            "publishers": {
+              "type": "array",
+              "description": "The signers trusted for the kind producer; empty trusts none.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["issuer", "subject"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "issuer": { "type": "string", "minLength": 1 },
+                  "subject": { "type": "string", "pattern": "^\\^.*\\$$" }
+                }
+              }
+            },
+            "resources": {
+              "allOf": [{ "$ref": "#/$defs/cpuMemory" }],
+              "description": "Resource requests and limits for the producer installer container"
+            }
+          }
+        }
+      }
+    },
+    "blocks": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The publishers and catalogs this installation trusts for building blocks, rendered into the ConfigMap <fullname>-blocks.",
+      "properties": {
+        "publishers": {
+          "type": "array",
+          "maxItems": 32,
+          "description": "Publishers whose blocks are accepted on import: {identity, issuer} keyless or {key} a PEM public key, with optional kinds. Empty trusts no publisher.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "identity": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
+              "issuer": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
+              "key": { "type": "string", "maxLength": 8192, "pattern": "^-----BEGIN PUBLIC KEY-----" },
+              "kinds": { "type": "array", "maxItems": 14, "uniqueItems": true, "description": "The block kinds this publisher is trusted for. Empty trusts it for every kind but producer packages, which it must list.", "items": { "enum": ["service", "offering", "golden-path", "environment-offering", "ladder", "policy", "agent-access", "settings", "adoption", "source", "producer", "cluster-member", "catalog", "placement"] } }
+            },
+            "oneOf": [
+              { "required": ["identity", "issuer"], "not": { "required": ["key"] } },
+              { "required": ["key"], "not": { "anyOf": [{ "required": ["identity"] }, { "required": ["issuer"] }] } }
+            ]
+          }
+        },
+        "catalogs": {
+          "type": "array",
+          "maxItems": 16,
+          "description": "Catalogs blocks are listed from: {name, ref, identity, issuer}; each entry is still judged by publishers.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "ref", "identity", "issuer"],
+            "properties": {
+              "name": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" },
+              "ref": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^(oci://)?[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(:[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$"
+              },
+              "identity": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
+              "issuer": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\x00-\\x1f\\x7f]+$" }
+            }
+          }
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The data source settings, rendered with the building-block trust list into the ConfigMap <fullname>-blocks.",
+      "properties": {
+        "allowedHosts": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "description": "Hosts a data source URL may name: a host or *.<domain>, with an optional :port.",
+          "items": {"type": "string", "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?(:[0-9]{1,5})?$"}
         }
       }
     },
@@ -925,6 +1072,14 @@
           "type": "string",
           "enum": ["auto", "none"],
           "description": "The organization index the dashboard reads: auto reads <registry>/pacto-index when registry is set, none reads none."
+        },
+        "badges": {
+          "type": "array",
+          "description": "Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none.",
+          "items": {
+            "type": "string",
+            "pattern": "^(team|dri|service):[^,\\s]+$"
+          }
         },
         "stats": {
           "type": "object",
@@ -1374,6 +1529,31 @@
             "retireAfter": {
               "type": "string",
               "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"
+            },
+            "offerings": {
+              "type": "object",
+              "propertyNames": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["ref", "compatibility"],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "compatibility": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "values": {
+                    "type": "object"
+                  }
+                }
+              }
             }
           }
         },

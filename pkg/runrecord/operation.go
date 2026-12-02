@@ -194,7 +194,7 @@ func validateNoCIFields(r Record) error {
 		{"bundleDigest", r.BundleDigest != ""}, {"deployDigest", r.DeployDigest != ""},
 		{"classification", r.Classification != ""}, {"gate", r.Gate != nil}, {"consumers", r.Consumers != nil},
 		{"completeness", r.Completeness != ""}, {"asOf", r.AsOf != nil},
-		{"repository", r.Repository != ""}, {"ciRunUrl", r.CIRunURL != ""},
+		{"repository", r.Repository != ""}, {"ref", r.Ref != ""}, {"ciRunUrl", r.CIRunURL != ""},
 	})
 }
 

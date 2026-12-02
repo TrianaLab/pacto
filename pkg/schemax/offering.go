@@ -108,6 +108,11 @@ var AllowedListNames = []string{AllowedDomains, AllowedIssuers, AllowedIdentityP
 // configuration's name. JSON Schema validation ignores it.
 const DependencyKeyword = "x-pacto-dependency"
 
+// BelowKeyword, on a numeric property, names a sibling property its value
+// must stay below, each read with its default when unset. JSON Schema
+// validation ignores it.
+const BelowKeyword = "x-pacto-below"
+
 // RefusalKeyword, on a then subschema, names the refusal code a value that
 // fails that subschema gets instead of the generic one; the node's
 // description is the next step. Its value is a code of the parameters
@@ -127,6 +132,16 @@ func Dependency(node map[string]any) (offering string, ok bool) {
 	offering, _ = node[DependencyKeyword].(string)
 	return offering, dnsLabel.MatchString(offering)
 }
+
+// Below is the sibling property node's value must stay below, when it names
+// one by a property name.
+func Below(node map[string]any) (sibling string, ok bool) {
+	sibling, _ = node[BelowKeyword].(string)
+	return sibling, propertyName.MatchString(sibling)
+}
+
+// propertyName is a parameter name a keyword may name.
+var propertyName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}$`)
 
 // Refusal is the code and next step a value failing node gets, when node
 // names a code of the parameters family.

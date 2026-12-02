@@ -576,6 +576,29 @@ Under `profile: idp` with Flux, the promoter also creates the pointers, the
 deployer account and the namespaces a service needs. See
 [Delivery reference: platform mode](#delivery-platform).
 
+### Rungs built from offerings
+
+Under `profile: idp` a rung can come with its own cluster. List it in
+`delivery.environments.offerings`, by rung name, with the same
+`{ref, compatibility, values}` a contract's `environments[].offering` takes:
+
+```yaml
+delivery:
+  environments:
+    offerings:
+      staging:
+        ref: oci://ghcr.io/acme/environment-cloud@sha256:<digest>
+        compatibility: ^1.0.0
+        values: {target: dev-eu}
+```
+
+The offering must declare that it produces a cluster. The promoter plans each
+rung as a provision Operation with no Stage, and a person approves it, since a
+rung is persistent. Once the produced cluster reports Ready it joins the hub
+as a member, and deliveries into the rung wait until it is ready. A contract
+may not take the name of a rung. See
+[Environment compositions](#environment-compositions).
+
 ### Retirement and events
 
 A Stage Pacto created is retired `delivery.environments.retireAfter` (default
@@ -618,6 +641,227 @@ predicate:
       environments: ["*"]
       namespace: "{service}-{environment}"
 ```
+
+## Environment compositions { #environment-compositions }
+
+An environment offering produces a cluster. A service names it in
+`environments[].offering`, Pacto plans the environment with
+`pacto block plan environment-offering/<name>`, and once the produced cluster
+reports Ready it joins the hub as a member. The starter catalog ships one
+environment offering, `vcluster`, which runs on any cluster with no cloud
+account. Cloud compositions live on this page only: copy one and adapt it.
+
+### Declare and plan an environment
+
+A service asks for a preview in its contract (`pactoVersion: "2.6"`):
+
+```yaml
+environments:
+  - name: pr-482
+    lifetime: temporary
+    expires: "2026-11-30T18:00:00Z"
+    offering:
+      ref: oci://ghcr.io/acme/environment-vcluster@sha256:<digest>
+      compatibility: ^1.0.0
+      values: {target: in-cluster}
+```
+
+Once the platform accepts that revision, plan and publish the environment as
+a block:
+
+```sh
+pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
+pacto block publish environment-offering/pr-482 --registry ghcr.io/acme
+```
+
+The plan is one provision Operation with the offering pinned, its values
+checked against the offering's closed parameters and the impact and
+destructive gates. A temporary, non-production environment on a target in
+`idp.environments.unattendedTargets`, or on one that needs no ProviderConfig,
+proceeds with no person; production, a rung and any other target wait for a
+person. An agent drafts the same request with `pacto_edit add_environments`
+and `pacto_block_plan`. A rung of the installation ladder comes from the chart
+value `delivery.environments.offerings` instead
+([Delivery reference: environments](#rungs-built-from-offerings)).
+An environment nothing declares is refused with `EnvironmentNotDeclared`.
+
+### What every environment offering exposes
+
+Pacto reads version 1 of the cluster interface and checks it when the
+platform accepts the offering:
+
+- The XRD carries the annotation `pacto.trianalab.io/produces: cluster`.
+- Its status types `cluster.uid`, `cluster.oidcIssuer` and
+  `cluster.memberKeyID` as strings. `uid` and `memberKeyID` are the cluster
+  id and installation key the member Pacto inside the produced cluster
+  publishes in its `pacto-operator-detected` ConfigMap; the composition
+  reads them from there.
+- Its Composition composes the Secret `<environment>-kubeconfig` with the
+  key `kubeconfig`. A v2 XRD lists no `connectionSecretKeys`, so it names
+  the key in the annotation `pacto.trianalab.io/connection-secret-keys`.
+
+An offering that misses a field is refused with `ClusterInterfaceMissing`.
+Pacto names the Secret and never reads it.
+
+### What the member baseline carries
+
+Under a hub the operator writes the EnvironmentConfig `pacto-member-baseline`
+with names and public values only: the hub URL, its registry, the names of
+the hub's CA ConfigMap and the registry pull Secret, the publisher rule, the
+signed delivery policy with its signers' public keys and, when the hub
+verifies publishers against a private Sigstore root, `trustedRootRef.secret`.
+The organization provisions what the baseline names: the CA ConfigMap and the
+pull Secret in the produced cluster, and the trusted-root Secret (key
+`trusted_root.json`) in the namespace of the composite. The composition
+passes the trusted root and the policy to the member chart
+(`delivery.publishers.trustedRoot`, `policy` and `policySigners`), so the
+member accepts the same publishers as the hub and the OCIRepositories its
+Pacto creates verify against the same root. The vcluster composition
+composes nothing while the Secret it names cannot be read
+(`TrustedRootUnread`).
+
+### Keys, chart and kubeconfig of a produced cluster
+
+A produced cluster provisions its own offerings, such as an `http-route` or a
+`certificate`, only when its recorder and Evidence Server have keys. Set
+`hub.memberRecorderKeySecret` and `hub.memberEvidenceTrustSecret` and provision
+both Secrets in `pacto-environments`: the recorder's Ed25519 key (key
+`key.pem`) and the trusted producer public keys (`*.pub`). The baseline names
+them as `recorderKeyRef.secret` and `evidenceTrustRef.secret`, and the vcluster
+composition has vcluster sync both into the member by name, without reading
+them. Every produced cluster signs with that one recorder key.
+
+The member chart is pulled from OCI by digest only: set
+`idp.member.chartDigest` on the hub. Without it the vcluster composition
+composes nothing (`MemberChartUnpinned`). The admin kubeconfig and its copy
+`<environment>-kubeconfig` stay in the namespace of the composite, where
+Pacto reads no Secret; the composition binds only its installer
+ServiceAccount there.
+
+### The vcluster reference composition
+
+The [starter catalog](../../contract-reference/index.md#starter-catalog) ships `vcluster`: a virtual cluster
+inside the hub, so it needs no cloud account and no ProviderConfig. Its one
+target, `in-cluster`, maps to none. The composition installs vcluster and the
+member baseline inside it through Flux: the Pacto operator as a member, the
+gateway and the certificates, so a service previewed there can expose an
+`http-route` with a `certificate`. Accept it like any other offering from the
+catalog.
+
+### A managed cluster in a cloud account
+
+This sketch provisions a managed Kubernetes cluster through your cloud's
+Crossplane provider. The `target` parameter is the closed list of places the
+cluster may be created: each value names one ProviderConfig, which the
+platform admin creates with federated identity.
+
+```yaml
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: managedclusters.platform.acme.io
+  annotations:
+    pacto.trianalab.io/produces: cluster
+    pacto.trianalab.io/connection-secret-keys: kubeconfig
+spec:
+  group: platform.acme.io
+  names: {kind: ManagedCluster, plural: managedclusters}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [target]
+              properties:
+                target: {type: string, enum: [dev-eu, prod-eu]}
+            status:
+              type: object
+              properties:
+                cluster:
+                  type: object
+                  properties:
+                    uid: {type: string}
+                    oidcIssuer: {type: string}
+                    memberKeyID: {type: string}
+```
+
+The offering's configuration schema marks `target`, so Pacto checks each
+ProviderConfig before a plan uses it:
+
+```json
+{
+  "target": {
+    "type": "string",
+    "enum": ["dev-eu", "prod-eu"],
+    "x-pacto-tier": "contract",
+    "x-pacto-provider-config": {"apiVersion": "aws.upbound.io/v1beta1", "kind": "ProviderConfig"}
+  }
+}
+```
+
+The Composition sets `providerConfigRef.name` of every managed resource to
+`spec.target`, composes the kubeconfig Secret from the cluster's connection
+details, installs the Pacto operator chart in the new cluster as the
+vcluster composition does (a Flux HelmRelease through that kubeconfig, with
+the values of the EnvironmentConfig `pacto-member-baseline`) and reads the
+member's `pacto-operator-detected` ConfigMap back with an observe-only
+object into `status.cluster`.
+
+### Credentials stay with the organization
+
+Pacto never holds a cloud credential. The platform admin creates each
+ProviderConfig with a federated credential source, such as `IRSA`,
+`WebIdentity`, `PodIdentity` or `InjectedIdentity`, and lists its resource in
+the chart value `idp.environments.providerConfigResources` so Pacto may read
+its name and `spec.credentials.source`. A ProviderConfig that is missing
+makes its target unavailable (`ProviderConfigMissing`). Under profile `idp` a
+ProviderConfig with `source: Secret` is refused (`StaticCredentialsRefused`)
+unless `idp.environments.allowStaticCredentials` lists it.
+
+The provider's identity needs only the permissions the managed cluster
+takes. A minimal AWS policy for the sketch above:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": ["eks:CreateCluster", "eks:DescribeCluster", "eks:DeleteCluster", "eks:TagResource",
+               "eks:CreateNodegroup", "eks:DescribeNodegroup", "eks:DeleteNodegroup", "iam:PassRole"],
+    "Resource": "*"
+  }]
+}
+```
+
+To federate it, trust the hub cluster's OIDC issuer for the provider's
+ServiceAccount: create an IAM OIDC identity provider for the issuer URL, a
+role with that policy whose trust policy names the provider's ServiceAccount
+as `sub`, and a ProviderConfig with `credentials.source: IRSA` that the
+provider's DeploymentRuntimeConfig annotates with the role ARN.
+
+Pacto writes only Kubernetes claims, the EnvironmentConfig
+`pacto-member-baseline` and join records. It never holds cloud credentials.
+
+### What retires and what orphans
+
+When a temporary environment's `expires` passes, the promoter plans its
+delete and runs it with no person when every declaration that shares it is
+temporary and expired, it was created temporary and it is not production.
+Every other delete, such as a persistent environment a revision stops
+declaring, waits for a person (`EnvironmentDeleteNeedsPerson`). Stateful
+resources the composition created are orphaned (`deletionPolicy: Orphan`),
+so their data stays in the provider's account. After the composite is gone the
+produced cluster leaves the hub as a member.
+
+Every code above is in the [refusal reference](../../refusal-reference.md#provision).
+For the provision Operation itself, see
+[Create infrastructure](../../provision-infrastructure.md).
 
 ## Platform mode: Stages and Flux objects { #delivery-platform }
 
@@ -2533,6 +2777,7 @@ Every record has `version`, `id`, `kind`, `service`, `pactoVersion` and
 | `pactoVersion` | string | always | the Pacto release that wrote the record, for example `4.6.0` or `dev`. It is distinct from the contract's `pactoVersion` | none |
 | `recordedAt` | string | always | when the record was written, RFC 3339 in UTC to the second | none |
 | `repository` | string | when named | see [context fields](#context-fields) | only when listed in `--stats-context` |
+| `ref` | string | when named | the CI ref the run checked, for example `refs/heads/main` or `refs/pull/88`; see [context fields](#context-fields). A Pacto release that predates the key counts a record with `ref` as malformed | only when listed in `--stats-context` |
 | `ciRunUrl` | string | when named | see [context fields](#context-fields) | only when listed in `--stats-context` |
 | `environment` | string | when named | see [context fields](#context-fields); on an operation record, the environment its Stage delivers to | only when listed in `--stats-context`; on an operation record, its Stage's environment |
 | `actorClass` | string | when set | `controller`, `agent`, `human` or `break-glass`, never a name. A CI or coverage record carries `agent` when `PACTO_AGENT` was set; an operation record, the class of who raised the operation | the class, never a name |
@@ -2558,7 +2803,7 @@ it concludes. Its `id` is the operation's Kubernetes UID: a record published
 twice is two referrers with one `id`, which readers count once. Its `outcome` is the operation's outcome: `Succeeded`,
 `Failed`, `Errored`, `Cancelled`, `Expired`, `Rejected`, `Superseded` or
 `Witnessed`. An operation record never holds the CI-only keys above
-(`oldRevision` through `asOf`, `repository` and `ciRunUrl`), and a CI record
+(`oldRevision` through `asOf`, `repository`, `ref` and `ciRunUrl`), and a CI record
 never holds the keys below.
 
 | Key | Type | Present | Holds | Personal data |
@@ -2707,6 +2952,7 @@ command. It has no effect unless `--stats-registry` or `--stats-file` is set.
 | --- | --- | --- |
 | `repository` | `repository` | `GITHUB_REPOSITORY`, else `CI_PROJECT_PATH` |
 | `run-url` | `ciRunUrl` | `$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID`, else `CI_JOB_URL` |
+| `ref` | `ref` | `GITHUB_REF`, with a pull request's `refs/pull/<n>/merge` read as `refs/pull/<n>`; else `refs/merge-requests/$CI_MERGE_REQUEST_IID`, `refs/tags/$CI_COMMIT_TAG` or `refs/heads/$CI_COMMIT_REF_NAME` |
 | `environment` | `environment` | none: write `environment=<name>` |
 
 `run-url` keeps only an `http` or `https` URL with a host, and drops its query
@@ -3512,6 +3758,29 @@ apply only to a contract that declares no `publish` section, and
   So does a `BREAKING` change whose new version a consumer's range does not
   accept; a `compatibility: unknown` range never counts as accepting. A
   dependency cycle publishes in name order.
+
+### Publish into an environment
+
+`pacto ci --publish --environment pr-482` publishes into a declared
+environment: a temporary one a contract declares on an environment offering
+(`environments[].offering`) or a rung of the ladder. The config key
+`publish.environment` (or `PACTO_PUBLISH_ENVIRONMENT`) names it too, and so
+does the `trianalab/pacto` GitHub Action's `environment` input on a publish
+run, such as `environment: pr-${{ github.event.number }}` with
+`command: publish`.
+
+- A name no bundle of the run, no newest accepted revision in the registry
+  and no ladder rung declares is refused `EnvironmentNotDeclared` before
+  anything is built. The run never creates an environment: the promoter does,
+  from the accepted declaration.
+- Once published, the run reads the promotion of each deploy artifact into
+  the environment from the hub (the current kubeconfig context, read with
+  `--detected`), the same plan `pacto delivery plan --service --environment`
+  shows. While the environment is not ready it reports
+  `waiting for environment pr-482` with the hold, such as `READINESS_UNKNOWN`.
+- Once ready, the row names the command a person confirms the promotion with.
+  After `--wait` (default 15 minutes), or with no hub to read, the run exits
+  `1` with `held:` and why.
 
 ### Reproducible builds
 

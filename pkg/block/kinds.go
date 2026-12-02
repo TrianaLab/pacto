@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -21,7 +22,8 @@ type KindSpec struct {
 	// Document is the closed JSON Schema of the kind's document: the
 	// newest contract schema for the kinds a contract describes.
 	Document []byte
-	// Adapter is who applies the kind: "promoter", "crossplane" or "none".
+	// Adapter is who applies the kind: "promoter", "crossplane", "operator"
+	// or "none".
 	Adapter  string
 	Consumed bool
 	// SchemaSource is where the kind's schema of truth lives and Schema
@@ -49,17 +51,26 @@ type KindSpec struct {
 	Person func(Change) []refusal.Code
 	// AuditPredicate is the predicate type of the record a publish writes.
 	AuditPredicate string
+	// EditPaths are the dotted paths of the kind's document a change sets
+	// with Edit.Set, each <name> one segment; none takes no Set.
+	EditPaths []string
+	// Live says the kind's planner reads what runs: a draft may start from
+	// the running values (Start.AdoptLive) and reset keys to their
+	// defaults (Edit.Reset).
+	Live bool
 	// NA is why a baseline field does not apply, by field name.
 	NA map[string]string
 	// Pending is the story that fills the row; "" once filled.
 	Pending string
 }
 
-// predicateSigned is the predicate the publishes of the kernel's kinds
-// write (a person's signature of the version: an offering is accepted
-// through the declare engine), spelled here so the kernel imports no
-// delivery package.
-const predicateSigned = "https://sigstore.dev/cosign/sign/v1"
+// The predicates the publishes of the kernel's kinds write, spelled here
+// so the kernel imports no delivery package.
+const (
+	predicateSigned     = "https://sigstore.dev/cosign/sign/v1"
+	predicateAcceptance = "delivery.pacto.trianalab.io/acceptance/v1"
+	predicateProvision  = "delivery.pacto.trianalab.io/provision-intent/v1"
+)
 
 // The reasons the kernel's rows record for fields their owners fill.
 const (
@@ -81,24 +92,46 @@ func Kinds() []KindSpec {
 			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing}},
 		{Kind: KindOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: destructive, SchemaSource: SchemaProducerCRD,
 			Schema: contractSchema, Bindings: offeringBindings, InUse: usesOf(KindOffering), InUseCode: refusal.OfferingInUse, AuditPredicate: predicateSigned,
-			NA: map[string]string{"Schema": "the producer schema: 515-S5b", "Suite": noOwnSuite,
-				"Writes": "the claim kind comes from the producer: 515-S5b", "RBAC": grantsNothing}},
+			NA: map[string]string{"Suite": noOwnSuite, "Writes": "the claim kind comes from each environment's producer", "RBAC": grantsNothing}},
 		{Kind: KindGoldenPath, Document: doc, Adapter: "none", Consumed: true, Person: destructive, SchemaSource: SchemaTemplateVars,
 			Schema: contractSchema, Bindings: templateBindings, InUse: usesOf(KindGoldenPath), InUseCode: refusal.GoldenPathInUse, RetireKeeps: true,
 			AuditPredicate: predicateSigned, Suite: []SuiteCheck{{n: 15, name: "variables render", run: variablesCheck}},
 			NA: map[string]string{"Writes": "a golden path writes nothing to a cluster", "RBAC": grantsNothing}},
-		pending(KindEnvironmentOffering, SchemaProducerCRD, refusal.BlockInUse, "515-S13"),
-		pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"),
+		{Kind: KindEnvironmentOffering, Document: doc, Adapter: "crossplane", Consumed: true, Person: environmentPerson, SchemaSource: SchemaProducerCRD,
+			Schema: contractSchema, Bindings: unbound, InUseCode: refusal.EnvironmentInUse, AuditPredicate: predicateProvision,
+			NA: map[string]string{"Suite": noOwnSuite, "RBAC": grantsNothing,
+				"InUse":  "an environment is deleted once no accepted revision or rung declares it, or its expiry passes; never by a delete of its own",
+				"Writes": "the composite kind comes from the offering's producer"}},
+		withEditPaths(pending(KindLadder, SchemaSettings, refusal.LadderInUse, "511-S9"), LadderEditPaths),
 		pending(KindPolicy, SchemaGateType, refusal.BlockInUse, "511-S9"),
 		pending(KindAgentAccess, SchemaToolList, "", "511-S9"),
 		pending(KindSettings, SchemaSettings, "", "511-S9"),
 		pending(KindAdoption, SchemaContract, refusal.BlockInUse, "511-S9"),
-		pending(KindSource, SchemaConnector, refusal.BlockInUse, "515-S14"),
-		pending(KindProducer, SchemaProducerCRD, refusal.BlockInUse, "515-S5b"),
+		{Kind: KindSource, Document: sourceDocument(), Adapter: "operator", Person: plannerDecides, SchemaSource: SchemaConnector,
+			Schema: func(context.Context, *Kernel, Target) ([]byte, string, error) { return sourceDocument(), "1", nil }, Bindings: unbound,
+			InUse: usesOf(KindSource), InUseCode: refusal.BlockInUse, AuditPredicate: predicateSigned,
+			NA: map[string]string{"Suite": noOwnSuite, "Writes": "a source writes nothing to a cluster: the operator reads it", "RBAC": grantsNothing}},
+		{Kind: KindProducer, Document: producer.SchemaBytes(), Adapter: "producer-installer", Person: destructive, SchemaSource: SchemaProducerCRD,
+			Suite: []SuiteCheck{{n: 15, name: "producer document", run: producerDocCheck}}, InUse: producerInUse, InUseCode: refusal.BlockInUse,
+			Writes: producerWrites(), AuditPredicate: predicateSigned, Schema: producerSchema,
+			NA: map[string]string{"Bindings": "a producer has no consumer parameters",
+				"RBAC": "the installer's ClusterRole is fixed by the chart (KB-S5-2); the generated grant is the cloud policy"}},
 		pending(KindClusterMember, SchemaChartValues, refusal.BlockInUse, "515-S14"),
 		pending(KindCatalog, SchemaConnector, refusal.CatalogInUse, "515-S14"),
 		pending(KindPlacement, SchemaSettings, refusal.EnvironmentInUse, "511-S9"),
 	}
+}
+
+// LadderEditPaths are the paths of the platform map a ladder change sets
+// (DM-28): the offerings and upstreams of an environment, the path and the
+// gates of a named ladder, and the assignment rules.
+var LadderEditPaths = []string{"environments.<env>.offerings", "environments.<env>.upstreams", "ladders.<ladder>.path",
+	"ladders.<ladder>.gates.<segment>", "assignments"}
+
+// withEditPaths is s taking Edit.Set at paths.
+func withEditPaths(s KindSpec, paths []string) KindSpec {
+	s.EditPaths = paths
+	return s
 }
 
 // pending is a row a later story fills: a kind with no in-use code is one
@@ -123,6 +156,20 @@ func contractSchema(_ context.Context, _ *Kernel, t Target) ([]byte, string, err
 	}
 	return doc, v, nil
 }
+
+// environmentPerson is the person rule of an environment: deleting or
+// retiring one needs a person (its plan decides an expiry delete, which
+// needs none).
+func environmentPerson(c Change) []refusal.Code {
+	if c.Action == ActionDelete || c.Action == ActionRetire {
+		return []refusal.Code{refusal.EnvironmentDeleteNeedsPerson}
+	}
+	return nil
+}
+
+// plannerDecides is the person rule of a kind whose planner judges each
+// change against what it read (see [SourcePerson]).
+func plannerDecides(Change) []refusal.Code { return nil }
 
 // destructive is the person rule every kind shares: deleting or retiring a
 // block needs a person.

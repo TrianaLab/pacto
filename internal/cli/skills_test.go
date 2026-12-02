@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	pactomcp "github.com/trianalab/pacto/v4/internal/mcp"
+	"github.com/trianalab/pacto/v4/internal/pactify"
 )
 
 type failWriter struct{}
@@ -37,4 +38,22 @@ func TestAgentContextFileIsCurrent(t *testing.T) {
 	expect(t, err == nil, "read docs/agent-context.txt: %v (run make gen-llms)", err)
 	out, _, err := runRoot(t, defaultDeps(), nil, "skills")
 	expect(t, err == nil && out == string(want), "docs/agent-context.txt is out of date: run make gen-llms")
+}
+
+// TestInitAgentsSectionSaysWhatTheAgentContextSays: the AGENTS.md section
+// pacto init writes and the agent context steer an agent with the same
+// line (Amendment 2026-11-27e), and every tool the section names is one
+// the widest server registers.
+func TestInitAgentsSectionSaysWhatTheAgentContextSays(t *testing.T) {
+	const steer = "Operate through Pacto; use the cluster directly only for break-glass."
+	all, _ := pactomcp.ServedOver("stdio")
+	context := pactomcp.AgentContext(all)
+	if !strings.Contains(pactify.AgentsSection, steer) || !strings.Contains(context, steer) {
+		t.Fatalf("the steering line differs:\n%s\n---\n%s", pactify.AgentsSection, context)
+	}
+	for _, tool := range uiToolName.FindAllString(pactify.AgentsSection, -1) {
+		if !strings.Contains(context, tool) {
+			t.Errorf("AGENTS.md names %s, which no server registers", tool)
+		}
+	}
 }

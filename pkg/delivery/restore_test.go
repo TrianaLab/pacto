@@ -1,6 +1,8 @@
 package delivery
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -99,6 +101,7 @@ func TestRestoreSourceTheOfferingDoesNotOffer(t *testing.T) {
 	for name, in := range map[string]PlanInput{
 		"point in time": restoreIn(snapOnly, RestoreParams{PointInTime: "2026-11-30T10:00:00Z"}, NamespaceView{Exists: true}),
 		"no backup":     restoreIn(pgSchema, RestoreParams{}, NamespaceView{Exists: true}),
+		"snapshot":      restoreIn(strings.Replace(pgRestoreSchema, `["pointInTime","snapshot"]`, `["pointInTime"]`, 1), RestoreParams{Snapshot: "nightly"}, NamespaceView{Exists: true}),
 	} {
 		p := planOf(in)
 		if v := verdictOf(t, p, GateRestore); v.Result != Fail || v.Citation["code"] != string(refusal.RestoreNotAllowed) || p.Predicted != PredictRejected {
@@ -120,6 +123,57 @@ func TestRestoreRefusedBeforeGates(t *testing.T) {
 		if p := planOf(in); p.Predicted != PredictRejected || !strings.HasPrefix(p.Conflicts[0], "NoRestore") {
 			t.Errorf("%+v: plan = %+v", r, p)
 		}
+	}
+	in := restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{})
+	in.Spec.Params.Restore.Configuration = ""
+	if p := planOf(in); p.Predicted != PredictRejected || !strings.HasPrefix(p.Conflicts[0], "NoRestore") {
+		t.Errorf("no configuration: plan = %+v", p)
+	}
+}
+
+// TestRestoreChangeUnknownOrRefused: a running revision Pacto cannot tell
+// or a To it cannot read is unknown; a To that is not running, or a
+// configuration that names no offering, is refused.
+func TestRestoreChangeUnknownOrRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edit func(*PlanInput)
+		want Result
+		code refusal.Code
+	}{
+		{"running unknown", func(in *PlanInput) { in.RunningWhy = "no Pacto" }, Unknown, ""},
+		{"not running", func(in *PlanInput) { in.Running = "reg.example/other@" + c1 }, Fail, refusal.ProvisionNotRunning},
+		{"to unread", func(in *PlanInput) { in.To = Revision{ContractRef: in.To.ContractRef, Err: "registry down"} }, Unknown, ""},
+		{"no offering", func(in *PlanInput) { in.Spec.Params.Restore.Configuration = "cache" }, Fail, refusal.RestoreNotAllowed},
+	} {
+		in := restoreIn(pgRestoreSchema, RestoreParams{}, NamespaceView{Exists: true})
+		tc.edit(&in)
+		v := verdictOf(t, planOf(in), GateRestore)
+		if v.Result != tc.want || tc.code != "" && v.Citation["code"] != string(tc.code) {
+			t.Errorf("%s: restore = %+v", tc.name, v)
+		}
+	}
+}
+
+// TestAssemblePlanInputRestore: a restore reads the revision running in
+// the Stage's environment, its To only when it is that one, and the
+// target namespace; with the running revision unknown it says why.
+func TestAssemblePlanInputRestore(t *testing.T) {
+	to := consumer(c2, "", offeringRef(c3, pgRestoreSchema, true))
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}, Status: StageStatus{Pointer: dA}}
+	src := &fakeSources{to: Revision{Digest: dA, ContractRef: to.ContractRef}, contracts: map[string]Revision{to.ContractRef: to},
+		namespace: NamespaceView{Exists: true, Objects: []string{"Deployment/invoices"}}}
+	spec := OperationSpec{Type: TypeRestore, Facet: FacetRestore, Params: Params{To: to.ContractRef, Restore: &RestoreParams{Configuration: "database"}}}
+	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassHuman, now, false)
+	if err != nil || in.Running != to.ContractRef || in.To.Bundle != to.Bundle || in.RestoreTarget == nil || len(in.RestoreTarget.Objects) != 1 {
+		t.Fatalf("running: got %+v %v", in, err)
+	}
+	stage.Status = StageStatus{}
+	src.read, src.pactosErr = nil, errors.New("forbidden")
+	in, _ = AssemblePlanInput(context.Background(), src, spec, stage, ClassHuman, now, false)
+	if !strings.Contains(in.RunningWhy, "could not be listed: forbidden") || in.To.Bundle != nil || len(src.read) != 0 {
+		t.Fatalf("unknown: got why %q, to %+v, read %v", in.RunningWhy, in.To, src.read)
 	}
 }
 

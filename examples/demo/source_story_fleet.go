@@ -38,5 +38,29 @@ func storyRevisions() ([]fleet.RawRevision, map[string]*contract.Bundle, error) 
 			byRef[r.ContractRef] = r.Bundle
 		}
 	}
+	withStoryProvenance(out)
 	return slices.Clip(out), byRef, nil
+}
+
+// withStoryProvenance signs the newest revision of each story service as its
+// own repository's CI workflow on main would, so the story's CI run records
+// (story.CIRepository) land on a repository the fleet attests.
+func withStoryProvenance(revs []fleet.RawRevision) {
+	newest := map[string]int{}
+	for i, r := range revs {
+		name := r.Bundle.Contract.Service.Name
+		if j, ok := newest[name]; !ok || newer(r, revs[j]) {
+			newest[name] = i
+		}
+	}
+	for name, i := range newest {
+		repo := "https://github.com/" + story.CIRepository(name)
+		subject := repo + "/.github/workflows/ci.yml@" + story.CIRef
+		revs[i].Provenance = &fleet.BundleProvenance{
+			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: subject,
+				Issuer: "https://token.actions.githubusercontent.com", SignerRepository: repo, SignerRef: story.CIRef, Bundles: 1,
+				Reason: "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"},
+			Source: story.Domain, CheckedAt: demoNow(),
+		}
+	}
 }

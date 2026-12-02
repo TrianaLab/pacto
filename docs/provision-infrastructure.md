@@ -186,9 +186,7 @@ flowchart LR
 
 ## Consume it
 
-Find the offering on the Offerings page or with
-`pacto fleet versions postgresql --range '^16.0.0'` (`pacto_fleet_versions`).
-The service's contract references it twice: a dependency carries the version
+Find the offering on the Offerings page. The service's contract references it twice: a dependency carries the version
 range and puts the service in impact answers, and a configuration reference
 carries the request. Set the values once in `values`; an environment file may
 change only the fields the offering marks `tunable`, within their bounds
@@ -212,8 +210,7 @@ configurations:
 ```
 
 `pacto validate` (`pacto_check` for an agent) checks the values against the
-offering's parameters, and fails with `CONFIG_REF_UNRESOLVED` when it cannot fetch the
-offering. `pacto lock` pins the reference to a digest in `pacto.lock`.
+offering's parameters. `pacto lock` pins the reference to a digest in `pacto.lock`.
 
 </section>
 <section data-for="request" data-kicker="Check" markdown>
@@ -277,8 +274,8 @@ On Kubernetes, put that trust config in the operator's trust Secret and set
 
 The Offerings page, `pacto fleet entity offering postgresql` and
 `pacto_fleet_entity` show each consumer's provisioning status per environment,
-with its producer and report time. Unknown means Pacto cannot say, and is
-neither failure nor success. The status is Unknown when:
+with its producer, source and report time. Unknown means Pacto cannot say,
+and is neither failure nor success. The status is Unknown when:
 
 - no provider has reported for that use;
 - the newest report is older than 24 hours or about an older revision;
@@ -302,7 +299,8 @@ and `pacto_fleet_entity` list every resource a service consumes:
 A Failed resource leaves the service's compliance unchanged and raises
 `PROVISIONING_FAILED` in the `provisioning` attention category;
 `PROVISIONING_STALE` means the last report is older than the freshness window,
-and `PROVISIONING_EXPIRING` that the resource expires within 14 days.
+`PROVISIONING_EXPIRING` that the resource expires within 14 days and
+`PROVISIONING_NOT_READY` that the provider says why it is not ready yet.
 
 </section>
 <section data-for="use" data-kicker="Developer" markdown>
@@ -434,13 +432,37 @@ pacto delivery plan -n team-a --stage invoices-staging --type restore \
 ```
 
 It targets the namespace the backup came from or a new one a person names,
-and [refuses](refusal-reference.md#provision) any other. A restore that
-replaces objects, or whose target Pacto cannot read, waits for a person. Once
-approved, the adapter writes `spec.restore` on the claim and the offering's
-Composition runs it. To undo a restore, restore an earlier backup.
+and a restore that replaces objects waits for a person. Once approved, the
+offering's Composition runs it. To undo a restore, restore an earlier backup.
 
 </section>
 </div>
+
+## Build an environment
+
+An environment offering produces a whole cluster for a preview environment
+(`pactoVersion: "2.6"`):
+
+```yaml
+environments:
+  - name: pr-482
+    lifetime: temporary
+    expires: "2026-11-30T18:00:00Z"
+    offering:
+      ref: oci://ghcr.io/acme/environment-vcluster@sha256:<digest>
+      compatibility: ^1.0.0
+      values: {target: in-cluster}
+```
+
+Once the platform accepts that revision, plan and publish it:
+
+```sh
+pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
+pacto block publish environment-offering/pr-482 --registry ghcr.io/acme
+```
+
+Once Ready, the cluster joins as a [member](multi-cluster.md#member-clusters).
+See [Environment compositions](integrations/kubernetes/delivery-setup.md#environment-compositions).
 
 ## Try it
 

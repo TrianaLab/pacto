@@ -17,7 +17,10 @@ const (
 
 // Change kinds.
 const (
-	ChangePublished   = "published"
+	ChangePublished = "published"
+	// ChangeAppeared is a service new to the fleet that holds no revision:
+	// it only runs, such as a Kubernetes target with an inline contract.
+	ChangeAppeared    = "appeared"
 	ChangePromoted    = "promoted"
 	ChangeUnreachable = "unreachable"
 	ChangeReachable   = "reachable"
@@ -87,13 +90,20 @@ func Changes(prev, next *Query) []Change {
 	return out
 }
 
-// publishedChanges are the revisions next holds and prev does not, by key.
+// publishedChanges are the revisions next holds and prev does not, by key,
+// then the services new to next that hold no revision, which no revision
+// announces.
 func publishedChanges(prev, next *Query) []Change {
 	var out []Change
 	for _, k := range slices.Sorted(maps.Keys(next.snap.Revisions)) {
 		if prev.snap.Revisions[k] == nil {
 			r := next.snap.Revisions[k]
 			out = append(out, Change{Topic: TopicFleet, Kind: ChangePublished, Entity: next.serviceRefOf(r.ServiceKey), Revision: string(k), Scope: next.serviceScope(r.ServiceKey)})
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(next.snap.Services)) {
+		if s := next.snap.Services[k]; prev.snap.Services[k] == nil && len(s.Revisions) == 0 {
+			out = append(out, Change{Topic: TopicFleet, Kind: ChangeAppeared, Entity: serviceEntityRef(s), Scope: next.serviceScope(k)})
 		}
 	}
 	return out

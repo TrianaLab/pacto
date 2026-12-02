@@ -5,6 +5,7 @@
   "properties": {
     "class": {"type": "string", "enum": ["small", "large"], "x-pacto-tier": "tunable"},
     "storageGi": {"type": "integer", "minimum": 10, "maximum": 500, "x-pacto-tier": "tunable"},
+    "walGi": {"type": "integer", "minimum": 1, "x-pacto-tier": "tunable", "x-pacto-below": "storageGi"},
     "engine": {"type": "string", "enum": ["postgres"]},
     "region": {"type": "string", "x-pacto-tier": "tunable"},
     "password": {"type": "string", "writeOnly": true},
@@ -13,6 +14,7 @@
     "issuer": {"type": "string", "maxLength": 63, "x-pacto-allowed": "issuers"},
     "identityProvider": {"type": "string", "maxLength": 63, "x-pacto-allowed": "identity-providers"},
     "visibility": {"type": "string", "enum": ["public", "internal"]},
+    "target": {"type": "string", "enum": ["in-cluster", "prod-eu"], "x-pacto-tier": "tunable", "x-pacto-provider-config": {"apiVersion": "aws.upbound.io/v1beta1", "kind": "ProviderConfig"}},
     "tls": {"type": "object", "additionalProperties": false, "properties": {"certificate": {"type": "string", "maxLength": 63}}},
     "ui": {"type": "object", "additionalProperties": false,
       "properties": {"expose": {"type": "boolean"}, "route": {"type": "string", "maxLength": 63}, "login": {"type": "string", "maxLength": 63}},

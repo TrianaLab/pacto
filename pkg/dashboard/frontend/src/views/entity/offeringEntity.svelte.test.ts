@@ -136,7 +136,7 @@ describe('offering page', () => {
     const preview_ = c.querySelector('[data-testid="expose-ui-preview"]') as HTMLElement;
     expect(text(preview_)).toContain('The team gets https://<host>.');
     const slots = Array.from(c.querySelectorAll('[data-testid="expose-ui-slot"]')) as HTMLElement[];
-    expect(text(slots[0])).toContain('login oidc-auth as secrets-store-ui-login: The login. (no provider of oidc-auth in the fleet: name one)');
+    expect(text(slots[0])).toContain('login oidc-auth as secrets-store-ui-login: The login. (no published provider of oidc-auth: name one)');
     expect(text(slots[1])).toContain('route http-route as secrets-store-ui-route: Routes through the Gateway API');
     expect(text(slots[1])).not.toContain('no provider');
     expect(slots[1].querySelector('button')?.getAttribute('aria-label')).toBe('Labels of the route slot');

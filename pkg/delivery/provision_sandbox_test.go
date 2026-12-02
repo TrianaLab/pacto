@@ -133,7 +133,7 @@ func TestSandboxIntentOfCarriesExpiresAndValues(t *testing.T) {
 	op := OperationObject{Metadata: ObjectMeta{Name: "invoices-staging-provision-1", Namespace: "team-billing"}, Spec: in.Spec}
 	op.Spec.Params.PlanDigest = ProvisionPlanDigest(p.Provision.Changes)
 	op.Status.Plan = &p
-	got, err := ProvisionIntentOf("c1", ServiceRef{Name: "invoices"}, op, in.To)
+	got, err := ProvisionIntentOf("c1", ServiceRef{Name: "invoices"}, op, in.To, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,5 +146,45 @@ func TestSandboxIntentOfCarriesExpiresAndValues(t *testing.T) {
 	}
 	if _, owes := ProvisionRefusalOf(ServiceRef{Name: "invoices"}, OperationObject{Spec: op.Spec, Status: OperationStatus{Outcome: Rejected}}); owes {
 		t.Error("a rejected sandbox owes the consumer a provision refusal")
+	}
+}
+
+// TestAssemblePlanInputSandboxReadsOnlyItsOffering: a sandbox reads its
+// offering and no consumer revision, whatever runs in the environment.
+func TestAssemblePlanInputSandboxReadsOnlyItsOffering(t *testing.T) {
+	sb := sandboxIn("staging", sandboxValues()).Spec.Params.Sandbox
+	stage := StageObject{Metadata: ObjectMeta{Namespace: "team-billing", Name: "invoices-staging"},
+		Spec: StageSpec{Service: ServiceRef{Name: "invoices"}, Environment: "staging"}, Status: StageStatus{Pointer: dA}}
+	src := &fakeSources{contracts: map[string]Revision{sb.Ref(): sandboxOffering()}}
+	spec := OperationSpec{Type: TypeProvision, Facet: FacetProvision, Params: Params{Sandbox: sb}}
+	in, err := AssemblePlanInput(context.Background(), src, spec, stage, ClassHuman, now, false)
+	if err != nil || in.To.ContractRef != sb.Ref() || in.To.Bundle == nil || in.Running != "" || in.Snapshot == nil {
+		t.Fatalf("got %+v %v", in, err)
+	}
+	if len(src.read) != 1 || src.read[0] != sb.Ref() {
+		t.Fatalf("read %v", src.read)
+	}
+}
+
+// TestSandboxStalePlanDigestRefused: a sandbox whose change differs from
+// the one approved is refused as stale.
+func TestSandboxStalePlanDigestRefused(t *testing.T) {
+	in := sandboxIn("staging", sandboxValues())
+	in.Spec.Params.PlanDigest = c1
+	if v := verdictOf(t, planOf(in), GateProvisionTarget); v.Result != Fail || v.Citation["code"] != string(refusal.PlanStale) {
+		t.Fatalf("got %+v", v)
+	}
+}
+
+// TestPinnedBundleResolvesOnlyItsRef: a sandbox resolves no reference but
+// its offering's.
+func TestPinnedBundleResolvesOnlyItsRef(t *testing.T) {
+	b := sandboxOffering().Bundle
+	p := pinnedBundle{"oci://a", b}
+	if got, err := p.ResolveBundle(context.Background(), "oci://a"); err != nil || got != b {
+		t.Fatalf("pinned: %v %v", got, err)
+	}
+	if _, err := p.ResolveBundle(context.Background(), "oci://b"); err == nil {
+		t.Fatal("another reference resolved")
 	}
 }

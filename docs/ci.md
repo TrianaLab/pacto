@@ -7,7 +7,7 @@ request breaks and publishes each changed service on merge.
 and publish steps of an older pipeline. You need a contract, `pacto.yaml`,
 from [Describe a service](developers.md).
 
-Select a box for what to commit, what the plan shows and how to ship a break:
+Select a box for what to commit, what the plan shows, a break and badges:
 
 ```mermaid
 flowchart LR
@@ -22,6 +22,7 @@ flowchart LR
     who --> publish[("Publish")]:::registry
     who -.-> breaking("Ship a breaking change"):::bad
     plan -.-> exit("Exit codes"):::service
+    publish -.-> badge("Repositories and badges"):::service
 ```
 
 - `pacto ci init` writes the CI file for you to review and commit; Pacto never commits or pushes.
@@ -35,8 +36,7 @@ flowchart LR
 
 ## What to commit
 
-An empty contract plans, and it publishes once it declares `service.name`,
-which still fits in two lines.
+An empty contract plans, and it publishes once it declares `service.name`.
 
 Commit what `pacto init` wrote, the files the contract points to, such as an
 OpenAPI document, and the CI file `pacto ci init` writes. No signing key goes
@@ -340,10 +340,9 @@ It says `complete` only when a target snapshot was read; with `--k8s` or
 `--root` replaces the index, and `--index none` stops a publish writing
 entries.
 
-On GitHub the first publish creates the `pacto-index` package: in its
-**Manage Actions access** settings, grant **write** to each repository that
-publishes and **read** to each that runs impact. Internal visibility shows
-service names and the dependency graph to every organization member.
+On GitHub, grant each publishing repository **write** and each impact
+repository **read** in the `pacto-index` package's **Manage Actions access**.
+Internal visibility shows service names and dependencies to every member.
 
 ### Where consumers come from
 
@@ -483,6 +482,22 @@ plan job: `blocked` (the default) passes on `2` with a warning annotation for
 each unverified service; `unverified` fails on it. On GitLab, `pacto-plan`
 passes with a warning on `2` (`allow_failure: exit_codes: [2]`). An unverified
 plan never reads as a plain pass.
+
+</section>
+<section data-for="badge" data-kicker="Adoption" markdown>
+
+## Find repositories and add a badge { #add-a-badge }
+
+`pacto fleet repositories --no-ci` lists each
+[adoption gap](glossary.md#adoption-gap); run `pacto ci init` there. Publish
+run records to show each plan:
+
+```bash
+pacto ci --stats-file pacto-run.json --stats-context repository,run-url,ref
+pacto stats publish pacto-run.*.json
+```
+
+Opt in with `dashboard.badges` and copy the snippet. A badge reads `checked`, `blocked` or `unknown`.
 
 </section>
 </div>

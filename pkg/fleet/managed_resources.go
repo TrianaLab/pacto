@@ -200,3 +200,63 @@ func UnclassifiedNotes(n int, source string) []Limitation {
 	return []Limitation{{Code: LimitationManagedResourcesUnclassified, Source: source,
 		Message: fmt.Sprintf("%d managed resources of kinds or types no catalog row names were skipped; add a catalog row to classify them", n)}}
 }
+
+// Wired values of a provisioning status (see [ProvisioningStatus.Wired]).
+const (
+	wiredYes     = "yes"
+	wiredNo      = "no"
+	wiredUnknown = "unknown"
+)
+
+// secretReading is what Build read of the Secrets one service's workloads
+// reference: their names, and whether a reader that reports Secret refs read
+// at least one of its workloads, so an absent name means none references it.
+type secretReading struct {
+	secrets map[string]bool
+	read    bool
+}
+
+// indexSecretReaders keeps, per service, the Secret names its workloads
+// reference, names only, and marks a service read when one of its workloads
+// runs on a cluster a reader reported Secret refs for. A reader that kept
+// only some refs (SECRET_REFS_CAPPED) makes every absent name unknown. It
+// runs once the targets and the inferred services exist.
+func indexSecretReaders(snap *FleetSnapshot, refs []sourcedSecretRef) {
+	services := workloadServices(snap)
+	readers := map[ServiceKey]*secretReading{}
+	reading := func(svc ServiceKey) *secretReading {
+		if readers[svc] == nil {
+			readers[svc] = &secretReading{secrets: map[string]bool{}}
+		}
+		return readers[svc]
+	}
+	refClusters := map[string]bool{}
+	for _, sr := range refs {
+		ref := sr.ref
+		refClusters[ref.Cluster] = true
+		if svc := services[workloadKey{ref.Cluster, ref.Namespace, ref.Kind, ref.Name}]; svc != "" {
+			reading(svc).secrets[ref.Secret] = true
+		}
+	}
+	for wk, svc := range services {
+		if refClusters[wk.cluster] {
+			reading(svc).read = true
+		}
+	}
+	snap.secretReaders = readers
+	snap.secretRefsCapped = slices.ContainsFunc(snap.Limitations, func(l Limitation) bool { return l.Code == LimitationSecretRefsCapped })
+}
+
+// wired is whether a workload of svc references the Secret secret: yes when
+// one does, no when its workloads were read in full and none does, unknown
+// otherwise. Unknown is never read as yes.
+func (snap *FleetSnapshot) wired(svc ServiceKey, secret string) string {
+	r := snap.secretReaders[svc]
+	switch {
+	case r != nil && r.secrets[secret]:
+		return wiredYes
+	case r != nil && r.read && !snap.secretRefsCapped:
+		return wiredNo
+	}
+	return wiredUnknown
+}

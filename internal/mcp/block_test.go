@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -193,7 +195,7 @@ func TestToolInputMirrorsBlockSchema(t *testing.T) {
 // provider and an unreadable block are refused.
 func TestBlockGetDetails(t *testing.T) {
 	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
-	for detail, key := range map[string]string{"": "setup", "schema": "schema", "setup": "providers", "code": "declarations", "graph": "produces", "suite": "suite"} {
+	for detail, key := range map[string]string{"": "setup", "schema": "schemaFields", "setup": "providers", "code": "declarations", "graph": "produces", "suite": "suite"} {
 		args := map[string]any{"ref": pgRef}
 		if detail != "" {
 			args["detail"] = detail
@@ -207,6 +209,23 @@ func TestBlockGetDetails(t *testing.T) {
 		t.Errorf("setup aws: %v", m)
 	}
 	for _, args := range []map[string]any{{"ref": pgRef, "detail": "setup", "provider": "gcp"}, {"ref": "oci://reg.io/acme/gone:1@sha256:x"}} {
+		if res := blockCall(t, s, "pacto_block_get", args); !res.IsError || structuredRefusal(t, res) == nil {
+			t.Errorf("%v: %s", args, contentText(res))
+		}
+	}
+}
+
+// TestBlockGetInstallAndSchemaFields: detail schema also answers a page of
+// field details; detail install refuses what is no producer; cluster
+// narrows only install, path and cursor only schema.
+func TestBlockGetInstallAndSchemaFields(t *testing.T) {
+	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "path": "storageGi"}))
+	if f, _ := m["schemaFields"].(map[string]any); f == nil || len(f["fields"].([]any)) != 1 || f["completeness"] != "complete" {
+		t.Fatalf("schema fields: %v", m)
+	}
+	for _, args := range []map[string]any{{"ref": pgRef, "detail": "install"}, {"ref": pgRef, "detail": "schema", "cluster": "hub"},
+		{"ref": pgRef, "cursor": "1"}} {
 		if res := blockCall(t, s, "pacto_block_get", args); !res.IsError || structuredRefusal(t, res) == nil {
 			t.Errorf("%v: %s", args, contentText(res))
 		}
@@ -471,3 +490,298 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 func (*fakeBlocks) Head(context.Context, string) (string, error) { return "", nil }
 
 func (*fakeBlocks) Previous(context.Context, block.Ref) (block.Ref, error) { return block.Ref{}, nil }
+
+// renderOne renders one ConfigMap for every block, labelled as the kernel
+// labels what it writes.
+type renderOne struct{}
+
+func (renderOne) Render(_ context.Context, b block.Block, _ map[string]any) ([]block.Object, error) {
+	return []block.Object{{"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{"name": b.Name, "namespace": "team-a",
+		"labels": map[string]any{block.LabelManagedBy: block.ManagedBy, block.LabelBlock: b.Name}}}}, nil
+}
+
+// TestBlockPlanShowsRender: pacto_block_plan answers the test render the
+// kernel made of the draft (C21), so an agent reviews the objects before
+// it publishes.
+func TestBlockPlanShowsRender(t *testing.T) {
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}, Registry: &fakeBlocks{}, Renderer: renderOne{}})
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Writes: true}}))
+	res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"scratch": map[string]any{}}})
+	render, _ := blockAnswer(t, res)["render"].([]any)
+	if res.IsError || len(render) != 1 || render[0].(map[string]any)["kind"] != "ConfigMap" {
+		t.Errorf("render: %s", contentText(res))
+	}
+}
+
+// TestBlockGetSchemaFieldPage: detail schema answers the field page (C45):
+// schemaFields, each field's path, binding and reference, narrowed by path
+// and paged by a cursor tied to the same arguments; path outside detail
+// schema is refused.
+func TestBlockGetSchemaFieldPage(t *testing.T) {
+	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "page_size": 1})
+	m, _ := blockAnswer(t, res)["schemaFields"].(map[string]any)
+	fields, _ := m["fields"].([]any)
+	if res.IsError || len(fields) != 1 || m["next"] == nil || m["completeness"] != "complete" || m["asOf"] == nil {
+		t.Fatalf("first page: %s", contentText(res))
+	}
+	f := fields[0].(map[string]any)
+	if _, ok := f["reference"]; !ok || f["path"] == nil {
+		t.Errorf("field: %v", f)
+	}
+	next, _ := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "page_size": 1, "cursor": m["next"]}))["schemaFields"].(map[string]any)
+	if got, _ := next["fields"].([]any); len(got) != 1 || got[0].(map[string]any)["path"] == f["path"] {
+		t.Errorf("second page: %v", next)
+	}
+	one, _ := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema", "path": "storageGi"}))["schemaFields"].(map[string]any)
+	if got, _ := one["fields"].([]any); len(got) != 1 || got[0].(map[string]any)["path"] != "storageGi" {
+		t.Errorf("path storageGi: %v", one)
+	}
+	for _, args := range []map[string]any{
+		{"ref": pgRef, "detail": "code", "path": "storageGi"},
+		{"ref": pgRef, "detail": "schema", "cursor": m["next"], "path": "region"},
+		{"ref": pgRef, "detail": "schema", "page_size": -1},
+		{"ref": "oci://reg.io/acme/gone:1@sha256:x", "detail": "schema"},
+	} {
+		if res := blockCall(t, s, "pacto_block_get", args); !res.IsError {
+			t.Errorf("%v: %s", args, contentText(res))
+		}
+	}
+}
+
+// pagedInventory pages its objects by position, as the app's does.
+type pagedInventory []block.TouchedObject
+
+func (o pagedInventory) Touched(_ context.Context, q block.ListQuery) (block.TouchedPage, error) {
+	start, _ := strconv.Atoi(q.Cursor)
+	var page block.TouchedPage
+	for i := start; i < len(o); i++ {
+		if q.Relation != "" && o[i].Relation != q.Relation {
+			continue
+		}
+		if len(page.Objects) == q.Limit {
+			page.Next = strconv.Itoa(i)
+			break
+		}
+		page.Objects = append(page.Objects, o[i])
+	}
+	return page, nil
+}
+
+// touchedServer is a stdio server whose kernel lists n managed objects in
+// prod and one observed object in dev.
+func touchedServer(t *testing.T, n int) *mcpsdk.ClientSession {
+	t.Helper()
+	inv := pagedInventory{{Name: "orders-cache", Relation: block.RelationObserved, Environment: "dev"}}
+	for i := range n {
+		inv = append(inv, block.TouchedObject{Name: "obj-" + strconv.Itoa(i), Relation: block.RelationManaged, Environment: "prod"})
+	}
+	k := block.NewKernel(block.Options{Registry: &fakeBlocks{}, Inventory: inv})
+	return catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
+}
+
+// TestBlockListTouchedCursor: touched lists the objects Pacto touches,
+// cursor-paged with the same arguments, narrowed by relation, q and
+// environment; another installation lists nothing and says why; relation,
+// environment and installation without touched are refused (A38).
+func TestBlockListTouchedCursor(t *testing.T) {
+	s := touchedServer(t, 3)
+	first := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{"touched": true, "relation": "managed", "page_size": 2}))
+	objs, _ := first["objects"].([]any)
+	if len(objs) != 2 || first["nextCursor"] == nil || first["pinned"] != false {
+		t.Fatalf("first: %v", first)
+	}
+	next := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{"touched": true, "relation": "managed", "page_size": 2, "cursor": first["nextCursor"]}))
+	if objs, _ := next["objects"].([]any); len(objs) != 1 || objs[0].(map[string]any)["name"] != "obj-2" || next["nextCursor"] != nil {
+		t.Fatalf("next: %v", next)
+	}
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{"touched": true, "relation": "observed", "cursor": first["nextCursor"]}); !res.IsError {
+		t.Errorf("a cursor of other arguments: %s", contentText(res))
+	}
+	for args, want := range map[string]map[string]any{
+		"orders-cache": {"touched": true, "q": "CACHE"},
+		"obj-1":        {"touched": true, "q": "obj-1", "environment": "prod"},
+	} {
+		page := blockAnswer(t, blockCall(t, s, "pacto_block_list", want))
+		if objs, _ := page["objects"].([]any); len(objs) != 1 || objs[0].(map[string]any)["name"] != args {
+			t.Errorf("%v: %v", want, page)
+		}
+	}
+}
+
+// TestBlockListTouchedRefusals: another installation lists nothing and
+// says why; relation, environment and installation without touched, a bad
+// relation or page size, and touched over HTTP are refused (A38).
+func TestBlockListTouchedRefusals(t *testing.T) {
+	s := touchedServer(t, 1)
+	if page := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{"touched": true, "installation": "eu-child"})); page["partial"] == nil || len(page["objects"].([]any)) != 0 {
+		t.Errorf("installation: %v", page)
+	}
+	for _, args := range []map[string]any{{"relation": "managed"}, {"environment": "prod"}, {"installation": "eu"}, {"touched": true, "relation": "owned"}, {"touched": true, "page_size": -1}} {
+		if res := blockCall(t, s, "pacto_block_list", args); !res.IsError {
+			t.Errorf("%v: %s", args, contentText(res))
+		}
+	}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{})
+	viewed := ViewedBlocks(block.NewKernel(block.Options{Registry: &fakeBlocks{}}), &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }})
+	h := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: viewed}))
+	if r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true})); r == nil || r.Code != refusal.ExecuteNeedsStdio {
+		t.Errorf("touched over HTTP: %+v", r)
+	}
+}
+
+// stageSandbox records the Stage a sandbox landed on, which the BlockMode
+// put in ctx.
+type stageSandbox struct{ got *string }
+
+type stageKey struct{}
+
+func (s stageSandbox) Start(ctx context.Context, b block.Block, _ map[string]any, _ time.Time) (string, error) {
+	*s.got, _ = ctx.Value(stageKey{}).(string)
+	return "sandbox-" + b.Name, nil
+}
+
+// TestBlockTestDraftSandbox: pacto_block_test tests the draft of the
+// caller's plan by its intent digest, and with sandbox starts a test
+// instance of a published offering that costs nothing on the Stage named,
+// answering its Operation; a sandbox that may cost money waits for a
+// person, and a server with no Stage to start one on refuses it (A37).
+func TestBlockTestDraftSandbox(t *testing.T) {
+	free := pgBlock(t)
+	free.Requires = []block.Requirement{{Kind: block.RequirementProducer, Name: "local", Cost: block.CostNone}}
+	var landed string
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}, Registry: &fakeBlocks{blocks: []block.Block{free}},
+		Sandbox: stageSandbox{&landed}})
+	sandbox := func(ctx context.Context, ns, name, class string) (context.Context, error) {
+		if class == "broken" {
+			return ctx, errors.New("no cluster")
+		}
+		return context.WithValue(ctx, stageKey{}, ns+"/"+name+":"+class), nil
+	}
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Writes: true, Sandbox: sandbox}}))
+	plan := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"scratch": map[string]any{}}}))
+	rep := blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"intent_digest": plan["intentDigest"]}))
+	if rep["Verdict"] == nil || rep["Ref"] == nil {
+		t.Fatalf("draft: %v", rep)
+	}
+	rep = blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"ref": pgRef, "sandbox": true, "stage": "team-a/dev", "class": "small"}))
+	if sb, _ := rep["Sandbox"].(map[string]any); sb["Operation"] != "sandbox-postgresql" || landed != "team-a/dev:small" {
+		t.Fatalf("sandbox: %v landed %q", rep, landed)
+	}
+	paid := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	for _, c := range []struct {
+		s    *mcpsdk.ClientSession
+		args map[string]any
+		code refusal.Code
+	}{
+		{s, map[string]any{}, refusal.ArgumentInvalid},
+		{s, map[string]any{"ref": pgRef, "intent_digest": "sha256:x"}, refusal.ArgumentInvalid},
+		{s, map[string]any{"intent_digest": "sha256:never-planned"}, refusal.IntentRequired},
+		{s, map[string]any{"ref": pgRef, "stage": "team-a/dev"}, refusal.ArgumentInvalid},
+		{s, map[string]any{"ref": pgRef, "sandbox": true, "stage": "dev"}, refusal.ArgumentInvalid},
+		{s, map[string]any{"ref": "oci://reg.io/acme/gone:1@sha256:x", "sandbox": true, "stage": "a/b"}, ""},
+		{paid, map[string]any{"ref": pgRef, "sandbox": true, "stage": "team-a/dev"}, refusal.ExecuteNeedsStdio},
+	} {
+		res := blockCall(t, c.s, "pacto_block_test", c.args)
+		if r := structuredRefusal(t, res); c.code != "" && (r == nil || r.Code != c.code) {
+			t.Errorf("%v: %s", c.args, contentText(res))
+		}
+	}
+	if res := blockCall(t, s, "pacto_block_test", map[string]any{"ref": pgRef, "sandbox": true, "stage": "a/b", "class": "broken"}); !res.IsError {
+		t.Errorf("a Stage that cannot be reached: %s", contentText(res))
+	}
+	k2 := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{pgBlock(t)}}, Sandbox: stageSandbox{&landed}})
+	s2 := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k2, Sandbox: sandbox}}))
+	rep = blockAnswer(t, blockCall(t, s2, "pacto_block_test", map[string]any{"ref": pgRef, "sandbox": true, "stage": "team-a/dev"}))
+	if sb, _ := rep["Sandbox"].(map[string]any); sb == nil || sb["Operation"] != "" || sb["Refusals"] == nil {
+		t.Errorf("a sandbox that may cost money: %v", rep)
+	}
+}
+
+// downInventory cannot be read.
+type downInventory struct{}
+
+func (downInventory) Touched(context.Context, block.ListQuery) (block.TouchedPage, error) {
+	return block.TouchedPage{}, errors.New("apiserver down")
+}
+
+// TestBlockReadsSayWhatTheyCouldNotRead: a schema page read in part is
+// partial, an inventory that cannot be read fails the touched list, and a
+// draft whose caller cannot be read is not tested.
+func TestBlockReadsSayWhatTheyCouldNotRead(t *testing.T) {
+	unread := pgBlock(t)
+	unread.ParamsUnread = "the producer's schema was not read"
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}, Registry: &fakeBlocks{blocks: []block.Block{unread}},
+		Inventory: downInventory{}})
+	callerErr := errors.New("no cluster")
+	var plans int
+	bm := &BlockMode{Kernel: k, Writes: true, Caller: func(ctx context.Context, _ block.Change, _ block.Approval) (context.Context, error) {
+		if plans++; plans > 1 {
+			return ctx, callerErr
+		}
+		return ctx, nil
+	}}
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: bm}))
+	if m, _ := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema"}))["schemaFields"].(map[string]any); m["completeness"] != "partial" || m["partial"] == nil {
+		t.Errorf("schema read in part: %v", m)
+	}
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{"touched": true}); !res.IsError || !strings.Contains(contentText(res), "apiserver down") {
+		t.Errorf("touched: %s", contentText(res))
+	}
+	plan := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"scratch": map[string]any{}}}))
+	if res := blockCall(t, s, "pacto_block_test", map[string]any{"intent_digest": plan["intentDigest"]}); !res.IsError || !strings.Contains(contentText(res), "no cluster") {
+		t.Errorf("draft with no caller: %s", contentText(res))
+	}
+}
+
+// TestBlockPlanEditAndAdoptLive: edit, its reset and start adopt_live
+// reach the kernel, which refuses them at their path on a kind whose row
+// does not take them; the tool lists the ladder's edit paths (A36, DM-28).
+func TestBlockPlanEditAndAdoptLive(t *testing.T) {
+	s := blockServer(t, true, &echoPlanner{}, pgBlock(t))
+	for args, path := range map[string]map[string]any{
+		"edit.environments.dev.offerings": {"kind": "service", "name": "orders", "edit": map[string]any{"environments.dev.offerings": []any{"pg"}}},
+		"edit.reset":                      {"kind": "service", "name": "orders", "edit": map[string]any{"reset": []any{"replicas"}}},
+		"start.adopt_live":                {"kind": "service", "name": "orders", "start": map[string]any{"adopt_live": true}},
+	} {
+		res := blockCall(t, s, "pacto_block_plan", path)
+		if r := structuredRefusal(t, res); r == nil || r.Code != refusal.ArgumentInvalid || r.Path != args {
+			t.Errorf("%s: %s", args, contentText(res))
+		}
+	}
+	tools := listTools(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true}}))
+	if d := schemaProps(tools["pacto_block_plan"])["edit"]; !strings.Contains(fmt.Sprint(d), "ladders.<ladder>.gates.<segment>") {
+		t.Errorf("edit property: %v", d)
+	}
+}
+
+// testCatalogs lists one offering per catalog, from another registry.
+type testCatalogs struct{}
+
+func (testCatalogs) Entries(_ context.Context, c block.Catalog) ([]block.Block, error) {
+	return []block.Block{{Kind: block.KindOffering, Name: c.Name + "-pg", Ref: block.Ref{Repo: "vendor.io/" + c.Name + "/pg", Version: "1.0.0", Digest: "sha256:pg"},
+		Provenance: block.Provenance{Origin: block.OriginCatalog, Catalog: c.Name}}}, nil
+}
+
+func (testCatalogs) Judge(_ context.Context, b *block.Block) { b.Provenance.Trust = block.TrustTrusted }
+
+// TestViewedCatalogsRestrictByCatalog: over HTTP a catalog listing names
+// the catalog whose repository the caller's view does not hold as a
+// limitation and lists the entries of the one it holds, wherever they
+// were published.
+func TestViewedCatalogsRestrictByCatalog(t *testing.T) {
+	trust := &block.Trust{Catalogs: []block.Catalog{{Name: "seen", Ref: "reg.io/acme/postgresql:1.0.0"}, {Name: "other", Ref: "reg.io/acme/other:1.0.0"}}}
+	k := block.NewKernel(block.Options{Catalogs: testCatalogs{}, Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Trust: trust} }})
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
+		"postgresql@x": {ResolvedRef: "oci://reg.io/acme/postgresql@sha256:pg"}}})
+	f := &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: FleetOptions{
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, nil }}}
+	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: ViewedBlocks(k, f)}))
+	page := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{"source": block.SourceCatalogs}))
+	blocks, _ := page["blocks"].([]any)
+	lim, _ := page["limitations"].([]any)
+	if len(blocks) != 1 || blocks[0].(map[string]any)["catalog"] != "seen" || blocks[0].(map[string]any)["trust"] != block.TrustTrusted ||
+		len(lim) != 1 || !strings.Contains(lim[0].(string), "catalog other") || page["asOf"] == nil || page["hidden"] != nil {
+		t.Fatalf("%v", page)
+	}
+}

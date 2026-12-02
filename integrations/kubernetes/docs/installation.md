@@ -457,6 +457,7 @@ Mount a kubeconfig at `/home/pacto/.kube/config` for the Kubernetes source.
 | `GET /health` | Returns `{"status": "ok", "version": "..."}`. Use for liveness and readiness probes. |
 | `GET /metrics` | Returns `{"serviceCount": N, "sourceCount": N}`. |
 | `GET /api/stats` | Pacto outcomes over a window, from the run records in `PACTO_STATS_REGISTRY`. |
+| `GET /badge/<service>/<metric>.svg` | The `ci-plan`, `match` or `completeness` badge of a service opted in with `PACTO_DASHBOARD_BADGES` ([badges](../../ci.md#add-a-badge)). It answers from the caller's view, and a missing, hidden or not opted-in service gets the same `404`. |
 | `GET /openapi.json` | OpenAPI 3.1 specification, also at `/openapi.yaml` and `/openapi-3.0.json`. |
 | `GET /docs` | Interactive API documentation. |
 

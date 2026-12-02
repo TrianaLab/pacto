@@ -767,11 +767,19 @@ type Cause struct {
 }
 
 // OperationSpec is the intent. It is frozen at admission.
+// +kubebuilder:validation:XValidation:rule="has(self.stage) && size(self.stage) > 0 ? !has(self.environment) : (self.type == 'delivery.pacto.trianalab.io/provision' && has(self.environment))",message="set exactly one of stage and environment; an operation with environment and no Stage is of type delivery.pacto.trianalab.io/provision"
 type OperationSpec struct {
 	// +kubebuilder:validation:Enum=delivery.pacto.trianalab.io/promote;delivery.pacto.trianalab.io/rollback;delivery.pacto.trianalab.io/override;delivery.pacto.trianalab.io/unfreeze;delivery.pacto.trianalab.io/freeze;delivery.pacto.trianalab.io/autonomy;delivery.pacto.trianalab.io/acknowledge;delivery.pacto.trianalab.io/trust;delivery.pacto.trianalab.io/autonomy-ramp;delivery.pacto.trianalab.io/provision;delivery.pacto.trianalab.io/restore
 	Type string `json:"type"`
-	// Stage is the name of a Stage in the operation's namespace.
-	Stage string `json:"stage"`
+	// Stage is the name of a Stage in the operation's namespace; empty on
+	// an operation that provisions an environment, which has no Stage
+	// before its cluster exists.
+	// +optional
+	Stage string `json:"stage,omitempty"`
+	// Environment is the environment a Stage-less provision operation
+	// creates, updates or deletes, built from the offering it declares.
+	// +optional
+	Environment string `json:"environment,omitempty"`
 	// +kubebuilder:validation:Enum=pointer;freeze;level;upstream;trust;ramp;provision;restore
 	Facet string `json:"facet"`
 	// +optional
@@ -786,6 +794,11 @@ type OperationSpec struct {
 	Actor         Actor  `json:"actor"`
 	// +optional
 	OnBehalfOf *Principal `json:"onBehalfOf,omitempty"`
+	// RequestedBy is who caused an environment operation the promoter
+	// raised: the verified publisher of the revision that declares the
+	// environment, with its actor kind. Only the promoter may set it.
+	// +optional
+	RequestedBy *PublisherIdentity `json:"requestedBy,omitempty"`
 	// +optional
 	Cause *Cause `json:"cause,omitempty"`
 	// Witnessed marks an override the promoter raised for an edit it saw but
@@ -1078,6 +1091,11 @@ type OperationStatus struct {
 	// once the promoter admitted it. Only the recorder writes it.
 	// +optional
 	IntentRecord *ApprovalRecordRef `json:"intentRecord,omitempty"`
+	// Environment is the declaration an environment operation was last
+	// planned from: what its intent hands off once it succeeds. Only the
+	// promoter writes it.
+	// +optional
+	Environment *EnvironmentApplied `json:"environment,omitempty"`
 }
 
 // RecordRef names an operation's record.
