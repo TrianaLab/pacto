@@ -21,7 +21,7 @@ import (
 // amendment 2026-12-01). The narrative bundles stay as they are; these
 // contracts are generated in memory, the way internal/fleetgen builds its
 // fleets, and are never published. Team payments, the signed-in person's
-// (alice's), owns ten of them and has real work: two fail their runtime
+// (alice's), owns 24 of them and has real work: two fail their runtime
 // checks, one is below its readiness minimum and one accepts a major its
 // provider does not run.
 
@@ -50,6 +50,11 @@ var orgDomains = []struct {
 	{"risk", "risk", []string{"risk-scoring", "sanctions-screening"}},
 	{"tax", "finance-team", []string{"vat-filing", "invoice-pdf"}},
 	{"content", "content-team", []string{"cms-service", "translations-service"}},
+	// More of team payments, after the rest so every service above keeps its
+	// place: alice's team owns more than a page of services (24).
+	{"payments", "payments", []string{"card-tokens", "fx-rates", "payment-limits", "payment-methods", "wallet-service", "disputes-service",
+		"billing-cycles", "subscription-billing", "ledger-exports", "merchant-accounts", "payment-links", "installments-service",
+		"fee-calculator", "payout-scheduler"}},
 }
 
 // orgSvc is one generated service: its place in the table and what it depends on.
@@ -115,13 +120,14 @@ func (s orgSvc) bundle(version, golden string) (*contract.Bundle, *contract.Docu
 	dep := func(name, compat string, required bool) {
 		fmt.Fprintf(&b, "  - name: %s\n    ref: oci://ghcr.io/trianalab/pacto/%s\n    required: %t\n    compatibility: \"%s\"\n", name, name, required, compat)
 	}
-	// The offerings they consume: every second service a PostgreSQL
-	// database, every third a Redis cache, every fourth the event bus.
-	// postgresql 16 is deprecated for 17: most already accept both, every
-	// sixth still asks for 16 only and is told to widen its range.
+	// The offerings they consume: four services in five a PostgreSQL
+	// database (more than a page of 50 consumers), every third a Redis cache,
+	// every fourth the event bus. postgresql 16 is deprecated for 17: most
+	// already accept both, every sixth still asks for 16 only and is told to
+	// widen its range.
 	if s.i%6 == 0 {
 		dep("postgresql", "^16.0.0", true)
-	} else if s.i%2 == 0 {
+	} else if s.i%5 != 4 {
 		dep("postgresql", ">=16.0.0 <18.0.0", true)
 	}
 	if s.i%3 == 0 {

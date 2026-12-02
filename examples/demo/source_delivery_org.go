@@ -89,9 +89,11 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 		}
 	}
 	// Held for a person: three for team payments, which alice answers for,
-	// and one for team search, which she does not.
-	w.held(svcs[1], story.Test, 1, now.Add(-50*time.Minute), "payments-ledger 1.%d.0 changes the refunds API that refunds-service and payouts-service call; both accept it. Promote it to test?")
-	w.held(svcs[4], story.Prod, 1, now.Add(-35*time.Minute), "payments-webhooks 1.%d.0 still asks for payments-ledger ^2.0.0, which no Stage runs. Promote it to prod anyway?")
+	// and one for team search, which she does not. Home lists the newest
+	// three: search-query's, the newest of alice's and audit-log's new signer
+	// (a trust raise she approves, source_delivery_trust.go).
+	w.held(svcs[1], story.Test, 1, now.Add(-170*time.Minute), "payments-ledger 1.%d.0 changes the refunds API that refunds-service and payouts-service call; both accept it. Promote it to test?")
+	w.held(svcs[4], story.Prod, 1, now.Add(-120*time.Minute), "payments-webhooks 1.%d.0 still asks for payments-ledger ^2.0.0, which no Stage runs. Promote it to prod anyway?")
 	w.held(svcs[8], story.Prod, 1, now.Add(-20*time.Minute), "chargebacks-service 1.%d.0 adds a required configuration value prod does not set yet. Promote it to prod?")
 	w.held(svcs[11], story.Test, 1, now.Add(-15*time.Minute), "search-query 1.%d.0 drops a field search-suggest reads. Promote it to test?")
 	// A Stage that stopped promoting.
