@@ -65,7 +65,7 @@
   let busy = $state(false);
   let published = $state<{ ref: string; draft: boolean } | null>(null);
   const why = (e: unknown) => e instanceof ApiError
-    ? e.status === 404 ? { code: 'BlocksNotServed', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
+    ? e.status === 404 ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
     : { code: 'unknown', message: String(e) };
   async function preview() {
     busy = true; refused = null; plan = null; published = null;

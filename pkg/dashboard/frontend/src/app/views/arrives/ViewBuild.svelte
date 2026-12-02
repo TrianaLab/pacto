@@ -70,7 +70,7 @@
   }
   // a dashboard with no registry to publish to serves no block routes: say so, never a bare 404
   const why = (e: unknown) => e instanceof ApiError
-    ? e.status === 404 ? { code: 'BlocksNotServed', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
+    ? e.status === 404 ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
     : { code: 'unknown', message: String(e) };
   $effect(() => { if (impact && map && !plan && !refused && !busy) void preview(); });
   const errs = $derived([...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
