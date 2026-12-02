@@ -1811,7 +1811,7 @@
   fix: 11702d68d
   tests:
     - pkg/block.TestSensitiveTemplateFile
-  mutation: the new ciFiles, ciDirs and .envrc entries removed; TestSensitiveTemplateFile went red (.devcontainer.json, .npmrc and the rest read false). P11b: .yarnrc (Yarn 1's registry file) is a case of its own and named in docs/golden-path-templates.md; ".yarnrc" removed from ciFiles turns it red (.yarnrc false).
+  mutation: the new ciFiles, ciDirs and .envrc entries removed; TestSensitiveTemplateFile went red (.devcontainer.json, .npmrc and the rest read false). In P11b .yarnrc (the Yarn 1 registry file) became a case of its own, named in docs/golden-path-templates.md; ".yarnrc" removed from ciFiles turned it red (.yarnrc false).
 - id: SEC-C-082
   source: red-team
   severity: medium

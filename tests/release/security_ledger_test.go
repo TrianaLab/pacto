@@ -156,8 +156,12 @@ func resolveTestRef(tree fs.FS, ref string) error {
 	file, name, _ := strings.Cut(rest, "#")
 	switch kind {
 	case "kind":
+		// A case is a case_<name> function, or a section "case_<name>" of a
+		// scenario that runs its cases inline (Decision 5: an existing live
+		// scenario is cited, never copied).
+		q := regexp.QuoteMeta(name)
 		return fileMatches(tree, "tests/acceptance/kind/"+file+".sh",
-			regexp.MustCompile(`(?m)^\s*(function\s+)?case_`+regexp.QuoteMeta(name)+`\s*\(`), name)
+			regexp.MustCompile(`(?m)^\s*((function\s+)?case_`+q+`\s*\(|section\s+"case_`+q+`")`), name)
 	case "chart":
 		return fileMatches(tree, "integrations/kubernetes/charts/pacto-operator/"+file,
 			regexp.MustCompile(regexp.QuoteMeta(name)), name)
@@ -233,6 +237,7 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 	tree := fstest.MapFS{
 		"pkg/delivery/gate_test.go":                                          {Data: []byte("package delivery\nfunc TestGateHolds(t *testing.T) {}\n")},
 		"tests/acceptance/kind/security-attacks.sh":                          {Data: []byte("case_author_cannot_approve() {\n}\n")},
+		"tests/acceptance/kind/producer-install.sh":                          {Data: []byte("section \"case_object_with_clusterrole_composes_nothing\"\nsection \"case_x_later\" # case_y\n")},
 		"integrations/kubernetes/charts/pacto-operator/tests/rbac_test.yaml": {Data: []byte("  - it: installer only at platform\n")},
 		"pkg/dashboard/frontend/src/x.test.ts":                               {Data: []byte("it('renders child names as text', () => {})\n")},
 	}
@@ -277,6 +282,9 @@ func TestReleaseCSecurityLedgerSelfTest(t *testing.T) {
 		{"closed row without a mutation", []ledgerRow{with(func(r *ledgerRow) { r.Mutation = "" })}, false, "mutation line"},
 		{"unresolvable Go test", []ledgerRow{with(func(r *ledgerRow) { r.Tests[0] = "pkg/delivery.TestGone" })}, false, "no func TestGone("},
 		{"unresolvable kind case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:security-attacks#nope" })}, false, `no case "nope"`},
+		{"kind case run as a section", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:producer-install#object_with_clusterrole_composes_nothing" })}, false, ""},
+		{"kind case named in a comment only", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:producer-install#y" })}, false, `no case "y"`},
+		{"kind section prefix is no case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[1] = "kind:producer-install#x" })}, false, `no case "x"`},
 		{"unresolvable helm case", []ledgerRow{with(func(r *ledgerRow) { r.Tests[2] = "chart:tests/rbac_test.yaml#gone" })}, false, `no case "gone"`},
 		{"missing test file", []ledgerRow{with(func(r *ledgerRow) { r.Tests[3] = "frontend:src/y.test.ts#a" })}, false, "y.test.ts"},
 		{"fix not on the branch", []ledgerRow{with(func(r *ledgerRow) { r.Fix = "deadbeef" })}, false, "not a commit on this branch"},
