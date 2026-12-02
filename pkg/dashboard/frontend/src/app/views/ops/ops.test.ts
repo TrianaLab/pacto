@@ -130,5 +130,3 @@ describe('Source page', async () => {
     expect(connectCheck('https://argocd.example')).toBeNull();
   });
 });
-
-

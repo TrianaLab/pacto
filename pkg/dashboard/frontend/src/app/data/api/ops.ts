@@ -92,4 +92,3 @@ export const readSources = () =>
     return { providers, sources: sources.sources ?? [], clusters, caps };
   });
 export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-install:${from}`, () => api.fleetClusterInstall(from));
-

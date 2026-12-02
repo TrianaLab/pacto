@@ -246,4 +246,3 @@ export async function as(page: Page, persona: Persona) {
   await page.addInitScript(installDelivery, persona);
   await fakeIdP(page);
 }
-
