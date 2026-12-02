@@ -14,7 +14,7 @@ Your tools and Pacto meet at a few seams, each one optional:
 flowchart LR
     %% caption: Your tools send signed facts in and read every service back; Backstage reads and writes through the same seams.
     accTitle: Connect your tools to Pacto
-    accDescr: Your platform pushes records to the registry and signed evidence to the Evidence Server. Pacto reads both, serves every service back to the platform and writes a catalog file for Backstage, and reads owners and templates from Backstage. acme-portal is a worked example of a private platform.
+    accDescr: Your platform pushes records to the registry and signed evidence to the Evidence Server. Pacto reads both, serves every service back to the platform and writes a catalog file for Backstage, and reads owners and templates from Backstage. acme-portal is a worked example of a private platform. Your own catalog of offerings and golden paths feeds Pacto with no change to Pacto.
     tool("Your platform"):::external -- "records" --> reg[("Registry")]:::registry
     tool -- "signed evidence" --> ev("Evidence Server"):::service
     reg --> pacto("Pacto"):::core
@@ -23,6 +23,7 @@ flowchart LR
     pacto -- "catalog file" --> backstage("Backstage"):::external
     backstage -- "owners" --> pacto
     walk("acme-portal"):::service -.-> tool
+    own[("Your catalog")]:::registry --> pacto
 ```
 
 - A tool pushes the services and calls it knows as records, signed with its own key.
@@ -42,11 +43,23 @@ accepts and whether the provider revisions Pacto reads from the
 registry satisfy it, so `pacto impact` names the consumers a new version breaks. It
 adds each service's runtime conformance next to its contract.
 
-| Seam | What it carries | Who signs it |
-|---|---|---|
-| Records | Services and calls, under `<registry>/pacto-inferred/<producer>` | The tool, with its key (`pacto push --sign-key`) |
-| The served route | `GET /api/backstage/entities`: every service with its provenance, ranges, range status, conformance, offering and producer | Nobody: the dashboard answers with what the reader may read |
-| [Signed evidence](how-pacto-works.md#collectors-and-the-evidence-boundary) | Running targets (`WorkloadObserved`) and [provisioning reports](operational-graph-reference.md#provider-reports) (`ResourceProvisioned`) | The tool, under a grant in the Evidence Server's trust config |
+### Extend Pacto { #extend-pacto }
+
+Each seam names the version a tool builds against. **Versioned** means the
+format carries its version, and a change that would break a reader ships as a
+new version. **Open** means Pacto checks only the type. **Upstream** means the
+format follows that project's specification.
+
+| Seam | What it carries | Version | Stability |
+|---|---|---|---|
+| [Records](#write-a-source) | Services and calls a tool contributes, under `<registry>/pacto-inferred/<producer>` | `pacto.inferred/v1` | Versioned |
+| [Signed evidence](#signed-evidence) | Running targets (`WorkloadObserved`), signed by the tool under a grant in the Evidence Server's trust config | `pacto.dev/evidence/v1`, trust config `pacto.dev/evidence-trust/v1` | Versioned |
+| [Provider reports](operational-graph-reference.md#provider-reports) | A resource's phase (`ResourceProvisioned`) and usage (`ResourceUsage`), as signed evidence | `pacto.dev/evidence/v1` | Versioned |
+| [Extension capabilities](operational-graph-reference.md#extension-capability-reports) | Your own data under the contract's [`extensions`](contract-reference/index.md#extensions), and your tool's verdict on it (`CapabilityObserved`) | `pactoVersion` `"2.0"`, `pacto.dev/evidence/v1` | Open |
+| [Generate plugins](contract-reference/index.md#example-minimal-plugin-in-bash) | The contract as JSON in, files out, for `pacto generate <name>` | `protocolVersion` `"1"` | Versioned |
+| [Offerings](contract-reference/index.md#platform-offering) | An offering your team publishes as an ordinary contract bundle with `service.offering` | `pactoVersion` `"2.4"` | Versioned |
+| [The served route](#serve-entities-from-the-dashboard) | `GET /api/backstage/entities`: every service with its provenance, ranges, range status, conformance, offering and producer, as the reader may read it | `backstage.io/v1alpha1` | Upstream |
+| [CDEvents](integrations/kubernetes/delivery-setup.md#retention-and-events) | One event for every delivery record and when a Stage is created or deleted, posted to your sink | `0.5.1` | Upstream |
 
 </section>
 <section data-for="tool-to-reg" data-kicker="Seam" markdown>
@@ -327,6 +340,22 @@ nothing, and `pacto block publish` with `--intent <digest>` signs it:
 pacto block plan golden-path/springboot-service --start inferred:default/springboot-service \
   --registry ghcr.io/acme/paths --backstage-url https://backstage.acme.internal
 ```
+
+</section>
+<section data-for="own" data-kicker="Your catalog" markdown>
+
+## Bring your own catalog
+
+Your offerings, golden paths, XRDs and Compositions stay your own: publish
+them as signed bundles in your registry, or let Pacto read the XRDs a cluster
+runs, with no change to Pacto. The
+[starter catalog](contract-reference/index.md#starter-catalog) is one optional
+start: once copied, its entries are ordinary bundles you change like your own,
+and you retire any of them on a schedule its consumers see with
+[`service.lifecycle`](contract-reference/index.md#service-lifecycle). Platform
+mode works with no catalog at all.
+
+- [Create infrastructure](provision-infrastructure.md)
 
 </section>
 <section data-for="walk" data-kicker="Walkthrough" markdown>

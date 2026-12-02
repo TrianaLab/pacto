@@ -275,6 +275,12 @@ Transitive policy is opt-in: `pacto validate --closure` checks every contract
 in the dependency closure against the policies and fails closed when one
 cannot be resolved ([dependency closure](contract-reference/index.md#dependency-closure)).
 
+Pacto runs in two modes. On top of a platform you already run, public or
+private, it connects through the same [seams](any-platform.md#extend-pacto)
+for both. With no platform, [platform mode](glossary.md#platform-mode) makes
+Pacto your platform, with Crossplane provisioning and Flux applying every
+version.
+
 </section>
 <section data-for="registry" data-kicker="OCIOps" markdown>
 

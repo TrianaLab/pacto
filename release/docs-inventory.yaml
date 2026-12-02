@@ -33,8 +33,11 @@
 # (515-S13); docs/share-building-blocks.md (515-S14); and any page #600 or
 # 510-S10 adds. Pages this cut creates get rows in the phase that writes them:
 # docs/agents.md (P12), docs/build-your-platform.md (P8),
-# docs/building-blocks.md (P8), docs/extend.md (P13),
-# integrations/kubernetes/docs/settings.md (P11). P11 (2026-12-02) found the
+# docs/building-blocks.md (P8),
+# integrations/kubernetes/docs/settings.md (P11). The planned docs/extend.md
+# (P13) is not a page: under the job-based nav's numbers, P13 (2026-12-02)
+# wrote Extend Pacto (the seam table) and Bring your own catalog inside
+# docs/any-platform.md (#extend-pacto). P11 (2026-12-02) found the
 # Settings backend absent (block kind settings is pending 511-S9 in
 # pkg/block/kinds.go, no #/settings route, no x-pacto-tier sensitive-person,
 # no blocks.publishers): Change settings is not written and, under the
@@ -1719,15 +1722,17 @@
 - path: docs/any-platform.md
   type: guide
   audience: platform
-  job: 'Connect Pacto to your platform and tools: Backstage both ways and your own sources.'
+  job: 'Connect Pacto to your platform and tools: Backstage both ways, your own sources, every extension seam with its version and your own catalog.'
   duplicates:
   - docs/comparison.md
   - docs/write-a-source.md
   decision: rewrite
   to: null
-  canonical_for: []
+  canonical_for:
+  - extension-seams
   pinned_by:
   - tests/architecture/any_idp_test.go:125,128,133
+  - tests/architecture/extend_docs_test.go (seam table under ### Extend Pacto)
   claims_moved_to: null
   anatomy: true
   max_words: 1200
@@ -2174,7 +2179,7 @@
 - path: docs/why-pacto.md
   type: concept
   audience: all
-  job: Why Pacto exists, its tenets, how it compares with other tools and what OCIOps means.
+  job: Why Pacto exists, its tenets, how it compares with other tools in both modes and what OCIOps means.
   duplicates:
   - README.md
   - MANIFEST.md
