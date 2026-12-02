@@ -399,7 +399,7 @@
       {@render impactPillar()}
       {@render deliveryPillar()}
       <article class="ov-pillar" data-testid="pillar-context-portal">
-        <h3 class="t-subsection-title">Organizational context</h3>
+        <h3 class="t-subsection-title">Owners and catalog</h3>
         <p class="t-body-2">Owners and catalog details live in <bdi>{portal.name}</bdi>; each entity page links there.</p>
         <ul class="ov-rows"><li><span>Services with a contract</span><a href={fleetServicesUrl({ declaration: 'declared' })}>See them</a></li></ul>
       </article>
