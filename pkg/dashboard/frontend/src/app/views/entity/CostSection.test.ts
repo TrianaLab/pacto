@@ -12,5 +12,7 @@ it('uses the row currency and reads Unknown without one', () => {
   expect(bare).toContain('Unknown');
   expect(bare).toContain('OpenCost gave no currency for it');
   expect(t.textContent).not.toContain('USD');
+  // managed services are priced only once Cloud costs is configured in Settings
+  expect(t.querySelector<HTMLAnchorElement>('a[href="#/settings"]')!.textContent).toBe('Cloud costs');
   unmount(app); t.remove();
 });

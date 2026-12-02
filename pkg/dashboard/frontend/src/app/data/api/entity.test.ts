@@ -4,6 +4,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { statusOf, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, contributedModel, domainModel, ownersModel, domainsModel, toProblem, stateOf, arrivesCode } from './entity.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
+import EntityPage from '../../views/entity/EntityPage.svelte';
 import ViewContributed from '../../views/entity/ViewContributed.svelte';
 import ViewExternal from '../../views/entity/ViewExternal.svelte';
 import ViewPerson from '../../views/entity/ViewPerson.svelte';
@@ -92,9 +93,13 @@ describe('the entity pages', () => {
 
   it('target: the header word is the compliance the body reads, the cluster by its name', () => {
     const d = { meta, entityStatus: es, entity: target, target: { kind: 'Deployment', compliance: 'NonCompliant', scope: 'prod', cluster: { id: UID, name: 'production' }, linkState: 'exact', service: { kind: 'service', key: 'payments-service', label: 'payments-service' }, revision: { kind: 'revision', key: 'r', label: 'payments-service 2.1.0', version: '2.1.0' }, findings: { items: [{ severity: 'error', code: 'PORT_NOT_DECLARED', contractPath: 'interfaces[0].port', message: 'Port 9464 is open' }] }, observedRuntime: { items: [{ key: 'replicas', value: '6' }] }, labels: { items: [] }, evidenceAt: AS_OF } };
-    app = mount(ViewTarget, { target: document.body, props: { m: targetModel(d as never, code) } });
+    app = mount(ViewTarget, { target: document.body, props: { m: targetModel(d as never) } });
     flushSync();
     expect(text('.ph .stw')).toBe('✕not compliant');
+    // the not-compliant word is a problem mark for the service it runs (the drill opens its findings); no Code: a target declares nothing
+    expect(document.querySelector('.ph [data-ent="svc:payments-service"] .g-err')).not.toBeNull();
+    expect(document.querySelector('.ph .code-btn')).toBeNull();
+    expect(text('#t-rt summary .more')).toContain('Deployment · 6 replicas · as of');
     expect(text('#t-find summary .more')).toContain('PORT_NOT_DECLARED 1');
     expect(text('.ph .asof')).toContain('Deployment in production/prod');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
@@ -167,6 +172,10 @@ describe('the entity pages', () => {
     expect(document.body.textContent).not.toContain(UID);
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
     expect(document.querySelectorAll('.ops [data-op]')).toHaveLength(8);
+    // Declare it is a header action; a range kept unknown is a problem mark that opens the gap; the sign reason is text, never the button's name
+    expect(document.querySelector<HTMLAnchorElement>('.ph-actions a.btn.primary')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
+    expect(document.querySelectorAll('[data-drill="gap:legacy-billing"]')).toHaveLength(1);
+    expect(document.querySelector('.actions .btn.primary')!.hasAttribute('title')).toBe(false);
   });
 
   it('contributed: who told Pacto, from the signed record, and nothing more', () => {
@@ -271,10 +280,11 @@ describe('the mockup frame on every entity page', () => {
   it('service: claims with their phase, what Pacto did, security, the Audit log and one delete per claim', () => {
     const targets = Array.from({ length: 30 }, (_, i) => ({ ...target, key: `${UID}/prod/Deployment/w${i}`, label: `production / prod / w${i}` }));
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 30, count: 30, items: targets } } };
-    const run = { v: { name: 'payments-service', team: 'payments-team' }, pk: 'checks:payments-service:runtime', text: 'payments-service PROBE_MISSING', sev: 'warn', dim: 'runtime', contact: 'mailto:payments-team@acme.com' };
+    const run = { v: { name: 'payments-service', team: 'payments-team' }, pk: 'checks:payments-service:runtime', text: 'payments-service PROBE_MISSING', sev: 'warn', dim: 'runtime' };
     const m = serviceModel(d as never, undefined, { list: [run], total: 1 }, code, null, {
       claims: [{ offering: 'postgresql', provider: 'postgresql', phase: 'ready', required: true, compatibility: '^16.0.0' }, { offering: 'objectstore', provider: 'minio', phase: 'unknown', required: true, compatibility: '' }],
       aud: aud(0, 'payments-service') as never, wins: [{ t: 'Requested postgresql, objectstore through offerings', s: 's', h: '#/offerings/postgresql' }],
+      observed: { key: `${UID}/prod/Deployment/w0`, name: 'w0', tkind: 'Deployment', runtime: [{ key: 'replicas', value: '3' }], evidenceAt: AS_OF, source: 'k8s' } as never, stages: ['production', 'staging'],
     });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
@@ -282,9 +292,13 @@ describe('the mockup frame on every entity page', () => {
     expect(text('#svc-infra')).toContain('phase unknown'); // a phase no provider reported is never ready
     expect(heads()).toContain('Audit log about payments-service');
     expect(text('.aud-mini')).toContain('No event about payments-service in the connected registries yet.');
+    // what runs, read from one target, and the Stage history of each environment it is delivered to
+    expect(text('#s-rt summary .more')).toBe('no workload declared · Deployment observed');
+    expect(text('#s-rt')).toContain('replicas3');
+    expect([...document.querySelectorAll<HTMLAnchorElement>('#s-where a[href^="#/stages/"]')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['production Stage history: what ran when', '#/stages/payments-service/production'], ['staging', '#/stages/payments-service/staging']]);
     const b = btns();
     for (const a of ['Use an offering', 'Retire version 2.1.0', 'Deprecate service', 'Delete claim postgresql', 'Delete claim objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);
-    expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('mailto:payments-team@acme.com');
+    expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/owners/payments-team');
   });
 
   it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', () => {
@@ -299,12 +313,22 @@ describe('the mockup frame on every entity page', () => {
   it('owner: a held change waits on the team with Approve or Confirm placement and Details; the Audit log counts its services\' events', () => {
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 1, items: [{ kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
     const team = { members: [], contacts: [], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [], callees: [], offerings: [] }, pending: [{ name: 'payments 2.2.0', namespace: 'payments', stage: 'staging', decision: 'approval' }, { name: 'payments 2.2.0', namespace: 'payments', stage: 'prod', decision: 'placement' }] };
-    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, [], aud(1, 'payments-team') as never, []) } });
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, [], aud(1, 'payments-team') as never, [], [{ svc: 'payments-service', env: 'production' }]) } });
     flushSync();
     const b = btns();
     for (const a of ['Approve', 'Confirm placement', 'Details']) expect(b).toContain(a);
+    // Delivery counts the team's Stages beside what is held, and opens each Stage
+    expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Delivery1 Stage · 2 held');
+    expect(document.querySelector('a[href="#/stages/payments-service/production"]')).not.toBeNull();
     expect(heads()).toContain('What Pacto did for you last 24 hours');
     expect(heads()).toContain('Audit log 1 event about payments-team');
+  });
+
+  it("contract of an inferred service: says it has no contract yet and offers Declare it, never not found", () => {
+    app = mount(EntityPage, { target: document.body, props: { noun: 'service', name: 'legacy-billing', model: { kind: 'nocontract', name: 'legacy-billing' } } });
+    flushSync();
+    expect(text('h1')).toBe('legacy-billing has no contract yet');
+    expect(document.querySelector<HTMLAnchorElement>('.empty a.btn')!.getAttribute('href')).toBe('#/services/legacy-billing?declare=1');
   });
 
   it('inferred: drafts open with Accept and Withdraw draft; Security says the SBOM is unknown and offers Declare it', () => {

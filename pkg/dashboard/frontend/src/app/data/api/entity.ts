@@ -12,7 +12,7 @@ import { cached } from '../core.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
-import { contactLink, plural } from '../../kit/kit.ts';
+import { plural } from '../../kit/kit.ts';
 
 type Ref = components['schemas']['ProductRef'];
 type EntityStatus = components['schemas']['Fleet.EntityStatus'];
@@ -73,17 +73,17 @@ type AttentionItem = NonNullable<ProductAttentionList['items']>[number];
 const SEV: Record<string, string> = { error: 'err', warning: 'warn', unknown: 'unknown', info: 'unknown' };
 const DIM: Record<string, string> = { 'non-compliant': 'runtime', stale: 'runtime', drift: 'runtime', lifecycle: 'deps', range: 'deps', dependency: 'deps', readiness: 'contract', invalid: 'contract' };
 // toProblem turns one attention item into the mockup's problem row: the reason in words, its drill and its next step.
-export function toProblem(it: AttentionItem, team?: string, contact?: string): Problem {
+export function toProblem(it: AttentionItem, team?: string): Problem {
   const svc = it.service || it.entity?.parentService || it.entity?.label || '';
   const reason = it.reason || it.summary || it.label || '';
   const dim = DIM[it.category ?? ''] ?? 'contract';
   // two targets of one service can report the same reason: the row names its target so the two read apart
   const where = it.entity?.kind === 'target' ? ` (${it.entity.label})` : '';
-  return { v: { name: svc, team }, pk: `checks:${svc}:${dim}`, text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source, ...(contact ? { contact } : {}) };
+  return { v: { name: svc, team }, pk: `checks:${svc}:${dim}`, text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: SEV[it.severity ?? ''] ?? 'unknown', dim, src: it.source };
 }
-export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string, contact?: string): Promise<{ list: Problem[]; total: number }> {
+export async function problemsOf(q: { service?: string; ownerKey?: string; businessDomain?: string }, team?: string): Promise<{ list: Problem[]; total: number }> {
   const ans = await cached(`att:${JSON.stringify(q)}`, () => api.fleetAttention({ ...q, limit: 50 }));
-  const list = (ans.items ?? []).filter((i) => i.severity !== 'info').map((i) => toProblem(i, team, contact));
+  const list = (ans.items ?? []).filter((i) => i.severity !== 'info').map((i) => toProblem(i, team));
   // the count is the rows shown; past one page it is the server's total, which may include notes
   return { list, total: ans.truncated ? (ans.total ?? list.length) : list.length };
 }
@@ -99,7 +99,7 @@ export async function codeFor(title: string, revKey: string | undefined, cmd: st
 }
 export const arrivesCode = (title: string, cmd: string): CodeSpec => ({ title, ref: title, cmd, mcp: 'pacto_fleet_get', files: [{ name: 'declaration.yaml', kind: 'not published yet', text: `# Pacto has no declaration of ${title} to show yet.\n# Its block YAML arrives with 510-S10.` }] });
 
-// ── what every entity page shares: its Audit log, its claims, what Pacto did, its owner's contact ─────────────
+// ── what every entity page shares: its Audit log, its claims, what Pacto did ─────────────
 // The mockup's audSection: the newest five events of the Audit log about the object (a service by name, a team, domain or
 // cluster through its services). A failed read is null, which the section says is unknown; never an empty log.
 export type Aud = { page: AuditPage | null; objs: string[]; label: string; match?: string };
@@ -141,8 +141,6 @@ export function winsOf(ev: FeedEvent[] | null, o: { origin?: { path: string; rev
   if (top) W.push({ t: `${plural(top.services, 'service')} requested ${top.offering} through its offering`, s: 'Infrastructure through a request with closed parameters; no ticket', h: `#/offerings/${encodeURIComponent(top.offering)}` });
   return W;
 }
-// The owner's first contact point as a link: Message owner opens it.
-export const contactOf = (cs?: { type?: string; value?: string; purpose?: string }[] | null) => (cs ?? []).map(contactLink).find((l) => l.href)?.href;
 
 // A row the kit's Table takes: it may be muted (an inferred row).
 type Row = { _muted?: boolean };
@@ -166,11 +164,14 @@ export type ServiceModel = {
   // the current revision's environments; null when Pacto could not read that revision
   envs: Env[] | null; envTotal: number;
   // its claims, its software inventory (null: the current revision carries none Pacto can read), the Audit log about it,
-  // what Pacto did for it in the last 24 hours and its owner's contact point
-  claims: Claim[]; sbom: Prov['sbom']; aud: Aud; wins: Win[]; contact?: string;
+  // what Pacto did for it in the last 24 hours
+  claims: Claim[]; sbom: Prov['sbom']; aud: Aud; wins: Win[];
+  // the workload the current revision declares, what one of its targets runs (null: no target Pacto could read) and the
+  // environments its Stages run in (null: the delivery read did not answer)
+  workload: string; observed: TargetModel | null; stages: string[] | null;
 };
 
-export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[] };
+export type ServiceExtras = { claims: Claim[]; aud: Aud; wins: Win[]; observed?: TargetModel | null; stages?: string[] | null };
 export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | undefined, problems: { list: Problem[]; total: number }, code: CodeSpec, rev?: NarrowedEntityDetail | null, x: ServiceExtras = { claims: [], aud: { page: null, objs: [], label: '' }, wins: [] }): ServiceModel {
   const rv = rev && isRevisionDetail(rev) ? rev.revision : null;
   const s = d.service, name = d.entity.label || d.entity.key, key = d.entity.key;
@@ -192,7 +193,8 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     origin: o && (o.goldenPath || o.path) ? { path: (o.goldenPath || o.path)!, revision: o.revision || o.version || '', digest: o.digest || '' } : undefined,
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
-    claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins, contact: contactOf(s.ownership?.contacts?.items),
+    claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
+    workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null,
   };
 }
 
@@ -242,13 +244,14 @@ export async function loadService(name: string) {
   }
   const cur = d.service.currentRevision?.key;
   const pre = serviceModel(d, r.ref, { list: [], total: 0 }, arrivesCode(name, ''));
-  // Message owner opens the contact point the detail answer declares, else the owning team's (fleet-team)
-  const ownerKey = d.service.ownership?.ref?.key;
-  if (!pre.contact && ownerKey) pre.contact = contactOf((await cached(`team:${ownerKey}`, () => api.fleetTeam(ownerKey)).catch(() => null))?.contacts);
-  const [problems, code, rev, claims, aud, ev] = await Promise.all([problemsOf({ service: d.entity.key }, d.service.ownership?.owner, pre.contact), codeFor(name, cur, `pacto fleet get service:${name}`).catch(() => arrivesCode(name, `pacto fleet get service:${name}`)), cur ? detail('revision', cur).catch(() => null) : null,
+  const [problems, code, rev, claims, aud, ev] = await Promise.all([problemsOf({ service: d.entity.key }, d.service.ownership?.owner), codeFor(name, cur, `pacto fleet get service:${name}`).catch(() => arrivesCode(name, `pacto fleet get service:${name}`)), cur ? detail('revision', cur).catch(() => null) : null,
     claimsOf(pre.deps, d.entity.key, name), audAbout([name], name), feedAbout([name])]);
   const wins = winsOf(ev, { origin: pre.origin, claims: claims.map((c) => c.offering) });
-  return { model: { ...serviceModel(d, r.ref, problems, code, rev, { claims, aud, wins }), contact: pre.contact } };
+  // what runs: the first target's observed runtime; where it is delivered: its Stages' environments (one read each, cached)
+  const [t0, dlv] = await Promise.all([pre.targets[0] ? detail('target', pre.targets[0].key).catch(() => null) : null, cached(`dlv:env:${name}`, () => api.deliveryEnvironments({ service: name })).catch(() => null)]);
+  const observed = t0 && isTargetDetail(t0) ? targetModel(t0) : null;
+  const stages = dlv ? [...new Set((dlv.environments ?? []).filter((e) => e.service === name).map((e) => e.environment))] : null;
+  return { model: { ...serviceModel(d, r.ref, problems, code, rev, { claims, aud, wins, observed, stages }) } };
 }
 
 // ── contract and revision ────────────────────────────────────────────────────
@@ -320,6 +323,8 @@ export async function loadContract(name: string, version?: string) {
   if (version) revKey = hist?.jumped?.version === version ? hist.jumped.key : undefined;
   const s = await detail('service', r.key);
   const svc = s && isServiceDetail(s) ? s.service : undefined;
+  // a service nobody declared exists but has no contract: its page says so and offers to declare it
+  if (s?.entity.declaration === 'inferred') return { model: { kind: 'nocontract', name } };
   if (!version) revKey = svc?.currentRevision?.key;
   if (!revKey) return { name, version, candidates: [] };
   const d = await detail('revision', revKey);
@@ -338,9 +343,9 @@ export type TargetModel = {
   service: string; version: string; revisionMatch: string; stale: boolean; quarantined: boolean;
   findings: { severity: string; code: string; path: string; message: string }[]; coverage: { evaluated: number; required: number } | null;
   runtime: { key: string; value: string }[]; labels: { key: string; value: string }[]; limitations: { code: string; message: string }[];
-  evidenceAt: string; source: string; code: CodeSpec;
+  evidenceAt: string; source: string;
 };
-export function targetModel(d: TargetDetail, code: CodeSpec): TargetModel {
+export function targetModel(d: TargetDetail): TargetModel {
   const t = d.target, p = targetParts(d.entity.key, d.entity.label);
   const kv = (x?: { items?: { key?: string; value?: string }[] | null }) => (x?.items ?? []).map((i) => ({ key: i.key ?? '', value: i.value ?? '' }));
   return {
@@ -350,15 +355,14 @@ export function targetModel(d: TargetDetail, code: CodeSpec): TargetModel {
     coverage: t.coverage ? { evaluated: t.coverage.evaluated ?? 0, required: t.coverage.required ?? 0 } : null,
     runtime: kv(t.observedRuntime), labels: kv(t.labels),
     limitations: ((t.limitations?.items ?? []) as { code?: string; message?: string }[]).map((l) => ({ code: l.code ?? '', message: l.message ?? '' })),
-    evidenceAt: t.evidenceAt ?? '', source: t.source ?? '', code,
+    evidenceAt: t.evidenceAt ?? '', source: t.source ?? '',
   };
 }
 export async function loadTarget(seg: string[]) {
   const key = seg.join('/');
   const d = await detail('target', key);
   if (!d || !isTargetDetail(d)) return { key, candidates: [] };
-  const code = await codeFor(d.entity.label, d.target.revision?.key, `pacto fleet get target:${key}`).catch(() => arrivesCode(key, `pacto fleet get target:${key}`));
-  return { model: targetModel(d, code) };
+  return { model: targetModel(d) };
 }
 
 // ── external ─────────────────────────────────────────────────────────────────
@@ -384,15 +388,17 @@ export type OwnerModel = {
   kind: 'owner'; name: string; key: string; meta: Meta; status: Status | null;
   services: (Row & { name: string; state: string; domain: string })[]; servicesTotal: number; domains: string[]; err: number; warn: number;
   team: TeamAnswer | null; problems: Problem[]; code: CodeSpec; aud: Aud; wins: Win[];
+  // the Stages its services are delivered through (service and environment); null when the delivery read did not answer
+  stages: { svc: string; env: string }[] | null;
 };
-export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: Problem[], aud: Aud = { page: null, objs: [], label: d.entity.label }, wins: Win[] = []): OwnerModel {
+export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: Problem[], aud: Aud = { page: null, objs: [], label: d.entity.label }, wins: Win[] = [], stages: OwnerModel['stages'] = null): OwnerModel {
   const sv = (d.owner.services?.items ?? []).map((s) => ({ name: refName(s), state: stateOf(s.status), domain: s.businessDomain ?? '' }));
   return {
     kind: 'owner', name: d.entity.label, key: d.entity.key, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: d.owner.services?.total ?? sv.length,
     domains: [...new Set(sv.map((s) => s.domain).filter(Boolean))],
     // one truth: the header counts the states the cards draw
     err: sv.filter((s) => s.state === 'err').length, warn: sv.filter((s) => s.state === 'warn').length,
-    team, problems, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`), aud, wins,
+    team, problems, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`), aud, wins, stages,
   };
 }
 export async function loadOwner(name: string) {
@@ -402,9 +408,11 @@ export async function loadOwner(name: string) {
   if (!d || !isOwnerDetail(d)) return { name, candidates: [] };
   const team = await cached(`team:${r.key}`, () => api.fleetTeam(r.key)).catch(() => null);
   const names = (d.owner.services?.items ?? []).map(refName);
-  const [problems, aud, ev] = await Promise.all([problemsOf({ ownerKey: r.key }, d.entity.label, contactOf(team?.contacts)), audAbout(names, d.entity.label), feedAbout(names)]);
+  const [problems, aud, ev, dlv] = await Promise.all([problemsOf({ ownerKey: r.key }, d.entity.label), audAbout(names, d.entity.label), feedAbout(names), cached('dlv:env:', () => api.deliveryEnvironments()).catch(() => null)]);
   const wins = winsOf(ev, { offerings: (team?.relations?.offerings ?? []).map((o) => ({ offering: o.offering ?? '', services: o.services ?? 0 })) });
-  return { model: ownerModel(d, team, problems.list, aud, wins) };
+  const N = new Set(names), seen = new Set<string>();
+  const stages = dlv ? (dlv.environments ?? []).filter((e) => N.has(e.service) && !seen.has(e.service + '/' + e.environment) && seen.add(e.service + '/' + e.environment)).map((e) => ({ svc: e.service, env: e.environment })) : null;
+  return { model: ownerModel(d, team, problems.list, aud, wins, stages) };
 }
 export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec };
 export async function loadPerson(id: string) {

@@ -12,7 +12,7 @@ test.describe('UC-DECLARE', () => {
   test('[UC-DECLARE] happy: an inferred service shows what Pacto saw and what a contract would say, with its drafts', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
     await expect(view(page)).toContainText('What did Pacto see, and what would a contract say?');
-    await known('D-24.1', async () => expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible({ timeout: 3000 }));
+    await expect(ctl(page, 'Declare it'), 'the inferred service offers Declare it').toBeVisible({ timeout: 3000 });
     await open(page, '#/services/legacy-billing?declare=1&drafts=1');
     await expect(ctl(page, /^Declare legacy-billing/)).toBeVisible();
     await expect(ctl(page, 'Save draft')).toBeVisible();
@@ -53,7 +53,7 @@ test.describe('UC-ASK-OWNER', () => {
     await open(page, `#/owners/payments-team`);
     const m = btn(page, 'Message owner');
     await expect(m).toBeVisible({ timeout: 3000 });
-    await known('D-11.2', async () => expect(m, 'Message owner opens the owning team (the mockup), not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 }));
+    await expect(m, 'Message owner opens the owning team (the mockup), not a mail').toHaveAttribute('href', /^#\/owners\//, { timeout: 3000 });
   });
 });
 
@@ -108,6 +108,8 @@ test.describe('UC-OWNERS', () => {
     await unknownEntity(page, '#/owners/no-such-team-e2e');
     await unknownEntity(page, '#/people/no-such-person-e2e');
     await unknownEntity(page, '#/domains/no-such-domain-e2e');
+    // a team with more services than one page holds pages them (Previous page, Next page)
+    await open(page, '#/owners/payments-team'); await pagesIfLong(page);
   });
 });
 
@@ -163,7 +165,7 @@ test.describe('UC-AUTHOR', () => {
     await expect(dialog(page)).toContainText(/pacto/);
   });
   test('[UC-AUTHOR] edge: the contract of an inferred service says it has none yet', async ({ page }) => {
-    await known('D-23', async () => { await draws(page, '#/services/legacy-billing/contract'); await expect(view(page)).toContainText(/no contract|inferred|declare|not declared|has no/i, { timeout: 3000 }); });
+    await draws(page, '#/services/legacy-billing/contract'); await expect(view(page)).toContainText(/no contract|inferred|declare|not declared|has no/i, { timeout: 3000 });
   });
 });
 

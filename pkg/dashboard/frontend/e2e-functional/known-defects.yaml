@@ -33,11 +33,7 @@ crawler:
   - { defect: D-20.14, match: '^settings@\d+ text:Reason$' }
   - { defect: D-24.5, match: '^service-declare@\d+ toggle:Accept service\.\*$' }
   - { defect: D-24.6, match: '^service-declare@\d+ toggle:Accept \*\.\*$' }
-  - { defect: D-31.2, match: '^contract@\d+ button:[▲?✕] ', got: 'nothing happened' }
-  - { defect: D-31.3, match: '^revision@\d+ button:[▲?✕] ', got: 'nothing happened' }
-  - { defect: D-31.4, match: '^compare@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-31.6, match: '^external@\d+ button:[▲?✕] ', got: 'nothing happened' }
-  - { defect: D-31.9, match: '^owner@\d+ button:[▲?✕] ', got: 'nothing happened' }
   - { defect: D-32.1, match: '^(home(-[a-z]+)?|me|graph)@\d+ text:Search$', got: 'no suggestions' }
   - { defect: D-33.1, match: '^(contract|revision)@\d+ text:a$', got: 'no suggestions' }
   - { defect: D-33.2, match: '^(contract|revision)@\d+ text:b$', got: 'no suggestions' }
@@ -79,22 +75,16 @@ asymmetry:
   - { spec: UC-SERVICE, match: '^service extra link:postgresqlCompliant' }
   - { spec: UC-SETTINGS, match: '^settings extra button:Agentsagent access' }
   - { spec: UC-SEARCH-SUGGEST, match: '^offering-create extra (select:highAvailability|text:p\.\*)' }
-  - { defect: D-31.1, match: '^service effect button:<problem marks>' }
-  - { defect: D-31.2, match: '^contract effect button:<problem marks>' }
-  - { defect: D-31.3, match: '^revision effect button:<problem marks>' }
-  - { defect: D-31.4, match: '^compare effect button:<problem marks>' }
-  - { defect: D-31.5, match: '^cluster effect button:<problem marks>' }
-  - { defect: D-31.6, match: '^external effect button:<problem marks>' }
-  - { defect: D-31.7, match: '^golden-path effect button:<problem marks>' }
-  - { defect: D-31.8, match: '^offering effect button:<problem marks>' }
-  - { defect: D-31.9, match: '^owner effect button:<problem marks>' }
+  - { defect: D-31.5, match: '^cluster (effect|missing) button:<problem marks>' }
+  - { defect: D-31.6, match: '^external (effect|missing) button:<problem marks>' }
+  - { defect: D-31.7, match: '^golden-path (effect|missing) button:<problem marks>' }
+  - { defect: D-31.8, match: '^offering (effect|missing) button:<problem marks>' }
   - { defect: D-31.10, match: '^domain missing button:<problem marks>' }
   - { defect: D-31.11, match: '^person missing button:<problem marks>' }
   - { defect: D-31.12, match: '^target missing button:<problem marks>' }
   - { defect: D-31.13, match: '^repository missing button:<problem marks>' }
   - { defect: D-31.14, match: '^service-(inferred|declare) missing button:<problem marks>' }
   - { defect: D-31.15, match: '^(delivery|delivery-stages|delivery-autonomy) missing button:<problem marks>' }
-  - { defect: D-63, match: '^(stage|source) extra button:<problem marks>' }
   - { defect: D-32.1, match: '^(home|home-team|home-cluster|home-externals|home-security|me) effect text:Search \(mockup suggests|^graph effect text:Search \(mockup suggests' }
   - { defect: D-33.1, match: '^(contract|revision) effect text:a \(mockup suggests' }
   - { defect: D-33.2, match: '^(contract|revision) effect text:b \(mockup suggests' }
@@ -126,21 +116,21 @@ asymmetry:
   - { defect: D-64, match: '^cluster (copy|extra|missing) button:Coverage by kind of' }
   - { defect: D-65, match: '^(cluster|golden-path|golden-paths|offering|offerings|repository|settings|metrics-runs|source) missing (button|link):<data rows>' }
   - { defect: D-66, match: '^(cluster|audit-chain) missing button:subject hidden by the filters' }
-  - { defect: D-67, match: '^owner (copy button:Delivery# |extra button:(Offerings it uses|Repositoriesunknown)|missing button:Repositories# repositories)' }
+  - { defect: D-67, match: '^owner (extra button:(Offerings it uses|Repositoriesunknown)|missing button:Repositories# repositories)' }
   - { defect: D-68, match: '^owner missing button:(Approve: |Confirm placement: )' }
-  - { defect: D-69, match: '^owner missing button:(Next|Previous) page' }
+  # the demo's payments-team fits one page; UC-OWNERS pages a team whose services do not (pagesIfLong)
+  - { spec: UC-OWNERS, match: '^owner missing button:(Next|Previous) page' }
   - { defect: D-70, match: '^owner missing link:(Details|Docs)$' }
-  - { defect: D-71, match: '^service missing button:Observed runtime' }
   - { defect: D-72, match: '^service missing button:Recent runs' }
   - { defect: D-73, match: '^service (extra button:SecurityUnknown|missing button:SecuritySBOM)' }
   - { defect: D-74, match: '^(service|service-inferred|service-declare|settings) missing button:(claims?|digest)$' }
-  - { defect: D-75, match: '^(service|offering) missing link:Cloud costs' }
+  - { defect: D-75, match: '^offering missing link:Cloud costs' }
   - { defect: D-76, match: '^service missing link:(Production Stage history|Runtime details live|Staging)' }
   - { spec: UC-DECLARE, match: '^service-(inferred|declare) (extra button:Drafts# waiting|missing button:Drafts# waiting)' }
-  - { defect: D-77, match: '^service-declare extra button:the demo has no' }
+  # the mockup offers Declare it only inside the folded Security section; the port also puts it in the header
+  - { spec: UC-DECLARE, match: '^service-(inferred|declare) extra link:Declare it$' }
   - { defect: D-78, match: '^service-(inferred|declare) missing link:(Backstagesystem|Workload→ observed)' }
-  - { defect: D-79, match: '^target (copy button:Observed runtime|extra button:\{ \} Code)' }
-  - { defect: D-80, match: '^stage (extra button:(Request promotion|Valuesno values)|missing button:\*, same artifact)' }
+  - { defect: D-80, match: '^stage (extra button:Valuesno values|missing button:\*, same artifact)' }
   - { defect: D-08.5, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Replicas' }
   - { defect: D-08.6, match: '^(service|service-inferred|service-declare) missing button:Scale > select:Reverts after' }
   - { defect: D-08.7, match: '^(service|service-inferred|service-declare) missing button:Scale > text:Reason' }
