@@ -590,7 +590,7 @@ func fleetExplainTool() *mcpsdk.Tool {
 			"always unknown. For a service it adds one REPLACES_INFERRED reason per inferred service it replaced. " + fleetProvenanceNote + " " +
 			"'related' is the subject with everything related to it: owner, domain and the lists " + strings.Join(fleet.RelatedLists(fleet.KindService), ", ") +
 			" of a service (an owner, a domain or an offering lists its services, an offering and an external system their users, a target its service and environment, " +
-			"a repository its services, owners and adoption gaps, its reasons saying what calls Pacto in its CI and why), " +
+			"a repository its services, owners and adoption gaps, its reasons saying what calls Pacto in its CI and why, an environment its services and attention), " +
 			"each item with its provenance, each list with total, hidden (counted, never named), completeness and, when it continues, nextOffset; " +
 			"a list over a partial snapshot says a missing relation is unknown. Each attention item and pending change carries drill.in (the revision, change or evidence source that raised it) " +
 			"and drill.out (the direct consumers it reaches, counted, and, when this server serves it, the pacto_impact call that expands it). " +
@@ -600,9 +600,12 @@ func fleetExplainTool() *mcpsdk.Tool {
 			"Use it first for one entity: it returns the entity with its owner, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, " +
 			"each problem with drill in (origin) and drill out (the pacto_impact call). " +
 			"For a service, 'readiness' says why a production promotion would be refused: its code (READINESS_BELOW_MINIMUM refuses the promote, READINESS_UNKNOWN holds it for a person; absent when readiness passes), " +
-			"the production environments it blocks, the missing or expired claims with their evidence and the fix that clears it (detail full adds every claim). Use pacto_fleet_entities to list many entities instead. Read-only.",
+			"the production environments it blocks, the missing or expired claims with their evidence and the fix that clears it (detail full adds every claim). " +
+			"For kind environment, 'environment' carries its declarations (declared, each with the publisher who asks for it), the offering and its targets, provisioning and the produced cluster (observed), " +
+			"join, and 'ready' for deliveries into it: a reason READINESS_UNKNOWN or READINESS_BELOW_MINIMUM says why they are held; unknown never passes. " +
+			"An environment is planned and published with pacto_block_plan and pacto_block_publish (kind environment-offering). Use pacto_fleet_entities to list many entities instead. Read-only.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
-			"subject": {Type: "string", Description: "Service name, operational target key/name or external:<identity>; with kind, the entity's key"},
+			"subject": {Type: "string", Description: "Service name, operational target key/name, external:<identity> or environment/<name>; with kind, the entity's key"},
 			"kind":    {Type: "string", Description: "Resolve subject as this kind; absent resolves a service, then a target, or external:<identity>", Enum: explainKinds()},
 			"list":    {Type: "string", Description: "Page this one related list alone, with cursor and page_size", Enum: relatedListNames()},
 		}), []string{"subject"}),
@@ -611,7 +614,7 @@ func fleetExplainTool() *mcpsdk.Tool {
 
 // explainKinds are the kinds pacto_fleet_explain resolves.
 func explainKinds() []string {
-	return []string{string(fleet.KindService), string(fleet.KindTarget), string(fleet.KindOwner), string(fleet.KindDomain), string(fleet.KindOffering), string(fleet.KindExternal), string(fleet.KindRepository)}
+	return []string{string(fleet.KindService), string(fleet.KindTarget), string(fleet.KindOwner), string(fleet.KindDomain), string(fleet.KindOffering), string(fleet.KindExternal), string(fleet.KindRepository), string(fleet.KindEnvironment)}
 }
 
 // relatedListNames are every related list name, sorted.
@@ -930,7 +933,7 @@ func fleetEntityTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_entity",
 		Description: "Inspect one entity's full detail: a service, revision, target, owner, source, business domain, " +
-			"platform offering or external system (its sources, consumers and catalog match). A domain or owner answer summarizes its services; an offering answer lists " +
+			"platform offering, external system (its sources, consumers and catalog match) or environment (its declarations, offering, provisioning, produced cluster, join and readiness for deliveries). A domain or owner answer summarizes its services; an offering answer lists " +
 			"providers and consumers. Each offering use carries 'provisioning': observed evidence a provider " +
 			"adapter reports per environment, Unknown until a provider reports. A status with 'verified' false " +
 			"comes from an unsigned target-state file. An offering answer carries 'adapters': the adapter slug, producer " +

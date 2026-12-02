@@ -429,6 +429,20 @@ func TestBlockRegistryHead(t *testing.T) {
 	if _, err := g.Head(with(&faultyRegistry{Registry: real, head: errors.New("timeout")}), e.host+"/acme/web"); err == nil {
 		t.Fatal("a failed head read as no version")
 	}
+}
+
+// TestBlockRegistryResolveThroughCaller: a caller whose declare engine
+// names its registry reads the block through it, and a digest the
+// registry answers missing wraps block.ErrNotFound.
+func TestBlockRegistryResolveThroughCaller(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	d := e.publishBundle(t, e.host+"/acme/web", "1.0.0", map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.5\"\nservice: {name: web, version: 1.0.0, offering: web}\n"}, nil)
+	g, real := blockRegistry{e.svc}, e.svc.store(DeclareRequest{})
+	with := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Store: real}})
+	if b, err := g.Resolve(with, block.Ref{Repo: e.host + "/acme/web", Digest: d}); err != nil || b.Name != "web" {
+		t.Fatalf("through the caller's registry: %+v %v", b, err)
+	}
 	// A digest the registry answers missing wraps block.ErrNotFound, so a
 	// producer there is missing, never unreadable.
 	if _, err := g.Resolve(t.Context(), block.Ref{Repo: e.host + "/acme/web", Digest: "sha256:" + strings.Repeat("0", 64)}); !errors.Is(err, block.ErrNotFound) {

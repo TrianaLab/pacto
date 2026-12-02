@@ -180,6 +180,10 @@ a.lane-count:hover b, .lane-more:hover { text-decoration: underline; }
 .rl-slot { display: grid; place-items: end center; width: 48px; height: 44px; }
 .rl-l { display: grid; gap: 2px; justify-items: center; min-width: 0; max-width: 100%; font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }
 .rl-l .t-meta { overflow-wrap: anywhere; }
+/* A station that opens its entity or a drill: the name is the control, 44px tall to touch. */
+.rl-a { min-block-size: 44px; display: inline-flex; align-items: center; max-width: 100%; }
+button.rl-a { padding: 0; border: 0; background: none; font: inherit; color: var(--c-accent); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+button.rl-a[aria-pressed="true"] { text-decoration-thickness: 2px; }
 .rl-off > .nd { opacity: 0.75; }
 /* A sentence ("<version> is here"): .badge.wrap (C10), so a long version wraps inside its station. */
 .badge.here { font-weight: 600; }

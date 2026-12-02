@@ -34,7 +34,7 @@ var toolFamilies = []toolFamily{
 	{"Registry writes", "plan first, then write with the plan's intent digest; a person signs what an agent drafts",
 		[]string{"pacto_publish_plan", "pacto_publish"}},
 	{"Building blocks", "list, read, check and test any block, then plan a change (a new contract is kind service with start scratch) and publish its draft " +
-		"with the plan's intent digest; publish runs from pacto mcp --transport stdio, and over HTTP plan drafts only a new contract",
+		"with the plan's intent digest (an environment built from an offering is planned with pacto_block_plan as kind environment-offering, named by the environment, and published like any block); publish runs from pacto mcp --transport stdio, and over HTTP plan drafts only a new contract",
 		[]string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_plan", "pacto_block_publish", "pacto_block_test"}},
 	{"Fleet reads", "read the operational graph and change nothing",
 		[]string{"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_explain", "pacto_fleet_attention", "pacto_fleet_search", "pacto_fleet_get",
@@ -109,6 +109,12 @@ tools a platform already runs, in three steps:
   operation changes a Stage.
 - An offering is what a platform team provides to other teams; a service
   asks for infrastructure by using an offering.
+- An environment can come from an offering that produces a cluster: a
+  contract's environments[].offering asks for it. The Building blocks tools
+  plan and publish it as kind environment-offering (pacto block plan
+  environment-offering/<name> on the CLI); a person signs
+  production and every delete that is not a declared expiry. The fleet reads
+  it as an entity of kind environment.
 
 ## Rules for every answer
 

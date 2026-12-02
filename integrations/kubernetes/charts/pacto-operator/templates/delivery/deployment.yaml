@@ -43,6 +43,7 @@ spec:
       {{- /* The promoter reads its identity policy and fingerprints once: a change restarts it. */}}
       {{- $checksum := dict "checksum/identities" (include "pacto-operator.delivery.identitiesJSON" . | sha256sum) }}
       {{- if $fingerprints }}{{ $_ := set $checksum "checksum/fingerprints" ($fingerprints | sha256sum) }}{{ end }}
+      {{- with dig "environments" "offerings" dict .Values.delivery }}{{ $_ := set $checksum "checksum/environment-offerings" (toYaml . | sha256sum) }}{{ end }}
       {{- with $pubData }}{{ $_ := set $checksum "checksum/publishers" (sha256sum .) }}{{ end }}
       {{- include "pacto-operator.podMetadata" (dict "ctx" . "values" .Values.delivery "labels" (include "pacto-operator.delivery.labels" (dict "ctx" . "component" "delivery-promoter")) "annotations" $checksum) | trim | nindent 6 }}
     spec:
@@ -88,6 +89,12 @@ spec:
             {{- end }}
             {{- with dig "environments" "retireAfter" "" .Values.delivery }}
             - --environment-retire-after={{ . }}
+            {{- end }}
+            {{- if include "pacto-operator.idp" . }}
+            - --environment-provision
+            {{- end }}
+            {{- if dig "environments" "offerings" dict .Values.delivery }}
+            - --environment-offerings=/etc/pacto/environment-offerings/offerings.yaml
             {{- end }}
             {{- with .Values.delivery.recorder.cdeventsSink }}
             - {{ printf "--cdevents-sink=%s" . | quote }}
@@ -219,6 +226,11 @@ spec:
               mountPath: /etc/pacto/fingerprints
               readOnly: true
             {{- end }}
+            {{- if and (include "pacto-operator.delivery.environments" .) (dig "environments" "offerings" dict .Values.delivery) }}
+            - name: environment-offerings
+              mountPath: /etc/pacto/environment-offerings
+              readOnly: true
+            {{- end }}
             {{- if .Values.delivery.gates.caBundle.configMap }}
             - name: gate-ca
               mountPath: /etc/pacto/ca
@@ -263,6 +275,11 @@ spec:
         - name: fingerprints
           configMap:
             name: {{ include "pacto-operator.delivery.fullname" . }}-fingerprints
+        {{- end }}
+        {{- if and (include "pacto-operator.delivery.environments" .) (dig "environments" "offerings" dict .Values.delivery) }}
+        - name: environment-offerings
+          configMap:
+            name: {{ include "pacto-operator.delivery.fullname" . }}-environment-offerings
         {{- end }}
         {{- with .Values.delivery.gates.caBundle }}
         {{- if .configMap }}

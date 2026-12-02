@@ -1,0 +1,11 @@
+pactoVersion: "2.5"
+service:
+  name: environment-vcluster
+  version: 1.0.0
+  offering: environment-vcluster
+  owner:
+    team: team-platform
+configurations:
+  - {name: default, schema: schema.json, required: false}
+capabilities:
+  - {type: extension, ref: pacto.trianalab.io/cluster}

@@ -119,6 +119,11 @@ spec:
                 type: object
               correlationID:
                 type: string
+              environment:
+                description: |-
+                  Environment is the environment a Stage-less provision operation
+                  creates, updates or deletes, built from the offering it declares.
+                type: string
               facet:
                 enum:
                 - pointer
@@ -277,8 +282,42 @@ spec:
                 type: object
               reason:
                 type: string
+              requestedBy:
+                description: |-
+                  RequestedBy is who caused an environment operation the promoter
+                  raised: the verified publisher of the revision that declares the
+                  environment, with its actor kind. Only the promoter may set it.
+                properties:
+                  ci:
+                    type: boolean
+                  class:
+                    description: |-
+                      ActorClass is who raised an operation, as the promoter classifies the
+                      apiserver identity. It is derived, never asserted by the client.
+                    enum:
+                    - human
+                    - agent
+                    - ci
+                    type: string
+                  classifiedBy:
+                    type: string
+                  issuer:
+                    type: string
+                  ref:
+                    type: string
+                  repository:
+                    type: string
+                  subject:
+                    type: string
+                required:
+                - issuer
+                - subject
+                type: object
               stage:
-                description: Stage is the name of a Stage in the operation's namespace.
+                description: |-
+                  Stage is the name of a Stage in the operation's namespace; empty on
+                  an operation that provisions an environment, which has no Stage
+                  before its cluster exists.
                 type: string
               type:
                 enum:
@@ -302,13 +341,16 @@ spec:
             required:
             - actor
             - facet
-            - stage
             - type
             type: object
             x-kubernetes-validations:
             - message: 'an operation''s intent is immutable: cancel it and propose
                 again'
               rule: self == oldSelf
+            - message: set exactly one of stage and environment; an operation with
+                environment and no Stage is of type delivery.pacto.trianalab.io/provision
+              rule: 'has(self.stage) && size(self.stage) > 0 ? !has(self.environment)
+                : (self.type == ''delivery.pacto.trianalab.io/provision'' && has(self.environment))'
           status:
             description: OperationStatus is written only by the promoter.
             properties:
@@ -395,6 +437,33 @@ spec:
                 items:
                   type: string
                 type: array
+              environment:
+                description: |-
+                  Environment is the declaration an environment operation was last
+                  planned from: what its intent hands off once it succeeds. Only the
+                  promoter writes it.
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+                    - delete
+                    type: string
+                  expires:
+                    type: string
+                  lifetime:
+                    type: string
+                  offering:
+                    type: string
+                  offeringDigest:
+                    type: string
+                  owner:
+                    type: string
+                  values:
+                    type: string
+                required:
+                - action
+                type: object
               guarded:
                 description: |-
                   Guarded says the promoter found its admission policies guarding the
@@ -677,6 +746,18 @@ spec:
                             offeringDigest:
                               type: string
                             offeringRepository:
+                              type: string
+                            produces:
+                              description: |-
+                                Produces is cluster on the change of an environment, whose offering
+                                produces a cluster; empty for every other change.
+                              enum:
+                              - cluster
+                              type: string
+                            reason:
+                              description: |-
+                                Reason says why the change happens when the action alone does not:
+                                expired temporary environment on the delete of an expired one.
                               type: string
                             rendersOn:
                               description: |-
@@ -1326,6 +1407,11 @@ spec:
                 type: object
               correlationID:
                 type: string
+              environment:
+                description: |-
+                  Environment is the environment a Stage-less provision operation
+                  creates, updates or deletes, built from the offering it declares.
+                type: string
               facet:
                 enum:
                 - pointer
@@ -1484,8 +1570,42 @@ spec:
                 type: object
               reason:
                 type: string
+              requestedBy:
+                description: |-
+                  RequestedBy is who caused an environment operation the promoter
+                  raised: the verified publisher of the revision that declares the
+                  environment, with its actor kind. Only the promoter may set it.
+                properties:
+                  ci:
+                    type: boolean
+                  class:
+                    description: |-
+                      ActorClass is who raised an operation, as the promoter classifies the
+                      apiserver identity. It is derived, never asserted by the client.
+                    enum:
+                    - human
+                    - agent
+                    - ci
+                    type: string
+                  classifiedBy:
+                    type: string
+                  issuer:
+                    type: string
+                  ref:
+                    type: string
+                  repository:
+                    type: string
+                  subject:
+                    type: string
+                required:
+                - issuer
+                - subject
+                type: object
               stage:
-                description: Stage is the name of a Stage in the operation's namespace.
+                description: |-
+                  Stage is the name of a Stage in the operation's namespace; empty on
+                  an operation that provisions an environment, which has no Stage
+                  before its cluster exists.
                 type: string
               type:
                 enum:
@@ -1509,13 +1629,16 @@ spec:
             required:
             - actor
             - facet
-            - stage
             - type
             type: object
             x-kubernetes-validations:
             - message: 'an operation''s intent is immutable: cancel it and propose
                 again'
               rule: self == oldSelf
+            - message: set exactly one of stage and environment; an operation with
+                environment and no Stage is of type delivery.pacto.trianalab.io/provision
+              rule: 'has(self.stage) && size(self.stage) > 0 ? !has(self.environment)
+                : (self.type == ''delivery.pacto.trianalab.io/provision'' && has(self.environment))'
           status:
             description: OperationStatus is written only by the promoter.
             properties:
@@ -1602,6 +1725,33 @@ spec:
                 items:
                   type: string
                 type: array
+              environment:
+                description: |-
+                  Environment is the declaration an environment operation was last
+                  planned from: what its intent hands off once it succeeds. Only the
+                  promoter writes it.
+                properties:
+                  action:
+                    enum:
+                    - create
+                    - update
+                    - delete
+                    type: string
+                  expires:
+                    type: string
+                  lifetime:
+                    type: string
+                  offering:
+                    type: string
+                  offeringDigest:
+                    type: string
+                  owner:
+                    type: string
+                  values:
+                    type: string
+                required:
+                - action
+                type: object
               guarded:
                 description: |-
                   Guarded says the promoter found its admission policies guarding the
@@ -1884,6 +2034,18 @@ spec:
                             offeringDigest:
                               type: string
                             offeringRepository:
+                              type: string
+                            produces:
+                              description: |-
+                                Produces is cluster on the change of an environment, whose offering
+                                produces a cluster; empty for every other change.
+                              enum:
+                              - cluster
+                              type: string
+                            reason:
+                              description: |-
+                                Reason says why the change happens when the action alone does not:
+                                expired temporary environment on the delete of an expired one.
                               type: string
                             rendersOn:
                               description: |-

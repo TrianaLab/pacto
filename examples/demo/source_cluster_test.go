@@ -201,7 +201,7 @@ func checkDemoMembersInFleet(t *testing.T, snap *fleet.FleetSnapshot) {
 		if tg.Cluster == demoClusterID && (tg.ClusterName != "production" || tg.ClusterNameSource != fleet.ClusterNameFromContext) {
 			t.Errorf("%s: name %q source %q, want the hub", tg.Key, tg.ClusterName, tg.ClusterNameSource)
 		}
-		if tg.Cluster != demoClusterID && tg.Scope != "eu-payments" && tg.Scope != "us-ledger" {
+		if tg.Cluster != demoClusterID && tg.Scope != "eu-payments" && tg.Scope != "us-ledger" && !strings.HasPrefix(tg.Scope, demoPreviewEnv+"-") {
 			t.Errorf("%s: a member target in a namespace the hub uses", tg.Key)
 		}
 	}
@@ -297,7 +297,8 @@ func TestDemoUnreadClusterCountsApDev(t *testing.T) {
 	if snap.UnreadClusters != 1 {
 		t.Errorf("unread clusters %d, want 1", snap.UnreadClusters)
 	}
-	if len(snap.Sources) != 18 {
-		t.Errorf("sources %d, want 18: the carrier is never listed", len(snap.Sources))
+	// 18 plus pr-482's produced member (source_environments.go).
+	if len(snap.Sources) != 19 {
+		t.Errorf("sources %d, want 19: the carrier is never listed", len(snap.Sources))
 	}
 }

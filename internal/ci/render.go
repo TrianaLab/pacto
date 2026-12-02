@@ -186,6 +186,9 @@ func header(p *Plan) []string {
 	if p.Refused != "" {
 		out = append(out, "refused: "+p.Refused)
 	}
+	if p.Environment != "" {
+		out = append(out, "Environment: "+p.Environment)
+	}
 	if publishing(p) {
 		// No IMPACT column: an unverified impact never stops a publish.
 		return append(out, p.Notes...)

@@ -66,6 +66,9 @@ func (r *OperationReconciler) newerPromote(ctx context.Context, op *dv1.Operatio
 // apiserver: a refused plan reads the Stage uncached and, if it moved, plans
 // again on it, updating stage in place.
 func (r *OperationReconciler) plan(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (delivery.Plan, error) {
+	if op.Spec.Environment != "" {
+		return r.planEnvironment(ctx, op)
+	}
 	p, err := r.planOn(ctx, op, stage)
 	if err != nil || p.Predicted != delivery.PredictRejected {
 		return p, err

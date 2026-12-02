@@ -11,6 +11,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -67,7 +68,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
 	f.StringVar(&a.req.Owner, "owner", "", "the team that owns the block; required on an offering's first acceptance and on a claim")
 	f.StringVar(&a.req.Offering, "offering", "", "with external:, the platform offering the external system joins")
-	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file")
+	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets: k8s:<namespace>/<name> or a file")
 	f.StringVar(&a.req.ContributionTrust, "contribution-trust", "", "with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref")
 	f.StringVar(&a.req.BackstageURL, "backstage-url", "", "with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from "+backstageTokenEnv)
 	f.StringVar(&a.req.FromDraft, "from-draft", "", "accept this draft, signed by you: a draft-<n> tag with a start, else an acceptance draft <repo>:pacto-accept-draft-<n>")
@@ -181,7 +182,7 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 // valuesFillHere says the values of e fill something here: no values, a
 // block --block names, a golden-path start or a producer.
 func valuesFillHere(e *block.Edit, start *block.Start, k block.Kind) bool {
-	return e == nil || e.Block != nil || start.Name() == "golden-path" || k == block.KindProducer
+	return e == nil || e.Block != nil || start.Name() == "golden-path" || k == block.KindProducer || k == block.KindEnvironmentOffering
 }
 
 // goldenPathOptions sets the skeleton (--language) and the template
@@ -339,7 +340,12 @@ func blockCallerFor(ctx context.Context, svc *app.Service, req app.DeclareReques
 			return app.BlockCaller{}, err
 		}
 	}
-	return app.BlockCaller{Declare: req, Catalog: cat, Seen: &app.BlockSeen{}, Joins: joins}, nil
+	bc := app.BlockCaller{Declare: req, Catalog: cat, Seen: &app.BlockSeen{}, Joins: joins}
+	if c.Kind == block.KindEnvironmentOffering && dyn != nil {
+		// ponytail: the default delivery namespace; take --delivery-namespace when a hub moves it.
+		bc.Delivery = &app.Delivery{Dynamic: dyn, PolicyNamespace: delivery.PolicyNamespace, Now: time.Now}
+	}
+	return bc, nil
 }
 
 // clusterNeed is why change c reads the ambient cluster, "" when it reads
@@ -424,12 +430,15 @@ type blockPlanView struct {
 	Refusal *refusal.Refusal `json:"refusal,omitempty"`
 	// PullRequest is the pull request --pr would open.
 	PullRequest *app.PRPlan `json:"pullRequest,omitempty"`
+	// Environment is what an environment plan read and decided.
+	Environment *app.EnvironmentPlan `json:"environment,omitempty"`
 }
 
 // viewOfPlan is p as pacto block plan prints it, with the engine's own plan.
 func viewOfPlan(p block.Plan, seen *app.BlockSeen) blockPlanView {
 	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: p.Change, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Declare: seen.DeclarePlan, Accept: seen.AcceptPlan}
+		Notes: p.Notes, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Declare: seen.DeclarePlan, Accept: seen.AcceptPlan,
+		Environment: seen.Environment}
 	if seen.DeclarePlan != nil {
 		v.PullRequest = seen.DeclarePlan.PullRequest
 	}
@@ -451,11 +460,18 @@ func newBlockPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 		Long: `Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is service, offering,
-golden-path or producer; the name is the block's.
+golden-path, producer or environment-offering; the name is the block's.
 
 A producer takes its spec fields as values (type, package pinned by digest,
 dependencies, install, identity, hosted) and resolves each member it installs
 on to that member's installation key on the hub the current context reaches.
+
+environment-offering/<name> plans the environment a service's newest
+accepted revision declares on an offering that produces a cluster (or a
+ladder rung declares): one provision operation with no Stage, its gates and
+who approves it. Values that differ from the declaration (--values) are a
+what-if with no intent digest; declare them first. publish proposes the
+operation on the hub of your kubeconfig.
 
 Starts: workload:<name> declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -515,6 +531,9 @@ block get --detail schema --path does.`,
 
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
+
+  # Plan the preview environment pr-482 payments declares
+  pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
 
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
@@ -610,6 +629,9 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 		return
 	case seen.AcceptPlan != nil:
 		printAcceptPlan(w, seen.AcceptPlan)
+		return
+	case seen.Environment != nil:
+		printPlanEnvironment(w, seen.Environment)
 		return
 	}
 	if len(p.Declarations) > 0 {
@@ -767,13 +789,13 @@ func printBlockPublished(cmd *cobra.Command, v *viper.Viper, output string, r bl
 			Refusal  *refusal.Refusal       `json:"refusal,omitempty"`
 		}{refText(r), res, acc, seen.Catalog, rf}, err)
 	}
+	w := cmd.OutOrStdout()
 	for _, c := range seen.Catalog {
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%s %s: %s\n", c.Action, c.Name, c.Target)
+		_, _ = fmt.Fprintf(w, "%s %s: %s\n", c.Action, c.Name, c.Target)
 		if c.Index != "" {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", c.Index)
+			_, _ = fmt.Fprintf(w, "  %s\n", c.Index)
 		}
 	}
-	w := cmd.OutOrStdout()
 	switch {
 	case res != nil:
 		printDeclareResult(w, res)

@@ -190,7 +190,7 @@ func dependencyFindings(slug string, at []string, v any, refs ConfigRefs) []Rule
 	}
 	var candidates []string
 	for _, n := range slices.Sorted(maps.Keys(refs)) {
-		if o := refs[n].Offering; o != nil && o.Service.Offering == slug {
+		if o := refs[n].Offering; o != nil && o.Service.Offering == slug && !environmentKey(n) {
 			candidates = append(candidates, n)
 		}
 	}

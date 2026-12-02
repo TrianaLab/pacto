@@ -18,7 +18,7 @@ The page is generated from `pkg/validation/schema/field-coverage.yaml`. `pkg/val
 | --- | --- | --- |
 | `verified` | A runtime fact can both satisfy and contradict the declaration. | 4 |
 | `partial` | A runtime fact exists, but some values or environments stay unverified. | 16 |
-| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 138 |
+| `static-only` | Checked by `pacto validate` only; nothing at runtime reads it. | 142 |
 | `not-applicable` | Identity, container or open object with nothing to verify. | 15 |
 
 A runtime check never turns "could not look" into a violation. A check with no usable fact is listed in `status.evaluationCoverage.unverified` and leaves the contract status unchanged.
@@ -105,6 +105,10 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `environments[].owner.contacts[].type` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `environments[].owner.contacts[].value` | `static-only` | - | - | - | SCHEMA_VIOLATION |
 | `environments[].owner.contacts[].purpose` | `static-only` | - | - | - | SCHEMA_VIOLATION |
+| `environments[].offering` | `static-only` | - | - | - | NEEDS_PACTO_2_6 in an older contract; ENVIRONMENT_OFFERING_NOT_CLUSTER when the offering produces no cluster; PARSE_ERROR for an unknown key or a non-object |
+| `environments[].offering.ref` | `static-only` | - | - | - | CONFIG_REF_UNRESOLVED for a strict caller, CONFIG_REF_UNVERIFIED otherwise |
+| `environments[].offering.compatibility` | `static-only` | - | - | - | CONFIG_REF_VERSION_OUTSIDE_RANGE; SCHEMA_VIOLATION when absent |
+| `environments[].offering.values` | `static-only` | - | - | - | ParameterOutOfRange, ParameterNotDeclared, ParameterRequired and the other parameter codes |
 | `policies` | `static-only` | - | - | - | PARSE_ERROR when not a list |
 | `policies[]` | `static-only` | - | - | - | DUPLICATE_POLICY_NAME |
 | `policies[].name` | `static-only` | - | - | - | SCHEMA_VIOLATION |
@@ -1249,6 +1253,54 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | `escalation` | `static-only` | when support does not answer | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].owner.contacts[].purpose=escalation` |
 | `oncall` | `static-only` | operational incidents | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].owner.contacts[].purpose=oncall` |
 | `notifications` | `static-only` | announcements and change notices | - | - | - | integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].owner.contacts[].purpose=notifications` |
+
+### `environments[].offering`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The accepted offering that produces this environment's cluster, the versions it accepts and the values it sets (pactoVersion 2.6); Pacto plans the environment through it. |
+| Runtime | `static-only` |
+| Evidence | none: declared; the environment plan reads it |
+| Rule | schema: ref and compatibility required, no other key; environments stage: the offering declares capability pacto.trianalab.io/cluster |
+| Outcomes | NEEDS_PACTO_2_6 in an older contract; ENVIRONMENT_OFFERING_NOT_CLUSTER when the offering produces no cluster; PARSE_ERROR for an unknown key or a non-object |
+| Limitations | the environment is planned and created by the delivery side, not by validation |
+| Tests | unit: `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingNeeds26`, `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingNotClusterRefused`, `pkg/contract/environment_test.go:TestEnvironmentOfferingRoundTrip`, `pkg/diff/environments_test.go:TestDiffEnvironmentOffering`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/unknown-key`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/needs-2.6`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering/not-cluster` |
+
+### `environments[].offering.ref`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The OCI reference of the environment offering's contract; pacto lock pins its digest. |
+| Runtime | `static-only` |
+| Evidence | none: resolved at validation and pinned by pacto lock |
+| Rule | configuration-refs stage: resolves to a contract |
+| Outcomes | CONFIG_REF_UNRESOLVED for a strict caller, CONFIG_REF_UNVERIFIED otherwise |
+| Limitations | resolution needs a registry or a local bundle |
+| Tests | unit: `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingUnresolvedIsNotAccepted`, `pkg/validation/environment_offering_test.go:TestResolveConfigRefsEnvironmentOfferingKeptApart`, `pkg/contract/environment_test.go:TestReferenceRefsListsEnvironmentOffering`, `internal/app/lock_identity_test.go:TestLockPinsEnvironmentOffering`, `pkg/fleet/configref_test.go:TestSnapshotResolverResolvesEnvironmentOffering`, `pkg/fleet/configref_test.go:TestEnvironmentOfferingIsNotAConfigEdge`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.ref/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.ref/invalid` |
+
+### `environments[].offering.compatibility`
+
+| Key | Value |
+| --- | --- |
+| Meaning | A semver range of the offering versions this environment accepts. |
+| Runtime | `static-only` |
+| Evidence | none: checked against the resolved offering |
+| Rule | configuration-refs stage: the resolved version is inside the range |
+| Outcomes | CONFIG_REF_VERSION_OUTSIDE_RANGE; SCHEMA_VIOLATION when absent |
+| Limitations | a range that does not parse is unknown and reports nothing |
+| Tests | unit: `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingResolves`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.compatibility/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.compatibility/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.compatibility/missing` |
+
+### `environments[].offering.values`
+
+| Key | Value |
+| --- | --- |
+| Meaning | The values this environment sets on the offering's parameters. |
+| Runtime | `static-only` |
+| Evidence | none: checked against the offering's closed parameter schema |
+| Rule | block.Check: inside the offering's parameters |
+| Outcomes | ParameterOutOfRange, ParameterNotDeclared, ParameterRequired and the other parameter codes |
+| Limitations | an unresolved offering leaves them unchecked |
+| Tests | unit: `pkg/validation/environment_offering_test.go:TestEnvironmentOfferingValuesChecked`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.values/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/environments[].offering.values/invalid` |
 
 ### `policies`
 

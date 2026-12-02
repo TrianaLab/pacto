@@ -55,6 +55,10 @@ const (
 	// a pacto.inferred.yaml names, keyed by its RepositoryKey. It is listed
 	// only when asked for.
 	KindRepository EntityKind = "repository"
+	// KindEnvironment is an environment, keyed by its name: what declares it,
+	// the offering that produces its cluster, provisioning, join, readiness
+	// and the services placed there. It is listed only when asked for.
+	KindEnvironment EntityKind = "environment"
 )
 
 // ProductKinds are the kinds the entities listing answers by default:
@@ -119,14 +123,14 @@ func (f EntityFilter) askedOnlyKind() EntityKind {
 func EntityKinds() []string {
 	return []string{
 		string(KindService), string(KindRevision), string(KindTarget), string(KindOwner),
-		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal), string(KindRepository),
+		string(KindSource), string(KindDomain), string(KindOffering), string(KindExternal), string(KindRepository), string(KindEnvironment),
 	}
 }
 
 // validEntityKind reports whether k is a known entity kind.
 func validEntityKind(k EntityKind) bool {
 	switch k {
-	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal, KindRepository:
+	case KindService, KindRevision, KindTarget, KindOwner, KindSource, KindDomain, KindOffering, KindExternal, KindRepository, KindEnvironment:
 		return true
 	default:
 		return false
@@ -140,7 +144,7 @@ func validEntityKind(k EntityKind) bool {
 // product transport adds a canonical href from the canonical key (ADR-2). Human
 // labels are primary; the raw Key is secondary copyable metadata.
 type EntityRef struct {
-	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository"`
+	Kind      EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment"`
 	Key       string     `json:"key"`
 	Label     string     `json:"label"`
 	Secondary string     `json:"secondary,omitempty"`
@@ -157,9 +161,10 @@ type EntityRef struct {
 	// says Pacto cannot tell (service and target references only).
 	BusinessDomain        string `json:"businessDomain,omitempty"`
 	BusinessDomainUnknown bool   `json:"businessDomainUnknown,omitempty"`
-	// Offering is the platform offering a SERVICE reference provides and the
-	// name of an offering reference; Summary is a service reference's one-line
-	// purpose.
+	// Offering is the platform offering a SERVICE reference provides, the
+	// name of an offering reference and, in an environment listing, the
+	// offering that produces an ENVIRONMENT's cluster; Summary is a service
+	// reference's one-line purpose.
 	Offering string `json:"offering,omitempty"`
 	Summary  string `json:"summary,omitempty"`
 	// OfferingProvenance says where an offering reference's membership comes
@@ -385,14 +390,15 @@ type ProductMeta struct {
 // identity (a context that failed) is listed with an empty id and its source
 // id as name.
 type ClusterSummary struct {
-	ID         string       `json:"id" doc:"The kube-system namespace UID; empty for a Kubernetes source whose cluster could not be identified."`
-	Name       string       `json:"name" doc:"A display name for the cluster, or the source id when the cluster could not be identified; never an identity."`
-	NameSource string       `json:"nameSource,omitempty" enum:"approval,node-label,context,file,uid" doc:"How the name was found: a person's approval of the cluster, a node label, the kubeconfig context name, a target state file or the first characters of the UID."`
-	Status     SourceStatus `json:"status" enum:"available,partial,stale,unavailable" doc:"The worst status of the sources that reported the cluster."`
-	Access     string       `json:"access,omitempty" enum:"no-access,review-failed,not-reviewable" doc:"Why a restricted view shows nothing of this cluster; empty when it shows what you may read."`
-	Targets    int          `json:"targets" doc:"The targets of this cluster the answer shows."`
-	Link       *ClusterLink `json:"link,omitempty" doc:"The member's outbound channel to this hub and the identity model per token issuer. Absent when the cluster has no channel."`
-	AsOf       *time.Time   `json:"asOf,omitempty" doc:"The oldest last successful read among the sources that reported the cluster. Absent when none was ever read."`
+	ID         string          `json:"id" doc:"The kube-system namespace UID; empty for a Kubernetes source whose cluster could not be identified."`
+	Name       string          `json:"name" doc:"A display name for the cluster, or the source id when the cluster could not be identified; never an identity."`
+	NameSource string          `json:"nameSource,omitempty" enum:"approval,node-label,context,file,uid" doc:"How the name was found: a person's approval of the cluster, a node label, the kubeconfig context name, a target state file or the first characters of the UID."`
+	Status     SourceStatus    `json:"status" enum:"available,partial,stale,unavailable" doc:"The worst status of the sources that reported the cluster."`
+	Access     string          `json:"access,omitempty" enum:"no-access,review-failed,not-reviewable" doc:"Why a restricted view shows nothing of this cluster; empty when it shows what you may read."`
+	Targets    int             `json:"targets" doc:"The targets of this cluster the answer shows."`
+	Link       *ClusterLink    `json:"link,omitempty" doc:"The member's outbound channel to this hub and the identity model per token issuer. Absent when the cluster has no channel."`
+	AsOf       *time.Time      `json:"asOf,omitempty" doc:"The oldest last successful read among the sources that reported the cluster. Absent when none was ever read."`
+	ProducedBy *EnvironmentRef `json:"producedBy,omitempty" doc:"The environment whose offering produced this cluster, when the hub joined it automatically. Absent otherwise."`
 }
 
 // clusterSummaries is the per-cluster status of s, nil when s knows no
@@ -428,7 +434,7 @@ func allClusterSummaries(s *FleetSnapshot) []ClusterSummary {
 	named, at := map[string]bool{}, map[string]int{}
 	out := make([]ClusterSummary, 0, len(s.Clusters))
 	for _, c := range s.Clusters {
-		sum := ClusterSummary{ID: c.ID, Name: cmp.Or(c.Name, c.ID), NameSource: c.NameSource, Status: SourceAvailable, Access: c.Access, Targets: targets[c.ID], Link: c.Link}
+		sum := ClusterSummary{ID: c.ID, Name: cmp.Or(c.Name, c.ID), NameSource: c.NameSource, Status: SourceAvailable, Access: c.Access, Targets: targets[c.ID], Link: c.Link, ProducedBy: c.ProducedBy}
 		for _, src := range c.Sources {
 			named[src] = true
 			st := byID[src]

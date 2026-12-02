@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -102,6 +103,15 @@ type Installation struct {
 	// SnapshotKeyID is its signing hint.
 	SnapshotKey   string `json:"snapshotKey,omitempty"`
 	SnapshotKeyID string `json:"snapshotKeyID,omitempty"`
+	// ProviderConfigs are the ProviderConfigs the operator read for the
+	// targets of the environment offerings in its cluster, at most
+	// envoffering.MaxProviderConfigs, with their credential source and never
+	// a credential; ProviderConfigKinds are the kinds
+	// (envoffering.KindOf) it listed in full. A target of any other kind
+	// reads unknown, so an operator that read none, or could not list a
+	// kind, never makes a target read missing.
+	ProviderConfigs     []envoffering.ProviderConfigRow `json:"providerConfigs,omitempty"`
+	ProviderConfigKinds []string                        `json:"providerConfigKinds,omitempty"`
 	// Pushes is every prefix a cluster-side process may push under.
 	Pushes   []string    `json:"pushes,omitempty"`
 	LastPush *PushResult `json:"lastPush,omitempty"`
@@ -179,6 +189,17 @@ func sanitizeInstallation(inst *Installation) {
 		o.Producer, o.Repository, o.Partial = clean(o.Producer), clean(o.Repository), clean(o.Partial)
 		o.Observed = cleanAll(o.Observed, MaxObservedOfferings)
 	}
+	if len(inst.ProviderConfigs) > envoffering.MaxProviderConfigs {
+		// A cut list may lack a ProviderConfig that exists: no kind reads
+		// whole, so every target reads unknown, never missing.
+		inst.ProviderConfigs, inst.ProviderConfigKinds = inst.ProviderConfigs[:envoffering.MaxProviderConfigs], nil
+	}
+	for i := range inst.ProviderConfigs {
+		r := &inst.ProviderConfigs[i]
+		r.APIVersion, r.Kind, r.Name, r.Source = clean(r.APIVersion), clean(r.Kind), clean(r.Name), clean(r.Source)
+		r.Federation = envoffering.FederationOf(r.Source) // the reader judges, never the writer's word
+	}
+	inst.ProviderConfigKinds = cleanAll(inst.ProviderConfigKinds, envoffering.MaxProviderConfigs)
 	if a := inst.Allowed; a != nil {
 		for _, l := range []*[]string{&a.Domains, &a.Issuers, &a.IdentityProviders, &a.Models} {
 			*l = cleanAll(slices.Sorted(slices.Values(*l)), MaxAllowed)

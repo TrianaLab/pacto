@@ -134,6 +134,9 @@ type outcome struct {
 	// being usable unless renewed, and why it is not Ready.
 	expiresAt *time.Time
 	reason    string
+	// cluster is, for an environment, the identity of the cluster it
+	// produced once Ready (nil while a status field is missing).
+	cluster *evidence.ProducedCluster
 }
 
 // Start ticks every Interval until ctx ends. A failed tick is logged and
@@ -321,8 +324,11 @@ func (r *Runner) change(ctx context.Context, p delivery.ProvisionIntent, c deliv
 	o := outcome{phase: Phase(obj), ref: ref, expiresAt: expires, reason: reportReason(obj, unreadExpiry)}
 	r.track(c.Namespace+"/"+c.Name, o) // observeApplied reports it again only once its phase, reason or expiry changes
 	if o.phase == evidence.PhaseReady {
-		return r.ready(o, c, obj, sch), nil
+		if o = r.ready(o, c, obj, sch); o.why != "" {
+			return o, nil
+		}
 	}
+	observeCluster(&o, c, obj, p.Environment)
 	return o, nil
 }
 
@@ -605,7 +611,7 @@ func (r *Runner) envelope(p delivery.ProvisionIntent, c delivery.ProvisionIntent
 	if o.why == "" {
 		obs = evidence.NewResourceProvisioned(use, evidence.ProvisionedObservation{Provider: provider(c), ExternalRef: o.ref,
 			Phase: o.phase, Environment: p.Environment, UsageNotReported: true, Mismatches: o.mismatches, Wrap: o.wrap,
-			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret}, prov)
+			ExpiresAt: o.expiresAt, Reason: o.reason, ConnectionSecret: c.ConnectionSecret, Cluster: o.cluster}, prov)
 	} else {
 		use.Environment = p.Environment
 		obs, _ = evidence.NewUnobserved(evidence.ResourceProvisioned, use, evidence.Insufficient, prov) // never Observed: no error

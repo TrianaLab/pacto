@@ -56,6 +56,11 @@ var planElsewhere = map[string]string{
 	"producer change on a production member":               "internal/app TestProducerPlanProductionNeedsPerson",
 	"producer publisher not trusted":                       "internal/app TestProducerUntrustedPublisherHeld",
 	"producer not installed on a member":                   "TestProvisionProducerNotInstalledFails",
+	"environment offering produces no cluster":             "TestEnvironmentOfferingGate",
+	"cluster interface missing":                            "internal/app TestDeclareClusterOfferingRefusedWithoutInterface, the offering acceptance plan",
+	"provider config missing":                              "TestProviderConfigMissingRefusesAtParameters",
+	"static credentials refused":                           "TestProviderConfigMissingRefusesAtParameters",
+	"environment delete needs a person":                    "TestEnvironmentDeleteNeedsPersonUnlessExpired",
 }
 
 // conformancePlanner is a planner that plans nothing: the rows are judged

@@ -57,7 +57,8 @@ func (s *Service) availability(ctx context.Context) (block.Availability, error) 
 func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block.Target) (producer.Schema, error)) map[block.Kind]block.Planner {
 	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
 		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
-			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart}}
+			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart},
+		block.KindEnvironmentOffering: environmentPlanner{s}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -69,6 +70,11 @@ type BlockCaller struct {
 	Accept  AcceptOptions
 	// Catalog is whose signature a catalog start's pack must carry.
 	Catalog CatalogSource
+	// Delivery is the caller's delivery client on the hub: an environment
+	// plan reads its policy and ladder, and its publish proposes there.
+	// Nil plans with the default policy and no ladder, and publishes
+	// nothing.
+	Delivery *Delivery
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
@@ -88,6 +94,8 @@ type BlockSeen struct {
 	Accepted    *AcceptResult
 	// Catalog is what a catalog publish did with each entry.
 	Catalog []CatalogPublished
+	// Environment is what an environment plan read and decided.
+	Environment *EnvironmentPlan
 }
 
 // seen is the caller's BlockSeen, a throwaway one when it set none.
@@ -151,12 +159,14 @@ func declareBlock(ctx context.Context, s *Service, req DeclareRequest, p block.P
 type blockRegistry struct{ s *Service }
 
 // Resolve reads the bundle r pins as a block, or the producer artifact
-// when r is a producer repository.
+// when r is a producer repository: through the service's bundle store when
+// it has one and the caller's declare engine names no registry of its own,
+// else through the registry Head and Previous read.
 func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, error) {
 	if producer.IsRepository(r.Repo) {
 		return g.producer(ctx, r)
 	}
-	b, err := g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
+	b, err := g.pull(ctx, r)
 	if err != nil {
 		return block.Block{}, notFound(err)
 	}
@@ -189,6 +199,14 @@ func notFound(err error) error {
 		return fmt.Errorf("%w: %w", block.ErrNotFound, err)
 	}
 	return err
+}
+
+// pull reads the bundle r names as Resolve does.
+func (g blockRegistry) pull(ctx context.Context, r block.Ref) (*contract.Bundle, error) {
+	if req := BlockCallerOf(ctx).Declare; req.Store == nil && g.s.BundleStore != nil {
+		return g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
+	}
+	return g.s.store(BlockCallerOf(ctx).Declare).Pull(ctx, r.String())
 }
 
 // Head is the digest of repo's newest version, "" when the registry holds

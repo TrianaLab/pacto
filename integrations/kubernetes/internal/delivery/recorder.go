@@ -24,11 +24,13 @@ import (
 	"k8s.io/client-go/util/retry"
 	"k8s.io/client-go/util/workqueue"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	cevent "sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
@@ -180,7 +182,10 @@ func (r *Recorder) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&dv1.Operation{}, handler.EnqueueRequestsFromMapFunc(operationToStage)).
 		Watches(&dv1.Stage{}, handler.Funcs{UpdateFunc: r.stageStreamSeeded, DeleteFunc: r.stageGone}).
 		Complete(r)
-	return errors.Join(err, (&ApprovalRecorder{Recorder: r}).SetupWithManager(mgr))
+	envErr := ctrl.NewControllerManagedBy(mgr).Named("delivery-environment-recorder").
+		For(&dv1.Operation{}, builder.WithPredicates(predicate.NewPredicateFuncs(isEnvironmentOperation))).
+		Complete(&environmentRecorder{Recorder: r})
+	return errors.Join(err, envErr, (&ApprovalRecorder{Recorder: r}).SetupWithManager(mgr))
 }
 
 // stageStreamSeeded posts environment.created when the promoter first gives a
@@ -325,8 +330,8 @@ func owedOps(ops []dv1.Operation, stage *dv1.Stage) (items []item, held map[int6
 	held, exists = map[int64]bool{}, map[string]bool{}
 	for i := range ops {
 		op := &ops[i]
-		if op.Spec.Stage != stage.Name {
-			continue
+		if op.Spec.Environment != "" || op.Spec.Stage != stage.Name {
+			continue // an environment operation is recorded on its environment's stream
 		}
 		exists[string(op.UID)] = true
 		if op.Status.Phase != delivery.PhaseConcluded || op.Status.Seq < 1 {
@@ -784,6 +789,40 @@ func (w *writer) provisionIntent(ctx context.Context, live *dv1.Operation, op de
 	return nil
 }
 
+// pushBuiltIntent pushes the intent build gives for the operation live
+// once, at the next seq of this cluster's intent stream, citing its record
+// rec. A failed read in build is an error, retried. When build says why no
+// intent is owed, the operation is marked NoIntentAnnotation, so the next
+// plan reads what was handed off before, and noIntent says what else it
+// owes.
+func (w *writer) pushBuiltIntent(ctx context.Context, live *dv1.Operation, rec *stored, build func() (delivery.ProvisionIntent, error, error), noIntent func(error) error) error {
+	w.intentMu.Lock()
+	defer w.intentMu.Unlock()
+	stream := delivery.ProvisionIntentStream(w.ClusterID)
+	at, err := w.Store.anchorIn(ctx, w.Store.Streams, stream)
+	if err == nil {
+		err = w.readIntents(ctx, at, stream)
+	}
+	if err != nil || w.intentRecords[stream][rec.ID] {
+		return err
+	}
+	p, why, err := build()
+	if err != nil {
+		return err
+	}
+	if why != nil {
+		ctrl.LoggerFrom(ctx).Info("no provision intent", "operation", live.Name, "why", why.Error())
+		if live.Annotations[delivery.NoIntentAnnotation] == "" {
+			if err := mergePatch(ctx, w.Client, live, map[string]any{"metadata": map[string]any{
+				"annotations": map[string]any{delivery.NoIntentAnnotation: why.Error()}}}); err != nil {
+				return err
+			}
+		}
+		return noIntent(why)
+	}
+	return w.pushIntent(ctx, p, at, rec)
+}
+
 // workloadServiceAccount is the ServiceAccount the pod template of the
 // Stage's workload runs as, default when it names none, and "" when the
 // workload cannot be read: an identity output then binds nothing.
@@ -947,26 +986,34 @@ func (w *writer) input(ctx context.Context, op *dv1.Operation) (delivery.RecordI
 			UID: cmp.Or(op.Status.StageUID, string(w.stage.UID))}, Spec: *cmp.Or(op.Status.Policy, &w.stage.Spec)},
 		Operation: delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: op.Name, Namespace: op.Namespace,
 			UID: string(op.UID)}, Spec: op.Spec, Status: op.Status},
-		Approvals: map[string]delivery.ApprovalSpec{},
-		Trust:     w.Trust,
+		Trust: w.Trust,
 		Chain: delivery.Chain{Stream: w.stage.Status.Stream.ID, Seq: h.Statement.Predicate.Chain.Seq + 1, Parent: h.ID,
 			Undoes: w.recordOf(op.Spec.Params.Undoes)},
 	}
 	if op.Spec.Cause != nil {
 		in.Chain.Cause = w.recordOf(op.Spec.Cause.Operation)
 	}
+	var err error
+	in.Approvals, err = w.approvalSpecs(ctx, op)
+	return in, err
+}
+
+// approvalSpecs are the Approval objects op's status.approvals name, by
+// name; a gone one is left out.
+func (w *writer) approvalSpecs(ctx context.Context, op *dv1.Operation) (map[string]delivery.ApprovalSpec, error) {
+	out := map[string]delivery.ApprovalSpec{}
 	for _, a := range op.Status.Approvals {
 		obj := &dv1.Approval{}
 		err := w.APIReader.Get(ctx, types.NamespacedName{Namespace: op.Namespace, Name: a.Name}, obj)
 		switch {
 		case apierrors.IsNotFound(err):
 		case err != nil:
-			return in, err
+			return out, err
 		default:
-			in.Approvals[a.Name] = obj.Spec
+			out[a.Name] = obj.Spec
 		}
 	}
-	return in, nil
+	return out, nil
 }
 
 // gap records a local seq no operation holds, once its grace has passed.

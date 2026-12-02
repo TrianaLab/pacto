@@ -86,6 +86,7 @@ func TargetsCollection(source string, data []byte) (*fleet.Collection, error) {
 			Producer: p.Producer, ProducerKeyID: p.ProducerKeyID, ObservedAt: p.EvidenceAt, AcceptedAt: &acceptedAt, Verified: true,
 			UsageNotReported: p.UsageNotReported, Mismatches: p.Mismatches, Wrap: p.Wrap, ExpiresAt: p.ExpiresAt, Reason: p.Reason,
 			ConnectionSecret: p.ConnectionSecret,
+			Cluster:          p.Cluster,
 		})
 	}
 

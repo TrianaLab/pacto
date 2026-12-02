@@ -105,6 +105,27 @@ tests:
         template: templates/delivery/recorder.yaml
         documentSelector: {path: kind, value: Deployment}
 
+  - it: the recorder joins produced clusters from the targets repository and the adapter's reports
+    template: templates/delivery/recorder.yaml
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --targets-repository=ghcr.io/acme/pacto-targets
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --evidence-url=http://pacto-evidence.pacto-operator-system.svc:8686
+
+  - it: with the adapter off the recorder joins no produced cluster
+    template: templates/delivery/recorder.yaml
+    documentSelector: {path: kind, value: Deployment}
+    set:
+      crossplane.adapter.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --evidence-url=http://pacto-evidence.pacto-operator-system.svc:8686
+
   - it: provider repositories and resources reach the operator
     template: templates/deployment.yaml
     set:

@@ -85,6 +85,15 @@ type ProvisionChange struct {
 	// +optional
 	// +kubebuilder:validation:Enum=manage
 	Wrap string `json:"wrap,omitempty" enum:"manage" doc:"manage on the update that moves a wrapped workload from observe-only to managed, once the provider's newest signed report says its render matches what runs"`
+	// Produces is cluster on the change of an environment, whose offering
+	// produces a cluster; empty for every other change.
+	// +optional
+	// +kubebuilder:validation:Enum=cluster
+	Produces string `json:"produces,omitempty" enum:"cluster" doc:"cluster on the change of an environment, whose offering produces a cluster; empty for every other change"`
+	// Reason says why the change happens when the action alone does not:
+	// expired temporary environment on the delete of an expired one.
+	// +optional
+	Reason string `json:"reason,omitempty" doc:"Why the change happens when the action alone does not, such as expired temporary environment"`
 	// Expires is when a sandbox instance's resource is deleted (RFC 3339);
 	// empty for every other change, so their plan digests are unchanged.
 	// +optional

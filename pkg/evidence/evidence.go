@@ -208,6 +208,48 @@ type ProvisionedObservation struct {
 	// most [MaxProvisionReasonBytes] printable bytes, never a URL with
 	// credentials.
 	Reason string `json:"reason,omitempty"`
+	// Cluster is, on the report of an environment whose offering produces a
+	// cluster, the identity that cluster exposes once Ready; nil until the
+	// provider read every field.
+	Cluster *ProducedCluster `json:"cluster,omitempty"`
+}
+
+// ProducedCluster is the identity of a cluster an environment offering
+// produced, as its provider read it: the cluster's uid, the OIDC issuer of
+// its service account tokens, the id of the key its member Pacto signs with
+// and the namespace/name of the Secret holding its kubeconfig, which Pacto
+// names and never reads. Each field is at most [MaxProducedClusterBytes]
+// printable bytes, never a URL with credentials.
+type ProducedCluster struct {
+	UID              string `json:"uid"`
+	OIDCIssuer       string `json:"oidcIssuer"`
+	MemberKeyID      string `json:"memberKeyID"`
+	KubeconfigSecret string `json:"kubeconfigSecret"`
+}
+
+// MaxProducedClusterBytes bounds each field of a produced cluster.
+const MaxProducedClusterBytes = 253
+
+// Validate checks every field of c is set, bounded, printable and free of
+// URL credentials, and that the kubeconfig Secret is namespace/name.
+func (c ProducedCluster) Validate() error {
+	for _, f := range []struct{ name, v string }{{"uid", c.UID}, {"oidcIssuer", c.OIDCIssuer},
+		{"memberKeyID", c.MemberKeyID}, {"kubeconfigSecret", c.KubeconfigSecret}} {
+		switch {
+		case f.v == "":
+			return fmt.Errorf("cluster.%s is empty", f.name)
+		case len(f.v) > MaxProducedClusterBytes:
+			return fmt.Errorf("cluster.%s exceeds %d bytes", f.name, MaxProducedClusterBytes)
+		case strings.ContainsFunc(f.v, func(r rune) bool { return !unicode.IsPrint(r) || unicode.IsSpace(r) }):
+			return fmt.Errorf("cluster.%s must be printable text with no space", f.name)
+		case credentialURL.MatchString(f.v):
+			return fmt.Errorf("cluster.%s must not carry URL credentials", f.name)
+		}
+	}
+	if ns, name, ok := strings.Cut(c.KubeconfigSecret, "/"); !ok || !validSlug(ns) || name == "" || strings.Contains(name, "/") {
+		return fmt.Errorf("cluster.kubeconfigSecret %q must be namespace/name", c.KubeconfigSecret)
+	}
+	return nil
 }
 
 // The wrap states of a provisioning report about a wrapped workload.
@@ -313,6 +355,11 @@ func ValidateProvisioned(p ProvisionedObservation) error {
 	for _, m := range p.Mismatches {
 		if !mismatchPath.MatchString(m) {
 			return fmt.Errorf("mismatch %q must be a dot path of at most 253 bytes, with no value", m)
+		}
+	}
+	if p.Cluster != nil {
+		if err := p.Cluster.Validate(); err != nil {
+			return err
 		}
 	}
 	return validResourceRef(p.ExternalRef, p.Environment)

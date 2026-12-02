@@ -299,7 +299,7 @@ func TestProvisionIntentVerifierScopesKeys(t *testing.T) {
 	must(t, err)
 	sign := func(k ed25519.PrivateKey, cluster string) []byte {
 		c := delivery.ProvisionChange{Action: delivery.ProvisionDelete, Name: "r", DeletionPolicy: delivery.DeletionDelete}
-		p := delivery.ProvisionIntent{Cluster: cluster, Seq: 1, PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
+		p := delivery.ProvisionIntent{Cluster: cluster, Seq: 1, Stage: "payments-staging", PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
 			Changes: []delivery.ProvisionIntentChange{{ProvisionChange: c}}}
 		b, _, err := delivery.SignProvisionIntent(context.Background(), edSigner(k), delivery.NewProvisionIntentStatement(p))
 		must(t, err)

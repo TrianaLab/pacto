@@ -7,8 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/dashboard"
@@ -280,5 +283,33 @@ func TestDetectorAdvertisesAllowed(t *testing.T) {
 	if a == nil || len(a.Domains) != 1 || a.Domains[0] != "apps.acme.io" || a.Issuers[0] != "letsencrypt" ||
 		len(a.IdentityProviders) != 0 {
 		t.Fatalf("advertised %+v", a)
+	}
+}
+
+// TestProviderConfigFlags: --provider-config-resources takes
+// <group>/<resource> pairs and refuses anything else;
+// --allow-static-credentials takes names.
+func TestProviderConfigFlags(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	o := &options{}
+	bindFlags(fs, o)
+	args := []string{"--provider-config-resources=aws.upbound.io/providerconfigs, gcp.upbound.io/providerconfigs",
+		"--allow-static-credentials=lab,,legacy"}
+	if err := fs.Parse(args); err != nil {
+		t.Fatal(err)
+	}
+	want := []schema.GroupResource{{Group: "aws.upbound.io", Resource: "providerconfigs"},
+		{Group: "gcp.upbound.io", Resource: "providerconfigs"}}
+	if !slices.Equal(o.providerConfigResources, want) ||
+		!slices.Equal(o.allowStaticCredentials, []string{"lab", "legacy"}) {
+		t.Errorf("resources %v, static %v", o.providerConfigResources, o.allowStaticCredentials)
+	}
+	for _, bad := range []string{"providerconfigs", "/providerconfigs", "aws.upbound.io/"} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		bindFlags(fs, &options{})
+		if err := fs.Parse([]string{"--provider-config-resources=" + bad}); err == nil {
+			t.Errorf("%q parsed", bad)
+		}
 	}
 }

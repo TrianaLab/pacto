@@ -49,6 +49,7 @@ var corePackages = []string{
 	"github.com/trianalab/pacto/v4/pkg/dashboard/...",
 	"github.com/trianalab/pacto/v4/pkg/delivery/...",
 	"github.com/trianalab/pacto/v4/pkg/detect/...",
+	"github.com/trianalab/pacto/v4/pkg/envoffering/...",
 	"github.com/trianalab/pacto/v4/pkg/evidence/...",
 	"github.com/trianalab/pacto/v4/pkg/evidenceenvelope/...",
 	"github.com/trianalab/pacto/v4/pkg/evidenceingest/...",

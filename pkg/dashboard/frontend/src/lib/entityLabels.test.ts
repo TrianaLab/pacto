@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  readyWords,
   kindLabel, kindLabelPlural, linkStateLabel, linkStateTone, retrievabilityLabel, retrievabilityTone,
   knowledgeLabel, knowledgeTone, sourceHealthLabel, sourceHealthTone,
   attentionCategoryLabel, GAP_WORDS,
@@ -12,6 +13,15 @@ import {
   attentionCause, nextActionWords,
   completenessText,
 } from './entityLabels.ts';
+
+describe('readyWords', () => {
+  it('words an environment\'s readiness and never reads unknown as a pass', () => {
+    expect(readyWords('ready')).toEqual({ label: 'Ready', tone: 'ok' });
+    expect(readyWords('not-ready')).toEqual({ label: 'Not ready', tone: 'err' });
+    expect(readyWords('unknown')).toEqual({ label: 'Readiness unknown', tone: 'neutral' });
+    expect(readyWords(undefined)).toEqual({ label: 'No offering', tone: 'neutral' });
+  });
+});
 
 describe('acceptsLabel', () => {
   it('names an undeclared range one way and never as a range', () => {

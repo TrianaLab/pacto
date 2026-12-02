@@ -62,7 +62,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.String("kind", "", "entity kind (service, revision, target, owner, source, domain, offering, external, repository; empty lists services, owners, domains and offerings)")
+	f.String("kind", "", "entity kind (service, revision, target, owner, source, domain, offering, external, repository, environment; empty lists services, owners, domains and offerings)")
 	f.String("class", "", "with --kind external, external systems of this class ("+strings.Join(fleet.ExternalClasses(), ", ")+")")
 	f.Bool("outside-contract", false, "external systems with a managed resource no offering produced (lists kind external)")
 	f.String("owner", "", "free-text owner search over team, DRI and contacts")
@@ -231,7 +231,7 @@ func addDeclarationFlag(cmd *cobra.Command) {
 func newFleetEntityCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "entity <kind> <key>",
-		Short: "Inspect one service, revision, target, owner, source, business domain, offering, external system or repository",
+		Short: "Inspect one service, revision, target, owner, source, business domain, offering, external system, repository or environment",
 		Long: "Inspect one entity. For a service, --reached also reads, with your cluster credentials, when each change's " +
 			"revision first reached each Stage you may read, from delivery history. A --local fleet keys revisions by " +
 			"content, so their changes match no delivery record.",

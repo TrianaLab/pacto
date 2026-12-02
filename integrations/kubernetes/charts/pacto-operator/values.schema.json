@@ -342,6 +342,23 @@
         "caConfigMap": {
           "type": "string",
           "description": "ConfigMap holding ca.crt, the CAs the hub's certificate may chain to."
+        },
+        "publicURL": {
+          "type": "string",
+          "description": "The https:// URL a cluster an environment offering produces dials this hub at; empty uses the first dashboard Ingress host.",
+          "pattern": "^(https://.+)?$"
+        },
+        "publicCAConfigMap": {
+          "type": "string",
+          "description": "The name of the ConfigMap holding ca.crt for publicURL that the organization provisions in each produced cluster."
+        },
+        "memberRecorderKeySecret": {
+          "type": "string",
+          "description": "The name of a Secret (key key.pem, an Ed25519 key) the organization provisions in pacto-environments for each produced cluster's delivery recorder."
+        },
+        "memberEvidenceTrustSecret": {
+          "type": "string",
+          "description": "The name of a Secret of trusted producer public keys the organization provisions in pacto-environments for each produced cluster's Evidence Server."
         }
       }
     },
@@ -519,6 +536,42 @@
                 }
               }
             }
+          }
+        },
+        "environments": {
+          "description": "Environments built from offerings (profile idp only): the ProviderConfigs Pacto may read to check their targets and those allowed static keys.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "providerConfigResources": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["group", "resource"],
+                "properties": {
+                  "group": {
+                    "type": "string",
+                    "maxLength": 253,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
+                    "not": { "enum": ["secrets.crossplane.io", "kubernetes.crossplane.io", "kubernetes.m.crossplane.io"] }
+                  },
+                  "resource": { "type": "string", "maxLength": 63, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+                }
+              }
+            },
+            "allowStaticCredentials": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
+            },
+            "unattendedTargets": {
+              "type": "array",
+              "maxItems": 50,
+              "items": { "type": "string", "maxLength": 253, "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
+            },
+            "maxUnattendedPerOwner": { "type": "integer", "minimum": 0, "maximum": 1000 }
           }
         },
         "member": {
@@ -1416,6 +1469,31 @@
             "retireAfter": {
               "type": "string",
               "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"
+            },
+            "offerings": {
+              "type": "object",
+              "propertyNames": {
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["ref", "compatibility"],
+                "properties": {
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "compatibility": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "values": {
+                    "type": "object"
+                  }
+                }
+              }
             }
           }
         },

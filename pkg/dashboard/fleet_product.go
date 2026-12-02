@@ -49,7 +49,7 @@ func (s *Server) registerProductOperations(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-entity-detail", Method: http.MethodGet, Path: "/api/fleet/entities/{kind}",
 		Summary: "Entity detail", Tags: []string{"Fleet"},
-		Description: "Returns one entity's strongly typed, discriminated detail (service, revision, target, owner, source, domain, offering or external), keyed by the query-param key so a key containing a slash is transported safely.",
+		Description: "Returns one entity's strongly typed, discriminated detail (service, revision, target, owner, source, domain, offering, external or environment), keyed by the query-param key so a key containing a slash is transported safely.",
 	}, s.fleetEntityDetail)
 
 	huma.Register(api, huma.Operation{
@@ -95,7 +95,7 @@ func (s *Server) fleetOverview(ctx context.Context, _ *struct{}) (*fleetOverview
 
 type fleetEntitiesInput struct {
 	Text            string   `query:"text"`
-	Kinds           []string `query:"kinds" enum:"service,revision,target,owner,source,domain,offering,external,repository" doc:"Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. A repository is a source repository that publishes contracts or that a pacto.inferred.yaml names, keyed by its URL without scheme"`
+	Kinds           []string `query:"kinds" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment" doc:"Comma-separated entity kinds; an unknown or empty kind is rejected. A domain is a business domain (service.domain). An offering is a platform offering (service.offering). An external is a system no Pacto contract describes, keyed by its canonical identity. A repository is a source repository that publishes contracts or that a pacto.inferred.yaml names, keyed by its URL without scheme"`
 	Owner           string   `query:"owner" doc:"Free-text owner SEARCH: case-insensitive substring over team, DRI and contacts"`
 	OwnerKey        string   `query:"ownerKey" doc:"Exact canonical owner IDENTITY, namespaced as team:NAME or dri:NAME, exactly as canonical owner links carry it. A bare owner name matches nothing"`
 	Domain          string   `query:"domain" doc:"Exact registry path (the domain part of the canonical service key), shown as Registry"`
@@ -210,7 +210,7 @@ func (s *Server) fleetVersions(ctx context.Context, in *fleetVersionsInput) (*fl
 }
 
 type fleetEntityDetailInput struct {
-	Kind string `path:"kind" doc:"Entity kind: service, revision, target, owner, source, domain, offering, external or repository"`
+	Kind string `path:"kind" doc:"Entity kind: service, revision, target, owner, source, domain, offering, external, repository or environment"`
 	Key  string `query:"key" required:"true" doc:"Canonical entity key (a slash-bearing key is transported safely as a query param)"`
 	// Reached reads delivery as the caller; the answer is never cached.
 	Reached bool `query:"reached" doc:"For a service: also read, as you, when each change reached a Stage, from delivery history (changes.times says how)"`

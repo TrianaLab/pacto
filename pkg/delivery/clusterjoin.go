@@ -290,6 +290,26 @@ type ClusterJoin struct {
 	Approver string `json:"approver"`
 	// At is when the person says they signed (RFC 3339): display only.
 	At string `json:"at"`
+	// Provision, on a record the recorder signed for a cluster an
+	// environment offering produced, names that environment, the offering
+	// revision and the provision operation; its Approver is then
+	// provision:<namespace>/<operation>. Nil on a person's record.
+	Provision *JoinProvision `json:"provision,omitempty"`
+}
+
+// ProvisionApprover prefixes the Approver of a record the recorder signed
+// for a cluster an environment offering produced.
+const ProvisionApprover = "provision:"
+
+// JoinProvision links a member to the environment whose provision produced
+// it: the environment, the offering reference and digest, the provision
+// operation (namespace/name) and the id of its record.
+type JoinProvision struct {
+	Environment    string `json:"environment"`
+	Offering       string `json:"offering,omitempty"`
+	OfferingDigest string `json:"offeringDigest,omitempty"`
+	Operation      string `json:"operation"`
+	Record         string `json:"record,omitempty"`
 }
 
 // Check refuses a record a hub could not place: a cluster that cannot sit in
@@ -308,6 +328,10 @@ func (j ClusterJoin) Check() error {
 		return fmt.Errorf("name %q is not a DNS label", j.Name)
 	case j.Decision != JoinApprove && j.Decision != JoinRemove:
 		return fmt.Errorf("decision %q: want approve or remove", j.Decision)
+	case (j.Provision != nil) != strings.HasPrefix(j.Approver, ProvisionApprover):
+		return fmt.Errorf("approver %q: a record names a provision exactly when its approver starts with %s", j.Approver, ProvisionApprover)
+	case j.Provision != nil && (!dnsLabel(j.Provision.Environment) || j.Provision.Operation == ""):
+		return fmt.Errorf("provision names environment %q and operation %q: want a DNS label and an operation", j.Provision.Environment, j.Provision.Operation)
 	}
 	return checkKeyID(j.PublicKey, j.KeyID)
 }
@@ -439,6 +463,10 @@ type ClusterJoinState struct {
 	Record     string `json:"record,omitempty"`
 	// ApprovedKeyID and ApprovedPublicKey are the key the newest counted
 	// approval names, which a removal revokes even when the snapshot is gone.
+	// Provision is the environment, offering revision and provision
+	// operation the record that decided names, when the recorder joined a
+	// cluster an environment offering produced: display only.
+	Provision         *JoinProvision     `json:"provision,omitempty"`
 	ApprovedKeyID     string             `json:"approvedKeyID,omitempty"`
 	ApprovedPublicKey string             `json:"approvedPublicKey,omitempty"`
 	SnapshotAsOf      string             `json:"snapshotAsOf,omitempty"`
@@ -563,13 +591,13 @@ func ruled(st *ClusterJoinState, n joinCount) string {
 	at := newest.SignedAt.UTC().Format(time.RFC3339)
 	switch {
 	case newest.Record.Decision == JoinRemove:
-		st.State, st.Approver, st.ApprovedAt, st.Record = JoinRemoved, newest.User, at, newest.Ref
+		st.State, st.Approver, st.ApprovedAt, st.Record, st.Provision = JoinRemoved, newest.User, at, newest.Ref, newest.Record.Provision
 	case n.removal != nil && n.removal.SignedAt.After(newest.SignedAt):
 		return fmt.Sprintf("a newer removal by %s was not counted, so the approval by %s no longer decides: approve again to restore it", n.removal.User, newest.User)
 	case newest.Record.KeyID != st.KeyID:
 		return fmt.Sprintf("the key changed from %s since %s approved it on %s", short("sha256:"+newest.Record.KeyID), newest.User, newest.SignedAt.UTC().Format(time.DateOnly))
 	default:
-		st.State, st.Approver, st.ApprovedAt, st.Record = JoinApproved, newest.User, at, newest.Ref
+		st.State, st.Approver, st.ApprovedAt, st.Record, st.Provision = JoinApproved, newest.User, at, newest.Ref, newest.Record.Provision
 		if newest.Record.Name != "" {
 			st.Name, st.NameSource = newest.Record.Name, fleet.ClusterNameFromApproval
 		}

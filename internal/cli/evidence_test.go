@@ -509,3 +509,29 @@ func TestEvidenceProvisionedFlags(t *testing.T) {
 		}
 	}
 }
+
+// The --cluster-* flags put the produced cluster on the report; a partial
+// set is refused.
+func TestEvidenceProvisionedClusterFlags(t *testing.T) {
+	ref := "oci://ghcr.io/acme/payments@sha256:" + strings.Repeat("a", 64)
+	base := []string{"evidence", "provisioned", "--contract", ref, "--configuration", "environment", "--provider", "environment-vcluster",
+		"--phase", "Ready", "--environment", "pr-482", "--observed-at", "2026-11-06T10:00:00Z", "--cluster-uid", "4b2a-uid",
+		"--cluster-oidc-issuer", "https://oidc.pr-482.example", "--cluster-member-key", "member-1"}
+	out, err := runEvidence(t, append(base, "--cluster-kubeconfig-secret", "pacto-environments/pr-482-kubeconfig")...)
+	if err != nil {
+		t.Fatalf("provisioned: %v", err)
+	}
+	var set evidence.EvidenceSet
+	if err := json.Unmarshal([]byte(out), &set); err != nil {
+		t.Fatalf("decode %q: %v", out, err)
+	}
+	p, err := set.Observations[0].GetProvisionedObservation()
+	want := evidence.ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
+		KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+	if err != nil || p.Cluster == nil || *p.Cluster != want {
+		t.Fatalf("payload = %+v, %v", p, err)
+	}
+	if _, err := runEvidence(t, base...); err == nil {
+		t.Error("a cluster with no kubeconfig Secret accepted")
+	}
+}

@@ -69,6 +69,9 @@ const (
 	NameTaken                  Code = "NameTaken"
 	OriginUpgradeConflict      Code = "OriginUpgradeConflict"
 	TemplateFileSensitive      Code = "TemplateFileSensitive"
+	// ClusterInterfaceMissing: an offering declares it produces a cluster
+	// and lacks the identity fields Pacto reads (515-S13).
+	ClusterInterfaceMissing Code = "ClusterInterfaceMissing"
 
 	// Publish family: the checks pacto publish runs before it writes.
 	VersionBumpRequired         Code = "VersionBumpRequired"
@@ -78,16 +81,19 @@ const (
 	SBOMNotProduced             Code = "SBOMNotProduced"
 	RevisionMissing             Code = "RevisionMissing"
 	ContractInvalid             Code = "ContractInvalid"
-	LocalReference              Code = "LocalReference"
-	LockMismatch                Code = "LockMismatch"
-	BuildOutputNotIgnored       Code = "BuildOutputNotIgnored"
-	SignerUnavailable           Code = "SignerUnavailable"
-	BuilderMissing              Code = "BuilderMissing"
-	CheckoutNotClean            Code = "CheckoutNotClean"
-	DependencyRangeBroken       Code = "DependencyRangeBroken"
-	GuaranteeUnmet              Code = "GuaranteeUnmet"
-	ConsumerPolicyFailed        Code = "ConsumerPolicyFailed"
-	RangePolicyFailed           Code = "RangePolicyFailed"
+	// NeedsPacto26: a contract older than 2.6 declares an environment
+	// offering (515-S13).
+	NeedsPacto26          Code = "NEEDS_PACTO_2_6"
+	LocalReference        Code = "LocalReference"
+	LockMismatch          Code = "LockMismatch"
+	BuildOutputNotIgnored Code = "BuildOutputNotIgnored"
+	SignerUnavailable     Code = "SignerUnavailable"
+	BuilderMissing        Code = "BuilderMissing"
+	CheckoutNotClean      Code = "CheckoutNotClean"
+	DependencyRangeBroken Code = "DependencyRangeBroken"
+	GuaranteeUnmet        Code = "GuaranteeUnmet"
+	ConsumerPolicyFailed  Code = "ConsumerPolicyFailed"
+	RangePolicyFailed     Code = "RangePolicyFailed"
 
 	// Apply family: what a Stage's applier refuses to apply.
 	ManifestRefused        Code = "ManifestRefused"
@@ -109,6 +115,15 @@ const (
 	ProducerNotInstalled       Code = "ProducerNotInstalled"
 	SandboxInProduction        Code = "SandboxInProduction"
 	RestoreNotAllowed          Code = "RestoreNotAllowed"
+	// ProviderConfigMissing and StaticCredentialsRefused: an environment
+	// target maps to a ProviderConfig that does not exist, or that holds
+	// static keys an installation under profile idp does not allow
+	// (515-S13).
+	ProviderConfigMissing    Code = "ProviderConfigMissing"
+	StaticCredentialsRefused Code = "StaticCredentialsRefused"
+	// EnvironmentDeleteNeedsPerson: an environment delete other than the
+	// expiry of a temporary, non-production environment (515-S13).
+	EnvironmentDeleteNeedsPerson Code = "EnvironmentDeleteNeedsPerson"
 
 	// Parameters family: values outside an offering's parameter space.
 	ParameterNotDeclared      Code = "ParameterNotDeclared"
@@ -143,6 +158,12 @@ const (
 	SchemaTooLarge Code = "SchemaTooLarge"
 	// A consumer's reference to an offering that names no digest.
 	OfferingRefNotPinned Code = "OfferingRefNotPinned"
+	// EnvironmentOfferingNotCluster: an environment names an offering that
+	// produces no cluster (515-S13).
+	EnvironmentOfferingNotCluster Code = "ENVIRONMENT_OFFERING_NOT_CLUSTER"
+	// TargetNotAllowed: a value outside the target list of a parameter
+	// marked x-pacto-provider-config (515-S13).
+	TargetNotAllowed Code = "TargetNotAllowed"
 
 	// Delivery family: operations, decisions, principals and the dashboard's
 	// delivery API.
@@ -348,6 +369,7 @@ var catalog = []Entry{
 	{Code: NameTaken, Family: FamilyWrite, Meaning: "Pacto checked the repository the name points at and it already holds a block of another kind or name, or a service already holds the name", Next: "pick another name or plan a new version of the block that holds it: pacto block plan <kind>/<name>", MCP: declareDryRun},
 	{Code: OriginUpgradeConflict, Family: FamilyWrite, Meaning: "Pacto checked the golden path revision the service moves to against the files the team changed, and a change of the path touches a file the team edited, a sensitive file or an offering the service still claims", Next: "merge the listed files by hand, then plan the upgrade again: pacto block plan golden-path --upgrade-origin", MCP: "pacto_block_plan"},
 	{Code: TemplateFileSensitive, Family: FamilyWrite, Meaning: "Pacto checked the files a golden path writes and one changes CI, code owners, a Dockerfile or a secret reference, which only a person approves", Next: "review the listed files, then confirm: pacto init --from <ref> --confirm-sensitive", MCP: "pacto_block_get", Person: true},
+	{Code: ClusterInterfaceMissing, Family: FamilyWrite, Meaning: "Pacto checked that an offering that produces a cluster exposes the identity Pacto reads (status.cluster.uid, status.cluster.oidcIssuer, status.cluster.memberKeyID and the kubeconfig connection key) and a field is missing", Next: "add the fields to the composite status schema and the kubeconfig connection key, annotate the definition pacto.trianalab.io/produces: cluster, then accept the offering again", MCP: "pacto_check"},
 
 	// publish
 	{Code: VersionBumpRequired, Family: FamilyPublish, Meaning: "Pacto checked that the version is newer than every published one and it is not", Next: "set service.version to a newer version and publish again", MCP: "pacto_publish_plan"},
@@ -357,6 +379,7 @@ var catalog = []Entry{
 	{Code: SBOMNotProduced, Family: FamilyPublish, Meaning: "Pacto checked for the SBOM the contract asks for and none was produced", Next: "produce the SBOM in the build, then publish again", MCP: "pacto_publish_plan"},
 	{Code: RevisionMissing, Family: FamilyPublish, Meaning: "Pacto checked for the source revision of the build and found none", Next: "publish from a Git checkout or pass --revision", MCP: "pacto_publish_plan"},
 	{Code: ContractInvalid, Family: FamilyPublish, Meaning: "Pacto checked the contract and it does not validate", Next: "pacto validate", MCP: "pacto_check"},
+	{Code: NeedsPacto26, Family: FamilyPublish, Meaning: "Pacto checked the contract's pactoVersion and it is older than 2.6, which an environment's offering needs", Next: "set pactoVersion: \"2.6\", which keeps every older field", MCP: "pacto_check"},
 	{Code: LocalReference, Family: FamilyPublish, Meaning: "Pacto checked the dependencies, configurations and policies for local references and found one, which no reader of the published bundle resolves", Next: "point the reference at an OCI artifact (oci://...)", MCP: "pacto_edit"},
 	{Code: LockMismatch, Family: FamilyPublish, Meaning: "Pacto checked pacto.lock against the closure it resolves now and they differ", Next: "pacto lock", MCP: "pacto_publish_plan"},
 	{Code: BuildOutputNotIgnored, Family: FamilyPublish, Meaning: "Pacto checked that each SBOM the build writes inside the contract directory is left out of the bundle by .pactoignore, and one is not", Next: "add the SBOM path to .pactoignore", MCP: "pacto_publish_plan"},
@@ -388,6 +411,9 @@ var catalog = []Entry{
 	{Code: ProducerNotInstalled, Family: FamilyProvision, Meaning: "Pacto checked the packages a member reports installed and the producer it needs there is not among them", Next: "pacto block get <producer> --detail install --cluster <member>", MCP: "pacto_block_get"},
 	{Code: SandboxInProduction, Family: FamilyProvision, Meaning: "Pacto checked the environment a sandbox instance would run in and it is production, where a sandbox never runs", Next: "start the sandbox on a Stage of a development, staging or temporary environment: pacto block test <ref> --sandbox --stage <namespace>/<name>", MCP: explain},
 	{Code: RestoreNotAllowed, Family: FamilyProvision, Meaning: "Pacto checked the restore and it targets an existing namespace other than the one the backup came from, names a configuration whose offering keeps no backup or asks a snapshot or point in time the offering does not offer", Next: "restore into the namespace the backup came from, or into a new namespace a person names: pacto delivery plan --type restore", MCP: opPlan},
+	{Code: ProviderConfigMissing, Family: FamilyProvision, Meaning: "Pacto checked the ProviderConfig an environment target maps to and the installation does not have it", Next: "ask a platform admin to create ProviderConfig '<name>' with federated identity", MCP: "pacto_fleet_get"},
+	{Code: StaticCredentialsRefused, Family: FamilyProvision, Meaning: "Pacto checked how the ProviderConfig an environment target maps to holds its credentials and it uses static keys, which profile idp refuses unless an admin allows them", Next: "switch ProviderConfig '<name>' to federated identity, or list it in idp.environments.allowStaticCredentials", MCP: "pacto_fleet_get"},
+	{Code: EnvironmentDeleteNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked why an environment is deleted and it is not the declared expiry of a temporary, non-production environment created temporary", Next: "approve the delete as a person", MCP: "pacto_delivery_inbox"},
 
 	// parameters
 	{Code: ParameterNotDeclared, Family: FamilyParameters, Meaning: "Pacto checked the value against the offering's parameter schema and the field is not declared", Next: "remove the field or pick one the offering declares", MCP: "pacto_check"},
@@ -414,6 +440,8 @@ var catalog = []Entry{
 	{Code: OfferingRefNotPinned, Family: FamilyParameters, Meaning: "Pacto checked the reference to the offering and it names no digest, so what it resolves to may change: an error under the platform profile, a warning elsewhere", Next: "pacto lock", MCP: "pacto_check"},
 	{Code: UIExposedWithoutLogin, Family: FamilyParameters, Meaning: "Pacto checked the offering's rule for exposed web UIs and the UI is exposed outside the cluster with no login slot", Next: "name an oidc-auth configuration in ui.login, or leave ui.expose off", MCP: "pacto_check"},
 	{Code: ParameterNotBelow, Family: FamilyParameters, Meaning: "Pacto checked a parameter the offering keeps below another, such as a certificate's renewBeforeDays below its durationDays, and with the values and defaults it is not below it", Next: "set the parameter below the one the message names, or raise that one", MCP: "pacto_check"},
+	{Code: EnvironmentOfferingNotCluster, Family: FamilyParameters, Meaning: "Pacto checked the offering an environment names and it does not declare that it produces a cluster (capability pacto.trianalab.io/cluster)", Next: "name an offering that produces a cluster: pacto fleet offerings --consumable lists them", MCP: "pacto_fleet_entities"},
+	{Code: TargetNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the value against the target list of the offering's parameter, whose enum names one ProviderConfig per target, and it is not one of them", Next: "pick a target the offering lists: pacto block get <offering> --detail schema shows them", MCP: "pacto_block_check"},
 
 	// delivery
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: readOnly, Person: true},

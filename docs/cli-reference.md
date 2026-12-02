@@ -312,11 +312,18 @@ pacto block list [flags]
 Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is service, offering,
-golden-path or producer; the name is the block's.
+golden-path, producer or environment-offering; the name is the block's.
 
 A producer takes its spec fields as values (type, package pinned by digest,
 dependencies, install, identity, hosted) and resolves each member it installs
 on to that member's installation key on the hub the current context reaches.
+
+environment-offering/&lt;name&gt; plans the environment a service's newest
+accepted revision declares on an offering that produces a cluster (or a
+ladder rung declares): one provision operation with no Stage, its gates and
+who approves it. Values that differ from the declaration (--values) are a
+what-if with no intent digest; declare them first. publish proposes the
+operation on the hub of your kubeconfig.
 
 Starts: workload:&lt;name&gt; declares a workload the cluster runs (name,
 namespace/name, namespace/Kind/name or k8s:namespace/Kind/name), drafted from
@@ -385,6 +392,9 @@ pacto block plan <kind>[/<name>] [flags]
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
+  # Plan the preview environment pr-482 payments declares
+  pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
+
   # The declarations alone
   pacto block plan service --start workload:billing/invoices --registry ghcr.io/acme -o yaml
 
@@ -412,7 +422,7 @@ pacto block plan <kind>[/<name>] [flags]
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
@@ -506,7 +516,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
       --draft[=true|false]               write a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set
@@ -612,7 +622,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --cluster string                   with --attached-policy, the member whose identity the policy is attached to
       --contribution-trust string        with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref
       --delivery-trust string            the trust config the target snapshots that carry the owner policy are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
-      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against: k8s:<namespace>/<name> or a file
+      --detected string                  with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets: k8s:<namespace>/<name> or a file
       --device[=true|false]              log in with a device code instead of a browser
       --dir string                       with workload: or inferred: on an offering, a folder to declare instead of a new draft; with upgrade-origin:, the service's working tree (default: the current folder)
       --environment-values stringArray   an environment's values as <environment>=<file>; repeat it for more
@@ -703,6 +713,7 @@ pacto ci [root] [flags]
       --delivery-trust string              the trust config target snapshots are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string                    add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
       --discover stringArray               registry whose golden paths and offerings join the snapshot, as <registry>[/<path>] with no tag or digest: listed from <registry>/pacto-index, then _catalog (repeatable; pacto impact and pacto ci ignore it)
+      --environment string                 with --publish: the declared environment to publish into, a temporary one an environment offering produces or a ladder rung; an undeclared name is refused EnvironmentNotDeclared and nothing is published. Also the config key publish.environment
       --evidence-url stringArray           base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)
       --explain string                     explain one service's row: its folder, baseline, why it changed, its inferred fields and its consumers
       --external-catalog string            organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST, else PACTO_EXTERNAL_CATALOG; a tag is refused
@@ -730,6 +741,7 @@ pacto ci [root] [flags]
       --tf-state stringArray               a local Terraform or OpenTofu state file to read managed resources from (type, id and region only; repeatable)
       --traces stringArray                 OTLP/JSON trace file supplying runtime-observed dependency edges, folded into the snapshot as observed relationships (repeatable)
       --trusted-root string                Sigstore trusted root JSON the registry revisions' signatures are verified with, as an installation with a private Sigstore sets delivery.publishers.trustedRoot (default: public-good Sigstore)
+      --wait duration                      with --environment: how long to wait for the environment to be ready before exiting 1 with why it is held (default 15m0s)
 ```
 
 ### `pacto ci comment`
@@ -1797,22 +1809,26 @@ pacto evidence provisioned [flags]
 **Flags:**
 
 ```
-      --collector string                  collector id recorded as provenance (defaults to pacto)
-      --configuration string              consumer configuration (with a ref) that asked for the resource
-      --contract string                   consumer contract revision: oci://<repo>@sha256:<digest>
-      --dependency string                 consumer dependency that asked for the resource
-      --environment string                consumer environment the resource serves
-      --expires-at string                 when the resource stops being usable unless renewed, such as a certificate's end of validity (RFC3339); within 14 days it raises PROVISIONING_EXPIRING
-      --external-ref string               opaque handle of the resource at the provider (at most 253 printable bytes)
-  -h, --help[=true|false]                 help for provisioned
-      --mismatch-path stringArray         dot path where the resource observed after apply differs from the request (repeatable, at most 20; paths only, a value with a colon, an equals sign or a space is refused)
-      --observed-at string                observation timestamp (RFC3339; defaults to now)
-      --outcome string                    collection outcome: Observed, Unsupported, Failed, Stale or Insufficient; anything but Observed carries no phase (default "Observed")
-      --phase string                      provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
-      --provider string                   provider slug (lowercase letters, digits and hyphens)
-      --reason string                     why the resource is not Ready, in the provider's words (at most 256 printable bytes, never a URL with credentials)
-      --subject string                    EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
-      --usage-not-reported[=true|false]   state that this adapter reports no usage for the resource, so readers tell it apart from a gap
+      --cluster-kubeconfig-secret string   namespace/name of the Secret holding the produced cluster's kubeconfig (named, never read)
+      --cluster-member-key string          the id of the key the produced cluster's member Pacto signs with
+      --cluster-oidc-issuer string         the OIDC issuer of the produced cluster's service account tokens
+      --cluster-uid string                 for an environment whose offering produces a cluster: the produced cluster's uid
+      --collector string                   collector id recorded as provenance (defaults to pacto)
+      --configuration string               consumer configuration (with a ref) that asked for the resource
+      --contract string                    consumer contract revision: oci://<repo>@sha256:<digest>
+      --dependency string                  consumer dependency that asked for the resource
+      --environment string                 consumer environment the resource serves
+      --expires-at string                  when the resource stops being usable unless renewed, such as a certificate's end of validity (RFC3339); within 14 days it raises PROVISIONING_EXPIRING
+      --external-ref string                opaque handle of the resource at the provider (at most 253 printable bytes)
+  -h, --help[=true|false]                  help for provisioned
+      --mismatch-path stringArray          dot path where the resource observed after apply differs from the request (repeatable, at most 20; paths only, a value with a colon, an equals sign or a space is refused)
+      --observed-at string                 observation timestamp (RFC3339; defaults to now)
+      --outcome string                     collection outcome: Observed, Unsupported, Failed, Stale or Insufficient; anything but Observed carries no phase (default "Observed")
+      --phase string                       provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
+      --provider string                    provider slug (lowercase letters, digits and hyphens)
+      --reason string                      why the resource is not Ready, in the provider's words (at most 256 printable bytes, never a URL with credentials)
+      --subject string                     EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
+      --usage-not-reported[=true|false]    state that this adapter reports no usage for the resource, so readers tell it apart from a gap
 ```
 
 ### `pacto evidence send`
@@ -2066,7 +2082,7 @@ pacto fleet attention [flags]
       --cursor string             continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
   -h, --help[=true|false]         help for attention
       --key string                items about the entity with this exact key
-      --kind string               items about entities of this kind (service, revision, target, owner, source, domain, offering, external, repository)
+      --kind string               items about entities of this kind (service, revision, target, owner, source, domain, offering, external, repository, environment)
       --limit int                 maximum results (0 = 200, capped at 500)
       --offset int                result offset for paging
       --owner string              free-text owner search over team, DRI and contacts
@@ -2106,7 +2122,7 @@ pacto fleet entities [text] [flags]
       --group string                     inferred services the cluster groups under this key (rule/namespace/name: workload.group.key in pacto fleet entity --output-format json)
       --has-non-compliant[=true|false]   owners and domains with at least one non-compliant service only
   -h, --help[=true|false]                help for entities
-      --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external, repository; empty lists services, owners, domains and offerings)
+      --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external, repository, environment; empty lists services, owners, domains and offerings)
       --lifecycle string                 offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is deprecated or sunset
       --limit int                        maximum results (0 = 100, capped at 500)
       --no-ci[=true|false]               repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)
@@ -2150,7 +2166,7 @@ pacto fleet entity <kind> <key> [flags]
 
 ### `pacto fleet explain`
 
-Explain the deterministic reasons for a service or target state, with everything related to it: owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it, or --kind repository with a repository key to say what calls Pacto in its CI, its adoption gaps, services and owners.
+Explain the deterministic reasons for a service or target state, with everything related to it: owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). Give external:&lt;identity&gt; to list the sources that declare an external system and the catalog entry that classified it, --kind repository with a repository key to say what calls Pacto in its CI, its adoption gaps, services and owners, or environment/&lt;name&gt; for an environment: what declares it, its offering, provisioning, produced cluster, join and readiness for deliveries.
 
 ```
 pacto fleet explain <subject> [flags]
@@ -2163,7 +2179,7 @@ pacto fleet explain <subject> [flags]
       --cursor string               continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --detail string               summary (the default) prints 5 items a list; full prints a page of --page-size items a list
   -h, --help[=true|false]           help for explain
-      --kind string                 resolve the subject as this kind: service, target, owner, domain, offering, external or repository
+      --kind string                 resolve the subject as this kind: service, target, owner, domain, offering, external, repository or environment
       --list string                 page this one related list alone, with --page-size and --cursor
       --page-size int               items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```

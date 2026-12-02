@@ -65,6 +65,7 @@ func newEvidenceProvisionedCommand(svc *app.Service, _ *viper.Viper) *cobra.Comm
 			opts.UsageNotReported, _ = cmd.Flags().GetBool("usage-not-reported")
 			opts.Mismatches, _ = cmd.Flags().GetStringArray("mismatch-path")
 			opts.Reason, _ = cmd.Flags().GetString("reason")
+			opts.Cluster = producedClusterFlags(cmd)
 			var err error
 			if opts.ObservedAt, err = observedAtFlag(cmd); err != nil {
 				return err
@@ -99,8 +100,26 @@ func newEvidenceProvisionedCommand(svc *app.Service, _ *viper.Viper) *cobra.Comm
 	cmd.Flags().String("expires-at", "", "when the resource stops being usable unless renewed, such as a certificate's end of validity (RFC3339); within 14 days it raises PROVISIONING_EXPIRING")
 	cmd.Flags().String("reason", "", "why the resource is not Ready, in the provider's words (at most 256 printable bytes, never a URL with credentials)")
 	cmd.Flags().StringArray("mismatch-path", nil, "dot path where the resource observed after apply differs from the request (repeatable, at most 20; paths only, a value with a colon, an equals sign or a space is refused)")
+	cmd.Flags().String("cluster-uid", "", "for an environment whose offering produces a cluster: the produced cluster's uid")
+	cmd.Flags().String("cluster-oidc-issuer", "", "the OIDC issuer of the produced cluster's service account tokens")
+	cmd.Flags().String("cluster-member-key", "", "the id of the key the produced cluster's member Pacto signs with")
+	cmd.Flags().String("cluster-kubeconfig-secret", "", "namespace/name of the Secret holding the produced cluster's kubeconfig (named, never read)")
 	_ = cmd.MarkFlagRequired("contract")
 	return cmd
+}
+
+// producedClusterFlags is the produced cluster the --cluster-* flags name,
+// nil when none is set; validation refuses one with a field missing.
+func producedClusterFlags(cmd *cobra.Command) *evidence.ProducedCluster {
+	var c evidence.ProducedCluster
+	c.UID, _ = cmd.Flags().GetString("cluster-uid")
+	c.OIDCIssuer, _ = cmd.Flags().GetString("cluster-oidc-issuer")
+	c.MemberKeyID, _ = cmd.Flags().GetString("cluster-member-key")
+	c.KubeconfigSecret, _ = cmd.Flags().GetString("cluster-kubeconfig-secret")
+	if c == (evidence.ProducedCluster{}) {
+		return nil
+	}
+	return &c
 }
 
 // observedAtFlag parses --observed-at; empty means now.

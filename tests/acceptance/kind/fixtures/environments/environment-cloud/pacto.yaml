@@ -1,0 +1,19 @@
+# A cloud environment offering for the refusals phase: it produces a cluster
+# (capability pacto.trianalab.io/cluster) and its target maps to a
+# ProviderConfig (x-pacto-provider-config in its configuration schema).
+pactoVersion: "2.6"
+service:
+  name: environment-cloud
+  version: 1.0.0
+  offering: environment-cloud
+  summary: Cloud clusters for environments, created with the organization's ProviderConfigs
+  owner:
+    team: platform
+workload: service
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+capabilities:
+  - type: extension
+    ref: pacto.trianalab.io/cluster

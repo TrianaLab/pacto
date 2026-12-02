@@ -626,6 +626,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: n/a
+  - name: environment offering before 2.6
+    kinds: [service]
+    fixture: environment-needs-2.6
+    input: "a 2.5 contract whose environment pr-482 names an offering"
+    form: n/a
+    mcp: NEEDS_PACTO_2_6
+    check: NEEDS_PACTO_2_6
+    plan: n/a
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: restore over a non-empty namespace
     kinds: [offering]
     fixture: ""
@@ -648,3 +659,66 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: RestoreNotAllowed
+  - name: environment offering produces no cluster
+    kinds: [service, environment-offering]
+    fixture: environment-not-cluster
+    input: "environment pr-482 names the postgresql offering, which declares no pacto.trianalab.io/cluster capability"
+    form: n/a
+    mcp: ENVIRONMENT_OFFERING_NOT_CLUSTER
+    check: ENVIRONMENT_OFFERING_NOT_CLUSTER
+    plan: ENVIRONMENT_OFFERING_NOT_CLUSTER
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: cluster interface missing
+    kinds: [offering]
+    fixture: cluster-interface-missing
+    input: "an offering that declares capability pacto.trianalab.io/cluster with no cluster/status.schema.json or cluster/connection-keys.json in its bundle"
+    form: n/a
+    mcp: n/a
+    check: ClusterInterfaceMissing
+    plan: ClusterInterfaceMissing
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: provider config missing
+    kinds: [environment-offering]
+    input: "an environment on target prod-eu of an offering whose target parameter maps prod-eu to a ProviderConfig the installation does not have"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: ProviderConfigMissing
+    admission: n/a
+    after_apply: n/a
+    kind: ProviderConfigMissing
+  - name: static credentials refused
+    kinds: [environment-offering]
+    input: "an environment on target prod-eu whose ProviderConfig holds a static key (spec.credentials.source Secret) under profile idp, not listed in idp.environments.allowStaticCredentials"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: StaticCredentialsRefused
+    admission: n/a
+    after_apply: n/a
+    kind: StaticCredentialsRefused
+  - name: target not allowed
+    kinds: [service, environment-offering]
+    fixture: target-not-allowed
+    input: "target: prod-us against a target parameter whose enum, marked x-pacto-provider-config, lists in-cluster and prod-eu"
+    form: TargetNotAllowed
+    mcp: TargetNotAllowed
+    check: TargetNotAllowed
+    plan: TargetNotAllowed
+    admission: n/a
+    after_apply: n/a
+    kind: TargetNotAllowed
+  - name: environment delete needs a person
+    kinds: [environment-offering]
+    input: "dropping a persistent environment from the newest accepted revision of its service, so its delete is no declared expiry"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: EnvironmentDeleteNeedsPerson
+    admission: n/a
+    after_apply: n/a
+    kind: EnvironmentDeleteNeedsPerson

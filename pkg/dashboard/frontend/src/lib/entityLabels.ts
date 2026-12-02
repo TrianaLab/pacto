@@ -567,3 +567,13 @@ export const COMPLETENESS_STATE: Record<string, string> = {
 export function completenessText(s: { state: string; reason?: string; note?: string }): string {
   return `${COMPLETENESS_STATE[s.state] ?? s.state}${s.reason ? `: ${s.reason}` : ''}${s.note ? `; ${s.note}` : ''}`;
 }
+
+/** readyWords is the page header's badge for an environment's readiness (515-S13); unknown is never a pass. */
+export function readyWords(ready: string | undefined): { label: string; tone: 'ok' | 'err' | 'neutral' } {
+  switch (ready) {
+    case 'ready': return { label: 'Ready', tone: 'ok' };
+    case 'not-ready': return { label: 'Not ready', tone: 'err' };
+    case 'unknown': return { label: 'Readiness unknown', tone: 'neutral' };
+    default: return { label: 'No offering', tone: 'neutral' };
+  }
+}

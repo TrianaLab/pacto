@@ -21,7 +21,7 @@ import (
 func intentAt(cluster string, seq int64) delivery.ProvisionIntent {
 	c := delivery.ProvisionChange{Action: delivery.ProvisionCreate, Namespace: "team-billing", Name: fmt.Sprintf("r%d", seq),
 		Configuration: "database", Offering: "postgresql", DeletionPolicy: delivery.DeletionDelete}
-	return delivery.ProvisionIntent{Cluster: cluster, Seq: seq, PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
+	return delivery.ProvisionIntent{Cluster: cluster, Seq: seq, Stage: "payments-staging", PlanDigest: delivery.ProvisionPlanDigest([]delivery.ProvisionChange{c}),
 		Changes: []delivery.ProvisionIntentChange{{ProvisionChange: c}}, Record: fmt.Sprintf("rec%d", seq)}
 }
 

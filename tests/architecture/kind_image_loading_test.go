@@ -171,6 +171,56 @@ func TestEveryDeliveryPhaseHasAShard(t *testing.T) {
 	}
 }
 
+// TestEveryEnvironmentOfferingsPhaseHasAShard ties the phases
+// environment-offerings.sh defines (ENV_OFFERINGS_PHASES) to one ci.mk
+// target and one ci-e2e-kind leg each: the scenario is split so each phase
+// fits the shared step, and a phase with no leg silently stops running.
+func TestEveryEnvironmentOfferingsPhaseHasAShard(t *testing.T) {
+	sh := code(t, filepath.Join(kindDir(t), "environment-offerings.sh"))
+	_, after, ok := strings.Cut(sh, "\nENV_OFFERINGS_PHASES=\"${ENV_OFFERINGS_PHASES:-")
+	if !ok {
+		t.Fatal(`no ENV_OFFERINGS_PHASES="${ENV_OFFERINGS_PHASES:-...}" in environment-offerings.sh; the phases are defined some other way now`)
+	}
+	list, _, _ := strings.Cut(after, "}")
+	phases := strings.Fields(list)
+	if len(phases) < 3 {
+		t.Fatalf("environment-offerings.sh defines phases %v, want at least create, retire and refusals", phases)
+	}
+	mk := readRepoFile(t, "ci.mk")
+	matrix := kindMatrixScenarios(t)
+	const prefix = "test-acceptance-kind-environment-offerings-"
+	targets := regexp.MustCompile(`(?m)^`+prefix+`([a-z]+):`).FindAllStringSubmatch(mk, -1)
+	var defined []string
+	for _, m := range targets {
+		defined = append(defined, m[1])
+	}
+	slices.Sort(defined)
+	want := slices.Sorted(slices.Values(phases))
+	if !slices.Equal(defined, want) {
+		t.Errorf("ci.mk defines the environment-offerings targets %v, the script the phases %v: every phase needs exactly one target", defined, want)
+	}
+	_, aggregate, _ := strings.Cut(mk, "\ntest-acceptance-kind-environment-offerings:")
+	aggregate, _, _ = strings.Cut(aggregate, "\n\n")
+	for _, p := range phases {
+		if !strings.Contains(aggregate, prefix+p) {
+			t.Errorf("ci.mk test-acceptance-kind-environment-offerings does not run %s%s", prefix, p)
+		}
+	}
+	for _, p := range phases {
+		_, recipe, ok := strings.Cut(mk, "\n"+prefix+p+":\n")
+		if !ok {
+			continue // reported above
+		}
+		recipe, _, _ = strings.Cut(recipe, "\n\n")
+		if !strings.Contains(recipe, "ENV_OFFERINGS_PHASES="+p+" ") || !strings.Contains(recipe, "bash tests/acceptance/kind/environment-offerings.sh") {
+			t.Errorf("ci.mk %s%s does not run environment-offerings.sh with ENV_OFFERINGS_PHASES=%s: %q", prefix, p, p, recipe)
+		}
+		if !slices.Contains(matrix, "environment-offerings-"+p) {
+			t.Errorf("the ci-e2e-kind matrix has no environment-offerings-%s leg, so phase %s never runs in CI", p, p)
+		}
+	}
+}
+
 // TestEveryDemoShardHasAJob ties the delivery-demo.yml matrix to the shards
 // delivery-demo.sh defines (SHARDS), and every beat a shard plays to a function
 // the script defines: a shard missing from the matrix silently stops running,

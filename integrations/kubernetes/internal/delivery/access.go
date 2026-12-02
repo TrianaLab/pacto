@@ -68,10 +68,16 @@ func reviewAccess(ctx context.Context, c client.Client, now time.Time, id delive
 	if a.Unverified != "" {
 		return a, nil
 	}
+	return askUpdate(ctx, c, now, id, a, group)
+}
+
+// askUpdate asks whether id may update a.Resource/a.Name of group in
+// a.Namespace and answers in a, as of now.
+func askUpdate(ctx context.Context, c client.Client, now time.Time, id delivery.Identity, a delivery.WorkloadAccess, group string) (delivery.WorkloadAccess, error) {
 	a.Source = delivery.AccessBySubjectReview
 	sar := &authorizationv1.SubjectAccessReview{Spec: authorizationv1.SubjectAccessReviewSpec{
 		User: id.User, Groups: id.Groups,
-		ResourceAttributes: &authorizationv1.ResourceAttributes{Namespace: stage.Namespace, Verb: "update", Group: group, Resource: a.Resource, Name: a.Name},
+		ResourceAttributes: &authorizationv1.ResourceAttributes{Namespace: a.Namespace, Verb: "update", Group: group, Resource: a.Resource, Name: a.Name},
 	}}
 	ctx, cancel := context.WithTimeout(ctx, accessTimeout)
 	defer cancel()

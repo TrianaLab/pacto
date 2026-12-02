@@ -28,8 +28,8 @@ func (r snapshotResolver) ResolveBundle(ctx context.Context, ref string) (*contr
 	return b, err
 }
 
-// ResolveBundleFrom finds the configuration ref the revision named by base
-// declares as ref and returns the bundle of the revision it resolves to, the
+// ResolveBundleFrom finds the configuration or environment-offering ref the
+// revision named by base declares as ref and returns the bundle of the revision it resolves to, the
 // one its relationship edge names, with that revision's key as the next base.
 func (r snapshotResolver) ResolveBundleFrom(_ context.Context, base, ref string) (*contract.Bundle, string, error) {
 	from := r.snap.Revisions[RevisionKey(base)]
@@ -37,7 +37,7 @@ func (r snapshotResolver) ResolveBundleFrom(_ context.Context, base, ref string)
 		return nil, "", errors.New("the revision that declares it is not in this snapshot")
 	}
 	for _, d := range from.Contract.ReferenceRefs() {
-		if d.Kind != contract.ReferenceKindConfig || d.Ref != ref {
+		if d.Kind == contract.ReferenceKindPolicy || d.Ref != ref {
 			continue
 		}
 		locked, note := lockReference(from, d)

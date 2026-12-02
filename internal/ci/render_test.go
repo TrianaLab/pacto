@@ -229,3 +229,16 @@ func TestInferredCellCountsAccepted(t *testing.T) {
 		}
 	}
 }
+
+// TestPublishIntoEnvironment: a publish run names its environment in the
+// header, and one held waiting for it exits 1 with why, redacted.
+func TestPublishIntoEnvironment(t *testing.T) {
+	p := &Plan{Environment: "pr-482", Held: "environment pr-482 is not ready for a: READINESS_UNKNOWN", Rows: []Row{{Service: "a", State: StatePublished, To: "1.0.0"}}}
+	p.SettlePublish(".")
+	if p.Exit != 1 || p.Gate != StateHeld || p.Reason != "held: environment pr-482 is not ready for a: READINESS_UNKNOWN" {
+		t.Fatalf("%d %s %q", p.Exit, p.Gate, p.Reason)
+	}
+	if got := Markdown(p); !strings.Contains(got, "- `Environment: pr-482`\n") {
+		t.Fatalf("header:\n%s", got)
+	}
+}

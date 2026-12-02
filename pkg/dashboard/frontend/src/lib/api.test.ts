@@ -3,7 +3,7 @@ import {
   PRODUCT_SCHEMA_VERSION, SchemaCompatibilityError, ApiError, ApiContractError,
   narrowEntityDetail, isServiceDetail, isTargetDetail,
 } from './api.ts';
-import type { ProductEntityDetail, ExternalEntityDetail } from './api.ts';
+import type { ProductEntityDetail, ExternalEntityDetail, EnvironmentEntityDetail } from './api.ts';
 
 // The facade routes every call through the generated openapi-fetch client, which
 // builds a Request and hands it to the single transport seam (dashboardFetch),
@@ -226,10 +226,16 @@ describe('entity-detail runtime narrowing', () => {
   const raw = (o: Record<string, unknown>): ProductEntityDetail => ({ meta, ...o } as unknown as ProductEntityDetail);
 
   it('accepts a valid instance for each kind', () => {
-    for (const kind of ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external'] as const) {
+    for (const kind of ['service', 'revision', 'target', 'owner', 'source', 'domain', 'offering', 'external', 'environment'] as const) {
       const d = narrowEntityDetail(raw({ entity: { kind }, [kind]: {} }));
       expect(d.entity.kind).toBe(kind);
     }
+  });
+
+  it('narrows an environment to its environment payload', () => {
+    const d = narrowEntityDetail(raw({ entity: { kind: 'environment', key: 'pr-482' }, environment: { name: 'pr-482', declarations: [], running: 0 } }));
+    expect((d as EnvironmentEntityDetail).environment.name).toBe('pr-482');
+    expect(() => narrowEntityDetail(raw({ entity: { kind: 'environment' }, offering: {} }))).toThrow(ApiContractError);
   });
 
   it('narrows an external system to its external payload', () => {

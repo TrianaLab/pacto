@@ -91,6 +91,9 @@ func TestFleetgenProportions(t *testing.T) {
 		t.Errorf("%d previews running", len(previews))
 	}
 	q := fleet.NewQuery(snap)
+	if d, err := q.EntityDetail(fleet.KindEnvironment, "pr-1"); err != nil || d.Environment.Declarations[0].Offering == "" || d.Environment.Provisioning == nil {
+		t.Errorf("pr-1 names no offering: %v %+v", err, d)
+	}
 	checkAttention(t, q)
 	if k := q.Overview().Summary.Knowledge.ContractCompleteness; k.FullyDescribed == 0 || k.FullyDescribed == k.Judged {
 		t.Errorf("fully described %d of %d judged, want some and not all", k.FullyDescribed, k.Judged)

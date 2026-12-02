@@ -362,7 +362,7 @@ func TestKernelCheckValues(t *testing.T) {
 	if len(got) != 1 || got[0].Code != refusal.ParameterOutOfRange || got[0].Path != "values.storageGi" {
 		t.Fatalf("%+v", got)
 	}
-	if got, _ := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil {
+	if got, notes := k.CheckValues(t.Context(), b.Ref, map[string]any{"region": "eu"}, nil); got != nil || notes != nil {
 		t.Fatalf("%+v", got)
 	}
 }

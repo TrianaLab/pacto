@@ -104,7 +104,7 @@ func ingestProvisioning(snap *FleetSnapshot, src Source, raws []RawProvisioning,
 			AcceptedAt: copyTime(raw.AcceptedAt), Verified: raw.Verified, Source: src.ID(), SourceKind: src.Kind(),
 			UsageNotReported: raw.UsageNotReported, Mismatches: slices.Clone(raw.Mismatches), Wrap: raw.Wrap,
 			ConnectionSecret: raw.ConnectionSecret,
-			ExpiresAt:        copyTime(raw.ExpiresAt), Reason: raw.Reason,
+			ExpiresAt:        copyTime(raw.ExpiresAt), Reason: raw.Reason, Cluster: copyCluster(raw.Cluster),
 		})
 	}
 	if invalid == 0 {
@@ -138,14 +138,23 @@ func validProvisioning(raw RawProvisioning, now time.Time) bool {
 	}
 	return evidence.ValidateProvisioned(evidence.ProvisionedObservation{Provider: raw.Provider, ExternalRef: raw.ExternalRef,
 		Phase: evidence.ProvisionPhase(raw.Phase), Environment: raw.Environment, UsageNotReported: raw.UsageNotReported, Mismatches: raw.Mismatches, Wrap: raw.Wrap,
-		ExpiresAt: raw.ExpiresAt, Reason: raw.Reason, ConnectionSecret: raw.ConnectionSecret}) == nil
+		ExpiresAt: raw.ExpiresAt, Reason: raw.Reason, ConnectionSecret: raw.ConnectionSecret, Cluster: raw.Cluster}) == nil
+}
+
+// copyCluster is a copy of c, so a record never shares its source's.
+func copyCluster(c *evidence.ProducedCluster) *evidence.ProducedCluster {
+	if c == nil {
+		return nil
+	}
+	out := *c
+	return &out
 }
 
 // unobservedProvisioning reports whether raw, a non-Observed report, carries
 // no payload; the environment it is about still names its row.
 func unobservedProvisioning(raw RawProvisioning) bool {
 	return raw.Provider == "" && raw.ExternalRef == "" && raw.Phase == "" && !raw.UsageNotReported && raw.Mismatches == nil && raw.Wrap == "" && raw.ConnectionSecret == "" &&
-		raw.ExpiresAt == nil && raw.Reason == "" && (raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
+		raw.ExpiresAt == nil && raw.Reason == "" && raw.Cluster == nil && (raw.Environment == "" || evidence.ValidEnvironment(raw.Environment))
 }
 
 // aheadOfAccept reports whether a report dated observedAt runs more than
@@ -215,8 +224,18 @@ func useKeys(snap *FleetSnapshot) map[provisioningKey]bool {
 			uses[provisioningKey{rel.FromService, r.Digest, provisioningKind(rel.Type), rel.To}] = true
 		}
 	}
+	for _, r := range snap.Revisions {
+		if r.Contract != nil && slices.ContainsFunc(r.Contract.Environments, func(e contract.Environment) bool { return e.Offering != nil }) {
+			uses[provisioningKey{r.ServiceKey, r.Digest, provisioningConfiguration, EnvironmentUse}] = true
+		}
+	}
 	return uses
 }
+
+// EnvironmentUse is the consumer entry a provider reports an environment
+// under: the revision that declares the environment on an offering is the
+// consumer, and the environment itself the configuration it asked for.
+const EnvironmentUse = "environment"
 
 // at orders reports: the server's accept time when there is one, else the
 // report's own time.

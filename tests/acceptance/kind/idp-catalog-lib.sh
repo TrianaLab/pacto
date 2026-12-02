@@ -385,6 +385,40 @@ hr_ready() {
 gc_accepted() { [ "$(kubectl get gatewayclasses.gateway.networking.k8s.io "$1" -o jsonpath='{.status.conditions[?(@.type=="Accepted")].status}' 2>/dev/null)" = True ]; }
 issuer_ready() { [ "$(kubectl get clusterissuers.cert-manager.io e2e-ca -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)" = True ]; }
 
+# starter_compose_rbac — the ClusterRole a platform team adds so Crossplane
+# may compose the kinds the starter Compositions compose.
+starter_compose_rbac() {
+  cat <<'YAML'
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: e2e-crossplane-compose-starter
+  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+rules:
+- apiGroups: [""]
+  resources: [secrets, configmaps, services, persistentvolumeclaims]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [apps]
+  resources: [deployments]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [networking.k8s.io]
+  resources: [networkpolicies]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [postgresql.cnpg.io]
+  resources: [clusters, scheduledbackups]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [gateway.networking.k8s.io]
+  resources: [gateways, httproutes]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [cert-manager.io]
+  resources: [certificates]
+  verbs: [get, list, watch, create, update, patch, delete]
+- apiGroups: [gateway.envoyproxy.io]
+  resources: [securitypolicies]
+  verbs: [get, list, watch, create, update, patch, delete]
+YAML
+}
+
 # idp_starter_platform — waits for Crossplane, Flux, both HelmReleases and the
 # GatewayClasses; restarts the operator so it runs the Evidence Server and the
 # adapter; Envoy Gateway trusts the run's CA; ClusterIssuer e2e-ca; and the
@@ -427,35 +461,7 @@ YAML
   eventually 60 issuer_ready || fail "the ClusterIssuer e2e-ca never read Ready"
   # Crossplane v2 composes any Kubernetes kind once its core may manage it: the
   # platform team grants the kinds the starter Compositions compose.
-  kubectl apply -f - >/dev/null <<'YAML'
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: e2e-crossplane-compose-starter
-  labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
-rules:
-- apiGroups: [""]
-  resources: [secrets, configmaps, services, persistentvolumeclaims]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [apps]
-  resources: [deployments]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [networking.k8s.io]
-  resources: [networkpolicies]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [postgresql.cnpg.io]
-  resources: [clusters, scheduledbackups]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [gateway.networking.k8s.io]
-  resources: [gateways, httproutes]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [cert-manager.io]
-  resources: [certificates]
-  verbs: [get, list, watch, create, update, patch, delete]
-- apiGroups: [gateway.envoyproxy.io]
-  resources: [securitypolicies]
-  verbs: [get, list, watch, create, update, patch, delete]
-YAML
+  starter_compose_rbac | kubectl apply -f - >/dev/null
   pass "pacto-evidence, $ADAPTER and Dex run; Envoy Gateway trusts the run's CA; the ClusterIssuer e2e-ca is Ready"
 }
 

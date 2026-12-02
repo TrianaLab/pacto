@@ -788,6 +788,18 @@ type Cluster struct {
 	// ReportedBy is the id of the source that reported Name, empty when this
 	// process read the name itself.
 	ReportedBy string `json:"reportedBy,omitempty" doc:"The source that reported the name; empty when this process read it itself."`
+	// ProducedBy is the environment whose offering produced this cluster,
+	// when the hub's recorder joined it as that environment's member.
+	ProducedBy *EnvironmentRef `json:"producedBy,omitempty" doc:"The environment whose offering produced this cluster, when the hub joined it automatically as that environment's member. Absent otherwise."`
+}
+
+// EnvironmentRef names the environment that produced a cluster: the
+// environment, the offering reference and the offering revision (digest)
+// its provision rendered.
+type EnvironmentRef struct {
+	Name     string `json:"name" doc:"The environment."`
+	Offering string `json:"offering,omitempty" doc:"The offering the environment names."`
+	Revision string `json:"revision,omitempty" doc:"The digest of the offering revision its provision rendered."`
 }
 
 // ClusterRecord is one cluster a snapshot knows, with every source that
@@ -1865,6 +1877,11 @@ type FleetSnapshot struct {
 	// any; offeringObs the inferred-offering observations by producer.
 	contributedHeads map[string]*ContractRevision
 	offeringObs      map[string]OfferingObservation
+	// providerConfigs are the ProviderConfig observations the sources
+	// advertised; providerConfigsHidden marks, in a restricted snapshot,
+	// that the view dropped one of a cluster it may not read.
+	providerConfigs       []ProviderConfigObservation
+	providerConfigsHidden bool
 	// declarationSigners is BuildOptions.DeclarationSigners.
 	declarationSigners *DeclarationSignerPolicy
 	// inferredLinkNotes are the limitations replaceByInferredFrom raised
@@ -1958,6 +1975,11 @@ type FleetSnapshot struct {
 	// platform offering (see [Query.Restrict]) and those with a target in a
 	// hidden namespace. What their targets run is not fully known.
 	targetsHidden map[ServiceKey]bool
+	// hiddenEnvironmentTargets and hiddenEnvironmentServices count, in a
+	// restricted snapshot, per environment, the targets the view dropped and
+	// the services it shows no target of there that run there.
+	hiddenEnvironmentTargets  map[string]int
+	hiddenEnvironmentServices map[string]int
 	// reportsPlaced is set in a restricted snapshot: each provisioning report
 	// carries the cluster the unrestricted snapshot attributes it to, since
 	// the view's own targets and clusters may have lost the ones that place it.
@@ -2075,6 +2097,9 @@ type ProvisioningRecord struct {
 	// stops being usable unless renewed, and why it is not Ready.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	Reason    string     `json:"reason,omitempty"`
+	// Cluster is the report's identity of the cluster an environment
+	// offering produced; nil for any other resource.
+	Cluster *evidence.ProducedCluster `json:"cluster,omitempty"`
 	// cluster is, in a restricted snapshot, the cluster Restrict attributed
 	// the report to from the unrestricted snapshot (see reportCluster).
 	cluster string

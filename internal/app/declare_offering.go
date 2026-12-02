@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v4/internal/fleetsrc"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/publish"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
@@ -123,6 +124,7 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 			": accept it as offering:"+cmp.Or(o, "<name>"))
 	}
 	pl.offeringFrom = contract.OfferingInferredFrom(producer, b.Contract.Service.Name, digest)
+	pl.clusterInferred = rec != nil && slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return f.Field == envoffering.InferredField })
 	pl.plan.Notes = append(pl.plan.Notes, "accepted from "+repo+"@"+digest+", signed by "+who)
 	return b, nil
 }
@@ -275,12 +277,16 @@ func (pl *declarePlanner) offeringFolder() error {
 		// ponytail: raw re-encoded a parsed contract, so service is a mapping.
 		raw, _ = contract.SetServiceOwner(raw, contract.Owner{Team: pl.req.Owner})
 	}
+	cluster := envoffering.Produces(b.Contract)
+	if pl.clusterInferred && pl.req.Dir == "" && !cluster {
+		raw, cluster = withClusterCapability(raw), true
+	}
 	if err := pl.writeFile(DefaultContractPath, raw); err != nil {
 		return err
 	}
 	var open []string
 	for _, c := range b.Contract.Configurations {
-		for _, p := range configurationOpenPaths(pl.dir, c) {
+		for _, p := range configurationOpenPaths(pl.dir, c, cluster) {
 			open = append(open, c.Name+": "+p)
 		}
 	}
@@ -288,12 +294,33 @@ func (pl *declarePlanner) offeringFolder() error {
 		return refusal.New(refusal.OfferingSchemaOpen, "offering:"+pl.offer, "the offering's parameters are not a closed space, open at "+strings.Join(open, ", ")+
 			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir").WithCLI(pl.req.command(""))
 	}
+	if missing := envoffering.CheckBundle(os.DirFS(pl.dir)); cluster && len(missing) > 0 {
+		return refusal.New(refusal.ClusterInterfaceMissing, "offering:"+pl.offer, "the offering declares capability "+envoffering.Capability+" and lacks "+strings.Join(missing, ", ")+
+			": add the fields to the XRD status schema and annotate it "+envoffering.AnnotationProduces+": "+envoffering.ProducesCluster+", or add "+
+			envoffering.StatusSchemaFile+" and "+envoffering.ConnectionKeysFile+" to a folder and accept it with --dir").WithCLI(pl.req.command(""))
+	}
 	return nil
+}
+
+// withClusterCapability is raw, a contribution's parsed pacto.yaml, which
+// declares no capabilities, declaring envoffering.Capability.
+func withClusterCapability(raw []byte) []byte {
+	var doc yaml.Node
+	_ = yaml.Unmarshal(raw, &doc) // raw parsed as a contract
+	capability := &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{
+		{Kind: yaml.ScalarNode, Value: "type"}, {Kind: yaml.ScalarNode, Value: contract.CapabilityExtension},
+		{Kind: yaml.ScalarNode, Value: "ref"}, {Kind: yaml.ScalarNode, Value: envoffering.Capability}}}
+	doc.Content[0].Content = append(doc.Content[0].Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "capabilities"},
+		&yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{capability}})
+	out, _ := yaml.Marshal(&doc) // a decoded document always encodes
+	return out
 }
 
 // configurationOpenPaths are the open paths of c's schema file in dir; a
 // configuration with no schema, or one that cannot be read, is open whole.
-func configurationOpenPaths(dir string, c contract.Configuration) []string {
+// With cluster (the offering produces one) a target list that is no closed
+// enum of ProviderConfig names is open too.
+func configurationOpenPaths(dir string, c contract.Configuration, cluster bool) []string {
 	if c.Schema == "" {
 		return []string{"no schema"}
 	}
@@ -305,7 +332,13 @@ func configurationOpenPaths(dir string, c contract.Configuration) []string {
 	if err != nil {
 		return []string{"schema unreadable"}
 	}
-	return schemax.OpenPaths(doc)
+	open := schemax.OpenPaths(doc)
+	if m, _ := doc.(map[string]any); cluster {
+		if _, err := envoffering.TargetParameters(m); err != nil {
+			open = append(open, "target list ("+err.Error()+")")
+		}
+	}
+	return open
 }
 
 // setServiceKeys is raw, a parsed contract, with each service key set to its

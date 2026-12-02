@@ -112,7 +112,7 @@ type Reference struct {
 	// reachable by two paths has one identity, so its declarations land in the
 	// same place whichever path the walk took first.
 	From        string `yaml:"from,omitempty" json:"from,omitempty"`
-	Kind        string `yaml:"kind" json:"kind"` // "config" or "policy"
+	Kind        string `yaml:"kind" json:"kind"` // "config", "policy" or "environment-offering"
 	Name        string `yaml:"name" json:"name"`
 	Source      string `yaml:"source" json:"source"`
 	Ref         string `yaml:"ref,omitempty" json:"ref,omitempty"`

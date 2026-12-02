@@ -27,6 +27,7 @@ var conformancePaths = map[string][]string{
 	"parameter not below its sibling": {"values.walGi"},
 	"unknown key":                     {"values.storegeGi"},
 	"class not offered":               {"values.class"},
+	"target not allowed":              {"values.target"},
 	"contract field per environment":  {"environments[production].values.engine"},
 	"sensitive value inline":          {"values.password"},
 	"required parameter missing":      {"values.region"},
@@ -81,6 +82,10 @@ var mcpElsewhere = map[string]string{
 	"producer publisher not trusted":               "internal/app TestProducerUntrustedPublisherHeld",
 	// pacto_block_get with detail install reads it per member.
 	"producer not installed on a member": "internal/cli TestBlockGetInstallParity",
+	// pacto_check answers these with the validation pacto check runs on the
+	// fixture, which TestConformanceCheck drives.
+	"environment offering before 2.6":          "internal/app TestConformanceCheck",
+	"environment offering produces no cluster": "internal/app TestConformanceCheck",
 }
 
 const conformanceRef = "oci://reg.example/offerings/postgresql:16.1.0@sha256:pg"

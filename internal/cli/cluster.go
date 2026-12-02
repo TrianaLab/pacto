@@ -164,6 +164,7 @@ func joinsOn(ctx context.Context, dyn dynamic.Interface, registry, detected, pol
 	if detected != "" {
 		opts.Candidates = fleetsrc.ClustersReader(dyn, detected, time.Now)
 		opts.Member = app.AdvertisedMember(ctx, dyn, detected, time.Now)
+		opts.Provisioned = app.HubProvisioned(dyn, detected, hub, repo, time.Now)
 	}
 	return opts, nil
 }
@@ -223,6 +224,9 @@ func clusterLine(c delivery.ClusterJoinState) string {
 		parts = append(parts, "by "+c.Approver+" on "+c.ApprovedAt)
 	case c.Reason != "":
 		parts = append(parts, c.Reason)
+	}
+	if p := c.Provision; p != nil && c.State != delivery.JoinPending {
+		parts = append(parts, "environment "+p.Environment+" from "+cmp.Or(p.Offering, "an offering"))
 	}
 	if c.MayReplace != nil {
 		parts = append(parts, "may replace "+c.MayReplace.Name)

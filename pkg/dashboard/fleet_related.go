@@ -24,7 +24,7 @@ func (s *Server) registerRelatedOperation(api huma.API) {
 }
 
 type fleetRelatedInput struct {
-	Kind     string `query:"kind" required:"true" enum:"service,target,owner,domain,offering,external" doc:"Entity kind"`
+	Kind     string `query:"kind" required:"true" enum:"service,target,owner,domain,offering,external,environment" doc:"Entity kind"`
 	Key      string `query:"key" required:"true" doc:"Canonical entity key"`
 	List     string `query:"list" enum:"consumers,dependencies,offerings,environments,pendingChanges,sources,attention,services,users" doc:"Page this one related list alone"`
 	Cursor   string `query:"cursor" doc:"nextCursor of an earlier page of the same list; it answers while the snapshot holds the same content"`

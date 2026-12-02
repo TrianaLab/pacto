@@ -124,6 +124,9 @@ func (r *OperationReconciler) Reconcile(ctx context.Context, req reconcile.Reque
 		}
 		return r.expire(ctx, op)
 	}
+	if op.Spec.Environment != "" {
+		return r.environmentStep(ctx, op)
+	}
 	stage, err := r.stageOf(ctx, op)
 	if err != nil {
 		return reconcile.Result{}, err
@@ -196,7 +199,10 @@ func (r *OperationReconciler) requeue() (reconcile.Result, error) {
 // missed.
 func (r *OperationReconciler) saveHeld(ctx context.Context, op *dv1.Operation, stage *dv1.Stage) (reconcile.Result, error) {
 	event(r.Events, op, true, "Held", op.Status.Reason+": "+op.Status.Question)
-	a, _ := delivery.AccessFor(stage.Spec, stage.Namespace)
+	a := environmentAccess(op)
+	if op.Spec.Environment == "" {
+		a, _ = delivery.AccessFor(stage.Spec, stage.Namespace)
+	}
 	switch {
 	case a.Unverified != "":
 		event(r.Events, op, true, "ApproverUnverified", "no approval can count: "+a.Unverified+"; only break-glass can override")
@@ -220,7 +226,7 @@ func (r *OperationReconciler) pending(ctx context.Context, op *dv1.Operation, st
 	if res, done, err := r.preApplyExits(ctx, op, stage); done {
 		return res, err
 	}
-	if op.Spec.Type == delivery.TypePromote {
+	if op.Spec.Type == delivery.TypePromote && op.Spec.Environment == "" {
 		newer, err := r.newerPromote(ctx, op)
 		if err != nil {
 			return reconcile.Result{}, err
@@ -322,6 +328,9 @@ func (r *OperationReconciler) lock(ctx context.Context, op *dv1.Operation, stage
 		if res, done, err := r.recheckPlan(ctx, op, stage); done {
 			return res, err
 		}
+	}
+	if op.Spec.Environment != "" {
+		return r.handOffEnvironment(ctx, op, recheck)
 	}
 	if op.Spec.Facet == delivery.FacetLevel {
 		return r.finish(ctx, op, stage, conclusion{outcome: delivery.Succeeded, verification: delivery.Unverified,

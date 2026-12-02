@@ -18,6 +18,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 
 | Flag | Type | Default | Via chart | Description |
 | --- | --- | --- | --- | --- |
+| `-allow-static-credentials` | `value` |  | chart value | Comma-separated ProviderConfig names that may use static keys under profile idp (idp.environments.allowStaticCredentials); each reads as a risk. |
 | `-allowed-domains` | `value` |  | chart value | Comma-separated installation list of DNS names a host must equal or sit under (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing. |
 | `-allowed-identity-providers` | `value` |  | chart value | Comma-separated installation list of identity provider names (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing. |
 | `-allowed-issuers` | `value` |  | chart value | Comma-separated installation list of certificate issuer names (idp.allowed): an offering field closed against it takes only these; empty allows nothing, and leaving all four out checks nothing. |
@@ -110,6 +111,10 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-evidence-trust-secret` | `string` |  | chart value | Name of a Secret of trusted producer public keys, mounted read-only. Required when the Evidence Server is enabled. |
 | `-health-probe-bind-address` | `string` | `:8081` | always on | The address the probe endpoint binds to. |
 | `-hub-ca-file` | `string` |  | chart value | File holding the PEM CAs the hub's certificate may chain to, beside the system pool. |
+| `-hub-member-evidence-trust-secret` | `string` |  | chart value | With --crossplane-adapter-auto: the name of the Secret of trusted producer public keys the organization provisions next to each produced cluster for its member Evidence Server. |
+| `-hub-member-recorder-key-secret` | `string` |  | chart value | With --crossplane-adapter-auto: the name of the Secret (key key.pem, a PKCS#8 PEM Ed25519 key) the organization provisions next to each produced cluster for its member recorder; empty means a produced cluster provisions nothing. |
+| `-hub-public-ca-configmap` | `string` |  | chart value | With --crossplane-adapter-auto: the name of the ConfigMap holding ca.crt for --hub-public-url that the organization provisions in a produced cluster; empty means the hub's certificate chains to a public CA. |
+| `-hub-public-url` | `string` |  | chart value | With --crossplane-adapter-auto: the https:// URL a cluster an environment offering produces dials this hub at, written to the EnvironmentConfig pacto-member-baseline the composition reads. |
 | `-hub-url` | `string` |  | chart value | The hub's https:// or wss:// URL. Setting it makes this joined cluster a member: the elected leader dials the hub, proves the installation key and answers the hub's per-person reviews with this cluster's own SubjectAccessReview. Nothing listens for the hub; needs --registry. |
 | `-idp-cert-manager-chart` | `string` |  | chart value | Profile idp: the cert-manager chart (<oci chart>@&lt;digest&gt;) the operator installs through a Flux OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs. |
 | `-idp-external-dns-chart` | `string` |  | chart value | Profile idp: the external-dns chart (<oci chart>@&lt;digest&gt;) the operator installs through a Flux OCIRepository and HelmRelease once Flux is served. Empty removes that HelmRelease and keeps the CRDs. |
@@ -151,6 +156,7 @@ Controller flags and their exact defaults are captured from the operator's real 
 | `-producer-installer-memory-request` | `string` |  | chart value | Memory request for the producer installer container. Empty uses the built-in default. |
 | `-producer-installer-publishers` | `string` |  | chart value | The ConfigMap, in the operator's namespace, the chart renders with the signers trusted for producer. Required with --producer-installer-auto. |
 | `-profile` | `string` | `default` | chart value | Installation profile the chart rendered (default, hardened, idp or hardened,idp); advertised in the detected ConfigMap; under idp it also runs the Envoy Gateway, cert-manager and external-dns installer. |
+| `-provider-config-resources` | `value` |  | chart value | Comma-separated ProviderConfig resources, written &lt;group&gt;/&lt;resource&gt;, the operator reads to check the targets of environment offerings (idp.environments.providerConfigResources): only each one's name and spec.credentials.source, never a Secret. Empty reads none, so every target reads unknown. |
 | `-publishers-default-branch` | `string` | `main` | chart value | The default branch whose CI the derived publisher rule accepts. |
 | `-publishers-policy` | `string` |  | chart value | The signed delivery policy's tag reference (delivery.publishers.policy): once verified, its publisher rules replace the derived rule and its signer class rules classify who signed an owner change, as the fleet does. |
 | `-publishers-policy-signers` | `string` |  | chart value | A trust config (YAML) whose role: policy keys sign the delivery policy. Required with --publishers-policy. |

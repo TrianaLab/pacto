@@ -710,7 +710,8 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			"owner, domain, consumers, dependencies, offerings, environments, pending changes, evidence sources and attention, " +
 			"each problem with where it came from (drill in) and the pacto impact command that shows who it reaches (drill out). " +
 			"Give external:<identity> to list the sources that declare an external system and the catalog entry that classified it, " +
-			"or --kind repository with a repository key to say what calls Pacto in its CI, its adoption gaps, services and owners.",
+			"--kind repository with a repository key to say what calls Pacto in its CI, its adoption gaps, services and owners, " +
+			"or environment/<name> for an environment: what declares it, its offering, provisioning, produced cluster, join and readiness for deliveries.",
 		Args: cobra.ExactArgs(1),
 		// Same as `fleet get`: the subject resolves to a service or a target, both
 		// of which only a snapshot knows, and neither of which is ever a path.
@@ -746,12 +747,12 @@ func newFleetExplainCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.String("kind", "", "resolve the subject as this kind: service, target, owner, domain, offering, external or repository")
+	f.String("kind", "", "resolve the subject as this kind: service, target, owner, domain, offering, external, repository or environment")
 	f.String("list", "", "page this one related list alone, with --page-size and --cursor")
 	f.String("detail", "", "summary (the default) prints 5 items a list; full prints a page of --page-size items a list")
 	addPageFlags(cmd)
 	addAgentPromptFlag(cmd)
-	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external", "repository"))
+	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions("service", "target", "owner", "domain", "offering", "external", "repository", "environment"))
 	_ = cmd.RegisterFlagCompletionFunc("detail", staticCompletions("summary", "full"))
 	return cmd
 }

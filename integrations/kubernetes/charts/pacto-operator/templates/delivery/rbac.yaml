@@ -110,10 +110,11 @@ rules:
     resources: [gitrepositories]
     verbs: [get, list, watch]
   {{- end }}
-  {{- if include "pacto-operator.delivery.createNamespaces" . }}
-  # It creates the namespace a service is placed in, labelled
-  # managed-by=pacto (the promoter-managed policy holds it to that). It never
-  # deletes one.
+  {{- if or (include "pacto-operator.delivery.createNamespaces" .) (include "pacto-operator.idp" .) }}
+  # It creates the namespace a service is placed in and, under profile idp,
+  # pacto-environments, where the adapter writes the composites of
+  # environments, labelled managed-by=pacto (the promoter-managed policy holds
+  # it to that). It never deletes one.
   - apiGroups: [""]
     resources: [namespaces]
     verbs: [create]

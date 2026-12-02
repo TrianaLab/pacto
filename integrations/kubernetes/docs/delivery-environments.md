@@ -175,6 +175,29 @@ Under `profile: idp` with Flux, the promoter also creates the pointers, the
 deployer account and the namespaces a service needs. See
 [Delivery reference: IDP mode](delivery-idp.md).
 
+## Rungs built from offerings
+
+Under `profile: idp` a rung can come with its own cluster. List it in
+`delivery.environments.offerings`, by rung name, with the same
+`{ref, compatibility, values}` a contract's `environments[].offering` takes:
+
+```yaml
+delivery:
+  environments:
+    offerings:
+      staging:
+        ref: oci://ghcr.io/acme/environment-cloud@sha256:<digest>
+        compatibility: ^1.0.0
+        values: {target: dev-eu}
+```
+
+The offering must declare that it produces a cluster. The promoter plans each
+rung as a provision Operation with no Stage, and a person approves it, since a
+rung is persistent. Once the produced cluster reports Ready it joins the hub
+as a member, and deliveries into the rung wait until it is ready. A contract
+may not take the name of a rung. See
+[Environment compositions](../../environment-compositions.md).
+
 ## Retirement and events
 
 A Stage Pacto created is retired `delivery.environments.retireAfter` (default

@@ -124,6 +124,14 @@
     },
     {
       "surface": "mcp",
+      "read": "pacto_block_plan",
+      "bytes": 8192,
+      "ms3000": 100,
+      "ms10000": 150,
+      "note": "measured for kind environment-offering: the planner reads every newest accepted revision's declarations"
+    },
+    {
+      "surface": "mcp",
       "read": "pacto_stats",
       "bytes": 8192,
       "ms3000": 100,

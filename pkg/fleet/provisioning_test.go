@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/evidence"
 )
 
 const acme = "ghcr.io/acme"
@@ -667,5 +668,46 @@ func TestProvisioningRecordCarriesExpiry(t *testing.T) {
 	u, _ = use(t, NewQuery(provisioningSnap(t, 2*time.Hour, ordersFleet(), []RawProvisioning{report(expiring, old)})), "orders", "postgresql", RelationshipConfigRef)
 	if st := u.Provisioning[0]; st.ExpiresAt != nil || st.Reason == "renewal pending" {
 		t.Errorf("stale status = %+v", st)
+	}
+}
+
+// The report of an environment, under the declaring revision's entry
+// "environment", keeps the produced cluster it carries; one about a revision
+// that declares no environment on an offering stays unmatched.
+func TestFleetKeepsProducedCluster(t *testing.T) {
+	declaring := svc24("payments", "0.9.0", "")
+	declaring.Environments = []contract.Environment{{Name: "pr-482", Lifetime: contract.EnvironmentTemporary,
+		Offering: &contract.EnvironmentOffering{Ref: "oci://" + acme + "/environment-vcluster", Compatibility: "^1.0.0"}}}
+	plain := svc24("ledger", "1.0.0", "")
+	base := &Collection{Revisions: []RawRevision{ociRev(acme, declaring, nil), ociRev(acme, plain, nil)}}
+	cluster := &evidence.ProducedCluster{UID: "4b2a-uid", OIDCIssuer: "https://oidc.pr-482.example", MemberKeyID: "member-1",
+		KubeconfigSecret: "pacto-environments/pr-482-kubeconfig"}
+	env := func(svc, version string) RawProvisioning {
+		return report(func(r *RawProvisioning) {
+			r.Service, r.Digest, r.Name, r.Environment, r.Provider = svc, testDigest(acme, svc, version), EnvironmentUse, "pr-482", "environment-vcluster"
+			r.Cluster = cluster
+		})
+	}
+	snap := provisioningSnap(t, 0, base, []RawProvisioning{env("payments", "0.9.0"), env("ledger", "1.0.0")})
+	if len(snap.Provisioning) != 1 {
+		t.Fatalf("provisioning = %+v", snap.Provisioning)
+	}
+	got := snap.Provisioning[0]
+	if got.Service != "payments" || got.Cluster == nil || *got.Cluster != *cluster || got.Cluster == cluster {
+		t.Errorf("record = %+v; want payments with a copy of the cluster", got)
+	}
+	cluster.UID = "changed"
+	if got.Cluster.UID != "4b2a-uid" {
+		t.Error("the record shares its source's cluster")
+	}
+	bad := env("payments", "0.9.0")
+	bad.Cluster = &evidence.ProducedCluster{UID: "u"}
+	if s := provisioningSnap(t, 0, base, []RawProvisioning{bad}); len(s.Provisioning) != 0 {
+		t.Errorf("an incomplete cluster kept: %+v", s.Provisioning)
+	}
+	unobserved := env("payments", "0.9.0")
+	unobserved.Outcome, unobserved.Provider, unobserved.ExternalRef, unobserved.Phase = "Failed", "", "", ""
+	if s := provisioningSnap(t, 0, base, []RawProvisioning{unobserved}); len(s.Provisioning) != 0 {
+		t.Errorf("a cluster on a non-Observed report kept: %+v", s.Provisioning)
 	}
 }

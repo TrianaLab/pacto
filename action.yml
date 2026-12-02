@@ -37,6 +37,10 @@ inputs:
     description: With command auto, publish the changed services on a push to the default branch
     required: false
     default: 'true'
+  environment:
+    description: 'With publish: the declared environment to publish into, a temporary preview an environment offering produces (for example pr-482) or a ladder rung. An undeclared name fails with EnvironmentNotDeclared and nothing is published; empty publishes as before'
+    required: false
+    default: ''
   comment:
     description: 'Pull request comment: auto (only when a contract changed or something needs a look), always or off. The check run and job summary are written in every mode'
     required: false
@@ -240,6 +244,7 @@ runs:
         IN_PATH: ${{ inputs.path }}
         IN_REGISTRY: ${{ inputs.registry }}
         IN_TLOG: ${{ inputs.transparency-log }}
+        IN_ENVIRONMENT: ${{ inputs.environment }}
         PACTO_REGISTRY_USERNAME: ${{ inputs.registry-username }}
         PACTO_REGISTRY_PASSWORD: ${{ inputs.registry-password }}
         PACTO_NO_CACHE: ${{ inputs.cache == 'true' && '0' || '1' }}
@@ -255,4 +260,4 @@ runs:
           if [ "$IN_TLOG" = false ]; then set -- "$@" --no-transparency-log; fi
         fi
         unset SIGN_KEY
-        pacto ci --publish "$IN_PATH" ${IN_REGISTRY:+--registry "$IN_REGISTRY"} "$@"
+        pacto ci --publish "$IN_PATH" ${IN_REGISTRY:+--registry "$IN_REGISTRY"} ${IN_ENVIRONMENT:+--environment "$IN_ENVIRONMENT"} "$@"

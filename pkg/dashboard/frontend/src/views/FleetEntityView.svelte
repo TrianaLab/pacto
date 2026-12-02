@@ -28,6 +28,7 @@
   import DomainEntity from './entity/DomainEntity.svelte';
   import OfferingEntity from './entity/OfferingEntity.svelte';
   import ExternalEntity from './entity/ExternalEntity.svelte';
+  import EnvironmentEntity from './entity/EnvironmentEntity.svelte';
   import InferredServiceEntity from './entity/InferredServiceEntity.svelte';
   import RepositoryEntity from './entity/RepositoryEntity.svelte';
 
@@ -278,6 +279,8 @@
           <ExternalEntity {detail} {canDeclare} {declareQuery} />
         {:else if detail.repository}
           <RepositoryEntity {detail} />
+        {:else if detail.environment}
+          <EnvironmentEntity {detail} />
         {/if}
         {#snippet failed(err, reset)}
           <EmptyState error title={`Couldn’t show this ${kindLabel(kind).toLowerCase()}`} message="Part of its record could not be drawn. Refresh to try again." onRetry={reset} />
