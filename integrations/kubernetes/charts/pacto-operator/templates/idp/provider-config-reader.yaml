@@ -18,9 +18,9 @@ metadata:
     {{- $labels | nindent 4 }}
 rules:
   {{- range $resources }}
-  - apiGroups: [{{ .group | quote }}]
+  - verbs: [get, list, watch]
+    apiGroups: [{{ .group | quote }}]
     resources: [{{ .resource | quote }}]
-    verbs: [get, list, watch]
   {{- end }}
 ---
 {{ include "pacto-operator.binding" (dict "kind" "ClusterRoleBinding" "name" $name "labels" $labels "serviceAccount" (include "pacto-operator.serviceAccountName" .) "serviceAccountNamespace" .Release.Namespace) }}
