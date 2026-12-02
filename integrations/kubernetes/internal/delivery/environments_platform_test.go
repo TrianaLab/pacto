@@ -1,0 +1,130 @@
+package delivery
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v4/pkg/block"
+	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/delivery"
+	"github.com/trianalab/pacto/v4/pkg/signing"
+	sigtest "github.com/trianalab/pacto/v4/pkg/signing/testutil"
+)
+
+// twoLadders shares dev and production: shop services take staging
+// between them, every other service qa.
+var twoLadders = block.PlatformMap{
+	Environments: []block.MapEnvironment{{Name: "dev"}, {Name: "staging"}, {Name: "qa"}, {Name: "production"}},
+	Ladders:      []block.MapLadder{{Name: "web", Path: []string{"dev", "staging", "production"}}, {Name: "data", Path: []string{"dev", "qa", "production"}}},
+	Assignments:  []block.MapAssignment{{Ladder: "web", Domain: "shop"}, {Ladder: "data", Default: true}},
+}
+
+// signedMap is m signed keyless by ana@acme.com as kind's declaration.
+func signedMap(t *testing.T, ss *sigtest.Sigstore, m block.PlatformMap, kind string, agent bool) []byte {
+	t.Helper()
+	signer, err := signing.Keyless(ss.Fulcio, ss.TSA, "", func(context.Context) (string, error) { return sigtest.Token("ana@acme.com", personIssuer), nil }, ss.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, _ := yaml.Marshal(m.Values())
+	b, err := delivery.SignSettings(t.Context(), signer, delivery.SettingsDeclaration{Values: string(doc), Kind: kind, Agent: agent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestReadPlatformVerifiesTheMap: a person's map is used, with the chart
+// ladder as its ladder default; one not published is none; an unreadable,
+// unverified, agent-published or unchecked map is unread and says why.
+func TestReadPlatformVerifiesTheMap(t *testing.T) {
+	ss := sigtest.New(t)
+	serve := func(b []byte, dgst string, err error) func(context.Context) ([]byte, string, error) {
+		return func(context.Context) ([]byte, string, error) { return b, dgst, err }
+	}
+	r := &EnvironmentReconciler{Ladder: []string{"dev", "production"}, Policy: withSigners(delivery.ClassPolicy{}, ss)}
+	if m, why := r.readPlatform(t.Context()); m != nil || why != "" {
+		t.Fatalf("no reader: %v %q", m, why)
+	}
+	r.Platform = serve(signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil)
+	m, why := r.readPlatform(t.Context())
+	if why != "" || m == nil || len(m.Ladders) != 3 || m.Ladders[2].Name != "default" || !slices.Equal(m.Ladders[2].Path, r.Ladder) {
+		t.Fatalf("%+v %q", m, why)
+	}
+	selfUp := twoLadders
+	selfUp.Environments = []block.MapEnvironment{{Name: "dev", Upstreams: []string{"dev"}}, {Name: "staging"}, {Name: "qa"}, {Name: "production"}}
+	for want, read := range map[string]func(context.Context) ([]byte, string, error){
+		"":                                serve(nil, "", nil),
+		"could not be read: down":         serve(nil, "", errors.New("down")),
+		"declares settings, not ladder":   serve(signedMap(t, ss, twoLadders, "", false), "sha256:b", nil),
+		"published by an agent":           serve(signedMap(t, ss, twoLadders, "ladder", true), "sha256:c", nil),
+		"does not check: EnvironmentSelf": serve(signedMap(t, ss, selfUp, "ladder", false), "sha256:d", nil),
+	} {
+		r.Platform = read
+		if m, why := r.readPlatform(t.Context()); m != nil || !strings.Contains(why, want) || (want == "") != (why == "") {
+			t.Errorf("%q: %+v %q", want, m, why)
+		}
+	}
+	r.Policy = delivery.ClassPolicy{}
+	r.Platform = serve(signedMap(t, ss, twoLadders, "ladder", false), "sha256:a", nil)
+	if m, why := r.readPlatform(t.Context()); m != nil || !strings.Contains(why, "no approver signer") {
+		t.Fatalf("%+v %q", m, why)
+	}
+}
+
+// TestEachServicePromotesAlongItsLadder: with two ladders sharing dev and
+// production, the cluster hosts every step in an order each ladder keeps,
+// a shop service promotes dev, staging, production and any other dev, qa,
+// production; with no map every service follows the installation ladder,
+// and an unread map holds every service.
+func TestEachServicePromotesAlongItsLadder(t *testing.T) {
+	m := twoLadders
+	st := &placementState{platform: &m, ladder: mapRungs(&m)}
+	hosted := make([]string, 0, len(st.ladder))
+	for _, r := range st.ladder {
+		hosted = append(hosted, r.Name)
+	}
+	if !slices.Equal(hosted, []string{"dev", "qa", "staging", "production"}) {
+		t.Fatalf("hosted %v", hosted)
+	}
+	path := func(s contract.Service) []string {
+		rungs, why := st.rungsFor(s)
+		if why != "" {
+			t.Fatal(why)
+		}
+		desired := delivery.DesiredEnvironments(rungs, nil, time.Now())
+		out := make([]string, 0, len(desired))
+		for _, d := range desired {
+			out = append(out, d.Upstream+">"+d.Name)
+		}
+		return out
+	}
+	if got := path(contract.Service{Name: "cart", Domain: "shop"}); !slices.Equal(got, []string{">dev", "dev>staging", "staging>production"}) {
+		t.Errorf("cart %v", got)
+	}
+	if got := path(contract.Service{Name: "etl", Domain: "analytics"}); !slices.Equal(got, []string{">dev", "dev>qa", "qa>production"}) {
+		t.Errorf("etl %v", got)
+	}
+	rungs, _ := st.rungsFor(contract.Service{})
+	if !strings.Contains(rungs[1].Source, "ladder data of the platform map (default)") {
+		t.Errorf("%+v", rungs[1])
+	}
+
+	chart := []delivery.LadderRung{{Name: "dev"}, {Name: "production", Upstream: "dev"}}
+	if rungs, why := (&placementState{ladder: chart}).rungsFor(contract.Service{Domain: "shop"}); why != "" || !slices.Equal(rungs, chart) {
+		t.Errorf("no map: %+v %q", rungs, why)
+	}
+	if _, why := (&placementState{ladder: chart, platformUnread: "the platform map could not be read: down"}).rungsFor(contract.Service{}); why != "waiting: the platform map could not be read: down" {
+		t.Errorf("unread: %q", why)
+	}
+	none := block.PlatformMap{Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev"}}, {Name: "data", Path: []string{"dev"}}}}
+	if _, why := (&placementState{platform: &none}).rungsFor(contract.Service{}); !strings.Contains(why, "no ladder of the platform map applies") {
+		t.Errorf("none: %q", why)
+	}
+}

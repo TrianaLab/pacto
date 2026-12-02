@@ -176,3 +176,42 @@ func (s *Service) draftAcceptance(ctx context.Context, res *AcceptResult, r deli
 func applyBundle(ctx context.Context, reg publish.Registry, tools publish.Tools, in publish.Input) (*publish.Result, error) {
 	return publish.Apply(ctx, reg, tools, in)
 }
+
+// writeDeclaration signs d with signer and pushes it to st under the next
+// free <prefix><n> tag, returning the tag and the manifest digest. A newest
+// declaration that is no longer base, or a number another publish took
+// meanwhile, is VersionConflict: the plan it diffed against moved.
+func (s *Service) writeDeclaration(ctx context.Context, signer delivery.Signer, st declStore, base string, d delivery.SettingsDeclaration) (string, string, error) {
+	d.Kind = st.kind
+	bundle, err := delivery.SignSettings(ctx, signer, d)
+	if err != nil {
+		return "", "", fmt.Errorf("signing the %s declaration: %w", st.what(), err)
+	}
+	r, err := s.writeRepo(nil, st.repo)
+	var tags []string
+	if err == nil {
+		tags, err = declarationTags(ctx, r, st.prefix)
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("listing the %s declarations in %s: %w", st.what(), st.repo, err)
+	}
+	newest, n := delivery.NewestTag(tags, st.prefix)
+	now := ""
+	if newest != "" {
+		desc, err := r.Resolve(ctx, newest)
+		if err != nil {
+			return "", "", fmt.Errorf("reading %s:%s: %w", st.repo, newest, err)
+		}
+		now = desc.Digest.String()
+	}
+	if now != base {
+		return "", "", refusal.New(refusal.VersionConflict, st.repo, "the newest "+st.what()+" declaration in "+st.repo+" is no longer the one the plan read: plan the change again")
+	}
+	tag := st.prefix + strconv.Itoa(n+1)
+	art := ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil)
+	err = ocireferrer.PushWriteOnce(ctx, r, art, tag)
+	if errors.Is(err, ocireferrer.ErrTagTaken) {
+		return "", "", refusal.New(refusal.VersionConflict, st.repo, "another publish took "+tag+" in "+st.repo+": plan the change again")
+	}
+	return tag, art.ManifestDesc.Digest.String(), err
+}

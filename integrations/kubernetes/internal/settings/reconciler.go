@@ -149,8 +149,26 @@ func (r *Reconciler) open(ctx context.Context, bundle []byte, was map[string]any
 	if err != nil {
 		return nil, nil, "the approver signers could not be read: " + err.Error()
 	}
+	d, err := Verified(bundle, "", policy)
+	var values map[string]any
+	if err == nil {
+		err = yaml.Unmarshal([]byte(d.Values), &values)
+	}
+	if err != nil {
+		return nil, nil, "it does not verify: " + err.Error()
+	}
+	changed := block.ChangedKeys(was, values)
+	if needs := block.Covered(block.SensitiveKeys(block.DocumentOf(block.KindSettings)), changed); len(needs) > 0 && d.Agent {
+		return nil, nil, string(refusal.SettingNeedsPerson) + ": only a person changes " + strings.Join(needs, ", ") + ", and an agent published it on behalf of " + cmp.Or(d.OnBehalfOf, "nobody")
+	}
+	return values, changed, ""
+}
+
+// Verified opens bundle as the declaration of kind ("" for the settings)
+// once a signer of policy signed it as an approver the policy names.
+func Verified(bundle []byte, kind string, policy core.ClassPolicy) (core.SettingsDeclaration, error) {
 	var who core.PublisherIdentity
-	d, err := core.OpenSettings(bundle, func(b []byte) error {
+	d, err := core.OpenDeclaration(bundle, kind, func(b []byte) error {
 		var errs []error
 		for _, s := range policy.Signers {
 			id, _, err := signing.VerifyPerson(b, s.Issuer, s.TrustedRoot)
@@ -169,18 +187,7 @@ func (r *Reconciler) open(ctx context.Context, bundle []byte, was map[string]any
 	if err == nil && source != core.ClassByUser {
 		err = errors.New(who.Subject + " is no approver the policy names")
 	}
-	var values map[string]any
-	if err == nil {
-		err = yaml.Unmarshal([]byte(d.Values), &values)
-	}
-	if err != nil {
-		return nil, nil, "it does not verify: " + err.Error()
-	}
-	changed := block.ChangedKeys(was, values)
-	if needs := block.Covered(block.SensitiveKeys(block.DocumentOf(block.KindSettings)), changed); len(needs) > 0 && d.Agent {
-		return nil, nil, string(refusal.SettingNeedsPerson) + ": only a person changes " + strings.Join(needs, ", ") + ", and an agent published it on behalf of " + cmp.Or(d.OnBehalfOf, "nobody")
-	}
-	return values, changed, ""
+	return d, err
 }
 
 // gitopsOwned is why a release Argo CD or Flux applies takes no settings
@@ -220,12 +227,18 @@ func (r *Reconciler) write(ctx context.Context, deploy *appsv1.Deployment, cm *c
 // Newest reads the newest settings-<n> declaration of repo: its bundle and
 // manifest digest, "" when the repository holds none.
 func Newest(repo *remote.Repository) func(context.Context) ([]byte, string, error) {
+	return NewestOf(repo, core.SettingsTagPrefix)
+}
+
+// NewestOf reads the newest <prefix><n> declaration in repo: its bundle
+// and manifest digest, "" when none is published.
+func NewestOf(repo *remote.Repository, prefix string) func(context.Context) ([]byte, string, error) {
 	return func(ctx context.Context) ([]byte, string, error) {
-		tags, err := ocireferrer.Tags(ctx, repo, core.SettingsTagPrefix)
+		tags, err := ocireferrer.Tags(ctx, repo, prefix)
 		if ocireferrer.RepositoryNotFound(err) {
 			return nil, "", nil
 		}
-		tag, _ := core.NewestSettingsTag(tags)
+		tag, _ := core.NewestTag(tags, prefix)
 		if err != nil || tag == "" {
 			return nil, "", err
 		}

@@ -3,8 +3,10 @@ package block
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -119,5 +121,54 @@ func TestPlatformMapCheckCodes(t *testing.T) {
 		if len(r) != 1 || r[0].Code != tc.code || r[0].Path != tc.path {
 			t.Errorf("%s: %+v", name, r)
 		}
+	}
+}
+
+// TestLadderOfFirstMatch: rules match by kind in the order origin, domain,
+// team, label, default whatever their order in the map; with none, the
+// only ladder, then the ladder default; a label rule over unread labels is
+// unknown, never the default.
+func TestLadderOfFirstMatch(t *testing.T) {
+	m := PlatformMap{Ladders: []MapLadder{{Name: "web"}, {Name: "data"}, {Name: "edge"}, {Name: "default"}},
+		Assignments: []MapAssignment{{Ladder: "default", Default: true}, {Ladder: "edge", Label: "tier=edge"}, {Ladder: "data", Team: "analytics"},
+			{Ladder: "web", Domain: "shop"}, {Ladder: "data", Origin: "etl"}}}
+	labels := map[string]string{"tier": "edge"}
+	for _, c := range []struct {
+		s          LadderSubject
+		ladder, by string
+	}{
+		{LadderSubject{Origin: "etl", Domain: "shop", Team: "analytics", Labels: labels}, "data", "origin etl"},
+		{LadderSubject{Domain: "shop", Team: "analytics", Labels: labels}, "web", "domain shop"},
+		{LadderSubject{Team: "analytics", Labels: labels}, "data", "team analytics"},
+		{LadderSubject{Labels: labels}, "edge", "label tier=edge"},
+		{LadderSubject{Labels: map[string]string{}}, "default", "default"},
+		{LadderSubject{}, "", "a label rule may match, and the service's labels were not read"},
+	} {
+		if l, by := m.LadderOf(c.s); l.Name != c.ladder || by != c.by {
+			t.Errorf("%+v: %s by %q, want %s by %q", c.s, l.Name, by, c.ladder, c.by)
+		}
+	}
+}
+
+// TestLadderOfWithNoRule: with no rule that matches, the only ladder, then
+// the ladder default, else none and why; the subject of a contract.
+func TestLadderOfWithNoRule(t *testing.T) {
+	if l, by := (PlatformMap{Ladders: []MapLadder{{Name: "main"}}}).LadderOf(LadderSubject{}); l.Name != "main" || by != "the only ladder" {
+		t.Errorf("%s %s", l.Name, by)
+	}
+	two := PlatformMap{Ladders: []MapLadder{{Name: "web"}, {Name: "default"}}}
+	if l, by := two.LadderOf(LadderSubject{}); l.Name != "default" || by != "the ladder default" {
+		t.Errorf("%s %s", l.Name, by)
+	}
+	two.Ladders[1].Name = "data"
+	if l, by := two.LadderOf(LadderSubject{}); l.Name != "" || !strings.Contains(by, "none named default") {
+		t.Errorf("%s %s", l.Name, by)
+	}
+	if l, by := (PlatformMap{Assignments: []MapAssignment{{Ladder: "gone", Default: true}}}).LadderOf(LadderSubject{}); l.Name != "" || !strings.Contains(by, "does not hold") {
+		t.Errorf("%s %s", l.Name, by)
+	}
+	s := LadderSubjectOf(contract.Service{Domain: "shop", Owner: contract.Owner{Team: "web"}, Origin: &contract.Origin{Ref: "oci://reg.io/acme/paths/etl:1.0.0@sha256:ab"}})
+	if s.Origin != "etl" || s.Domain != "shop" || s.Team != "web" || s.Labels != nil {
+		t.Errorf("%+v", s)
 	}
 }

@@ -54,3 +54,13 @@ and `pacto settings` commands and the `pacto_adopt_plan` and
 `pacto_settings_*` tools were never released and are replaced by the block
 family. New guides: From GitOps to OCIOps, Pacto with Argo CD, Pacto with Flux
 and Change Pacto's settings.
+
+The platform map holds several named ladders over one set of environments.
+`pacto block publish ladder` signs it to `<registry>/pacto-ladder` and
+`pacto block publish policy` signs each gate to `<registry>/pacto-gates`.
+Only a person publishes either. The promoter verifies the newest map and
+promotes each service along its own ladder. The first rule that matches
+picks it, in the order origin, domain, team, label, default; with none, a map
+with one ladder uses it, then the ladder `default`. The chart ladder reads
+as `default`. A step holds at most one gate of each type (GateAlreadyOnStep),
+the same answer from the CLI, MCP and the dashboard.

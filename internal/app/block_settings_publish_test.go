@@ -81,7 +81,7 @@ func (e *settingsEnv) declarationAt(t *testing.T, ref string) ([]byte, delivery.
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := delivery.OpenSettings(bundle, func([]byte) error { return nil })
+	d, err := delivery.OpenDeclaration(bundle, "", func([]byte) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,6 +17,9 @@ const (
 	PredicateSettings    = "delivery.pacto.trianalab.io/settings/v1"
 	SettingsArtifactType = "application/vnd.pacto.settings.v1+yaml"
 	SettingsTagPrefix    = "settings-"
+	// LadderTagPrefix tags each platform map declaration, ladder-<n> of
+	// <registry>/pacto-ladder, signed the same way.
+	LadderTagPrefix = "ladder-"
 	// MaxSettingsBytes bounds a declaration's values document.
 	MaxSettingsBytes = 256 << 10
 )
@@ -60,14 +63,9 @@ func SignSettings(ctx context.Context, s Signer, d SettingsDeclaration) ([]byte,
 	return bundle, err
 }
 
-// OpenSettings verifies a settings declaration bundle with verify and
-// returns its declaration, once its subject is the digest of its values.
-func OpenSettings(bundle []byte, verify func(bundle []byte) error) (SettingsDeclaration, error) {
-	return OpenDeclaration(bundle, "", verify)
-}
-
-// OpenDeclaration is OpenSettings for the declaration of kind ("" for the
-// settings): one that declares another kind is refused.
+// OpenDeclaration verifies the declaration bundle of kind ("" for the
+// settings) with verify and returns it, once its subject is the digest of
+// its values: one that declares another kind is refused.
 func OpenDeclaration(bundle []byte, kind string, verify func(bundle []byte) error) (SettingsDeclaration, error) {
 	var st SettingsStatement
 	if _, err := openStatement(bundle, PredicateSettings, &st); err != nil {

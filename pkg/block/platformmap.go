@@ -9,6 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
 
@@ -304,4 +305,77 @@ func (m PlatformMap) cycle() []string {
 		}
 	}
 	return nil
+}
+
+// LadderSubject is what an assignment rule matches a service by: the name
+// of the golden path it was created from, its domain and team, and its
+// labels (nil when they were not read, so a label rule is unknown, never
+// a miss).
+type LadderSubject struct {
+	Origin, Domain, Team string
+	Labels               map[string]string
+}
+
+// LadderSubjectOf is the subject of the service s describes: its labels
+// unread. The origin is the last path element of its golden path's
+// reference, without tag or digest.
+func LadderSubjectOf(s contract.Service) LadderSubject {
+	out := LadderSubject{Domain: s.Domain, Team: s.Owner.Team}
+	if s.Origin != nil {
+		name := s.Origin.Ref[strings.LastIndex(s.Origin.Ref, "/")+1:]
+		name, _, _ = strings.Cut(name, "@")
+		out.Origin, _, _ = strings.Cut(name, ":")
+	}
+	return out
+}
+
+// LadderOf is the ladder s follows and the rule that chose it: the first
+// rule that matches, by kind in the order origin, domain, team, label,
+// default (rules of one kind in the map's order); with none, the map's
+// only ladder, then its ladder "default". With no ladder, the reason says
+// why: a label rule over labels not read leaves it unknown.
+func (m PlatformMap) LadderOf(s LadderSubject) (MapLadder, string) {
+	match := []func(MapAssignment) (bool, string){
+		func(a MapAssignment) (bool, string) {
+			return a.Origin != "" && a.Origin == s.Origin, "origin " + a.Origin
+		},
+		func(a MapAssignment) (bool, string) {
+			return a.Domain != "" && a.Domain == s.Domain, "domain " + a.Domain
+		},
+		func(a MapAssignment) (bool, string) { return a.Team != "" && a.Team == s.Team, "team " + a.Team },
+		func(a MapAssignment) (bool, string) {
+			k, v, _ := strings.Cut(a.Label, "=")
+			got, ok := s.Labels[k]
+			return a.Label != "" && ok && got == v, "label " + a.Label
+		},
+	}
+	for _, rule := range match {
+		for _, a := range m.Assignments {
+			if ok, why := rule(a); ok {
+				return m.ladder(a.Ladder, why)
+			}
+		}
+	}
+	if s.Labels == nil && slices.ContainsFunc(m.Assignments, func(a MapAssignment) bool { return a.Label != "" }) {
+		return MapLadder{}, "a label rule may match, and the service's labels were not read"
+	}
+	if i := slices.IndexFunc(m.Assignments, func(a MapAssignment) bool { return a.Default }); i >= 0 {
+		return m.ladder(m.Assignments[i].Ladder, "default")
+	}
+	if len(m.Ladders) == 1 {
+		return m.Ladders[0], "the only ladder"
+	}
+	if l, _ := m.ladder("default", ""); l.Name != "" {
+		return l, "the ladder default"
+	}
+	return MapLadder{}, "no rule matches, and the platform map holds " + strconv.Itoa(len(m.Ladders)) + " ladders, none named default"
+}
+
+// ladder is m's ladder name, chosen by why; none, and why not, when m
+// holds no such ladder.
+func (m PlatformMap) ladder(name, why string) (MapLadder, string) {
+	if i := slices.IndexFunc(m.Ladders, func(l MapLadder) bool { return l.Name == name }); i >= 0 {
+		return m.Ladders[i], why
+	}
+	return MapLadder{}, why + " names ladder " + name + ", which the platform map does not hold"
 }

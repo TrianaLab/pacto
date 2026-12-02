@@ -35,18 +35,18 @@ func TestSettingsDeclarationRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := delivery.OpenSettings(b, verify); err != nil || got != d {
+	if got, err := delivery.OpenDeclaration(b, "", verify); err != nil || got != d {
 		t.Fatalf("opened %+v, %v", got, err)
 	}
-	if _, err := delivery.OpenSettings(b, func([]byte) error { return errors.New("no") }); err == nil || !strings.Contains(err.Error(), "signature") {
+	if _, err := delivery.OpenDeclaration(b, "", func([]byte) error { return errors.New("no") }); err == nil || !strings.Contains(err.Error(), "signature") {
 		t.Fatalf("a bad signature opened: %v", err)
 	}
 	snap, _ := signedSnapshot(t)
-	if _, err := delivery.OpenSettings(snap, verify); err == nil {
+	if _, err := delivery.OpenDeclaration(snap, "", verify); err == nil {
 		t.Fatal("a target snapshot opened as a settings declaration")
 	}
 	ladder, _ := delivery.SignSettings(t.Context(), s, delivery.SettingsDeclaration{Values: "ladders: []\n", Kind: "ladder"})
-	if _, err := delivery.OpenSettings(ladder, verify); err == nil || !strings.Contains(err.Error(), "declares ladder, not settings") {
+	if _, err := delivery.OpenDeclaration(ladder, "", verify); err == nil || !strings.Contains(err.Error(), "declares ladder, not settings") {
 		t.Fatalf("a signed platform map opened as settings: %v", err)
 	}
 	if got, err := delivery.OpenDeclaration(ladder, "ladder", verify); err != nil || got.Kind != "ladder" {
@@ -61,7 +61,7 @@ func TestSettingsDeclarationRoundTrip(t *testing.T) {
 	payload, _ := json.Marshal(delivery.SettingsStatement{Type: delivery.StatementType, PredicateType: delivery.PredicateSettings,
 		Subject: []delivery.Subject{{Name: "settings.yaml", Digest: map[string]string{"sha256": "00"}}}, Predicate: d})
 	moved, _ := s.Sign(t.Context(), delivery.PayloadType, payload)
-	if _, err := delivery.OpenSettings(moved, verify); err == nil || !strings.Contains(err.Error(), "subject") {
+	if _, err := delivery.OpenDeclaration(moved, "", verify); err == nil || !strings.Contains(err.Error(), "subject") {
 		t.Fatalf("a declaration about other values opened: %v", err)
 	}
 }

@@ -34,6 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
@@ -62,8 +63,14 @@ type EnvironmentReconciler struct {
 	// was found (kubecluster.Identify).
 	ClusterName string
 	NameSource  string
-	// Ladder is the declared installation ladder, in promotion order.
+	// Ladder is the declared installation ladder, in promotion order: the
+	// ladder every service follows, or the platform map's ladder "default"
+	// when the map holds none.
 	Ladder []string
+	// Platform reads the newest platform map declaration in
+	// <registry>/pacto-ladder (settings.NewestOf): its bundle and digest,
+	// "" when none is published; nil reads none.
+	Platform func(context.Context) ([]byte, string, error)
 	// Off publishes nothing (--environments=false).
 	Off    bool
 	Now    func() time.Time
@@ -218,6 +225,7 @@ func (r *EnvironmentReconciler) Reconcile(ctx context.Context, _ reconcile.Reque
 		desired: map[string]string{}, unsure: map[string]bool{}, complete: lr.unread == "", unreadSteps: unreadSteps,
 		gateOnly: r.Cluster.GateOnly()}
 	view.PromotionOwnedBy = st.gateOnly
+	unread = r.usePlatform(ctx, &st, unread)
 	if lr.from != nil {
 		st.namespacesDigest = lr.from.Record.NamespacesDigest
 	}
@@ -491,6 +499,10 @@ type placementState struct {
 	complete bool
 	// events are what the pass reports once it wrote the state.
 	events []envEvent
+	// platform is the verified platform map, nil with none; platformUnread
+	// why a published one is not used.
+	platform       *block.PlatformMap
+	platformUnread string
 	// gateOnly names the products that own promotion here
 	// (Cluster.GateOnly): the pass then creates, updates and retires no
 	// Stage, namespace or applier.
@@ -677,7 +689,11 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 	}
 	deploy := deployInput(c.Service.Name, artifact, v.Identity)
 	var envs []placedEnv
-	desired := delivery.DesiredEnvironments(st.ladder, c.Environments, r.Now())
+	rungs, why := st.rungsFor(c.Service)
+	if why != "" {
+		return waiting(why)
+	}
+	desired := delivery.DesiredEnvironments(rungs, c.Environments, r.Now())
 	for _, d := range desired {
 		if st.hosts(d.Name) { // else another cluster's
 			st.desired[envKey(domain, name, d.Name)] = d.RetireFrom

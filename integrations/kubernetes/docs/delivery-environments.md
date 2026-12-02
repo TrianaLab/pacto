@@ -32,6 +32,31 @@ A contract changes this only when it declares
   opted out, and an entry outside the ladder, such as a temporary `pr-412`, is
   a leaf that takes its versions from the registry.
 
+## Several ladders
+
+A platform map holds several named ladders over one set of environments, and
+the rules that say which services follow each. A person publishes it with
+`pacto block plan ladder/<name> --registry <registry>`, signed, as
+`<registry>/pacto-ladder:ladder-<n>`. Gates go to `<registry>/pacto-gates`.
+
+The promoter verifies the newest map under the approver signers. Each service
+then promotes along its own ladder. The first rule that matches picks it, in
+the order origin (the golden path it came from), domain, team, label, then
+default. With no match, a map with one ladder uses it, then the ladder named
+`default`. The chart's `ladder` reads as that `default` when the map holds
+none. A map that does not verify holds every service, since its path is
+unknown.
+
+```yaml
+environments: [{name: dev}, {name: staging}, {name: qa}, {name: production}]
+ladders:
+  - {name: web, path: [dev, staging, production]}
+  - {name: data, path: [dev, qa, production]}
+assignments:
+  - {ladder: web, domain: shop}
+  - {ladder: data, default: true}
+```
+
 ## Proposed rungs
 
 The promoter also proposes rungs it finds in the cluster: a suffix `-<x>`

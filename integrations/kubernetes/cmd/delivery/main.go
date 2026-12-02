@@ -52,6 +52,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/credentials"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/runstats"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/settings"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
@@ -268,6 +269,9 @@ func runPromoter(args []string) error {
 		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
+	if envs.Platform, err = platformMap(*registry, recordOpts); err != nil {
+		return err
+	}
 	if err := envs.SetupWithManager(mgr); err != nil {
 		return err
 	}
@@ -292,6 +296,18 @@ func runPromoter(args []string) error {
 		return err
 	}
 	return startPromoter(mgr, user)
+}
+
+// platformMap reads the newest platform map declaration in <registry>/pacto-ladder; nil without a registry.
+func platformMap(registry string, o ocireferrer.Options) (func(context.Context) ([]byte, string, error), error) {
+	if registry == "" {
+		return nil, nil
+	}
+	repo, err := ocireferrer.Open(oci.InstallationRepository(registry, oci.LadderRepository), o)
+	if err != nil {
+		return nil, fmt.Errorf("the platform map repository: %w", err)
+	}
+	return settings.NewestOf(repo, core.LadderTagPrefix), nil
 }
 
 // namespacedName parses namespace/name; empty is the zero name.
