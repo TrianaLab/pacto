@@ -49,7 +49,7 @@ summary and annotations only, and posts no comment.
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `command` | `auto` | `auto` plans on pull requests and publishes on a push to the default branch; `plan`, `publish`, or `setup` to install `pacto` only |
+| `command` | `auto` | `auto` plans on pull requests, publishes on a push to the default branch and scans on a `schedule`; `plan`, `publish`, `scan` (runs `pacto ci scan`, needs `packages: write` and `id-token: write`) or `setup` to install `pacto` only |
 | `path` | `.` | root `pacto ci` walks for `pacto.yaml` files |
 | `registry` | empty | registry the services publish to, such as `ghcr.io/acme`; empty resolves it from the repository |
 | `pacto-version` | empty | release to install; empty installs the release of the action. `latest` is refused |
@@ -57,7 +57,8 @@ summary and annotations only, and posts no comment.
 | `publish` | `true` | with `auto`, publish on a push to the default branch |
 | `comment` | `auto` | `auto` comments when a contract changed or something needs a look; `always` or `off` |
 | `fail-on` | `blocked` | `blocked` fails the job on exit `1`; `unverified` also on exit `2` |
-| `dashboard-url` | empty | dashboard the comment links to |
+| `dashboard-url` | empty | dashboard the comment links to; with `scan`, the fleet snapshot that names the versions running anywhere |
+| `scan` | `auto` | `auto` installs pinned syft and grype, checked by sha256, when the runner lacks them; `off` installs none. Each contract still decides with `publish.artifacts[].scan` |
 | `artifact-name` | `pacto-plan` | artifact that holds the plan JSON |
 | `registry-username`, `registry-password` | empty | login for a registry other than GHCR |
 | `sign-key`, `sign-key-password` | empty | cosign key to sign with instead of keyless; pass them from secrets |
