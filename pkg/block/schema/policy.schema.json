@@ -17,7 +17,7 @@
       "required": ["type"],
       "properties": {
         "type": {"const": "impact"},
-        "unknown": {"type": "string", "enum": ["hold", "hold-and-notify"], "default": "hold", "description": "What an unknown impact does: it always holds."}
+        "unknown": {"type": "string", "enum": ["hold", "holdAndNotify"], "default": "hold", "description": "What an unknown impact does: it always holds."}
       }
     },
     {
@@ -54,7 +54,7 @@
       "properties": {
         "type": {"const": "window"},
         "timezone": {"type": "string", "minLength": 1, "maxLength": 64, "description": "An IANA time zone such as Europe/Madrid."},
-        "days": {"type": "array", "maxItems": 7, "uniqueItems": true, "items": {"type": "string", "enum": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]}},
+        "days": {"type": "array", "maxItems": 7, "uniqueItems": true, "items": {"type": "string", "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]}},
         "hours": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$"},
         "freezes": {"type": "array", "maxItems": 50, "items": {"type": "object", "additionalProperties": false, "required": ["from", "to"], "properties": {
           "from": {"type": "string", "format": "date-time"},
