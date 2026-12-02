@@ -5,6 +5,7 @@
 import { api, type AuditQuery } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { scopeQuery } from './home.ts';
 
 type S = components['schemas'];
 export type Stats = S['StatsAnswer'];
@@ -17,7 +18,8 @@ export type Window = '7d' | '30d' | '90d';
 export const WINDOWS = ['7', '30', '90'] as const;
 export const windowOf = (w: string | null): Window => (WINDOWS.includes((w || '') as never) ? (`${w}d` as Window) : '90d');
 
-export const readStats = (window: Window) => cached(`stats:${window}`, () => api.stats({ window }));
+// Metrics follow the address's Showing, as Home does: your team by default, the teams you chose, or the whole fleet
+export const readStats = (window: Window) => { const sq = scopeQuery(); return cached(`stats:${window}:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.stats({ window, ...sq })); };
 
 // The run records behind one figure: a gate verdict (clear, unverified, blocked) or any other stats metric, narrowed to
 // one bucket of the window when week names it. Paged on the server, 25 to a page as the mockup's list.

@@ -105,9 +105,8 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-33.1 | contracts | The revision picker `input[name=a]` suggests only for a version prefix (`1.` works); for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
 | D-33.2 | contracts | The revision picker `input[name=b]` suggests only for a version prefix; for a name prefix it lists nothing, where the mockup lists the versions. | crawl contract, revision |
 | D-33.3 | changes | "Service or service@version" on Changes suggests nothing. | crawl; gaps |
-| D-34 | home | Svelte `each_key_duplicate` page error on Home, its variants (team, cluster, security, externals, drill), Me and the Fleet map. | crawl (route:pageerror) |
 | D-36 | home | A click on the centre of the fleet map canvas selects nothing. On the mockup the same click selects the node under it, which suggests the map draws less than the mockup. | crawl (canvas) |
-| D-37 | lists | On Audit log and Run records, a pointer click on the pager's "Next page" never lands (Playwright's actionability wait never settles). The page responds to a dispatched click. | UC-AUDIT edge, UC-METRICS edge (annotation) |
+| D-37 | build | On Build > Environments, a pointer click on "Move <env> earlier" never lands (Playwright's actionability wait never settles). | crawl build-envs |
 | D-38.1 | contracts | Version history has no "Signed by" filter (contract, revision, compare). | crawl; gaps UC-VERSION-HISTORY |
 | D-38.2 | contracts | Version history has no range slider ("Start of the range"). | crawl; gaps UC-VERSION-HISTORY |
 | D-38.3 | contracts | Version history has no "j" jump field. | crawl; gaps UC-VERSION-HISTORY |
@@ -133,7 +132,6 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-49 | map | The map's detail level starts on a different choice: the mockup starts on Names (Groups on the externals fold), the demo on Services. | asym home* |
 | D-52 | home | The drill draws no problem mark on its failing checks (its finding links are there; a mark needs the problem-mark click the D-31 rows wire). | asym home-drill |
 | D-53 | home | The security lens's lists differ from the mockup: missing Create▾, More details, Approve, Compare revisions, Open Inbox, Review, Show everything, What if it changes?; extra Open, Open Offerings, See what Pacto found in your clusters, "· clear"; and "What contracts declare and what runs" is the pressed choice where the mockup navigates. | asym home-security |
-| D-54 | home | The externals fold (`#/?fold=externals`) has no "Search / table view". | asym home-externals |
 | D-55 | contracts | The contract section summaries are thinner than the mockup's: "Accepted ranges and breaks" has no breaks count, "Configuration and policies" no keys count, "Validation and checks" no checks count, "Provenance, signature and software inventory" says unknown where the mockup says verified, and "Field provenance" says "unknown for this revision" (contract, revision, compare). | asym contract, revision, compare |
 | D-56 | contracts | Contract, revision and compare have no "What Pacto cannot see N limitations" and no "Workload, state and capabilities" folds. | asym contract, revision, compare |
 | D-57 | contracts | Contract, revision and compare have no "Copy <bundle reference>" (and revision no "Copy: not published"). | asym contract, revision, compare |
@@ -157,7 +155,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-78 | declare | The inferred service has no evidence links to its Backstage system and its observed workload. | asym service-inferred, service-declare |
 | D-79 | targets | The target page's "Observed runtime" summary has no replica count, and it has an extra "{ } Code" the mockup does not. | asym target |
 | D-80 | stages | The Stage page has extra "Request promotion" and "Values: no values file read" controls and lacks "<x>, same artifact verified". | asym stage |
-| D-81 | delivery | Delivery (and its tabs) and Metrics have no "Showing: <team> (your team) ▾" scope; the Delivery scope reads "<x> itself · N Stages" without the hub and production. | asym delivery*, metrics |
+| D-81 | delivery | Delivery (and its tabs) has no "Showing: <team> (your team) ▾" scope (the delivery reads take no team), and its scope reads "<x> itself · N Stages" without the hub and production. | asym delivery* |
 | D-82 | delivery | The ladders carry fewer gate types than the mockup: no readiness minimum, soak, vulnerabilities, waves or budget markers on Delivery or Build > Environments (demo data or gate support). | asym delivery*, build-envs |
 | D-85 | delivery | Delivery's environment chips are not links, and the narrow layout has no "<env> N changes · N targets" rows (Delivery, History). | asym delivery*, delivery-history |
 | D-86 | delivery | History and Published have no "Copy oci://…" and no pager. | asym delivery-history, delivery-published |

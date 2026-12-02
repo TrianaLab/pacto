@@ -84,6 +84,8 @@ export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['tot
   return W;
 }
 
+// the teams the Showing filter offers: every owner's label, once (two owners can share a label)
+export const readTeams = async (): Promise<string[]> => [...new Set(((await soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))))?.entities ?? []).map((o) => o.label).filter(Boolean))];
 export async function homeExtra(asOf: string): Promise<HomeExtra> {
   const sq = scopeQuery();
   const k = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
@@ -96,7 +98,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
     soft(api.fleetFeed({ window: '24h', pageSize: 3, ...sq })),
     soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
-    soft(cached('home:owners', () => api.fleetEntities({ kinds: ['owner'], sort: 'name', limit: 500 }))),
+    readTeams(),
     soft(cached('home:clusters', () => api.fleetClusters())),
     who ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
   ]);
@@ -108,7 +110,7 @@ export async function homeExtra(asOf: string): Promise<HomeExtra> {
     now: feed && (feed.events ?? []).slice(0, 3).map((e) => ({ text: e.text, href: hrefOf(e.entity?.href) || '#/feed', at: e.at })),
     wins: stats && winsOf(stats.totals),
     externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: hrefOf(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed || !e.owner })) },
-    teams: (owners?.entities ?? []).map((o) => o.label).filter(Boolean),
+    teams: owners,
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length } : null,
     done: aud && (aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })),
   };

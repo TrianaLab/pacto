@@ -130,3 +130,22 @@ describe('Source page', async () => {
     expect(connectCheck('https://argocd.example')).toBeNull();
   });
 });
+
+describe('ops paged list', () => {
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  it('follows the address: after Next, Previous is enabled and the range moves (a stale page kept page 1 buttons)', async () => {
+    const { default: PagedList } = await import('./PagedList.svelte');
+    const { createRawSnippet } = await import('svelte');
+    const { nav } = await import('../../ui.svelte.ts');
+    location.hash = '#/audit'; nav.hash = location.hash;
+    const row = createRawSnippet((n: () => number) => ({ render: () => `<li>${n()}</li>` }));
+    app = mount(PagedList, { target: document.body, props: { items: Array.from({ length: 120 }, (_, i) => i), row, key: 'ap', per: 50 } as never });
+    flushSync();
+    const prev = () => document.querySelector('[aria-label="Previous page"]') as HTMLButtonElement;
+    expect(prev().disabled).toBe(true);
+    location.hash = '#/audit?ap=2'; nav.hash = location.hash; flushSync();
+    expect(prev().disabled).toBe(false);
+    expect(document.querySelector('.pager span')?.textContent).toBe('51–100 of 120 items');
+  });
+});

@@ -41,7 +41,6 @@ crawler:
   - { defect: D-33.1, match: '^(contract|revision)@\d+ text:a$', got: 'no suggestions' }
   - { defect: D-33.2, match: '^(contract|revision)@\d+ text:b$', got: 'no suggestions' }
   - { defect: D-33.3, match: '^changes@\d+ text:Service or', got: 'no suggestions' }
-  - { defect: D-34, match: ' route:pageerror$', got: 'each_key_duplicate' }
   - { defect: D-36, match: '^(home(-[a-z]+)?|me)@\d+ canvas:Fleet map', got: 'nothing happened' }
   - { defect: D-38.1, match: '^(contract|revision|compare)@\d+ select:Signed by$' }
   - { defect: D-38.2, match: '^(contract|revision|compare)@\d+ slider:Start of the range$' }
@@ -105,7 +104,6 @@ asymmetry:
   # the drill lists the demo's own findings ("<CODE> in <env>"), never the mockup's codes; UC-EXPLAIN-CAUSE asserts them
   - { spec: UC-EXPLAIN-CAUSE, match: '^home-drill (extra|missing) link:[A-Z_]+ in ?[a-z]' }
   - { defect: D-53, match: '^home-security (missing (button|link):(Create▾|More details|Compare revisions|Open Inbox|Review|Show everything|What if it changes\?)|extra link:(Open|Open Offerings|See what Pacto found in your clusters|· clear)$|effect button:What contracts declare and what runs)' }
-  - { defect: D-54, match: '^home-externals missing button:⌕Search / \* view' }
   - { defect: D-55, match: '^(contract|revision|compare) (copy button:(Accepted ranges and breaks|Configuration and policies|Provenance, signature|Validation and checks)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness))' }
   - { defect: D-56, match: '^(contract|revision|compare) missing button:(What Pacto cannot see|Workload, state and capabilities)' }
   - { defect: D-57, match: '^(contract|revision|compare) missing button:Copy (https|not published)' }
@@ -148,7 +146,7 @@ asymmetry:
   - { defect: D-08.14, match: '^(service|service-inferred|service-declare) missing button:\* > text:Reason' }
   - { defect: D-24.5, match: '^service-declare missing toggle:Accept service\.' }
   - { defect: D-24.6, match: '^service-declare missing toggle:Accept \*\.\*' }
-  - { defect: D-81, match: '^(delivery|delivery-stages|delivery-autonomy|metrics) (missing button:(Showing: |\* itself, on hub)|extra button:\* itself · # Stages)' }
+  - { defect: D-81, match: '^(delivery|delivery-stages|delivery-autonomy) (missing button:(Showing: |\* itself, on hub)|extra button:\* itself · # Stages)' }
   - { defect: D-82, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing button:Gate into <env>: (readiness #|soak|vulnerabilities|waves)|copy button:Gate into <env>: budget)' }
   - { defect: D-85, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-history) missing (link:<env>$|button:<env># changes · # targets)' }
   - { defect: D-86, match: '^delivery-(history|published) missing button:(Copy oci|Next page|Previous page)' }
