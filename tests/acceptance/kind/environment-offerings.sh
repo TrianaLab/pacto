@@ -365,6 +365,24 @@ member_up() {
   kubectl -n "$ENVNS" get secret "$XR-vcluster-kubeconfig" -o jsonpath='{.data.config}' | base64 -d > "$VC_KUBECONFIG"
   NS="$ENVNS" pf "$LOCAL_VC_PORT" "svc/$XR" 443 >/dev/null || fail "the port-forward to the virtual cluster $XR never opened"
   pass "VCluster $XR is Ready in $ENVNS: member $M_UID, key sha256:$M_KEY"
+  kubeconfig_private "$XR-vcluster-kubeconfig" "$(composite "$VCXRD" "$1" | jq -r '.status.kubeconfigSecret // empty')"
+}
+
+# kubeconfig_private SECRET... — KB-S13-1: no ServiceAccount of the Pacto
+# chart and nothing in the service namespace may read a produced cluster's
+# admin kubeconfig; only the composition's own accounts hold it.
+kubeconfig_private() {
+  local s who ns sa ans
+  [ -n "${2:-}" ] || fail "the VCluster $XR publishes no kubeconfigSecret in status"
+  for s in "$@"; do
+    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"') "$APP_NS:default"; do
+      ns="${who%%:*}" sa="${who#*:}"
+      ans="$(kubectl auth can-i get "secret/$s" -n "$ENVNS" --as "system:serviceaccount:$ns:$sa" \
+        --as-group system:serviceaccounts --as-group "system:serviceaccounts:$ns" --as-group system:authenticated 2>/dev/null || true)"
+      [ "$ans" = no ] || fail "$ns/$sa may read the produced cluster's kubeconfig Secret $ENVNS/$s"
+    done
+  done
+  pass "no Pacto ServiceAccount and nothing in $APP_NS may read $* in $ENVNS"
 }
 # vc ARGS... — kubectl against the virtual cluster through the port-forward.
 vc() { kubectl --kubeconfig "$VC_KUBECONFIG" --server "https://127.0.0.1:$LOCAL_VC_PORT" --tls-server-name "$XR.$ENVNS.svc" "$@"; }
