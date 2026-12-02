@@ -27,7 +27,7 @@ if (!files.length) { console.log('asym: no real crawl output in e2e-functional/.
 const REAL = {};
 for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD, f), 'utf8')).results || []) {
   if (/^(route|link-target)$/.test(x.kind)) continue;
-  ((REAL[`${x.route}@${x.vp}`] ||= {})[x.key] = { kind: x.kind, eff: x.err ? 'error' : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0 });
+  ((REAL[`${x.route}@${x.vp}`] ||= {})[x.key] = { kind: x.kind, label: x.label, eff: x.err ? 'error' : x.eff || 'none', editable: x.editable, suggest: x.suggest > 0 });
 }
 // Controls whose label is the fleet's data cannot be matched one by one between the mockup's fleet and the demo's, so
 // each route folds them into one class per kind, compared by presence (the mockup has some, the real build none):
@@ -41,13 +41,17 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(path.join(OUTD
 const ENV = /\b(dev|development|test|qa|staging|stage|preview|prod|production|edge|audit|perf|data|web|regulated|temporary|everything else|prod-[a-z]+|eu-prod|us-west)\b/g;
 const LADDER = /^(Gate into|Move|Why|Remove|Open the|More for|Add an environment to|Delete ladder|Find a target or environment in|Temporary|Agent prompt: Delete ladder|Agent prompt: ←, →)/;
 const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1); if (LADDER.test(l) || /^[a-z-]+(#.*)?$/.test(l.replace(ENV, '<env>').replace(/<env>/g, 'x'))) return k + ':' + l.replace(ENV, '<env>').replace(/\*/g, '<env>').replace(/(<env>)(, <env>|→ <env>| → <env>)+/g, '$1'); return seg; };
+// "N change(s) · N target(s)" (the narrow layout's environment rows) counts the fleet's data: its plural follows the count
+const counts = (k) => k.replace(/# (change|target)s\b/g, '# $1');
 const fold = (key0) => {
-  const key = key0.split(' > ').map(envs).join(' > ');
+  const key = counts(key0.split(' > ').map(envs).join(' > '));
   const top = key.split(' > ')[0], k = top.split(':')[0], l = top.slice(k.length + 1);
   if (k === 'button' && /^Agent prompt: /.test(l)) return 'button:<agent prompts>';
   if (k === 'button' && /^[▲?✕✓]/.test(l)) return 'button:<problem marks>';
   if (/^(button|link)$/.test(k) && /^[→⧗⏸●○◆]/.test(l)) return k + ':<data rows>';
   if (/^(button|link)$/.test(k) && /agent:|@#|repo:|keyless|#[a-f]#|[a-f]#[a-f]/.test(l)) return k + ':<data rows>';
+  // a copied URL is the fleet's data: cut at 48 characters, its shape follows the length of the names in it
+  if (k === 'button' && !key.includes(' > ') && /^Copy https?:\/\//.test(l)) return 'button:Copy https://*';
   if (key.includes(' > ')) return key;
   const words = l.replace(/[*#]/g, ' ').replace(/\b[0-9a-f]{6,}\b/g, ' ').match(/[A-Za-z]{3,}/g) || [];
   if (k === 'link' && /[*#]/.test(l)) return 'link:<data rows>';
@@ -75,13 +79,22 @@ for (const rk of Object.keys(REAL).sort()) {
   // with a real word there is the same control, not a copy asymmetry
   // (a label cut at 48 characters is compared without its last few, which the longer word pushed out)
   const wild = (k, cut) => new RegExp('^' + (cut ? k.slice(0, -8) : k).replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + (cut ? '' : '$'));
+  // an environment chip whose word the crawler took for the fleet's data (its own href carries it, ?env=test) is still an
+  // environment chip: a bare * whose real label is an environment name pairs with the mockup's <env>
+  const ENV1 = new RegExp('^(?:' + ENV.source + ')$');
+  const envChip = (k) => /^(link|button):<env>$/.test(k) && Object.entries(REAL[rk]).some(([rk2, v]) => rk2 === kindOf(k) + ':*' && ENV1.test(v.label || ''));
   for (const k of missing) {
+    if (envChip(k)) continue;
     if (k.includes('*')) { const re = wild(k, label(k).length >= 48); const same = extra.find((e) => !used.has(e) && kindOf(e) === kindOf(k) && re.test(e)); if (same) { used.add(same); continue; } }
     let best = null, bs = 0.6;
     for (const e of extra) if (!used.has(e) && kindOf(e) === kindOf(k)) { const s = sim(label(k), label(e)); if (s > bs) { bs = s; best = e; } }
     if (best) { used.add(best); add(route, 'copy', `${k} => ${best}`, w); } else add(route, 'missing', k, w);
   }
-  for (const e of extra) if (!used.has(e)) add(route, 'extra', e, w);
+  // the mockup's control with a word the crawler took for the fleet's data folded into <data rows> above; the real one
+  // with the same copy and a real word there is the same control, not an extra (a pattern with no copy besides * never pairs)
+  const raw = Object.keys(MOCK[rk] || {}).filter((k) => k.includes('*') && !k.includes(' > ') && fold(k) !== k && label(k).replace(/[*#\s]/g, ''));
+  const sameCopy = (e) => raw.some((k) => kindOf(k) === kindOf(e) && wild(k, label(k).length >= 48).test(e));
+  for (const e of extra) if (!used.has(e) && !sameCopy(e)) add(route, 'extra', e, w);
   for (const k of Object.keys(m)) {
     if (!(k in r)) continue;
     const a = m[k], b = r[k], ca = cls(a.eff), cb = cls(b.eff);

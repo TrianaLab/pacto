@@ -124,10 +124,8 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-43.6 | build | Create a ladder (`goal=ladder`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-43.7 | build | Create a gate (`goal=gate`) never calls /api/block/plan or reaches an enabled Publish. | gaps UC-BUILD-WRITE edge |
 | D-44 | home | The Repositories fold on Home, every Home variant and Me is an "arrive with 508-S9" stub; the mockup's "Repositories N publish contracts; CI status" and its "Connect them so every push is checked before it merges" link are missing. | asym home* |
-| D-45 | home | Home has no "Done today N" fold. | asym home* |
 | D-47 | home | Waiting for you has no inline "Approve" (button on Home and its variants, link on the security lens, and Delivery's Needs you shown for the payments team): the demo asks that team no non-promote decision. | asym home* |
 | D-52 | home | The drill draws no problem mark on its failing checks (its finding links are there; a mark needs the problem-mark click the D-31 rows wire). | asym home-drill |
-| D-53 | home | The security lens's lists differ from the mockup: missing Create▾, More details, Approve, Compare revisions, Open Inbox, Review, Show everything, What if it changes?; extra Open, Open Offerings, See what Pacto found in your clusters, "· clear"; and "What contracts declare and what runs" is the pressed choice where the mockup navigates. | asym home-security |
 | D-55 | contracts | The contract section summaries are thinner than the mockup's: "Accepted ranges and breaks" has no breaks count, "Configuration and policies" no keys count, "Validation and checks" no checks count, "Provenance, signature and software inventory" says unknown where the mockup says verified, and "Field provenance" says "unknown for this revision" (contract, revision, compare). | asym contract, revision, compare |
 | D-56 | contracts | Contract, revision and compare have no "What Pacto cannot see N limitations" and no "Workload, state and capabilities" folds. | asym contract, revision, compare |
 | D-57 | contracts | Contract, revision and compare have no "Copy <bundle reference>" (and revision no "Copy: not published"). | asym contract, revision, compare |
@@ -152,9 +150,7 @@ expected failures: journeys through `known('<id>', ...)` in `journeys/lib.ts`, t
 | D-79 | targets | The target page's "Observed runtime" summary has no replica count, and it has an extra "{ } Code" the mockup does not. | asym target |
 | D-80 | stages | The Stage page has extra "Request promotion" and "Values: no values file read" controls and lacks "<x>, same artifact verified". | asym stage |
 | D-82 | delivery | The ladders carry fewer gate types than the mockup: no readiness minimum, soak, vulnerabilities, waves or budget markers on Delivery or Build > Environments (demo data or gate support). | asym delivery*, build-envs |
-| D-85 | delivery | Delivery's environment chips are not links, and the narrow layout has no "<env> N changes · N targets" rows (Delivery, History). | asym delivery*, delivery-history |
-| D-86 | delivery | History and Published have no "Copy oci://…" and no pager. | asym delivery-history, delivery-published |
-| D-87 | metrics | The run records have no "Copy https://…" evidence links. | asym metrics-runs |
+| D-86 | delivery | History and Published copy the digest alone where the mockup copies the pull reference "oci://<repository>:<version>@<digest>": no delivery read carries the artifact's repository (a Stage names none, its registry watch usually watches the applier's), so the reference needs the promoter to report the repository it reads versions from (integrations/kubernetes, outside this line). The pagers are fixed: both pages now page on the server. | asym delivery-history, delivery-published |
 | D-88.1 | build | The Build map's environment nodes count targets ("N target · N ladders") where the mockup counts offerings, and show no ✕ refusal marks. | asym build |
 | D-88.2 | build | The Build map has no "+ New ladder" button. | asym build |
 | D-88.3 | build | Build (map, code, environments) and the security lens have no "Create▾" menu. | asym build*, home-security |

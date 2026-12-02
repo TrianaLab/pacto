@@ -50,12 +50,7 @@ crawler:
   - { defect: D-42, match: '^offering-accept@\d+ ', got: 'cannot click: covered by' }
 asymmetry:
   - { defect: D-99, match: '^(sources|sources-connect) (extra button:OpenCost\?arrives with|missing button:OpenCost · on)' }
-  - { spec: UC-MAP, match: '^(graph|home-security) copy button:installation › ' }
-  - { spec: UC-HOME, match: '^(home|home-externals|me) copy button:⌕Listfine ' }
-  - { spec: UC-HOME, match: '^home-cluster copy button:Showing: ' }
   - { spec: UC-GLOSSARY, match: '^glossary effect link:Read more in the docs' }
-  - { spec: UC-PROMOTE, match: '^(delivery|delivery-stages|delivery-autonomy) copy button:(<env>|\*)# changes? · # target' }
-  - { spec: UC-PROMOTE, match: '^(delivery|delivery-stages|delivery-autonomy) extra link:receipts → ' }
   - { spec: UC-APPROVE, match: '^delivery-decision extra button:(Approve|Why\?)' }
   - { spec: UC-METRICS, match: '^stage copy button:History# ' }
   - { spec: UC-RUNTIME, match: '^target copy button:Conformance findings' }
@@ -94,7 +89,6 @@ asymmetry:
   - { defect: D-33.2, match: '^(contract|revision) effect text:b \(mockup suggests' }
   - { defect: D-33.3, match: '^changes effect text:Service or' }
   - { defect: D-44, match: '^(home|home-team|home-cluster|home-externals|home-security|me|home-drill) (extra button:Repositoriesarrive with|missing button:Repositories# publish contracts|missing link:Connect them so every push)' }
-  - { defect: D-45, match: '^(home|home-team|home-cluster|home-externals|home-security|me) missing button:Done today' }
   - { defect: D-47, match: '^(home|home-team|home-cluster|home-externals|home-security|me|delivery) missing (button|link):Approve$' }
   # the mockup's record read the level before its 350 ms flight to the queue's top item; both land on Names with the item
   # in the breadcrumb, which UC-HOME asserts on these routes
@@ -102,7 +96,6 @@ asymmetry:
   - { defect: D-52, match: '^home-drill missing button:<problem marks>' }
   # the drill lists the demo's own findings ("<CODE> in <env>"), never the mockup's codes; UC-EXPLAIN-CAUSE asserts them
   - { spec: UC-EXPLAIN-CAUSE, match: '^home-drill (extra|missing) link:[A-Z_]+ in ?[a-z]' }
-  - { defect: D-53, match: '^home-security (missing (button|link):(Create▾|More details|Compare revisions|Open Inbox|Review|Show everything|What if it changes\?)|extra link:(Open|Open Offerings|See what Pacto found in your clusters|· clear)$|effect button:What contracts declare and what runs)' }
   - { defect: D-55, match: '^(contract|revision|compare) (copy button:(Accepted ranges and breaks|Configuration and policies|Provenance, signature|Validation and checks)|missing button:Field provenance# |extra button:(Field provenanceunknown|Readiness))' }
   - { defect: D-56, match: '^(contract|revision|compare) missing button:(What Pacto cannot see|Workload, state and capabilities)' }
   - { defect: D-57, match: '^(contract|revision|compare) missing button:Copy (https|not published)' }
@@ -146,9 +139,7 @@ asymmetry:
   - { defect: D-24.5, match: '^service-declare missing toggle:Accept service\.' }
   - { defect: D-24.6, match: '^service-declare missing toggle:Accept \*\.\*' }
   - { defect: D-82, match: '^(delivery|delivery-stages|delivery-autonomy|build-envs) (missing button:Gate into <env>: (readiness #|soak|vulnerabilities|waves)|copy button:Gate into <env>: budget)' }
-  - { defect: D-85, match: '^(delivery|delivery-stages|delivery-autonomy|delivery-history) missing (link:<env>$|button:(<env>|\*)# changes? · # targets?$)' }
-  - { defect: D-86, match: '^delivery-(history|published) missing button:(Copy oci|Next page|Previous page)' }
-  - { defect: D-87, match: '^metrics-runs missing button:Copy https' }
+  - { defect: D-86, match: '^delivery-(history|published) missing button:Copy oci' }
   - { defect: D-88.1, match: '^build (copy|missing|extra) button:(\*|<env>)# (offerings|target)' }
   - { defect: D-88.2, match: '^build missing button:\+ New ladder' }
   - { defect: D-88.3, match: '^build(-code|-envs)? missing button:Create▾|^home-security missing button:Create▾' }
