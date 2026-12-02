@@ -204,6 +204,22 @@ infra() {
 pull_pinned() {
   local ref="${1%@*}" digest="${1#*@}"
   infra "pull $1" docker pull -q "${ref%:*}@${digest}" >/dev/null
+  # Docker Desktop's containerd image store keeps a pulled index's identity with
+  # only the host platform materialized, so the tag can never be exported whole
+  # for kind. There, tag the host platform's own manifest instead; a classic
+  # store (CI) keeps the index as before.
+  if docker info --format '{{.DriverStatus}}' 2>/dev/null | grep -q 'io.containerd.snapshotter'; then
+    local arch plat
+    arch=$(docker info --format '{{.Architecture}}'); arch=${arch/aarch64/arm64}; arch=${arch/x86_64/amd64}
+    plat=$(docker buildx imagetools inspect --raw "${ref%:*}@${digest}" 2>/dev/null |
+      jq -r --arg a "$arch" '.manifests[]? | select(.platform.os=="linux" and .platform.architecture==$a) | .digest' | head -1)
+    if [ -n "$plat" ]; then
+      docker rmi "$ref" >/dev/null 2>&1 || true
+      infra "pull $1 ($arch)" docker pull -q "${ref%:*}@${plat}" >/dev/null
+      docker tag "${ref%:*}@${plat}" "$ref"
+      return
+    fi
+  fi
   docker tag "${ref%:*}@${digest}" "$ref"
 }
 
