@@ -689,9 +689,10 @@ engineers](quickstart.md#run-it-on-a-cluster).
 ### Dashboard
 
 `pacto dashboard` opens a web dashboard over the same contracts the CLI manages
-and the operator checks. It has four views: the Overview, which leads with the
-[fleet map](impact-what-if.md#the-headline-figures) and what needs attention, the service list, the
-Operational graph and change analysis. It finds its sources at startup and merges them per service. Next to
+and the operator checks. Its Overview leads with the
+[fleet map](impact-what-if.md#the-headline-figures) and what needs attention,
+and its sidebar opens the services, Change analysis, the Operational graph and
+the other views. It finds its sources at startup and merges them per service. Next to
 the Kubernetes operator it needs no OCI arguments: it reads the registry
 addresses from the `resolvedRef` field in each Pacto resource's status, then
 shows version history, interfaces, configuration schemas and diffs. See the [`pacto dashboard`

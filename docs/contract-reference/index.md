@@ -6131,7 +6131,8 @@ as `<file>#<JSON pointer>` of a YAML or JSON file of the path:
     "x-pacto-tier": "tunable", "x-pacto-renders": ["deploy/values.yaml#/replicas"]}}}
 ```
 
-`pacto init --from --variables <file>` and `pacto_create` with `variables`
+`pacto init --from --variables <file>` and `pacto_block_plan` with start
+`golden_path` and `variables`
 check the values against it before anything is read: a value outside a
 variable is `ParameterOutOfRange`, an unknown one `ParameterNotDeclared` and a
 missing required one `ParameterRequired`. A variable with no value takes its
@@ -6165,8 +6166,8 @@ service:
 
 `pacto init --from <ref> --language <id>`,
 `pacto block plan golden-path --start golden-path:<ref> --language <id>` and
-`pacto_create` with `language` copy that skeleton's files to the service root and leave the other skeletons
-out. A path with one skeleton needs no `--language`; a path with several
+`pacto_block_plan` with `language` copy that skeleton's files to the service
+root and leave the other skeletons out. A path with one skeleton needs no `--language`; a path with several
 refuses a create without one and lists the ids. `service.origin.skeleton`
 records the pick, and an upgrade merges the same skeleton of the new
 revision. This release copies only a skeleton the bundle ships; a skeleton
@@ -6196,8 +6197,8 @@ configuration), `CODEOWNERS`, a `Dockerfile` or a secret reference is
 sensitive. `pacto init --from` lists them under Sensitive and writes them only
 once you confirm at the prompt or pass `--confirm-sensitive`; without it the
 creation is refused with `TemplateFileSensitive` and nothing is written. An
-agent's `pacto_create` never confirms one, and a golden-path plan holds them
-for a person. Every path a golden path writes is relative, with no `..`.
+agent never confirms one: a golden-path plan holds them for a person with
+`TemplateFileSensitive`, so an agent's publish stays a draft. Every path a golden path writes is relative, with no `..`.
 
 ### Upgrade to a newer revision
 

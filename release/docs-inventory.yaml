@@ -2580,7 +2580,7 @@
   max_words: 1200
   llms_full: false
   phase: P14
-  done: false
+  done: true
   pending: null
   reason: shipped record read by docs_check.py and the integration hook
 - path: docs/measure-what-pacto-does.md
@@ -2832,7 +2832,7 @@
   to: docs/contract-reference/index.md#offering-schema
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#offering-schema as one H2 section; phase P14 condenses it and links it from the narrative pages.'
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#offering-schema as one H2 section; P14 replaced the removed pacto_create tool with pacto_block_plan and linked it from the narrative pages (provision-infrastructure.md, developers.md).'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -2848,7 +2848,7 @@
   to: docs/contract-reference/index.md#golden-path-templates
   canonical_for: []
   pinned_by: []
-  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#golden-path-templates as one H2 section; phase P14 condenses it and links it from the narrative pages.'
+  claims_moved_to: 'Sync merge of feat/452-adoption-w8 (wave 8 added the page after the cut): merged whole into docs/contract-reference/index.md#golden-path-templates as one H2 section; P14 replaced the removed pacto_create tool with pacto_block_plan and linked it from the narrative pages (provision-infrastructure.md, developers.md).'
   anatomy: false
   max_words: 1200
   llms_full: false
@@ -2887,6 +2887,6 @@
   max_words: 1200
   llms_full: false
   phase: P14
-  done: false
+  done: true
   pending: null
   reason: maintainer record outside the reader nav, added by wave 8 (510-S10)

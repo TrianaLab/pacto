@@ -203,7 +203,10 @@ Its dependencies and configuration references point at the
 [offerings](provision-infrastructure.md) every new service requires; the fleet
 lists them as the path's requirements. Publish each version with
 `pacto publish`, signed with the key under `publish.sign`
-([reference](contract-reference/index.md#golden-paths-reference)).
+([reference](contract-reference/index.md#golden-paths-reference)). The
+[variables and upgrades](contract-reference/index.md#golden-path-templates)
+reference covers the values a new service chooses and how services follow a
+new revision.
 
 </section>
 <section data-for="find" data-kicker="Developer" markdown>
