@@ -181,7 +181,7 @@ records_targets() {
   section "CI reads the operator's signed target snapshot without a kubeconfig"
   local uid out rc key
   uid="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}')"
-  tagged() { oras repo tags --plain-http "127.0.0.1:${LOCAL_REG_PORT}/pacto-targets" 2>/dev/null | grep -qx "cluster-$uid"; }
+  tagged() { grep -qx "cluster-$uid" <<<"$(oras repo tags --plain-http "127.0.0.1:${LOCAL_REG_PORT}/pacto-targets" 2>/dev/null)"; }
   eventually 40 tagged || fail "the operator published no pacto-targets:cluster-$uid"
   advertised() {
     key="$(kubectl get cm -n "$NS" pacto-operator-detected -o jsonpath='{.data.detected\.json}' | jq -r '.installation.snapshotKey // empty')"

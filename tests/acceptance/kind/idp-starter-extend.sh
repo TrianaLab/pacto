@@ -100,7 +100,7 @@ index_tags() {
   for t in $(repo_tags acme/pacto-index | jq -r '.[]'); do
     m="$(curl -fsS -H 'Accept: application/vnd.oci.image.manifest.v1+json' "http://$LREG/v2/acme/pacto-index/manifests/$t")" || continue
     for dg in $(jq -r '.layers[]?.digest' <<<"$m"); do
-      if curl -fsS "http://$LREG/v2/acme/pacto-index/blobs/$dg" | grep -q "/$1@"; then echo "$t"; fi
+      if grep -q "/$1@" <<<"$(curl -fsS "http://$LREG/v2/acme/pacto-index/blobs/$dg")"; then echo "$t"; fi
     done
   done
 }
