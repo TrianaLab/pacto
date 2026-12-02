@@ -772,7 +772,9 @@
     title: "Which repositories run Pacto in CI?",
     text: "The same run records give each repository its last CI plan, and a repository a service names as its source with no verified CI publish shows as a gap with pacto ci init as its next step.",
     hash: "#/fleet/services?tab=repos",
-    target: '[data-testid="repository-lens"]'
+    // The segments, not the whole lens: the lens is taller than a laptop screen, so a
+    // light on it would be cut at the viewport and frame nothing in particular.
+    target: '[data-testid="repository-lens"] [data-testid="repository-segments"]'
   }, {
     title: "Recap",
     text: "You saw pacto init write a contract, safe changes ship and roll back by themselves, a breaking change wait for the teams it breaks and autonomy earned one level at a time, all kept as signed records; the links below explore more.",
