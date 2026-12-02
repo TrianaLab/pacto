@@ -45,6 +45,24 @@ func TestSettingsDeclarationRoundTrip(t *testing.T) {
 	if _, err := delivery.OpenDeclaration(snap, "", verify); err == nil {
 		t.Fatal("a target snapshot opened as a settings declaration")
 	}
+	if _, err := delivery.SignSettings(t.Context(), s, delivery.SettingsDeclaration{Values: strings.Repeat("x", delivery.MaxSettingsBytes+1)}); err == nil {
+		t.Fatal("an oversized document was signed")
+	}
+	payload, _ := json.Marshal(delivery.SettingsStatement{Type: delivery.StatementType, PredicateType: delivery.PredicateSettings,
+		Subject: []delivery.Subject{{Name: "settings.yaml", Digest: map[string]string{"sha256": "00"}}}, Predicate: d})
+	moved, _ := s.Sign(t.Context(), delivery.PayloadType, payload)
+	if _, err := delivery.OpenDeclaration(moved, "", verify); err == nil || !strings.Contains(err.Error(), "subject") {
+		t.Fatalf("a declaration about other values opened: %v", err)
+	}
+}
+
+// TestDeclarationKind: a declaration opens only as the kind it declares.
+func TestDeclarationKind(t *testing.T) {
+	s, verify := keyed(t)
+	b, err := delivery.SignSettings(t.Context(), s, delivery.SettingsDeclaration{Values: "replicaCount: 2\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	ladder, _ := delivery.SignSettings(t.Context(), s, delivery.SettingsDeclaration{Values: "ladders: []\n", Kind: "ladder"})
 	if _, err := delivery.OpenDeclaration(ladder, "", verify); err == nil || !strings.Contains(err.Error(), "declares ladder, not settings") {
 		t.Fatalf("a signed platform map opened as settings: %v", err)
@@ -54,15 +72,6 @@ func TestSettingsDeclarationRoundTrip(t *testing.T) {
 	}
 	if _, err := delivery.OpenDeclaration(b, "policy", verify); err == nil || !strings.Contains(err.Error(), "declares settings, not policy") {
 		t.Fatalf("the settings opened as a gate: %v", err)
-	}
-	if _, err := delivery.SignSettings(t.Context(), s, delivery.SettingsDeclaration{Values: strings.Repeat("x", delivery.MaxSettingsBytes+1)}); err == nil {
-		t.Fatal("an oversized document was signed")
-	}
-	payload, _ := json.Marshal(delivery.SettingsStatement{Type: delivery.StatementType, PredicateType: delivery.PredicateSettings,
-		Subject: []delivery.Subject{{Name: "settings.yaml", Digest: map[string]string{"sha256": "00"}}}, Predicate: d})
-	moved, _ := s.Sign(t.Context(), delivery.PayloadType, payload)
-	if _, err := delivery.OpenDeclaration(moved, "", verify); err == nil || !strings.Contains(err.Error(), "subject") {
-		t.Fatalf("a declaration about other values opened: %v", err)
 	}
 }
 
