@@ -1823,7 +1823,8 @@
   fix: f22092334
   tests:
     - internal/cli.TestMCPRefusesSelfBundleWithoutAllowSelfAPI
-  mutation: selfWriteRoutes narrowed back to /api/block/publish; TestMCPRefusesSelfBundleWithoutAllowSelfAPI went red (a bundle serving Pacto's decision route was served as generated tools).
+    - internal/cli.TestMCPRefusesBundleServingDecisionRoute
+  mutation: selfWriteRoutes narrowed back to /api/block/publish; TestMCPRefusesBundleServingDecisionRoute went red (a bundle serving Pacto's decision route was served as generated tools) while TestMCPRefusesSelfBundleWithoutAllowSelfAPI stayed green (its bundles still serve /api/block/publish).
 - id: SEC-C-083
   source: red-team
   severity: medium
