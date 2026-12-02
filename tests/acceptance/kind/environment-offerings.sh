@@ -219,6 +219,10 @@ published() {
   local b="BUNDLE_$v" dp="DEPLOY_$v"
   [ -n "${!b}" ] && [ -n "${!dp}" ]
 }
+# pacto_ci ARGS — pacto ci against the run's registry, with the outer CI's
+# pull request base unset: this script plays the pipeline, and a real
+# GitHub pull request run would refuse every publish (RefusedPullRequest).
+pacto_ci() { reg env -u GITHUB_BASE_REF "$PACTO" ci "$@"; }
 # payments_publish VERSION ENVIRONMENTS [CONFIGURATIONS] — commit payments
 # VERSION and publish it with pacto ci --publish (bundle, deploy artifact and
 # index entry); sets BUNDLE_<version> and DEPLOY_<version>.
@@ -226,7 +230,7 @@ payments_publish() {
   local out
   payments_commit "$@"
   export REG_HOST
-  out="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" 2>&1)" \
+  out="$(cd "$REPO" && pacto_ci --publish --registry "$REG_HOST/acme" 2>&1)" \
     || { echo "$out" >&2; fail "pacto ci --publish of payments $1 failed"; }
   published "$1" || { echo "$out" >&2; fail "pacto ci --publish left no bundle or deploy artifact for payments $1"; }
 }
@@ -679,7 +683,7 @@ phase_ci() {
   payments_commit 0.9.0 "$(env_entry "$ENV" temporary "$(in_minutes 120)" "$VCLUSTER_REF" '{class: vcluster-small, kubernetesVersion: "1.36"}')" "$(payments_route)"
   export REG_HOST
   local out
-  out="$(cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" --environment pr-999 2>&1)" \
+  out="$(cd "$REPO" && pacto_ci --publish --registry "$REG_HOST/acme" --environment pr-999 2>&1)" \
     && fail "pacto ci --publish --environment pr-999 succeeded: $out"
   grep -q EnvironmentNotDeclared <<<"$out" || fail "pacto ci --publish --environment pr-999 was not refused EnvironmentNotDeclared: $out"
   [ -z "$(digest_at acme/payments 0.9.0)" ] || fail "pacto ci --publish --environment pr-999 published payments 0.9.0"
@@ -690,7 +694,7 @@ phase_ci() {
   TIMING_PHASE=publish
   member_provisioning
   local log="$WORK/ci-$ENV.log" pid rc=0
-  (cd "$REPO" && reg "$PACTO" ci --publish --registry "$REG_HOST/acme" --environment "$ENV" --wait 30m \
+  (cd "$REPO" && pacto_ci --publish --registry "$REG_HOST/acme" --environment "$ENV" --wait 30m \
     --detected "k8s:$NS/$DETECTED") > "$log" 2>&1 &
   pid=$!
   eventually 200 published 0.9.0 || { cat "$log" >&2; fail "pacto ci --publish --environment $ENV published no payments 0.9.0"; }
