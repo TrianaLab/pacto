@@ -1,0 +1,1 @@
+import"./preload-helper-Cc4-nGFK.js";import{E as e}from"./index-Dpil1-A_.js";import{t}from"./lens-CZ1puHMa.js";var n={get lens(){let n=e(`lens`);return t.includes(n)?n:`both`},get window(){return e(`window`)}};export{n as t};
