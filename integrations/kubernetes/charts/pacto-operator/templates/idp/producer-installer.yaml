@@ -10,7 +10,9 @@ the chart renders what it runs as:
   compositeresourcedefinitions and compositions of apiextensions.crossplane.io.
   No Secret, no RBAC, no ProviderConfig, no other group;
 - get by name on the accepted ConfigMap the operator writes; it never writes
-  it;
+  it. The chart renders it empty, so the installer-accepted binding finds its
+  params from the start: a missing one denies every Crossplane write, even
+  Crossplane's own core init, and empty accepts no package;
 - the ConfigMap of the signers trusted for producer and the Sigstore trusted
   root their signatures chain to (declare.trustedRoot, else
   delivery.publishers.trustedRoot; empty uses public-good Sigstore), which
@@ -65,4 +67,13 @@ data:
   publishers.yaml: |
     {{- dig "installer" "publishers" list (.Values.producers | default dict) | toYaml | nindent 4 }}
   trusted_root.json: {{ include "pacto-operator.ownerPolicy.trustedRoot" . | quote }}
+---
+# No data: the operator fills it; an upgrade leaves what it wrote.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-accepted
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- $labels | nindent 4 }}
 {{- end }}

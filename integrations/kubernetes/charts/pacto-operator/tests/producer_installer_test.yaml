@@ -22,11 +22,20 @@ tests:
     template: templates/idp/producer-installer.yaml
     asserts:
       - hasDocuments:
-          count: 6
+          count: 7
       - equal:
           path: metadata.name
           value: pacto-operator-producer-installer
         documentIndex: 0
+      # The accepted ConfigMap exists from install, empty: its binding denies
+      # every Crossplane write while its params are missing.
+      - equal:
+          path: metadata.name
+          value: pacto-operator-producer-installer-accepted
+        documentIndex: 6
+      - notExists:
+          path: data
+        documentIndex: 6
 
   - it: no installer under hardened or default
     template: templates/idp/producer-installer.yaml
