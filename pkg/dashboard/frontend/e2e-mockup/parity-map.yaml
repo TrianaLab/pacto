@@ -1149,6 +1149,39 @@ routes:
       - Move dev later
       - Remove dev from web
       - Move staging earlier
+    # the demo's environments and ladders (its Stages name each ladder by its path) and the platform-map ladder it plans
+    dashboardLandmarks:
+      - id: title
+        mock: h1
+        aboveFold: true
+      - id: combined-graph-ladders
+        mock: h2:Combined graph ladders · environments
+        aboveFold: true
+      - id: ladders
+        mock: h2:Ladders
+        aboveFold: false
+      - id: environments
+        mock: h2:Environments
+        aboveFold: false
+      - id: group-targets-delivery
+        mock: h2:Group targets on Delivery by
+        aboveFold: false
+      - id: history
+        mock: h2:History and what Pacto writes ladder/platform-map
+        aboveFold: false
+    dashboardActions:
+      - 'Agent prompt: …'
+      - '{ } Code'
+      - test
+      - prod-eu
+      - prod-us
+      - prod
+      - edge-cluster/staging
+      - Form
+      - Move test earlier
+      - Move test later
+      - Remove test from test → prod
+      - Move prod earlier
   - id: welcome
     mock: '#/welcome'
     dashboard: '#/welcome'

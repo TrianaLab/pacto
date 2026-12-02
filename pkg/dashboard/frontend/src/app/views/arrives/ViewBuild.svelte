@@ -12,8 +12,8 @@
   import { plural, withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { mFocus, mFHref } from '../delivery/delivery.ts';
-  import { api, ApiError, type BlockPlan } from '../../../lib/api.ts';
-  import { mapYaml, type PlatformMap } from '../../data/api/arrives.ts';
+  import { api, type BlockPlan } from '../../../lib/api.ts';
+  import { mapYaml, refusalOf, type PlatformMap } from '../../data/api/arrives.ts';
   import type { Catalog } from '../../data/api/offerings.ts';
   import type { Ladder, Rung } from '../../data/api/delivery.ts';
   import type { Route } from '../../router.ts';
@@ -55,7 +55,7 @@
     try {
       plan = await api.blockPlan({ kind: 'ladder', name: 'platform-map', start: { scratch: {} }, values: { declarations: src } });
     } catch (e) {
-      refused = why(e);
+      refused = refusalOf(e);
     } finally { busy = false; }
   }
   async function publish() {
@@ -65,13 +65,9 @@
       const r = await api.blockPublish({ kind: 'ladder', name: 'platform-map', intentDigest: plan.intentDigest, start: { scratch: {} }, values: { declarations: src } });
       published = r.ref;
     } catch (e) {
-      refused = why(e);
+      refused = refusalOf(e);
     } finally { busy = false; }
   }
-  // a dashboard with no registry to publish to serves no block routes: say so, never a bare 404
-  const why = (e: unknown) => e instanceof ApiError
-    ? e.status === 404 ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
-    : { code: 'unknown', message: String(e) };
   $effect(() => { if (impact && map && !plan && !refused && !busy) void preview(); });
   const errs = $derived([...(refused ? [refused] : []), ...(plan?.refusals ?? []).map((r) => ({ code: r.code, message: r.message }))]);
 

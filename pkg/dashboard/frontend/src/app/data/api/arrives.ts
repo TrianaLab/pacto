@@ -2,7 +2,7 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the mockup's
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
-import { api } from '../../../lib/api.ts';
+import { api, ApiError } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { graphOf, type Rung, type Ladder } from './delivery.ts';
@@ -16,8 +16,6 @@ export type Arrival = { story: string; text: string; hint: string };
 export const ARRIVES = {
   create: { story: '511-S9', text: 'Creating environments, gates and agent access arrives with the declarative platform update', hint: 'Until then, you add environments and gates in your Stages and Pacto reads them. Offerings and golden paths are created here today.' },
   availability: { story: '515-S13', text: 'Choosing where an offering is available arrives with the environments update', hint: 'Until then, an offering is available wherever its producer runs, to every team.' },
-  ladders: { story: '511-S9', text: 'Editing ladders arrives with the declarative platform update', hint: 'Until then, your Stages declare the promotion order and Pacto reads it.' },
-  history: { story: '511-S9', text: 'Signed ladder history arrives with the declarative platform update', hint: 'Until then, the Audit log lists every artifact Pacto stored.' },
   adoption: { story: '511-S9', text: 'Moving Argo CD and Flux objects to OCI arrives with the declarative platform update', hint: 'Until then, your GitOps tools keep reading from Git.' },
   settings: { story: '511-S9', text: 'Settings arrive with the declarative platform update', hint: 'Until then, you change the chart values of your Pacto installation with Helm.' },
   agents: { story: '511-S9', text: 'Agent access documents arrive with the declarative platform update', hint: 'Until then, agents use the scope of the token they connect with.' },
@@ -215,6 +213,69 @@ export function mapYaml(m: NonNullable<PlatformMap>): string {
   return lines.join('\n') + '\n';
 }
 
+// A refused plan or publish as the page shows it: the refusal code and message the route answers. A dashboard with no
+// registry to publish to serves no block routes: it says so, never a bare 404.
+export const refusalOf = (e: unknown): { code: string; message: string } => e instanceof ApiError
+  ? e.status === 404 ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: e.message }
+  : { code: 'unknown', message: String(e) };
+
+// The ladder editor's draft (#600, M10b), the mockup's edState(): the environments and ladders the read answers, edited
+// here and kept for this tab until it is published or discarded. Pacto writes nothing from it: Preview the impact plans
+// the draft's declarations through POST /api/block/plan and Publish sends the reviewed plan to /api/block/publish.
+export type EdDraft = { envs: { id: string; name: string }[]; ladders: { id: string; name: string; path: string[] }[] };
+export type EdErr = [code: string, msg: string];
+const ED_KEY = 'pacto-ladder-draft';
+export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => ({ id: r.id, name: r.name })), ladders: m.ladders.map((l) => ({ id: l.id, name: l.name, path: [...l.path] })) });
+export function edLoad(m: NonNullable<PlatformMap>): EdDraft {
+  try { const d = JSON.parse(sessionStorage.getItem(ED_KEY) || 'null'); if (Array.isArray(d?.envs) && Array.isArray(d?.ladders)) return d; } catch { /* a draft that does not parse starts over */ }
+  return edFrom(m);
+}
+export const edSave = (d: EdDraft | null) => { try { if (d) sessionStorage.setItem(ED_KEY, JSON.stringify(d)); else sessionStorage.removeItem(ED_KEY); } catch { /* storage off: the draft lives for this page */ } };
+const edCycle = (ls: EdDraft['ladders']) => {
+  const adj = new Map<string, Set<string>>();
+  ls.forEach((l) => l.path.forEach((x, i) => { if (i) (adj.get(l.path[i - 1]) ?? adj.set(l.path[i - 1], new Set()).get(l.path[i - 1])!).add(x); }));
+  const st: Record<string, number> = {};
+  const dfs = (u: string): boolean => { st[u] = 1; for (const v of adj.get(u) ?? []) { if (st[v] === 1 || (!st[v] && dfs(v))) return true; } st[u] = 2; return false; };
+  return [...adj.keys()].some((u) => !st[u] && dfs(u));
+};
+// Prevent, do not report: a path that would break the graph is refused at the field with its code and never enters the draft.
+export function edTryPath(d: EdDraft, lid: string, path: string[]): EdErr | null {
+  const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? id;
+  const dup = path.find((x, i) => path.indexOf(x) !== i);
+  if (dup) return ['LadderNotLinear', `${nm(dup)} is already on this ladder; a ladder is one straight path.`];
+  if (edCycle(d.ladders.map((l) => (l.id === lid ? { ...l, path } : l)))) return ['LadderCycle', 'This order makes a loop with another ladder (an environment would promote back into its own upstream).'];
+  return null;
+}
+// A name the read already answers keeps its form (a Stage may name an environment cluster/namespace); a name written here
+// follows the kernel's rule.
+export function edErrors(d: EdDraft, m: NonNullable<PlatformMap>): EdErr[] {
+  const errs: EdErr[] = []; const en = d.envs.map((e) => e.name), ln = d.ladders.map((l) => l.name);
+  const known = new Set([...m.rungs.map((r) => r.name), ...m.ladders.map((l) => l.name)]);
+  if ([...en, ...ln].some((n) => !known.has(n) && !/^[a-z][a-z0-9-]*$/.test(n))) errs.push(['NameInvalid', 'Names: lowercase letters, digits and dashes; start with a letter.']);
+  if (new Set(en).size !== en.length) errs.push(['NameTaken', 'Two environments share a name.']);
+  if (new Set(ln).size !== ln.length) errs.push(['NameTaken', 'Two ladders share a name.']);
+  if (d.ladders.some((l) => l.path.length < 2)) errs.push(['ParameterOutOfRange', 'A ladder needs at least two environments.']);
+  return errs;
+}
+// What the draft changes against the read, in words.
+export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
+  const out: string[] = []; const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? m.rungs.find((r) => r.id === id)?.name ?? id;
+  d.envs.forEach((e) => { const r = m.rungs.find((x) => x.id === e.id); if (!r) out.push(`Add environment ${e.name}`); else if (r.name !== e.name) out.push(`Rename ${r.name} → ${e.name}`); });
+  m.rungs.forEach((r) => { if (!d.envs.some((e) => e.id === r.id)) out.push(`Delete environment ${r.name}`); });
+  d.ladders.forEach((l) => { const o = m.ladders.find((x) => x.id === l.id); const path = l.path.map(nm).join(' → ');
+    if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join()) out.push(`Ladder ${l.name}: ${path}`); } });
+  m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
+  return out;
+}
+// The draft as an environment graph, the same shape Delivery draws: a new environment has no target until it is placed,
+// a step keeps the gates the read gives it.
+export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
+  const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
+  const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft', gates: {} }), id: l.id, name: l.name, path: l.path.filter((x) => ok.has(x)) }; });
+  const rungs = d.envs.map((e) => { const b = by.get(e.id); return { ...(b ?? { source: 'declared', prov: 'new, not published yet', envs: [] }), id: e.id, name: e.name, ladders: ladders.filter((l) => l.path.includes(e.id)).map((l) => l.id),
+    ups: [...new Set(ladders.flatMap((l) => { const i = l.path.indexOf(e.id); return i > 0 ? [l.path[i - 1]] : []; }))] }; });
+  return { ...m, rungs, ladders };
+}
 // The installation as the host reads it, one fact per row with where Pacto learned it. A fact the host has not read is
 // unknown, never a default.
 export function factsOf(i: Installation | null | undefined): Fact[] {

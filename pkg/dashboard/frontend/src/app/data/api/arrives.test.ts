@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
-import { load, factsOf, ARRIVES, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, type PlatformMap } from './arrives.ts';
+import { load, factsOf, ARRIVES, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, cfFound, releaseOf, cfErrs, cfNew, reposOf, repoPath, type PlatformMap } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import Page from '../../views/arrives/Page.svelte';
@@ -207,5 +207,38 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     expect(document.body.querySelectorAll('.menu-pop [role=menuitem]').length).toBe(7);
     unmount(app);
+  });
+  it('edits the ladders as a draft that refuses a broken path at the field and plans the rest', async () => {
+    const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'staging', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'prod'] }], ...meta } as never);
+    const d = edFrom(m);
+    expect(edTryPath(d, 'web', ['dev', 'prod', 'dev'])?.[0]).toBe('LadderNotLinear');
+    expect(edTryPath(d, 'data', ['prod', 'dev'])?.[0]).toBe('LadderCycle');
+    expect(edErrors(d, m)).toEqual([]);
+    const x = { envs: [...d.envs, { id: 'new-1', name: 'Bad Name' }], ladders: [{ ...d.ladders[0], path: ['dev'] }, d.ladders[1]] };
+    expect(edErrors(x, m).map((e) => e[0])).toEqual(['NameInvalid', 'ParameterOutOfRange']);
+    expect(edDiff(m, x)).toEqual(['Add environment Bad Name', 'Ladder web: dev']);
+    expect(edGraph(m, x).rungs.find((r) => r.id === 'prod')?.ups).toEqual(['dev']);
+
+    sessionStorage.clear();
+    api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));
+    const app = mount(Page, { target: document.body, props: { route: at('#/build/environments'), map: m } });
+    flushSync();
+    const web = () => document.body.querySelector('[data-edl="web"] .ed-path')!.textContent!.replace(/[^a-z ]/g, ' ').split(/\s+/).filter((w) => ['dev', 'staging', 'prod'].includes(w));
+    (document.body.querySelector('[aria-label="Move dev later"]') as HTMLButtonElement).click();
+    flushSync();
+    expect(web()).toEqual(['staging', 'dev', 'prod']);
+    (document.body.querySelector('[data-edl="web"] .lm-nf button') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelector('[data-edl="web"] .ed-bad')?.textContent).toContain('LadderInUse');
+    (document.body.querySelector('[data-edk="staging"] .lm-nf button') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.body.querySelector('[data-edk="staging"] .ed-bad')?.textContent).toContain('EnvironmentInUse');
+    expect(JSON.parse(sessionStorage.getItem('pacto-ladder-draft')!).ladders[0].path).toEqual(['staging', 'dev', 'prod']);
+    unmount(app);
+    const plan = mount(Page, { target: document.body, props: { route: at('#/build/environments?step=3'), map: m } });
+    await vi.waitFor(() => expect(document.body.querySelector('.callout.err')?.textContent).toContain('ArgumentInvalid'));
+    expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder', name: 'platform-map' }));
+    expect(document.body.textContent).toContain('Ladder web: staging → dev → prod');
+    unmount(plan);
   });
 });

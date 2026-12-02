@@ -52,12 +52,6 @@ waivers:
     expires: 2026-12-31
     landmarks: [{ id: contracts-ghcr-io, anyFold: true }]
     actions: [Remove imported catalog]
-  - route: build-envs
-    owner: 511-S9 the declarative platform update plans ladders
-    added: 2026-11-30
-    expires: 2026-12-31
-    landmarks: [{ id: ladders, anyFold: true }, { id: environments, anyFold: true }, group-targets-delivery, { id: history, real: 'h2:History and what Pacto writes', anyFold: true }]
-    actions: [dev, staging, audit, production, edge, Form, Move dev earlier, Move dev later, Remove dev from web, Move staging earlier]
   # The welcome page's Code is the adoption declarations and chart values, which the declarative platform update writes.
   - route: welcome
     owner: 511-S9 the declarative platform update writes the adoption declarations

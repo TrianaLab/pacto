@@ -278,8 +278,8 @@ jobs:
     real: 'golden paths and their revisions read from /api/fleet answers'
     arrives:
       story: 511-S9 the declarative platform update
-      restores: 'golden path federation and upgrades read the signed ladder and catalog history; Build draws the golden paths shelf from the M7 read today (M10b)'
-      routes: ['#/build/environments']
+      restores: 'golden path federation and upgrades read the signed ladder and catalog history; Build draws the golden paths shelf from the M7 read today and Build › Environments plans ladders through /api/block/plan (M10b), which the kernel refuses until the declarative platform update registers the kind'
+      routes: ['#/build/new?goal=environment&step=1']
   - job: show-test
     file: show-test.mjs
     class: mock-only
@@ -300,8 +300,8 @@ jobs:
     names: [eu-prod, us-west]
     arrives:
       story: 511-S9 the declarative platform update
-      restores: 'Build draws the shared metro today (M10b, parity build); the ladder editing it scripts arrives with the declarative platform update, and the full-screen, Showing and Data sources checks run in the functional suite (M12b)'
-      routes: ['#/build/environments']
+      restores: 'Build draws the shared metro and Build › Environments edits the ladders as a draft planned through /api/block/plan today (M10b, parity build); publishing a ladder arrives with the declarative platform update, and the full-screen, Showing and Data sources checks run in the functional suite (M12b)'
+      routes: ['#/build/new?goal=environment&step=1']
   - job: audit-test
     file: audit-test.mjs
     class: mock-only
