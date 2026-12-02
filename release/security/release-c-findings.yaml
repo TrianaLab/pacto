@@ -1908,3 +1908,7 @@
   # P12 closes it: back the remaining P11-assigned claims of docs/ (not the
   # generated references, whose text comes from code comments and flags) with
   # file:line in claims.md, or fix the claim or the code.
+  # 2026-12-02 long tail part 1: 33 docs/ claims on approval, writes,
+  # refusals, credentials, admission and network edge backed with file:line
+  # (claims.md "long tail part 1"); none needed a fix. Remaining: the
+  # functional-behaviour rows of the P11 list.
