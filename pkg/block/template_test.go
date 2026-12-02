@@ -20,7 +20,7 @@ func TestSensitiveTemplateFile(t *testing.T) {
 		// commands get the repository's codespace secrets), editor tasks,
 		// git hooks, direnv, pre-commit, submodule URLs, package registries.
 		".devcontainer/devcontainer.json": true, ".devcontainer.json": true, ".vscode/tasks.json": true, ".husky/pre-commit": true,
-		".envrc": true, ".pre-commit-config.yaml": true, ".gitmodules": true, ".npmrc": true, ".yarnrc.yml": true, "docs/.envrc": true, "deploy/values.yaml": false, "sub/.gitlab-ci.yml": false,
+		".envrc": true, ".pre-commit-config.yaml": true, ".gitmodules": true, ".npmrc": true, ".yarnrc": true, ".yarnrc.yml": true, "docs/.envrc": true, "deploy/values.yaml": false, "sub/.gitlab-ci.yml": false,
 	} {
 		if got := SensitiveTemplateFile(name, nil); got != want {
 			t.Errorf("%s: %v", name, got)
