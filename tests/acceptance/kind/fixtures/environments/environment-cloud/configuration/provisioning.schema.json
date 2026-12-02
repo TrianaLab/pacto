@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cloud environment",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target"],
+  "properties": {
+    "target": {
+      "type": "string",
+      "description": "The ProviderConfig the environment is created with.",
+      "enum": ["prod-eu", "dev-eu", "static-eu"],
+      "x-pacto-tier": "contract",
+      "x-pacto-provider-config": {"apiVersion": "e2e.pacto.trianalab.io/v1", "kind": "ProviderConfig"}
+    }
+  }
+}

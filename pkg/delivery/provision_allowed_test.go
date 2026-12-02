@@ -140,6 +140,18 @@ func TestGateHeldHostReportedUnderAnEarlierRevision(t *testing.T) {
 	if v.Result != Fail || v.Citation["code"] != string(refusal.HostNotAllowed) || !strings.Contains(v.Message, "is held by billing in staging") {
 		t.Fatalf("got %+v", v)
 	}
+	// The running revision's Pacto status sets the values, and a report the
+	// snapshot already holds is read once.
+	in.StatusValues = map[string]map[string]map[string]any{c1: {"route": {"host": "invoices.apps.acme.io"}}}
+	in.Snapshot.Revisions["billing@"+c1].Contract.Configurations[0].Values = nil
+	in.Snapshot.Provisioning = []fleet.ProvisioningRecord{rep}
+	in.Provisioned = append(in.Provisioned, fleet.RawProvisioning{Service: rep.Service, Digest: rep.Digest, Kind: rep.Kind, Name: rep.Name,
+		Environment: rep.Environment, Provider: rep.Provider, ExternalRef: rep.ExternalRef, Outcome: rep.Outcome, ObservedAt: rep.ObservedAt, Verified: true})
+	if v := parametersOf(t, in); v.Result != Fail || !strings.Contains(v.Message, "is held by billing in staging") {
+		t.Fatalf("status values: %+v", v)
+	}
+	in.Snapshot.Provisioning = nil
+	in.Provisioned = in.Provisioned[:1]
 	// An unverified report holds nothing.
 	in.Provisioned[0].Verified = false
 	if v := parametersOf(t, in); v.Result != Pass {

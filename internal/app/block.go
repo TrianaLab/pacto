@@ -11,24 +11,29 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v4/internal/producerpkg"
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/impact"
 	"github.com/trianalab/pacto/v4/pkg/oci"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/semver"
 )
 
 // BlockKernel is the kernel every block goes through, with this service's
-// planners (service, offering, golden path), its registry, who uses a
-// block in the caller's fleet view, the render of an offering that hosts
-// its producer, the objects Pacto wrote and the sandbox instances a test
-// starts.
+// planners (service, offering, golden path, producer), its registry, who
+// uses a block in the caller's fleet view, the reader of producer schemas,
+// the render of an offering that hosts its producer, the objects Pacto
+// wrote and the sandbox instances a test starts.
 func (s *Service) BlockKernel() *block.Kernel {
-	return block.NewKernel(block.Options{Planners: s.blockPlanners(), Registry: blockRegistry{s}, Uses: s.blockUses, Availability: s.availability,
-		Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}})
+	schemas := &producerpkg.Reader{Config: s.env().contextConfig, Keychain: oci.NewKeychain(oci.EnvCredentialOptions()),
+		Insecure: oci.EnvInsecureRegistries(), CacheDir: producerpkg.CacheDir()}
+	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
+		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: func(ctx context.Context) block.Facts { return BlockCallerOf(ctx).Facts }})
 }
 
 // errNoPlatformMap is why availability is unknown: the platform map, which
@@ -47,10 +52,26 @@ func (s *Service) availability(ctx context.Context) (block.Availability, error) 
 	return s.Availability(ctx)
 }
 
+// InstallationFacts are the block facts an installation's advertisement
+// gives: its trust list, read whole only from a detection read whole that
+// advertises one. A missing list (blocks.publishers and blocks.catalogs
+// empty) is an empty one, read; an unread detection or an operator that
+// advertises none leaves Read false, so an import waits for a person.
+func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) block.Facts {
+	if d == nil || d.Trust == nil || st.Status != fleet.SourceAvailable {
+		return block.Facts{}
+	}
+	return block.Facts{Read: true, Trust: d.Trust}
+}
+
 // blockPlanners are the planners of the kinds this service plans, each a
-// thin caller of the engine that planned the kind before the kernel.
-func (s *Service) blockPlanners() map[block.Kind]block.Planner {
-	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s}}
+// thin caller of the engine that planned the kind before the kernel; the
+// producer planner reads package schemas through schema.
+func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block.Target) (producer.Schema, error)) map[block.Kind]block.Planner {
+	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
+		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
+			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart},
+		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s}}
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
@@ -60,11 +81,31 @@ func (s *Service) blockPlanners() map[block.Kind]block.Planner {
 type BlockCaller struct {
 	Declare DeclareRequest
 	Accept  AcceptOptions
-	// Catalog is whose signature a catalog start's pack must carry.
-	Catalog CatalogSource
+	// Delivery is the caller's delivery client on the hub: an environment
+	// plan reads its policy and ladder, and its publish proposes there.
+	// Nil plans with the default policy and no ladder, and publishes
+	// nothing.
+	Delivery *Delivery
+	// RunTrust is whom the person trusts for this run, on an import or a
+	// catalog start (the CLI's --trust-publisher, --trust-issuer and
+	// --trust-key); a catalog pack it does not name is checked against the
+	// Pacto release signer.
+	RunTrust RunTrust
+	// AcceptUnsigned is the digests of unsigned producer packages a person
+	// accepts for this run on a catalog start (the CLI's --accept-unsigned):
+	// the publish records each as the person's acceptance, which later runs
+	// read in its place. The MCP tools and the HTTP routes never set it.
+	AcceptUnsigned []string
+	// Facts are the installation facts the kernel judges with (a trust
+	// file, or the advertisement of the installation --detected names):
+	// none when the surface read none.
+	Facts block.Facts
 	// Seen, when set, receives the engine's own plan and result, for a
 	// surface that prints them whole.
 	Seen *BlockSeen
+	// Joins, when set, is how the hub's members are read, which a producer
+	// change resolves its install members against; nil reads none.
+	Joins *JoinOptions
 	// Sandbox is where a test's sandbox instance lands.
 	Sandbox BlockSandbox
 }
@@ -78,6 +119,8 @@ type BlockSeen struct {
 	Accepted    *AcceptResult
 	// Catalog is what a catalog publish did with each entry.
 	Catalog []CatalogPublished
+	// Environment is what an environment plan read and decided.
+	Environment *EnvironmentPlan
 }
 
 // seen is the caller's BlockSeen, a throwaway one when it set none.
@@ -140,16 +183,69 @@ func declareBlock(ctx context.Context, s *Service, req DeclareRequest, p block.P
 // and lists them from the organization index.
 type blockRegistry struct{ s *Service }
 
-// Resolve reads the bundle r pins as a block.
+// Resolve reads the bundle r pins as a block, or the producer artifact
+// when r is a producer repository: through the service's bundle store when
+// it has one and the caller's declare engine names no registry of its own,
+// else through the registry Head and Previous read. A bundle is narrowed by
+// the overlay of its newest accepted import. Imports that cannot be read
+// leave the parameters unread, never judged without the overlay; an
+// acceptance whose overlay is missing is OfferingAcceptanceUnknown.
 func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, error) {
-	b, err := g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
-	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
-		return block.Block{}, fmt.Errorf("%w: %w", block.ErrNotFound, err)
+	if producer.IsRepository(r.Repo) {
+		return g.producer(ctx, r)
+	}
+	b, err := g.pull(ctx, r)
+	if err != nil {
+		return block.Block{}, notFound(err)
+	}
+	out := blockOf(r, b)
+	ov, err := g.s.importOverlay(ctx, r)
+	switch {
+	case errors.Is(err, errOverlayMissing):
+		return block.Block{}, refusal.New(refusal.OfferingAcceptanceUnknown, r.String(), r.String()+" is not accepted here: "+err.Error())
+	case err != nil:
+		out.ParamsUnread = cmp.Or(out.ParamsUnread, "whether an import narrows "+r.String()+" is unknown: "+err.Error())
+	}
+	out.Overlay = ov
+	verdicts, err := g.s.blockVerdicts(ctx, r, out.Kind)
+	out.Provenance.Verdicts, out.Provenance.Verdict = verdicts, newestVerdict(verdicts, err)
+	return out, nil
+}
+
+// producer reads the producer artifact r pins, through the registry the
+// caller's declare engine writes to: its declaration and hosted files,
+// bounded before any is read. An artifact of another type, or whose
+// declaration does not parse, is no producer.
+func (g blockRegistry) producer(ctx context.Context, r block.Ref) (block.Block, error) {
+	mt, files, err := g.s.store(BlockCallerOf(ctx).Declare).Files(ctx, r.Repo, r.Digest, producer.MaxBytes+producer.MaxHostedBytes)
+	if err != nil {
+		return block.Block{}, notFound(err)
+	}
+	d, err := producer.Parse(files[producer.File])
+	if err == nil && mt != producer.MediaType {
+		err = errors.New("it is a " + mt + " artifact")
 	}
 	if err != nil {
-		return block.Block{}, err
+		return block.Block{}, fmt.Errorf("%s holds no producer: %w", r, err)
 	}
-	return blockOf(r, b), nil
+	return block.Block{Ref: r, Kind: block.KindProducer, Name: d.Name, Version: d.Version, Files: files}, nil
+}
+
+// notFound is err wrapping block.ErrNotFound when the registry answered
+// the artifact is missing.
+func notFound(err error) error {
+	if nf := (*oci.ArtifactNotFoundError)(nil); errors.As(err, &nf) {
+		return fmt.Errorf("%w: %w", block.ErrNotFound, err)
+	}
+	return err
+}
+
+// pull reads the bundle r names as Resolve does.
+func (g blockRegistry) pull(ctx context.Context, r block.Ref) (*contract.Bundle, error) {
+	if req := BlockCallerOf(ctx).Declare; req.Store == nil && g.s.BundleStore != nil {
+		return g.s.ResolveBundle(ctx, contract.OCIScheme+r.String())
+	}
+	return g.s.store(BlockCallerOf(ctx).Declare).Pull(ctx, r.String())
 }
 
 // Head is the digest of repo's newest version, "" when the registry holds
@@ -209,6 +305,9 @@ func (g blockRegistry) Previous(ctx context.Context, r block.Ref) (block.Ref, er
 func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	if q.State == block.StateDraft || q.State == block.StateInferred {
 		return block.ListPage{Partial: "the organization index lists published blocks only, so no " + string(q.State) + " block was read"}, nil
+	}
+	if q.Kind == block.KindSource {
+		return g.s.listSources(ctx, q)
 	}
 	var page block.ListPage
 	var consumable map[string]bool

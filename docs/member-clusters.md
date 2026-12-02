@@ -74,6 +74,21 @@ non-breaking ([Multi-cluster](multi-cluster.md#consumers-and-delivery-across-clu
 To ship a version to members, see
 [Deliver through a member](integrations/kubernetes/delivery-members.md#deliver-through-a-member).
 
+## Automatic join of a produced cluster
+
+A cluster an [environment offering](environment-compositions.md) produced
+joins with no manual step. Its composition installs the Pacto operator as a
+member, which publishes a self-signed snapshot. The provisioning adapter
+reports the produced cluster's UID and key id in its signed evidence, and the
+promoter records a join signed by the recorder key when the snapshot names
+the same UID and key. The record names the environment, the offering revision
+and the provision Operation, and its approver reads
+`provision:<namespace>/<operation>`.
+
+A snapshot with the right UID and another key never joins. When the
+environment retires, the promoter records a removal. A person can still
+approve or remove the cluster by hand, and that decision wins.
+
 ## Remove, rebuild and rotate
 
 - `pacto cluster remove 9f1c4e2a --registry ghcr.io/acme` records a signed

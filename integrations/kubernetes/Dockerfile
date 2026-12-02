@@ -89,6 +89,8 @@ RUN set -eu; \
       if [ "${CMD}" = "cmd/delivery" ]; then \
         CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} GOWORK=off GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org,direct GOPRIVATE='github.com/trianalab/*' GONOSUMDB='github.com/trianalab/*' \
           go build -ldflags "${LDFLAGS}" -o /workspace/crossplane-adapter ./cmd/crossplane-adapter; \
+        CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} GOWORK=off GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org,direct GOPRIVATE='github.com/trianalab/*' GONOSUMDB='github.com/trianalab/*' \
+          go build -ldflags "${LDFLAGS}" -o /workspace/producer-installer ./cmd/producer-installer; \
       fi; \
     else \
       echo "workspace build: go.work resolves the local core"; \
@@ -98,6 +100,8 @@ RUN set -eu; \
       if [ "${CMD}" = "cmd/delivery" ]; then \
         CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
           go build -ldflags "${LDFLAGS}" -o /workspace/crossplane-adapter ./integrations/kubernetes/cmd/crossplane-adapter; \
+        CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} \
+          go build -ldflags "${LDFLAGS}" -o /workspace/producer-installer ./integrations/kubernetes/cmd/producer-installer; \
       fi; \
     fi
 
@@ -108,13 +112,14 @@ USER 65532:65532
 ENTRYPOINT ["/manager"]
 
 # The delivery image (`--target delivery`, with CMD=cmd/delivery) is the same
-# binary, plus /crossplane-adapter, the provider adapter its own Deployment
-# runs: the recorder signs with sigstore-go, so it needs no cosign.
-# It carries the license text and source location of every module either
+# binary, plus /crossplane-adapter and /producer-installer, which their own
+# Deployments run: the recorder signs with sigstore-go, so it needs no cosign.
+# It carries the license text and source location of every module each
 # binary links (the delivery one with GO_TAGS=kms), MPL-2.0 ones included;
 # internal/guards keeps the file current.
 FROM operator AS delivery
 COPY --from=builder /workspace/crossplane-adapter /crossplane-adapter
+COPY --from=builder /workspace/producer-installer /producer-installer
 COPY integrations/kubernetes/cmd/delivery/THIRD_PARTY_NOTICES /THIRD_PARTY_NOTICES
 
 # The default target stays the operator image.

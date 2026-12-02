@@ -61,6 +61,8 @@ source "$(dirname "$0")/lib.sh"
 source "$(dirname "$0")/delivery-lib.sh"
 # shellcheck source=tests/acceptance/kind/idp-catalog-lib.sh
 source "$(dirname "$0")/idp-catalog-lib.sh"
+# shellcheck source=tests/acceptance/kind/agent-lib.sh
+source "$(dirname "$0")/agent-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 FIX="$(cd "$(dirname "$0")" && pwd)/fixtures"
 

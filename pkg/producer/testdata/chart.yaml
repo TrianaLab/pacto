@@ -1,0 +1,7 @@
+kind: Producer
+name: cnpg
+version: 0.22.1
+spec:
+  type: chart
+  package: oci://reg.io/acme/platform/charts/cloudnative-pg@sha256:4b2a000000000000000000000000000000000000000000000000000000000000
+  install: [{member: eu-prod}]

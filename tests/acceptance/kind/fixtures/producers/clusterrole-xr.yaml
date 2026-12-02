@@ -1,0 +1,7 @@
+apiVersion: e2e.pacto.run/v1alpha1
+kind: XAccess
+metadata: {name: access, namespace: team-platform}
+spec:
+  crossplane:
+    compositionRef: {name: xaccess-clusterrole}
+  parameters: {role: reader}

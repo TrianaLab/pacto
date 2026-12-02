@@ -58,7 +58,7 @@ func kindBaselines(t *testing.T) map[string]kindBaseline {
 }
 
 // conformanceTable is pkg/block/testdata/conformance.yaml by row name: the
-// layer columns it answers.
+// layer columns it answers (its kinds list is no column).
 func conformanceTable(t *testing.T) map[string]map[string]string {
 	t.Helper()
 	var doc struct {

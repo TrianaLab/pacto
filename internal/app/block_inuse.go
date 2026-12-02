@@ -23,6 +23,9 @@ import (
 // revision of it. A fleet read in part for any other reason, or one that
 // holds no such service, is an error: who uses the block is then unknown.
 func (s *Service) blockUses(ctx context.Context, kind block.Kind, r block.Ref) ([]block.Use, error) {
+	if kind == block.KindSource {
+		return s.sourceUses(ctx, r)
+	}
 	snap := BlockCallerOf(ctx).Declare.Fleet
 	if snap == nil {
 		var err error

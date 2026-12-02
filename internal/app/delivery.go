@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/fleet"
+	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/logging"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 )
@@ -668,6 +669,17 @@ func (d *Delivery) applierObject(ctx context.Context, ns string, ref delivery.Ap
 	return d.Dynamic.Resource(gvr).Namespace(ns).Get(ctx, ref.Name, metav1.GetOptions{})
 }
 
+// Place is the cluster the client reads, by uid: a client cannot tell the
+// hub it joined nor read the producer inventory, so a control-plane change
+// and every producer's presence read unknown.
+func (p planSources) Place(ctx context.Context) delivery.RenderPlace {
+	if p.d.Dynamic == nil {
+		return delivery.RenderPlace{}
+	}
+	id, _ := kubecluster.ID(ctx, p.d.Dynamic) // unreadable reads no cluster, which plans Unknown
+	return delivery.RenderPlace{Cluster: id}
+}
+
 func (p planSources) Members(ctx context.Context, environment string, known map[string]bool) delivery.Members {
 	if p.d.Members == nil {
 		return delivery.Members{}
@@ -972,12 +984,37 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	if req.IntentDigest != "" && req.IntentDigest != plan.IntentDigest {
 		return nil, plan, &PlanStaleError{Plan: plan, Spec: spec, Differs: delivery.IntentDiffers(spec, stage.Spec, req.IntentDigest)}
 	}
-	meta := map[string]any{"namespace": req.Namespace, "finalizers": []any{recordFinalizer},
-		"labels": map[string]any{"delivery.pacto.trianalab.io/stage": req.Stage}}
-	if req.Name != "" {
-		meta["name"] = req.Name
+	op, err := d.createOperation(ctx, req.Namespace, req.Name, req.Stage, map[string]any{"delivery.pacto.trianalab.io/stage": req.Stage}, spec)
+	return op, plan, err
+}
+
+// ProposeEnvironment creates the Stage-less provision operation spec
+// names, in the delivery namespace, with the caller as its actor (an agent
+// names the person it acts for): the promoter plans it again and the
+// floor decides who approves it. The identity decides the actor class: an
+// agent's proposal is recorded as an agent's.
+func (d *Delivery) ProposeEnvironment(ctx context.Context, spec delivery.OperationSpec) (*delivery.OperationObject, error) {
+	caller, err := d.WhoAmI(ctx)
+	if err != nil {
+		return nil, err
+	}
+	spec.Actor = delivery.Actor{User: caller.User, Groups: caller.Groups}
+	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
+		return nil, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
+	}
+	ns := cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)
+	return d.createOperation(ctx, ns, "", spec.Environment, map[string]any{delivery.EnvironmentOperationLabel: spec.Environment}, spec)
+}
+
+// createOperation creates the Operation spec in ns, named name or else
+// generated from prefix and the type, with labels and the record
+// finalizer.
+func (d *Delivery) createOperation(ctx context.Context, ns, name, prefix string, labels map[string]any, spec delivery.OperationSpec) (*delivery.OperationObject, error) {
+	meta := map[string]any{"namespace": ns, "finalizers": []any{recordFinalizer}, "labels": labels}
+	if name != "" {
+		meta["name"] = name
 	} else {
-		meta["generateName"] = req.Stage + "-" + strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/") + "-"
+		meta["generateName"] = prefix + "-" + strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/") + "-"
 	}
 	specJSON, _ := json.Marshal(spec)
 	var specMap map[string]any
@@ -985,14 +1022,14 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": d.gvr(DeliveryGroup, "operations").GroupVersion().String(), "kind": "Operation", "metadata": meta, "spec": specMap,
 	}}
-	created, err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "operations")).Namespace(req.Namespace).Create(ctx, obj, metav1.CreateOptions{})
+	created, err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "operations")).Namespace(ns).Create(ctx, obj, metav1.CreateOptions{})
 	if err != nil {
-		return nil, plan, fmt.Errorf("creating the Operation: %w", err)
+		return nil, fmt.Errorf("creating the Operation: %w", err)
 	}
 	op := &delivery.OperationObject{}
 	b, _ := created.MarshalJSON()
 	_ = json.Unmarshal(b, op)
-	return op, plan, nil
+	return op, nil
 }
 
 // Cancel deletes an Operation. The promoter concludes it Cancelled if nothing

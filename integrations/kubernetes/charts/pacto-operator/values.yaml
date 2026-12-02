@@ -146,13 +146,33 @@ idp:
     # the ConfigMap `<fullname>-idp-member`. Profile idp only. A chart on a
     # host listed in insecureRegistries is pulled over plain HTTP.
     chart: oci://ghcr.io/trianalab/pacto-operator/charts/pacto-operator
-    # -- The digest (`sha256:<hex>`) of that chart at this chart's version: set,
-    # the member pulls the chart by digest instead of by version.
+    # -- The digest (`sha256:<hex>`) of that chart at this chart's version. The
+    # member pulls the chart by digest only: empty, the vcluster composition
+    # composes nothing (`MemberChartUnpinned`).
     chartDigest: ""
     # -- Values a member environment adds to its operator chart, such as an
     # image mirror. The member baseline (profile idp with Flux, the gateway
     # and cert-manager) always wins.
     values: {}
+  environments:
+    # -- ProviderConfig resources Pacto may read to check environment targets,
+    # as `{group, resource}` (for example `{group: aws.upbound.io, resource:
+    # providerconfigs}`). Needs profile idp. The chart grants get, list and
+    # watch on exactly these, never a Secret, and the operator reads only each
+    # one's name and `spec.credentials.source`. Empty means every target reads
+    # unknown.
+    providerConfigResources: []
+    # -- ProviderConfig names that may use static keys under profile idp; each
+    # is shown as a risk. Any other ProviderConfig with static keys makes its
+    # target unavailable (`StaticCredentialsRefused`).
+    allowStaticCredentials: []
+    # -- ProviderConfig names an environment may be created on with no person.
+    # Empty means only targets with no ProviderConfig (such as a vcluster
+    # in-cluster target); every other target waits for a person.
+    unattendedTargets: []
+    # -- How many temporary environments one owner may hold with no person;
+    # past it, a new one waits for a person. 0 sets no cap.
+    maxUnattendedPerOwner: 3
 
 crossplane:
   offerings:
@@ -176,6 +196,49 @@ crossplane:
     # built-in defaults.
     resources: {}
 
+producers:
+  installer:
+    # -- Run Pacto's producer installer under profile idp (the platform level): a
+    # separate Deployment under its own ServiceAccount that installs the verified
+    # producer declarations naming this cluster (Crossplane providers, functions,
+    # configurations and hosted compositions, pinned by digest, dependency
+    # resolution off). Its ClusterRole holds exactly six resources and two
+    # ValidatingAdmissionPolicies bound it (see the chart README, Privileges).
+    # Needs registry. The operator runs it only while pkg.crossplane.io/v1 is served.
+    # Turning it off removes the Deployment, never a package.
+    enabled: true
+    # -- The signers trusted for the kind producer, each `{name, issuer, subject}`
+    # with an anchored subject pattern. Empty trusts none, so nothing installs.
+    # Their signatures chain to declare.trustedRoot, else
+    # delivery.publishers.trustedRoot, else public-good Sigstore.
+    publishers: []
+    # -- Resource requests and limits for the installer container. Empty uses the
+    # built-in defaults.
+    resources: {}
+
+blocks:
+  # -- Publishers whose building blocks this installation accepts on import:
+  # `{identity, issuer}` for a keyless signer (the certificate identity and its
+  # OIDC issuer) or `{key}` for a PEM public key, each with optional `kinds`,
+  # the block kinds it is trusted for (empty: every kind but `producer`, which
+  # a publisher of producer packages lists). Empty trusts no publisher: every
+  # import waits for a person. Rendered into the ConfigMap `<fullname>-blocks`
+  # the operator advertises. At most 32.
+  publishers: []
+  # -- Catalogs this installation reads blocks from: `{name, ref, identity,
+  # issuer}`, a DNS-label name, the catalog's OCI reference and the keyless
+  # identity and issuer its signature must carry. A catalog lists blocks; each
+  # one is still judged by `blocks.publishers`. At most 16.
+  catalogs: []
+
+sources:
+  # -- Hosts a data source URL may name (Argo CD, Grafana, OpenCost, Backstage,
+  # a Terraform state backend, a child Pacto installation): a host or
+  # `*.<domain>`, with an optional `:port`. Empty allows no URL source. Read with
+  # the building-block trust list from the ConfigMap `<fullname>-blocks`. At
+  # most 64.
+  allowedHosts: []
+
 # -- namespace/name of an existing Secret that authenticates to `registry`, for
 # a registry without workload identity. Pacto proposes one it saw running pods
 # use (helm upgrade notes and Data sources) and never uses it until you name it
@@ -192,6 +255,25 @@ hub:
   # -- ConfigMap in the release namespace holding `ca.crt`, the PEM CAs the
   # hub's certificate may chain to beside the system pool.
   caConfigMap: ""
+  # -- The https:// URL a cluster an environment offering produces dials this
+  # hub at, written to the EnvironmentConfig `pacto-member-baseline` (profile
+  # idp). Empty uses the first dashboard Ingress host.
+  publicURL: ""
+  # -- The name of the ConfigMap holding `ca.crt` for `publicURL` that the
+  # organization provisions in each produced cluster. Empty means the hub's
+  # certificate chains to a public CA.
+  publicCAConfigMap: ""
+  # -- The name of a Secret (key `key.pem`, a PKCS#8 PEM Ed25519 key) the
+  # organization provisions in `pacto-environments`, the namespace of each
+  # produced cluster, for that cluster's own delivery recorder. With
+  # `memberEvidenceTrustSecret` it lets a produced cluster provision its own
+  # offerings (its provider adapter runs). Every produced cluster signs with
+  # this one key. Empty: a produced cluster provisions nothing.
+  memberRecorderKeySecret: ""
+  # -- The name of a Secret of trusted producer public keys (`*.pub`) the
+  # organization provisions in `pacto-environments` for each produced
+  # cluster's own Evidence Server. Public keys only.
+  memberEvidenceTrustSecret: ""
 
 clusterInventory:
   # -- List the candidate clusters Argo CD, Flux, Cluster API, OCM and Rancher
@@ -535,6 +617,8 @@ dashboard:
       secretName: ""
   # -- The organization index the dashboard reads every published service from: `auto` reads `<registry>/pacto-index` when `registry` is set, `none` reads none. The dashboard reads it with `dashboard.ociSecrets`
   index: auto
+  # -- Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only when the dashboard admits anonymous readers
+  badges: []
   stats:
     # -- Stats repository the dashboard's Metrics page reads run records from, such as ghcr.io/acme/pacto-stats. Empty: the page explains how to turn recording on. Credentials come from dashboard.ociSecrets
     registry: ""
@@ -864,6 +948,11 @@ delivery:
     # objects and deployer account it created (a Go duration). Hand-written Stages, namespaces and
     # workloads are never deleted
     retireAfter: 168h
+    # -- Rungs of the installation ladder an accepted offering builds, by rung name, each
+    # `{ref, compatibility, values}` as a contract's `environments[].offering`. Under profile idp
+    # the promoter plans each one as a provision operation, and a person approves it, since a rung is
+    # persistent. Empty builds none
+    offerings: {}
 
   uninstall:
     # -- How long helm uninstall waits for the recorder to record concluded operations before it

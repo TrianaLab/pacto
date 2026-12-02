@@ -993,7 +993,14 @@ func TestDraftPicks(t *testing.T) {
 		"  - {name: b, ref: oci://r.io/acme/postgresql:17.0.0}\n" +
 		"  - {name: c, ref: oci://r.io/acme/other:1.0.0, values: {x: 1}}\n" +
 		"environments:\n  - {name: prod, file: prod.yaml}\n"
-	b := &contract.Bundle{RawYAML: []byte(raw), FS: fstest.MapFS{"prod.yaml": {Data: []byte("a: {storageGi: 30}\nb: {class: large}\n")}}}
+	c, err := contract.Parse(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &contract.Bundle{Contract: c, FS: fstest.MapFS{"prod.yaml": {Data: []byte("a: {storageGi: 30}\nb: {class: large}\n")}}}
+	if _, err := draftPicks(&contract.Bundle{Contract: c, FS: fstest.MapFS{}}, nil); err == nil {
+		t.Fatal("an environment file that does not read gives no picks")
+	}
 	got, err := draftPicks(b, map[string]CreateOffering{"postgresql": {Repository: "r.io/acme/postgresql"}})
 	if err != nil {
 		t.Fatal(err)

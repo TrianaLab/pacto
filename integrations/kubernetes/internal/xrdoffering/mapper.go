@@ -31,6 +31,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
 
@@ -71,6 +72,11 @@ type Offering struct {
 	Generation int64
 	Files      map[string][]byte
 	summary    string
+	// cluster: the XRD is annotated envoffering.AnnotationProduces, so the
+	// record infers envoffering.InferredField (a contribution declares no
+	// capabilities; acceptance declares it) and the bundle holds the
+	// interface files.
+	cluster bool
 }
 
 // Version is the version an inferred offering carries: the generation and a
@@ -119,9 +125,25 @@ func Map(xrd *unstructured.Unstructured, compositions []unstructured.Unstructure
 			params["required"] = append(req, "class")
 		}
 	}
-	o := Offering{Slug: slug, Generation: xrd.GetGeneration(), summary: summaryOf(xrd, root)}
+	o := Offering{Slug: slug, Generation: xrd.GetGeneration(), summary: summaryOf(xrd, root),
+		cluster: xrd.GetAnnotations()[envoffering.AnnotationProduces] == envoffering.ProducesCluster}
 	o.Files = bundleFiles(o, xrd, params, cls, pacto)
+	if o.cluster {
+		clusterFiles(o.Files, xrd, root)
+	}
 	return o, nil
+}
+
+// SpecSchema is the closed copy of the spec schema of xrd's served and
+// referenceable version, as Map writes it before the class field: what
+// envoffering.TargetParameters reads the target list from.
+func SpecSchema(xrd *unstructured.Unstructured) (map[string]any, error) {
+	root, err := pickVersion(xrd)
+	if err != nil {
+		return nil, err
+	}
+	spec, _ := root["properties"].(map[string]any)
+	return mapSchema(spec["spec"]), nil
 }
 
 // At is o with its pacto.yaml at version.
@@ -285,8 +307,18 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 	spec, _, _ := unstructured.NestedMap(xrd.Object, "spec")
 	meta := map[string]any{"name": xrd.GetName(), "generation": xrd.GetGeneration()}
 	annotation, annotated := xrd.GetAnnotations()[SlugAnnotation]
+	annotations := map[string]any{}
 	if annotated {
-		meta["annotations"] = map[string]any{SlugAnnotation: annotation}
+		annotations[SlugAnnotation] = annotation
+	}
+	if o.cluster {
+		annotations[envoffering.AnnotationProduces] = envoffering.ProducesCluster
+		if keys, ok := xrd.GetAnnotations()[envoffering.AnnotationConnectionKeys]; ok {
+			annotations[envoffering.AnnotationConnectionKeys] = keys
+		}
+	}
+	if len(annotations) > 0 {
+		meta["annotations"] = annotations
 	}
 	object, _ := yaml.Marshal(map[string]any{"apiVersion": xrd.GetAPIVersion(), "kind": xrd.GetKind(), "metadata": meta, "spec": spec})
 	classesYAML, _ := yaml.Marshal(map[string]any{"compositions": cls})
@@ -297,6 +329,10 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 			{Field: "service.offering", Value: o.Slug, Source: ObjectFile, Confidence: contract.ConfidenceLikely},
 			{Field: "configurations[provisioning]", Value: SchemaFile, Source: ObjectFile, Confidence: contract.ConfidenceLikely},
 		}}
+	if o.cluster {
+		rec.Fields = append(rec.Fields, contract.Inferred{Field: envoffering.InferredField, Value: envoffering.ProducesCluster,
+			Source: ObjectFile, Confidence: contract.ConfidenceLikely})
+	}
 	if len(cls) == 0 {
 		rec.Findings = []contract.InferredFinding{{Code: CodeNoClass, Source: ClassesFile, Message: "no Composition selects this XRD"}}
 	} else {
@@ -314,6 +350,34 @@ func bundleFiles(o Offering, xrd *unstructured.Unstructured, params map[string]a
 	files := map[string][]byte{SchemaFile: append(schemaJSON, '\n'), ObjectFile: object, ClassesFile: classesYAML,
 		contract.InferredRecordFile: rec.Marshal()}
 	return Offering{Slug: o.Slug, summary: o.summary, Files: files}.At(Version(o.Generation, 0)).Files
+}
+
+// clusterFiles adds to files, for an XRD that produces a cluster, the
+// schema of the status its picked version root declares and its
+// connection secret keys (spec.connectionSecretKeys, else
+// envoffering.AnnotationConnectionKeys): what acceptance checks against
+// envoffering.InterfaceV1.
+func clusterFiles(files map[string][]byte, xrd *unstructured.Unstructured, root map[string]any) {
+	status, _, _ := unstructured.NestedMap(root, "properties", "status")
+	if status == nil {
+		status = map[string]any{}
+	}
+	// A v2 XRD may not list spec.connectionSecretKeys (its Composition
+	// composes the Secret), so it names them in an annotation.
+	keys, _, _ := unstructured.NestedStringSlice(xrd.Object, "spec", "connectionSecretKeys")
+	if ann := xrd.GetAnnotations()[envoffering.AnnotationConnectionKeys]; keys == nil && ann != "" {
+		for k := range strings.SplitSeq(ann, ",") {
+			keys = append(keys, strings.TrimSpace(k))
+		}
+	}
+	if keys == nil {
+		keys = []string{}
+	}
+	// Unstructured content is JSON values, which always marshal.
+	statusJSON, _ := json.MarshalIndent(status, "", "  ")
+	keysJSON, _ := json.Marshal(keys)
+	files[envoffering.StatusSchemaFile] = append(statusJSON, '\n')
+	files[envoffering.ConnectionKeysFile] = append(keysJSON, '\n')
 }
 
 // digest is data's sha256 as a record source digest.

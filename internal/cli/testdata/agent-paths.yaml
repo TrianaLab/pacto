@@ -60,6 +60,9 @@ fleet-snapshot: {not-a-capability: "the whole snapshot, uncapped: agents page it
 fleet-status: {tool: pacto_fleet_status}
 fleet-target-detail: {tool: pacto_fleet_get}
 fleet-versions: {tool: pacto_fleet_versions}
+fleet-cost: {tool: pacto_fleet_cost}
+fleet-federation: {tool: pacto_fleet_status}
+fleet-installations: {tool: pacto_fleet_status}
 get-diff: {tool: pacto_impact}
 get-fleet-clusters: {tool: pacto_fleet_clusters}
 get-fleet-clusters-install: {person-only: MemberRequestNeedsPerson}

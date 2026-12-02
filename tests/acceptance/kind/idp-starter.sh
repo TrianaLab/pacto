@@ -64,6 +64,8 @@ source "$(dirname "$0")/lib.sh"
 source "$(dirname "$0")/delivery-lib.sh"
 # shellcheck source=tests/acceptance/kind/idp-catalog-lib.sh
 source "$(dirname "$0")/idp-catalog-lib.sh"
+# shellcheck source=tests/acceptance/kind/agent-lib.sh
+source "$(dirname "$0")/agent-lib.sh"
 NS="$IDP_NS" # read by install_registry, wait_ready, deploy_exists, pf and dump_diag
 INTERNAL_HOST="invoices-int.$DOMAIN"
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
@@ -133,7 +135,7 @@ pass "--consumable lists none of them: $(offerings --consumable | jq -r '[.limit
 section "STEP 5 (create): invoices from the golden path, its versions and billing"
 TIMING_PHASE=create
 PATH_REF="$(ref http-postgres)"
-printf 'keys:\n  - name: acme-paths\n    role: template\n    publicKey: |\n%s\n' "$(sed 's/^/      /' "$KEYS/org.pub")" > "$WORK/paths-trust.yaml"
+golden_path_trust
 cat > "$WORK/invoices-values.yaml" <<YAML
 configurations:
   - {name: database, ref: "$(ref postgresql)", configuration: provisioning, required: true, values: {class: small, version: "17", backupBucket: backups}}
@@ -150,18 +152,6 @@ YAML
 { head -3 "$WORK/invoices-values.yaml"
   echo "  - {name: route, ref: \"$(ref http-route)\", configuration: provisioning, required: true, values: {class: gateway, host: $HOST, visibility: internal}}"
 } > "$WORK/billing-values.yaml"
-# create NAME VERSION VALUES [--set ...] — pacto init NAME from the golden
-# path into $WORK/NAME-VERSION with VALUES; prints the folder.
-create() {
-  local name="$1" ver="$2" values="$3" dir="$WORK/$1-$2" out
-  shift 3
-  mkdir -p "$dir"
-  out="$(cd "$dir" && reg "$PACTO" init "$name" --from "$PATH_REF" --language go --owner "$APP_NS" --registry "$REG_HOST/acme" \
-    --trust "$WORK/paths-trust.yaml" --values "$values" --set "service.version=$ver" "$@" 2>&1)" \
-    || { echo "$out" >&2; fail "pacto init $name $ver --from $PATH_REF failed"; }
-  echo "$out" > "$dir/init.log"
-  echo "$dir/$name"
-}
 INVOICES="$(create invoices 0.1.0 "$WORK/invoices-values.yaml")"
 grep -q 'signed by acme-paths' "$INVOICES/../init.log" || fail "the golden path's signature was not checked with the organization's key: $(cat "$INVOICES/../init.log")"
 claims="$(awk '/^readiness:/ { r = 1 } r && /- category:|- id:/ { n++ } END { print n + 0 }' "$INVOICES/pacto.yaml")"
@@ -198,11 +188,7 @@ for sv in invoices:0.1.0 invoices:0.2.0 invoices:0.3.0 invoices:0.4.0 invoices:0
 done
 # One private Sigstore signs everything: its trusted root verifies every
 # signature it made, and the installation is told to trust it.
-"$SIGN_BIN" -root "$KEYS/trusted_root.json" -registry "$LREG" -subject "$CI_SUBJECT" -repository "$SOURCE" "${SIGNED[@]}" \
-  || fail "signing the copied offerings and the deploy artifacts as $CI_SUBJECT failed"
-helm upgrade "$IDP_RELEASE" "$PACTO_CHART" -n "$NS" --reuse-values --set-file delivery.publishers.trustedRoot="$KEYS/trusted_root.json" \
-  --wait --timeout 300s >/dev/null || fail "helm upgrade with the organization's trusted root did not roll out"
-kubectl -n "$DNS" rollout status deploy/pacto-operator-delivery --timeout=180s >/dev/null || fail "the promoter is not Ready after the upgrade"
+idp_trust_ci "${SIGNED[@]}"
 consumable_now() {
   offerings --consumable | jq -e '[.offerings[].label] as $l | all("postgresql", "bucket", "http-route", "certificate", "oidc-auth"; . as $o | $l | index($o))' >/dev/null
 }
@@ -235,6 +221,9 @@ pass "a restore over $APP_NS asks a person (DestructiveNeedsPerson) and one into
 EV_PF_PID="$(pf "$LOCAL_EV_PORT" svc/pacto-evidence 8686)"
 REFS=()
 for e in postgresql bucket http-route certificate oidc-auth; do REFS+=(--oci "$(ref "$e")"); done
+# invoices' own revision too: each provisioning report names it, and the fleet
+# drops a report whose revision it never read, so attention would raise nothing.
+REFS+=(--oci "$(c invoices 0.1.0)")
 # fleet CMD... REFS... — a pacto fleet read over the cluster, the Evidence
 # Server, the organization's registry and the offerings.
 fleet() { (cd "$WORK" && reg "$PACTO" fleet "$@" --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" "${REFS[@]}" 2>&1); }

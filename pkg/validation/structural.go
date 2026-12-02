@@ -129,6 +129,9 @@ func ValidateStructural(data any) ValidationResult {
 	}
 
 	var mcp []int
+	if contract.Older(version, "2.6") {
+		data = needs26(&result, data)
+	}
 	if contract.Older(version, "2.5") {
 		data = needs25(&result, data)
 	}
@@ -231,6 +234,17 @@ func needs24(result *ValidationResult, data any) any {
 	})
 	return needsItems(result, m, "2.4", finding.CodeNeedsPacto24, "environments", func(map[string]any) []needsKey {
 		return []needsKey{{"lifetime", "lifetime on an environment needs ", true, nil}, {"expires", "expires on an environment needs ", true, nil}, {"owner", "owner on an environment needs ", true, nil}}
+	})
+}
+
+// needs26 records a NEEDS_PACTO_2_6 error for each environment of an older
+// contract that names an offering, in place of the older schema's generic
+// "not allowed", and returns data without the key for that schema to check
+// the rest.
+func needs26(result *ValidationResult, data any) any {
+	m, _ := data.(map[string]any) // an older pactoVersion was read from it
+	return needsItems(result, m, "2.6", finding.CodeNeedsPacto26, "environments", func(map[string]any) []needsKey {
+		return []needsKey{{"offering", "offering on an environment needs ", true, nil}}
 	})
 }
 

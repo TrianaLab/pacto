@@ -262,8 +262,13 @@ func mcpBlocks(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.BlockMode
 	return &pactomcp.BlockMode{Kernel: d.blockKernel(svc), Writes: true, Caller: func(ctx context.Context, c block.Change, a block.Approval) (context.Context, error) {
 		req := base
 		req.Registry, req.Version, req.Owner, req.Draft = c.Registry, c.Version, c.Owner, a.Agent
-		bc, err := blockCallerFor(ctx, svc, req, c, app.CatalogSource{}, cmd.ErrOrStderr())
+		bc, err := blockCallerFor(ctx, svc, req, c, app.RunTrust{}, cmd.ErrOrStderr())
 		bc.Accept = accept
+		return app.WithBlockCaller(ctx, bc), err
+	}, Sandbox: func(ctx context.Context, namespace, name, class string) (context.Context, error) {
+		c, _, err := deliveryClient(cmd, d)
+		bc := app.BlockCallerOf(ctx)
+		bc.Sandbox = app.BlockSandbox{Delivery: c, Namespace: namespace, Stage: name, Class: class}
 		return app.WithBlockCaller(ctx, bc), err
 	}}
 }
@@ -327,6 +332,7 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 		Impact: mcpImpactProvider(cmd, svc, d, view == nil, transport == "stdio"), View: view, DashboardURL: url,
 		Reached:            stdioReached(cmd, d, transport),
 		Stats:              mcpStatsProvider(cmd, svc, transport == "stdio", home),
+		Runs:               mcpRepositoryRuns(cmd, svc, transport == "stdio"),
 		InstallationConfig: svc.InstallationConfig(fopts.Detected),
 		Clusters:           mcpClusters(svc, d, fopts.ClusterJoins, view != nil),
 	}}, nil
@@ -918,6 +924,33 @@ func mcpStatsAnswer(ctx context.Context, svc *app.Service, r app.StatsRequest) (
 		return nil, err
 	}
 	return &pactomcp.StatsAnswer{Stats: st, Records: recs}, nil
+}
+
+// mcpRepositoryRuns reads the CI run records a repository listing joins
+// from the stats repository pacto_stats reads: --stats-read-registry, else,
+// over stdio only, $PACTO_STATS_REGISTRY; nil without one, so every last
+// plan is unknown.
+func mcpRepositoryRuns(cmd *cobra.Command, svc *app.Service, trusted bool) pactomcp.RunsReader {
+	repo, _ := cmd.Flags().GetString("stats-read-registry")
+	if repo == "" && trusted {
+		repo = os.Getenv("PACTO_STATS_REGISTRY")
+	}
+	if repo == "" {
+		return nil
+	}
+	return mcpRuns(func(ctx context.Context, sc stats.Scope) (*fleet.CIRuns, error) {
+		return svc.RepositoryRuns(ctx, repo, sc)
+	})
+}
+
+// mcpRuns is the Runs hook over read, under the scope mcpStatsScope gives
+// the caller: a restricted caller reads only the records of the services
+// its view places.
+func mcpRuns(read func(context.Context, stats.Scope) (*fleet.CIRuns, error)) pactomcp.RunsReader {
+	return func(ctx context.Context, full, view *fleet.Query) (*fleet.CIRuns, error) {
+		sc, _ := mcpStatsScope(full, view, "") // no service filter, so no error
+		return read(ctx, sc)
+	}
 }
 
 // mcpStatsScope is what a caller sees: everything without a view; with one,

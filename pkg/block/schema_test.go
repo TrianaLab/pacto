@@ -283,12 +283,6 @@ func TestSchemaDetailPaged(t *testing.T) {
 	}
 }
 
-// isCode is whether err is a refusal with code.
-func isCode(err error, code refusal.Code) bool {
-	r, ok := refusal.As(err)
-	return ok && r.Code == code
-}
-
 // TestSchemaReadTargetsTheEditedBlock: an edit reads the kind's schema at
 // the exact ref it pins; any other change at its repository and version.
 func TestSchemaReadTargetsTheEditedBlock(t *testing.T) {

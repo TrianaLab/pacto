@@ -516,4 +516,17 @@ func TestEntityDetail_Immutable(t *testing.T) {
 			}
 		})
 	}
+	t.Run("repository", func(t *testing.T) {
+		rq := filterFleet(t)
+		d1, err := rq.EntityDetail(KindRepository, acmeXKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := mustJSON(t, d1)
+		mutateDetail(d1)
+		d1.Entity.RepositoryFacts.Services[0], d1.Entity.RepositoryFacts.Owners[0] = "hacked", "hacked"
+		if d2, _ := rq.EntityDetail(KindRepository, acmeXKey); mustJSON(t, d2) != want {
+			t.Error("a second repository detail differs from the first (shared state leaked)")
+		}
+	})
 }

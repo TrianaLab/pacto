@@ -100,7 +100,8 @@ type DeclareRequest struct {
 	// Version, From and Detected are set only on an offering acceptance:
 	// the version the person publishes, the contribution ref the offering
 	// is accepted from, and the detection (k8s:<namespace>/<name>, or a
-	// file) whose installation key verifies From.
+	// file) whose installation key verifies From. An environment plan
+	// reads its ProviderConfigs from Detected to judge the targets.
 	Version, From, Detected string
 	// ContributionTrust is a contribution trust config (pacto.dev/evidence-trust/v1)
 	// whose grants verify From when no detection does.
@@ -432,7 +433,10 @@ type declarePlanner struct {
 	// offer is the offering an acceptance names, offering whether the plan
 	// is one, and offeringFrom the inferredFrom it records.
 	offer, offeringFrom string
-	offering            bool
+	// clusterInferred: the contribution's record infers that the offering
+	// produces a cluster, which the accepted pacto.yaml then declares.
+	clusterInferred bool
+	offering        bool
 }
 
 func (pl *declarePlanner) run(ctx context.Context) (*declaration, error) {

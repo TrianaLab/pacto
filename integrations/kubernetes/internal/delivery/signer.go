@@ -185,6 +185,9 @@ func ProvisionIntentVerifier(own delivery.TrustedKey, file, clusterUID string) (
 const (
 	ProvisionSignerFile      = "provision-signer.yaml"
 	ProvisionRecordTrustFile = "records-trust.yaml"
+	// ProvisionHandoffTrustFile is written by the hub's promoter, not the
+	// recorder (PublishMemberHandoff); the recorder keeps it.
+	ProvisionHandoffTrustFile = "member-handoff.yaml"
 )
 
 // PublishProvisionSigner writes the recorder's own public identity (own: its
@@ -212,9 +215,43 @@ func PublishProvisionSigner(ctx context.Context, c client.Client, namespace, nam
 		return c.Create(ctx, cm)
 	case err != nil:
 		return err
-	case maps.Equal(cm.Data, data):
+	}
+	if v, ok := cm.Data[ProvisionHandoffTrustFile]; ok {
+		data[ProvisionHandoffTrustFile] = v
+	}
+	if maps.Equal(cm.Data, data) {
 		return nil
 	}
 	cm.Data = data
+	return c.Update(ctx, cm)
+}
+
+// PublishMemberHandoff writes keys, the recorder keys of the members a hub
+// approved scoped to their hand-off streams (delivery.MemberHandoffKeys), as
+// ProvisionHandoffTrustFile into the recorder's ConfigMap namespace/name, and
+// only that entry, only when it differs; with no key the entry is removed.
+// An absent ConfigMap is left for the recorder to create: there is no
+// adapter to tell yet.
+func PublishMemberHandoff(ctx context.Context, c client.Client, namespace, name string, keys []delivery.TrustedKey) error {
+	cm := &corev1.ConfigMap{}
+	if err := c.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, cm); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	old, had := cm.Data[ProvisionHandoffTrustFile]
+	if len(keys) == 0 {
+		if !had {
+			return nil
+		}
+		delete(cm.Data, ProvisionHandoffTrustFile)
+		return c.Update(ctx, cm)
+	}
+	raw, _ := json.Marshal(delivery.TrustConfig{Keys: keys}) // strings only; marshalling cannot fail
+	if had && old == string(raw) {
+		return nil
+	}
+	if cm.Data == nil {
+		cm.Data = map[string]string{}
+	}
+	cm.Data[ProvisionHandoffTrustFile] = string(raw)
 	return c.Update(ctx, cm)
 }

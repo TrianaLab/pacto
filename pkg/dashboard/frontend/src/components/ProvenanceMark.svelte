@@ -23,8 +23,9 @@
 
 <style>
   .prov-mark { display: inline-flex; flex-shrink: 0; }
-  /* A `from` path is one long token; the tip breaks it anywhere instead of overflowing. */
-  .prov-mark :global(.prov-tip) { overflow-wrap: anywhere; }
+  /* A `from` path is one long token; the tip breaks it anywhere instead of overflowing.
+     A caller's line break (an imported block's import lines) starts a new line. */
+  .prov-mark :global(.prov-tip) { overflow-wrap: anywhere; white-space: pre-line; }
   /* By default the tip grows leftward from the button's right edge and stays inside a
      narrow viewport (the page clips horizontal overflow); on opening it takes the side
      with more room (prov-right) and at most that room (--prov-room). */

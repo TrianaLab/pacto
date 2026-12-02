@@ -155,3 +155,27 @@ func verifyReferrers(ctx context.Context, reg Registry, verify BundleVerifier, r
 	}
 	return errors.New("no signature verifies: " + strings.Join(why, "; "))
 }
+
+// Attach writes body as a referrer of repo@digest of artifactType, named by
+// its write-once tag too on a registry without the Referrers API, and
+// returns the referrer's digest. Sign it with SignDigest.
+func Attach(ctx context.Context, reg Registry, artifactType string, body []byte, repo, digest string) (string, error) {
+	h, err := v1.NewHash(digest)
+	if err != nil {
+		return "", err
+	}
+	head, err := reg.Head(ctx, repo+"@"+digest)
+	if err != nil || head == nil {
+		return "", fmt.Errorf("reading %s@%s back: %v", repo, digest, err)
+	}
+	mode, err := reg.Mode(ctx, repo, digest)
+	if err != nil {
+		return "", err
+	}
+	subject := v1.Descriptor{MediaType: types.MediaType(head.MediaType), Size: head.Size, Digest: h}
+	img, art := referrerArtifact(artifactType, body, subject, nil)
+	if err := writeReferrer(ctx, reg, mode, repo, digest, img, art); err != nil {
+		return "", err
+	}
+	return art.ManifestDesc.Digest.String(), nil
+}

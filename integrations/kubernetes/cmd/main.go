@@ -31,6 +31,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/tuf"
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
@@ -67,9 +68,11 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/nodeagent"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/observer"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/offeringpublish"
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/producerinstaller"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/scope"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/targetsnapshot"
+	"github.com/trianalab/pacto/v4/pkg/block"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v4/pkg/detect"
@@ -133,6 +136,7 @@ type options struct {
 	dashboardBackstageURL    string
 	dashboardBackstageToken  dashboard.KeyRef
 	dashboardStatsRegistry   string
+	dashboardBadges          string
 	dashboardIndex           string
 	dashboardDeliveryNS      string
 	dashboardDeliveryTrust   dashboard.KeyRef
@@ -181,12 +185,20 @@ type options struct {
 	inventory    detection.InventoryConfig
 	chartVersion string
 	// allowed are the installation's lists (--allowed-*), nil when none was given.
-	allowed              *pvalidation.AllowedLists
-	crossplaneOfferings  bool
-	adapter              adapterOptions
-	idpInstalls          idpinstalls.Installer
-	registryPullSecret   string
-	registryPushPrefixes []string
+	allowed *pvalidation.AllowedLists
+	// blocks is the trust list --blocks-file names (blocks.publishers and
+	// blocks.catalogs): empty, and still read, when none is given.
+	blocks              block.Trust
+	crossplaneOfferings bool
+	adapter             adapterOptions
+	producerInstaller   installerOptions
+	// providerConfigResources and allowStaticCredentials are
+	// --provider-config-resources and --allow-static-credentials.
+	providerConfigResources []schema.GroupResource
+	allowStaticCredentials  []string
+	idpInstalls             idpinstalls.Installer
+	registryPullSecret      string
+	registryPushPrefixes    []string
 
 	memberRequests          bool
 	memberAllowServices     string
@@ -362,6 +374,9 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 			"which the dashboard sends only to --dashboard-backstage-url; the operator never reads it.")
 	fs.StringVar(&o.dashboardBackstageToken.Key, "dashboard-backstage-token-key", "token",
 		"Key of the reader token in that Secret.")
+	fs.StringVar(&o.dashboardBadges, "dashboard-badges", "",
+		"Comma-separated owners or services whose README badges the dashboard serves: team:NAME, dri:NAME or service:NAME; "+
+			"empty serves none.")
 	fs.StringVar(&o.dashboardStatsRegistry, "dashboard-stats-registry", "",
 		"Stats repository the dashboard's Metrics page reads run records from, with the dashboard's OCI credentials; "+
 			"empty: the page explains how to turn recording on.")
@@ -541,10 +556,43 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 		"The chart version this operator was installed with, advertised in the detected ConfigMap so a generated "+
 			"member install pins the same chart.")
 	delivery.BindAllowed(fs, &o.allowed)
+	fs.Func("blocks-file", "The trust list (blocks.yaml of the ConfigMap <fullname>-blocks): the publishers and catalogs "+
+		"this installation trusts, advertised in the detected ConfigMap. Without it no publisher is trusted.",
+		func(path string) error {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			o.blocks, err = block.ParseTrust(raw)
+			return err
+		})
 	fs.BoolVar(&o.crossplaneOfferings, "crossplane-offerings", true,
 		"Push each Crossplane XRD as an inferred offering to <registry>/pacto-inferred/crossplane-<clusterID>/services. "+
 			"Needs --registry and a cluster-wide operator; the operator only reads XRDs and Compositions.")
+	fs.Func("provider-config-resources",
+		"Comma-separated ProviderConfig resources, written <group>/<resource>, the operator reads to check the targets "+
+			"of environment offerings (idp.environments.providerConfigResources): only each one's name and "+
+			"spec.credentials.source, never a Secret. Empty reads none, so every target reads unknown.",
+		func(v string) error {
+			for _, r := range commaList(v) {
+				group, resource, ok := strings.Cut(strings.TrimSpace(r), "/")
+				if !ok || group == "" || resource == "" {
+					return fmt.Errorf("%q is not <group>/<resource>", r)
+				}
+				o.providerConfigResources = append(o.providerConfigResources,
+					schema.GroupResource{Group: group, Resource: resource})
+			}
+			return nil
+		})
+	fs.Func("allow-static-credentials",
+		"Comma-separated ProviderConfig names that may use static keys under profile idp "+
+			"(idp.environments.allowStaticCredentials); each reads as a risk.",
+		func(v string) error {
+			o.allowStaticCredentials = append(o.allowStaticCredentials, commaList(v)...)
+			return nil
+		})
 	bindAdapterFlags(fs, &o.adapter)
+	bindInstallerFlags(fs, &o.producerInstaller)
 	bindIdpInstallFlags(fs, &o.idpInstalls)
 	fs.BoolVar(&o.memberRequests, "member-requests", false,
 		"Take member requests: the elected leader reads this cluster's request stream in <registry>/pacto-targets and "+
@@ -930,6 +978,7 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		BackstageURL:          o.dashboardBackstageURL,
 		BackstageToken:        o.dashboardBackstageToken,
 		StatsRegistry:         o.dashboardStatsRegistry,
+		Badges:                commaList(o.dashboardBadges),
 		Index:                 dashboardIndex(o.dashboardIndex, inst),
 		DeliveryTrust:         o.dashboardDeliveryTrust,
 		Repositories:          o.dashboardRepositories,
@@ -1007,7 +1056,88 @@ func addComponents(mgr ctrl.Manager, o *options, namespace string, kc, loaderKC 
 		return fmt.Errorf("failed to add evidence reconciler: %w", err)
 	}
 
+	if err := addProducerInstaller(mgr, o, namespace, evidenceCfg); err != nil {
+		return err
+	}
 	return addNodeAgent(mgr, o, namespace)
+}
+
+// installerOptions are the producer installer flags (profile idp).
+type installerOptions struct {
+	auto       bool
+	image      string
+	publishers string
+	resources  component.Resources
+}
+
+func bindInstallerFlags(fs *flag.FlagSet, p *installerOptions) {
+	fs.BoolVar(&p.auto, "producer-installer-auto", false,
+		"Profile idp: run the producer installer Deployment only while "+evidence.PackagesAPI+" is served. It installs the "+
+			"verified producers that name this cluster. Off removes the Deployment, never a package.")
+	fs.StringVar(&p.image, "producer-installer-image", "",
+		"The delivery image the installer runs (/producer-installer). Required with --producer-installer-auto.")
+	fs.StringVar(&p.publishers, "producer-installer-publishers", "",
+		"The ConfigMap, in the operator's namespace, the chart renders with the signers trusted for producer. "+
+			"Required with --producer-installer-auto.")
+	bindResourceFlags(fs, &p.resources, "producer-installer", "producer installer")
+}
+
+// addProducerInstaller adds the producer installer gate: on under --producer-installer-auto, else an Off one that
+// removes the Deployment an earlier configuration applied (none without OPERATOR_DEPLOYMENT_NAME). The operator
+// reads the trusted publishers and the verified producers, and writes the accepted ConfigMap; the installer writes
+// neither.
+func addProducerInstaller(mgr ctrl.Manager, o *options, namespace string, cfg evidence.Config) error {
+	p, fullname := o.producerInstaller, os.Getenv("OPERATOR_DEPLOYMENT_NAME")
+	in := &evidence.Installer{Reader: mgr.GetAPIReader(), Client: mgr.GetClient(), Config: cfg, Fullname: fullname,
+		Image: p.image, Registry: o.registry, Served: detection.ServedFor(mgr.GetConfig()), Resources: p.resources,
+		Off: !p.auto}
+	switch {
+	case !p.auto && fullname == "":
+		return nil
+	case !p.auto:
+		return mgr.Add(in)
+	case p.image == "" || p.publishers == "" || o.registry == "" || fullname == "":
+		return errors.New("--producer-installer-auto needs --producer-installer-image, --producer-installer-publishers, " +
+			"--registry and OPERATOR_DEPLOYMENT_NAME")
+	case component.HasLatestTag(p.image):
+		return fmt.Errorf("producer installer image must not use 'latest' tag: %s", p.image)
+	}
+	if err := p.resources.Validate("producer installer"); err != nil {
+		return err
+	}
+	key, err := installkey.Read(context.Background(), mgr.GetAPIReader(), namespace, installkey.SecretName(fullname))
+	if err != nil {
+		return err
+	}
+	in.Key = key
+	publicGood, err := signing.PublicGoodRootReadOnly(tuf.DefaultMirror)
+	if err != nil {
+		return err
+	}
+	runner := &producerinstaller.Runner{Log: ctrl.Log.WithName("producer-installer")}
+	in.Packages = func(ctx context.Context, id string) ([]string, error) {
+		cm := &corev1.ConfigMap{}
+		if err := mgr.GetAPIReader().Get(ctx, client.ObjectKey{Namespace: namespace, Name: p.publishers}, cm); err != nil {
+			return nil, err
+		}
+		rules, err := producerinstaller.ParsePublishers([]byte(cm.Data[evidence.PublishersFile]))
+		if err != nil {
+			return nil, err
+		}
+		// The installer verifies with the same root: the chart's trusted root, else public-good Sigstore.
+		tm := publicGood
+		if raw := strings.TrimSpace(cm.Data[evidence.TrustedRootFile]); raw != "" {
+			if tm, err = root.NewTrustedRootFromJSON([]byte(raw)); err != nil {
+				return nil, fmt.Errorf("the producer trusted root: %w", err)
+			}
+		}
+		if err := runner.UseRegistry(o.registry, authn.DefaultKeychain, oci.EnvInsecureRegistries(), tm); err != nil {
+			return nil, err
+		}
+		runner.Publishers = rules
+		return runner.Packages(ctx, id)
+	}
+	return mgr.Add(in)
 }
 
 // newDetector is the operator's detector, nil without OPERATOR_DEPLOYMENT_NAME. It sets lastDetected to the
@@ -1018,7 +1148,8 @@ func newDetector(mgr ctrl.Manager, o *options, namespace string, ident kubeclust
 		nil, lastPush.Load, detection.Readers{GatewayLogs: o.egressGatewayLogs, KernelEvidence: o.enableKernelEvidence,
 			ServiceEntries: servesServiceEntries(mgr), CiliumPolicies: servesCiliumPolicies(mgr),
 			Managed: detection.ManagedFor(mgr.GetConfig()), TerraformStates: o.terraformStates,
-			CloudInventory: o.cloudInventory, WorkloadIdentity: o.workloadIdentity})
+			CloudInventory: o.cloudInventory, WorkloadIdentity: o.workloadIdentity,
+			ProviderConfigResources: o.providerConfigResources, AllowStaticCredentials: o.allowStaticCredentials})
 	if d != nil {
 		lastDetected = d.Last
 	}
@@ -1105,6 +1236,13 @@ type adapterOptions struct {
 	image, records, trust string
 	providerRepos         string
 	resources             component.Resources
+	// hubPublicURL and hubPublicCA are what a member environment dials the
+	// hub at and the ConfigMap it reads the hub's CAs from there.
+	hubPublicURL, hubPublicCA string
+	// memberRecorderKey and memberEvidenceTrust name the Secrets the
+	// organization provisions next to each produced cluster for its own
+	// provider adapter.
+	memberRecorderKey, memberEvidenceTrust string
 }
 
 func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
@@ -1123,6 +1261,19 @@ func bindAdapterFlags(fs *flag.FlagSet, a *adapterOptions) {
 		"Comma-separated provider repositories the adapter's key may report ResourceProvisioned on; "+
 			"empty is the installation registry.")
 	bindResourceFlags(fs, &a.resources, "crossplane-adapter", "Crossplane provider adapter")
+	fs.StringVar(&a.hubPublicURL, "hub-public-url", "",
+		"With --crossplane-adapter-auto: the https:// URL a cluster an environment offering produces dials this hub at, "+
+			"written to the EnvironmentConfig pacto-member-baseline the composition reads.")
+	fs.StringVar(&a.hubPublicCA, "hub-public-ca-configmap", "",
+		"With --crossplane-adapter-auto: the name of the ConfigMap holding ca.crt for --hub-public-url that the "+
+			"organization provisions in a produced cluster; empty means the hub's certificate chains to a public CA.")
+	fs.StringVar(&a.memberRecorderKey, "hub-member-recorder-key-secret", "",
+		"With --crossplane-adapter-auto: the name of the Secret (key key.pem, a PKCS#8 PEM Ed25519 key) the "+
+			"organization provisions next to each produced cluster for its member recorder; empty means a produced "+
+			"cluster provisions nothing.")
+	fs.StringVar(&a.memberEvidenceTrust, "hub-member-evidence-trust-secret", "",
+		"With --crossplane-adapter-auto: the name of the Secret of trusted producer public keys the organization "+
+			"provisions next to each produced cluster for its member Evidence Server.")
 }
 
 // evidenceComponents are the Evidence Server's gate and URL (evidenceGate) and the provider adapter (newAdapter).
@@ -1163,7 +1314,27 @@ func newAdapter(mgr ctrl.Manager, o *options) (*evidence.Adapter, error) {
 	return &evidence.Adapter{Fullname: fullname, Image: a.image, RecordsRepository: a.records,
 		RecorderTrust: client.ObjectKey{Namespace: ns, Name: name}, Registry: o.registry,
 		ProviderRepos: strings.FieldsFunc(a.providerRepos, func(r rune) bool { return r == ',' }),
-		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources}, nil
+		Served:        detection.ServedFor(mgr.GetConfig()), Resources: a.resources, Baseline: memberBaseline(o)}, nil
+}
+
+// memberBaseline is what a cluster an environment offering produces reads
+// to install its member Pacto: names and public values only. The pull
+// Secret is named as the organization provisions it there, without the
+// hub's namespace. The policy signers are public keys, carried with the
+// policy so the member verifies the same policy: the member chart refuses a
+// policy without them. ownerCheck fails startup on a signers file that
+// cannot be read, so the read error is not repeated here.
+func memberBaseline(o *options) *evidence.MemberBaseline {
+	_, pull, _ := strings.Cut(o.registryPullSecret, "/")
+	var signers []byte
+	if o.publishersPolicy != "" {
+		signers, _ = os.ReadFile(o.policySigners)
+	}
+	return &evidence.MemberBaseline{HubURL: o.adapter.hubPublicURL, Registry: o.registry,
+		CAConfigMap: o.adapter.hubPublicCA, ChartVersion: o.chartVersion, RegistryPullSecret: pull,
+		PublishersRegistry: o.publishersRegistry, PublishersDefaultBranch: o.publishersBranch,
+		PublishersPolicy: o.publishersPolicy, PublishersPolicySigners: string(signers), TrustedRoot: o.trustedRoot != "",
+		RecorderKeySecret: o.adapter.memberRecorderKey, EvidenceTrustSecret: o.adapter.memberEvidenceTrust}
 }
 
 // evidenceGate is the Evidence Server's gate under --evidence-server-auto (nil otherwise) and the URL the
@@ -1262,7 +1433,7 @@ func addPublishers(mgr ctrl.Manager, o *options, namespace string, ident kubeclu
 		return nil, nil, err
 	}
 	inst := &detect.Installation{Profile: profiles, ChartVersion: o.chartVersion, Member: o.hubURL != "",
-		Allowed: allowedAd(o.allowed)}
+		Allowed: allowedAd(o.allowed), Blocks: &o.blocks}
 	// The publisher starts after setup, so it reads intake as addIntake left it: nil while requests are off.
 	var intake *member.Intake
 	key, offerings, err := addTargetSnapshot(mgr, o, namespace, ident, evidenceURL, kc, inst, linked,

@@ -117,6 +117,10 @@ func TestMemberPlacementPolicyOverrides(t *testing.T) {
 	if placedUIDs(p) != "eu-prod" || p.Source != delivery.PlacementFromPolicy || p.ConfirmedBy != "" || p.Placed[0].Evidence != "placement rule eu-only" {
 		t.Fatalf("%+v", p)
 	}
+	// A policy with no rule for the environment leaves advertised placement in charge.
+	if p := delivery.MemberPlacement(pol, members(), billing, "staging", nil); p.Source != delivery.PlacementUnconfirmed || len(p.Placed) != 0 {
+		t.Fatalf("no matching rule: %+v", p)
+	}
 }
 
 func TestMemberPlacementRemovedNeverPlaced(t *testing.T) {

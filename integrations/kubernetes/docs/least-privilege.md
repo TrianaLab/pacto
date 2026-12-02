@@ -120,3 +120,32 @@ ConfigMap in the release namespace that the operator mounts, so the operator
 needs no read in the delivery namespace to advertise it. Set
 `delivery.remote.enabled=false` to drop the Operation, review and ConfigMap
 grants.
+
+## Producer installer
+
+Under profile idp, with `registry` set and Crossplane's package API served,
+the chart runs the [producer installer](../../producers.md#install-a-producer)
+as its own Deployment under the ServiceAccount
+`<fullname>-producer-installer`. It is the only Pacto identity that writes
+Crossplane packages, and it grants:
+
+- `create`, `update`, `patch`, `delete` and read on six resources: the
+  `providers`, `functions`, `configurations` and `deploymentruntimeconfigs`
+  of `pkg.crossplane.io` and the `compositeresourcedefinitions` and
+  `compositions` of `apiextensions.crossplane.io`;
+- `get` by name on the accepted ConfigMap the operator writes.
+
+Two admission policies bound it. `<fullname>-producer-installer-accepted`
+admits only labelled objects, packages with dependency resolution off and
+the packages the operator saw verified for this cluster.
+`<fullname>-producer-installer-composed-access` refuses any RBAC, admission,
+CRD, certificate signing, Namespace or ServiceAccount object that Crossplane
+composes or that a provider Pacto installed writes.
+
+```yaml
+producers:
+  installer:
+    enabled: true          # false removes the Deployment and keeps every package
+    publishers:            # the signers trusted for the kind producer; empty installs nothing
+      - {name: platform, issuer: https://accounts.google.com, subject: '^ana@acme\.io$'}
+```

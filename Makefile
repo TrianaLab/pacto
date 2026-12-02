@@ -17,7 +17,7 @@ endif
 
 IMAGE := ghcr.io/trianalab/pacto/dashboard
 
-.PHONY: build test test-integration test-fleet-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
+.PHONY: build test test-integration test-fleet-budgets test-ociindex-budgets test-registry-conformance test-acceptance-local test-acceptance-compose perf-envtest \
         test-acceptance-compose-selftest \
         test-browser test-browser-layout-full test-browser-live test-browser-compose docs-screenshots \
         e2e coverage lint check-section clean docs docs-build docs-demo demo-preview-clean gen-cli-docs gen-agent-context docker-build docker-run \
@@ -68,6 +68,12 @@ test-fleet-budgets:
 	CGO_ENABLED=0 go test ./pkg/dashboard -run 'TestFleetMapBudget|TestFleetRelatedBudget' -count=1 -v
 	CGO_ENABLED=0 go test ./internal/mcp -run TestAgentBudget -count=1 -v
 	CGO_ENABLED=0 go test ./internal/cli -run TestAgentBudgetCLI -count=1 -v -timeout 30m
+
+# The registry index's p95 budgets (pkg/ociindex/testdata/scale-budgets.json)
+# over 1,000,000 referrers of 10,000 objects in three fake registries: the
+# initial walk, a delta and a first page. Nightly, in layout-full.yml.
+test-ociindex-budgets:
+	CGO_ENABLED=0 go test -tags ociindex_scale ./pkg/ociindex -run TestScaleBudgets -count=1 -v -timeout 30m
 
 # Level 2 — integration. The CLI driven IN PROCESS against a real in-process OCI
 # registry and a real plugin binary on PATH: several real components wired

@@ -221,7 +221,8 @@ func deliveryEnv(cfg Config) []*corev1ac.EnvVarApplyConfiguration {
 	var env []*corev1ac.EnvVarApplyConfiguration
 	for _, kv := range [][2]string{{"PACTO_DASHBOARD_DELIVERY_NAMESPACE", cfg.DeliveryNamespace},
 		{"PACTO_DASHBOARD_DELIVERY_TRUST", trust}, {"PACTO_DASHBOARD_MIRA_URL", cfg.MiraURL},
-		{"PACTO_STATS_REGISTRY", cfg.StatsRegistry}, {"PACTO_DASHBOARD_INDEX", cfg.Index}} {
+		{"PACTO_STATS_REGISTRY", cfg.StatsRegistry}, {"PACTO_DASHBOARD_INDEX", cfg.Index},
+		{"PACTO_DASHBOARD_BADGES", strings.Join(cfg.Badges, ",")}} {
 		if kv[1] != "" {
 			env = append(env, corev1ac.EnvVar().WithName(kv[0]).WithValue(kv[1]))
 		}

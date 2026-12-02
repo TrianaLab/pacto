@@ -164,6 +164,12 @@ func newReferrer(artifactType string, configType types.MediaType, config []byte,
 	}
 }
 
+// Blob is body as a standalone artifact of artifactType with annotations,
+// for a small signed record such as a data source.
+func Blob(artifactType string, body []byte, annotations map[string]string) Artifact {
+	return newArtifact(artifactType, types.MediaType(artifactType), []byte("{}"), types.MediaType(artifactType), body, annotations, nil)
+}
+
 // referrerArtifact is body (an SBOM, the images record) as a referrer of
 // subject. The config media type is the artifact type too, so a registry
 // that reports a referrer's type from its config (older ones do) lists it
@@ -233,9 +239,20 @@ func loadChart(dir string, annotations map[string]string) (Artifact, error) {
 	if err != nil {
 		return nil, err
 	}
-	meta, err := chartMetadata(tgz)
+	img, err := ChartArtifact(tgz, annotations)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(tgzs[0]), err)
+	}
+	return img, nil
+}
+
+// ChartArtifact is the packaged chart tgz as an OCI Helm chart: its
+// Chart.yaml as the config, the tgz as the one layer, annotations on the
+// manifest. The same tgz always gives the same digest.
+func ChartArtifact(tgz []byte, annotations map[string]string) (v1.Image, error) {
+	meta, err := chartMetadata(tgz)
+	if err != nil {
+		return nil, err
 	}
 	return newArtifact("", HelmConfigType, meta, HelmLayerType, tgz, annotations, nil), nil
 }

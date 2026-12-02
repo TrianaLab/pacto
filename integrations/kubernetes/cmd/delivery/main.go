@@ -53,6 +53,7 @@ import (
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/delivery"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/runstats"
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/storagemigrate"
+	"github.com/trianalab/pacto/v4/pkg/contract"
 	core "github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/kubecluster"
 	"github.com/trianalab/pacto/v4/pkg/oci"
@@ -167,6 +168,10 @@ func runPromoter(args []string) error {
 		"The members' target snapshot repository (<registry>/pacto-targets). A rung whose upstream rung runs on "+
 			"another member follows that member's Stage stream once this cluster's own approvers vouch for it. "+
 			"Empty follows none.")
+	handoffCM := fs.String("handoff-configmap", "",
+		"On a hub, the recorder's identity ConfigMap (namespace/name) the promoter writes the recorder keys of the "+
+			"members it approved into, each scoped to its hand-off stream, for the provider adapter. Empty, on a "+
+			"member or without --targets-repository: none.")
 	ladderRepo := fs.String("ladder-repository", "",
 		"The approvals repository (host/path) people push signed installation ladder confirmations to. "+
 			"Empty reads none, so only the declared installation ladder holds.")
@@ -181,6 +186,12 @@ func runPromoter(args []string) error {
 	retireAfter := fs.Duration("environment-retire-after", delivery.DefaultRetireAfter,
 		"How long a Stage Pacto created is kept after its environment leaves the installation ladder or the "+
 			"contract, or a temporary environment expires, before Pacto retires it.")
+	provisionEnvironments := fs.Bool("environment-provision", false,
+		"Raise the provision operation of each environment an accepted revision or a rung declares on an offering "+
+			"(profile idp): create, update, and retire it once it expires or nothing declares it.")
+	envOfferings := fs.String("environment-offerings", "",
+		"A file (YAML) of the rungs of the installation ladder an accepted offering builds, by rung name: "+
+			"{ref, compatibility, values}. Empty builds none.")
 	sink := fs.String("cdevents-sink", "", "A URL to POST a CDEvent to when a Stage Pacto created from the "+
 		"installation ladder is created or deleted (environment.created, environment.deleted), best effort.")
 	linked := fs.String("linked-configmap", "",
@@ -199,6 +210,10 @@ func runPromoter(args []string) error {
 		return err
 	}
 	if err := checkAppliers(*createAppliers, *deployerRole); err != nil {
+		return err
+	}
+	rungs, err := environmentOfferings(*envOfferings)
+	if err != nil {
 		return err
 	}
 
@@ -237,10 +252,15 @@ func runPromoter(args []string) error {
 	if cluster.Infra, cluster.Discovery, err = infra(mgr); err != nil {
 		return err
 	}
+	cluster.Place = delivery.OwnPlace(clusterID, *member, mgr.GetClient())
 	cluster.Members = delivery.PeerMembers(peerOptions(*targetsRepo, clusterID, *member, policy, mgr.GetClient(),
 		keychain, insecure))
 	peers, err := followUpstream(&cluster, mgr, *targetsRepo, *upstreamTrust, clusterID, policy, keychain, insecure)
 	if err != nil {
+		return err
+	}
+	if err := addMemberHandoff(mgr, *handoffCM, *member, peerOptions(*targetsRepo, clusterID, *member, policy,
+		mgr.GetClient(), keychain, insecure)); err != nil {
 		return err
 	}
 	pubs, rootJSON, err := publishers(*pubRegistry, *pubBranch, *pubRoot, keychain, insecure, *resync)
@@ -265,7 +285,7 @@ func runPromoter(args []string) error {
 		RecordOptions: recordOpts, Registry: *registry, Cluster: cluster,
 		Accepted: pubs.NewestAccepted, Placement: pubs.VerifiedPlacement, Peers: peers,
 		CreateAppliers: *createAppliers, DeployerRole: *deployerRole, CreateNamespaces: *createNamespaces,
-		TrustedRoot: rootJSON,
+		TrustedRoot: rootJSON, EnvironmentOfferings: rungs, ProvisionEnvironments: *provisionEnvironments,
 		RetireAfter: *retireAfter, CDEvents: cdevents(*sink, clusterID),
 		//nolint:staticcheck // TODO: migrate to mgr.GetEventRecorder(), as cmd/main.go
 		Events: mgr.GetEventRecorderFor("pacto-delivery")}
@@ -295,6 +315,19 @@ func runPromoter(args []string) error {
 	return startPromoter(mgr, user)
 }
 
+// addJoinProvisioner runs j, reading the provisioning reports of the
+// Evidence Server at evidenceURL, when both it and j's targets repository
+// are set: the recorder then joins the clusters environment offerings
+// produce.
+func addJoinProvisioner(mgr ctrl.Manager, j *delivery.JoinProvisioner, evidenceURL string) error {
+	if j.Repository == "" || evidenceURL == "" {
+		return nil
+	}
+	j.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
+	j.Now, j.Log = time.Now, ctrl.Log.WithName("join-provisioner")
+	return mgr.Add(j)
+}
+
 // namespacedName parses namespace/name; empty is the zero name.
 func namespacedName(s string) (types.NamespacedName, error) {
 	ns, name, ok := strings.Cut(s, "/")
@@ -312,6 +345,19 @@ func provisionSources(c *delivery.Cluster, pubs *delivery.Publishers, evidenceUR
 	if evidenceURL != "" {
 		c.Provisioned = delivery.EvidenceProvisioned(evidenceURL, &http.Client{Timeout: 10 * time.Second})
 	}
+}
+
+// environmentOfferings reads the rungs an offering builds from the file at
+// path; none when path is empty.
+func environmentOfferings(path string) (map[string]contract.EnvironmentOffering, error) {
+	if path == "" {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return core.ParseEnvironmentOfferings(raw)
 }
 
 // checkAppliers refuses --environment-create-appliers without
@@ -421,6 +467,21 @@ func promoterPolicy(user, identities string) (string, core.ClassPolicy, error) {
 	return user, policy, err
 }
 
+// addMemberHandoff keeps the approved members' hand-off keys in ref (the
+// --handoff-configmap, namespace/name) on a hub that reads joins; nothing
+// on a member, without a targets repository or with no ref.
+func addMemberHandoff(mgr manager.Manager, ref string, member bool, o delivery.PeerOptions) error {
+	ns, name, ok := strings.Cut(ref, "/")
+	if !ok || member || o.Repository == "" {
+		return nil
+	}
+	c, err := client.New(mgr.GetConfig(), client.Options{})
+	if err != nil {
+		return err
+	}
+	return mgr.Add(&delivery.MemberHandoff{Peers: o, Client: c, Namespace: ns, Name: name})
+}
+
 // peerOptions read the members that joined this cluster from targets, the
 // --targets-repository: none when it is empty.
 func peerOptions(targets, clusterID string, member bool, policy core.ClassPolicy, c client.Client,
@@ -503,6 +564,12 @@ func runRecorder(args []string) error {
 	signerCM := fs.String("signer-configmap", "",
 		"namespace/name of the ConfigMap the recorder publishes its public identity and --trust-config in, "+
 			"for a provider adapter to verify this cluster's provision intents. Empty publishes none.")
+	targetsRepo := fs.String("targets-repository", "",
+		"The <registry>/pacto-targets repository members publish to: with --evidence-url, the recorder joins the "+
+			"cluster an environment offering produced as a member once the adapter reports it Ready, and removes it "+
+			"once its environment is retired. Empty joins none.")
+	evidenceURL := fs.String("evidence-url", "", "The Evidence Server whose provisioning reports bind a produced "+
+		"cluster's key (with --targets-repository). Empty joins none.")
 	zopts := zap.Options{}
 	zopts.BindFlags(fs)
 	_ = fs.Parse(args)
@@ -540,7 +607,11 @@ func runRecorder(args []string) error {
 		return err
 	}
 	approvalsRepo := cmp.Or(*approvals, *streams+"-approvals")
-	scope, keychain := writerScope(*registry, *streams, approvalsRepo)
+	writes := []string{*streams, approvalsRepo}
+	if *targetsRepo != "" {
+		writes = append(writes, *targetsRepo)
+	}
+	scope, keychain := writerScope(*registry, writes...)
 	store := &delivery.RecordStore{Streams: *streams, Approvals: approvalsRepo, Verify: verify,
 		Options: ocireferrer.Options{Keychain: keychain, Insecure: oci.EnvInsecureRegistries(), Scope: scope}}
 	// The registry reads the revision a provision renders, for the values
@@ -555,6 +626,11 @@ func runRecorder(args []string) error {
 		recorder.Events = &delivery.Events{Sink: *sink, Source: "/pacto-delivery/" + clusterID}
 	}
 	if err := recorder.SetupWithManager(mgr); err != nil {
+		return err
+	}
+	joins := &delivery.JoinProvisioner{Client: mgr.GetClient(), ClusterID: clusterID, Repository: *targetsRepo,
+		Registry: store.Options, Signer: signer, Verify: verify, Policy: policy}
+	if err := addJoinProvisioner(mgr, joins, *evidenceURL); err != nil {
 		return err
 	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {

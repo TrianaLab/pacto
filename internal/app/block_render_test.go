@@ -12,21 +12,23 @@ import (
 // TestOfferingRenderHostsItsProducer: a wrapped draft renders the
 // composite the adapter writes, labelled and with its deletion policy, and
 // the objects its Composition composes from it, owned by the composite and
-// patched from its parameters; the render checks pass on it.
+// patched from its parameters; the render checks pass on it. The objects
+// wrap renders here: a wrapped Helm release names its chart by repository,
+// so its producer is not inventoried and its plan is refused.
 func TestOfferingRenderHostsItsProducer(t *testing.T) {
 	k := NewService(nil, nil).BlockKernel()
-	p, err := k.PlanChange(t.Context(), wrapChange(2))
+	p, err := k.PlanChange(t.Context(), objectsWrapChange(2))
 	if err != nil || len(p.Render) < 2 {
 		t.Fatalf("%v %+v", err, p.Render)
 	}
 	xr := p.Render[0]
 	meta := xr["metadata"].(map[string]any)
 	if meta["labels"].(map[string]any)[block.LabelBlock] != "web" || meta["annotations"].(map[string]any)[block.AnnotationDeletionPolicy] != "Orphan" ||
-		xr["spec"].(map[string]any)["replicaCount"] != float64(2) || !strings.Contains(xr["apiVersion"].(string), "/") {
+		stringOf(xr["spec"].(map[string]any)["deployment-web"]) != `{"spec":{"replicas":2}}` || !strings.Contains(xr["apiVersion"].(string), "/") {
 		t.Fatalf("composite: %+v", xr)
 	}
 	composed := p.Render[1]["metadata"].(map[string]any)
-	if owners := composed["ownerReferences"].([]any); len(owners) != 1 || !strings.Contains(stringOf(p.Render[1]), "\"replicaCount\":2") {
+	if owners := composed["ownerReferences"].([]any); len(owners) != 1 || !strings.Contains(stringOf(p.Render[1]), "\"replicas\":2") {
 		t.Fatalf("composed: %s", stringOf(p.Render[1]))
 	}
 	rep := k.TestPlan(t.Context(), p, block.TestOptions{})

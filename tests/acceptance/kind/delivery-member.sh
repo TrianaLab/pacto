@@ -73,6 +73,8 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 # shellcheck source=tests/acceptance/kind/delivery-lib.sh
 source "$(dirname "$0")/delivery-lib.sh"
+# shellcheck source=tests/acceptance/kind/member-request-lib.sh
+source "$(dirname "$0")/member-request-lib.sh"
 
 CLUSTER="${KIND_CLUSTER:-pacto-member-hub}"
 MEMBER=pacto-member-us
@@ -447,25 +449,9 @@ add_signer() { # hub|member ISSUER ROOT_FILE
       --set-json "delivery.identities.signers=$SIGNERS_M" --wait --timeout 300s >/dev/null || fail "the member did not take the signer of $2"
   fi
 }
-# joinsign_person RUN WHERE SUBCOMMAND ARGS... — joinsign SUBCOMMAND as one person with
-# a Sigstore of its own: once it wrote its root, the run's signer is listed on
-# WHERE (member, both or none) and only then does it sign. Its output is in
-# $WORK/joinsign-RUN.log.
-joinsign_person() {
-  local run="$1" where="$2" cmd="$3"; shift 3
-  local root="$WORK/root-$run.json" ready="$WORK/ready-$run" log="$WORK/joinsign-$run.log" iss="https://idp-$run.acme.test" pid
-  DOCKER_CONFIG="$PUSH_CFG" "$JOINSIGN" "$cmd" -root "$root" -ready "$ready" -issuer "$iss" -registry "$REG/acme" -context "$CTX_H" "$@" \
-    > "$log" 2>&1 &
-  pid=$!
-  eventually 20 test -s "$root" || { cat "$log" >&2; fail "joinsign $cmd ($run) wrote no trusted root"; }
-  case "$where" in
-    both) add_signer member "$iss" "$root"; add_signer hub "$iss" "$root" ;;
-    member) add_signer member "$iss" "$root" ;;
-  esac
-  touch "$ready"
-  wait "$pid" || { cat "$log" >&2; fail "joinsign $cmd ($run) failed"; }
-  sed 's/^/  /' "$log"
-}
+# joinsign_run SUBCOMMAND ARGS... — joinsign against zot as the pusher, on the
+# hub's context; member-request-lib.sh's joinsign_person runs it.
+joinsign_run() { local cmd="$1"; shift; DOCKER_CONFIG="$PUSH_CFG" "$JOINSIGN" "$cmd" -registry "$REG/acme" -context "$CTX_H" "$@"; }
 
 # alice approves the member as `pacto cluster approve` does; her signer is
 # listed on the hub (which counts the record) and on the member (which

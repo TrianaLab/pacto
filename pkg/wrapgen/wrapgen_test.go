@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/producer"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 	"github.com/trianalab/pacto/v4/pkg/validation"
@@ -143,7 +144,7 @@ func TestWrapHelmReleaseDraft(t *testing.T) {
 		{Path: "image.tag"},
 	})
 	noFindings(t, f)
-	for _, name := range []string{pactoFile, schemaFile, xrdFile, compositionFile, docsFile} {
+	for _, name := range []string{pactoFile, schemaFile, xrdFile, compositionFile, docsFile, producersFile} {
 		eq(t, name+" written", len(d.Files[name]) > 0, true)
 	}
 	c := validBundle(t, d)
@@ -181,6 +182,18 @@ func eq(t *testing.T, what string, got, want any) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%s = %#v, want %#v", what, got, want)
+	}
+}
+
+// TestWrapProducersFileListsCreates: the producers file lists what the
+// composition creates, a Secret left out: no offering creates one through
+// creates.
+func TestWrapProducersFileListsCreates(t *testing.T) {
+	d, _ := Generate(objectsSource(t), []Choice{{Path: "deployment-web.spec.replicas", Tier: schemax.TierTunable, Minimum: ptr(1)}})
+	b, err := producer.ParseBinding(d.Files[producersFile])
+	if err != nil || !slices.Contains(b.Creates, producer.GVK{Group: "kubernetes.m.crossplane.io", Kind: "Object"}) || !slices.Contains(b.Creates, producer.GVK{Group: "apps", Kind: "Deployment"}) ||
+		slices.Contains(b.Creates, producer.GVK{Kind: "Secret"}) || len(producer.CheckBinding(b, nil)) != 0 {
+		t.Errorf("%+v %v", b, err)
 	}
 }
 

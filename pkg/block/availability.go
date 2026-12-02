@@ -52,43 +52,6 @@ func LadderBundles(ladder string, bundles []string, av Availability, err error) 
 	return out, nil
 }
 
-// ProducersCover (DM-11) refuses each environment the offering is
-// available in that no producer covers, with OfferingWithoutProducer at
-// producers.<env>. A producer that names no environment makes the offering
-// everywhere, so then the map is never read; a map that could not be read
-// is a note.
-func ProducersCover(offering string, producers []Requirement, read func() (Availability, error)) ([]refusal.Refusal, []Note) {
-	covered := map[string]bool{}
-	for _, p := range producers {
-		if len(p.Environments) == 0 {
-			return nil, nil
-		}
-		for _, e := range p.Environments {
-			covered[e] = true
-		}
-	}
-	if len(producers) == 0 {
-		return nil, nil
-	}
-	av, err := read()
-	if err != nil {
-		return nil, []Note{availabilityNote(ProducersFile, err)}
-	}
-	var out []refusal.Refusal
-	var seen []string
-	for _, ladder := range sortedLadders(av) {
-		for _, e := range av[ladder] {
-			if !slices.Contains(e.Offerings, offering) || covered[e.Name] || slices.Contains(seen, e.Name) {
-				continue
-			}
-			seen = append(seen, e.Name)
-			out = append(out, *refusal.New(refusal.OfferingWithoutProducer, "producers."+e.Name,
-				offering+" is available in "+e.Name+" and no producer in "+ProducersFile+" names it: add "+e.Name+" to a producer's environments"))
-		}
-	}
-	return out, nil
-}
-
 // sortedLadders is av's ladder names, sorted.
 func sortedLadders(av Availability) []string {
 	names := make([]string, 0, len(av))

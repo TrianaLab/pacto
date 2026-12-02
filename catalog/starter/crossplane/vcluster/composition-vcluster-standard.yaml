@@ -6,10 +6,11 @@
 # --default-service-account=default, so every HelmRelease names its own),
 # the vcluster chart from a Flux OCIRepository pinned by digest (vcluster
 # publishes no OCI chart, so the release mirrors its upstream archive byte
-# for byte, release/mirror/vcluster-chart) and its HelmRelease. Its kubeconfig is exported to
-# the Secret <name>-kubeconfig, key config, with the server
-# https://<name>.<namespace>.svc:443, and its service account tokens are
-# issued as https://<name>.<namespace>.svc. Once that release is Ready, a
+# for byte, release/mirror/vcluster-chart) and its HelmRelease. vcluster
+# exports its kubeconfig to the Secret <name>-vcluster-kubeconfig, key
+# config, with the server https://<name>.<namespace>.svc:443, and its
+# service account tokens are issued as https://<name>.<namespace>.svc. Once
+# that release is Ready, a
 # second HelmRelease installs the Pacto operator chart inside the virtual
 # cluster through that kubeconfig, with profile idp, Flux, the gateway and
 # cert-manager (the member baseline). A Usage keeps the vcluster until the
@@ -17,14 +18,48 @@
 # RoleBinding until the vcluster release is. The volume is kept when the vcluster is
 # deleted.
 #
-# The member chart is the host's: the composition reads chart, version and
-# the optional digest, insecure and values from the operator chart's
+# The XR's connection Secret, <environment>-kubeconfig with the key
+# kubeconfig, is composed from vcluster's export; <environment> is the XR's
+# label pacto.trianalab.io/environment, else its name. Under a Pacto hub the
+# composition also reads the hub's EnvironmentConfig pacto-member-baseline:
+# the member then dials the hub, publishes to its registry, trusts its
+# publishers, runs Crossplane for its own offerings and takes member
+# requests for its environment only: the member gets the hub's publisher
+# rule, its signed delivery policy with the policy signers' public keys and,
+# when the baseline names one (trustedRootRef.secret), the Sigstore trusted
+# root read from that Secret (key trusted_root.json) in the XR's namespace,
+# which the organization provisions there; the member's Pacto-created
+# OCIRepositories then verify against it (spec.verify.trustedRootSecretRef).
+# When the baseline also names the recorder key (recorderKeyRef.secret, key
+# key.pem) and the Evidence Server trust (evidenceTrustRef.secret) Secrets the
+# organization provisions in the XR's namespace, vcluster syncs both into the
+# member by name (pacto-delivery/pacto-recorder-key and
+# pacto-operator-system/pacto-operator-evidence-trust; the composition never
+# reads them), so the member's recorder, Evidence Server and provider adapter
+# run and it provisions its own offerings. The vcluster creates
+# pacto-delivery, so the synced key and the member chart never race for it.
+# A named trusted root that cannot be read composes nothing, condition
+# Composed False with reason TrustedRootUnread, so the member never trusts
+# other publishers than the hub. vcluster syncs the member's ConfigMaps
+# to the host namespace, so the composition reads the member's cluster id
+# and installation key from its pacto-operator-detected ConfigMap into
+# status.cluster: the identity Pacto joins the cluster by.
+#
+# The member chart is the host's, pulled from OCI by digest only: the
+# composition reads chart, digest (idp.member.chartDigest), insecure and
+# values from the operator chart's
 # ConfigMap pacto-operator-idp-member in pacto-operator-system (the chart
 # installed as release pacto-operator in that namespace), so the member runs
 # the host's operator version and this package names no operator release.
 # The baseline values win over the platform's values. Without the ConfigMap
-# it composes nothing, sets condition Composed to False with the reason and
-# the XR reads Ready False. Images are pinned by digest; the comments name
+# it composes nothing, sets condition Composed to False with the reason
+# MemberChartUnread and the XR reads Ready False; without a sha256 digest the
+# same with MemberChartUnpinned.
+#
+# The admin kubeconfig vcluster exports and its copy <environment>-kubeconfig
+# both live in the XR's namespace, the namespace Pacto writes composites to
+# and reads no Secret in; the only RoleBinding composed there binds the
+# installer ServiceAccount, which installs the vcluster and member charts. Images are pinned by digest; the comments name
 # the release each digest was read from.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
@@ -50,7 +85,9 @@ spec:
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}
             {{- $installer := printf "%s-installer" $name }}
-            {{- $kubeconfig := printf "%s-kubeconfig" $name }}
+            {{- $env := dig "metadata" "labels" "pacto.trianalab.io/environment" "" $xr }}
+            {{- $kubeconfig := printf "%s-kubeconfig" (default $name $env) }}
+            {{- $admin := printf "%s-vcluster-kubeconfig" $name }}
             {{- $issuer := printf "https://%s.%s.svc" $name $ns }}
             {{- /* vcluster 0.38.0: the OSS syncer and the Kubernetes images; the chart is the mirrored 0.38.0 archive below. */}}
             {{- $syncer := "ghcr.io/loft-sh/vcluster-oss:0.38.0@sha256:d8214360f7c1c62eabce0f15ca39d5a701b95bfb82b4a4bc0e9233f591e7f3d4" }}
@@ -60,24 +97,46 @@ spec:
             {{- $k8s := index $kubernetes $spec.kubernetesVersion }}
             {{- $syncerRepo := regexFind "^[^:]+" $syncer }}
             {{- $k8sRepo := regexFind "^[^:]+" $k8s }}
+            {{- $hub := dict }}
+            {{- with getExtraResources . "baseline" }}{{ $hub = dig "resource" "data" (dict) (index . 0) }}{{ end }}
+            {{- $rootSecret := dig "trustedRootRef" "secret" "" $hub }}
+            {{- $recorderKey := dig "recorderKeyRef" "secret" "" $hub }}
+            {{- $evidenceTrust := dig "evidenceTrustRef" "secret" "" $hub }}
+            {{- $provisions := and $env $recorderKey $evidenceTrust }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ExtraResources
             requirements:
               member: {apiVersion: v1, kind: ConfigMap, matchName: pacto-operator-idp-member, namespace: pacto-operator-system}
+              baseline: {apiVersion: apiextensions.crossplane.io/v1beta1, kind: EnvironmentConfig, matchName: pacto-member-baseline}
+              detected: {apiVersion: v1, kind: ConfigMap, matchLabels: {vcluster.loft.sh/managed-by: {{ $name | quote }}, vcluster.loft.sh/namespace: pacto-operator-system}, namespace: {{ $ns }}}
+              admin: {apiVersion: v1, kind: Secret, matchName: {{ $admin }}, namespace: {{ $ns }}}
+              {{- if $rootSecret }}
+              trustedRoot: {apiVersion: v1, kind: Secret, matchName: {{ $rootSecret | quote }}, namespace: {{ $ns }}}
+              {{- end }}
             {{- $reason := "" }}
             {{- $members := getExtraResources . "member" }}
             {{- $member := dict }}
             {{- if $members }}{{ $member = dig "resource" "data" (dict) (index $members 0) }}{{ end }}
+            {{- $trustedRoot := "" }}
+            {{- if $rootSecret }}{{ with getExtraResources . "trustedRoot" }}{{ $trustedRoot = dig "resource" "data" "trusted_root.json" "" (index . 0) | b64dec }}{{ end }}{{ end }}
+            {{- $reasons := dict
+                  "MemberChartUnread" "the member operator chart (ConfigMap pacto-operator-system/pacto-operator-idp-member) cannot be read"
+                  "MemberChartUnpinned" "the member operator chart has no sha256 digest (idp.member.chartDigest): the member is pulled by digest only"
+                  "TrustedRootUnread" (printf "the hub's Sigstore trusted root (Secret %s/%s, key trusted_root.json) cannot be read" $ns $rootSecret) }}
             {{- if not (dig "chart" "" $member) }}
             {{- $reason = "MemberChartUnread" }}
+            {{- else if not (regexMatch "^sha256:[0-9a-f]{64}$" (dig "digest" "" $member)) }}
+            {{- $reason = "MemberChartUnpinned" }}
+            {{- else if and $rootSecret (not $trustedRoot) }}
+            {{- $reason = "TrustedRootUnread" }}
             {{- end }}
             ---
             apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
             kind: ClaimConditions
             conditions:
               {{- if $reason }}
-              - {type: Composed, status: "False", reason: {{ $reason }}, message: "the member operator chart (ConfigMap pacto-operator-system/pacto-operator-idp-member) cannot be read"}
+              - {type: Composed, status: "False", reason: {{ $reason }}, message: {{ index $reasons $reason | quote }}}
               {{- else }}
               - {type: Composed, status: "True", reason: Composed}
               {{- end }}
@@ -97,7 +156,36 @@ spec:
             {{- end }}
             {{- end }}
             {{- $values := fromYaml (dig "values" "" $member) }}
-            {{- $baseline := dict "profile" "idp" "idp" (dict "flux" (dict "install" true) "gateway" (dict "install" true) "certManager" (dict "install" true)) }}
+            {{- $idp := dict "flux" (dict "install" true) "gateway" (dict "install" true) "certManager" (dict "install" true) }}
+            {{- $baseline := dict "profile" "idp" "idp" $idp }}
+            {{- $fromHub := dict }}
+            {{- if $hub }}
+            {{- $fromHub = dict "registry" (dig "registry" "" $hub) "registryPullSecret" (dig "registryPullSecret" "" $hub)
+                  "hub" (dict "url" (dig "hubURL" "" $hub) "caConfigMap" (dig "caConfigMap" "" $hub))
+                  "delivery" (dict "publishers" (dict "registry" (dig "publisherIdentities" "registry" "" $hub) "defaultBranch" (dig "publisherIdentities" "defaultBranch" "main" $hub)
+                    "policy" (dig "publisherIdentities" "policy" "" $hub) "policySigners" (dig "publisherIdentities" "policySigners" "" $hub) "trustedRoot" $trustedRoot)) }}
+            {{- end }}
+            {{- if $env }}
+            {{- $_ := set $idp "crossplane" (dict "install" true) }}
+            {{- $_ := set $baseline "delivery" (dict "remote" (dict "allow" (dict "environments" (list $env)))) }}
+            {{- end }}
+            {{- if $provisions }}
+            {{- $_ := set (get $baseline "delivery") "namespace" "pacto-delivery" }}
+            {{- $_ := set (get $baseline "delivery") "createNamespace" false }}
+            {{- $_ := set (get $baseline "delivery") "recorder" (dict "signing" (dict "ed25519" (dict "secretName" "pacto-recorder-key"))) }}
+            {{- $_ := set $baseline "evidence" (dict "trust" (dict "existingSecret" "pacto-operator-evidence-trust")) }}
+            {{- end }}
+            {{- $uid := "" }}
+            {{- $memberKey := "" }}
+            {{- range getExtraResources . "detected" }}
+            {{- if eq (dig "resource" "metadata" "annotations" "vcluster.loft.sh/object-name" "" .) "pacto-operator-detected" }}
+            {{- $detected := fromJson (dig "resource" "data" "detected.json" "{}" .) }}
+            {{- $uid = dig "cluster" "" $detected }}
+            {{- $memberKey = dig "installation" "snapshotKeyID" "" $detected }}
+            {{- end }}
+            {{- end }}
+            {{- $adminConfig := "" }}
+            {{- with getExtraResources . "admin" }}{{ $adminConfig = dig "resource" "data" "config" "" (index . 0) }}{{ end }}
             ---
             apiVersion: v1
             kind: ServiceAccount
@@ -194,9 +282,21 @@ spec:
                       limits: {cpu: "2", memory: 4Gi}
                     persistence:
                       volumeClaim: {size: 20Gi, retentionPolicy: Retain}
+                sync:
+                  toHost:
+                    configMaps: {all: true}
+                  {{- if $provisions }}
+                  fromHost:
+                    secrets:
+                      enabled: true
+                      mappings:
+                        byName:
+                          {{ printf "/%s" $recorderKey | quote }}: pacto-delivery/pacto-recorder-key
+                          {{ printf "/%s" $evidenceTrust | quote }}: pacto-operator-system/pacto-operator-evidence-trust
+                  {{- end }}
                 exportKubeConfig:
                   additionalSecrets:
-                    - {name: {{ $kubeconfig }}, server: {{ printf "https://%s.%s.svc:443" $name $ns | quote }}}
+                    - {name: {{ $admin }}, server: {{ printf "https://%s.%s.svc:443" $name $ns | quote }}}
                 experimental:
                   deploy:
                     vcluster:
@@ -204,6 +304,12 @@ spec:
                         apiVersion: v1
                         kind: Namespace
                         metadata: {name: {{ $ns }}}
+                        {{- if $provisions }}
+                        ---
+                        apiVersion: v1
+                        kind: Namespace
+                        metadata: {name: pacto-delivery}
+                        {{- end }}
                         ---
                         apiVersion: v1
                         kind: ServiceAccount
@@ -225,11 +331,7 @@ spec:
                 gotemplating.fn.crossplane.io/ready: {{ index $ready "member-source" | quote }}
             spec:
               url: {{ $member.chart }}
-              {{- with dig "digest" "" $member }}
-              ref: {digest: {{ . }}}
-              {{- else }}
-              ref: {tag: {{ dig "version" "" $member | quote }}}
-              {{- end }}
+              ref: {digest: {{ $member.digest }}}
               {{- if eq (dig "insecure" "" $member) "true" }}
               insecure: true
               {{- end }}
@@ -247,7 +349,7 @@ spec:
             spec:
               serviceAccountName: {{ $installer }}
               kubeConfig:
-                secretRef: {name: {{ $kubeconfig }}, key: config}
+                secretRef: {name: {{ $admin }}, key: config}
               dependsOn: [{name: {{ $name }}-vcluster}]
               releaseName: pacto-operator
               targetNamespace: pacto-operator-system
@@ -260,7 +362,7 @@ spec:
               upgrade:
                 crds: CreateReplace
               values:
-                {{- mergeOverwrite $values $baseline | toYaml | nindent 16 }}
+                {{- mergeOverwrite $values $fromHub $baseline | toYaml | nindent 16 }}
             ---
             apiVersion: protection.crossplane.io/v1beta1
             kind: Usage
@@ -289,12 +391,30 @@ spec:
               of: {apiVersion: {{ index $part 1 }}, kind: {{ index $part 0 }}, resourceRef: {name: {{ $installer }}}}
               by: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-vcluster}}
             {{- end }}
+            {{- if $adminConfig }}
+            ---
+            apiVersion: v1
+            kind: Secret
+            metadata:
+              name: {{ $kubeconfig }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: kubeconfig
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              kubeconfig: {{ $adminConfig }}
+            {{- end }}
             ---
             apiVersion: catalog.pacto.trianalab.io/v1
             kind: VCluster
             status:
               kubeconfigSecret: {{ $kubeconfig }}
-              oidcIssuer: {{ $issuer }}
+              cluster:
+                oidcIssuer: {{ $issuer }}
+                {{- if and $uid $memberKey }}
+                uid: {{ $uid | quote }}
+                memberKeyID: {{ $memberKey | quote }}
+                {{- end }}
               {{- with $spec.ttlHours }}
               {{- with $xr.metadata.creationTimestamp }}
               {{- $expires := toDate "2006-01-02T15:04:05Z07:00" . | dateModify (printf "+%dh" (int $spec.ttlHours)) }}

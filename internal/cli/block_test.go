@@ -35,7 +35,7 @@ func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error)
 	*f.planned = c
 	var files map[string][]byte
 	if c.Kind == block.KindOffering { // an inferred offering names the producer its detection observed
-		files = map[string][]byte{block.ProducersFile: []byte("producers:\n  - {name: " + c.Name + ", observed: k8s:db/" + c.Name + "}\n")}
+		files = map[string][]byte{block.ProducersFile: []byte("observed: {name: " + c.Name + ", detection: k8s:db/" + c.Name + "}\n")}
 	}
 	return block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), Files: files, IntentDigest: "sha256:i"}, f.refuse
 }
@@ -55,7 +55,7 @@ var fakeOffering = block.Block{Ref: block.Ref{Repo: "r/acme/offerings/pg", Versi
 	Produces: []block.Output{{Kind: "interface", Name: "sql"}}, Requires: []block.Requirement{{Kind: "external", Name: "dns", Readiness: "dns-ready", Provider: "aws"}},
 	Provenance: block.Provenance{Signer: "ana@acme.com"},
 	Files: map[string][]byte{"docs/setup/aws.md": []byte("# Set up DNS on AWS\n"), "docs/setup/agent-prompt.md": []byte("Set up DNS.\n"),
-		block.ProducersFile: []byte("producers:\n  - {name: pg, ref: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
+		block.ProducersFile: []byte("producers: {staging: \"reg.io/producers/pg:1.0.0@sha256:a\"}\n")}}
 
 func (fakeRegistry) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
 	if r.Repo != fakeOffering.Ref.Repo {
@@ -100,9 +100,9 @@ func (w *blockWorld) deps() deps {
 				return block.Facts{Read: true, Trust: &block.Trust{Signers: []string{"ana@acme.com"}}}
 			}})
 	}
-	d.blockSchema = func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (app.BlockSchemaPage, error) {
+	d.blockSchema = func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (block.SchemaDetail, error) {
 		page, err := d.blockKernel(svc).Schema(ctx, block.ParseRef(ref), path, block.Page{Cursor: cursor, Limit: limit})
-		return app.BlockSchemaPage{Fields: page.Fields, Next: page.Next, AsOf: "2026-11-28T00:00:00Z", Completeness: "complete", Partial: page.Partial}, err
+		return block.SchemaDetail{Fields: page.Fields, Next: page.Next, AsOf: "2026-11-28T00:00:00Z", Completeness: "complete", Partial: page.Partial}, err
 	}
 	return d
 }
@@ -185,6 +185,11 @@ func TestBlockCLIFlags(t *testing.T) {
 		if _, _, err := w.run(t, append([]string{"plan", "golden-path/invoices"}, args...)...); !isCode(err, refusal.ArgumentInvalid) {
 			t.Errorf("%v: %v", args, err)
 		}
+	}
+	missing := filepath.Join(t.TempDir(), "missing.json")
+	if _, _, err := w.run(t, "plan", "offering/pg", "--start", "import:r/p:1@sha256:p", "--overlay", missing); !isCode(err, refusal.ArgumentInvalid) ||
+		!strings.Contains(err.Error(), "--overlay") || !strings.Contains(err.Error(), missing) {
+		t.Errorf("unreadable --overlay: %v", err)
 	}
 }
 
@@ -380,6 +385,29 @@ func TestBlockCaller(t *testing.T) {
 	}
 }
 
+// A producer resolves its members on the hub the cluster client reaches.
+func TestBlockCallerProducer(t *testing.T) {
+	noKube(t)
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	cmd.SetErr(&strings.Builder{})
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	initDynamic = func() (dynamic.Interface, error) { return dyn, nil }
+	a := &blockArgs{req: app.DeclareRequest{Registry: "r", Detected: "detected.json"}}
+	prod := block.Change{Kind: block.KindProducer, Name: "provider-aws"}
+	bc, err := a.caller(cmd, app.NewService(nil, nil), defaultDeps(), prod)
+	if err != nil || bc.Joins == nil || bc.Joins.Resolve == nil {
+		t.Fatal(err, bc.Joins)
+	}
+	if _, err = bc.Joins.Resolve(t.Context()); err == nil {
+		t.Fatal("a fake cluster names no hub id")
+	}
+	pa := &blockArgs{valuesJSON: `{"package":"p"}`}
+	if c, err := pa.change("producer/provider-aws"); err != nil || c.Edit == nil || c.Edit.Values["package"] != "p" {
+		t.Fatal(err, c)
+	}
+}
+
 func TestBlockList(t *testing.T) {
 	w := &blockWorld{}
 	out, _, err := w.run(t, "list", "--registry", "r/acme", "--kind", "offering", "--limit", "5")
@@ -392,7 +420,7 @@ func TestBlockList(t *testing.T) {
 	if _, _, err = w.run(t, "list", "--registry", "r"); err != nil {
 		t.Fatal(err)
 	}
-	if out, _, err = w.run(t, "list", "--source", "catalogs", "--state", "built", "--consumable"); err != nil || !strings.Contains(out, "partial: no catalog source is configured") {
+	if out, _, err = w.run(t, "list", "--source", "catalogs", "--state", "built", "--consumable"); err != nil || !strings.Contains(out, "partial: no catalog reader is configured") {
 		t.Fatalf("%v %q", err, out)
 	}
 	if _, _, err = w.run(t, "list", "--state", "half"); !isCode(err, refusal.ArgumentInvalid) {
@@ -436,6 +464,24 @@ func TestBlockListTouchedCLI(t *testing.T) {
 	}
 }
 
+// TestBlockListTouchedFiltersCLI: --q and --environment narrow the page;
+// --installation names one the inventory does not read; --environment
+// without --touched is refused (A38).
+func TestBlockListTouchedFiltersCLI(t *testing.T) {
+	var got block.ListQuery
+	w := &blockWorld{inventory: touchedInventory{&got}}
+	out, _, err := w.run(t, "list", "--touched", "--q", "INVOICES", "-o", "json")
+	if err != nil || got.Q != "INVOICES" || !strings.Contains(out, `"name": "invoices"`) {
+		t.Fatalf("q: %v %+v %s", err, got, out)
+	}
+	if out, _, err = w.run(t, "list", "--touched", "--installation", "eu-child", "-o", "json"); err != nil || !strings.Contains(out, "another installation") {
+		t.Fatalf("installation: %v %s", err, out)
+	}
+	if _, _, err = w.run(t, "list", "--environment", "prod"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+}
+
 // wantGVKShape: a touched page's gvk objects are camelCase like the rest,
 // and an empty group is left out.
 func wantGVKShape(t *testing.T, out string) {
@@ -462,7 +508,7 @@ func TestParseStartUpgradeOriginAndRevision(t *testing.T) {
 	if err != nil || *c.Start.Revision != (block.Ref{Repo: "r/acme/x", Digest: "sha256:v"}) {
 		t.Fatal(err, c.Start)
 	}
-	if _, err := parseBlockStart("nope:x", "", ""); err == nil || !strings.Contains(err.Error(), "upgrade-origin: or revision:") {
+	if _, err := parseBlockStart("nope:x", "", ""); err == nil || !strings.Contains(err.Error(), "upgrade-origin:, revision: or adopt-live") {
 		t.Fatal(err)
 	}
 }
@@ -557,7 +603,7 @@ func TestBlockSchemaPrintsPartial(t *testing.T) {
 	cmd := &cobra.Command{}
 	var out strings.Builder
 	cmd.SetOut(&out)
-	if err := printBlockSchema(cmd, viper.New(), "text", app.BlockSchemaPage{Partial: "a ref"}, "--cursor "); err != nil || out.String() != "partial: a ref\n" {
+	if err := printBlockSchema(cmd, viper.New(), "text", block.SchemaDetail{Partial: "a ref"}, "--cursor "); err != nil || out.String() != "partial: a ref\n" {
 		t.Fatalf("%v %q", err, out.String())
 	}
 }
@@ -617,8 +663,8 @@ func TestBlockPlanExplainNextPage(t *testing.T) {
 	cmd.SetOut(&out)
 	w := &blockWorld{}
 	d := w.deps()
-	d.blockSchema = func(*app.Service, context.Context, string, string, string, int) (app.BlockSchemaPage, error) {
-		return app.BlockSchemaPage{Next: "50"}, nil
+	d.blockSchema = func(*app.Service, context.Context, string, string, string, int) (block.SchemaDetail, error) {
+		return block.SchemaDetail{Next: "50"}, nil
 	}
 	a := &blockArgs{start: "catalog:" + fakeRef}
 	c := block.Change{Start: &block.Start{Catalog: &block.Ref{}}}
@@ -653,7 +699,7 @@ func TestBlockTest(t *testing.T) {
 	w := &blockWorld{}
 	ref := fakeRef
 	out, _, err := w.run(t, "test", ref)
-	if err != nil || !strings.HasPrefix(out, "r/acme/offerings/pg:1.0.0@sha256:pg: incomplete\n") || !strings.Contains(out, "   7 upgrade      not run\n") {
+	if err != nil || !strings.HasPrefix(out, "r/acme/offerings/pg:1.0.0@sha256:pg: incomplete\n") || !strings.Contains(out, "   7 upgrade      passed\n") {
 		t.Fatalf("%v %q", err, out)
 	}
 	out, _, err = w.run(t, "test", "oci://r/acme/other:1.0.0@sha256:o")
@@ -662,6 +708,34 @@ func TestBlockTest(t *testing.T) {
 	}
 	if out, _, err = w.run(t, "test", ref, "-o", "json"); err != nil || !strings.Contains(out, `"Verdict": "incomplete"`) {
 		t.Fatalf("%v %s", err, out)
+	}
+}
+
+// TestBlockTestAttach: --attach attaches the signed report of a published
+// block and says where; an attach that fails exits with its error, and a
+// plan's draft has no digest to attach to.
+func TestBlockTestAttach(t *testing.T) {
+	w := &blockWorld{}
+	var got block.Report
+	attachErr := error(nil)
+	d := w.deps()
+	d.attachBlockTest = func(_ *app.Service, _ context.Context, rep block.Report) (string, error) {
+		got = rep
+		return "sha256:verdict", attachErr
+	}
+	_, errOut, err := runRoot(t, d, nil, "block", "test", fakeRef, "--attach")
+	if err != nil || got.Ref.Digest != "sha256:pg" || !strings.Contains(errOut, "attached the signed verdict sha256:verdict to r/acme/offerings/pg:1.0.0@sha256:pg") {
+		t.Fatalf("%v %q %+v", err, errOut, got)
+	}
+	attachErr = errors.New("no signer")
+	if _, _, err := runRoot(t, d, nil, "block", "test", fakeRef, "--attach"); err == nil || err.Error() != "no signer" {
+		t.Fatal(err)
+	}
+	if _, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--attach"); !isCode(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	if _, _, err := w.run(t, "test", fakeRef, "--detected", filepath.Join(t.TempDir(), "none.yaml"), "--trust-file", filepath.Join(t.TempDir(), "none.yaml")); err == nil {
+		t.Fatal("an unreadable trust file tested")
 	}
 }
 
@@ -784,6 +858,11 @@ func TestMCPBlockToolsOverStdio(t *testing.T) {
 	if !strings.Contains(out, `"draft":true`) || !w.approval.Agent || w.approval.OnBehalfOf != "ana" || *w.published.Start.Workload != "billing/orders" {
 		t.Fatalf("%s %+v", out, w.approval)
 	}
+	// A stdio server lands a sandbox on the Stage named through this
+	// machine's delivery client (A37).
+	res, _ := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_block_test",
+		Arguments: map[string]any{"ref": "oci://r/pg:1.0.0@sha256:p", "sandbox": true, "stage": "team-a/dev"}})
+	expect(t, !strings.Contains(fmt.Sprint(res.StructuredContent), string(refusal.ExecuteNeedsStdio)), "sandbox over stdio: %+v", res)
 	if err := cmd.Flags().Set("transport", "http"); err != nil {
 		t.Fatal(err)
 	}
@@ -806,6 +885,38 @@ func TestBlockLanguageGoesWithAGoldenPathStart(t *testing.T) {
 	}
 }
 
+func TestBlockGetInstallDetail(t *testing.T) {
+	noKube(t)
+	w := &blockWorld{}
+	d := w.deps()
+	var gotCluster string
+	d.producerInstall = func(_ *app.Service, _ context.Context, ref, cluster string) (block.InstallDetail, error) {
+		gotCluster = cluster
+		if strings.Contains(ref, "missing") {
+			return block.InstallDetail{}, refusal.New(refusal.ArgumentInvalid, "ref", "no producer")
+		}
+		return block.InstallDetail{Producer: ref, Completeness: "complete", Clusters: []block.ClusterInstall{
+			{Member: "eu-prod", State: "missing", Code: "ProducerNotInstalled", Identity: &block.CloudIdentity{Source: "IRSA", Principal: "arn", CloudPolicy: block.CloudPolicy{Cloud: "aws"}}, Manifests: "kind: Provider\n"},
+			{Member: "hub", State: "unread", Manifests: "kind: Provider\n"}}}, nil
+	}
+	ref := "oci://r/acme/platform/producers/provider-aws:1.14.0@sha256:a"
+	out, _, err := runRoot(t, d, nil, "block", "get", ref, "--detail", "install", "--cluster", "eu-prod")
+	if err != nil || gotCluster != "eu-prod" || !strings.Contains(out, "# eu-prod: missing ProducerNotInstalled") || !strings.Contains(out, "# cloud identity: aws IRSA arn") {
+		t.Fatalf("text %q, %v", out, err)
+	}
+	for format, want := range map[string]string{"json": `"state": "missing"`, "yaml": "state: missing"} {
+		if out, _, err := runRoot(t, d, nil, "block", "get", ref, "--detail", "install", "-o", format); err != nil || !strings.Contains(out, want) {
+			t.Fatalf("%s: %q, %v", format, out, err)
+		}
+	}
+	if _, _, err := runRoot(t, d, nil, "block", "get", "oci://r/missing@sha256:a", "--detail", "install"); err == nil {
+		t.Fatal("a refused read printed")
+	}
+	if _, _, err := runRoot(t, d, nil, "block", "get", ref, "--cluster", "eu-prod"); err == nil || !strings.Contains(err.Error(), "--detail install") {
+		t.Fatalf("--cluster without --detail install: %v", err)
+	}
+}
+
 // TestBlockVariablesGoWithAGoldenPathStart: --variables is refused with any
 // other start, and a file it cannot read names the file.
 func TestBlockVariablesGoWithAGoldenPathStart(t *testing.T) {
@@ -815,6 +926,21 @@ func TestBlockVariablesGoWithAGoldenPathStart(t *testing.T) {
 	}
 	a.start = "golden-path:oci://r/p:1.0.0@sha256:p"
 	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "reading /nope.yaml") {
+		t.Fatal(err)
+	}
+}
+
+// TestBlockSetResetAndAdoptLive: --set reaches the change as a path set,
+// its value read as JSON or else as the string typed, --reset as the keys
+// reset and --start adopt-live as the live start (A36, DM-28).
+func TestBlockSetResetAndAdoptLive(t *testing.T) {
+	a := blockArgs{set: []string{"environments.dev.offerings=[\"pg\"]", "ladders.default.path=dev"}, reset: []string{"replicas"}, start: "adopt-live"}
+	c, err := a.change("ladder/default")
+	if err != nil || !c.Start.AdoptLive || c.Edit.Set["ladders.default.path"] != "dev" || len(c.Edit.Set["environments.dev.offerings"].([]any)) != 1 || c.Edit.Reset[0] != "replicas" {
+		t.Fatalf("%v %+v %+v", err, c.Start, c.Edit)
+	}
+	a = blockArgs{set: []string{"no-value"}}
+	if _, err := a.change("ladder/default"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
 }

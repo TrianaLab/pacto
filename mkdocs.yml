@@ -204,6 +204,7 @@ nav:
           - Generate contracts from what you already have: bootstrap-contracts.md
           - Put it in your repository: ci.md
           - Move an existing pipeline: ci-from-pipeline.md
+          - Connect your CI and add a badge: ci-badges.md
           - Pactify a service: pactify.md
       - Approve or unblock a change: pactify-decide.md
       - Verify a record: verify-a-record.md
@@ -217,11 +218,15 @@ nav:
       - Investigate a problem with Mira: investigate-a-problem.md
       - Provision infrastructure through contracts: provision-infrastructure.md
       - Restore a backup: restore-a-backup.md
+      - How Pacto checks the offering-only path: offering-only-check.md
       - Provision with the first-party adapter: first-party-adapter.md
       - Start IDP mode with the starter catalog: starter-catalog.md
+      - Environment compositions: environment-compositions.md
+      - Share building blocks between installations: share-building-blocks.md
       - Expose a service over HTTPS: expose-a-service.md
       - Create a service from a golden path: golden-paths.md
       - Building blocks: building-blocks.md
+      - Producers: producers.md
       - Export services to Backstage: backstage.md
       - Sit on top of any IDP: any-idp.md
       - Export from the registry offline: backstage-registry.md
@@ -350,3 +355,4 @@ nav:
       - changelog.md
       - Abandoned releases: maintainers/releases-abandoned.md
       - MCP tool review: maintainers/mcp-tool-review.md
+      - Registry index: maintainers/registry-index.md

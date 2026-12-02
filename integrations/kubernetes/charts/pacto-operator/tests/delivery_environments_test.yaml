@@ -344,3 +344,66 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].args
           content: --cdevents-sink=https://events.acme.io/cdevents
+
+  - it: profile idp raises the provision operations of environments declared on an offering
+    template: templates/delivery/deployment.yaml
+    set:
+      profile: idp
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --environment-provision
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --environment-offerings=/etc/pacto/environment-offerings/offerings.yaml
+
+  - it: outside idp no environment is provisioned
+    template: templates/delivery/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --environment-provision
+
+  - it: environment offerings ConfigMap
+    set:
+      profile: idp
+      delivery.environments.offerings:
+        staging:
+          ref: oci://reg.example/offerings/environment-vcluster:1.0.0@sha256:4b2a
+          compatibility: ^1.0.0
+          values: {size: 2}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --environment-offerings=/etc/pacto/environment-offerings/offerings.yaml
+        template: templates/delivery/deployment.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: environment-offerings, configMap: {name: d-pacto-operator-delivery-environment-offerings}}
+        template: templates/delivery/deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: environment-offerings, mountPath: /etc/pacto/environment-offerings, readOnly: true}
+        template: templates/delivery/deployment.yaml
+      - exists:
+          path: spec.template.metadata.annotations["checksum/environment-offerings"]
+        template: templates/delivery/deployment.yaml
+      - equal:
+          path: data["offerings.yaml"]
+          value: |-
+            staging:
+              compatibility: ^1.0.0
+              ref: oci://reg.example/offerings/environment-vcluster:1.0.0@sha256:4b2a
+              values:
+                size: 2
+        template: templates/delivery/environments.yaml
+        documentIndex: 4
+
+  - it: a rung offering with no compatibility is refused
+    set:
+      delivery.environments.offerings:
+        staging:
+          ref: oci://reg.example/offerings/environment-vcluster:1.0.0@sha256:4b2a
+    template: templates/delivery/deployment.yaml
+    asserts:
+      - failedTemplate: {}

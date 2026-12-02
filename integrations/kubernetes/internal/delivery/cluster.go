@@ -114,6 +114,10 @@ type Cluster struct {
 	// sent, and why they are read in part. Nil reads none: with no report
 	// source pacto.impact cannot tell who else uses a resource.
 	Provisioned func(ctx context.Context) ([]fleet.RawProvisioning, string)
+	// Place is where this cluster's Stages render: its uid, the hub's (its
+	// own on a hub) and the producers each cluster reports installed. Nil
+	// tells none, so every producer check reads Unknown.
+	Place func(ctx context.Context) delivery.RenderPlace
 	// Allowed are the installation's allowed domains, issuers and identity
 	// providers (--allowed-*) a provision's values are judged against; nil
 	// when none was configured, so every field closed against a list is
@@ -278,7 +282,7 @@ type applier interface {
 	// applied reports whether the applier applied digest (Cluster.applied).
 	applied(ctx context.Context, c Cluster, ns, digest string) (ok, failed bool, msg string, err error)
 	// mediated is the Mediated condition of a labelled applier.
-	mediated(ctx context.Context, c Cluster, ns, env string) (delivery.Condition, error)
+	mediated(ctx context.Context, c Cluster, ns string, spec delivery.StageSpec) (delivery.Condition, error)
 	// notReady says what keeps a labelled applier from taking a version,
 	// nil when nothing does; what names it in the message.
 	notReady(what string) *delivery.Condition

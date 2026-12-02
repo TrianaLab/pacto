@@ -34,11 +34,11 @@ var toolFamilies = []toolFamily{
 	{"Registry writes", "plan first, then write with the plan's intent digest; a person signs what an agent drafts",
 		[]string{"pacto_publish_plan", "pacto_publish"}},
 	{"Building blocks", "list, read, check and test any block, then plan a change (a new contract is kind service with start scratch) and publish its draft " +
-		"with the plan's intent digest; publish runs from pacto mcp --transport stdio, and over HTTP plan drafts only a new contract",
+		"with the plan's intent digest (an environment built from an offering is planned with pacto_block_plan as kind environment-offering, named by the environment, and published like any block); publish runs from pacto mcp --transport stdio, and over HTTP plan drafts only a new contract",
 		[]string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_plan", "pacto_block_publish", "pacto_block_test"}},
 	{"Fleet reads", "read the operational graph and change nothing",
 		[]string{"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_explain", "pacto_fleet_attention", "pacto_fleet_search", "pacto_fleet_get",
-			"pacto_fleet_status", "pacto_fleet_overview", "pacto_fleet_map", "pacto_fleet_neighborhood", "pacto_fleet_graph", "pacto_fleet_versions",
+			"pacto_fleet_status", "pacto_fleet_overview", "pacto_fleet_map", "pacto_fleet_neighborhood", "pacto_fleet_graph", "pacto_fleet_versions", "pacto_fleet_cost",
 			"pacto_fleet_revision_document", "pacto_fleet_clusters", "pacto_impact", "pacto_stats"}},
 	{"Delivery", "read where each Stage stands, plan an operation and propose it; you never approve",
 		[]string{"pacto_delivery_status", "pacto_delivery_environments", "pacto_delivery_candidates", "pacto_delivery_operation_types",
@@ -86,16 +86,17 @@ func AgentContext(s func(string) bool) string {
 
 const agentContextIntro = `# Pacto for agents
 
-Pacto gives agents the organizational context of a platform: who owns each
-service, what it offers, what it depends on and where it runs. It is a
-contractual layer over the tools a platform already runs, with three equal
-pillars:
+Pacto is the control plane for what agents and people change in your
+platform: every change goes through a contract and is planned and checked
+against who it affects before it applies. It is a contractual layer over the
+tools a platform already runs, in three steps:
 
-- Context: owners, domains, consumers, dependencies, offerings and
-  environments, read from contracts, registries, clusters and evidence.
-- Breaking-change impact: which consumers a change affects before it ships.
-- Delivery and infrastructure: promotions and infrastructure only through
-  offerings; every change planned and checked before it applies.
+- See: the operational context of each service (owners, domains, consumers,
+  dependencies, offerings and environments), read from contracts,
+  registries, clusters and evidence.
+- Gate: which consumers a change affects, checked before it ships.
+- Deliver: promotions and infrastructure only through offerings; every
+  change planned and checked before it applies.
 
 ## The model
 
@@ -108,6 +109,12 @@ pillars:
   operation changes a Stage.
 - An offering is what a platform team provides to other teams; a service
   asks for infrastructure by using an offering.
+- An environment can come from an offering that produces a cluster: a
+  contract's environments[].offering asks for it. The Building blocks tools
+  plan and publish it as kind environment-offering (pacto block plan
+  environment-offering/<name> on the CLI); a person signs
+  production and every delete that is not a declared expiry. The fleet reads
+  it as an entity of kind environment.
 
 ## Rules for every answer
 

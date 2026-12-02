@@ -33,6 +33,36 @@ the field a parameter binds to and the reference page its schema source
 declares. `pacto block plan --explain <field>` answers the same for the block
 a start pins, and plans nothing.
 
+## Data sources are source blocks
+
+A data source is a `source` block: one instance of one type (`kubernetes`,
+`flux`, `argocd`, `crossplane`, `registry`, `ci`, `terraform-state`,
+`cloud-inventory`, `grafana`, `pacto-installation`, `backstage` or `cost`),
+each with its own closed schema. A cluster is named by its member, never by an
+endpoint. A static token is a `secretKeyRef`, never a value.
+
+```sh
+pacto block plan source/argo-prod --registry ghcr.io/acme \
+  --values-json '{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}'
+```
+
+A source URL must name a host the chart value `sources.allowedHosts` lists;
+when the installation's settings were not read, the plan refuses it with
+`HostNotAllowed`. Two Flux or Argo CD sources may not claim the same cluster
+and namespace (`*` claims them all): the second is refused with
+`ApplierOverlap`, which names both. A published source is signed and pinned by
+digest under `<registry>/pacto-sources`. Deleting the registry the
+installation publishes to, the only CI identity a Stage trusts, a source a
+progressive gate reads or the applier Pacto delivers through is refused with
+`BlockInUse`, and so is a delete Pacto cannot yet judge. Deleting a
+`pacto-installation` source, or the last Flux or Argo CD source, needs a
+person; deleting any other source does not.
+
+`pacto block list --kind source --registry ghcr.io/acme` lists the instances,
+each at its newest version with its document, a page at a time: two Argo CD
+sources are two rows. A cost source's spend is read with
+[`pacto fleet cost`](fleet-tools.md#actual-spend).
+
 ## Parameters bind to real fields
 
 A block's parameters are the values a consumer may set. Each one must set a
@@ -72,7 +102,7 @@ Pacto checks each parameter against its bound field:
 When the schema a parameter binds to cannot be read, every parameter is
 unknown and the block is refused with `RegistryUnreadable` or
 `ClusterUnreachable`. An offering whose bundle names no producer is refused
-with `OfferingWithoutProducer`.
+with `OfferingWithoutProducer`; [Producers](producers.md) describes the file.
 
 ## Deleting a block in use
 

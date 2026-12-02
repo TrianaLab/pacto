@@ -207,7 +207,7 @@ func TestOpenObjectOverPrivilegedIsTierNotTunable(t *testing.T) {
 		}
 	}
 	maps := map[string]any{"additionalProperties": map[string]any{"properties": map[string]any{"roleArn": map[string]any{}}}}
-	if !privilegedUnder(maps, "spec.tags") || privilegedUnder(map[string]any{"items": map[string]any{"type": "string"}}, "spec.list") {
+	if !privilegedUnder(maps, "spec.tags", nil) || privilegedUnder(map[string]any{"items": map[string]any{"type": "string"}}, "spec.list", nil) {
 		t.Fatal("a map value or list item is judged below its path")
 	}
 }
@@ -277,7 +277,7 @@ func TestCompositionPatchBindings(t *testing.T) {
 func TestUnknownBindingsAreNotRun(t *testing.T) {
 	params := schemax.Doc{"type": "object", "additionalProperties": false, "properties": map[string]any{"account": map[string]any{"type": "string"}}}
 	for files, want := range map[string]refusal.Code{
-		"producers:\n  - {name: pg, observed: k8s:db/pg}\n": refusal.OfferingSchemaOpen,
+		"observed: {name: pg, detection: k8s:db/pg}\n": refusal.OfferingSchemaOpen,
 		"": refusal.OfferingWithoutProducer,
 	} {
 		b := Block{Ref: pinned("reg.io/acme/pg"), Kind: KindOffering, Params: params, Files: map[string][]byte{ProducersFile: []byte(files)}}
@@ -291,7 +291,7 @@ func TestUnknownBindingsAreNotRun(t *testing.T) {
 	}
 	// A producer named by ref defines the composite: the parameter binds to
 	// its composite field.
-	b := Block{Kind: KindOffering, Files: map[string][]byte{ProducersFile: []byte("producers:\n  - {name: pg, ref: " + pinned("reg.io/p/pg").String() + "}\n")}}
+	b := Block{Kind: KindOffering, Files: map[string][]byte{ProducersFile: []byte("producers: {staging: " + pinned("reg.io/p/pg").String() + "}\n")}}
 	if at, ok := offeringBindings(b, "account"); !ok || at != "spec.account" || unknownBindings(b) != nil {
 		t.Fatalf("%q %v", at, ok)
 	}

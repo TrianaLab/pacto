@@ -21,7 +21,7 @@ describe('navCurrent: the item a page belongs to agrees with its breadcrumb trai
   it.each([
     ['service', 'services'], ['revision', 'services'], ['target', 'services'], ['owner', 'owners'],
     ['domain', 'domains'], ['offering', 'offerings'], ['golden-path', 'golden-paths'], ['source', 'sources'],
-    ['external', 'services'],
+    ['external', 'services'], ['repository', 'services'],
   ])('a %s entity page sits under %s', (kind, key) => {
     const lit = navGroups({ fleet: true }).flatMap((g) => g.items).filter((i) => navCurrent(i, 'fleet-entity', kind));
     expect(lit.map((i) => [i.key, navCurrent(i, 'fleet-entity', kind)])).toEqual([[key, 'true']]);
@@ -44,6 +44,13 @@ describe('navCurrent: the item a page belongs to agrees with its breadcrumb trai
 });
 
 describe('navGroups', () => {
+  // 508-S9: repositories are a Services lens, a Data sources figure and an owner-page
+  // block, never a sidebar item.
+  it('sidebar link set is unchanged', () => {
+    expect(navGroups({ fleet: true, delivery: true }).flatMap((g) => g.items).map((i) => i.key)).toEqual(
+      ['overview', 'services', 'owners', 'domains', 'offerings', 'golden-paths', 'changes', 'delivery', 'metrics', 'graph', 'sources']);
+  });
+
   it('has no Needs attention item: the list sits beside the Overview map, and the Overview carries its count', () => {
     const items = navGroups({ fleet: true, delivery: true }).flatMap((g) => g.items);
     expect(items.some((i) => i.key === 'attention' || i.views.includes('fleet-attention'))).toBe(false);

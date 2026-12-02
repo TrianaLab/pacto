@@ -68,3 +68,25 @@ func TestBundleSignatureForTable(t *testing.T) {
 		}
 	}
 }
+
+// TestBundleSignatureForCarriesSignerRef: only a verified accept of a CI
+// identity keeps the ref its certificate attests; a person, an inferred
+// accept and a refused signer carry none.
+func TestBundleSignatureForCarriesSignerRef(t *testing.T) {
+	ci := &delivery.PublisherIdentity{Issuer: ghIssuer, Subject: acmeSubject, Repository: acmeRepo, Ref: "refs/heads/main", CI: true}
+	person := &delivery.PublisherIdentity{Issuer: ghIssuer, Subject: "ana@acme.example", Ref: "refs/heads/main"}
+	for _, tc := range []struct {
+		name string
+		v    delivery.PublisherVerdict
+		ref  string
+	}{
+		{"accepted ci", delivery.PublisherVerdict{Verdict: delivery.VerdictAccepted, Source: delivery.PublisherSourceRule, Identity: ci}, "refs/heads/main"},
+		{"accepted person", delivery.PublisherVerdict{Verdict: delivery.VerdictAccepted, Source: delivery.PublisherSourcePin, Identity: person}, ""},
+		{"accepted ci inferred", delivery.PublisherVerdict{Verdict: delivery.VerdictAccepted, Source: delivery.PublisherSourceInferred, Identity: ci}, ""},
+		{"refused", delivery.PublisherVerdict{Verdict: delivery.VerdictRefused, Source: delivery.PublisherSourceNone, Identity: ci}, ""},
+	} {
+		if got := BundleSignatureFor(tc.v, acmeCommit).SignerRef; got != tc.ref {
+			t.Errorf("%s: signer ref %q, want %q", tc.name, got, tc.ref)
+		}
+	}
+}

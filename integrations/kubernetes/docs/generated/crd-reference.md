@@ -85,6 +85,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.cause.verdict.phase` | `string` | yes |  | `pre`, `verify` |  |
 | `spec.cause.verdict.result` | `string` | yes |  | `Pass`, `Fail`, `Unknown` | Result is a gate verdict. |
 | `spec.correlationID` | `string` | no |  |  |  |
+| `spec.environment` | `string` | no |  |  | Environment is the environment a Stage-less provision operation creates, updates or deletes, built from the offering it declares. |
 | `spec.facet` | `string` | yes |  | `pointer`, `freeze`, `level`, `upstream`, `trust`, `ramp`, `provision`, `restore` |  |
 | `spec.intentDigest` | `string` | no |  |  | IntentDigest is what plan() returned; the promoter recomputes it. |
 | `spec.onBehalfOf` | `object` | no |  |  | Principal is a person an agent says it acts for. It is asserted, never verified. |
@@ -117,7 +118,15 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `spec.params.to` | `string` | no |  |  |  |
 | `spec.params.undoes` | `string` | no |  |  | Undoes is the uid of the operation a rollback undoes. |
 | `spec.reason` | `string` | no |  |  |  |
-| `spec.stage` | `string` | yes |  |  | Stage is the name of a Stage in the operation's namespace. |
+| `spec.requestedBy` | `object` | no |  |  | RequestedBy is who caused an environment operation the promoter raised: the verified publisher of the revision that declares the environment, with its actor kind. Only the promoter may set it. |
+| `spec.requestedBy.ci` | `boolean` | no |  |  |  |
+| `spec.requestedBy.class` | `string` | no |  | `human`, `agent`, `ci` | ActorClass is who raised an operation, as the promoter classifies the apiserver identity. It is derived, never asserted by the client. |
+| `spec.requestedBy.classifiedBy` | `string` | no |  |  |  |
+| `spec.requestedBy.issuer` | `string` | yes |  |  |  |
+| `spec.requestedBy.ref` | `string` | no |  |  |  |
+| `spec.requestedBy.repository` | `string` | no |  |  |  |
+| `spec.requestedBy.subject` | `string` | yes |  |  |  |
+| `spec.stage` | `string` | no |  |  | Stage is the name of a Stage in the operation's namespace; empty on an operation that provisions an environment, which has no Stage before its cluster exists. |
 | `spec.type` | `string` | yes |  | `delivery.pacto.trianalab.io/promote`, `delivery.pacto.trianalab.io/rollback`, `delivery.pacto.trianalab.io/override`, `delivery.pacto.trianalab.io/unfreeze`, `delivery.pacto.trianalab.io/freeze`, `delivery.pacto.trianalab.io/autonomy`, `delivery.pacto.trianalab.io/acknowledge`, `delivery.pacto.trianalab.io/trust`, `delivery.pacto.trianalab.io/autonomy-ramp`, `delivery.pacto.trianalab.io/provision`, `delivery.pacto.trianalab.io/restore` |  |
 | `spec.witnessed` | `boolean` | no |  |  | Witnessed marks an override the promoter raised for an edit it saw but did not make. Only the promoter may set it. |
 | `status` | `object` | no |  |  | OperationStatus is written only by the promoter. |
@@ -141,6 +150,14 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.approvals[].signer.onBehalfOf.user` | `string` | yes |  |  |  |
 | `status.approvals[].signer.onBehalfOf.verified` | `string` | yes |  |  |  |
 | `status.approvedTeams` | `[]string` | no |  |  | ApprovedTeams are the teams the question is asked of (plan.floor.owners) that an approval counted for since the operation was last held. A change asked of several teams goes ahead only once every one of them answered. |
+| `status.environment` | `object` | no |  |  | Environment is the declaration an environment operation was last planned from: what its intent hands off once it succeeds. Only the promoter writes it. |
+| `status.environment.action` | `string` | yes |  | `create`, `update`, `delete` |  |
+| `status.environment.expires` | `string` | no |  |  |  |
+| `status.environment.lifetime` | `string` | no |  |  |  |
+| `status.environment.offering` | `string` | no |  |  |  |
+| `status.environment.offeringDigest` | `string` | no |  |  |  |
+| `status.environment.owner` | `string` | no |  |  |  |
+| `status.environment.values` | `string` | no |  |  |  |
 | `status.guarded` | `boolean` | no |  |  | Guarded says the promoter found its admission policies guarding the cluster when it admitted this operation. The promoter admits nothing otherwise, so it is always true. A record from an earlier promoter or another cluster may lack it, and its actor and approvers are then only what their writers claimed. |
 | `status.intentRecord` | `object` | no |  |  | IntentRecord is the signed record of this operation's intent, written once the promoter admitted it. Only the recorder writes it. |
 | `status.intentRecord.digest` | `string` | yes |  |  | Digest is the record id: the sha256 of its signed payload. |
@@ -194,6 +211,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes` | `[]object` | no |  |  |  |
 | `status.plan.provision.changes[].action` | `string` | yes |  | `create`, `update`, `replace`, `delete`, `restore` |  |
 | `status.plan.provision.changes[].class` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].cluster` | `string` | no |  |  | Cluster is the uid of the cluster the change renders on; empty when the offering ships no producers file or Pacto cannot tell the hub. |
 | `status.plan.provision.changes[].configuration` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].deletionPolicy` | `string` | yes |  | `Orphan`, `Delete` |  |
 | `status.plan.provision.changes[].destructive` | `boolean` | no |  |  |  |
@@ -205,6 +223,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.provision.changes[].offering` | `string` | yes |  |  |  |
 | `status.plan.provision.changes[].offeringDigest` | `string` | no |  |  |  |
 | `status.plan.provision.changes[].offeringRepository` | `string` | no |  |  |  |
+| `status.plan.provision.changes[].produces` | `string` | no |  | `cluster` | Produces is cluster on the change of an environment, whose offering produces a cluster; empty for every other change. |
+| `status.plan.provision.changes[].reason` | `string` | no |  |  | Reason says why the change happens when the action alone does not: expired temporary environment on the delete of an expired one. |
+| `status.plan.provision.changes[].rendersOn` | `string` | no |  | `workload`, `control-plane` | RendersOn is where the offering's claims render, from its producers file: workload (the cluster of the consumer's Stage) or control-plane (the hub). Empty for an offering that ships no producers file, so the plan digests of those are unchanged. |
 | `status.plan.provision.changes[].replaces` | `[]string` | no |  |  | Replaces lists, on a restore, the objects in the target namespace the restore would replace. |
 | `status.plan.provision.changes[].restore` | `object` | no |  |  | Restore is what a restore change brings back; nil on every other change, so their plan digests are unchanged. |
 | `status.plan.provision.changes[].restore.configuration` | `string` | yes |  |  | Configuration is the consumer configuration whose offering keeps the backup (backup or postgresql). |

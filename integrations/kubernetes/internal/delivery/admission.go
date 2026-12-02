@@ -31,9 +31,15 @@ func (r *OperationReconciler) admit(ctx context.Context, op *dv1.Operation) (rec
 	}
 	// A refusal is final, so admission never judges a cached Stage that may
 	// lag a pointer move or a policy edit: it reads the Stage uncached, once.
-	stage := &dv1.Stage{}
-	if err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: op.Namespace, Name: op.Spec.Stage}, stage); err != nil {
-		return reconcile.Result{}, err
+	// An environment operation has no Stage, and the type's deadlines.
+	var stage *dv1.Stage
+	var deadlines delivery.Deadlines
+	if op.Spec.Environment == "" {
+		stage = &dv1.Stage{}
+		if err := r.APIReader.Get(ctx, types.NamespacedName{Namespace: op.Namespace, Name: op.Spec.Stage}, stage); err != nil {
+			return reconcile.Result{}, err
+		}
+		deadlines = stage.Spec.Deadlines
 	}
 	now := r.now()
 	class, by := r.Policy.ClassifyBy(delivery.Identity{User: op.Spec.Actor.User, Groups: op.Spec.Actor.Groups})
@@ -41,7 +47,7 @@ func (r *OperationReconciler) admit(ctx context.Context, op *dv1.Operation) (rec
 	op.Status.Guarded = true // unguarded() just found every policy enforcing
 	op.Status.Times.Admitted = ts(now)
 	t, known := delivery.TypeByID(op.Spec.Type)
-	approval, _ := t.Deadlines(stage.Spec.Deadlines)
+	approval, _ := t.Deadlines(deadlines)
 	op.Status.Times.ApprovalDeadline = ts(now.Add(approval))
 	reason, err := r.refusal(ctx, op, stage, t, known)
 	if err != nil {
@@ -71,6 +77,12 @@ func (r *OperationReconciler) refusal(ctx context.Context, op *dv1.Operation, st
 	}
 	if code, why := delivery.AdmitPrincipal(s, op.Status.ActorClass, r.Policy); code != "" {
 		return string(code) + ": " + why, nil
+	}
+	if s.Environment != "" {
+		return environmentRefusal(op), nil
+	}
+	if s.RequestedBy != nil {
+		return string(refusal.NotPermitted) + ": only the promoter names who requested an environment operation", nil
 	}
 	if s.IntentDigest != delivery.IntentDigest(s, stage.Spec) {
 		return string(refusal.PlanStale) + ": the intent digest does not match this Stage's policy; plan again", nil
@@ -244,7 +256,7 @@ func stageOps(ctx context.Context, c client.Reader, ns, stage string) ([]dv1.Ope
 	if err := c.List(ctx, list, client.InNamespace(ns)); err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(list.Items, func(o dv1.Operation) bool { return o.Spec.Stage != stage }), nil
+	return slices.DeleteFunc(list.Items, func(o dv1.Operation) bool { return o.Spec.Environment != "" || o.Spec.Stage != stage }), nil
 }
 
 // ReasonUnguarded holds an operation while an admission policy is missing.

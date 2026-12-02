@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/envoffering"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/schemax"
 )
@@ -95,8 +96,28 @@ func OfferingSchemaRules(c *contract.Contract, fsys fs.FS) ValidationResult {
 		for _, at := range schemax.DefaultsOutOfRange(doc, ValueAccepted) {
 			addOfferingFinding(add, field, refusal.DefaultOutOfRange, "the default at "+at+" of the parameter schema "+cfg.Schema+" is outside its own field")
 		}
+		if m, _ := doc.(map[string]any); envoffering.Produces(c) {
+			if _, err := envoffering.TargetParameters(m); err != nil {
+				addOfferingFinding(add, field, refusal.OfferingSchemaOpen, "the target list of the parameter schema "+cfg.Schema+" is open: "+err.Error())
+			}
+		}
 	}
+	clusterInterfaceFindings(c, fsys, &result)
 	return result
+}
+
+// clusterInterfaceFindings refuses, with ClusterInterfaceMissing, an
+// offering c that declares it produces a cluster while its bundle lacks a
+// field of the interface Pacto reads. A contribution declares no
+// capabilities, so no inferred offering reaches it.
+func clusterInterfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult) {
+	if !envoffering.Produces(c) {
+		return
+	}
+	if missing := envoffering.CheckBundle(fsys); len(missing) > 0 {
+		addOfferingFinding(result.AddError, "capabilities", refusal.ClusterInterfaceMissing, "the offering declares capability "+envoffering.Capability+
+			" and its bundle lacks "+strings.Join(missing, ", ")+" ("+envoffering.StatusSchemaFile+", "+envoffering.ConnectionKeysFile+")")
+	}
 }
 
 // addOfferingFinding records, through add, the catalog refusal code at

@@ -84,7 +84,8 @@ pacto validate
 company login, whose members Pacto asks about this service
 ([Decide, unfreeze and roll back](pactify-decide.md)). `init` writes
 `pacto.yaml`, the `delivery/` folder and a `.pactoignore`, and never
-overwrites your edits. For an image
+overwrites your edits. It also adds a Pacto section to `AGENTS.md` once:
+operate through Pacto; use the cluster directly only for break-glass. For an image
 `registry.example/acme/my-service:1.0.0` and the files `k8s/deployment.yaml` and
 `k8s/service.yaml`, the contract is:
 

@@ -39,4 +39,19 @@ rules:
     verbs: [get]
 ---
 {{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-environments-reader" (include "pacto-operator.delivery.fullname" .)) "namespace" (include "pacto-operator.delivery.namespace" .) "labels" (include "pacto-operator.delivery.labels" .) "group" "system:authenticated") }}
+{{- with dig "environments" "offerings" dict .Values.delivery }}
+---
+# The rungs of the installation ladder an accepted offering builds
+# (delivery.environments.offerings), which the promoter reads as
+# --environment-offerings.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "pacto-operator.delivery.fullname" $ }}-environment-offerings
+  namespace: {{ include "pacto-operator.delivery.namespace" $ }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" (dict "ctx" $ "component" "delivery-promoter") | nindent 4 }}
+data:
+  offerings.yaml: {{ toYaml . | quote }}
+{{- end }}
 {{- end }}

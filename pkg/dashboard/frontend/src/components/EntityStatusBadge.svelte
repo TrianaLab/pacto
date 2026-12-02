@@ -1,5 +1,5 @@
 <script>
-  import { sourceHealthLabel, sourceHealthTone } from '../lib/entityLabels.ts';
+  import { sourceHealthLabel, sourceHealthTone, readyWords } from '../lib/entityLabels.ts';
   import StatusBadge from './StatusBadge.svelte';
   import IdentityBadge from './IdentityBadge.svelte';
 
@@ -15,6 +15,8 @@
 {#if status}
   {#if kind === 'source'}
     <IdentityBadge label={sourceHealthLabel(status)} tone={sourceHealthTone(status)} />
+  {:else if kind === 'environment'}
+    <IdentityBadge label={readyWords(status).label} tone={readyWords(status).tone} />
   {:else}
     <StatusBadge {status} />
   {/if}

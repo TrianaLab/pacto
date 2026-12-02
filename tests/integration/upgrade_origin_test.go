@@ -63,7 +63,7 @@ func TestUpgradeOriginEndToEnd(t *testing.T) {
 		os.WriteFile(filepath.Join(svc, name), []byte(body), 0o644)
 	}
 
-	out, err := runCommand(t, reg, "block", "plan", "golden-path", "--upgrade-origin", "--dir", svc, "--trust", trust, "-o", "json")
+	out, err := runCommand(t, reg, "block", "plan", "golden-path", "--upgrade-origin", "--dir", svc, "--trust-key", trust, "-o", "json")
 	if err != nil {
 		t.Fatalf("plan --upgrade-origin: %v\n%s", err, out)
 	}
@@ -82,7 +82,7 @@ func TestUpgradeOriginEndToEnd(t *testing.T) {
 	}
 	planFile := filepath.Join(t.TempDir(), "plan.json")
 	os.WriteFile(planFile, []byte(out), 0o644)
-	if out, err := runCommand(t, reg, "block", "publish", "--plan", planFile, "--dir", svc, "--trust", trust); err != nil {
+	if out, err := runCommand(t, reg, "block", "publish", "--plan", planFile, "--dir", svc, "--trust-key", trust); err != nil {
 		t.Fatalf("publish: %v\n%s", err, out)
 	}
 

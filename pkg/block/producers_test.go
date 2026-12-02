@@ -2,6 +2,7 @@ package block
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +29,7 @@ func planOffering(t *testing.T, reg Resolver, files map[string][]byte) (Plan, er
 
 // producers is a producers file naming one producer at ref.
 func producers(ref string) map[string][]byte {
-	return map[string][]byte{ProducersFile: []byte("producers:\n  - name: aws\n    ref: " + ref + "\n")}
+	return map[string][]byte{ProducersFile: []byte("producers:\n  staging: " + ref + "\n")}
 }
 
 // TestOfferingWithoutProducerAtPublish: an offering draft that names no
@@ -39,7 +40,7 @@ func TestOfferingWithoutProducerAtPublish(t *testing.T) {
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.OfferingWithoutProducer || r.Path != ProducersFile || len(p.Refusals) != 1 {
 		t.Fatalf("%+v %v", p, err)
 	}
-	p, err = planOffering(t, nil, map[string][]byte{ProducersFile: []byte("producers:\n  - name: aws\n    price: none\n")})
+	p, err = planOffering(t, nil, map[string][]byte{ProducersFile: []byte("producers:\n  staging: r@sha256:a\nprice: none\n")})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ContractInvalid || !strings.Contains(r.Message, "price") {
 		t.Fatalf("%+v %v", p, err)
 	}
@@ -123,7 +124,7 @@ func TestProducerUnreadIsNeverMissing(t *testing.T) {
 	for _, reg := range []*fakeRegistry{{err: errors.New("503 Service Unavailable")}, {err: refusal.New(refusal.ClusterUnreachable, "x", "y")}} {
 		reg.add(Block{Ref: pinned("reg.io/acme/aws")})
 		_, err := planOffering(t, reg, producers(ref))
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Message, "producer aws") {
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Message, "producer staging") {
 			t.Fatalf("%v", err)
 		}
 	}
@@ -153,16 +154,20 @@ func codeOf(err error) refusal.Code {
 	return ""
 }
 
-// TestReadProducersBounds: a producers file reads strictly and bounded.
+// TestReadProducersBounds: a producers file reads strictly and bounded,
+// one requirement per environment in order, or the observed one.
 func TestReadProducersBounds(t *testing.T) {
-	many := "producers:\n" + strings.Repeat("  - {name: a, ref: r@sha256:a}\n", maxProducers+1)
-	for _, bad := range []string{many, "producers:\n  - name: a\n", "producers:\n  - {name: a, ref: r, observed: k8s:x}\n", "producers:\n  - {ref: r}\n", "- a\n"} {
+	for _, bad := range []string{"producers:\n  - name: a\n", "producers: {a: r@sha256:a}\nobserved: {name: a, detection: k8s:x}\n", "- a\n"} {
 		if _, err := ReadProducers([]byte(bad)); err == nil {
 			t.Fatalf("%q read", bad)
 		}
 	}
-	got, err := ReadProducers([]byte("producers:\n  - {name: a, observed: k8s:db/a}\n"))
-	if err != nil || len(got) != 1 || got[0].Name != "a" || got[0].Observed != "k8s:db/a" || got[0].Kind != RequirementProducer {
+	got, err := ReadProducers([]byte("observed: {name: a, detection: k8s:db/a}\n"))
+	if err != nil || len(got) != 1 || got[0].Name != "a" || got[0].Observed != "k8s:db/a" || got[0].Kind != RequirementProducer || got[0].Environments != nil {
+		t.Fatalf("%+v %v", got, err)
+	}
+	got, err = ReadProducers([]byte("producers: {prod: r@sha256:p, dev: r@sha256:d}\ncost: none\n"))
+	if err != nil || !reflect.DeepEqual(got, []Requirement{{Kind: RequirementProducer, Name: "dev", Ref: "r@sha256:d", Cost: CostNone, Environments: []string{"dev"}}, {Kind: RequirementProducer, Name: "prod", Ref: "r@sha256:p", Cost: CostNone, Environments: []string{"prod"}}}) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if got, err := ReadProducers(nil); err != nil || len(got) != 0 {

@@ -19,6 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
+	"github.com/trianalab/pacto/v4/pkg/block"
 	"github.com/trianalab/pacto/v4/pkg/delivery"
 	"github.com/trianalab/pacto/v4/pkg/evidence"
 	"github.com/trianalab/pacto/v4/pkg/finding"
@@ -31,9 +32,10 @@ import (
 // with what runs and reports it; it moves the workload to managed only on a
 // provision update whose Wrap is manage, by annotating the composite
 // WrapManaged, which the composition copies to each composed resource's
-// annotation and managementPolicies (never Delete, so a delete orphans).
+// annotation and managementPolicies (never Delete, so a delete orphans),
+// and the relation wrapped, since ownership moved to Pacto.
 const (
-	AnnotationWrapPhase = "pacto.trianalab.io/wrap-phase"
+	AnnotationWrapPhase = block.AnnotationWrapPhase
 	WrapObserve         = "observe"
 	WrapManaged         = "managed"
 )

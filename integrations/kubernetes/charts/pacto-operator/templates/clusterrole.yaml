@@ -154,6 +154,18 @@ rules:
     resources: [compositeresourcedefinitions, compositions]
     verbs: [get, list, watch]
   {{- end }}
+  {{- if include "pacto-operator.crossplaneAdapter" . }}
+  # The member baseline: the one EnvironmentConfig a composition that produces
+  # a cluster reads to install the member Pacto there. Names and public values
+  # only; the operator writes no other Crossplane kind.
+  - apiGroups: [apiextensions.crossplane.io]
+    resources: [environmentconfigs]
+    verbs: [create]
+  - apiGroups: [apiextensions.crossplane.io]
+    resources: [environmentconfigs]
+    resourceNames: [pacto-member-baseline]
+    verbs: [get, patch, delete]
+  {{- end }}
   {{- if include "pacto-operator.kernelEvidence" . }}
   # The node agent's heartbeat: one Lease per node, read through the cache in
   # the kernel evidence namespace only (the cache never starts a cluster-wide

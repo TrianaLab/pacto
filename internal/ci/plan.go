@@ -47,6 +47,11 @@ type Plan struct {
 	// GoldenPaths are the golden paths the change revises, each with the
 	// services created from it and what the revision would do for them.
 	GoldenPaths []GoldenPathChange `json:"goldenPaths,omitempty"`
+	// Environment is the declared environment a publish run publishes
+	// into (--environment), "" for none; Held is why the run stopped
+	// waiting for it to be ready, "" when it is.
+	Environment string `json:"environment,omitempty"`
+	Held        string `json:"held,omitempty"`
 }
 
 // PactoBuild is the version and commit of the CLI that made a plan.
@@ -353,6 +358,8 @@ const (
 	StateFailed    = "failed"
 	StateBlocked   = "blocked"
 	StateRefused   = "refused"
+	// StateHeld is a publish run whose environment was not ready in time.
+	StateHeld = "held"
 )
 
 // Impact is a row's gate and the text the IMPACT column prints.
@@ -425,6 +432,8 @@ func (p *Plan) SettlePublish(root string) {
 		p.Gate, p.Exit, p.Reason = StateFailed, 1, fmt.Sprintf("not published: %d of %d services", bad, len(p.Rows))
 	case p.Unreadable > 0:
 		p.Gate, p.Exit, p.Reason = StateFailed, 1, fmt.Sprintf("not published: %d folders could not be read", p.Unreadable)
+	case p.Held != "":
+		p.Gate, p.Exit, p.Reason = StateHeld, 1, "held: "+p.Held
 	}
 }
 
@@ -434,7 +443,7 @@ func (p *Plan) SettlePublish(root string) {
 func (p *Plan) redact() {
 	redactAll(p.Notes)
 	redactAll(p.ConsumerSources)
-	p.Registry.Value, p.Index, p.Refused = Redact(p.Registry.Value), Redact(p.Index), Redact(p.Refused)
+	p.Registry.Value, p.Index, p.Refused, p.Held = Redact(p.Registry.Value), Redact(p.Index), Redact(p.Refused), Redact(p.Held)
 	for i := range p.Snapshot.Sources {
 		p.Snapshot.Sources[i].Name = Redact(p.Snapshot.Sources[i].Name)
 	}

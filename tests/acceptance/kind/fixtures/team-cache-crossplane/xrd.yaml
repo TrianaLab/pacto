@@ -1,0 +1,27 @@
+# The reference XRD of team-cache: a namespaced TeamCache the Crossplane
+# adapter writes for each consumer, named team-cache through the offering
+# annotation.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: teamcaches.cache.a.example
+  annotations: {pacto.trianalab.io/offering: team-cache}
+spec:
+  group: cache.a.example
+  names: {kind: TeamCache, plural: teamcaches}
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              sizeGi:
+                type: integer
+                minimum: 1
+                maximum: 100

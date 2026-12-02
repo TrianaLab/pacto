@@ -1248,6 +1248,8 @@ type OfferingProvider struct {
 	// signed it (see [PublisherLabel]); nil and empty without a current revision.
 	Signature *BundleSignature `json:"signature,omitempty" doc:"The signature check of the provider's current revision: who signed it, whether an installation rule, pin or policy accepted it"`
 	Publisher string           `json:"publisher,omitempty" doc:"Who signed the provider's current revision: a GitHub owner, an email, key:<fingerprint>, unsigned or not checked. Never says whether it is accepted"`
+	// Import is CurrentRevision's import record (see [BundleProvenance.Import]).
+	Import *BlockImport `json:"import,omitempty" doc:"When the provider's current revision is a building block imported from another installation: where from, the publisher's suite verdict and the local one"`
 }
 
 // OfferingProvidersPreview is a bounded preview of offering providers.
@@ -1291,6 +1293,10 @@ type OfferingDetailData struct {
 	// offering's requests, or whose newest report does where none is current,
 	// from the same statuses Consumers shows.
 	Adapters OfferingAdaptersPreview `json:"adapters"`
+	// Targets are the targets of an environment offering and the state of
+	// the ProviderConfig each maps to; absent for any other offering and for
+	// one whose targets need no ProviderConfig.
+	Targets *OfferingTargets `json:"targets,omitempty" doc:"The targets of an environment offering, each with the state of the ProviderConfig it maps to; absent when its targets need no ProviderConfig or it produces no cluster"`
 }
 
 // UnresolvedUses counts consumers' declared references that may name a
@@ -1396,7 +1402,11 @@ type EntityDetail struct {
 	Domain   *DomainDetailData   `json:"domain,omitempty"`
 	Offering *OfferingDetailData `json:"offering,omitempty"`
 	External *ExternalDetailData `json:"external,omitempty"`
-	Actions  []string            `json:"actions,omitempty"`
+	// Repository is set on a repository's detail.
+	Repository *RepositoryDetail `json:"repository,omitempty"`
+	// Environment is set for an environment.
+	Environment *EnvironmentDetailData `json:"environment,omitempty"`
+	Actions     []string               `json:"actions,omitempty"`
 	// ReplacedFrom is set when a service was asked for by the key of an
 	// inferred service it replaced.
 	ReplacedFrom *Replacement `json:"replacedFrom,omitempty" doc:"Set when the service was asked for by the key of an inferred service it replaced: that replacement"`
@@ -1404,7 +1414,7 @@ type EntityDetail struct {
 
 // EntityDetail returns the unified detail envelope for one entity, deep-cloned so
 // the caller can mutate it freely. Supported kinds: service, revision, target,
-// owner, source, domain, offering and external.
+// owner, source, domain, offering, external, repository and environment.
 func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error) {
 	d, err := q.entityDetail(kind, key)
 	if err != nil {
@@ -1434,6 +1444,10 @@ func (q *Query) entityDetail(kind EntityKind, key string) (*EntityDetail, error)
 		return q.offeringDetail(key)
 	case KindExternal:
 		return q.externalDetail(key)
+	case KindRepository:
+		return q.repositoryDetail(key)
+	case KindEnvironment:
+		return q.environmentDetail(key)
 	default:
 		return nil, &InvalidQueryError{Field: "kind", Value: string(kind), Reason: "not a known entity kind"}
 	}
@@ -1821,7 +1835,8 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 	}
 	unresolved, unresolvedLims := q.offeringUnresolvedUses(key, providers)
 	meta := q.productMetaWith(slices.Concat(conflicts, successorLimitations(items), unresolvedLims))
-	if unresolved.Count > 0 {
+	targets := q.EnvironmentTargets(key)
+	if unresolved.Count > 0 || targets != nil && targets.Completeness == CompletenessPartial {
 		meta.Completeness = CompletenessPartial
 	}
 	return &EntityDetail{
@@ -1831,7 +1846,7 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 			Consumers: offeringUsesPreview(uses), HiddenConsumers: len(hidden),
 			Availability: x.offeringAvailability(key, records), HiddenProviders: q.snap.hiddenProviders[key],
 			ObservedConsumers: q.observedConsumers(records, declared), HiddenObservedConsumers: q.hiddenObservedConsumers(records),
-			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses),
+			UnresolvedUses: unresolved, Adapters: offeringAdapters(uses), Targets: targets,
 		},
 		Actions: []string{"impact"},
 	}, nil
@@ -1855,6 +1870,9 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 	if newest != nil {
 		sig := revisionSignature(newest)
 		p.Signature, p.Publisher = &sig, PublisherLabel(sig)
+		if newest.Provenance != nil {
+			p.Import = newest.Provenance.Import
+		}
 	}
 	if current != nil {
 		if rec := q.snap.Revisions[RevisionKey(current.Key)]; rec.Contract != nil {

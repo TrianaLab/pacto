@@ -3,6 +3,7 @@ package fleet
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPublisherLabelGitHubOwner(t *testing.T) {
@@ -109,5 +110,37 @@ func TestOfferingRowUnreadProviderNeverVerified(t *testing.T) {
 	r := offeringRows(t, q, EntityFilter{})["postgresql"]
 	if r.Signature != SignatureUnknown || strings.Join(r.Publishers, ",") != "a@x,not checked" {
 		t.Errorf("row = %v / %q", r.Publishers, r.Signature)
+	}
+}
+
+// TestOfferingImportedFields: a provider whose current revision carries an
+// accepted import record shows where it came from and both suite verdicts;
+// the offering row names the catalog once, a provider imported by its ref
+// by that ref, and a provider with no record shows none.
+func TestOfferingImportedFields(t *testing.T) {
+	at := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	var revs []RawRevision
+	for _, c := range []struct{ name, catalog string }{{"pg", "acme-platform"}, {"pg-eu", "acme-platform"}, {"pg-ha", ""}, {"pg-local", "-"}} {
+		r := ociRev(acme, svc24(c.name, "1.0.0", "postgresql"), nil)
+		r.Provenance = &BundleProvenance{Source: "oci", Signature: BundleSignature{Status: SignatureVerified, Signer: "a@x"}}
+		if c.catalog != "-" {
+			r.Provenance.Import = &BlockImport{Catalog: c.catalog, Source: "a.example/blocks/" + c.name + "@sha256:1", PublisherVerdict: "passed", LocalVerdict: "incomplete", AsOf: at}
+		}
+		revs = append(revs, r)
+	}
+	q := buildDomainSnap(t, "oci", &Collection{Revisions: revs})
+	byLabel := map[string]OfferingProvider{}
+	for _, p := range offeringData(t, q, "postgresql").Providers.Items {
+		byLabel[p.Service.Label] = p
+	}
+	if im := byLabel["pg"].Import; im == nil || im.Catalog != "acme-platform" || im.PublisherVerdict != "passed" || im.LocalVerdict != "incomplete" || !im.AsOf.Equal(at) {
+		t.Errorf("pg import = %+v", im)
+	}
+	if im := byLabel["pg-local"].Import; im != nil {
+		t.Errorf("pg-local import = %+v, want none", im)
+	}
+	r := offeringRows(t, q, EntityFilter{})["postgresql"]
+	if strings.Join(r.ImportedFrom, ",") != "a.example/blocks/pg-ha@sha256:1,acme-platform" {
+		t.Errorf("row importedFrom = %v", r.ImportedFrom)
 	}
 }

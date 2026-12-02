@@ -308,10 +308,11 @@ func (d *Dashboard) refuseLocal(r *http.Request, st State) string {
 }
 
 // needsSession: the paths shared mode answers only to a signed-in caller, every
-// API endpoint and /metrics. /api/session stays open so the page can tell it
-// is signed out; the static UI, /health and /auth/* hold no fleet data.
+// API endpoint, /metrics and the badges under /badge/. /api/session stays open
+// so the page can tell it is signed out; the static UI, /health and /auth/*
+// hold no fleet data.
 func needsSession(path string) bool {
-	return path == "/metrics" || (strings.HasPrefix(path, "/api/") && path != "/api/session")
+	return path == "/metrics" || strings.HasPrefix(path, "/badge/") || (strings.HasPrefix(path, "/api/") && path != "/api/session")
 }
 
 // refuseShared says why a shared dashboard refuses a request, or "". With a

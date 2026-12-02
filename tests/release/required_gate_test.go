@@ -216,6 +216,16 @@ func TestRequiredContextsCanAlwaysReport(t *testing.T) {
 	}
 }
 
+// TestOciindexBudgetsSkipTheVersionPR: the 1M-referrer index budgets take up
+// to 30 minutes, so they run nightly and on dispatch only, never on the
+// Version PR path through which ci.yml calls layout-full.yml.
+func TestOciindexBudgetsSkipTheVersionPR(t *testing.T) {
+	const want = "github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'"
+	if got := workflowJobs(t, repoRoot(t), "layout-full.yml")["ociindex-budgets"].If; got != want {
+		t.Errorf("layout-full.yml job ociindex-budgets must have if: %s, got %q", want, got)
+	}
+}
+
 // TestFullLayoutMatrixGatesTheRelease: the full SPEC 23 layout matrix is too
 // slow for every pull request, so it runs nightly and as a pre-release gate.
 // The gate is ci.yml's call on the changesets Version PR, aggregated by

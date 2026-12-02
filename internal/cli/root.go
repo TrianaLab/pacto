@@ -82,7 +82,11 @@ type deps struct {
 	// blockKernel is the kernel `pacto block` calls: the service's planners and registry.
 	blockKernel func(svc *app.Service) *block.Kernel
 	// blockSchema explains a published block's fields: `pacto block get --detail schema` and `pacto block plan --explain`.
-	blockSchema func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (app.BlockSchemaPage, error)
+	blockSchema func(svc *app.Service, ctx context.Context, ref, path, cursor string, limit int) (block.SchemaDetail, error)
+	// producerInstall reads what installing a producer takes per member: `pacto block get --detail install`.
+	producerInstall func(svc *app.Service, ctx context.Context, ref, cluster string) (block.InstallDetail, error)
+	// attachBlockTest signs a test report and attaches it to the block's digest: `pacto block test --attach`.
+	attachBlockTest func(svc *app.Service, ctx context.Context, rep block.Report) (string, error)
 	// publishRunRecord writes one unsigned run record to a stats repository and returns "<repo>@<digest>".
 	publishRunRecord func(ctx context.Context, repo string, r runrecord.Record) (string, error)
 	// selfProc is this process's own /proc, read for its network namespace.
@@ -124,7 +128,9 @@ func defaultDeps() deps {
 		publish:             (*app.Service).Publish,
 		ciPublish:           (*app.Service).CIPublish,
 		blockKernel:         (*app.Service).BlockKernel,
-		blockSchema:         (*app.Service).BlockSchema,
+		blockSchema:         blockSchemaDetail,
+		producerInstall:     producerInstallDetail,
+		attachBlockTest:     (*app.Service).AttachBlockTest,
 		publishRunRecord:    defaultPublishRunRecord,
 		selfProc:            runtimewatch.OSProcFS{Root: "/proc"},
 		attachTimeout:       10 * time.Second,

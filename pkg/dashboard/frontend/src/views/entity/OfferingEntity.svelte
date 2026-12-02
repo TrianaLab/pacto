@@ -25,6 +25,8 @@
   import ProvisioningBadges from '../../components/ProvisioningBadges.svelte';
   import OfferingFigure from '../../components/figure/OfferingFigure.svelte';
   import OfferingUseFigure from '../../components/figure/OfferingUseFigure.svelte';
+  import { GLYPH_PATH } from '../../lib/figure.ts';
+  import { targetState, targetTip, providerConfigName } from '../../lib/environments.ts';
 
   // The platform-offering page: every service whose contract declares this
   // service.offering, with what a consumer needs to choose one (owner, versions,
@@ -62,6 +64,27 @@
 <div class="offering-entity">
   <OfferingFigure offering={key} {providers} {consumers} hidden={hiddenConsumers} providersHref={fleetServicesUrl({ offering: key })} />
   {#if d.availability}<OfferingAvailability availability={d.availability} hiddenProviders={d.hiddenProviders ?? 0} />{/if}
+  <!-- An environment offering's targets (515-S13): one card per target, collapsed; its ProviderConfig, code and next step in the tip. -->
+  {#if d.targets}
+    <div data-testid="offering-targets">
+      <PreviewSection title="Targets" collapsible open={false} total={d.targets.items.length} count={d.targets.items.length}
+        empty="This offering lists no target." help="Each value of the parameter that picks where the environment's cluster runs, with the state of the ProviderConfig it maps to. Unknown never counts as available.">
+        <ul class="oe-targets">
+          {#each d.targets.items as t (`${t.parameter}:${t.name}`)}
+            {@const st = targetState(t.state)}
+            <li class="inset-card oe-target" data-testid="offering-target" data-state={t.state}>
+              <svg class="qglyph t-{st.tone}" class:unk={t.state === 'unknown'} width="16" height="16" viewBox="-8 -8 16 16" aria-hidden="true" focusable="false"><circle r="7" /><path d={GLYPH_PATH[st.glyph]} /></svg>
+              <bdi class="oe-name" title={t.name}>{t.name}</bdi>
+              <span class="oe-note">{st.word}</span>
+              <span class="oe-note" title={t.providerConfig}>ProviderConfig <bdi>{providerConfigName(t.providerConfig)}</bdi></span>
+              <HelpTip label={`target ${t.name}`} text={targetTip(t)} />
+            </li>
+          {/each}
+        </ul>
+        <p class="oe-note">{d.targets.asOf ? `ProviderConfigs read ${formatRelative(d.targets.asOf)}` : 'No ProviderConfig read'}; {d.targets.completeness === 'partial' ? 'some targets are unknown' : 'every target judged'}.</p>
+      </PreviewSection>
+    </div>
+  {/if}
   <PreviewSection title="Providers" total={providers.total ?? 0} count={providers.count ?? 0} truncated={providers.truncated}
     viewAllHref={fleetServicesUrl({ offering: key })} viewAllLabel="View all providers" empty="No service provides this offering."
     help="Services whose contract declares this platform offering.">
@@ -77,7 +100,7 @@
             <LifecycleBadge lifecycle={p.lifecycle} detail={false} />
           </div>
           {#if p.summary}<p class="oe-summary t-body-2">{p.summary}</p>{/if}
-          {#if p.publisher}<p class="oe-note oe-pub" class:oe-pub-verified={p.signature?.status === 'verified'} data-testid="provider-publisher"><span class="cell-clip" title={p.publisher}>Publisher <bdi>{p.publisher}</bdi></span><ProvenanceMark label={`Publisher: ${p.publisher}`} text={publisherTip(p.signature)} /></p>{/if}
+          {#if p.publisher}<p class="oe-note oe-pub" class:oe-pub-verified={p.signature?.status === 'verified'} data-testid="provider-publisher"><span class="cell-clip" title={p.publisher}>Publisher <bdi>{p.publisher}</bdi></span><ProvenanceMark label={`Publisher: ${p.publisher}`} text={publisherTip(p.signature, p.import)} /></p>{/if}
           <OfferingAvailability availability={p.availability} compact />
           <!-- A provider accepted from an inferred offering: one line on whether its source object changed since. -->
           <!-- A confirmed drift is a warning; an unknown one keeps the neutral hatch of unknown. -->
@@ -288,4 +311,6 @@
   .oe-env { overflow-wrap: anywhere; min-width: 0; font-size: var(--text-sm); }
   .oe-by { color: var(--c-text-2); overflow-wrap: anywhere; min-width: 0; }
   .oe-unnamed { color: var(--c-text-3); font-style: italic; }
+  .oe-targets { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(min(28ch, 100%), 1fr)); }
+  .oe-target { display: flex; align-items: center; gap: var(--sp-1) var(--sp-2); flex-wrap: wrap; min-width: 0; }
 </style>

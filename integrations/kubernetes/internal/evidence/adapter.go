@@ -29,6 +29,7 @@ import (
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/yaml"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/component"
@@ -100,6 +101,10 @@ type Adapter struct {
 	// --crossplane-adapter-auto): its gate stays off, so a Deployment an
 	// earlier configuration applied is removed and no row is written.
 	Off bool
+	// Baseline is what a produced cluster's member reads from the
+	// EnvironmentConfig MemberBaselineName while the adapter is on; nil
+	// writes none.
+	Baseline *MemberBaseline
 
 	state    atomic.Pointer[detect.Entry]
 	checksum atomic.Pointer[string]
@@ -187,6 +192,9 @@ func (r *Reconciler) syncAdapter(ctx context.Context, evidenceOn bool, evidence 
 		return a.managedChecksum(), nil
 	case !on:
 		a.setChecksum("")
+		if note := r.syncMemberBaseline(ctx, false); note != "" {
+			logf.FromContext(ctx).WithName("evidence").Info(note)
+		}
 		return "", component.Prune(ctx, AdapterComponent, r.APIReader, r.Client, component.Owned(AdapterComponent),
 			[]component.Resource{{Kind: "Deployment", Obj: &appsv1.Deployment{},
 				Key: client.ObjectKey{Namespace: r.Config.Namespace, Name: a.Name()}}})
@@ -196,6 +204,10 @@ func (r *Reconciler) syncAdapter(ctx context.Context, evidenceOn bool, evidence 
 		return a.managedChecksum(), err
 	}
 	a.setChecksum(sum)
+	if note := r.syncMemberBaseline(ctx, true); note != "" {
+		e.Details = append(e.Details, note)
+		a.state.Store(&e)
+	}
 	return sum, nil
 }
 

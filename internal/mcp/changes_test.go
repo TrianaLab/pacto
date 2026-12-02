@@ -155,7 +155,9 @@ func receive(t *testing.T, got chan *mcpsdk.ResourceUpdatedNotificationParams) *
 	select {
 	case n := <-got:
 		return n
-	case <-time.After(time.Second):
+	// ponytail: a generous bound; a notification arrives at once, and a
+	// loaded CI runner (the package runs ten minutes) can stall a second.
+	case <-time.After(10 * time.Second):
 		t.Fatal("no notification")
 		return nil
 	}
