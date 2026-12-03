@@ -288,9 +288,9 @@ pacto mcp examples/demo/bundles/payments-service/v2.1.0 --base-url http://127.0.
 
 === "Browser"
 
-    Open the demo and press **Take the guided tour**:
+    Open the demo; the story starts on its own:
 
-    <a href="../../demo/#/fleet" class="md-button md-button--primary">Open the live dashboard demo →</a>
+    [Start the live demo →](../../demo/){ .md-button .md-button--primary }
 
 === "Docker Compose"
 

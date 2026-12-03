@@ -217,8 +217,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
-    // goldenPath and revision are entity refs: the path's name and the revision's version, never the object itself
-    origin: o?.goldenPath ? { path: refName(o.goldenPath), revision: o.revision?.version ?? '', digest: o.digest || '' } : undefined,
+    origin: o && (o.goldenPath || o.path) ? { path: (o.goldenPath || o.path)!, revision: o.revision || o.version || '', digest: o.digest || '' } : undefined,
     offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
     envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,

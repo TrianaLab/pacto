@@ -84,9 +84,9 @@ func runGateOf(t *testing.T, host string, args ...string) (string, error) {
 	return stdout.String(), err
 }
 
-// judged fails unless the run judged the render: it read the targets and
+// gateJudged fails unless the run judged the render: it read the targets and
 // printed a release gate, never the skip line.
-func judged(t *testing.T, out string, err error) {
+func gateJudged(t *testing.T, out string, err error) {
 	t.Helper()
 	if strings.Contains(out, "gate skipped") || !strings.Contains(out, "Release gate:") || err == nil {
 		t.Fatalf("want a judged render, got err %v:\n%s", err, out)
@@ -103,13 +103,13 @@ func TestGateOfSkipsOnlyWhenAdoptionsAvailableAndSilent(t *testing.T) {
 	// The same object declared on the cluster is judged.
 	e.publish(t, adoptions(delivery.DeclaredObject{Kind: delivery.KindApplication, Namespace: "argocd", Name: "payments"}))
 	out, err = runGateOf(t, e.host, "--target-snapshot", e.pin(), "--delivery-trust", e.trust, "--gate-of", gateApp)
-	judged(t, out, err)
+	gateJudged(t, out, err)
 }
 
 func TestGateOfJudgesWhenAdoptionsUnread(t *testing.T) {
 	e := newGateOfEnv(t)
 	out, err := runGateOf(t, e.host, "--target-snapshot", e.pin(), "--delivery-trust", e.trust, "--gate-of", gateApp)
-	judged(t, out, err)
+	gateJudged(t, out, err)
 	// A digest pin names no cluster, so no adoptions statement is known.
 	repo, _ := ocireferrer.Open(e.host+"/acme/pacto-targets", ocireferrer.Options{Insecure: []string{e.host}})
 	desc, rerr := repo.Resolve(t.Context(), "cluster-c-6f1e")
@@ -118,7 +118,7 @@ func TestGateOfJudgesWhenAdoptionsUnread(t *testing.T) {
 	}
 	e.publish(t, adoptions())
 	out, err = runGateOf(t, e.host, "--target-snapshot", "oci://"+e.host+"/acme/pacto-targets@"+desc.Digest.String(), "--delivery-trust", e.trust, "--gate-of", gateApp)
-	judged(t, out, err)
+	gateJudged(t, out, err)
 }
 
 func TestGateOfJudgesWhenAdoptionsPartial(t *testing.T) {
@@ -127,20 +127,20 @@ func TestGateOfJudgesWhenAdoptionsPartial(t *testing.T) {
 	a.Sources[0].Completeness = fleet.CompletenessPartial
 	e.publish(t, a)
 	out, err := runGateOf(t, e.host, "--target-snapshot", e.pin(), "--delivery-trust", e.trust, "--gate-of", gateApp)
-	judged(t, out, err)
+	gateJudged(t, out, err)
 }
 
 func TestGateOfJudgesWhenSnapshotUnscoped(t *testing.T) {
 	e := newGateOfEnv(t)
 	e.publish(t, adoptions())
 	out, err := runGateOf(t, e.host, "--target-snapshot", e.pin(), "--delivery-trust", e.unscopedTrust(t), "--gate-of", gateApp)
-	judged(t, out, err)
+	gateJudged(t, out, err)
 	// A statement of another cluster under this cluster's tag is judged too.
 	a := adoptions()
 	a.Cluster = "c-other"
 	e.publish(t, a)
 	out, err = runGateOf(t, e.host, "--target-snapshot", e.pin(), "--delivery-trust", e.unscopedTrust(t), "--gate-of", gateApp)
-	judged(t, out, err)
+	gateJudged(t, out, err)
 }
 
 func TestGateOfJudgesWhenSnapshotStale(t *testing.T) {
@@ -150,7 +150,7 @@ func TestGateOfJudgesWhenSnapshotStale(t *testing.T) {
 	t.Cleanup(func() { fleetNow = prev })
 	fleetNow = func() time.Time { return time.Now().Add(20 * time.Minute) }
 	out, err := runGateOf(t, e.host, "--target-snapshot", e.pin(), "--delivery-trust", e.trust, "--gate-of", gateApp)
-	judged(t, out, err)
+	gateJudged(t, out, err)
 	// A statement from the future is no fresher.
 	fleetNow = func() time.Time { return time.Now().Add(-20 * time.Minute) }
 	out, err = runGateOf(t, e.host, "--target-snapshot", e.pin(), "--delivery-trust", e.trust, "--gate-of", gateApp)

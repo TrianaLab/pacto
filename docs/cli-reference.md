@@ -367,8 +367,9 @@ With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed every range its
 newest published version proposes, --accept a field as &lt;key&gt; or
 &lt;key&gt;=&lt;range&gt;, --break &lt;provider&gt;@&lt;version&gt; a break the provider announces
-(read from --from before it is published) and --from-draft an acceptance
-draft an agent wrote.
+(read from --from before it is published), --accept-vulnerability &lt;id&gt; with
+--until and --reason an exception the vulnerability gate reads and
+--from-draft an acceptance draft an agent wrote.
 
 Setting, changing or removing service.owner takes a person who belongs to the
 current owner, declared or attested, or a default approver of the
@@ -418,6 +419,9 @@ pacto block plan <kind>[/<name>] [flags]
   # Plan accepting the break ledger 3.0.0 announces, before it is published
   pacto block plan service/./reports --break ledger@3.0.0 --from ../ledger
 
+  # Plan accepting CVE-2026-0001 in the newest version of reports until a date
+  pacto block plan service/oci://ghcr.io/acme/reports --accept-vulnerability CVE-2026-0001 --until 2026-12-31 --reason 'not reachable'
+
   # Plan accepting the inferred offering postgresql
   pacto block plan offering/postgresql --start inferred:ghcr.io/acme/pacto-inferred/xrd/services:g1 --registry ghcr.io/acme/offerings --version 1.0.0 --owner team-platform
 
@@ -458,10 +462,11 @@ pacto block plan <kind>[/<name>] [flags]
 **Flags:**
 
 ```
-      --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept stringArray               with workload:, a dependency whose proposed range you accept as declared, or service.owner or service.domain for the owner and domain its team label or catalog proposes; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
       --accept-unsigned stringArray      with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
+      --accept-vulnerability string      with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
       --action string                    what the change does to the block: edit (the default), delete or retire
-      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; with workload:, the catalog whose owner and domain the declaration proposes; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
       --break string                     with no start, accept the break this provider version announces, as <provider>@<version>
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
@@ -493,6 +498,7 @@ pacto block plan <kind>[/<name>] [flags]
       --owner string                     the team that owns the block; required on an offering's first acceptance and on a claim
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
+      --reason string                    with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
@@ -508,6 +514,7 @@ pacto block plan <kind>[/<name>] [flags]
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -529,7 +536,8 @@ opens a pull request with your own Git token after the bundle is written.
 With no start, the change accepts on the service the name names (its bundle
 repository oci://host/path, or its checkout): --proposed accepts every range
 the newest published version proposes, --accept one field, --break a break a
-provider announces, and --from-draft an acceptance draft an agent wrote.
+provider announces, --accept-vulnerability an exception for one vulnerability
+until --until and --from-draft an acceptance draft an agent wrote.
 
 ```
 pacto block publish [<kind>[/<name>]] [flags]
@@ -563,10 +571,11 @@ pacto block publish [<kind>[/<name>]] [flags]
 **Flags:**
 
 ```
-      --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept stringArray               with workload:, a dependency whose proposed range you accept as declared, or service.owner or service.domain for the owner and domain its team label or catalog proposes; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
       --accept-unsigned stringArray      with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
+      --accept-vulnerability string      with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
       --action string                    what the change does to the block: edit (the default), delete or retire
-      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; with workload:, the catalog whose owner and domain the declaration proposes; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
       --break string                     with no start, accept the break this provider version announces, as <provider>@<version>
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
@@ -598,6 +607,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --plan string                      the plan pacto block plan -o json printed
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
+      --reason string                    with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
@@ -612,6 +622,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -679,12 +690,13 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
 **Flags:**
 
 ```
-      --accept stringArray               with workload:, a dependency whose proposed range you accept as declared; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
+      --accept stringArray               with workload:, a dependency whose proposed range you accept as declared, or service.owner or service.domain for the owner and domain its team label or catalog proposes; with no start, a proposed field you accept, as <key> or <key>=<range>; repeat it for more
       --accept-unsigned stringArray      with catalog:, the digest of an unsigned producer package you accept; publishing records your acceptance, so later runs need it no more; repeat it for more
+      --accept-vulnerability string      with no start, accept this vulnerability (CVE-2026-0001) in the newest published version, as its owner, until --until and for --reason
       --action string                    what the change does to the block: edit (the default), delete or retire
       --attach[=true|false]              sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict
       --attached-policy string           a producer's cloud policy you exported from its identity, to check against the generated one
-      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; the token comes from PACTO_BACKSTAGE_TOKEN
+      --backstage-url string             with inferred: on a golden path, the Backstage catalog the template <namespace>/<name> is read from; with workload:, the catalog whose owner and domain the declaration proposes; the token comes from PACTO_BACKSTAGE_TOKEN
       --block string                     the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters
       --break string                     with no start, accept the break this provider version announces, as <provider>@<version>
       --call-window duration             with workload:, how far back a call counts as a dependency (at least 1m, default 24h)
@@ -716,6 +728,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --plan string                      the plan pacto block plan -o json printed, to test its draft
       --pr[=true|false]                  with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]            with no start, accept every dependency range the service's newest published version proposes
+      --reason string                    with --accept-vulnerability, why the vulnerability is accepted (1 to 500 characters)
       --registry string                  the registry the block is published to, as host/path
       --rekor-url string                 Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --repo-map string                  with --pr, a YAML file mapping service names to {repository, folder}
@@ -732,6 +745,7 @@ pacto block test <oci://repo:version@digest> | <kind>[/<name>] --intent <digest>
       --trust-key string                 with import: or catalog:, a PEM public key or trust config you trust for this run, in place of --trust-publisher; with golden-path:, the template key or trust config the golden path is verified with (default $PACTO_DELIVERY_TRUST)
       --trust-publisher string           with import: or catalog:, a keyless publisher you trust for this run, beside blocks.publishers (with catalog:, default the Pacto release workflow)
       --trusted-root string              Sigstore trusted root JSON to verify with (default: public-good Sigstore)
+      --until string                     with --accept-vulnerability, the last day the exception covers, YYYY-MM-DD, at most 90 days ahead
       --upgrade-origin[=true|false]      move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref
       --values string                    a YAML or JSON file of the values the change sets (with golden-path: offering -> values)
       --values-json string               the values the change sets, as one JSON object
@@ -782,6 +796,7 @@ pacto ci [root] [flags]
 ```
       --backstage-url string               base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --cache[=true|false]                 include every bundle in the local OCI cache as an offline baseline revision
+      --check-budget duration              how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)
       --context stringArray                kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
       --delivery-trust string              the trust config target snapshots are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string                    add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
@@ -883,6 +898,36 @@ pacto ci init [dir] [flags]
       --force[=true|false]     replace a GitHub caller that has other content
   -h, --help[=true|false]      help for init
       --platform string        the CI platform to write the caller for, github or gitlab; default from the .github folder or .gitlab-ci.yml
+```
+
+### `pacto ci scan`
+
+Walks root (default .) for pacto.yaml and, for every contract with a publish section, reads its newest published version and, with --running-from, the versions a Pacto dashboard's fleet snapshot shows running anywhere. For each image those versions deploy it reads the newest SBOM signed by the configured identity and, when the newest signed scan is older than --max-scan-age, runs a scanner on PATH against the SBOM (grype, else trivy, else osv-scanner; no image is pulled) and attaches and signs the result. It also attaches the VEX documents of the checkout's vex/ folder an image lacks, so a statement written after a release covers what runs.
+
+Pacto never scans itself. An image with no signed SBOM, or no scanner on PATH, is a note: it reads Unknown. Run it on a daily schedule, so new vulnerabilities in what runs show up. --output-format json lists every action and note.
+
+To plan a folder named scan, run pacto ci ./scan.
+
+```
+pacto ci scan [root] [flags]
+```
+
+**Examples:**
+
+```
+  # Rescan the newest version of every service
+  pacto ci scan
+
+  # Also rescan the versions running anywhere, keeping scans younger than 12 hours
+  pacto ci scan --running-from https://pacto.acme.internal --max-scan-age 12h
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]       help for scan
+      --max-scan-age duration   rescan an image whose newest signed scan is older than this (default 24h0m0s)
+      --running-from string     base URL of a Pacto dashboard whose fleet snapshot names the versions running anywhere; default rescans the newest version only
 ```
 
 ---
@@ -1106,6 +1151,9 @@ pacto dashboard [sources...] [flags]
 ```
       --allow-anonymous[=true|false]      serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)
       --allowed-hosts strings             with --allow-anonymous, the names the dashboard is reached on beyond loopback, IP addresses and single-label or cluster-internal (.svc, .cluster.local) names; any other Host is refused, so a page that rebinds its name to the dashboard reads nothing (also PACTO_DASHBOARD_ALLOWED_HOSTS)
+      --audit-checkpoint-key string       the key the Audit log checkpoints are signed with and the only one a checkpoint is loaded under, such as the key Secret the operator creates for the dashboard: a PEM private key or a seed that pacto evidence keygen wrote (also PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY)
+      --audit-checkpoints string          repository the Audit log index keeps its signed checkpoints in, as <registry>/<path>, so a restart reads only what changed since the newest one; needs --audit-checkpoint-key and push access; empty walks every repository again on each start (also PACTO_DASHBOARD_AUDIT_CHECKPOINTS)
+      --audit-repositories stringArray    repositories the Audit log reads beside the oci:// sources and the stats repository, such as block, settings and catalog repositories, as <registry>/<path>; repeatable or comma-separated (also PACTO_DASHBOARD_AUDIT_REPOSITORIES)
       --backstage-url string              base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN (also PACTO_DASHBOARD_BACKSTAGE_URL)
       --badges strings                    who may show README badges of their services at /badge/<service>/<metric>.svg (ci-plan, match or completeness), comma-separated team:<name>, dri:<name> or service:<name>; an owner entry counts only for a declared or attested owner, and a signed-out reader sees a badge only with --allow-anonymous (also PACTO_DASHBOARD_BADGES)
       --context stringArray               kubeconfig context to read live Pacto CRs from (repeatable, each cluster read once); outside a pod the named contexts replace the current one and people sign in against the first (also PACTO_DASHBOARD_CONTEXT)
@@ -1143,6 +1191,8 @@ pacto dashboard [sources...] [flags]
       --otlp-receiver string              address Collectors in the cluster export OTLP/HTTP JSON traces to, as http://HOST:PORT; Pacto maps spans to observed calls, keeps no span and serves nothing else there; empty turns it off (also PACTO_DASHBOARD_OTLP_RECEIVER)
       --owner-policy string               the mounted owner policy (the chart's declare block as policy.json) that decides who may set a service owner (also PACTO_DASHBOARD_OWNER_POLICY)
       --port int                          port for the dashboard server (default 3000)
+      --portal-entity-url string          the portal's entity page as a URL template with the placeholders {kind}, {key}, {name}, {namespace} and {owner}, each filled URL-encoded; an unknown placeholder is refused at start (also PACTO_DASHBOARD_PORTAL_ENTITY_URL)
+      --portal-name string                your organization's portal, named on every entity page as Open in <name>; needs --portal-entity-url (also PACTO_DASHBOARD_PORTAL_NAME)
       --registry string                   the installation registry (<host>/<path>): the dashboard lists the golden paths and offerings published under it, and declarations made in the dashboard are published there; without it the dashboard offers no Declare (also PACTO_DASHBOARD_REGISTRY)
       --rekor-url string                  Rekor transparency log the signature is recorded in (default "https://rekor.sigstore.dev")
       --review string                     how people are reviewed: cluster asks once about every namespace and needs a ClusterRole; local asks in each --namespace only, which a namespaced Role grants, and then services without a namespace show to nobody (also PACTO_DASHBOARD_REVIEW) (default "cluster")
@@ -1234,7 +1284,9 @@ pacto delivery autonomy [flags]
       --offset int          Where the page starts. Past the end answers the last page
       --page-size int       items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --q string            Keep only what contains this text, ignoring case
+      --scope string        Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers (me, teams, fleet)
       --service string      Keep only the Stages of the service with exactly this name; it narrows byLevel too, never the blockers or promotionsWithoutPerson
+      --teams string        With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership
 ```
 
 ### `pacto delivery blame`
@@ -1335,8 +1387,10 @@ pacto delivery environments [flags]
       --page-size int        items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
       --q string             Keep only what contains this text, ignoring case
       --registry string      on a hub, with --service: also read which members a promote is placed on and what each did with the newest request, from the members that publish to this registry
+      --scope string         Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers (me, teams, fleet)
       --service string       Keep only the Stages of the service with exactly this name; with service, each row also offers freeze and undo
       --state string         Keep only the services with a Stage in this state (the one counts.byEnvironment counts it in), and only those Stages (paused, failed, frozen, autohold, waiting, unverified, empty, verified)
+      --teams string         With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership
       --tier string          Keep only the services with a Stage in an environment whose name says this tier (inferred from the name, never an order), and only those Stages (dev, test, prod)
 ```
 
@@ -1413,7 +1467,9 @@ pacto delivery inbox [flags]
   -h, --help[=true|false]    help for inbox
       --limit int            How many of each section per page; 0 means 25
       --q string             Keep only what names this text (namespace, Stage, service or change), ignoring case
+      --scope string         Keep only the Stages of the services of the person looking (me), of their teams (teams) or every Stage (fleet, the default), and the changes on them. A scope that cannot be resolved answers every Stage with a SCOPE_UNRESOLVED limitation; scope says what the answer covers (me, teams, fleet)
       --service string       Keep only the Stages of the service with exactly this name and the changes on them; it narrows byEnvironment too, and a change on a Stage the caller cannot read is left out
+      --teams string         With scope=teams: comma-separated canonical owner keys the reader chose, used instead of the teams derived from who is signed in; never reported as membership
 ```
 
 ### `pacto delivery ladder`
@@ -2095,6 +2151,7 @@ pacto export backstage [flags]
       --allow-partial[=true|false]    write the file even when the fleet is partial or empty
       --backstage-url string          base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --cache[=true|false]            include every bundle in the local OCI cache as an offline baseline revision
+      --check-budget duration         how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)
       --context stringArray           kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
       --delivery-trust string         the trust config target snapshots are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string               add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
@@ -2173,6 +2230,7 @@ pacto fleet [flags]
 ```
       --backstage-url string          base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --cache[=true|false]            include every bundle in the local OCI cache as an offline baseline revision
+      --check-budget duration         how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)
       --context stringArray           kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
       --delivery-trust string         the trust config target snapshots are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string               add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
@@ -2195,6 +2253,25 @@ pacto fleet [flags]
       --tf-state stringArray          a local Terraform or OpenTofu state file to read managed resources from (type, id and region only; repeatable)
       --traces stringArray            OTLP/JSON trace file supplying runtime-observed dependency edges, folded into the snapshot as observed relationships (repeatable)
       --trusted-root string           Sigstore trusted root JSON the registry revisions' signatures are verified with, as an installation with a private Sigstore sets delivery.publishers.trustedRoot (default: public-good Sigstore)
+```
+
+### `pacto fleet affected`
+
+Lists every revision that carries what &lt;query&gt; names, a vulnerability (a CVE or GHSA id, matched against signed scans) or a package range (name@range or a pkg: purl, matched against signed SBOMs), with where each runs, its owner and the services that depend on it. A revision a VEX statement clears reads notAffected; one with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. Affected first, running first, then severity.
+
+```
+pacto fleet affected <query> [flags]
+```
+
+**Flags:**
+
+```
+      --cursor string           continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
+  -h, --help[=true|false]       help for affected
+      --max-scan-age duration   how old a scan may be before it reads scanTooOld (0 = 168h0m0s)
+      --page-size int           items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
+      --running[=true|false]    only revisions a target runs
+      --status strings          only items with these statuses: affected, underInvestigation, unknown, notAffected, notFound
 ```
 
 ### `pacto fleet attention`
@@ -2224,6 +2301,54 @@ pacto fleet attention [flags]
       --source string             items a fleet source reported, by source key
       --stale-only[=true|false]   only the items about stale evidence
       --status string             items about entities with this canonical compliance status
+```
+
+### `pacto fleet audit`
+
+Reads the history of everything Pacto stored in the repositories --oci names: artifacts (contracts, blocks, settings, producers, catalogs) and their referrers (signatures, decisions, holds, promotions, evidence), newest first, with each event's digest, actor and signature verdict from the installation's trust verifier. A repository that cannot be read is unknown, never empty. --format writes every event the filters select as NDJSON or CSV; pacto fleet audit verify re-checks such a file.
+
+```
+pacto fleet audit [flags]
+```
+
+**Examples:**
+
+```
+  pacto fleet audit --oci oci://ghcr.io/acme/payments --action promoted --since 7d
+  pacto fleet audit --oci oci://ghcr.io/acme/payments --verdict invalid,dangling --format ndjson > audit.ndjson
+```
+
+**Flags:**
+
+```
+      --action strings       keep only these action values, comma-separated or repeated
+      --actor strings        keep only these actor values, comma-separated or repeated
+      --cursor string        the next cursor of the previous page
+      --format string        write every event the filters select, past every page, as ndjson or csv
+  -h, --help[=true|false]    help for audit
+      --kind strings         keep only these kind values, comma-separated or repeated
+      --limit int            events per page (default 50)
+      --match string         keep the events whose digest, or name@version, contains this
+      --object strings       keep only these object values, comma-separated or repeated
+      --registry strings     keep only these registry values, comma-separated or repeated
+      --repository strings   keep only these repository values, comma-separated or repeated
+      --since string         start of the range, inclusive: days (7d), a duration (12h), a date or an RFC 3339 time; empty reads everything
+      --until string         end of the range, exclusive, in the same forms; empty is now
+      --verdict strings      keep only these verdict values, comma-separated or repeated
+```
+
+#### `pacto fleet audit verify`
+
+Reads an export pacto fleet audit --format or the dashboard wrote (NDJSON or CSV) and re-reads every row from its registry: the manifest must still be there with the same signature verdict. A registry that cannot answer is unknown and fails the check. Exits non-zero when any row no longer holds.
+
+```
+pacto fleet audit verify <file> [flags]
+```
+
+**Flags:**
+
+```
+  -h, --help[=true|false]   help for verify
 ```
 
 ### `pacto fleet cost`
@@ -2273,6 +2398,8 @@ pacto fleet entities [text] [flags]
       --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external, repository, environment; empty lists services, owners, domains and offerings)
       --lifecycle string                 offerings whose worst provider lifecycle (each provider's newest revision a target runs, else its newest readable one), or services whose newest revision, is deprecated or sunset
       --limit int                        maximum results (0 = 100, capped at 500)
+      --linked[=true|false]              services with a workload the operator linked to their contract with no Pacto (lists kind service)
+      --needs-someone[=true|false]       declared services that need a person: non-compliant, invalid, no owner or disputed owners (lists kind service)
       --no-ci[=true|false]               repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)
       --offering string                  services that provide this platform offering, and the offering itself
       --offset int                       result offset for paging
@@ -2371,7 +2498,7 @@ pacto fleet graph <service> [flags]
 
 ### `pacto fleet map`
 
-Shows the whole fleet as groups by business domain, owner team or environment, each with how many services it holds, how much of what Pacto can observe matches what the contracts declare, how complete its contracts are and what needs attention, above the fleet's declared and observed match and contract completeness. With --group it lists one group's services page by page; with --focus it lists one service's callers and callees, one or two hops out, nine at most a column, worst first, and the calls between them. Environments read by name, and the answer says so: the dashboard orders them by the Stages the signed-in person may read.
+Shows the whole fleet as groups by business domain, owner team, environment or cluster, each with how many services it holds, how much of what Pacto can observe matches what the contracts declare, how complete its contracts are and what needs attention, above the fleet's declared and observed match and contract completeness. With --group it lists one group's services page by page; with --focus it lists one service's callers and callees, one or two hops out, nine at most a column, worst first, and the calls between them. Environments read by name, and the answer says so: the dashboard orders them by the Stages the signed-in person may read.
 
 ```
 pacto fleet map [flags]
@@ -2384,7 +2511,7 @@ pacto fleet map [flags]
       --environment string   environment the services are read in: with --group, each says whether it runs there and its version
       --focus string         list this service's callers and callees: a name, or its key when the name is used in more than one domain
       --group string         list this group's services, by the key the map names
-      --group-by string      grouping: domain (default), team or environment
+      --group-by string      grouping: domain (default), team, environment or cluster
   -h, --help[=true|false]    help for map
       --hops int             with --focus, hops out on each side (0 = 1, at most 2)
       --limit int            with --group, services a page (0 = 1000, at most 5000)
@@ -2752,6 +2879,7 @@ pacto impact <old> <new> | --running <new> | --unavailable <service> | --removed
       --backstage-url string            base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --cache[=true|false]              include every bundle in the local OCI cache as an offline baseline revision
       --changed string                  what a change of this external system (external:<identity>) does to every service that uses it; each consumer needs attention
+      --check-budget duration           how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)
       --context stringArray             kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
       --delivery-trust string           the trust config target snapshots are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string                 add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)
@@ -3111,6 +3239,7 @@ pacto mcp [bundle-ref] [flags]
       --backstage-url string                 base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --base-url string                      base URL for live invocation (overrides the OpenAPI servers[] URL; a servers[] URL that reaches a loopback, private or link-local address is refused, name it here to call it)
       --cache[=true|false]                   include every bundle in the local OCI cache as an offline baseline revision
+      --check-budget duration                how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)
       --context stringArray                  kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
       --dashboard-url string                 with --fleet: base URL of a Pacto dashboard; fleet answers then carry an href to each entity's page there
       --delivery[=true|false]                expose the Pacto delivery tools over the ambient cluster
@@ -3200,6 +3329,7 @@ The arguments each fleet query tool takes. Arguments are optional unless marked:
 | `pacto_fleet_map` | `group_by` (`domain`, the default, `team` or `environment`); or `group` (a group key the map names), then `environment` (outside the `environment` grouping), `offset` and `limit`; or `focus` (a service name or key), then `hops` (`1`, the default, or `2`) |
 | `pacto_fleet_cost` | `by` (`service`, the default, `owner`, `offering` or `environment`), `cursor` and `page_size`; each amount keeps its currency |
 | `pacto_fleet_versions` | `offering` (**required**), then `provider` (a key, or a name only one domain uses) and `range` (a semver range; each version then carries `rangeStatus` and each provider its `latestCompatible` version) |
+| `pacto_fleet_affected` | `query` (**required**): a vulnerability id such as `CVE-2026-0001`, or `package@range` (a name or a `pkg:` purl, with a semver range or `=<exact version>`); then `status` (a list of `affected`, `underInvestigation`, `unknown`, `notAffected` and `notFound`), `running`, `max_scan_age` (a duration, default `168h`), `cursor` and `page_size` |
 | `pacto_fleet_revision_document` | `key` and `path` (**both required**): a revision key and a document path its docs list |
 | `pacto_impact` | `old_ref` and `new_ref`, plus `include_observed` and `traces`; or `running` with `new_ref` alone; or `event` (`unavailable`, `removed` or `regressed`) with `service`, plus `revision` for `regressed` |
 | `pacto_stats` | `registry` (stdio only), `since` and `until` (`30d`, `12h`, a date or RFC 3339; default the last 30 days), `by` (`service`, `owner`, `domain`, `repository` or `environment`), `service` and `kinds` (comma-separated run-record kinds, for example `diff,impact`). It appears with `--fleet` over stdio, and over HTTP only when the server was started with `--stats-read-registry` |
@@ -3527,6 +3657,7 @@ pacto stats [flags]
       --backstage-url string          base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN
       --by string                     group the numbers by service, owner, domain, repository, environment
       --cache[=true|false]            include every bundle in the local OCI cache as an offline baseline revision
+      --check-budget duration         how long the signature and owner checks of the registry revisions may take in one read, and the vulnerability evidence reads after them, each before what is left reads unknown (0 = 20s)
       --context stringArray           kubeconfig context to read live Pacto CRs from, like --k8s for the current one; repeatable, each cluster read once
       --delivery-trust string         the trust config target snapshots are verified with: a YAML file with a key scoped to each cluster (default $PACTO_DELIVERY_TRUST)
       --detected string               add what the operator detected as inferred rows, and the workloads it linked to a published contract as targets: k8s:<namespace>/<name> of its <release>-detected ConfigMap, or a file holding the same JSON (linked.json beside it holds the linked workloads)

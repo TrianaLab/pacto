@@ -1,5 +1,0 @@
-<<<<<<<< HEAD:pkg/dashboard/ui/assets/SettingsView-CjW5vsQo.js
-import{at as e,st as t}from"./preload-helper-DJpmXvCe.js";import"./legacy-qqBSTj5k.js";import{t as n}from"./ListPage-CGC244JQ.js";var r=t(`<p data-testid="settings-arrives" class="svelte-wn6w8w">Guided settings arrive in a later release. Until then, read and change the chart values of your Pacto installation.</p>`);function i(t){n(t,{view:`settings`,children:(t,n)=>{var i=r();e(t,i)},$$slots:{default:!0}})}export{i as default};
-========
-import{at as e,st as t}from"./preload-helper-b48w71IT.js";import"./legacy-3KcrVL53.js";import{t as n}from"./ListPage-XJMVgbV8.js";var r=t(`<p data-testid="settings-arrives" class="svelte-wn6w8w">Guided settings arrive in a later release. Until then, read and change the chart values of your Pacto installation.</p>`);function i(t){n(t,{view:`settings`,children:(t,n)=>{var i=r();e(t,i)},$$slots:{default:!0}})}export{i as default};
->>>>>>>> feat/600-fix-metrics:pkg/dashboard/ui/assets/SettingsView-D45oTQ7H.js

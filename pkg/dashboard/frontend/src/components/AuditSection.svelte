@@ -36,12 +36,12 @@
 {#snippet body()}
   <section class="as" aria-labelledby="as-h" data-testid="audit-section">
     <h2 id="as-h" class="t-section-title">Audit log
-      <span class="t-meta">{status === 'ready' && page.total ? `${countOf(page.total, 'event')} about` : 'about'} <bdi>{scope.label}</bdi>{scope.total > scope.objects.length ? `, its first ${scope.objects.length} of ${scope.total} services` : ''}</span></h2>
+      <span class="t-meta">{status === 'ready' && page?.total ? `${countOf(page.total, 'event')} about` : 'about'} <bdi>{scope.label}</bdi>{scope.total > scope.objects.length ? `, its first ${scope.objects.length} of ${scope.total} services` : ''}</span></h2>
     {#if status === 'loading'}
       <p class="t-meta" aria-busy="true">Reading the Audit log…</p>
     {:else if status === 'error'}
       <p class="t-meta" role="alert">The Audit log could not be read, so its events here are unknown.</p>
-    {:else if page.events?.length}
+    {:else if page?.events?.length}
       <ul class="as-list">
         {#each page.events as e (e.digest)}<AuditRow event={e} details={auditUrl({ ...params, focus: e.digest })} />{/each}
       </ul>

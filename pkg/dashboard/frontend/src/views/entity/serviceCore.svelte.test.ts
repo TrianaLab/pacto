@@ -13,7 +13,9 @@ import { whereRuns, dependencyNode, ROW_CAP } from '../../lib/serviceCore.ts';
 const { detailFn, attentionFn } = vi.hoisted(() => ({ detailFn: vi.fn(), attentionFn: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api.ts')>();
-  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetAttention: (...a: unknown[]) => attentionFn(...a), fleetEntities: () => Promise.resolve({ entities: [] }) } };
+  return { ...actual, api: { fleetEntityDetail: (...a: unknown[]) => detailFn(...a), fleetAttention: (...a: unknown[]) => attentionFn(...a), fleetEntities: () => Promise.resolve({ entities: [] }),
+    // The page's Audit log card and proposal line ask too; they never answer here.
+    audit: () => new Promise(() => {}), deliveryAdoptions: () => Promise.resolve({ adoptions: [], asOf: '', completeness: 'unknown', total: 0, offset: 0 }) } };
 });
 
 // @ts-expect-error — Svelte component has no declaration file

@@ -18,7 +18,7 @@
 
 <li class="aud-e" data-testid="audit-event">
   <span class="mono more">{formatDateTime(e.time)}</span>
-  <span><b title={a.title}>{a.who}</b>{#if a.onBehalfOf} <span class="more">on behalf of {a.onBehalfOf}</span>{/if}
+  <span><b title={a.title}>{a.who}</b>{#if a.onBehalfOf}{' '}<span class="more">on behalf of {a.onBehalfOf}</span>{/if}
     <span class="tag">{e.action || kindLabel(e.kind)}</span>
     <a {href}><bdi>{e.object || e.repository}@{versionOf(e)}</bdi></a>
     <span class="more">{kindLabel(e.kind)} · <bdi>{e.registry}</bdi></span>

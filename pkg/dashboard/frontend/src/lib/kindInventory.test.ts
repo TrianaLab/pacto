@@ -21,7 +21,7 @@ describe('kind inventory routes', () => {
     expect(parseHash(hash).view).not.toBe('list');
   });
 
-  it('an unknown route falls back to the list', () => {
-    expect(parseHash('#/nowhere').view).toBe('list');
+  it('an unknown route opens the not-found page, never a silent list (#600 P37-0)', () => {
+    expect(parseHash('#/nowhere').view).toBe('not-found');
   });
 });

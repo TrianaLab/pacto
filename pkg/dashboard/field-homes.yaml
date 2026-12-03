@@ -315,9 +315,6 @@ api:
     "currentRevision.secondary": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.services": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.signature": {today: "parent: ServiceEntity", home: {page: service, section: header}}
-    "currentRevision.noReadiness": {today: "parent: ServiceEntity", home: {page: service, section: header}}
-    "currentRevision.publishers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
-    "currentRevision.publishersMore": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.stale": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.status": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "currentRevision.summary": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -409,7 +406,6 @@ api:
     "origin.reason": {today: "ServiceEntity", home: {page: service, section: header}}
     "origin.ref": {today: "ServiceEntity", home: {page: service, section: header}}
     "origin.revision": {today: "ServiceEntity", home: {page: service, section: header}}
-    "origin.behind": {today: "ServiceEntity / Behind its golden path", home: {page: service, section: header}}
     "ownerRevision": {container: its fields have their own entries}
     "ownerRevision.availability": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.availabilityProvenance": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -455,9 +451,6 @@ api:
     "ownerRevision.secondary": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.services": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.signature": {today: "parent: ServiceEntity", home: {page: service, section: header}}
-    "ownerRevision.noReadiness": {today: "parent: ServiceEntity", home: {page: service, section: header}}
-    "ownerRevision.publishers": {today: "parent: ServiceEntity", home: {page: service, section: header}}
-    "ownerRevision.publishersMore": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.stale": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.status": {today: "parent: ServiceEntity", home: {page: service, section: header}}
     "ownerRevision.summary": {today: "parent: ServiceEntity", home: {page: service, section: header}}
@@ -660,9 +653,6 @@ api:
     "currentRevision.secondary": {today: "none", home: {page: revision, section: header}}
     "currentRevision.services": {today: "none", home: {page: revision, section: header}}
     "currentRevision.signature": {today: "none", home: {page: revision, section: header}}
-    "currentRevision.noReadiness": {today: "parent: none", home: {page: revision, section: header}}
-    "currentRevision.publishers": {today: "parent: none", home: {page: revision, section: header}}
-    "currentRevision.publishersMore": {today: "parent: none", home: {page: revision, section: header}}
     "currentRevision.stale": {today: "none", home: {page: revision, section: header}}
     "currentRevision.status": {today: "none", home: {page: revision, section: header}}
     "currentRevision.summary": {today: "none", home: {page: revision, section: header}}
@@ -833,9 +823,6 @@ api:
     "next.secondary": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.services": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.signature": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
-    "next.noReadiness": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
-    "next.publishers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
-    "next.publishersMore": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.stale": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.status": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "next.summary": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -911,9 +898,6 @@ api:
     "previous.secondary": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.services": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.signature": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
-    "previous.noReadiness": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
-    "previous.publishers": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
-    "previous.publishersMore": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.stale": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.status": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
     "previous.summary": {today: "parent: RevisionEntity / Running here (inferred match)", home: {page: revision, section: history}}
@@ -1005,9 +989,6 @@ api:
     "service.secondary": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.services": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.signature": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
-    "service.noReadiness": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
-    "service.publishers": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
-    "service.publishersMore": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.stale": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.status": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
     "service.summary": {today: "parent: RevisionEntity", home: {page: revision, section: header}}
@@ -1186,9 +1167,6 @@ api:
     "revision.secondary": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.services": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.signature": {today: "parent: TargetEntity", home: {page: target, section: header}}
-    "revision.noReadiness": {today: "parent: TargetEntity", home: {page: target, section: header}}
-    "revision.publishers": {today: "parent: TargetEntity", home: {page: target, section: header}}
-    "revision.publishersMore": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.stale": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.status": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "revision.summary": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1244,9 +1222,6 @@ api:
     "service.secondary": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.services": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.signature": {today: "parent: TargetEntity", home: {page: target, section: header}}
-    "service.noReadiness": {today: "parent: TargetEntity", home: {page: target, section: header}}
-    "service.publishers": {today: "parent: TargetEntity", home: {page: target, section: header}}
-    "service.publishersMore": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.stale": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.status": {today: "parent: TargetEntity", home: {page: target, section: header}}
     "service.summary": {today: "parent: TargetEntity", home: {page: target, section: header}}
@@ -1473,15 +1448,6 @@ api:
     "signature.source": {today: "parent: ServiceEntity", home: {page: golden-path, section: provenance}}
     "signature.status": {today: "parent: ServiceEntity", home: {page: golden-path, section: provenance}}
     "signatureNote": {today: "ServiceEntity / Plugins", home: {page: golden-path, section: provenance}}
-    "byRevision": {container: its fields have their own entries}
-    "byRevision[].services": {today: "ServiceEntity / Services created from it", home: {page: golden-path, section: created}}
-    "byRevision[].version": {today: "ServiceEntity / Services created from it", home: {page: golden-path, section: created}}
-    "ladder": {today: "ServiceEntity / Golden path ladder", home: {page: golden-path, section: header}}
-    "noReadiness": {today: "ServiceEntity", home: {page: golden-path, section: header}}
-    "skeletons": {container: its fields have their own entries}
-    "skeletons[].id": {today: "ServiceEntity / Golden path ladder", home: {page: golden-path, section: header}}
-    "skeletons[].name": {today: "ServiceEntity / Golden path ladder", home: {page: golden-path, section: header}}
-    "skeletons[].ref": {today: "none", home: {page: golden-path, section: header}}
     "unresolvedRequirements": {container: its fields have their own entries}
     "unresolvedRequirements.count": {today: "parent: ServiceEntity / Requirements", home: {page: golden-path, section: requirements}}
     "unresolvedRequirements.items": {today: "ServiceEntity / Requirements", home: {page: golden-path, section: requirements}}
@@ -1588,9 +1554,6 @@ api:
     "caller.secondary": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.services": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.signature": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
-    "caller.noReadiness": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
-    "caller.publishers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
-    "caller.publishersMore": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.stale": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.status": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "caller.summary": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1648,9 +1611,6 @@ api:
     "entity.secondary": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.services": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.signature": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
-    "entity.noReadiness": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
-    "entity.publishers": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
-    "entity.publishersMore": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.stale": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.status": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.summary": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -2099,9 +2059,6 @@ api:
     "owner.secondary": {today: "none", home: {page: owner, section: team}}
     "owner.services": {today: "none", home: {page: owner, section: team}}
     "owner.signature": {today: "none", home: {page: owner, section: team}}
-    "owner.noReadiness": {today: "parent: none", home: {page: owner, section: team}}
-    "owner.publishers": {today: "parent: none", home: {page: owner, section: team}}
-    "owner.publishersMore": {today: "parent: none", home: {page: owner, section: team}}
     "owner.stale": {today: "none", home: {page: owner, section: team}}
     "owner.status": {today: "none", home: {page: owner, section: team}}
     "owner.summary": {today: "none", home: {page: owner, section: team}}

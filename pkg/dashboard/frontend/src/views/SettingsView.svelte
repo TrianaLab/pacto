@@ -8,7 +8,7 @@
   import PageHeader from '../components/PageHeader.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import RefusalNotice from '../components/RefusalNotice.svelte';
-  import CopyableIdentifier from '../components/CopyableIdentifier.svelte';
+  import Copyable from '../components/Copyable.svelte';
 
   // Settings (511-S9): Pacto's own chart values as a form drawn from the settings
   // kind's input schema (GET /api/block/get?ref=settings), over the newest signed
@@ -84,7 +84,7 @@
     <EmptyState loading message="Reading the settings…" />
   {:else}
     <p class="t-body-2 sv-ctx" data-testid="settings-version">
-      {#if history[0]}<span>Version <bdi>{history[0].ref.split('@')[0].split(':').at(-1)}</bdi> is current</span><CopyableIdentifier value={history[0].ref} label="settings declaration" display="signed declaration" />
+      {#if history[0]}<span>Version <bdi>{history[0].ref.split('@')[0].split(':').at(-1)}</bdi> is current</span><Copyable value={history[0].ref} label="settings declaration" />
       {:else if historyLoader.error}No settings declaration could be read, so the values shown are the chart's defaults.
       {:else if !historyLoader.loading}No settings declaration is published yet: the values shown are the chart's defaults.{/if}
     </p>
@@ -121,8 +121,8 @@
             {:else if plan.personKeys?.length || personKeys.length}
               <div class="sv-callout" data-testid="settings-needs-person">
                 <p class="t-body-2">{andList(plan.personKeys?.length ? plan.personKeys : personKeys, 5)} needs a second person. Prepare the decision: an agent or you plan it, and a person publishes it with their own signature.</p>
-                <p class="t-body-2 sv-line"><span>Person:</span><CopyableIdentifier value="pacto block publish settings --values settings.yaml" label="person's command" /></p>
-                <p class="t-body-2 sv-line"><span>Agent prompt:</span><CopyableIdentifier value={prompt} label="agent prompt" display="copy the prompt" /></p>
+                <p class="t-body-2 sv-line"><span>Person:</span><Copyable value="pacto block publish settings --values settings.yaml" label="person's command" /></p>
+                <p class="t-body-2 sv-line"><span>Agent prompt:</span><Copyable value={prompt} label="agent prompt" iconOnly /></p>
               </div>
             {:else if canEdit && !plan.refusals?.length}
               {#if !confirming}
@@ -141,8 +141,8 @@
             <details class="disclosure sv-code" open={!!plan.ownedBy} data-testid="settings-code">
               <summary><span class="disclosure-caret" data-motion aria-hidden="true"></span>Code</summary>
               {#if plan.declarations}<pre class="sv-pre" data-testid="settings-declarations"><code>{plan.declarations}</code></pre>
-                <CopyableIdentifier value={plan.declarations} label="declarations" iconOnly />{/if}
-              <p class="t-body-2 sv-line"><span>CLI:</span><CopyableIdentifier value={CLI} label="CLI command" /></p>
+                <Copyable value={plan.declarations} label="declarations" iconOnly />{/if}
+              <p class="t-body-2 sv-line"><span>CLI:</span><Copyable value={CLI} label="CLI command" /></p>
               <p class="t-body-2 sv-line"><span>Over MCP:</span><code>{MCP}</code></p>
             </details>
           </div>
@@ -150,7 +150,7 @@
       </section>
     {/if}
     {#if published}
-      <p class="sv-callout sv-line t-body-2" role="status" data-testid="settings-published"><span>{published.draft ? 'Written as a draft a person accepts with their own signature' : 'Published and signed'}:</span><CopyableIdentifier value={published.ref} label="published reference" /></p>
+      <p class="sv-callout sv-line t-body-2" role="status" data-testid="settings-published"><span>{published.draft ? 'Written as a draft a person accepts with their own signature' : 'Published and signed'}:</span><Copyable value={published.ref} label="published reference" /></p>
     {/if}
 
     <div class="sv-find">

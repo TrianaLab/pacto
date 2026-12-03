@@ -394,7 +394,6 @@
   {services}
   fleet={fleetHost}
   delivery={capabilities?.delivery === true}
-  blocks={capabilities?.blocks === true}
   onClose={() => (paletteOpen = false)}
   onAction={handlePaletteAction}
 />{/if}

@@ -1,106 +1,55 @@
-# Pacto for agents
+# Pacto
 
-Pacto is the control plane for what agents and people change in your
-platform: every change goes through a contract and is planned and checked
-against who it affects before it applies. It is a contractual layer over the
-tools a platform already runs, in three steps:
+> Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies.
 
-- See: the operational context of each service (owners, domains, consumers,
-  dependencies, offerings and environments), read from contracts,
-  registries, clusters and evidence.
-- Gate: which consumers a change affects, checked before it ships.
-- Deliver: promotions and infrastructure only through offerings; every
-  change planned and checked before it applies.
+Every page below is one job. An agent that works with Pacto reads the agent context first.
 
-## The model
+## Home
 
-- A contract (pacto.yaml) describes one service: its owner, what it offers,
-  which services it calls and which of their versions it accepts, its
-  configuration, workload and state.
-- The fleet is the operational graph Pacto builds from contracts and what it
-  observes running.
-- Delivery decides which version each environment (a Stage) runs; an
-  operation changes a Stage.
-- An offering is what a platform team provides to other teams; a service
-  asks for infrastructure by using an offering.
-- An environment can come from an offering that produces a cluster: a
-  contract's environments[].offering asks for it. The Building blocks tools
-  plan and publish it as kind environment-offering (pacto block plan
-  environment-offering/<name> on the CLI); a person signs
-  production and every delete that is not a declared expiry. The fleet reads
-  it as an entity of kind environment.
+- [Home](./): Every change an agent or a person makes takes the same path: see what it touches, gate it against who it breaks, then deliver it.
 
-## Rules for every answer
+## Get started
 
-- Say which kind each fact is: declared in a contract, observed at runtime or
-  inferred. Inferred facts never clear a gate.
-- Unknown is never positive. When an answer's completeness is partial, a
-  missing result is unknown, never absent.
-- Cite asOf, snapshotId and completeness when you answer.
-- Operate through Pacto; use the cluster directly only for break-glass.
+- [Try the demo](examples/dashboard-demo/): See what Pacto tells you about a fleet: who owns each service, what runs where and which consumers a breaking change reaches.
+- [Quickstart](quickstart/): Catch a breaking change before it ships and see which consumer it breaks, in five short steps on your machine.
+- [Connect an agent](mcp-integration/): Connect your AI agent, such as Claude, Cursor or Copilot, and it writes and checks contracts, answers who owns a service and what runs where and names the consumers a change breaks.
 
-## Tools
+## Use Pacto
 
-- Contract files (change and check one pacto.yaml beside the agent; over HTTP only pacto_schema is served, the rest run from pacto mcp --transport stdio): pacto_edit, pacto_check, pacto_schema.
-- Registry writes (plan first, then write with the plan's intent digest; a person signs what an agent drafts): pacto_publish_plan, pacto_publish.
-- Building blocks (list, read, check and test any block, then plan a change (a new contract is kind service with start scratch) and publish its draft with the plan's intent digest (an environment built from an offering is planned with pacto_block_plan as kind environment-offering, named by the environment, and published like any block); publish runs from pacto mcp --transport stdio, and over HTTP plan drafts only a new contract): pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish, pacto_block_test.
-- Fleet reads (read the operational graph and change nothing): pacto_fleet_entities, pacto_fleet_entity, pacto_fleet_explain, pacto_fleet_attention, pacto_fleet_search, pacto_fleet_get, pacto_fleet_status, pacto_fleet_overview, pacto_fleet_map, pacto_fleet_neighborhood, pacto_fleet_graph, pacto_fleet_versions, pacto_fleet_cost, pacto_fleet_revision_document, pacto_fleet_clusters, pacto_impact, pacto_stats, pacto_export.
-- Delivery (read where each Stage stands, plan an operation and propose it; you never approve): pacto_delivery_status, pacto_delivery_environments, pacto_delivery_candidates, pacto_delivery_operation_types, pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_get, pacto_delivery_explain, pacto_delivery_cancel, pacto_delivery_undo_plan, pacto_delivery_history, pacto_delivery_blame, pacto_delivery_lifecycle, pacto_delivery_record_get, pacto_delivery_record_verify, pacto_delivery_caller, pacto_delivery_inbox, pacto_delivery_autonomy, pacto_delivery_published, pacto_delivery_refusals, pacto_delivery_trust.
-- Catalog (read one revision of a discovered catalog by its full identity): pacto_catalog_revision.
-- This server (what this server serves to you, a report on a tool or prompt that failed you and, on a bundle server, that bundle's own domain skills): pacto_capabilities, pacto_feedback, pacto_skill.
+- [Describe a service](developers/): Give each service you own a contract, and Pacto tells you before every merge which consumers your change breaks.
+- [Check a change in CI](ci/): Add Pacto to your pipeline as one step: it names the consumers each pull request breaks and publishes each changed service on merge.
+- [See who a change affects](impact-what-if/): Ask who owns a service, who calls it and who breaks if it changes, goes down or is removed, and get the same answer from the dashboard, the CLI or an agent.
+- [Deliver a change](integrations/kubernetes/delivery-operations/): Move a cleared version through your Stages, answer the one question Pacto asks when it holds a change, and roll back by digest when you need to.
+- [Create infrastructure](provision-infrastructure/): Write the database your service needs into its contract: Pacto checks the request before anything is provisioned and shows what was provisioned.
+- [Investigate a problem](investigate-a-problem/): Go from a misbehaving service to the change behind it and the teams to call, with records you can check yourself.
+- [Connect your tools](any-platform/): Keep your platform, your portal and your Backstage, and add version ranges, impact and conformance to the services they already list.
 
-## Prompts
+## Run Pacto
 
-Each prompt leads you through one flow over the tools this server serves; a step it cannot serve says where it runs.
+- [Install and upgrade](integrations/kubernetes/installation/): Install the operator with one Helm command, pick how much it may do in your cluster and keep it current with `helm upgrade`.
+- [Several clusters](multi-cluster/): One Pacto reads every cluster you run, and each signed-in person sees only what each cluster's own RBAC lets them read.
+- [Access and security](integrations/kubernetes/access-and-security/): Every person sees only what their Kubernetes RBAC lets them read, and every change passes checks on who made it.
+- [Runtime conformance](runtime-conformance/): Check that a running service really serves the ports and reaches the services its contract declares, on a laptop, in a CI job, on a Docker host or on every Kubernetes node.
+- [Troubleshooting and limits](integrations/kubernetes/troubleshooting/): Find out why a `Pacto` shows the status it does, what to change and where the operator's view of your cluster ends.
 
-- pacto_create_infrastructure: Give a service infrastructure through a platform offering: find the offering, add it to the contract with tunable parameters only, plan the provision and proceed only when its gates pass.
-- pacto_promote: Promote a service's version on a Stage: read its readiness, plan the promote, name the consumers it affects, propose it and follow the outcome.
-- pacto_investigate: Investigate a problem: start at the attention list, drill in to the revision, change or evidence that raised it and drill out to the consumers it affects.
-- fix_problem: Fix one finding, refusal, attention item or next step: read where it comes from, plan the change, check its impact and verify the fix. A code only a person clears becomes a decision to prepare.
-- fix_all_in_scope: Fix every problem you may read in one owner, business domain or service, highest impact first, one at a time, stopping at each decision a person takes.
-- prepare_decision: Prepare what a person decides (an approval, a break-glass, a deletion or a signature) with its evidence and affected consumers, and never perform it.
+## Understand
 
-## Resources
+- [Why Pacto](why-pacto/): Pacto lets agents and people change your platform safely: every change goes through a contract and is checked against who it affects before it applies.
+- [How Pacto works](how-pacto-works/): Pacto compares what each contract declares with what runs, follows every change to the services it reaches and moves versions through your Stages only when you opt in.
+- [Glossary](glossary/): Look up any word these docs, the dashboard and the CLI use with a special meaning.
 
-- pacto://agent-context: this text, for the tools of the server you read it from.
-- pacto://flows/attention: what needs your attention, most severe first (the start of pacto_investigate).
-- pacto://flows/stages: the Stages you may list and what each runs (the start of pacto_promote).
-- pacto://flows/offerings: the offerings you may consume (the start of pacto_create_infrastructure).
-- pacto://changes/fleet, pacto://changes/attention, pacto://changes/delivery, pacto://changes/clusters: the change topics of a server with a live source. Subscribe to be notified (identities and asOf, never the whole entity, only what you may read); after a reconnect read pacto://changes/{topic}?since=<asOf>. complete false means the log no longer reaches since: read the entities again.
+## Reference
 
-## Small answers
+- [Contract](contract-reference/): A Pacto contract is one YAML file, `pacto.yaml`, that says what a service is and what it needs to run: its interfaces, dependencies, configuration, capabilities and readiness.
+- [CLI](cli-reference/): Every command accepts `-v` / `--verbose` for debug-level logging and `--help` for detailed usage.
+- [MCP](mcp-reference/): This page lists the tools, inputs and limits of `pacto mcp`.
+- [Delivery settings](integrations/kubernetes/delivery-setup/): Reference for Pacto delivery.
+- [Operational graph](operational-graph-reference/): This page describes the sources of the operational graph, the target-state file format, what each query returns, how owners are keyed and how services are grouped by domain.
+- [Kubernetes](integrations/kubernetes/reference/): The reference for the operator and its chart.
+- [Refusal codes](refusal-reference/): Each code below names a check Pacto ran and refused on.
+- [Support policy and changelog](support-policy/): This page says how long each contract version, CRD version and release line is supported, which release each contract version needs and what each release is signed with.
 
-- Every read answers summary first within 8192 bytes (encoded CallToolResult: text plus structured content); detail full raises the cap to 65536 bytes and still pages.
-- An answer that hits its cap carries capped, whose rest names the call that returns the rest.
-- Every list pages with cursor and page_size (default 50, at most 500) in a stable order; pass nextCursor with the same arguments. A cursor whose snapshot is gone is refused with CursorExpired: start again without it.
+## For agents
 
-## Writes
-
-Every write follows one pattern: plan, impact, confirm or sign, result and
-the outcome by subscription with the correlation id.
-
-1. Plan: the plan says what happens, which gates pass and whether a person
-   decides. Proceed only on a plan whose verdicts pass.
-2. Impact: name the consumers the change affects.
-3. Confirm or sign: show the person the plan. A person approves production
-   and destructive provisioning and every approval; you never approve.
-4. Result: write or propose with the plan's intent digest and a
-   correlation_id you keep.
-5. Outcome: on a server with a live source, subscribe to the delivery change
-   topic; the notice that the operation concluded carries your
-   correlation_id.
-
-## Refusals
-
-A refusal carries its code, the input it is about (path), what happened, the closest valid value when you may see one, the next step and the MCP tool to call. Act on next; never retry the same call unchanged. The codes, by family:
-
-- write: PlanStale, IntentRequired, WorkloadNotFound, WorkloadAmbiguous, AlreadyDeclared, RangeNotProposed, NoRegistry, RegistryUnreadable, VersionConflict, SignerNotAllowed, SignerUnverified, DraftNotFound, ExecuteNeedsStdio, BaselineNeedsMigration, BundleRepoMismatch, RepositoryUnknown, RepositoryUnconfirmed, GitHostUnknown, GitTokenMissing, PullRequestFailed, PullRequestNeedsLocalToken, NotAllowed, ReviewFailed, AcceptNothingProposed, FieldNotAcceptable, BreakNotAnnounced, NotPublished, PersonSigningUnavailable, OwnerRequired, ExternalMismatch, ExternalUnknown, ClaimRepositoryInferred, OfferingInvalid, OfferingSchemaOpen, OfferingSourceInvalid, OfferingSourceUnverified, OfferingMismatch, VersionRequired, TemplateNotFound, TemplateCatalogUnset, TemplateCatalogUnavailable, TemplateSourceUnverified, ServiceExists, GoldenPathNotDeclared, GoldenPathUnknown, RepositoryOutsideRegistry, DraftNotOffered, OWNER_SIGNER_NOT_PERSON, OWNER_SIGNER_NOT_ALLOWED, OWNER_POLICY_UNVERIFIED, OWNER_SIGNER_UNVERIFIED, BlockRefNotPinned, BlockCycle, VersionInUse, OfferingInUse, GoldenPathInUse, LadderInUse, EnvironmentInUse, CatalogInUse, BlockInUse, NameInvalid, NameTaken, OriginUpgradeConflict, TemplateFileSensitive, ClusterInterfaceMissing, ExportNeedsPerson, ExportClusterUnreachable, SettingNeedsPerson, LadderCycle, LadderNotLinear, EnvironmentSelfUpstream, GateAlreadyOnStep.
-- publish: VersionBumpRequired, PublishSectionMissing, SigningNeedsTransparencyLog, ArtifactRepositoryShared, SBOMNotProduced, RevisionMissing, ContractInvalid, NEEDS_PACTO_2_6, LocalReference, LockMismatch, BuildOutputNotIgnored, SignerUnavailable, BuilderMissing, CheckoutNotClean, DependencyRangeBroken, GuaranteeUnmet, ConsumerPolicyFailed, RangePolicyFailed.
-- apply: ManifestRefused, RawInfraInArtifact, OtherEnvironmentValues, ObjectNotLabeled, RenderDiffers.
-- provision: OfferingNotAccepted, DestructiveNeedsPerson, ProviderCannotSatisfy, ProvisionTooLarge, ProvisionNotRunning, EnvironmentNotDeclared, WrapWouldChangeWorkload, NamespaceNotOwned, ProducerResourceNotAllowed, ProducerNeedsPerson, ProducerNotInstalled, SandboxInProduction, RestoreNotAllowed, ProviderConfigMissing, StaticCredentialsRefused, EnvironmentDeleteNeedsPerson.
-- parameters: ParameterNotDeclared, ParameterOutOfRange, ParameterSensitive, ClassNotOffered, TierNotTunable, OfferingAcceptanceUnknown, ParameterRequired, BlockSignatureUnverified, BlockPublisherNotTrusted, OfferingWithoutProducer, ProducerNotFound, ProducerVersionMissing, SlotRequired, SlotTypeMismatch, DefaultOutOfRange, ParameterPrivileged, HostNotAllowed, IssuerNotAllowed, IdentityProviderNotAllowed, PublicRouteWithoutTLS, SchemaTooLarge, OfferingRefNotPinned, UIExposedWithoutLogin, ParameterNotBelow, ENVIRONMENT_OFFERING_NOT_CLUSTER, TargetNotAllowed, OverlayWidens, ApplierOverlap.
-- delivery: NoPrincipal, SelfPrincipal, NotAPerson, AgentsMayNotApprove, ApproveFromCLI, OverrideFromCLI, FreshLoginRequired, AuthTimeUnavailable, NotYourTeam, NoOwnerTeam, OwnChange, CannotUpdateWorkload, ApproverUnverified, ApproverMismatch, NoApprovalRights, PolicyUnknown, DecisionsNotServed, NotHeld, OtherIntent, NotADecision, AlreadyShipped, NeedsApproval, AskedAgain, TooLate, UnknownType, UnknownVersion, WrongFacet, NotPermitted, NoStage, PointerMoved, PointerBusy, LevelMoved, ProvisionFromMoved, StageFrozen, InvalidDigest, FailedDigest, UnboundRollback, NoObservedDigest, NoPublisher, NoUpstreamRecords, InvalidRecord, ReasonRequired, CauseUnconfirmed, ApplierConflict, ApplierUnknown, GateFailed, Unplannable, Refused, ClusterRefused, LifecycleInvalid, LifecycleNotFound, LifecycleUnresolved, DeliveryNotInstalled, ClusterUnreachable, ClusterUnknown, ClusterNeedsStage, ClusterNotReviewable, ClusterReviewFailed, ClusterKeyMismatch, RemoteClusterReadOnly, RecordsUnreadable, PermissionCheckFailed, NotFound, OutOfScope, ActorMismatch, OperationInvalid, WrittenByPacto, PointerGuarded, ControllerOutOfBounds, AdoptionDeclarationInvalid, GateNotReachable, SourceOwnedByParent, ApplierOutsideStageNamespace, SourceNotMediated, NoSignedBundle, DeliveryNotEnabled, ReadOnlyProfile, SourceURLHasCredentials, SourceNotAllowedByProject, PromotionOwned, AdoptionSourceMismatch, AdoptionTargetAmbiguous.
-- member: NotForThisCluster, RequestExpired, AmbiguousStage, OutsideAllowlist, NotAllowedHere, MemberRequestNeedsPerson, NotAMember, StageOrMembers, MemberRecorderUnknown, DigestRequired, MemberTakesNoRequests, IssuerNotAccepted, PlacementUnknown, MemberNotPlaced, NoMembers.
-- sign-in: LoginRequired, LoginNotConfigured, BearerRefused, TokenAudienceRequired, SignInLinkNeedsDashboardToken, SignInLinkReadsFleet, IdentityRequired.
-- call: ArgumentInvalid, InterfaceUnavailable, CallFailed, CursorExpired, CursorInvalid, FeedbackRateLimited, FederationCycle, FederationDepthExceeded.
-- info: ALLOWED_LIST_UNCHECKED, DEPENDENCY_OFFERING_UNCHECKED, SECRET_VALUE_UNCHECKED, AVAILABILITY_UNCHECKED, LIMITS_UNCHECKED.
+- [Agent context](agent-context.txt): the model, the rules every answer follows, the MCP tools, prompts and resources and the refusal codes, as `pacto skills` prints it.
+- [Full text](llms-full.txt): the agent context followed by the pages an agent needs, in one file.

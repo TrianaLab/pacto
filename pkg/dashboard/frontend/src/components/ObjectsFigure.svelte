@@ -1,5 +1,5 @@
 <script>
-  import CopyableIdentifier from './CopyableIdentifier.svelte';
+  import Copyable from './Copyable.svelte';
   import { shortDigest } from '../lib/delivery.ts';
   import { formatCount } from '../lib/format.ts';
 
@@ -26,7 +26,7 @@
       <p class="t-body-2 of-source" data-testid="objects-source">
         <span>From <bdi title={side(source.from)}>{side(source.from)}</bdi>{#if source.from.revision}{' '}at <bdi title={source.from.revision}>{shortDigest(source.from.revision)}</bdi>{/if}</span>
         <span aria-hidden="true">→</span>
-        <span>to <bdi title={side(source.to)}>{side(source.to)}</bdi>{#if source.to.revision}{' '}<CopyableIdentifier value={source.to.revision} label="digest" display={shortDigest(source.to.revision)} />{/if}</span>
+        <span>to <bdi title={side(source.to)}>{side(source.to)}</bdi>{#if source.to.revision}{' '}<Copyable value={source.to.revision} label="digest" />{/if}</span>
       </p>
     {/if}
     {#if objects}

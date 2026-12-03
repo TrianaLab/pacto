@@ -1,6 +1,0 @@
-<<<<<<<< HEAD:pkg/dashboard/ui/assets/infoDiagram-KBXO4MBG-DODofYUa.js
-import{Lt as e,dn as t,jt as n,mn as r}from"./mermaid.core-BM2jP8ry.js";import{n as i}from"./mermaid-parser.core-CNpF1-V2.js";var a={parse:r(async e=>{let n=await i(`info`,e);t.debug(n)},`parse`)},o={version:`12.3.0`},s={parser:a,db:{getVersion:r(()=>o.version,`getVersion`)},renderer:{draw:r((r,i,a)=>{t.debug(`rendering info diagram
-========
-import{Lt as e,dn as t,jt as n,mn as r}from"./mermaid.core-8fCk7NBE.js";import{n as i}from"./mermaid-parser.core-DeDXBP-P.js";var a={parse:r(async e=>{let n=await i(`info`,e);t.debug(n)},`parse`)},o={version:`12.3.0`},s={parser:a,db:{getVersion:r(()=>o.version,`getVersion`)},renderer:{draw:r((r,i,a)=>{t.debug(`rendering info diagram
->>>>>>>> feat/aw8-515-s15:pkg/dashboard/ui/assets/infoDiagram-KBXO4MBG-DP34tvmW.js
-`+r);let o=n(i);e(o,100,400,!0),o.append(`g`).append(`text`).attr(`x`,100).attr(`y`,40).attr(`class`,`version`).attr(`font-size`,32).style(`text-anchor`,`middle`).text(`v${a}`)},`draw`)}};export{s as diagram};
