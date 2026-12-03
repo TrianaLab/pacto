@@ -264,6 +264,10 @@ export async function drillFindings(items: AttItem[]): Promise<DrillFinding[]> {
     return (t?.findings?.items ?? []).slice(0, 2).map((f) => { const e = f.evidenceRefs?.items?.[0]; return { code: f.code ?? '', env, path: f.contractPath ?? '', message: f.message ?? '', severity: f.severity ?? 'warning', by: e?.collector || e?.source || '', at: e?.observedAt ?? '' }; });
   }).slice(0, 6);
 }
+// the drill's fleet level is the domains as discs (the mockup's fleetLevel) and Show impact names the service's Stages
+// (its impactLevel): the domain map and the delivery environments, each read once per snapshot
+export const drillDomains = () => cached('drill:dom', () => api.fleetMap({ groupBy: 'domain' }));
+export const drillStages = (svc: string) => cached(`dlv:env:${svc}`, () => api.deliveryEnvironments({ service: svc }));
 export const drillNeighborhood = (svc: string) => cached(`drill:nb:${svc}`, () => api.fleetNeighborhood({ kind: 'service', key: svc, direction: 'both', depth: 1, maxNodes: 40 }));
 
 // ── The palette's index (the mockup's paletteIndex over the server's entity search) ──
