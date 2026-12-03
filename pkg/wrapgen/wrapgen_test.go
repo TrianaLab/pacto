@@ -381,6 +381,36 @@ func TestWrapNeverCopiesSecretValues(t *testing.T) {
 	eq(t, "docs name the path", strings.Contains(string(helm.Files[docsFile]), "database.password"), true)
 }
 
+// TestRedactedDraftsTheSame: the redacted source holds no secret, and
+// drafting from it gives the same files; a refused source keeps no values.
+func TestRedactedDraftsTheSame(t *testing.T) {
+	literals := []string{"s3cr3t-helm-pass", "tok-helm-literal", "c3VwZXItc2VjcmV0", "super-secret-objects",
+		"env-literal-password", "cm-literal-password", "db.internal"}
+	for _, tc := range []struct {
+		src     Source
+		choices []Choice
+	}{
+		{helmSource(t), []Choice{{Path: "database"}, {Path: "database.host", Sensitive: true}, {Path: "database.password"}}},
+		{objectsSource(t), []Choice{{Path: "secret-web-creds.data"}}},
+	} {
+		want, _ := Generate(tc.src, tc.choices)
+		r := Redacted(tc.src, tc.choices)
+		for _, lit := range literals {
+			eq(t, r.Kind+" redacted leaks "+lit, strings.Contains(fmt.Sprintf("%#v", r), lit), false)
+		}
+		got, _ := Generate(r, tc.choices)
+		eq(t, r.Kind+" files", got.Files, want.Files)
+	}
+	bad := Redacted(Source{Kind: "kustomize", Values: map[string]any{"password": "x"}}, nil)
+	eq(t, "refused values", bad.Values, map[string]any(nil))
+	list := []any{"a"}
+	setLeaf(list, []string{"[0]"})
+	eq(t, "list leaf", list[0], RedactedValue)
+	setLeaf([]any{"a"}, []string{"[x]"})
+	setLeaf([]any{"a"}, []string{"[0]", "b"})
+	setLeaf("leaf", []string{"a"})
+}
+
 func TestWrapHelmSecretReferences(t *testing.T) {
 	d, f := Generate(helmSource(t), []Choice{{Path: "database"}, {Path: "database.host", Sensitive: true}})
 	noFindings(t, f)

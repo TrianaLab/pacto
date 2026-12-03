@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v4/pkg/fleet"
 	"github.com/trianalab/pacto/v4/pkg/refusal"
 	"github.com/trianalab/pacto/v4/pkg/validation"
+	"github.com/trianalab/pacto/v4/pkg/wrapgen"
 )
 
 // blockArgs are the flags pacto block plan and pacto block publish share:
@@ -511,9 +512,30 @@ type blockPlanView struct {
 	Environment *app.EnvironmentPlan `json:"environment,omitempty"`
 }
 
+// redactedChange is c with a wrap source's secret values redacted: the
+// plan is a file a person keeps and passes on, and publish --plan drafts
+// the same files from it.
+func redactedChange(c block.Change) block.Change {
+	if c.Start == nil || c.Start.Wrap == nil {
+		return c
+	}
+	w := *c.Start.Wrap
+	choices := make([]wrapgen.Choice, len(w.Choices))
+	for i, x := range w.Choices {
+		choices[i] = wrapgen.Choice{Path: x.Path, Tier: x.Tier, Minimum: x.Minimum, Maximum: x.Maximum, Enum: x.Enum, Sensitive: x.Sensitive}
+	}
+	r := wrapgen.Redacted(wrapgen.Source{Kind: w.Kind, Name: w.Name, Namespace: w.Namespace, Chart: w.Chart, ChartVersion: w.ChartVersion,
+		Repository: w.Repository, Values: w.Values, Objects: w.Objects}, choices)
+	w.Values, w.Objects = r.Values, r.Objects
+	start := *c.Start
+	start.Wrap = &w
+	c.Start = &start
+	return c
+}
+
 // viewOfPlan is p as pacto block plan prints it, with the engine's own plan.
 func viewOfPlan(p block.Plan, seen *app.BlockSeen) blockPlanView {
-	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: p.Change, Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
+	v := blockPlanView{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
 		Notes: p.Notes, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), Declare: seen.DeclarePlan, Accept: seen.AcceptPlan,
 		Environment: seen.Environment}
 	if seen.DeclarePlan != nil {
