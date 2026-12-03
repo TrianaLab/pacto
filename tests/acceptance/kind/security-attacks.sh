@@ -29,6 +29,11 @@
 #   no_canary_in_logs: a random canary seeded as a pull secret's password, as a
 #     bearer token, a session cookie, a query token and a sign-in token reaches
 #     no Pacto pod log, event, Pacto status or ConfigMap.
+#   post_quantum_trust_rule: under a trust config with requirePostQuantum:
+#     [template], a golden path in the cluster's registry signed with an
+#     Ed25519 key is refused with PostQuantumSignatureRequired, even with that
+#     key listed, and one signed with an ML-DSA-65 key from pacto key generate
+#     creates the service (ledger SEC-C-091).
 #
 # The other attack groups of the P10 list either run in the scenario that owns
 # their flow (forged actors and approvals in delivery.sh, whose health phase
@@ -60,7 +65,7 @@ source "$HERE/delivery-lib.sh"
 # shellcheck disable=SC2154  # rc is assigned by rc=$? inside the trap body
 trap 'rc=$?; [ $rc -ne 0 ] && dump_diag "$NS"; pkill -f "kubectl.*port-forward" 2>/dev/null || true; keep_or_teardown "$NS" "$CLUSTER" delete_cluster; exit $rc' EXIT
 
-for t in jq helm curl openssl; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
+for t in jq helm curl openssl go; do command -v "$t" >/dev/null 2>&1 || fail "$t is required"; done
 
 # ok CASE CODE — the line the acceptance checklist counts.
 ok() { echo "ok $1 $2"; }
@@ -106,6 +111,7 @@ OP_AS="system:serviceaccount:$NS:$(sa_of "$NS" pacto-operator)"
 DASH_AS="system:serviceaccount:$NS:$(sa_of "$NS" pacto-dashboard)"
 PROMOTER_AS="system:serviceaccount:$DNS:$(sa_of "$DNS" pacto-operator-delivery)"
 BREAK_GLASS=(--as=kind-break-glass --as-group=pacto:break-glass --as-group=system:masters)
+PACTO="$(build_pacto)"
 
 case_operator_creates_only_its_dashboard_rbac_by_name() {
   section "operator_creates_only_its_dashboard_rbac_by_name"
@@ -298,11 +304,49 @@ YAML
   ok no_canary_in_logs absent
 }
 
+case_post_quantum_trust_rule() {
+  section "post_quantum_trust_rule"
+  local work reg out alg
+  work="$(mktemp -d)"
+  reg="127.0.0.1:${LOCAL_REG_PORT}"
+  mkdir -p "$work/path" "$work/keys"
+  # One summary per key, so each tag is its own digest with one signature.
+  for alg in ml-dsa-65 ed25519; do
+    cat >"$work/path/pacto.yaml" <<YAML
+pactoVersion: "2.4"
+service:
+  name: http-service
+  version: 1.0.0
+  owner: {team: platform}
+  summary: An HTTP API signed with $alg
+  template: {}
+YAML
+    "$PACTO" key generate "$alg" --algorithm "$alg" --out "$work/keys" >/dev/null || fail "pacto key generate --algorithm $alg failed"
+    out="$(PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" push "oci://$reg/sec/paths/http-service:$alg" -p "$work/path" \
+      --sign-key "$work/keys/$alg.key" 2>&1)" || fail "pushing the golden path signed with $alg failed: $out"
+  done
+  {
+    printf 'requirePostQuantum: [template]\nkeys:\n'
+    for alg in ml-dsa-65 ed25519; do
+      printf '  - name: %s\n    role: template\n    publicKey: |\n%s\n' "$alg" "$(sed 's/^/      /' "$work/keys/$alg.pub")"
+    done
+  } >"$work/trust.yaml"
+  out="$(cd "$work" && PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" init classical --from "oci://$reg/sec/paths/http-service:ed25519" \
+    --owner sec --registry "$REG_HOST/acme" --trust "$work/trust.yaml" 2>&1)" && fail "a golden path signed with Ed25519 was created under requirePostQuantum: $out"
+  refused "$out" PostQuantumSignatureRequired || fail "the Ed25519 golden path was refused for another reason: $out"
+  [ ! -e "$work/classical/pacto.yaml" ] || fail "the refused golden path wrote a contract"
+  out="$(cd "$work" && PACTO_INSECURE_REGISTRIES="$reg" "$PACTO" init pq --from "oci://$reg/sec/paths/http-service:ml-dsa-65" \
+    --owner sec --registry "$REG_HOST/acme" --trust "$work/trust.yaml" 2>&1)" || fail "the ML-DSA-65 golden path was refused: $out"
+  [ -s "$work/pq/pacto.yaml" ] || fail "the ML-DSA-65 golden path wrote no contract: $out"
+  ok post_quantum_trust_rule PostQuantumSignatureRequired
+}
+
 case_operator_creates_only_its_dashboard_rbac_by_name
 case_pacto_identities_never_write_workloads
 case_dashboard_anonymous_write_refused
 case_spec_verify_edit_refused
 case_no_canary_in_logs
+case_post_quantum_trust_rule
 kill "$DASH_PF" "$REG_PF" 2>/dev/null || true
 
 echo
