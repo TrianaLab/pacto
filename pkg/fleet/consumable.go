@@ -31,8 +31,8 @@ type ConsumableProvider struct {
 	Acceptance string    `json:"acceptance" enum:"declaration,publisher" doc:"How the revision is accepted: a person's verified declaration the installation signer policy allows, or a verified signer an installation publisher rule, pin, policy or the release signer covers"`
 	Publisher  string    `json:"publisher" doc:"Who accepted it: the declaring person or the verified signer"`
 	Lifecycle  string    `json:"lifecycle" enum:"supported,deprecated"`
-	// Snippet is the provider's consume snippet (see [ConsumeSnippet]).
-	Snippet *ConsumeSnippet `json:"snippet"`
+	// Snippet is the provider's consume snippet (see [ConsumableSnippet]).
+	Snippet *ConsumableSnippet `json:"snippet"`
 	// Classes is the enum of the class property of a required configuration,
 	// in schema order; empty when no schema declares one.
 	Classes             []string              `json:"classes" doc:"The classes the offering provisions: the enum of the class property of a required configuration, at most 50"`
@@ -43,6 +43,21 @@ type ConsumableProvider struct {
 	ParametersTruncated bool                  `json:"parametersTruncated"`
 	SchemaPaths         []string              `json:"schemaPaths" doc:"The schema files the parameters come from, in the bundle that declares each"`
 	Guarantees          []ConsumableGuarantee `json:"guarantees" doc:"The interfaces of the revision that declare guarantees; empty when it declares none"`
+}
+
+// ConsumableSnippet is a provider's [ConsumeSnippet] as a consumable row
+// carries it: Entries stays in Go for the create path but is left off the
+// wire, where YAML already renders it, to keep the list within its budget.
+// pacto_fleet_entity carries the full snippet.
+type ConsumableSnippet struct {
+	Ref           string             `json:"ref"`
+	Compatibility string             `json:"compatibility,omitempty"`
+	Dependency    bool               `json:"dependency"`
+	Configuration bool               `json:"configuration"`
+	Policy        bool               `json:"policy"`
+	Entries       ConsumeEntries     `json:"-"`
+	YAML          string             `json:"yaml"`
+	ExposeUI      *ConsumeUIExposure `json:"exposeUI,omitempty"`
 }
 
 // OfferingParameter is one field a consumer sets in a required configuration
@@ -233,8 +248,8 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 	if consumeRepo(q.snap, s, newest) == "" {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNotPublished}
 	}
-	snippet := consumeSnippet(q.snap, s, newest)
-	if snippet == nil {
+	sn := consumeSnippet(q.snap, s, newest)
+	if sn == nil {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNothingToConsume}
 	}
 	how, publisher, ex := acceptance(newest)
@@ -243,7 +258,7 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 	}
 	p := ConsumableProvider{
 		Service: serviceEntityRef(s), Revision: revisionEntityRef(newest), Version: newest.Version, Digest: newest.Digest,
-		Acceptance: how, Publisher: publisher, Lifecycle: lifecycle, Snippet: snippet, Guarantees: guaranteesOf(newest.Contract),
+		Acceptance: how, Publisher: publisher, Lifecycle: lifecycle, Snippet: new(ConsumableSnippet(*sn)), Guarantees: guaranteesOf(newest.Contract),
 	}
 	if ex := cmp.Or(q.parameterSpace(&p, newest), q.targetsExclusion(newest)); ex.reason != "" {
 		return ConsumableProvider{}, ex

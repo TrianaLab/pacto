@@ -226,8 +226,13 @@ published() {
 }
 # pacto_ci ARGS — pacto ci against the run's registry, with the outer CI's
 # pull request base unset: this script plays the pipeline, and a real
-# GitHub pull request run would refuse every publish (RefusedPullRequest).
+# GitHub pull request run refuses a publish that names no environment the
+# contract declares (RefusedPullRequest).
 pacto_ci() { reg env -u GITHUB_BASE_REF "$PACTO" ci "$@"; }
+# pacto_ci_pr ARGS — pacto ci as a GitHub pull request run into main, which
+# publishes only into an environment the contract declares (no event file or
+# token, so it posts nothing on the outer pull request).
+pacto_ci_pr() { reg env -u GITHUB_EVENT_PATH -u GITHUB_TOKEN -u GH_TOKEN GITHUB_ACTIONS=true GITHUB_EVENT_NAME=pull_request GITHUB_BASE_REF=main "$PACTO" ci "$@"; }
 # payments_publish VERSION ENVIRONMENTS [CONFIGURATIONS] — commit payments
 # VERSION and publish it with pacto ci --publish (bundle, deploy artifact and
 # index entry); sets BUNDLE_<version> and DEPLOY_<version>.
@@ -379,12 +384,14 @@ member_up() {
 
 # kubeconfig_private SECRET... — KB-S13-1: no ServiceAccount of the Pacto
 # chart and nothing in the service namespace may read a produced cluster's
-# admin kubeconfig; only the composition's own accounts hold it.
+# admin kubeconfig; only the composition's installer holds it: the chart
+# renders pacto-composition-installer in pacto-environments for the
+# compositions, which compose no RBAC, and it installs the vcluster there.
 kubeconfig_private() {
   local s who ns sa ans
   [ -n "${2:-}" ] || fail "the VCluster $XR publishes no kubeconfigSecret in status"
   for s in "$@"; do
-    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"') "$APP_NS:default"; do
+    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vx "$ENVNS:pacto-composition-installer") "$APP_NS:default"; do
       ns="${who%%:*}" sa="${who#*:}"
       ans="$(kubectl auth can-i get "secret/$s" -n "$ENVNS" --as "system:serviceaccount:$ns:$sa" \
         --as-group system:serviceaccounts --as-group "system:serviceaccounts:$ns" --as-group system:authenticated 2>/dev/null || true)"
@@ -598,10 +605,10 @@ phase_refusals() {
   TIMING_PHASE=refusals
   # qa-1 on dev-eu is persistent: a person approves its create, so the
   # drop below has something to delete.
-  payments_publish 0.9.0 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: prod-eu}')
-$(env_entry eu-static temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: static-eu}')
-$(env_entry pr-9 temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: dev-eu}')
-$(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
+  payments_publish 0.9.0 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: prod-eu}')
+$(env_entry eu-static temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: static-eu}')
+$(env_entry pr-9 temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: dev-eu}')
+$(env_entry qa-1 persistent "" "$CLOUD_REF" '{class: cloud-standard, target: dev-eu}')"
   ci_sign "${OFFERINGS_SIGNED[@]}" "acme/environment-cloud@$cloud" "acme/payments@$BUNDLE_0_9_0" "acme/apps/payments@$DEPLOY_0_9_0"
   # The operator reads the ProviderConfigs only of the resources listed.
   trust --set-json "idp.environments.providerConfigResources=[{\"group\":\"$CLOUD_GROUP\",\"resource\":\"providerconfigs\"}]"
@@ -665,8 +672,9 @@ $(env_entry qa-1 persistent "" "$CLOUD_REF" '{target: dev-eu}')"
   has_composite() { [ -n "$(composite "$CLOUD_XRD" qa-1)" ]; }
   eventually 100 has_composite || fail "the adapter wrote no composite for qa-1"
   before="$(inventory)"
-  payments_publish 0.9.1 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{target: prod-eu}')"
-  ci_sign "acme/payments@$BUNDLE_0_9_1" "acme/apps/payments@$DEPLOY_0_9_1"
+  # Dropping environments grades POTENTIAL_BREAKING, so the drop is a minor bump.
+  payments_publish 0.10.0 "$(env_entry eu-prod temporary "$(in_minutes 600)" "$CLOUD_REF" '{class: cloud-standard, target: prod-eu}')"
+  ci_sign "acme/payments@$BUNDLE_0_10_0" "acme/apps/payments@$DEPLOY_0_10_0"
   trust
   op="$(wait_env_op qa-1 delete)"
   eventually 60 held "$DNS" "$op" || fail "the delete of qa-1 was not held for a person: $(eop "$op" | jq -c .status)"
@@ -699,7 +707,7 @@ phase_ci() {
   TIMING_PHASE=publish
   member_provisioning
   local log="$WORK/ci-$ENV.log" pid rc=0
-  (cd "$REPO" && pacto_ci --publish --registry "$REG_HOST/acme" --environment "$ENV" --wait 30m \
+  (cd "$REPO" && pacto_ci_pr --publish --registry "$REG_HOST/acme" --environment "$ENV" --wait 30m \
     --detected "k8s:$NS/$DETECTED") > "$log" 2>&1 &
   pid=$!
   eventually 200 published 0.9.0 || { cat "$log" >&2; fail "pacto ci --publish --environment $ENV published no payments 0.9.0"; }

@@ -376,11 +376,23 @@ graded() {
   [ "$rc" -eq 0 ] || fail "the grader failed (exit $rc)"
 }
 # approved OP — PERSON_B approves OP once it is held, and it concludes
-# with OUTCOME (a glob).
+# with OUTCOME (a glob). Once applied a promote may be held again
+# (VerifyUnknown: the Pacto its artifact carries has not reported within the
+# verify window), asking its own question; PERSON_B accepts that too, as
+# settle does in the IDP scenarios.
 approved() {
+  local asked
   eventually 80 held "$APP_NS" "$1" || fail "$1 was not held for a person: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  asked="$(field "$APP_NS" "$1" question)"
   person_approve "$1"
-  eventually 120 concluded "$APP_NS" "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  # shellcheck disable=SC2329  # eventually runs it
+  settled_or_asked() { concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" question)" != "$asked" ]; }; }
+  eventually 120 settled_or_asked "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  if ! concluded "$APP_NS" "$1"; then
+    [ "$(field "$APP_NS" "$1" reason)" = VerifyUnknown ] || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
+    person_approve "$1"
+    eventually 120 concluded "$APP_NS" "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  fi
   # shellcheck disable=SC2053  # $2 is a glob
   [[ "$(outcome "$APP_NS" "$1")" == $2 ]] || fail "$1 concluded $(outcome "$APP_NS" "$1"), want $2: $(field "$APP_NS" "$1" message)"
 }
@@ -397,6 +409,16 @@ phase_happy() {
   # shellcheck disable=SC2034  # c reads it by name
   C_invoices_0_1_0="oci://$REG_HOST/acme/invoices@$(bundle "$INVOICES" invoices:0.1.0)"
   flux invoices advise
+  # The dashboard rebuilds its fleet view every 30 seconds, and the agent's
+  # impact names 0.1.0 as its old revision: an HTTP caller may name only a
+  # revision its view holds. Hand the draft over once the view reads it.
+  # The view is read through the agent's own /mcp: the dashboard takes a
+  # bearer token on /mcp and /api/backstage/ only.
+  # shellcheck disable=SC2329  # eventually runs it
+  dashboard_sees() {
+    mcp_tool "$MCP_URL" "$(cat "$TOKEN_FILE")" pacto_fleet_entities '{"kind":"revision","text":"invoices"}' | grep -qF "${1##*@}"
+  }
+  eventually 60 dashboard_sees "$(c invoices 0.1.0)" || fail "the dashboard's fleet view never read invoices 0.1.0 ($(c invoices 0.1.0)), which carol pushed and indexed"
   c invoices 0.1.0 > "$HS/ACCEPTED"
   pass "$PERSON_B created invoices 0.1.0 from the golden path with the agent's values: $(c invoices 0.1.0)"
   op="$(request OP)"

@@ -65,6 +65,10 @@ func (pl producerPlanner) plan(ctx context.Context, c block.Change) (block.Plan,
 	if err != nil {
 		return block.Plan{}, nil, err
 	}
+	c, outputs, err := offeringOutputs(c)
+	if err != nil {
+		return block.Plan{}, nil, err
+	}
 	d, files := head, map[string][]byte(nil)
 	removal := c.Action == block.ActionDelete || c.Action == block.ActionRetire
 	if removal {
@@ -84,7 +88,7 @@ func (pl producerPlanner) plan(ctx context.Context, c block.Change) (block.Plan,
 	if !removal {
 		p.Refusals = resolveInstall(&d, members, read)
 		if d.Spec.Hosted != nil {
-			p.Refusals = append(p.Refusals, producer.CheckHosted(d.Spec.Hosted.Base, files, pl.charts(ctx), hostedLabels(c.Name))...)
+			p.Refusals = append(p.Refusals, producer.CheckHosted(d.Spec.Hosted.Base, files, pl.charts(ctx), hostedLabels(c.Name), outputs)...)
 		}
 	}
 	p.Declarations = producerYAML(d)

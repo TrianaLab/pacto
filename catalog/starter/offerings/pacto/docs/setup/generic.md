@@ -12,11 +12,11 @@
    chart, for example `--set delivery.publishers.registry=ghcr.io/acme`.
 
 3. In the child's cluster, bind the installer the parent impersonates,
-   the ServiceAccount `<name>-installer` of the resource's namespace:
+   the ServiceAccount `pacto-composition-installer` of the resource's namespace:
 
    ```bash
    kubectl --kubeconfig <child kubeconfig> create clusterrolebinding pacto-parent-installer \
-     --clusterrole=cluster-admin --serviceaccount=<namespace>:<name>-installer
+     --clusterrole=cluster-admin --serviceaccount=<namespace>:pacto-composition-installer
    ```
 
 4. Store the child's kubeconfig in a Secret in the resource's namespace,

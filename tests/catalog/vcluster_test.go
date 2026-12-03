@@ -137,11 +137,6 @@ func TestVClusterInstallsMemberBaseline(t *testing.T) {
 	if u := r.byName("Usage", "preview-env-member-uses-vcluster"); u == nil {
 		t.Error("no Usage keeps the vcluster until the member release is gone")
 	}
-	for _, part := range []string{"installer", "installer-role", "installer-binding"} {
-		if u := r.byName("Usage", "preview-env-vcluster-uses-"+part); u == nil {
-			t.Errorf("no Usage keeps the %s until the vcluster release, which uninstalls as it, is gone", part)
-		}
-	}
 
 	for _, digest := range []string{"", "sha256:abc"} {
 		cm := strings.Replace(member(""), "  digest: "+memberDigest+"\n", "  digest: '"+digest+"'\n", 1)
@@ -304,8 +299,8 @@ func TestVClusterProvisionsWithOrganizationSecrets(t *testing.T) {
 
 // TestVClusterKubeconfigReaders (KB-S13-1): the admin kubeconfig vcluster
 // exports and its copy <environment>-kubeconfig stay in the XR's namespace,
-// and the only subject any composed binding grants is the installer
-// ServiceAccount there, which installs the vcluster and member charts: the
+// and the composition composes no binding: the installer ServiceAccount
+// the chart binds there installs the vcluster and member charts, and the
 // composition grants no Pacto ServiceAccount and no service namespace a
 // read of either Secret. The chart side (Pacto reads no Secret cluster-wide
 // nor in pacto-environments) is rbac_inventory_test.yaml's.
@@ -319,31 +314,29 @@ func TestVClusterKubeconfigReaders(t *testing.T) {
 			if md["name"] != "pr-482-kubeconfig" || (md["namespace"] != nil && md["namespace"] != "pacto-environments") {
 				t.Errorf("composed Secret %v", md)
 			}
-		case "ClusterRoleBinding", "ClusterRole":
+		case "ClusterRoleBinding", "ClusterRole", "RoleBinding", "Role":
 			t.Errorf("composed %s %v on the host", m["kind"], md["name"])
-		case "RoleBinding":
-			for _, s := range m["subjects"].([]any) {
-				sub := s.(map[string]any)
-				if sub["kind"] != "ServiceAccount" || sub["name"] != "env-pr-482-installer" || sub["namespace"] != "pacto-environments" {
-					t.Errorf("RoleBinding %v grants %v", md["name"], sub)
-				}
-			}
 		}
 	}
 }
 
 var (
 	serviceAccountName = regexp.MustCompile(`(?m)serviceAccountName:[ \t]*(.+?)[ \t]*$`)
-	metadataName       = regexp.MustCompile(`(?m)^\s*name:[ \t]*(.+?)[ \t]*$`)
-	subjectName        = regexp.MustCompile(`kind:\s*ServiceAccount,\s*name:\s*([^,]+?)\s*,`)
 )
 
 // TestComposedHelmReleasesNameServiceAccount: every HelmRelease a starter
-// Composition composes runs as a ServiceAccount it names (the chart's Flux
-// runs helm-controller with --default-service-account=default), and the
-// same Composition composes that ServiceAccount, a Role and a RoleBinding
-// granting it the Role.
+// Composition composes runs as pacto-composition-installer (the chart's Flux
+// runs helm-controller with --default-service-account=default), the account
+// the Pacto chart renders with its Role and RoleBinding
+// (templates/idp/composition-installer.yaml), and no starter Composition
+// composes a ServiceAccount, Role or binding: the producer installer's
+// composed-access policy refuses them.
 func TestComposedHelmReleasesNameServiceAccount(t *testing.T) {
+	const installer = "pacto-composition-installer"
+	chart, err := os.ReadFile(filepath.Join("..", "..", "integrations", "kubernetes", "charts", "pacto-operator", "templates", "idp", "composition-installer.yaml"))
+	if err != nil || !strings.Contains(string(chart), `$name := "`+installer+`"`) {
+		t.Fatalf("the chart renders no %s: %v", installer, err)
+	}
 	files, _ := filepath.Glob(filepath.Join(tree, "crossplane", "*", "composition-*.yaml"))
 	releases := 0
 	for _, f := range files {
@@ -351,35 +344,19 @@ func TestComposedHelmReleasesNameServiceAccount(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		docs := strings.Split(string(b), "\n            ---\n")
-		of := func(kind string) []string {
-			var out []string
-			for _, d := range docs {
-				if regexp.MustCompile(`(?m)^\s*kind:\s*` + kind + `\s*$`).MatchString(d) {
-					out = append(out, d)
-				}
-			}
-			return out
-		}
-		for _, hr := range of("HelmRelease") {
-			releases++
-			m := serviceAccountName.FindStringSubmatch(hr)
-			if m == nil {
-				t.Errorf("%s: a HelmRelease names no serviceAccountName", f)
+		for _, d := range strings.Split(string(b), "\n            ---\n") {
+			kind := composedKind.FindStringSubmatch(d)
+			if kind == nil {
 				continue
 			}
-			sa := m[1]
-			if !slices.ContainsFunc(of("ServiceAccount"), func(d string) bool { return metadataName.FindStringSubmatch(d)[1] == sa }) {
-				t.Errorf("%s: no ServiceAccount %s", f, sa)
-			}
-			if len(of("Role")) == 0 {
-				t.Errorf("%s: no Role for %s", f, sa)
-			}
-			if !slices.ContainsFunc(of("RoleBinding"), func(d string) bool {
-				s := subjectName.FindStringSubmatch(d)
-				return s != nil && s[1] == sa
-			}) {
-				t.Errorf("%s: no RoleBinding grants %s", f, sa)
+			switch kind[1] {
+			case "ServiceAccount", "Role", "RoleBinding", "ClusterRole", "ClusterRoleBinding":
+				t.Errorf("%s composes a %s", f, kind[1])
+			case "HelmRelease":
+				releases++
+				if m := serviceAccountName.FindStringSubmatch(d); m == nil || m[1] != "{{ $installer }}" || !strings.Contains(string(b), `$installer := "`+installer+`"`) {
+					t.Errorf("%s: a HelmRelease runs as %v, not %s", f, m, installer)
+				}
 			}
 		}
 	}
@@ -387,3 +364,7 @@ func TestComposedHelmReleasesNameServiceAccount(t *testing.T) {
 		t.Fatal("no starter Composition composes a HelmRelease")
 	}
 }
+
+// composedKind is the kind of a document a Composition's inline template
+// composes, at the template's own indentation.
+var composedKind = regexp.MustCompile(`(?m)^            kind:\s*(\S+)\s*$`)

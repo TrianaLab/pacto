@@ -117,7 +117,11 @@ carrying a signed removal file.
 For a producer that does not exist yet, plan a `hosted` producer:
 `--start scratch:<folder>` reads your Composition and its definition or your
 chart, and a starter drafts them from a provider package. Pacto checks every
-file line by line and publishes them in the same signed artifact.
+file line by line and publishes them in the same signed artifact. A hosted
+producer composes no Secret except its offering's connection Secret: pass the
+offering's outputs in the values (`offeringOutputs: {keys: [endpoint]}`), and
+the Secret must be named from the composite's `metadata.name` and hold exactly
+those keys.
 
 A chart from a Helm https repository is an import:
 `--start import:https://charts.example.com/<chart>@<version>`. Pacto reads the

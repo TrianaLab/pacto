@@ -126,7 +126,9 @@ func tail(s string) string {
 // runs no tests.
 func (s *Service) Publish(ctx context.Context, opts PublishOptions) (*publish.Result, error) {
 	path := defaultPath(opts.Path)
-	if ci.Detect(opts.Getenv).Base.Value != "" {
+	// pacto ci gates a pull request itself: it publishes one only into an
+	// environment a contract of the run declares.
+	if !opts.fromCI && ci.Detect(opts.Getenv).Base.Value != "" {
 		return nil, errors.New("refused: " + RefusedPullRequest)
 	}
 	if err := opts.flagErr(); err != nil {
@@ -293,8 +295,9 @@ func derivedFrom(p publish.Plan, dv publish.Derived) publish.Plan {
 	return p
 }
 
-// RefusedPullRequest is why a pull or merge request pipeline never publishes.
-const RefusedPullRequest = "pull request pipelines do not publish; publish runs on the merged commit"
+// RefusedPullRequest is why a pull or merge request pipeline does not
+// publish, unless pacto ci publishes it into a declared environment.
+const RefusedPullRequest = "pull request pipelines do not publish; publish runs on the merged commit, or pass --environment naming an environment the contract declares"
 
 // readBack reads every tag of res again once the deploy tag, the commit
 // point, is written: a registry has no conditional tag write, so a write

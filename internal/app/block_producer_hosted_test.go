@@ -62,7 +62,7 @@ func TestProducerPlanHostedComposition(t *testing.T) {
 		t.Fatal(d.Spec)
 	}
 	def, comp := string(p.Files[producer.StarterDefinition]), string(p.Files[producer.StarterComposition])
-	if !strings.Contains(def, "additionalProperties: false") || !strings.Contains(def, "- eu-west-1") || !strings.Contains(comp, "pacto.trianalab.io/block: rds") {
+	if strings.Contains(def, "additionalProperties") || !strings.Contains(def, "- eu-west-1") || !strings.Contains(comp, "pacto.trianalab.io/block: rds") {
 		t.Fatal(def, comp)
 	}
 	// The plan names every file it publishes.
@@ -152,6 +152,46 @@ func TestProducerPlanOwnYAMLValidatedLive(t *testing.T) {
 	chart := scratchDir(t, map[string]string{"Chart.yaml": "name: rds\n", "templates/role.yaml": "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\n"})
 	if _, err := k.PlanChange(t.Context(), hostedChange(map[string]any{}, &block.Start{Scratch: &block.Scratch{Dir: chart}})); !isCodeErr(err, refusal.ProducerResourceNotAllowed) {
 		t.Fatal(err)
+	}
+}
+
+// TestProducerPlanConnectionSecretNeedsOfferingOutputs: a scratch producer
+// composing its offering's connection Secret plans only when the values
+// pass the offering's outputs, which never reach the declaration.
+func TestProducerPlanConnectionSecretNeedsOfferingOutputs(t *testing.T) {
+	k := hostedKernel(producerReg{}, nil)
+	dir := scratchDir(t, map[string]string{"composition.yaml": `apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+spec:
+  pipeline:
+    - step: compose
+      functionRef: {name: function-patch-and-transform}
+      input:
+        apiVersion: pt.fn.crossplane.io/v1beta1
+        kind: Resources
+        resources:
+          - name: secret
+            base:
+              apiVersion: kubernetes.m.crossplane.io/v1alpha1
+              kind: Object
+              metadata: {labels: {app.kubernetes.io/managed-by: pacto, pacto.trianalab.io/block: rds}}
+              spec: {forProvider: {manifest: {apiVersion: v1, kind: Secret, metadata: {name: unset}, stringData: {endpoint: unset}}}}
+            patches:
+              - {type: FromCompositeFieldPath, fromFieldPath: metadata.name, toFieldPath: spec.forProvider.manifest.metadata.name}
+`})
+	start := &block.Start{Scratch: &block.Scratch{Dir: dir}}
+	if _, err := k.PlanChange(t.Context(), hostedChange(map[string]any{}, start)); !isCodeErr(err, refusal.ProducerResourceNotAllowed) {
+		t.Fatal(err)
+	}
+	if _, err := k.PlanChange(t.Context(), hostedChange(map[string]any{hostedOutputs: map[string]any{"keys": []any{"password"}}}, start)); !isCodeErr(err, refusal.ProducerResourceNotAllowed) {
+		t.Fatal(err)
+	}
+	if _, err := k.PlanChange(t.Context(), hostedChange(map[string]any{hostedOutputs: "endpoint"}, start)); !isCodeErr(err, refusal.ArgumentInvalid) {
+		t.Fatal(err)
+	}
+	p, err := k.PlanChange(t.Context(), hostedChange(map[string]any{hostedOutputs: map[string]any{"keys": []any{"endpoint"}}}, start))
+	if err != nil || strings.Contains(string(p.Declarations), hostedOutputs) {
+		t.Fatal(err, string(p.Declarations))
 	}
 }
 

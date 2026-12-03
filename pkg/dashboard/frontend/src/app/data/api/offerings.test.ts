@@ -6,7 +6,7 @@ const audit = vi.fn();
 const providers = vi.fn();
 const doc = vi.fn();
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path) } }));
-const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf } = await import('./offerings.ts');
+const { shapeOf, sigOf, catalog, offeringPage, auditOf, toneOf, withEntries } = await import('./offerings.ts');
 const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -34,6 +34,17 @@ describe('the catalog read', () => {
       { k: 'storageGi', kind: 'range', range: [10, 1000], def: undefined },
       { k: 'note', kind: 'any', type: 'string', def: undefined },
     ] });
+  });
+
+  it('takes the request form\'s consume entries from the offering detail, since a list row carries yaml only', async () => {
+    const entries = { configurations: [{ name: 'postgresql', ref: 'oci://r/postgresql:17.0.1', required: true }] };
+    detail.mockResolvedValue({ entity: { kind: 'offering' }, offering: { providers: { items: [{ consume: { ref: 'oci://other', entries: {} } }, { consume: { ref: 'oci://r/postgresql', entries } }] } } });
+    const o = { key: 'postgresql', snippet: { yaml: 'y', ref: 'oci://r/postgresql', digest: 'd' } } as never;
+    expect((await withEntries(o))?.snippet?.entries).toEqual(entries);
+    expect(detail).toHaveBeenCalledWith('offering', 'postgresql');
+    // a failed read keeps the offering as it was
+    detail.mockRejectedValue(new Error('x'));
+    expect(await withEntries(o)).toBe(o);
   });
 
   it('says signed only for a verified signature', () => {

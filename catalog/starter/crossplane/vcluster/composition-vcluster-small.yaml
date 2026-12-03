@@ -1,10 +1,11 @@
 # Class vcluster-small of VCluster: a virtual cluster for previews and
 # development, its control plane capped at 1 CPU and 1Gi with a 5Gi volume.
 #
-# In the XR's namespace it composes the ServiceAccount <name>-installer with
-# a Role and RoleBinding (the chart's Flux runs helm-controller with
-# --default-service-account=default, so every HelmRelease names its own),
-# the vcluster chart from a Flux OCIRepository pinned by digest (vcluster
+# In the XR's namespace its HelmReleases run as the ServiceAccount
+# pacto-composition-installer, which the Pacto chart renders there with its
+# Role and RoleBinding (the chart's Flux runs helm-controller with
+# --default-service-account=default, so every HelmRelease names its own; the
+# composition composes no RBAC). It composes the vcluster chart from a Flux OCIRepository pinned by digest (vcluster
 # publishes no OCI chart, so the release mirrors its upstream archive byte
 # for byte, release/mirror/vcluster-chart) and its HelmRelease. vcluster
 # exports its kubeconfig to the Secret <name>-vcluster-kubeconfig, key
@@ -14,8 +15,7 @@
 # second HelmRelease installs the Pacto operator chart inside the virtual
 # cluster through that kubeconfig, with profile idp, Flux, the gateway and
 # cert-manager (the member baseline). A Usage keeps the vcluster until the
-# member release is uninstalled, and the installer's ServiceAccount, Role and
-# RoleBinding until the vcluster release is. The volume is kept when the vcluster is
+# member release is uninstalled. The volume is kept when the vcluster is
 # deleted.
 #
 # The XR's connection Secret, <environment>-kubeconfig with the key
@@ -58,9 +58,10 @@
 #
 # The admin kubeconfig vcluster exports and its copy <environment>-kubeconfig
 # both live in the XR's namespace, the namespace Pacto writes composites to
-# and reads no Secret in; the only RoleBinding composed there binds the
-# installer ServiceAccount, which installs the vcluster and member charts. Images are pinned by digest; the comments name
-# the release each digest was read from.
+# and reads no Secret in; the composition composes no binding there, and the
+# installer ServiceAccount the chart binds there installs the vcluster and
+# member charts. Images are pinned by digest; the comments name the release
+# each digest was read from.
 apiVersion: apiextensions.crossplane.io/v1
 kind: Composition
 metadata:
@@ -84,7 +85,8 @@ spec:
             {{- $ns := $xr.metadata.namespace }}
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}
-            {{- $installer := printf "%s-installer" $name }}
+            {{- /* the chart renders this account, its Role and RoleBinding (templates/idp/composition-installer.yaml) */}}
+            {{- $installer := "pacto-composition-installer" }}
             {{- $env := dig "metadata" "labels" "pacto.trianalab.io/environment" "" $xr }}
             {{- $kubeconfig := printf "%s-kubeconfig" (default $name $env) }}
             {{- $admin := printf "%s-vcluster-kubeconfig" $name }}
@@ -186,40 +188,6 @@ spec:
             {{- end }}
             {{- $adminConfig := "" }}
             {{- with getExtraResources . "admin" }}{{ $adminConfig = dig "resource" "data" "config" "" (index . 0) }}{{ end }}
-            ---
-            apiVersion: v1
-            kind: ServiceAccount
-            metadata:
-              name: {{ $installer }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: installer
-                gotemplating.fn.crossplane.io/ready: "True"
-            ---
-            apiVersion: rbac.authorization.k8s.io/v1
-            kind: Role
-            metadata:
-              name: {{ $installer }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: installer-role
-                gotemplating.fn.crossplane.io/ready: "True"
-            rules:
-              - apiGroups: ["", apps, rbac.authorization.k8s.io, policy, networking.k8s.io, coordination.k8s.io, discovery.k8s.io, events.k8s.io, snapshot.storage.k8s.io]
-                resources: ["*"]
-                verbs: ["*"]
-            ---
-            apiVersion: rbac.authorization.k8s.io/v1
-            kind: RoleBinding
-            metadata:
-              name: {{ $installer }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: installer-binding
-                gotemplating.fn.crossplane.io/ready: "True"
-            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $installer }}}
-            subjects:
-              - {kind: ServiceAccount, name: {{ $installer }}, namespace: {{ $ns }}}
             ---
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
@@ -376,21 +344,6 @@ spec:
               of: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-vcluster}}
               by: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-member}}
               replayDeletion: true
-            {{- /* helm-controller uninstalls the vcluster release as the installer: deleted first, the release is never uninstalled */}}
-            {{- range $part := list (list "ServiceAccount" "v1" "installer") (list "Role" "rbac.authorization.k8s.io/v1" "installer-role") (list "RoleBinding" "rbac.authorization.k8s.io/v1" "installer-binding") }}
-            ---
-            apiVersion: protection.crossplane.io/v1beta1
-            kind: Usage
-            metadata:
-              name: {{ $name }}-vcluster-uses-{{ index $part 2 }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: vcluster-uses-{{ index $part 2 }}
-                gotemplating.fn.crossplane.io/ready: "True"
-            spec:
-              of: {apiVersion: {{ index $part 1 }}, kind: {{ index $part 0 }}, resourceRef: {name: {{ $installer }}}}
-              by: {apiVersion: helm.toolkit.fluxcd.io/v2, kind: HelmRelease, resourceRef: {name: {{ $name }}-vcluster}}
-            {{- end }}
             {{- if $adminConfig }}
             ---
             apiVersion: v1

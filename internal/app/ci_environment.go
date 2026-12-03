@@ -81,10 +81,8 @@ const ciEnvironmentNext = "declare it with pacto edit add_environments (temporar
 // accepted revision of a service in registry or by a rung of the hub's
 // ladder. A name read nowhere is never created.
 func (s *Service) declaredEnvironment(ctx context.Context, e *CIEnvironment, hub *CIHub, bundles map[string]*contract.Bundle, registry string) error {
-	for _, b := range bundles {
-		if b != nil && b.Contract != nil && declares(b.Contract, e.Name) {
-			return nil
-		}
+	if runDeclares(bundles, e.Name) {
+		return nil
 	}
 	if hub != nil && slices.Contains(hub.Rungs, e.Name) {
 		return nil
@@ -105,6 +103,18 @@ func (s *Service) declaredEnvironment(ctx context.Context, e *CIEnvironment, hub
 		why += " (no hub was read, so no ladder rung)"
 	}
 	return refusal.New(refusal.EnvironmentNotDeclared, "--environment", why).WithCLI(ciEnvironmentNext)
+}
+
+// runDeclares reports whether a bundle of the run declares environment
+// name on an offering: the one declaration that lets a pull request
+// pipeline publish.
+func runDeclares(bundles map[string]*contract.Bundle, name string) bool {
+	for _, b := range bundles {
+		if b != nil && b.Contract != nil && declares(b.Contract, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // declares reports whether c declares environment name on an offering.

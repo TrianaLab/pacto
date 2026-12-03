@@ -21,6 +21,5 @@ spec:
               properties:
                 parameters:
                   type: object
-                  additionalProperties: false
                   properties:
                     role: {type: string}

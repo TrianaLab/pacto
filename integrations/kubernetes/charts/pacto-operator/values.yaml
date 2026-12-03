@@ -173,6 +173,14 @@ idp:
     # -- How many temporary environments one owner may hold with no person;
     # past it, a new one waits for a person. 0 sets no cap.
     maxUnattendedPerOwner: 3
+  compositionInstaller:
+    # -- Namespaces, besides pacto-environments, where the chart renders the
+    # ServiceAccount pacto-composition-installer, its Role and RoleBinding:
+    # the account the HelmReleases of the vcluster, cache and
+    # pacto-installation starter compositions run as. List each namespace a
+    # Cache or PactoInstallation composite is written in; each must exist.
+    # Needs profile idp.
+    namespaces: []
 
 crossplane:
   offerings:

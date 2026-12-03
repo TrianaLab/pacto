@@ -371,6 +371,10 @@ path or any other kind the installation registers.
   `scratch` with no `dir`): every other start reads a cluster, a folder or a
   registry with what the server holds, so it answers `ExecuteNeedsStdio` and
   runs from `pacto mcp --transport stdio`.
+- On an installation with a private Sigstore, start the stdio server with
+  `--trusted-root <trusted_root.json>`, as `pacto block plan --trusted-root`
+  takes it: block imports and catalogs are verified with that root, so an
+  agent and a person get the same digest for the same import.
 - A new contract is published from its folder: write the plan's `files`,
   review them, then run `pacto publish` there.
 

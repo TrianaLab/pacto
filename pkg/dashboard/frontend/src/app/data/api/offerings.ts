@@ -146,7 +146,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || r.owner || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
-    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest, entries: p.snippet.entries } : undefined,
+    snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined,
   };
 }
 
@@ -238,6 +238,17 @@ export function offering(name: string): Promise<Off | null> {
     const r = (all.entities ?? []).find((x) => x.label === name || x.key === name);
     return r ? offOf(r, (cons?.entities ?? []).find((x) => x.key === r.key)) : null;
   });
+}
+
+// The request form's offering with its consume entries: a consumable list row carries the snippet's yaml only, so the
+// entries come from the offering's detail, from the provider whose snippet pins the same reference. A failed read keeps
+// the offering without them: the form then checks one configuration, as for a snippet with none.
+export async function withEntries(o: Off | null): Promise<Off | null> {
+  if (!o?.snippet) return o;
+  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch(() => null);
+  const ps = d?.entity.kind === 'offering' ? ((d as OfferingEntityDetail).offering.providers.items ?? []) : [];
+  const c = ps.find((p) => p.consume?.ref === o.snippet!.ref)?.consume;
+  return c ? { ...o, snippet: { ...o.snippet, entries: c.entries } } : o;
 }
 
 // What provisions an offering's resources: the provisioning engines the clusters run (Crossplane, a producer), as the

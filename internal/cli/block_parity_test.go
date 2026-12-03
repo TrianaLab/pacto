@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -87,15 +88,17 @@ func newBlockSurfaces(t *testing.T) *blockSurfaces {
 	return newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}})
 }
 
-// newBlockSurfacesOver is blockSurfaces over a kernel with o's ports.
-func newBlockSurfacesOver(t *testing.T, o block.Options) *blockSurfaces {
+// newBlockSurfacesOver is blockSurfaces over a kernel with o's ports, its
+// pacto mcp started with mcpArgs; every kind plans with o.Planners when set,
+// else parityPlanner.
+func newBlockSurfacesOver(t *testing.T, o block.Options, mcpArgs ...string) *blockSurfaces {
 	t.Helper()
 	old := initDynamic
 	t.Cleanup(func() { initDynamic = old })
 	initDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }
 	planners := map[block.Kind]block.Planner{}
 	for _, s := range block.Kinds() {
-		planners[s.Kind] = parityPlanner{}
+		planners[s.Kind] = cmp.Or[block.Planner](o.Planners[s.Kind], parityPlanner{})
 	}
 	o.Planners = planners
 	k := block.NewKernel(o)
@@ -105,6 +108,9 @@ func newBlockSurfacesOver(t *testing.T, o block.Options) *blockSurfaces {
 
 	cmd := newMCPCommand(svc, "v", d)
 	cmd.SetContext(t.Context())
+	if err := cmd.ParseFlags(mcpArgs); err != nil {
+		t.Fatal(err)
+	}
 	server, err := buildMCPServer(cmd, svc, "v", nil, d)
 	if err != nil {
 		t.Fatal(err)
@@ -526,6 +532,33 @@ func TestCatalogListTrustedRoot(t *testing.T) {
 		Facts: func(context.Context) block.Facts { return block.Facts{Read: true, Trust: trust} }})
 	if _, stderr, err := runRoot(t, s.d, nil, "block", "list", "--source", "catalogs", "--trusted-root", "/etc/sigstore/root.json"); err != nil || root != "/etc/sigstore/root.json" {
 		t.Fatalf("root %q: %v %s", root, err, stderr)
+	}
+}
+
+// rootPlanner is parityPlanner with the trusted root the caller verifies
+// imports with folded into the change, so the intent digest moves with it.
+type rootPlanner struct{ parityPlanner }
+
+func (p rootPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	c.Name += "@" + app.BlockCallerOf(ctx).Declare.Signing.TrustedRoot
+	return p.parityPlanner.Plan(ctx, c)
+}
+
+// TestImportTrustedRootParity: pacto mcp --trusted-root reaches the import
+// path as pacto block plan --trusted-root does, so an agent and a person
+// get the same intent digest for an import signed under a private root.
+func TestImportTrustedRootParity(t *testing.T) {
+	const root = "/etc/sigstore/root.json"
+	s := newBlockSurfacesOver(t, block.Options{Registry: parityRegistry{}, Planners: map[block.Kind]block.Planner{block.KindService: rootPlanner{}}},
+		"--trusted-root", root)
+	const ref = "reg.io/other/pg:1.0.0@sha256:i"
+	cli := s.cli(t, "service/orders", "--registry", "reg.io/acme", "--owner", "team-a", "--version", "1.2.0", "--start", "import:"+ref, "--trusted-root", root)
+	mcp := s.mcp(t, map[string]any{"kind": "service", "name": "orders", "registry": "reg.io/acme", "owner": "team-a", "version": "1.2.0", "start": map[string]any{"import": ref}})
+	if cli.IntentDigest == "" || !reflect.DeepEqual(cli, mcp) || !strings.Contains(cli.Declarations, "orders@"+root) {
+		t.Fatalf("\n cli %+v\n mcp %+v", cli, mcp)
+	}
+	if plain := s.cli(t, "service/orders", "--registry", "reg.io/acme", "--owner", "team-a", "--version", "1.2.0", "--start", "import:"+ref); plain.IntentDigest == cli.IntentDigest {
+		t.Fatal("the trusted root did not reach the planner")
 	}
 }
 
