@@ -28,6 +28,16 @@ var upstreamValues = []string{
 	"", // an unset value a schema enumerates
 	// Kubernetes core: imagePullPolicy and Service type.
 	"Always", "IfNotPresent", "Never", "ClusterIP", "NodePort", "LoadBalancer",
+	// Kubernetes core enums the block settings and the chart's pod fields
+	// mirror: LimitRange types, label-selector and toleration operators,
+	// taint effects, seccomp/AppArmor profile types, fsGroupChangePolicy,
+	// supplementalGroupsPolicy, procMount and Ingress pathType.
+	"Container", "Pod", "PersistentVolumeClaim",
+	"In", "NotIn", "Exists", "DoesNotExist", "Gt", "Lt", "Equal",
+	"NoSchedule", "PreferNoSchedule", "NoExecute",
+	"RuntimeDefault", "Unconfined", "Localhost", "OnRootMismatch",
+	"Merge", "Strict", "Default", "Unmasked",
+	"Prefix", "Exact", "ImplementationSpecific",
 	// DNS record types.
 	"A", "AAAA", "CNAME", "TXT",
 	// Composition names a class selects: Kubernetes object names (DNS-1123).
