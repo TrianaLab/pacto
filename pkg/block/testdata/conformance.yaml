@@ -670,7 +670,7 @@ rows:
     plan: OriginUpgradeConflict
     admission: n/a
     after_apply: n/a
-    kind: n/a
+    kind: OriginUpgradeConflict
   - name: sensitive template file
     kinds: [golden-path]
     fixture: ""

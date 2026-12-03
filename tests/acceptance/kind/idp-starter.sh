@@ -51,7 +51,10 @@
 #      PROVISIONING_EXPIRING;
 #   9. sandbox: pacto block test --sandbox proposes a postgresql sandbox on
 #      the staging Stage, the adapter creates it labelled with its expiry and
-#      deletes it once that has passed.
+#      deletes it once that has passed;
+#  10. upgrade_origin: http-postgres 1.1.0, signed with the organization's
+#      template key, changes a line invoices edited by hand, and pacto block
+#      plan --upgrade-origin lists it as OriginUpgradeConflict.
 set -euo pipefail
 CLUSTER="${KIND_CLUSTER:-pacto-idp-starter}"
 LOCAL_REG_PORT=5631
@@ -396,6 +399,30 @@ YAML
 sb_gone() { [ -z "$(xr postgresqls "$SB_XR")" ]; }
 eventually 120 sb_gone || fail "the adapter did not delete the expired sandbox $SB_XR: $(xr postgresqls "$SB_XR" | jq -c '{labels: .metadata.labels, deletion: .metadata.deletionTimestamp}')"
 pass "the adapter deleted the expired sandbox $SB_XR (deletion policy $SB_POLICY)"
+
+section "STEP 10 (upgrade_origin): a golden path line invoices edited by hand conflicts on --upgrade-origin"
+TIMING_PHASE=upgrade_origin
+# The organization publishes http-postgres 1.1.0, signed with its template
+# key, changing the overview's title. invoices, created from 1.0.0, edited
+# that same line in a copy of its tree; the plan lists it as
+# OriginUpgradeConflict and writes nothing.
+GP="$WORK/http-postgres-1.1.0"
+reg "$PACTO" pull "oci://$REG_HOST/acme/http-postgres:1.0.0" -o "$GP" >/dev/null || fail "pacto pull acme/http-postgres:1.0.0 failed"
+awk '!d && /^  version: 1\.0\.0$/ { sub(/1\.0\.0/, "1.1.0"); d = 1 } 1' "$GP/pacto.yaml" > "$GP/pacto.yaml.new" && mv "$GP/pacto.yaml.new" "$GP/pacto.yaml"
+awk 'NR == 1 { $0 = "# http-postgres, the HTTP API golden path" } 1' "$GP/docs/overview.md" > "$GP/overview.new" && mv "$GP/overview.new" "$GP/docs/overview.md"
+reg "$PACTO" push "oci://$REG_HOST/acme/http-postgres:1.1.0" -p "$GP" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
+  || fail "pushing http-postgres 1.1.0 signed with the organization's template key failed"
+UPGRADE="$WORK/upgrade/invoices"
+mkdir -p "$WORK/upgrade" && cp -R "$INVOICES" "$UPGRADE"
+grep -q '^# http-postgres$' "$UPGRADE/docs/overview.md" || fail "invoices holds no overview from its golden path: $(head -1 "$UPGRADE/docs/overview.md" 2>&1)"
+printf '# invoices\n' > "$UPGRADE/overview.head" && tail -n +2 "$UPGRADE/docs/overview.md" >> "$UPGRADE/overview.head" && mv "$UPGRADE/overview.head" "$UPGRADE/docs/overview.md"
+OURS="$(cat "$UPGRADE/docs/overview.md")"
+upgrade_plan="$(reg "$PACTO" block plan golden-path --upgrade-origin --dir "$UPGRADE" --trust-key "$WORK/paths-trust.yaml" -o json 2>"$WORK/upgrade.err")" \
+  || fail "pacto block plan --upgrade-origin did not plan: $upgrade_plan $(cat "$WORK/upgrade.err")"
+jq -e '[.notes[]? | select(.code == "OriginUpgradeConflict") | .path] | index("docs/overview.md")' <<<"$upgrade_plan" >/dev/null \
+  || fail "the upgrade to 1.1.0 did not list docs/overview.md as OriginUpgradeConflict: $(jq -c '.notes // .' <<<"$upgrade_plan" 2>/dev/null || echo "$upgrade_plan")"
+[ "$(cat "$UPGRADE/docs/overview.md")" = "$OURS" ] || fail "planning the upgrade changed invoices' overview"
+pass "OriginUpgradeConflict on docs/overview.md: $(jq -r '[.notes[] | select(.code == "OriginUpgradeConflict") | .message][0]' <<<"$upgrade_plan")"
 
 kill "$REG_PF_PID" "$EV_PF_PID" "$PUB_PF_PID" "$INT_PF_PID" 2>/dev/null || true
 echo
