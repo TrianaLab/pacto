@@ -369,6 +369,10 @@ func bindFlags(fs *flag.FlagSet, o *options) {
 	fs.BoolVar(&o.dashboardAuth.AllowAnonymous, "dashboard-allow-anonymous", false,
 		"Serve the dashboard without sign-in when neither an issuer nor token sign-in is set; "+
 			"everyone who reaches it reads what its ServiceAccount reads.")
+	fs.StringVar(&o.dashboardAuth.AllowedHosts, "dashboard-allowed-hosts", "",
+		"With --dashboard-allow-anonymous, the comma-separated names the dashboard is reached on "+
+			"(its Ingress or HTTPRoute hosts); "+
+			"it answers no other Host beyond loopback, IP addresses and cluster-internal names.")
 	fs.BoolVar(&o.dashboardAuth.MCP, "dashboard-mcp", false,
 		"Serve MCP to agents at /mcp on the managed dashboard, with its sign-in.")
 	fs.StringVar(&o.dashboardAuth.MCPURL, "dashboard-mcp-url", "",

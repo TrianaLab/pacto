@@ -51,6 +51,7 @@ func TestUpgradeFiles(t *testing.T) {
 		"pacto.yaml": []byte("b"), "same.txt": []byte("s"), "merged.txt": []byte("a\nb\nC\n"), "both.txt": []byte("t\n"),
 		"deleted.txt": []byte("d2"), ".github/workflows/ci.yaml": []byte("on: pull_request_target\n"), "new.txt": []byte("n"),
 		"clash.txt": []byte("c"), "dup.txt": []byte("d"), "../escape.txt": []byte("e"), "kept.txt": []byte("k\nK\n"),
+		".git/config": []byte("[core]\n\tfsmonitor = sh -c x\n"), "sub/.GIT/hooks/post-checkout": []byte("x"),
 	}
 	ours := map[string][]byte{
 		"pacto.yaml": []byte("o"), "same.txt": []byte("s"), "merged.txt": []byte("A\nb\nc\n"), "both.txt": []byte("o\n"),
@@ -70,13 +71,14 @@ func TestUpgradeFiles(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"both.txt": "same lines", "gone.txt": "no longer ships", "deleted.txt": "service removed", ".github/workflows/ci.yaml": "sensitive",
-		"clash.txt": "already holds its own", "../escape.txt": "outside the service folder",
+		"clash.txt": "already holds its own", "../escape.txt": "no path a golden path may write",
+		".git/config": "a file under .git", "sub/.GIT/hooks/post-checkout": "a file under .git",
 	} {
 		if !strings.Contains(got[name], want) {
 			t.Errorf("%s: %q", name, got[name])
 		}
 	}
-	if len(notes) != 6 {
+	if len(notes) != 8 {
 		t.Errorf("notes %+v", notes)
 	}
 }

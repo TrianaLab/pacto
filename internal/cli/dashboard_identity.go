@@ -116,7 +116,7 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 	case isLoopback(host):
 		id.auth = authn.NewLocal()
 	case v.GetBool("dashboard.allow-anonymous"):
-		id.auth = authn.NewOpen()
+		id.auth = authn.NewOpen(splitList(v.GetStringSlice("dashboard.allowed-hosts"))...)
 	default:
 		return nil, errOpenNeedsAllowAnonymous
 	}

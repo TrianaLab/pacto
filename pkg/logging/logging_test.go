@@ -3,7 +3,10 @@ package logging
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
+	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -75,5 +78,49 @@ func TestLoggerFromContext_DefaultWhenNilLogger(t *testing.T) {
 	ctx := WithLogger(context.Background(), nil)
 	if got := LoggerFromContext(ctx); got != slog.Default() {
 		t.Error("expected slog.Default() when a nil logger is stored")
+	}
+}
+
+// TestLoggerRedactsCredentials: a secret never reaches a log line through
+// the logger every CLI process builds: URL userinfo and query in the message,
+// a string or an error, and the value of an attribute or header named for a
+// credential (sec-c SEC-C-062).
+func TestLoggerRedactsCredentials(t *testing.T) {
+	const canary = "pacto-canary-7f3a"
+	var buf bytes.Buffer
+	lg := New(&buf, true)
+	h := http.Header{"Authorization": {"Bearer " + canary}, "Cookie": {"s=" + canary}, "Set-Cookie": {"s=" + canary}, "Accept": {"text/plain"}}
+	lg.Debug("fetch https://user:"+canary+"@registry.example/v2/?token="+canary,
+		"url", "https://registry.example/v2/?access_token="+canary,
+		"error", errors.New(`Get "https://bot:`+canary+`@ci.example/x?sig=`+canary+`": EOF`),
+		"Authorization", "Bearer "+canary, "cookie", canary, "set-cookie", canary,
+		"clientSecret", canary, "token", canary, "password", canary, "headers", h)
+	out := buf.String()
+	if strings.Contains(out, canary) {
+		t.Fatalf("a credential reached the log:\n%s", out)
+	}
+	for _, want := range []string{"registry.example/v2/ (redacted)", "Accept:[text/plain]", "headers=", "token=[redacted]"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the log lost %q:\n%s", want, out)
+		}
+	}
+	// The caller's header is untouched.
+	if h.Get("Authorization") != "Bearer "+canary {
+		t.Error("redaction changed the caller's header")
+	}
+}
+
+func TestRedactURLs(t *testing.T) {
+	for in, want := range map[string]string{
+		"no url here":                      "no url here",
+		"https://h.example/p":              "https://h.example/p",
+		"http://u@h.example?q=1":           "http://h.example (redacted)",
+		"https://u:p@h.example/p?q=1#f":    "https://h.example/p (redacted)",
+		`"oci://u@h/r" and http://h/?x`:    `"oci://h/r (redacted)" and http://h/ (redacted)`,
+		"http://h.example:bad%zz/?token=x": "http://h.example:bad%zz/ (redacted)",
+	} {
+		if got := RedactURLs(in); got != want {
+			t.Errorf("RedactURLs(%q) = %q, want %q", in, got, want)
+		}
 	}
 }

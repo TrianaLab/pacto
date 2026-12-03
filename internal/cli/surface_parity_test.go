@@ -834,7 +834,7 @@ func clusterRows() []surfaceRow {
 		alike("cluster install", "", "GET /api/fleet/clusters/install", whyInstall, "from"),
 		alike("cluster install", "", "", "the dashboard hands out the install for the hub it runs in, from its operator's detection; "+
 			"the CLI names the hub, its registry and chart and pushes", "context", "registry", "detected", "delivery-namespace", "chart", "chart-version",
-			"push", "digest", "insecure-registry"),
+			"chart-digest", "push", "digest", "insecure-registry"),
 		alike("cluster install", "", "", "the dashboard never sets hub.url: a crafted link could point every new member at another hub", "hub-url"),
 	)
 }

@@ -357,6 +357,11 @@ func PolicyForToken(token string) (Policy, error) {
 		Repository:     "https://github.com/" + c.Repository, Ref: c.Ref}, nil
 }
 
+// tokenClient asks the GitHub runner for an OIDC token. The runner's token
+// endpoint answers directly, so a redirect is refused rather than followed with
+// the runner's request token on it.
+var tokenClient = &http.Client{Timeout: Timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 func githubToken(ctx context.Context, url, bearer string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
@@ -365,7 +370,7 @@ func githubToken(ctx context.Context, url, bearer string) (string, error) {
 		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+bearer)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := tokenClient.Do(req)
 	if err != nil {
 		return "", err
 	}

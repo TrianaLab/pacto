@@ -440,25 +440,42 @@ func TestBlockPlansAreBounded(t *testing.T) {
 	}
 }
 
-// TestViewedBlocksHideOutsideTheView: over HTTP the block reads answer only
-// the blocks a revision in the caller's view comes from; the rest are
-// counted on a list page and read as missing, and a view that cannot be
-// read fails the call.
-func TestViewedBlocksHideOutsideTheView(t *testing.T) {
+// viewedBlocksSession serves one block in the caller's view and one hidden
+// block over HTTP; viewErr makes the view review fail.
+func viewedBlocksSession(t *testing.T, viewErr *error) (*FleetMode, *mcpsdk.ClientSession) {
+	t.Helper()
 	seen := pgBlock(t)
 	hidden := pgBlock(t)
 	hidden.Ref.Repo = "reg.io/acme/hidden"
 	k := block.NewKernel(block.Options{Registry: &fakeBlocks{blocks: []block.Block{seen, hidden}}})
 	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
 		"postgresql@x": {ResolvedRef: "oci://reg.io/acme/postgresql@sha256:pg"}}})
-	var viewErr error
 	f := &FleetMode{Src: func(context.Context) (*fleet.Query, error) { return q, nil }, Opts: FleetOptions{
-		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, viewErr }}}
+		View: func(_ context.Context, _ *auth.TokenInfo, q *fleet.Query) (*fleet.Query, error) { return q, *viewErr }}}
 	b := ViewedBlocks(k, f)
 	if b.Writes || b.Caller != nil {
 		t.Fatal("ViewedBlocks plans and publishes nothing")
 	}
-	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+	return f, catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: b}))
+}
+
+// TestViewedBlockListStaysInTheView: a caller never makes the server read an
+// index outside its view (sec-c SEC-C-071).
+func TestViewedBlockListStaysInTheView(t *testing.T) {
+	var viewErr error
+	_, s := viewedBlocksSession(t, &viewErr)
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{"registry": "169.254.169.254/x"}); !res.IsError || !strings.Contains(contentText(res), "NotFound") {
+		t.Fatalf("list outside the view: %s", contentText(res))
+	}
+}
+
+// TestViewedBlocksHideOutsideTheView: over HTTP the block reads answer only
+// the blocks a revision in the caller's view comes from; the rest are
+// counted on a list page and read as missing, and a view that cannot be
+// read fails the call.
+func TestViewedBlocksHideOutsideTheView(t *testing.T) {
+	var viewErr error
+	f, s := viewedBlocksSession(t, &viewErr)
 	page := blockAnswer(t, blockCall(t, s, "pacto_block_list", map[string]any{}))
 	if blocks := page["blocks"].([]any); len(blocks) != 1 || page["hidden"] != float64(1) {
 		t.Fatalf("list: %v", page)

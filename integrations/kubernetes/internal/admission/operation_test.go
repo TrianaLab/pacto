@@ -116,3 +116,53 @@ func TestTrustNameReserved(t *testing.T) {
 	denied(t, as("alice").Create(ctx, operation("payments-trust-0123456789", "alice", nil)), msg)
 	allowed(t, as("alice").Create(ctx, operation("payments-trust-12", "alice", nil)))
 }
+
+// The superseded-by and no-intent annotations are the promoter's word on an
+// operation: set at creation by anyone else, no-intent would hide a
+// provision the adapter was asked for from the next provision's baseline
+// (its plan then hides what it removes), and superseded-by would sign a
+// reason nobody gave into the records.
+func TestOperationPromoterAnnotationsReserved(t *testing.T) {
+	ctx := context.Background()
+	const msg = "the Pacto delivery promoter writes"
+	for _, key := range []string{"delivery.pacto.trianalab.io/superseded-by", "delivery.pacto.trianalab.io/no-intent"} {
+		annotated := func(user string, groups ...string) *unstructured.Unstructured {
+			op := operation(uniq("annotated"), user, groups)
+			op.SetAnnotations(map[string]string{key: "x"})
+			return op
+		}
+		denied(t, as("alice").Create(ctx, annotated("alice")), msg)
+		bot := annotated("deploy-bot", agents)
+		bot.Object["spec"].(map[string]any)["onBehalfOf"] = map[string]any{"user": "dana@example.com"}
+		denied(t, as("deploy-bot", agents).Create(ctx, bot), msg)
+		allowed(t, as(controller).Create(ctx, annotated(controller)))
+	}
+	other := operation(uniq("annotated"), "alice", nil)
+	other.SetAnnotations(map[string]string{"example.com/ticket": "CHG-1"})
+	allowed(t, as("alice").Create(ctx, other))
+}
+
+// TestOperationPromoterAnnotationsReservedOnUpdate: the promoter's
+// superseded-by and no-intent annotations are its own on an update too, so
+// nobody adds, changes or removes them on an operation that already exists;
+// the promoter and the recorder, which mark it, may (sec-c SEC-C-080, P11b).
+func TestOperationPromoterAnnotationsReservedOnUpdate(t *testing.T) {
+	ctx := context.Background()
+	const msg = "the Pacto delivery promoter writes"
+	for _, key := range []string{"delivery.pacto.trianalab.io/superseded-by", "delivery.pacto.trianalab.io/no-intent"} {
+		op := mustCreate(t, as("alice"), operation(uniq("later"), "alice", nil))
+		op.SetAnnotations(map[string]string{key: "x"})
+		denied(t, as("alice").Update(ctx, op), msg)
+		denied(t, as("deploy-bot", agents).Update(ctx, op), msg)
+		allowed(t, as(controller).Update(ctx, op))
+		op.SetAnnotations(map[string]string{key: "y"})
+		denied(t, as("alice").Update(ctx, op), msg)
+		op.SetAnnotations(nil)
+		denied(t, as("alice").Update(ctx, op), msg)
+		op.SetAnnotations(map[string]string{key: "x", "example.com/ticket": "CHG-1"})
+		allowed(t, as("alice").Update(ctx, op))
+		marked := mustCreate(t, as("alice"), operation(uniq("marked"), "alice", nil))
+		marked.SetAnnotations(map[string]string{key: "x"})
+		allowed(t, as(recorder).Update(ctx, marked))
+	}
+}

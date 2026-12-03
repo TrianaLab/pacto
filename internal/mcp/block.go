@@ -122,10 +122,7 @@ type blockListArgs struct {
 // query is the kernel listing a names at page p.
 func (a blockListArgs) query(p block.Page, scope map[string]bool) block.ListQuery {
 	q := block.ListQuery{Kind: block.Kind(a.Kind), Registry: a.Registry, Source: block.ListSource(a.Source), Touched: a.Touched, Relation: block.Relation(a.Relation), Q: a.Q,
-		Environment: a.Environment, Installation: a.Installation, Cursor: p.Cursor, Limit: p.Limit}
-	if scope != nil {
-		q.Visible = func(repo string) bool { return scope[repo] }
-	}
+		Environment: a.Environment, Installation: a.Installation, Cursor: p.Cursor, Limit: p.Limit, Visible: scope}
 	return q
 }
 
@@ -409,13 +406,8 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		// Total is null: a live index says no total. Its presence makes the
 		// answer a list page budgeted can shrink.
 		Total *int `json:"total"`
-	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations}
+	}{Blocks: []blockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden}
 	for _, b := range page.Blocks {
-		// A catalog listing is restricted by catalog, in the kernel.
-		if scope != nil && q.Source != block.SourceCatalogs && !scope[b.Ref.Repo] {
-			out.Hidden++
-			continue
-		}
 		out.Blocks = append(out.Blocks, viewOfBlock(b))
 	}
 	if page.Next != "" {

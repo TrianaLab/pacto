@@ -22,7 +22,9 @@ func TestPublisherLabelEmailKeyUnsignedUnknown(t *testing.T) {
 		want string
 	}{
 		{BundleSignature{Status: SignatureVerified, Signer: "me@example.com"}, "me@example.com"},
-		{BundleSignature{Status: SignatureUnverified, Signer: hint}, "key:ab12ab12ab12"},
+		{BundleSignature{Status: SignatureUnverified, Signer: hint}, "claims key:ab12ab12ab12, not verified"},
+		{BundleSignature{Status: SignatureUnknown, Signer: hint}, "claims key:ab12ab12ab12, not verified"},
+		{BundleSignature{Status: SignatureVerified, Signer: hint}, "key:ab12ab12ab12"},
 		{BundleSignature{Status: SignatureVerified, Signer: "spiffe://acme/ci"}, "spiffe://acme/ci"},
 		{BundleSignature{Status: SignatureUnsigned}, "unsigned"},
 		{BundleSignature{Status: SignatureUnknown}, "not checked"},
@@ -39,7 +41,8 @@ func TestPublisherLabelEmailKeyUnsignedUnknown(t *testing.T) {
 func TestPublisherMarkNeverSaysAccepted(t *testing.T) {
 	for _, st := range []string{SignatureVerified, SignatureUnverified, SignatureUnsigned, SignatureUnknown} {
 		for _, signer := range []string{"", "me@example.com", "https://github.com/acme/x/.github/workflows/a.yml@refs/heads/main", strings.Repeat("0", 64)} {
-			l := strings.ToLower(PublisherLabel(BundleSignature{Status: st, Signer: signer}))
+			// "not verified" says the opposite of accepted, so it is left out of the check.
+			l := strings.ReplaceAll(strings.ToLower(PublisherLabel(BundleSignature{Status: st, Signer: signer})), "not verified", "")
 			for _, w := range []string{"accepted", "verified", "trusted", "approved"} {
 				if strings.Contains(l, w) {
 					t.Errorf("%s/%q: label %q says %q", st, signer, l, w)

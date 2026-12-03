@@ -57,7 +57,7 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 		if why, closest := wider(p.node, nodeAt(doc, bound)); why != "" {
 			refusals = append(refusals, *refusal.New(refusal.ParameterOutOfRange, at, "parameter "+p.path+" is wider than the field "+bound+" it sets: "+why).WithClosest(closest))
 		}
-		if !schemax.Privileged(bound, producer.Privileged()) {
+		if extra := producer.Privileged(); !schemax.Privileged(bound, extra) && !grantsBelow(p.node, nodeAt(doc, bound), bound, extra) {
 			continue
 		}
 		person = []refusal.Code{refusal.ParameterPrivileged}
@@ -70,6 +70,39 @@ func checkBindings(ctx context.Context, k *Kernel, spec KindSpec, b Block) (refu
 		}
 	}
 	return refusals, person
+}
+
+// grantsBelow is whether a parameter p that sets a whole object or list at
+// bound can set a privileged field under it (sec-c S-02): its field f
+// declares one at any depth, or f is unknown, so what p reaches is too. A
+// parameter that fixes its values, or holds a scalar, reaches nothing below.
+func grantsBelow(p, f map[string]any, bound string, extra []string) bool {
+	if fixed(p) != nil {
+		return false
+	}
+	if t, _ := p["type"].(string); t != "" && t != "object" && t != "array" {
+		return false
+	}
+	return f == nil || privilegedUnder(f, bound, extra)
+}
+
+// privilegedUnder is whether the schema node f at path declares a privileged
+// field below it: a property, the items of a list or the values of a map
+// (whose key is free, so its map's own path judges it).
+func privilegedUnder(f map[string]any, path string, extra []string) bool {
+	props, _ := f["properties"].(map[string]any)
+	for name, child := range props {
+		c, _ := child.(map[string]any)
+		if schemax.Privileged(path+"["+name+"]", extra) || c != nil && privilegedUnder(c, path+"["+name+"]", extra) {
+			return true
+		}
+	}
+	for _, key := range []string{"items", "additionalProperties"} {
+		if c, ok := f[key].(map[string]any); ok && privilegedUnder(c, path+"[*]", extra) {
+			return true
+		}
+	}
+	return false
 }
 
 // unreadableSchema is the refusal of a kind's schema that cannot be read: a

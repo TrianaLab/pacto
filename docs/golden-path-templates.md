@@ -79,8 +79,10 @@ read.
 ## Sensitive files
 
 A file that changes CI (`.github/workflows/`, `.gitlab-ci.yml` and other CI
-configuration), `CODEOWNERS`, a `Dockerfile` or a secret reference is
-sensitive. `pacto init --from` lists them under Sensitive and writes them only
+configuration), a file a tool runs on clone, open or commit (`.devcontainer/`,
+`.vscode/`, `.husky/`, `.envrc`, `.pre-commit-config.yaml`, `.gitmodules`,
+`.npmrc`, `.yarnrc` and `.yarnrc.yml`), `CODEOWNERS`, a `Dockerfile` or a
+secret reference is sensitive. `pacto init --from` lists them under Sensitive and writes them only
 once you confirm at the prompt or pass `--confirm-sensitive`; without it the
 creation is refused with `TemplateFileSensitive` and nothing is written. An
 agent's `pacto_create` never confirms one, and a golden-path plan holds them
@@ -99,7 +101,7 @@ has a newer version on the registry.
 `--start upgrade-origin:<ref>` for a given revision, merges the path's change
 since the revision `service.origin` records over the service's files and contract and
 moves `service.origin` to the new digest. A file both changed in the same
-lines, a sensitive file and a dependency or configuration the new revision
-drops while the service still holds it are listed as `OriginUpgradeConflict`
-and left as they are. `pacto block publish` writes the result into the
+lines, a sensitive file, a file under `.git` and a dependency or
+configuration the new revision drops while the service still holds it are
+listed as `OriginUpgradeConflict` and left as they are. `pacto block publish` writes the result into the
 working tree; Pacto never pushes it.

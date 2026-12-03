@@ -68,7 +68,7 @@ tests:
       minorVersion: 29
     asserts:
       - hasDocuments:
-          count: 16
+          count: 18
 
   - it: refuses the removed admissionPolicies.enabled with its replacement
     template: templates/delivery/deployment.yaml
@@ -340,3 +340,42 @@ tests:
       - equal:
           path: metadata.annotations["helm.sh/resource-policy"]
           value: keep
+
+  # sec-c A1: an agent proposes and reads; it writes no workload, no core
+  # resource, no approval, no status and no pointer. The only write is
+  # create and delete on Operations (admission refuses a cancel of another's).
+  - it: grants agents no write but proposing and cancelling operations
+    template: templates/delivery/rbac.yaml
+    set:
+      delivery.enabled: true
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    documentSelector: {path: metadata.name, value: d-pacto-operator-delivery-agent}
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [delivery.pacto.trianalab.io], resources: [operations], verbs: [get, list, watch, create, delete]}
+            - {apiGroups: [delivery.pacto.trianalab.io], resources: [stages, approvals], verbs: [get, list, watch]}
+            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list]}
+
+  - it: grants agents only reads on the Flux pointers under profile idp
+    template: templates/delivery/rbac.yaml
+    set:
+      profile: idp
+      delivery.enabled: true
+    capabilities:
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    documentSelector: {path: metadata.name, value: d-pacto-operator-delivery-agent}
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [delivery.pacto.trianalab.io], resources: [operations], verbs: [get, list, watch, create, delete]}
+            - {apiGroups: [delivery.pacto.trianalab.io], resources: [stages, approvals], verbs: [get, list, watch]}
+            - {apiGroups: [source.toolkit.fluxcd.io], resources: [ocirepositories], verbs: [get]}
+            - {apiGroups: [helm.toolkit.fluxcd.io], resources: [helmreleases], verbs: [get]}
+            - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+            - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [get, list]}

@@ -4,24 +4,35 @@ name: Rebuild dashboard UI (commit)
 # finishes, it downloads the rebuilt-ui artifact and commits it back to the
 # Dependabot PR branch.
 #
-# Security: this never runs PR-provided code. It only handles a trusted artifact
+# Security: this never runs PR-provided code. It only handles the artifact
 # (the rebuilt UI tar) and uses plain git to fetch the branch tip, replace
 # pkg/dashboard/ui, and push. There is no `actions/checkout` of the PR head and
 # no build/test step, so the "untrusted checkout in a privileged context" sink
-# does not exist here.
+# does not exist here. The branch and commit come from the triggering run's
+# event, never from the artifact: the run must come from this repository, a
+# Dependabot branch, and the branch tip must still be the commit that run built.
 
 on:
   workflow_run:
     workflows: ["Rebuild dashboard UI"]
     types: [completed]
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   commit:
-    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # actions: read downloads the triggering run's artifact; contents: write
+      # pushes the rebuilt UI commit to the Dependabot branch.
+      actions: read
+      contents: write
     steps:
       - name: Download the rebuilt UI artifact
         id: dl
@@ -33,40 +44,35 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
         continue-on-error: true
 
-      - name: Resolve the PR branch
-        id: pr
-        if: steps.dl.outcome == 'success'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          num=$(cat _ui_artifact/pr-number)
-          head_repo=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${num}" --jq '.head.repo.full_name')
-          head_ref=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${num}" --jq '.head.ref')
-          # Same-repo (Dependabot) branches only — never push to a fork.
-          if [ "$head_repo" != "$GITHUB_REPOSITORY" ]; then
-            echo "PR head is a fork ($head_repo); skipping."
-            exit 0
-          fi
-          echo "ref=$head_ref" >> "$GITHUB_OUTPUT"
-
       - name: Commit the rebuilt UI to the PR branch
-        if: steps.pr.outputs.ref != ''
+        if: steps.dl.outcome == 'success'
         env:
           # GITHUB_TOKEN commits the fix but its push does NOT re-trigger CI —
           # re-run the checks once, or set a UI_REBUILD_TOKEN PAT (contents:write)
           # for full automation.
           GH_TOKEN: ${{ secrets.UI_REBUILD_TOKEN || secrets.GITHUB_TOKEN }}
-          HEAD_REF: ${{ steps.pr.outputs.ref }}
+          HEAD_REF: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
+          set -euo pipefail
+          # The tar holds the ui/ tree only, as regular files and directories.
+          if tar -tvf _ui_artifact/ui.tar | grep -qvE '^[-d]' || tar -tf _ui_artifact/ui.tar | grep -qvE '^ui(/|$)'; then
+            echo "::error::the rebuilt-ui artifact holds a link or a path outside ui/"
+            exit 1
+          fi
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           # Fetch only the branch tip as data; we run none of its code.
           git init -q repo
           cd repo
           git remote add origin "$remote"
           git -c protocol.version=2 fetch -q --depth=1 origin "$HEAD_REF"
+          if [ "$(git rev-parse FETCH_HEAD)" != "$HEAD_SHA" ]; then
+            echo "$HEAD_REF moved past the commit the rebuild built ($HEAD_SHA); skipping."
+            exit 0
+          fi
           git checkout -q FETCH_HEAD
           rm -rf pkg/dashboard/ui
-          tar -C pkg/dashboard -xf ../_ui_artifact/ui.tar
+          tar -C pkg/dashboard --no-same-owner -xf ../_ui_artifact/ui.tar ui
           if [ -z "$(git status --porcelain pkg/dashboard/ui)" ]; then
             echo "Branch already has the rebuilt UI; nothing to push."
             exit 0

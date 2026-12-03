@@ -155,6 +155,12 @@ spec:
         object.metadata.name.endsWith('-stepdown') || object.metadata.name.matches('-(auto|witnessed|trust|ramp|provision|adopt|release)-[0-9a-f]{10}$'))
       message: {{ include "pacto-operator.refusal.WrittenByPacto" "names ending in -rollback, -freeze or -stepdown, and <stage>-auto-, -witnessed-, -trust-, -ramp-, -provision-, -adopt- or -release- names, are the ones the Pacto delivery promoter raises its own operations under: choose another name" | quote }}
       reason: Forbidden
+    - expression: >-
+        request.userInfo.username == '{{ $controller }}' || !has(object.metadata.annotations) ||
+        !('delivery.pacto.trianalab.io/superseded-by' in object.metadata.annotations ||
+        'delivery.pacto.trianalab.io/no-intent' in object.metadata.annotations)
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "the Pacto delivery promoter writes the delivery.pacto.trianalab.io/superseded-by and delivery.pacto.trianalab.io/no-intent annotations: remove them" | quote }}
+      reason: Forbidden
     - expression: "!variables.witnessed || request.userInfo.username == '{{ $controller }}'"
       message: {{ include "pacto-operator.refusal.WrittenByPacto" "only the Pacto delivery promoter may raise a witnessed operation" | quote }}
       reason: Forbidden
@@ -216,6 +222,53 @@ metadata:
     {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
 spec:
   policyName: {{ $fullname }}-operation
+  validationActions: [Deny]
+---
+# The promoter's superseded-by and no-intent annotations stay its own once an
+# operation exists: nobody but the promoter, and the recorder that marks a
+# provision it could not record, adds, changes or removes them on an update.
+{{- $marker := printf "request.userInfo.username != '%s'" $controller }}
+{{- if include "pacto-operator.recorderEnabled" . }}
+{{- $marker = printf "%s && request.userInfo.username != 'system:serviceaccount:%s:%s'" $marker (include "pacto-operator.delivery.namespace" .) (include "pacto-operator.delivery.recorderServiceAccountName" .) }}
+{{- end }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $fullname }}-operation-annotations
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [delivery.pacto.trianalab.io]
+        apiVersions: ["*"]
+        operations: [UPDATE]
+        resources: [operations]
+  matchConditions:
+    - name: not-the-promoter
+      expression: {{ $marker | quote }}
+  variables:
+    - name: annotations
+      expression: "has(object.metadata.annotations) ? object.metadata.annotations : {}"
+    - name: oldAnnotations
+      expression: "has(oldObject.metadata.annotations) ? oldObject.metadata.annotations : {}"
+  validations:
+    - expression: >-
+        ['delivery.pacto.trianalab.io/superseded-by', 'delivery.pacto.trianalab.io/no-intent'].all(k,
+        (k in variables.annotations) == (k in variables.oldAnnotations) &&
+        (!(k in variables.annotations) || variables.annotations[k] == variables.oldAnnotations[k]))
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "the Pacto delivery promoter writes the delivery.pacto.trianalab.io/superseded-by and delivery.pacto.trianalab.io/no-intent annotations: leave them as they are" | quote }}
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $fullname }}-operation-annotations
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $fullname }}-operation-annotations
   validationActions: [Deny]
 ---
 # Cancelling is deleting, and it is refused once the pointer has moved: an

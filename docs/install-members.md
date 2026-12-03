@@ -170,9 +170,17 @@ earlier. For Argo CD, point an Application at the printed reference with the
 digest as its revision.
 
 Every member can push to `pacto-targets`, so a member can move any tag there,
-and no generated object follows a tag. Every member can also read the
+and no generated object follows a tag there. Every member can also read the
 artifact, which names the hub's GitOps namespaces and kubeconfig Secrets. It
 is unsigned, and the push is optional.
+
+The member chart is the one generated object that can follow a tag: its
+version. Flux verifies the default chart's keyless signature from the Pacto
+release workflow, and `--chart-digest sha256:<digest>` pins the chart so that
+moving its tag changes nothing. A mirror passed with `--chart` gets no
+signature check, so pin it with `--chart-digest`. Argo CD pulls a Helm chart
+by version and checks no signature, and the command warns about it: install
+members through Flux to pin and verify the chart.
 
 ## Removal leaves Pacto running
 

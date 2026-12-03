@@ -77,8 +77,19 @@ func TestClusterInstallPrintsYAML(t *testing.T) {
 	// Flux never carries the Argo CD candidates' warnings.
 	out, errOut, err = runRoot(t, e.d, nil, "cluster", "install", "--from", "flux", "--detected", det)
 	if err != nil || !strings.Contains(out, "kind: HelmRelease\n") || !strings.Contains(errOut, "pass --push") || strings.Contains(out, "bootstrap") ||
-		strings.Contains(errOut, "warning") {
+		strings.Contains(errOut, "Argo CD") || !strings.Contains(errOut, "warning: the member chart follows tag 4.6.0") {
 		t.Fatalf("flux %v %q %q", err, out, errOut)
+	}
+}
+
+// TestClusterInstallChartDigest: --chart-digest pins the member chart, which
+// then warns of no tag.
+func TestClusterInstallChartDigest(t *testing.T) {
+	e, det := installHub(t, "4.6.0")
+	const chartDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	out, errOut, err := runRoot(t, e.d, nil, "cluster", "install", "--from", "flux", "--detected", det, "--chart-digest", chartDigest)
+	if err != nil || !strings.Contains(out, "digest: "+chartDigest+"\n") || strings.Contains(out, "tag: 4.6.0") || strings.Contains(errOut, "warning") {
+		t.Fatalf("flux --chart-digest %v %q %q", err, out, errOut)
 	}
 }
 
@@ -89,7 +100,7 @@ func TestClusterInstallJSONOneDocument(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &res) != nil {
 		t.Fatalf("%v %q", err, out)
 	}
-	if res.Engine != "argocd" || len(res.Files) != 2 || len(res.Warnings) != 1 || res.Reference != "" {
+	if res.Engine != "argocd" || len(res.Files) != 2 || len(res.Warnings) != 2 || res.Reference != "" {
 		t.Fatalf("%+v", res)
 	}
 }

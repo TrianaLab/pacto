@@ -108,7 +108,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # pushes the built site to gh-pages
     # Serialises publishes from this workflow. Condition 2 keeps this job off the
     # release commit. A docs fix that merges while a release is still running can
     # still meet the release docs job on gh-pages, so `make docs-deploy` rebuilds on

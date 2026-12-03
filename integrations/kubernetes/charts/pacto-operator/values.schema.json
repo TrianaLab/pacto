@@ -2790,6 +2790,9 @@
                       }
                     }
                   },
+                  "allowPrivate": {
+                    "type": "boolean"
+                  },
                   "signers": {
                     "type": "array",
                     "items": {

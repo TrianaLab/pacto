@@ -81,5 +81,7 @@ runs:
         install-only: true
 
     - name: Run make ${{ inputs.target }}
-      run: make ${{ inputs.target }}
+      env:
+        TARGET: ${{ inputs.target }}
+      run: make "$TARGET"
       shell: bash

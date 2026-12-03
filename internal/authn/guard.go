@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/trianalab/pacto/v4/pkg/refusal"
@@ -21,9 +22,11 @@ const launchCookie = "pacto-launch"
 //
 // Local: bound to loopback with no OIDC, the process acts as the kubeconfig
 // user, like `pacto delivery`. Decisions are never served (any local process
-// could otherwise approve as that user). Other delivery actions need the
-// per-launch token printed in the URL `pacto dashboard` opens, kept in an
-// HttpOnly cookie, plus the CSRF header, from a loopback Host.
+// could otherwise approve as that user). Delivery reads and every
+// state-changing request need the per-launch token printed in the URL
+// `pacto dashboard` opens, kept in an HttpOnly cookie, from a loopback Host;
+// a state-changing request also needs the CSRF header and, when it sends
+// one, a same-origin Origin.
 //
 // Shared: people sign in, with OIDC or by pasting a Kubernetes bearer token
 // (TokenLogin), before the dashboard answers anything about the fleet. Every API endpoint and /metrics need a session; the static UI,
@@ -40,8 +43,15 @@ const launchCookie = "pacto-launch"
 //
 // Open: shared with no sign-in configured. Nobody is identified, so it serves
 // no delivery data and no actions.
+//
+// Local and open mode check no credential on a fleet read, so a page whose
+// name an attacker rebinds to the dashboard's address could read it through a
+// visitor's browser: both answer only on a Host the page cannot own (see
+// hostAllowed). Shared mode needs a session the page never holds.
 type Dashboard struct {
-	oidc       *OIDC
+	oidc *OIDC
+	// hosts are the names beyond the built-in ones an open dashboard answers on.
+	hosts      []string
 	tokens     *TokenLogin
 	open       bool
 	launch     string
@@ -53,8 +63,10 @@ type Dashboard struct {
 	signer *Signer
 }
 
-// NewOpen is a shared dashboard without sign-in.
-func NewOpen() *Dashboard { return &Dashboard{open: true} }
+// NewOpen is a shared dashboard without sign-in, answering on the names
+// hostAllowed lets through plus hosts (the names an Ingress or HTTPRoute
+// serves it on).
+func NewOpen(hosts ...string) *Dashboard { return &Dashboard{open: true, hosts: hosts} }
 
 // Login reports whether people sign in with OIDC.
 func (d *Dashboard) Login() bool { return d.oidc != nil }
@@ -184,6 +196,23 @@ func loopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// hostAllowed reports whether a Host header names something a DNS rebinding
+// page cannot own: this machine, an IP address, a single-label or
+// cluster-internal name (.svc, .cluster.local) or one of extra. A rebinding
+// page's Host is always the public name it was loaded from.
+func hostAllowed(host string, extra []string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	switch {
+	case loopback(host), net.ParseIP(strings.Trim(host, "[]")) != nil, !strings.Contains(host, "."),
+		strings.HasSuffix(host, ".svc"), strings.HasSuffix(host, ".cluster.local"):
+		return true
+	}
+	return slices.ContainsFunc(extra, func(e string) bool { return strings.EqualFold(strings.TrimSuffix(e, "."), host) })
+}
+
 func sameOrigin(r *http.Request) bool {
 	u, err := url.Parse(r.Header.Get("Origin"))
 	return err == nil && u.Host != "" && u.Host == r.Host
@@ -197,6 +226,14 @@ func (d *Dashboard) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		st, ok := State{}, true
 		switch {
+		case d.open && !hostAllowed(r.Host, d.hosts):
+			Refused(r.Context(), r, "open dashboard refused a request", "reason", "host not allowed", "host", r.Host)
+			http.Error(w, "this dashboard answers only on the names it serves: add "+r.Host+" to --allowed-hosts", http.StatusForbidden)
+			ok = false
+		case d.Local() && !loopback(r.Host):
+			Refused(r.Context(), r, "local dashboard refused a request", "reason", "not a loopback host", "host", r.Host)
+			http.Error(w, "a local dashboard answers only on a loopback address", http.StatusForbidden)
+			ok = false
 		case d.Local():
 			st, ok = d.local(w, r)
 		case d.SignsIn():
@@ -232,10 +269,11 @@ func (d *Dashboard) local(w http.ResponseWriter, r *http.Request) (State, bool) 
 			http.Error(w, "this is not the token this dashboard printed when it started", http.StatusForbidden)
 			return State{}, false
 		}
-		// Secure everywhere but plain HTTP on loopback, the one place a browser
-		// would otherwise drop the cookie and the token never leaves the machine.
+		// Secure but on plain HTTP: the Host is loopback (Middleware), the one
+		// place a browser would otherwise drop the cookie and the token never
+		// leaves the machine.
 		http.SetCookie(w, &http.Cookie{Name: launchCookie, Value: d.launch, Path: "/", HttpOnly: true,
-			Secure: r.TLS != nil || !loopback(r.Host), SameSite: http.SameSiteStrictMode})
+			Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode})
 		q := r.URL.Query()
 		q.Del("token")
 		loc := r.URL.Path
@@ -249,27 +287,26 @@ func (d *Dashboard) local(w http.ResponseWriter, r *http.Request) (State, bool) 
 	if c, err := r.Cookie(launchCookie); err == nil && equal(c.Value, d.launch) {
 		st = State{SignedIn: true, CSRF: d.launchCSRF}
 	}
-	if !delivery(r.URL.Path) {
+	if !delivery(r.URL.Path) && !isMutating(r.Method) {
 		return st, true
 	}
 	if why := d.refuseLocal(r, st); why != "" {
-		Refused(r.Context(), r, "local dashboard refused a delivery request", "reason", why)
+		Refused(r.Context(), r, "local dashboard refused a request", "reason", why)
 		http.Error(w, why, http.StatusForbidden)
 		return State{}, false
 	}
 	return st, true
 }
 
-// refuseLocal says why a local dashboard refuses a delivery request, or "".
+// refuseLocal says why a local dashboard refuses a delivery or
+// state-changing request, or "".
 func (d *Dashboard) refuseLocal(r *http.Request, st State) string {
 	switch {
-	case !loopback(r.Host):
-		return "a local dashboard answers delivery requests only on a loopback address"
 	case !st.SignedIn && r.URL.Path != "/api/session":
 		// Reads too: they go to the cluster as the kubeconfig user, which only
 		// whoever saw the launch token may borrow. /api/session stays open so
 		// the UI can tell it is signed out.
-		return "delivery needs the dashboard's launch token; open the URL pacto dashboard printed"
+		return "this request needs the dashboard's launch token; open the URL pacto dashboard printed"
 	case isMutating(r.Method) && (!st.SignedIn || !equal(r.Header.Get(CSRFHeader), d.launchCSRF)):
 		return "this action needs the dashboard's launch token and the " + CSRFHeader + " header; open the URL pacto dashboard printed"
 	case isMutating(r.Method) && r.Header.Get("Origin") != "" && !sameOrigin(r):

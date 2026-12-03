@@ -385,6 +385,10 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 		}
 		r := block.ParseRef(rd.entries[i].Bundle)
 		r.Version = rd.entries[i].Version
+		if !q.Sees(r.Repo) {
+			page.Hidden++ // never pulled: an index entry may name any host
+			continue
+		}
 		b, err := g.Resolve(ctx, r)
 		if err != nil {
 			page.Partial = "reading " + r.String() + ": " + err.Error()

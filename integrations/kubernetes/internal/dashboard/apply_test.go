@@ -472,6 +472,11 @@ func TestAllowAnonymousEnvOnlyWithoutSignIn(t *testing.T) {
 			t.Errorf("%s: PACTO_DASHBOARD_ALLOW_ANONYMOUS=%v, want %v", c.name, got, c.want)
 		}
 	}
+	// An anonymous dashboard answers only on the names it is reached on.
+	open := Config{Auth: AuthConfig{AllowAnonymous: true, AllowedHosts: "dash.example"}}
+	if got, _ := envValue(open, "PACTO_DASHBOARD_ALLOWED_HOSTS"); got != "dash.example" {
+		t.Errorf("PACTO_DASHBOARD_ALLOWED_HOSTS = %q, want dash.example", got)
+	}
 }
 
 func envValue(cfg Config, name string) (string, bool) {

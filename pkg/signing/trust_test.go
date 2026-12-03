@@ -114,7 +114,7 @@ func TestRunnerSignsItsVerdict(t *testing.T) {
 	var answer []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(answer) }))
 	defer srv.Close()
-	gates, err := delivery.NewGates([]delivery.ProviderConfig{{Name: "evals", Type: delivery.ProviderEval, URL: srv.URL, Signers: []delivery.TrustedKey{
+	gates, err := delivery.NewGates([]delivery.ProviderConfig{{Name: "evals", Type: delivery.ProviderEval, URL: srv.URL, AllowPrivate: true, Signers: []delivery.TrustedKey{
 		{Name: "evals-ci", PublicKey: pemOf(t, runnerKey.Public())},
 		{Name: "evals-keyless", Identity: "evals@acme.example", Issuer: "https://issuer.example", TrustedRoot: string(ss.RootJSON)},
 	}}}, srv.Client(), OpenKey)

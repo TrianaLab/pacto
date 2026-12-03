@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -164,7 +165,8 @@ type Fetched struct {
 // read. Nothing is verified: the caller opens each, and [Reader.Reject]s
 // what does not verify so it never takes the bound again. It returns at most
 // max, picked newest first by the manifest's AnnAt (digest breaks a tie;
-// records without one keep listing order after those with one; the time a
+// records without one, or with one orderAt refuses, keep listing order after
+// those with one; the time a
 // statement claims is unverified and never picks) and then sorted newest
 // first by that claimed time, and
 // says when more matched (cut), so a caller says the bound was reached. A
@@ -206,9 +208,14 @@ func (r *Reader) listPredicate(ctx context.Context, repo *remote.Repository, str
 			matched = append(matched, k)
 		}
 	}
-	// ponytail: AnnAt is unsigned, as in ListRefusals: a writer can claim any
-	// time and push older records past the bound. Page by time if that matters.
-	slices.SortStableFunc(matched, func(a, b string) int { return newestAt(heads[a].at, heads[b].at, a, b) })
+	// ponytail: AnnAt is unsigned, as in ListRefusals: a future or unreadable
+	// time orders as none (orderAt), but a writer can still claim a past time
+	// newer than genuine records and push them past the bound, as deleting them
+	// could; cut says so. Order by the signed time if that ever matters.
+	now := time.Now()
+	slices.SortStableFunc(matched, func(a, b string) int {
+		return newestAt(orderAt(heads[a].at, now), orderAt(heads[b].at, now), a, b)
+	})
 	cut := len(matched) > max
 	out := make([]Fetched, 0, min(max, len(matched)))
 	for _, k := range matched[:min(max, len(matched))] {
@@ -222,11 +229,11 @@ func (r *Reader) listPredicate(ctx context.Context, repo *remote.Repository, str
 	return out, cut, nil
 }
 
-// newestAt orders records newest first by their AnnAt values at and bt,
-// breaking a tie by the manifest digests a and b; two records without
-// AnnAt keep their order.
-func newestAt(at, bt, a, b string) int {
-	if c := cmp.Compare(bt, at); c != 0 || at == "" {
+// newestAt orders records newest first by their AnnAt times at and bt
+// (orderAt), breaking a tie by the manifest digests a and b; two records
+// without one keep their order.
+func newestAt(at, bt time.Time, a, b string) int {
+	if c := bt.Compare(at); c != 0 || at.IsZero() {
 		return c
 	}
 	return cmp.Compare(a, b)

@@ -490,10 +490,7 @@ func (s *Server) blockList(ctx context.Context, k *block.Kernel, in *blockListIn
 	digest := fleet.QueryDigest(map[string]any{"kind": in.Kind, "registry": in.Registry, "touched": in.Touched, "relation": in.Relation, "q": in.Q, "source": in.Source,
 		"environment": in.Environment, "installation": in.Installation})
 	q := block.ListQuery{Kind: block.Kind(in.Kind), Registry: in.Registry, Source: block.ListSource(in.Source), Touched: in.Touched, Relation: block.Relation(in.Relation), Q: in.Q,
-		Environment: in.Environment, Installation: in.Installation}
-	if scope != nil {
-		q.Visible = func(repo string) bool { return scope[repo] }
-	}
+		Environment: in.Environment, Installation: in.Installation, Visible: scope}
 	if q.Cursor, q.Limit, err = livePage(in.Cursor, in.PageSize, digest); err != nil {
 		return nil, err
 	}
@@ -507,13 +504,8 @@ func (s *Server) blockList(ctx context.Context, k *block.Kernel, in *blockListIn
 	if err != nil {
 		return nil, blockError(err)
 	}
-	out := BlockList{Blocks: []BlockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations}
+	out := BlockList{Blocks: []BlockView{}, Partial: page.Partial, AsOf: page.AsOf, Limitations: page.Limitations, Hidden: page.Hidden}
 	for _, b := range page.Blocks {
-		// A catalog listing is restricted by catalog, in the kernel.
-		if scope != nil && q.Source != block.SourceCatalogs && !scope[b.Ref.Repo] {
-			out.Hidden++
-			continue
-		}
 		out.Blocks = append(out.Blocks, blockViewOf(b))
 	}
 	if page.Next != "" {

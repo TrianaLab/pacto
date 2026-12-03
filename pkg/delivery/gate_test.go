@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -132,9 +134,9 @@ func TestRunChecks(t *testing.T) {
 	})
 	gates := map[string]Gate{"good": pass, "empty": empty}
 	checks := []GateCheck{{Name: "health", Provider: "good", Params: map[string]string{"k": "v"}},
-		{Name: "hollow", Provider: "empty"}, {Name: "nowhere", Provider: "absent"}}
+		{Name: "hollow", Provider: "empty"}, {Name: "nowhere", Provider: "absent"}, {Name: "url", Provider: "https://10.0.0.5/check"}}
 	vs := RunChecks(context.Background(), gates, checks, gateIn())
-	if len(vs) != 3 {
+	if len(vs) != 4 {
 		t.Fatalf("%+v", vs)
 	}
 	if vs[0].Gate != "health" || vs[0].Phase != "verify" || vs[0].Result != Pass || vs[0].Citation["provider"] != "good" ||
@@ -147,6 +149,10 @@ func TestRunChecks(t *testing.T) {
 	}
 	if vs[2].Result != Unknown || !strings.Contains(vs[2].Message, `no gate provider named "absent"`) {
 		t.Errorf("unknown provider: %+v", vs[2])
+	}
+	// A Stage names a provider, never a URL: a URL is a name nobody configured.
+	if vs[3].Result != Unknown || !strings.Contains(vs[3].Message, "no gate provider named") {
+		t.Errorf("a URL in place of a provider: %+v", vs[3])
 	}
 }
 
@@ -164,6 +170,23 @@ func TestCheckTimeout(t *testing.T) {
 	v := RunChecks(context.Background(), map[string]Gate{"slow": slow}, []GateCheck{{Name: "health", Provider: "slow"}}, gateIn())[0]
 	if v.Result != Unknown || !strings.Contains(v.Message, "did not answer within 10ms") || v.Citation["provider"] != "slow" {
 		t.Fatalf("a timed-out check: %+v", v)
+	}
+}
+
+// TestGateProviderAnswerIsCapped: a provider answer longer than 1 MiB is
+// read no further and the check is Unknown, never Pass, even when the
+// answer would parse as one.
+func TestGateProviderAnswerIsCapped(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"subject":"`+dA+`","result":"Pass","citation":{"q":"up"}}`+strings.Repeat(" ", maxAnswer))
+	}))
+	defer srv.Close()
+	gates, err := NewGates([]ProviderConfig{{Name: "big", Type: ProviderHTTP, URL: srv.URL, AllowPrivate: true}}, srv.Client(), openAny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := gates["big"].Check(context.Background(), gateIn(), nil); v.Result != Unknown || !strings.Contains(v.Message, "answered more than 1 MiB") {
+		t.Fatalf("an oversized answer: %+v", v)
 	}
 }
 
@@ -321,7 +344,7 @@ func TestGatesNeverFollowARedirect(t *testing.T) {
 		http.Redirect(w, r, elsewhere.URL+"/latest/meta-data", http.StatusTemporaryRedirect)
 	}))
 	defer provider.Close()
-	gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: provider.URL}}, provider.Client(), openAny)
+	gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: provider.URL, AllowPrivate: true}}, provider.Client(), openAny)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,6 +352,76 @@ func TestGatesNeverFollowARedirect(t *testing.T) {
 		t.Fatalf("a redirect was followed: %+v (hit %v)", v, hit.Load())
 	}
 }
+
+// TestGatesRefuseInternalAddresses: a provider on a loopback, private or
+// link-local address (cloud metadata included), or behind a name that resolves
+// to one, gets no request unless it sets allowPrivate; the check is Unknown.
+func TestGatesRefuseInternalAddresses(t *testing.T) {
+	var hit atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hit.Store(true)
+		_, _ = io.WriteString(w, `{"subject":"`+dA+`","result":"Pass","citation":{"q":"up"}}`)
+	}))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
+	for _, u := range []string{srv.URL, "http://localhost:" + port, "http://169.254.169.254/latest", "http://10.0.0.7:8080",
+		"http://172.16.4.2", "http://192.168.1.1", "http://[fd00:ec2::254]", "http://0.0.0.0:" + port} {
+		gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: u, AllowPlainHTTP: true}}, srv.Client(), openAny)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := gates["dd"].Check(context.Background(), gateIn(), nil); v.Result != Unknown || !strings.Contains(v.Message, "allowPrivate") {
+			t.Errorf("%s: %+v", u, v)
+		}
+	}
+	if hit.Load() {
+		t.Fatal("a provider on an internal address got a request")
+	}
+	gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: srv.URL, AllowPrivate: true}}, srv.Client(), openAny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := gates["dd"].Check(context.Background(), gateIn(), nil); v.Result != Pass || !hit.Load() {
+		t.Errorf("allowPrivate: %+v", v)
+	}
+	odd := &http.Client{Transport: gateRoundTripper(nil)}
+	if _, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: "https://hooks.example"}}, odd, openAny); err == nil || !strings.Contains(err.Error(), "allowPrivate") {
+		t.Errorf("a transport the guard cannot wrap: %v", err)
+	}
+	if _, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: "https://hooks.example", AllowPrivate: true}}, odd, openAny); err != nil {
+		t.Errorf("allowPrivate with any transport: %v", err)
+	}
+}
+
+// TestGatesRefuseAProxiedProvider: an HTTP(S) proxy picks the address it
+// reaches, past the dial check, so a provider the proxy would carry is
+// refused unless it sets allowPrivate.
+func TestGatesRefuseAProxiedProvider(t *testing.T) {
+	var hit atomic.Bool
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hit.Store(true)
+		_, _ = io.WriteString(w, `{"subject":"`+dA+`","result":"Pass","citation":{"q":"up"}}`)
+	}))
+	defer proxy.Close()
+	via, _ := url.Parse(proxy.URL)
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(via)}}
+	for name, allow := range map[string]bool{"refused": false, "allowPrivate": true} {
+		hit.Store(false)
+		gates, err := NewGates([]ProviderConfig{{Name: "dd", Type: ProviderHTTP, URL: "http://10.0.0.7:8080", AllowPlainHTTP: true, AllowPrivate: allow}}, client, openAny)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := gates["dd"].Check(context.Background(), gateIn(), nil)
+		if allow != (v.Result == Pass) || allow != hit.Load() || !allow && !strings.Contains(v.Message, "allowPrivate") {
+			t.Errorf("%s: %+v, proxy reached %v", name, v, hit.Load())
+		}
+	}
+}
+
+// gateRoundTripper is an http.RoundTripper from a function, for tests.
+type gateRoundTripper func(*http.Request) (*http.Response, error)
+
+func (f gateRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // TestWebhookFailCitesTheVersion: a Fail needs no citation of its own; it
 // still names the version it judged.
@@ -339,5 +432,20 @@ func TestWebhookFailCitesTheVersion(t *testing.T) {
 	defer srv.Close()
 	if v := (Webhook{URL: srv.URL, Client: srv.Client()}).Check(context.Background(), gateIn(), nil); v.Result != Fail || v.Citation["subject"] != dA {
 		t.Fatalf("a fail with no citation: %+v", v)
+	}
+}
+
+// TestGatesReadAnAnswerOverOneMiBAsUnknown: a provider's answer is bounded
+// to 1 MiB, and one over the bound reads Unknown, never Pass, so a provider
+// cannot pin the promoter's memory or pass on a padded answer.
+func TestGatesReadAnAnswerOverOneMiBAsUnknown(t *testing.T) {
+	pad := strings.Repeat("x", 1<<20)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"subject":"`+dA+`","result":"Pass","citation":{"q":"up"},"pad":"`+pad+`"}`)
+	}))
+	defer srv.Close()
+	v := (Webhook{URL: srv.URL, Client: srv.Client()}).Check(context.Background(), gateIn(), nil)
+	if v.Result != Unknown || !strings.Contains(v.Message, "more than 1 MiB") {
+		t.Fatalf("an answer over 1 MiB: %+v", v)
 	}
 }

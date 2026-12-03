@@ -282,9 +282,7 @@ type Options struct {
 // blocks are listed from: this installation's organization index ("" or
 // SourceInstallation) or the catalogs the installation reads
 // (SourceCatalogs). Touched asks instead for the objects Pacto touches
-// (Kernel.Touched), only those of Relation when set. Visible, when set, is
-// whether the caller's view holds a catalog's repository: a catalog it
-// hides is named in the page's limitations, never listed.
+// (Kernel.Touched), only those of Relation when set.
 type ListQuery struct {
 	Kind       Kind
 	Registry   string
@@ -295,7 +293,13 @@ type ListQuery struct {
 	Limit      int
 	Touched    bool
 	Relation   Relation
-	Visible    func(repo string) bool
+	// Visible is the bundle repositories a caller with a view may see (nil:
+	// a caller with no view, which sees every block). Such a caller lists
+	// only a registry that holds one of them, and a registry reads no entry
+	// outside them, so a shared host never reads an index or a bundle
+	// elsewhere for it. A catalog listing lists only the catalogs whose
+	// repository it holds, and names the others in its limitations.
+	Visible map[string]bool
 	// Q keeps the blocks, or touched objects, whose name holds it, ignoring
 	// case.
 	Q string
@@ -321,6 +325,9 @@ func touchedOnly(q ListQuery) *refusal.Refusal {
 func (q ListQuery) named(name string) bool {
 	return strings.Contains(strings.ToLower(name), strings.ToLower(q.Q))
 }
+
+// Sees reports whether q's caller may see a block of repo.
+func (q ListQuery) Sees(repo string) bool { return q.Visible == nil || q.Visible[repo] }
 
 // State is how far a listed block got: built (a published version), draft
 // (written for a person to accept) or inferred (read from what runs).
@@ -354,6 +361,9 @@ type ListPage struct {
 	Partial     string
 	AsOf        string
 	Limitations []string
+	// Hidden counts the blocks of the page the caller's view hides, never
+	// naming them.
+	Hidden int
 }
 
 // SetupIndex names the providers a block has setup steps for
@@ -717,6 +727,36 @@ func (k *Kernel) recheck(ctx context.Context, pl Planner, spec KindSpec, p Plan)
 		return &refused[0]
 	}
 	return nil
+}
+
+// keepVisible is page with the blocks q's caller may not see counted
+// hidden, whatever the registry returned.
+func keepVisible(q ListQuery, page ListPage) ListPage {
+	blocks := page.Blocks[:0:0]
+	for _, b := range page.Blocks {
+		if q.Sees(b.Ref.Repo) {
+			blocks = append(blocks, b)
+		} else {
+			page.Hidden++
+		}
+	}
+	page.Blocks = blocks
+	return page
+}
+
+// holdsVisible reports whether q's registry ("" is the host's own) holds a
+// repository q's caller may see; always for a caller with no view.
+func holdsVisible(q ListQuery) bool {
+	reg := strings.TrimSuffix(contract.TrimOCIScheme(q.Registry), "/")
+	if q.Visible == nil || reg == "" {
+		return true
+	}
+	for repo := range q.Visible {
+		if repo == reg || strings.HasPrefix(repo, reg+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // Get is the block r pins and the providers it has setup steps for.

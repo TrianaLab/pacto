@@ -112,7 +112,8 @@ func runPromoter(args []string) error {
 	gateProviders := fs.String("gate-providers", "",
 		`The health gate providers Stages may name, as JSON: `+
 			`[{"name":"mira","type":"mira","url":"https://mira:4318"}]. Types: mira, http, eval. `+
-			`Plain http only on loopback or with "allowPlainHTTP": true.`)
+			`Plain http only on loopback or with "allowPlainHTTP": true. `+
+			`A loopback, private or link-local address only with "allowPrivate": true.`)
 	upstreamTrust := fs.String("upstream-trust-config", "",
 		"A trust config (YAML) of the recorder keys of other clusters, per stream glob. "+
 			"Stages with candidates.upstreamRecords promote only on records these keys signed.")

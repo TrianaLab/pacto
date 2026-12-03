@@ -372,3 +372,22 @@ func TestPublicGoodRootFailsClosed(t *testing.T) {
 		t.Error("a TUF mirror that answers nothing gave a trusted root")
 	}
 }
+
+// TestGitHubTokenRefusesARedirect: the runner's token endpoint answers
+// directly, so a redirect fails the request and the runner's bearer token never
+// reaches the address the redirect names.
+func TestGitHubTokenRefusesARedirect(t *testing.T) {
+	var leaked bool
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		leaked = true
+	}))
+	defer other.Close()
+	runner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+	}))
+	defer runner.Close()
+
+	if _, err := githubToken(context.Background(), runner.URL+"/token?x=1", "request-token"); err == nil || leaked {
+		t.Fatalf("err %v, redirect target reached %v: want the redirect refused", err, leaked)
+	}
+}

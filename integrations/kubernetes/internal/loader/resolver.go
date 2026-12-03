@@ -13,16 +13,15 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/trianalab/pacto/v4/pkg/contract"
+	"github.com/trianalab/pacto/v4/pkg/netguard"
 	"github.com/trianalab/pacto/v4/pkg/oci"
 	"github.com/trianalab/pacto/v4/pkg/validation"
 )
@@ -131,7 +130,7 @@ func internalHost(host string) bool {
 	}
 	h = strings.ToLower(strings.TrimSuffix(strings.Trim(h, "[]"), "."))
 	if ip := net.ParseIP(h); ip != nil {
-		return internalIP(ip)
+		return netguard.InternalIP(ip)
 	}
 	if !strings.Contains(h, ".") {
 		return true // localhost, or a short in-cluster service name
@@ -144,49 +143,14 @@ func internalHost(host string) bool {
 	return false
 }
 
-// internalIP reports whether ip is a loopback, private, link-local or unspecified address.
-func internalIP(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()
-}
-
 // publicOnlyTransport dials public addresses only, so a name that resolves to an internal address,
-// a registry's token realm and a redirect all stay out of the cluster network. It dials the hosts
-// allowed lists (PACTO_INSECURE_REGISTRIES) and the proxy the environment names as they are.
+// a registry's token realm and a redirect all stay out of the cluster network. It dials as they are
+// the host:port entries allowed lists (PACTO_INSECURE_REGISTRIES; a host alone on ports 80 and 443
+// only) and the proxy's host:port the environment names.
 func publicOnlyTransport(allowed []string) http.RoundTripper {
-	open := append(slices.Clone(allowed), proxyHosts()...)
-	guarded := &net.Dialer{Timeout: 30 * time.Second, Control: refuseInternalIP}
-	plain := &net.Dialer{Timeout: 30 * time.Second}
-	t := http.DefaultTransport.(*http.Transport).Clone()
+	t := netguard.Transport(nil, errInternalConfigRef, allowed)
 	t.DisableKeepAlives = true // ponytail: one transport per pull, so no idle connection outlives it
-	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		if host, _, err := net.SplitHostPort(addr); err == nil && (slices.Contains(open, addr) || slices.Contains(open, host)) {
-			return plain.DialContext(ctx, network, addr)
-		}
-		return guarded.DialContext(ctx, network, addr)
-	}
 	return t
-}
-
-// refuseInternalIP is a [net.Dialer] Control func: it runs after name resolution, on the address
-// about to be dialed, and refuses an internal one.
-func refuseInternalIP(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if ip := net.ParseIP(host); err != nil || ip == nil || internalIP(ip) {
-		return errInternalConfigRef
-	}
-	return nil
-}
-
-// proxyHosts are the proxy hosts the environment configures for registry requests.
-func proxyHosts() []string {
-	var hosts []string
-	for _, scheme := range []string{"http", "https"} {
-		u, err := http.ProxyFromEnvironment(&http.Request{URL: &url.URL{Scheme: scheme, Host: "registry.invalid"}})
-		if err == nil && u != nil {
-			hosts = append(hosts, u.Hostname())
-		}
-	}
-	return hosts
 }
 
 // boundPullError is a registry error's first line, at most maxPullErrorBytes long.

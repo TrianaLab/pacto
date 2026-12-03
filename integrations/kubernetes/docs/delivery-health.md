@@ -65,12 +65,18 @@ and only the chart sets the host it calls:
 delivery:
   gates:
     providers:
-      - {name: mira, type: mira, url: "https://mira.observability:4318"}
+      - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: true}
 ```
 
-The URL must be https, since a forged answer could get a Pass signed. Plain
-http works only on loopback, or with `allowPlainHTTP: true` on a test cluster. The promoter never follows a
+The URL must be https: a verdict lands in a signed record, so a forged
+answer could get a Pass signed. Plain http works only on loopback,
+or with `allowPlainHTTP: true` on a test cluster. The promoter never follows a
 redirect: a provider that answers one gets Unknown.
+
+A provider inside the cluster or behind `HTTPS_PROXY` sets
+`allowPrivate: true`. Without it the promoter refuses a private address after
+name resolution, and any proxy, so the checks are Unknown. `NO_PROXY` skips
+the proxy.
 
 A credential is `credential: {secretKeyRef: {name, key}}`, a Secret in
 `delivery.namespace` sent as a bearer token, never a literal. A `mira` or

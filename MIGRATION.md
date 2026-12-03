@@ -496,27 +496,21 @@ readiness:
 
 ## Kubernetes integration Go module path
 
-The Kubernetes integration ships as its own Go module inside the monorepo. Its
-module path carries the major-version suffix of the current operator release,
-`/v7`: `github.com/trianalab/pacto/integrations/kubernetes/v7`. Consumers that
-import the operator packages (for example
-`.../integrations/kubernetes/v7/api/v1`) use that path and pull the module
-at its nested tag:
+The Kubernetes integration is its own Go module, whose path carries the
+operator's major: `github.com/trianalab/pacto/integrations/kubernetes/v7`.
+Import its packages, such as `.../v7/api/v1`, at the nested tag:
 
 ```bash
 go get github.com/trianalab/pacto/integrations/kubernetes/v7@latest
 ```
 
-The published artifact coordinate is generated into
-`integrations/kubernetes/docs/generated/artifact-hub.md`. The operator image, Helm
-chart and documentation keep their own OCI/doc versions and are unaffected by the
-Go semantic-import suffix.
+The operator image, Helm chart and documentation keep their own versions.
 
 ## Library and operator majors
 
-This guide covers the contract format. The Go library and the operator have
-their own major versions, and each major lists its breaking changes with the
-migration in the [changelog](https://pacto.run/latest/changelog/):
+The Go library and the operator have their own majors. The
+[changelog](https://pacto.run/latest/changelog/) lists each one's breaking
+changes and migration:
 
 - Pacto core 4.0.0 (`github.com/trianalab/pacto/v4`): camelCase JSON
   everywhere, the deprecated v3 API removed and some APIs reshaped. See the
@@ -629,10 +623,39 @@ for crd in pactos.pacto.trianalab.io pactorevisions.pacto.trianalab.io noderunti
 done
 ```
 
-The last command of each iteration must print `["v1"]`. It confirms the
-patch, not how each object is stored: on a control plane with several
-apiservers, wait until every apiserver serves the upgraded CRDs (a minute is
-usually enough) before you run the script.
+Each iteration must print `["v1"]`. With several apiservers, wait until each
+serves the upgraded CRDs, usually a minute, before you run the script.
+
+### The managed-by label
+
+The operator labels what it writes `app.kubernetes.io/managed-by: pacto`, no
+longer `pacto-operator`. Until core 6 it reads both values and relabels its own
+objects, with one `PactoRelabeled` Event per batch. An earlier operator does
+not recognize relabelled objects, so do not downgrade.
+
+### Gate providers at in-cluster addresses
+
+The promoter refuses a gate provider at a loopback, private, shared or
+link-local address, or behind `HTTPS_PROXY`, so its checks are Unknown and the
+Stage holds. Set `allowPrivate: true` on each provider inside the cluster
+before the upgrade, or list a proxied public provider in `NO_PROXY`:
+
+```yaml
+delivery:
+  gates:
+    providers:
+      - {name: mira, type: mira, url: "https://mira.observability:4318", allowPrivate: true}
+```
+
+### Dashboards without sign-in answer only on their own names
+
+A dashboard served with `--allow-anonymous` (`dashboard.auth.allowAnonymous`)
+answers only on loopback, IP addresses, single-label and cluster-internal
+names (`.svc`, `.cluster.local`) and the names it is told it serves on, and
+refuses any other `Host` with a `403`. The chart passes its Ingress hosts and
+HTTPRoute hostnames. Behind any other name, such as a proxy or a load balancer
+you run, list that name with `--allowed-hosts` (`PACTO_DASHBOARD_ALLOWED_HOSTS`).
+A local dashboard answers only on a loopback address.
 
 ### Profile is one write level, and hardened is scope namespace
 
@@ -694,9 +717,8 @@ archive:             skipped (from .pactoignore:1)
   the version still rises, and the line says what detection would use.
 
 Moving a contract from 1.x to 2.0 stays the manual migration this document
-describes, because the contract shape changes. Those changes are intentional
-refinements that require human review (particularly around the mandatory
-`required` field semantics for dependencies and configurations).
+describes: its shape changes need a person's review, above all the mandatory
+`required` field.
 
 ## pacto-actions to trianalab/pacto
 
