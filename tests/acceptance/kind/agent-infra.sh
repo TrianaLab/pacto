@@ -377,9 +377,10 @@ graded() {
 }
 # approved OP — PERSON_B approves OP once it is held, and it concludes
 # with OUTCOME (a glob). Once applied a promote may be held again
-# (VerifyUnknown: the Pacto its artifact carries has not reported within the
-# verify window), asking its own question; PERSON_B accepts that too, as
-# settle does in the IDP scenarios.
+# (VerifyUnknown: a battery revision carries the configurations its provision
+# refuses, so its Pacto judges the contract Invalid without evaluating the
+# workload, and verify cannot judge the version in any window), asking its
+# own question; PERSON_B accepts that too, as settle does in the IDP scenarios.
 approved() {
   local asked
   eventually 80 held "$APP_NS" "$1" || fail "$1 was not held for a person: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
@@ -388,8 +389,14 @@ approved() {
   # shellcheck disable=SC2329  # eventually runs it
   settled_or_asked() { concluded "$APP_NS" "$1" || { held "$APP_NS" "$1" && [ "$(field "$APP_NS" "$1" question)" != "$asked" ]; }; }
   eventually 120 settled_or_asked "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
+  # phase and question are two reads: an operation leaving Held between them
+  # read as asked again with an empty question. Wait for either answer.
+  # shellcheck disable=SC2329  # eventually runs it
+  verify_unknown_or_concluded() { concluded "$APP_NS" "$1" || [ "$(field "$APP_NS" "$1" reason)" = VerifyUnknown ]; }
   if ! concluded "$APP_NS" "$1"; then
-    [ "$(field "$APP_NS" "$1" reason)" = VerifyUnknown ] || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
+    eventually 30 verify_unknown_or_concluded "$1" || fail "$1 was held again, not for its verify gates: $(field "$APP_NS" "$1" reason) $(field "$APP_NS" "$1" question)"
+  fi
+  if ! concluded "$APP_NS" "$1"; then
     person_approve "$1"
     eventually 120 concluded "$APP_NS" "$1" || fail "$1 never concluded: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason)"
   fi
