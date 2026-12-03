@@ -379,12 +379,14 @@ member_up() {
 
 # kubeconfig_private SECRET... — KB-S13-1: no ServiceAccount of the Pacto
 # chart and nothing in the service namespace may read a produced cluster's
-# admin kubeconfig; only the composition's own accounts hold it.
+# admin kubeconfig; only the composition's installer holds it: the chart
+# renders pacto-composition-installer in pacto-environments for the
+# compositions, which compose no RBAC, and it installs the vcluster there.
 kubeconfig_private() {
   local s who ns sa ans
   [ -n "${2:-}" ] || fail "the VCluster $XR publishes no kubeconfigSecret in status"
   for s in "$@"; do
-    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"') "$APP_NS:default"; do
+    for who in $(kubectl get sa -A -o json | jq -r '.items[] | select((.metadata.labels["helm.sh/chart"] // "") | startswith("pacto-operator-")) | "\(.metadata.namespace):\(.metadata.name)"' | grep -vx "$ENVNS:pacto-composition-installer") "$APP_NS:default"; do
       ns="${who%%:*}" sa="${who#*:}"
       ans="$(kubectl auth can-i get "secret/$s" -n "$ENVNS" --as "system:serviceaccount:$ns:$sa" \
         --as-group system:serviceaccounts --as-group "system:serviceaccounts:$ns" --as-group system:authenticated 2>/dev/null || true)"

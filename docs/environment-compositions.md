@@ -91,8 +91,10 @@ The member chart is pulled from OCI by digest only: set
 `idp.member.chartDigest` on the hub. Without it the vcluster composition
 composes nothing (`MemberChartUnpinned`). The admin kubeconfig and its copy
 `<environment>-kubeconfig` stay in the namespace of the composite, where
-Pacto reads no Secret; the composition binds only its installer
-ServiceAccount there.
+Pacto reads no Secret; the composition composes no RBAC. Its HelmReleases run
+as `pacto-composition-installer`, which the chart renders there with its Role
+and RoleBinding (list other namespaces in
+`idp.compositionInstaller.namespaces`).
 
 ## The vcluster reference composition
 

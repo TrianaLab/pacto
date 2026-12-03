@@ -51,6 +51,11 @@
 # (idp/provider-config-reader.yaml) lets the operator get, list and watch
 # exactly the listed ProviderConfig resources, through explicit rules and no
 # aggregation, to check environment targets: `idp provider-config reader`.
+# Profile idp (idp/composition-installer.yaml) renders pacto-environments and,
+# there and in each namespace idp.compositionInstaller.namespaces lists, the
+# ServiceAccount pacto-composition-installer the starter compositions'
+# HelmReleases run as, a Role on the kinds the vcluster and Valkey charts install
+# (Secrets among them: Helm's release storage) and its RoleBinding.
 # Profile idp (idp/installer.yaml) lets the operator get, create, patch and
 # delete OCIRepositories and HelmReleases in the release namespace, so turning
 # idp.gateway.install or idp.certManager.install off removes its HelmRelease.
@@ -86,6 +91,8 @@ templates:
   - templates/idp/crossplane.yaml
   - templates/idp/crossplane-adapter-rbac.yaml
   - templates/idp/producer-installer.yaml
+  # the starter compositions' installer under profile idp
+  - templates/idp/composition-installer.yaml
   - templates/idp/allowed.yaml
   # the ProviderConfig reader under idp.environments.providerConfigResources
   - templates/idp/provider-config-reader.yaml
@@ -9243,6 +9250,60 @@ tests:
         value:
         - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
       documentIndex: 1
+  - it: 'idp: every rule, roleRef and subject of idp/composition-installer.yaml is pinned'
+    template: templates/idp/composition-installer.yaml
+    set: {profile: idp}
+    asserts:
+    - hasDocuments: {count: 4}
+    - equal: {path: kind, value: Namespace}
+      documentIndex: 0
+    - equal: {path: metadata.name, value: pacto-environments}
+      documentIndex: 0
+    - equal: {path: kind, value: ServiceAccount}
+      documentIndex: 1
+    - equal: {path: metadata.name, value: pacto-composition-installer}
+      documentIndex: 1
+    - equal: {path: metadata.namespace, value: pacto-environments}
+      documentIndex: 1
+    - equal: {path: kind, value: Role}
+      documentIndex: 2
+    - equal: {path: metadata.name, value: pacto-composition-installer}
+      documentIndex: 2
+    - equal: {path: metadata.namespace, value: pacto-environments}
+      documentIndex: 2
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['', apps, rbac.authorization.k8s.io, policy, networking.k8s.io, coordination.k8s.io, discovery.k8s.io, events.k8s.io, snapshot.storage.k8s.io]
+          resources: ['*']
+          verbs: [get, list, watch, create, update, patch, delete, deletecollection]
+      documentIndex: 2
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 3
+    - equal: {path: metadata.name, value: pacto-composition-installer}
+      documentIndex: 3
+    - equal: {path: metadata.namespace, value: pacto-environments}
+      documentIndex: 3
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-composition-installer}
+      documentIndex: 3
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-composition-installer, namespace: pacto-environments}
+      documentIndex: 3
+  - it: 'default: idp/composition-installer.yaml renders nothing'
+    template: templates/idp/composition-installer.yaml
+    asserts:
+    - hasDocuments: {count: 0}
+  - it: 'hardened and idp: idp/composition-installer.yaml creates no namespace'
+    template: templates/idp/composition-installer.yaml
+    set: {profile: [hardened, idp], controller.watchNamespaces: [payments], idp.compositionInstaller.namespaces: [payments]}
+    asserts:
+    - hasDocuments: {count: 6}
+    - equal: {path: metadata.namespace, value: payments}
+      documentIndex: 3
   - it: 'idp: every rule, roleRef and subject of idp/installer.yaml is pinned'
     template: templates/idp/installer.yaml
     set: {profile: idp}

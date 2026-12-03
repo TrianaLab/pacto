@@ -3,10 +3,12 @@
 # the cluster the kubeconfig Secret spec.cluster names. The chart is pinned
 # by digest; the comment names the release the digest was read from.
 #
-# In the XR's namespace it composes the ServiceAccount <name>-installer,
-# whose only grant here is reading the kubeconfig Secret. helm-controller
-# impersonates it in the child cluster, which binds it to cluster-admin
-# (the setup steps). Every object the chart renders carries the labelling
+# Its HelmRelease runs as the ServiceAccount pacto-composition-installer of
+# the XR's namespace, which the Pacto chart renders with its Role and
+# RoleBinding (pacto-environments, or a namespace
+# idp.compositionInstaller.namespaces lists); the composition composes no
+# RBAC. helm-controller impersonates it in the child cluster, which binds it
+# to cluster-admin (the setup steps). Every object the chart renders carries the labelling
 # contract of the XR (commonMetadata).
 #
 # The child inherits the parent's publisher rule, read from the operator
@@ -42,7 +44,8 @@ spec:
             {{- $ns := $xr.metadata.namespace }}
             {{- $spec := $xr.spec }}
             {{- $observed := default (dict) .observed.resources }}
-            {{- $installer := printf "%s-installer" $name }}
+            {{- /* the chart renders this account, its Role and RoleBinding (templates/idp/composition-installer.yaml) */}}
+            {{- $installer := "pacto-composition-installer" }}
             {{- $bootstrap := printf "%s-pacto-bootstrap" $name }}
             {{- $kubeconfig := $spec.cluster.kubeconfigRef }}
             {{- $ready := dict }}
@@ -85,41 +88,6 @@ spec:
               sharedCatalogs: |
                 {{- default (list) $spec.sharedCatalogs | toYaml | nindent 4 }}
               publishersRegistry: {{ dig "publishersRegistry" "" $parent | quote }}
-            ---
-            apiVersion: v1
-            kind: ServiceAccount
-            metadata:
-              name: {{ $installer }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: installer
-                gotemplating.fn.crossplane.io/ready: "True"
-            ---
-            apiVersion: rbac.authorization.k8s.io/v1
-            kind: Role
-            metadata:
-              name: {{ $installer }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: installer-role
-                gotemplating.fn.crossplane.io/ready: "True"
-            rules:
-              - apiGroups: [""]
-                resources: [secrets]
-                resourceNames: [{{ $kubeconfig }}]
-                verbs: [get]
-            ---
-            apiVersion: rbac.authorization.k8s.io/v1
-            kind: RoleBinding
-            metadata:
-              name: {{ $installer }}
-              labels: {{ toJson $pactoLabels }}
-              annotations:
-                gotemplating.fn.crossplane.io/composition-resource-name: installer-binding
-                gotemplating.fn.crossplane.io/ready: "True"
-            roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: {{ $installer }}}
-            subjects:
-              - {kind: ServiceAccount, name: {{ $installer }}, namespace: {{ $ns }}}
             ---
             apiVersion: source.toolkit.fluxcd.io/v1
             kind: OCIRepository
